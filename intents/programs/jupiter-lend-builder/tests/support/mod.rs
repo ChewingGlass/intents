@@ -17,12 +17,12 @@ use solana_account::Account;
 use solana_address::Address;
 use solana_clock::Clock;
 
-const VAULT_DEPOSIT: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/deposit.json");
-const VAULT_WITHDRAW: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/withdraw.json");
+const VAULT_DEPOSIT: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
+const VAULT_WITHDRAW: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
 const DEPOSIT_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/solana.org/implementations/jupiter/lend/vault/deposit.json");
+    include_str!("../../../../definitions/chewing.glass/implementations/jupiter/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/solana.org/implementations/jupiter/lend/vault/withdraw.json");
+    include_str!("../../../../definitions/chewing.glass/implementations/jupiter/lend/vault/withdraw.json");
 
 const BUILDER: &[u8] = include_bytes!("../../../target/deploy/jupiter_lend_builder.so");
 pub const MARKET: &[u8] = include_bytes!("../../fixtures/usdt-market.bin");
@@ -177,8 +177,8 @@ fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Resu
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/{name}@^1",
-  "implementation": "solana.org/jupiter.lend.{name}@^1",
+  "interface": "chewing.glass/{name}@^1",
+  "implementation": "chewing.glass/jupiter.lend.{name}@^1",
   "inputs": {{ "owner": "{}", {inputs} }},
   "options": {{ "verifyIntent": false }}
 }}"#,

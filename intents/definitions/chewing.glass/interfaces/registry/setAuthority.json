@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/registry.setAuthority",
+  "id": "chewing.glass/registry.setAuthority",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/sdp.registry.setAuthority": ["1.0.0"]
+      "chewing.glass/sdp.registry.setAuthority": ["1.0.0"]
     }
   },
   "inputs": [

@@ -34,8 +34,8 @@ fn intent(setup: &Setup, amount: u64, options: &str) -> String {
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/system.token.transfer@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/system.token.transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }},
   "options": {options}
 }}"#,
@@ -82,17 +82,18 @@ fn the_implementation_line_uses_its_own_organization() {
     let publisher = Organization::create(&mut setup.svm, "publisher.example").unwrap();
     let interface_owner = &setup.published.organization;
     let mut catalog = Catalog::default()
-        .with_publisher("solana.org", spec_address(&interface_owner.address))
+        .with_publisher("chewing.glass", spec_address(&interface_owner.address))
         .with_publisher(&publisher.name, spec_address(&publisher.address));
     catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
-    let source = definitions::SYSTEM_TRANSFER.replace("solana.org/system.token.transfer", "publisher.example/transfer");
+    let source =
+        definitions::SYSTEM_TRANSFER.replace("chewing.glass/system.token.transfer", "publisher.example/transfer");
     let implementation = catalog.compile_implementation(&source).unwrap().bytes.clone();
     let interface_index = setup.published.accounts.interface_index;
     let index = publisher.create_implementation(&mut setup.svm, "transfer", &interface_index).unwrap();
     publisher.publish(&mut setup.svm, "transfer", &implementation, Some(interface_index)).unwrap();
     let version = DocumentTarget::of(&implementation).unwrap().version;
     interface_owner.approve(&mut setup.svm, &interface_owner.approval(&interface_index, &index), &version).unwrap();
-    let text = intent(&setup, SOL, "{}").replace("solana.org/system.token.transfer", "publisher.example/transfer");
+    let text = intent(&setup, SOL, "{}").replace("chewing.glass/system.token.transfer", "publisher.example/transfer");
     let documents = Documents::from_compiled(catalog.compile_intent(&text).unwrap(), &setup.fee_payer.pubkey());
     let plan = prepare_intents(&setup.svm, &[&documents]).unwrap();
 
@@ -125,7 +126,7 @@ fn an_intent_without_verify_intent_is_not_in_the_message() {
     let verified = verify(&setup.svm, &plan.transaction).unwrap();
 
     assert_ne!(verified.message, plan.message);
-    assert_eq!(verified.message.matches("solana.org/system.token.transfer@1.0.0").count(), 1);
+    assert_eq!(verified.message.matches("chewing.glass/system.token.transfer@1.0.0").count(), 1);
     assert!(!verified.message.contains("||"));
     assert_eq!(verified.unverified, (8..plan.transaction.instructions.len()).collect::<Vec<_>>());
 }
@@ -220,7 +221,7 @@ fn verify_intent_checks_a_step_against_its_flow() {
     organization.publish(&mut setup.svm, "flow-transfer", &flow, Some(interface_index)).unwrap();
 
     let flow_text =
-        intent(&setup, SOL, "{}").replace("solana.org/system.token.transfer@^1", "solana.org/flow-transfer@^1");
+        intent(&setup, SOL, "{}").replace("chewing.glass/system.token.transfer@^1", "chewing.glass/flow-transfer@^1");
     let flow_intent = catalog.compile_intent(&flow_text).unwrap().bytes;
     let step = setup.published.compile(&intent(&setup, SOL, "{}"), &setup.fee_payer.pubkey()).unwrap();
     let context = sdp_intents_planner::FlowStep {
@@ -237,7 +238,7 @@ fn verify_intent_checks_a_step_against_its_flow() {
     organization.approve(&mut setup.svm, &organization.approval(&interface_index, &flow_index), &version).unwrap();
     let plan = sdp_intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap();
     assert!(plan.message.contains("Step: 1 of 1"), "{}", plan.message);
-    assert!(plan.message.contains("\nFlow: solana.org/flow-transfer@1.0.0\ntransfer 1 of "), "{}", plan.message);
+    assert!(plan.message.contains("\nFlow: chewing.glass/flow-transfer@1.0.0\ntransfer 1 of "), "{}", plan.message);
     assert!(plan.message.contains("\nApprovals: 1\nFee: "), "{}", plan.message);
     let known = [flow_intent.as_slice()];
     let verified = sdp_intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();

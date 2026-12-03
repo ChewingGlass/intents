@@ -53,7 +53,7 @@ use json::utf8;
 /// Organization names by publisher address. The registry derives an organization's address from its name.
 pub type Organizations = HashMap<Address, String>;
 
-/// `solana.org/token.transfer`: the organization of the publisher, and the name that the id hashes.
+/// `chewing.glass/token.transfer`: the organization of the publisher, and the name that the id hashes.
 fn document_name(id: &DocumentIdV1, name: &[u8], organizations: &Organizations) -> Result<String, DecompileError> {
     let organization = organizations.get(&id.publisher).ok_or(DecompileError::UnknownPublisher(id.publisher))?;
     let named = Id { organization: organization.clone(), name: utf8(name)?.to_owned() };

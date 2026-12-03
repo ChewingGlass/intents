@@ -1,4 +1,4 @@
-//! `solana.org/bpf.program.upgrade` against the upgradeable loader in LiteSVM. The loader sends the
+//! `chewing.glass/bpf.program.upgrade` against the upgradeable loader in LiteSVM. The loader sends the
 //! buffer's lamports to `spill`, so the builder takes only the authority as the spill.
 
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -11,8 +11,9 @@ const PROGRAM_BUILDER: &[u8] = include_bytes!("../../target/deploy/program_build
 const OLD_EXECUTABLE: &[u8] = include_bytes!("../../target/deploy/test_builder.so");
 const NEW_EXECUTABLE: &[u8] = include_bytes!("../../target/deploy/test_transfer_hook.so");
 const LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
-const INTERFACE: &str = include_str!("../../../definitions/solana.org/interfaces/program/upgrade.json");
-const IMPLEMENTATION: &str = include_str!("../../../definitions/solana.org/implementations/bpf/program/upgrade.json");
+const INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/program/upgrade.json");
+const IMPLEMENTATION: &str =
+    include_str!("../../../definitions/chewing.glass/implementations/bpf/program/upgrade.json");
 const SOL: u64 = 1_000_000_000;
 
 struct Setup {
@@ -61,8 +62,8 @@ fn documents(setup: &Setup, spill: &Address) -> Result<Documents, String> {
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/program.upgrade@^1",
-  "implementation": "solana.org/bpf.program.upgrade@^1",
+  "interface": "chewing.glass/program.upgrade@^1",
+  "implementation": "chewing.glass/bpf.program.upgrade@^1",
   "inputs": {{ "authority": "{}", "program": "{}", "buffer": "{}", "spill": "{spill}" }},
   "options": {{ "verifyIntent": false }}
 }}"#,

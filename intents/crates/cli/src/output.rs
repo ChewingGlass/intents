@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn a_finding_is_an_annotation_on_its_line() {
-        let path = "solana.org/interfaces/token/transfer.json";
+        let path = "chewing.glass/interfaces/token/transfer.json";
         let definition = Definition {
             path: PathBuf::from(path),
             position: Position::parse(Path::new(path)).unwrap(),
@@ -118,7 +118,7 @@ mod tests {
 
         assert_eq!(
             out,
-            "::error file=solana.org/interfaces/token/transfer.json,line=2,col=14,title=invalidValue::`1.0` is not a version: use 100%25%0Ahelp: use `1.0.0`%0Aat /version\n\
+            "::error file=chewing.glass/interfaces/token/transfer.json,line=2,col=14,title=invalidValue::`1.0` is not a version: use 100%25%0Ahelp: use `1.0.0`%0Aat /version\n\
              ::error file=a%2Cb.json,title=strayFile::this file is not at the place of a definition, so lint cannot check it%0Aa definition is at `<organization>/<interfaces|implementations|circuits>/<name>/<version>.json`, \
              with a folder for each part of its dotted name, such as `interfaces/vault/withdraw/`. A part is camelCase, \
              with no dash\n"

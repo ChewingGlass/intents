@@ -172,7 +172,7 @@ mod tests {
     use super::*;
 
     const TEXT: &str = r#"{
-  "id": "solana.org/token.transfer",
+  "id": "chewing.glass/token.transfer",
   "inputs": [
     { "name": "from", "type": "address" }
   ]
@@ -186,7 +186,7 @@ mod tests {
     fn finds_values_and_keys_by_pointer() {
         let index = SpanIndex::build(TEXT);
 
-        assert_eq!(text(index.value("/id").unwrap()), "\"solana.org/token.transfer\"");
+        assert_eq!(text(index.value("/id").unwrap()), "\"chewing.glass/token.transfer\"");
         assert_eq!(text(index.value("/inputs/0/type").unwrap()), "\"address\"");
         assert_eq!(text(index.key("/inputs/0/name").unwrap()), "\"name\"");
         assert!(text(index.value("/inputs/0").unwrap()).starts_with("{ \"name\""));
@@ -194,8 +194,8 @@ mod tests {
 
     #[test]
     fn escapes_slashes_in_keys() {
-        let index = SpanIndex::build(r#"{ "approvals": { "solana.org/splToken.transfer": ["1.0.0"] } }"#);
+        let index = SpanIndex::build(r#"{ "approvals": { "chewing.glass/splToken.transfer": ["1.0.0"] } }"#);
 
-        assert!(index.value("/approvals/solana.org~1splToken.transfer/0").is_some());
+        assert!(index.value("/approvals/chewing.glass~1splToken.transfer/0").is_some());
     }
 }

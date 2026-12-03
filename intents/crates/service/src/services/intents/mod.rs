@@ -88,7 +88,7 @@ enum IndexKind {
     Implementation,
 }
 
-/// An exact version, such as `solana.org/privacyRings.private.shield@1.0.0`, its index entry's tier, and
+/// An exact version, such as `chewing.glass/privacyRings.private.shield@1.0.0`, its index entry's tier, and
 /// the index's deprecation.
 struct Pin {
     kind: IndexKind,

@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/hastra.prime.vault.withdraw",
+  "id": "chewing.glass/hastra.prime.vault.withdraw",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/vault.withdraw@^1",
+  "implements": "chewing.glass/vault.withdraw@^1",
   "annotations": {
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2.",
     "legacyTicket": "vault-stake takes an optional legacy ticket. The program address in its place means none, as Anchor reads it."

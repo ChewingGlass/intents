@@ -2,7 +2,7 @@
 //! with a lowercase letter and holds only letters and digits, such as `proposeAddMember`.
 //!
 //! A document with one version is one file, `<organization>/<kind>/<name folders>.json`, such as
-//! `solana.org/interfaces/vault/withdraw.json`. Its version is in the file, and it is the head.
+//! `chewing.glass/interfaces/vault/withdraw.json`. Its version is in the file, and it is the head.
 //! A document with several versions is a folder of `<version>.json` files. The registry settings of
 //! a document are in the `index` key of one file, which [`crate::indexes`] reads.
 
@@ -73,7 +73,7 @@ impl Position {
         format!("{}/{}", self.organization, self.name)
     }
 
-    /// The file or the folder that holds the document, such as `solana.org/interfaces/vault/withdraw.json`.
+    /// The file or the folder that holds the document, such as `chewing.glass/interfaces/vault/withdraw.json`.
     pub fn place(&self) -> String {
         let folders = self.name.replace('.', "/");
 
@@ -260,29 +260,29 @@ mod tests {
 
     #[test]
     fn reads_a_position_from_the_path() {
-        let one = Position::parse(Path::new("solana.org/implementations/system/token/transfer.json")).unwrap();
-        let folder = Position::parse(Path::new("solana.org/interfaces/vault/withdraw/1.1.0.json")).unwrap();
+        let one = Position::parse(Path::new("chewing.glass/implementations/system/token/transfer.json")).unwrap();
+        let folder = Position::parse(Path::new("chewing.glass/interfaces/vault/withdraw/1.1.0.json")).unwrap();
 
-        assert_eq!(one.id(), "solana.org/system.token.transfer");
+        assert_eq!(one.id(), "chewing.glass/system.token.transfer");
         assert_eq!(one.kind, Kind::Implementation);
         assert_eq!(one.version, None);
-        assert_eq!(one.place(), "solana.org/implementations/system/token/transfer.json");
-        assert_eq!(folder.id(), "solana.org/vault.withdraw");
+        assert_eq!(one.place(), "chewing.glass/implementations/system/token/transfer.json");
+        assert_eq!(folder.id(), "chewing.glass/vault.withdraw");
         assert_eq!(folder.version.as_deref(), Some("1.1.0"));
-        assert_eq!(folder.place(), "solana.org/interfaces/vault/withdraw/");
+        assert_eq!(folder.place(), "chewing.glass/interfaces/vault/withdraw/");
     }
 
     #[test]
     fn a_file_at_another_place_has_no_position() {
         [
-            "solana.org/token.json",
-            "solana.org/intents/token/transfer.json",
-            "solana.org/interfaces/1.0.0.json",
-            "solana.org/interfaces/token.transfer.json",
-            "solana.org/implementations/system-transfer.json",
-            "solana.org/implementations/System/transfer.json",
-            "solana.org/interfaces/token/transfer/index.json",
-            "solana.org/organization.json",
+            "chewing.glass/token.json",
+            "chewing.glass/intents/token/transfer.json",
+            "chewing.glass/interfaces/1.0.0.json",
+            "chewing.glass/interfaces/token.transfer.json",
+            "chewing.glass/implementations/system-transfer.json",
+            "chewing.glass/implementations/System/transfer.json",
+            "chewing.glass/interfaces/token/transfer/index.json",
+            "chewing.glass/organization.json",
         ]
         .iter()
         .for_each(|path| assert_eq!(Position::parse(Path::new(path)), None, "{path}"));
@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(tree.definitions.len(), interfaces + others);
         assert_eq!(tree.of_kind(Kind::Interface).count(), interfaces);
         assert_eq!(tree.indexes.len(), tree.definitions.len());
-        assert!(tree.organizations().contains(&"solana.org"));
+        assert!(tree.organizations().contains(&"chewing.glass"));
         assert!(tree.strays.is_empty());
         assert!(tree.index_problems.is_empty());
     }

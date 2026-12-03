@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
-  "id": "solana.org/bpf.program.release",
+  "id": "chewing.glass/bpf.program.release",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/program.release@^1",
+  "implements": "chewing.glass/program.release@^1",
   "message": "release",
   "recipe": {
     "kind": "flow",
@@ -12,8 +12,8 @@
       {
         "name": "upgrade",
         "intent": {
-          "interface": "solana.org/program.upgrade@^1",
-          "implementation": "solana.org/bpf.program.upgrade@^1",
+          "interface": "chewing.glass/program.upgrade@^1",
+          "implementation": "chewing.glass/bpf.program.upgrade@^1",
           "inputs": {
             "authority": "{inputs.authority}",
             "program": "{inputs.program}",
@@ -25,8 +25,8 @@
       {
         "name": "idl",
         "intent": {
-          "interface": "solana.org/program.setIdl@^1",
-          "implementation": "solana.org/pmp.program.setIdl@^1",
+          "interface": "chewing.glass/program.setIdl@^1",
+          "implementation": "chewing.glass/pmp.program.setIdl@^1",
           "inputs": {
             "authority": "{inputs.authority}",
             "program": "{inputs.program}",

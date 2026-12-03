@@ -1,17 +1,17 @@
 {
   "spec": "sdp-intents@1.4",
   "kind": "interface",
-  "id": "solana.org/token.transfer",
+  "id": "chewing.glass/token.transfer",
   "version": "1.0.0",
-  "suggestions": "solana.org/assets",
+  "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/system.token.transfer": ["1.0.0"],
-      "solana.org/splToken.transfer": ["1.0.0"],
-      "solana.org/token2022.transfer": ["1.0.0"],
-      "solana.org/privacyRings.token.transfer": ["1.0.0"],
-      "solana.org/privacyRings.token.transfer.shieldFirst": ["1.0.0"]
+      "chewing.glass/system.token.transfer": ["1.0.0"],
+      "chewing.glass/splToken.transfer": ["1.0.0"],
+      "chewing.glass/token2022.transfer": ["1.0.0"],
+      "chewing.glass/privacyRings.token.transfer": ["1.0.0"],
+      "chewing.glass/privacyRings.token.transfer.shieldFirst": ["1.0.0"]
     }
   },
   "inputs": [

@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.3",
   "kind": "interface",
-  "id": "solana.org/vault.redeem",
+  "id": "chewing.glass/vault.redeem",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/hastra.wylds.vault.redeem": ["1.0.0"]
+      "chewing.glass/hastra.wylds.vault.redeem": ["1.0.0"]
     }
   },
   "settlement": "async",

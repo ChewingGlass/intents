@@ -40,8 +40,8 @@ const transfer = {
   options: { validForSeconds: 300 },
   intents: [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/splToken.transfer@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/splToken.transfer@^1",
       inputs: { from: bunker.vault, to: bob, mint: USDC, amount: "1000000", memo: null },
     },
   ],
@@ -107,8 +107,8 @@ const solTransfer = {
   ...transfer,
   intents: [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/system.token.transfer@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/system.token.transfer@^1",
       inputs: { from: bunker.vault, to: bob, mint: SYSTEM, amount: "100000000" },
     },
   ],
@@ -131,8 +131,8 @@ const addLabels = {
   ...transfer,
   intents: [
     {
-      interface: "solana.org/labels.add@^1",
-      implementation: "solana.org/sdp.labels.add@^1",
+      interface: "chewing.glass/labels.add@^1",
+      implementation: "chewing.glass/sdp.labels.add@^1",
       inputs: { owner: bunker.vault, addresses: [USDC, bob], labels: ["USDC", "Bob"], kinds: ["mint", "wallet"] },
     },
   ],

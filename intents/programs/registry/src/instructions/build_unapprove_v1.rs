@@ -1,5 +1,5 @@
-//! `solana.org/sdp.registry.unapprove`: the interface's approve authority withdraws an approval. An id
-//! with a version, such as `solana.org/bpf.program.upgrade@1.1.0`, withdraws that version's approval. An id
+//! `chewing.glass/sdp.registry.unapprove`: the interface's approve authority withdraws an approval. An id
+//! with a version, such as `chewing.glass/bpf.program.upgrade@1.1.0`, withdraws that version's approval. An id
 //! without one takes the implementation off the interface's list, so no version stays approved, and
 //! the rent of its place in the list goes to the authority.
 

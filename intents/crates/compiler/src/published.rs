@@ -137,13 +137,13 @@ mod tests {
 
     use super::*;
 
-    const INTERFACE: &str = include_str!("../../../definitions/solana.org/interfaces/token/transfer.json");
+    const INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json");
     const IMPLEMENTATION: &str =
-        include_str!("../../../definitions/solana.org/implementations/system/token/transfer.json");
+        include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json");
     const INTENT: &str = include_str!("../../../fixtures/intents/system-transfer.json");
 
     fn catalog() -> Catalog {
-        Catalog::default().with_publisher("solana.org", Address([7; 32]))
+        Catalog::default().with_publisher("chewing.glass", Address([7; 32]))
     }
 
     /// An intent compiles to the same bytes against the published documents as against their JSON.
@@ -154,8 +154,8 @@ mod tests {
         let implementation = from_json.compile_implementation(IMPLEMENTATION).unwrap().bytes.clone();
 
         let mut published = catalog();
-        published.insert_interface("solana.org", interface).unwrap();
-        published.insert_implementation("solana.org", implementation).unwrap();
+        published.insert_interface("chewing.glass", interface).unwrap();
+        published.insert_implementation("chewing.glass", implementation).unwrap();
 
         assert_eq!(published.compile_intent(INTENT).unwrap().bytes, from_json.compile_intent(INTENT).unwrap().bytes);
     }
@@ -164,11 +164,11 @@ mod tests {
     fn refuses_a_document_of_another_publisher() {
         let mut from_json = catalog();
         let interface = from_json.compile_interface(INTERFACE).unwrap().bytes.clone();
-        let mut other = Catalog::default().with_publisher("solana.org", Address([8; 32]));
+        let mut other = Catalog::default().with_publisher("chewing.glass", Address([8; 32]));
 
         assert_eq!(
-            other.insert_interface("solana.org", interface).err(),
-            Some(PublishedError::Publisher("solana.org".into()))
+            other.insert_interface("chewing.glass", interface).err(),
+            Some(PublishedError::Publisher("chewing.glass".into()))
         );
     }
 }

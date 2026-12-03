@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/sdp.registry.setHead",
+  "id": "chewing.glass/sdp.registry.setHead",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/registry.setHead@^1",
+  "implements": "chewing.glass/registry.setHead@^1",
   "message": "make {outputs.kind} {inputs.document} the head as {inputs.authority}, in place of {outputs.previous}",
   "recipe": {
     "kind": "program",

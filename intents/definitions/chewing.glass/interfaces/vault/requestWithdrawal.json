@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/vault.requestWithdrawal",
+  "id": "chewing.glass/vault.requestWithdrawal",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/hastra.wylds.vault.requestWithdrawal": ["1.0.0"]
+      "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.0"]
     }
   },
   "settlement": "async",

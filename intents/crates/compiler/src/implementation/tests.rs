@@ -87,8 +87,8 @@ fn compiles_the_system_transfer() {
 
 /// A remote transfer with a pinned account, which the interface has no output to bind.
 const REMOTE_TRANSFER: &str = r#"{
-      "spec": "sdp-intents@1.0", "kind": "implementation", "id": "solana.org/remote-transfer", "version": "1.0.0",
-      "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "solana.org/token.transfer@^1",
+      "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/remote-transfer", "version": "1.0.0",
+      "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
       "message": "transfer {inputs.amount} of {inputs.mint}",
       "recipe": { "kind": "remote", "url": "https://example.invalid", "returns": "instructions",
                   "accounts": [{ "name": "wallet", "address": "11111111111111111111111111111112" }] },
@@ -244,20 +244,20 @@ fn reports_every_finding_in_one_pass() {
 
 #[test]
 fn names_the_interfaces_that_exist() {
-    let text = edit(SYSTEM_TRANSFER, "solana.org/token.transfer@^1", "solana.org/token.send@^1");
+    let text = edit(SYSTEM_TRANSFER, "chewing.glass/token.transfer@^1", "chewing.glass/token.send@^1");
     let report = compile_implementation(&text, &catalog()).unwrap_err();
 
     assert_eq!(report.codes(), [Code::UnknownInterface]);
     assert_eq!(
         report.diagnostics.first().unwrap().help.as_deref(),
-        Some("the defined interfaces are `solana.org/token.transfer`")
+        Some("the defined interfaces are `chewing.glass/token.transfer`")
     );
 }
 
 #[test]
 fn an_interface_that_failed_is_not_unknown() {
     let mut catalog = publishers();
-    catalog.add_failed_interface("solana.org/token.transfer");
+    catalog.add_failed_interface("chewing.glass/token.transfer");
 
     let report = compile_implementation(SYSTEM_TRANSFER, &catalog).unwrap_err();
 

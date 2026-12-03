@@ -28,7 +28,7 @@ struct ReadDocuments {
 
 impl ReadDocuments {
     fn compile(interface: &str, implementation: &str, inputs: serde_json::Value) -> Self {
-        let mut catalog = Catalog::default().with_publisher("solana.org", organization_address());
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", organization_address());
         let interface = catalog.compile_interface(interface).unwrap();
         let interface_id = format!("{}@{}", interface.id, interface.version);
         let interface = interface.bytes.clone();
@@ -49,17 +49,18 @@ impl ReadDocuments {
 
     fn token_balance() -> Self {
         Self::compile(
-            include_str!("../../../definitions/solana.org/interfaces/token/balance.json"),
-            include_str!("../../../definitions/solana.org/implementations/splToken/balance.json"),
+            include_str!("../../../definitions/chewing.glass/interfaces/token/balance.json"),
+            include_str!("../../../definitions/chewing.glass/implementations/splToken/balance.json"),
             json!({ "owner": OWNER, "mint": USDC }),
         )
     }
 
     fn kamino_position() -> Self {
-        let implementation = include_str!("../../../definitions/solana.org/implementations/kamino/vault/position.json");
+        let implementation =
+            include_str!("../../../definitions/chewing.glass/implementations/kamino/vault/position.json");
 
         Self::compile(
-            include_str!("../../../definitions/solana.org/interfaces/vault/position.json"),
+            include_str!("../../../definitions/chewing.glass/interfaces/vault/position.json"),
             &implementation
                 .replace("LNuhpDaM2bKkoaGPMDJ4aALq8CGKNz2Xq336bo6Tafy", &bs58::encode(BUILDER.0).into_string()),
             json!({ "owner": OWNER, "vault": VAULT }),
@@ -68,8 +69,8 @@ impl ReadDocuments {
 
     fn kamino_vaults() -> Self {
         Self::compile(
-            include_str!("../../../definitions/solana.org/interfaces/vault/list.json"),
-            include_str!("../../../definitions/solana.org/implementations/kamino/vault/list.json"),
+            include_str!("../../../definitions/chewing.glass/interfaces/vault/list.json"),
+            include_str!("../../../definitions/chewing.glass/implementations/kamino/vault/list.json"),
             json!({ "asset": USDC }),
         )
     }

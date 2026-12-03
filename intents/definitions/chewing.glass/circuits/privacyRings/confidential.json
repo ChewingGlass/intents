@@ -1,7 +1,7 @@
 {
   "spec": "sdp-intents@1.1",
   "kind": "circuit",
-  "id": "solana.org/privacyRings.confidential",
+  "id": "chewing.glass/privacyRings.confidential",
   "version": "1.0.0",
   "protocol": "privacy-rings",
   "proofSystem": "groth16-bn254",

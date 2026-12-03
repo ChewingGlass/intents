@@ -32,8 +32,8 @@ fn intent(implementation: &str, wallets: &Wallets, amount: u64) -> String {
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/{implementation}@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/{implementation}@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }},
   "options": {{ "assertions": false }}
 }}"#,

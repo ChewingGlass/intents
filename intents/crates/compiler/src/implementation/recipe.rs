@@ -160,7 +160,7 @@ impl Build<'_, '_> {
         entries.len()
     }
 
-    /// `solana.org/privacyRings.confidential@1.0.0`: a circuit of the recipe's protocol, at its exact
+    /// `chewing.glass/privacyRings.confidential@1.0.0`: a circuit of the recipe's protocol, at its exact
     /// version.
     fn read_circuit(&mut self, node: &Node<'_>, protocol: ShieldedProtocol) -> Option<DocumentRefV1> {
         let pinned = node.str(self.sink)?;
@@ -452,9 +452,9 @@ mod tests {
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
 
-    const DEPOSIT: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/deposit.json");
+    const DEPOSIT: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
-        include_str!("../../../../definitions/solana.org/implementations/kamino/vault/deposit.json");
+        include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
 
     #[test]
     fn a_builder_binds_only_an_output_that_is_one_address() {

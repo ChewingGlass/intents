@@ -507,14 +507,15 @@ mod tests {
     #[test]
     fn names_the_replacement_and_the_end_of_life_of_a_deprecated_document() {
         let replacement = Address([3; 32]);
-        let ids = HashMap::from([(replacement, Id { organization: "solana.org".into(), name: "new-transfer".into() })]);
+        let ids =
+            HashMap::from([(replacement, Id { organization: "chewing.glass".into(), name: "new-transfer".into() })]);
         let deprecation = Deprecation { replaced_by: Some(replacement), end_of_life: Some(1_814_313_600) };
         let json = deprecation_json(Some(deprecation), &ids);
 
-        assert_eq!(json, json!({ "replacedBy": "solana.org/new-transfer", "endOfLife": "2027-06-30T00:00:00Z" }));
+        assert_eq!(json, json!({ "replacedBy": "chewing.glass/new-transfer", "endOfLife": "2027-06-30T00:00:00Z" }));
         assert_eq!(
-            deprecation_warning("solana.org/old-transfer@1.0.0", &json),
-            "solana.org/old-transfer@1.0.0 is deprecated. Use solana.org/new-transfer instead. Its publisher supports it until 2027-06-30T00:00:00Z"
+            deprecation_warning("chewing.glass/old-transfer@1.0.0", &json),
+            "chewing.glass/old-transfer@1.0.0 is deprecated. Use chewing.glass/new-transfer instead. Its publisher supports it until 2027-06-30T00:00:00Z"
         );
         assert_eq!(deprecation_json(None, &ids), Value::Null);
     }

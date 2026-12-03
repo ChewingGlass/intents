@@ -1,4 +1,4 @@
-//! A proposal of a stated flow: `solana.org/bpf.program.release` upgrades a program whose upgrade
+//! A proposal of a stated flow: `chewing.glass/bpf.program.release` upgrades a program whose upgrade
 //! authority is the multisig's vault, and sets its IDL, in one stored transaction. The proposal's
 //! message names the flow and each step's hash. A vote and the execution take the flow as their
 //! witness, with each step as a part of the stored transaction.

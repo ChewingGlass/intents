@@ -339,7 +339,7 @@ mod tests {
     }
 
     fn resolve(data: &[u8], range: &str) -> Result<String, &'static str> {
-        let range = IdRange::parse(&format!("solana.org/token.transfer@{range}")).unwrap();
+        let range = IdRange::parse(&format!("chewing.glass/token.transfer@{range}")).unwrap();
 
         pick(&IndexView::parse(data).unwrap(), &range)
             .map(|entry| entry.version.to_string())

@@ -13,10 +13,14 @@ fn each_scratch_address_is_new() {
 #[ignore = "needs a mainnet RPC in SDP_INTENTS_RPC_URL"]
 fn plans_an_spl_transfer_over_rpc() {
     let url = std::env::var("SDP_INTENTS_RPC_URL").unwrap();
-    let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
-    catalog.compile_interface(include_str!("../../../definitions/solana.org/interfaces/token/transfer.json")).unwrap();
+    let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
     catalog
-        .compile_implementation(include_str!("../../../definitions/solana.org/implementations/splToken/transfer.json"))
+        .compile_interface(include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"))
+        .unwrap();
+    catalog
+        .compile_implementation(include_str!(
+            "../../../definitions/chewing.glass/implementations/splToken/transfer.json"
+        ))
         .unwrap();
     let plan = catalog.compile_plan(include_str!("../../../fixtures/plans/mainnet/usdc-transfer.json")).unwrap();
 

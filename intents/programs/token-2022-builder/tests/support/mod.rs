@@ -184,8 +184,8 @@ impl Chain {
             r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/token2022.transfer@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/token2022.transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", "amount": "{amount}"{memo} }},
   "options": {{ "verifyIntent": false }}
 }}"#,

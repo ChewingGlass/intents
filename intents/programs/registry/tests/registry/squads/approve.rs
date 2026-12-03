@@ -1,4 +1,4 @@
-//! `solana.org/squads.v4.approve`: a keypair or a bunker votes for the stored transfer.
+//! `chewing.glass/squads.v4.approve`: a keypair or a bunker votes for the stored transfer.
 
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
@@ -173,9 +173,9 @@ fn a_bunker_signature_binds_the_implementation_checks_and_network() {
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.starts_with("solana.org/squads.v4.approve@1.0.0\n\n"));
+    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@1.0.0\n\n"));
 
-    for original in ["solana.org/squads.v4.approve@1.0.0", "Checked: guarantees, instructions", "Network: Mainnet"] {
+    for original in ["chewing.glass/squads.v4.approve@1.0.0", "Checked: guarantees, instructions", "Network: Mainnet"] {
         let other = call.text.replacen(original, &format!("{original} altered"), 1);
         assert_ne!(other, call.text);
         let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();

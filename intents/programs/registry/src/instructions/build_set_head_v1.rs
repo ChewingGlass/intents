@@ -1,4 +1,4 @@
-//! `solana.org/sdp.registry.setHead`: the update authority makes a published version the head of its
+//! `chewing.glass/sdp.registry.setHead`: the update authority makes a published version the head of its
 //! document. The message names the head that it replaces.
 
 use anchor_lang::prelude::*;
@@ -12,7 +12,7 @@ use crate::builder::refusal::{finish, Refusal, Stop};
 use crate::builder::text::{kind_text, version_text};
 use crate::builder::version_args;
 
-/// A change to one version, such as `solana.org/bpf.program.upgrade@1.1.0`.
+/// A change to one version, such as `chewing.glass/bpf.program.upgrade@1.1.0`.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildVersionChangeV1Args<'a> {
     pub document: &'a [u8],

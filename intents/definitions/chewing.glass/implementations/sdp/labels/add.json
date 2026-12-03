@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/sdp.labels.add",
+  "id": "chewing.glass/sdp.labels.add",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/labels.add@^1",
+  "implements": "chewing.glass/labels.add@^1",
   "message": "label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in the book of {inputs.owner}",
   "recipe": {
     "kind": "static",

@@ -10,7 +10,7 @@ use sdp_intents_squads as squads;
 
 use common::{debug, send, solana, spec, squad, Squad, SOL};
 
-const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
+const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
 const TRANSACTION_INDEX: u64 = 1;
 /// The threshold of a multisig follows its discriminator, its create key, and its config authority.
 const THRESHOLD: usize = 8 + 32 + 32;
@@ -21,7 +21,7 @@ fn definition(path: &str) -> Result<String, String> {
     std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).map_err(debug)
 }
 
-/// The plan of `solana.org/multisig.{name}` by `squads.v4.{name}`, with `inputs` after the member,
+/// The plan of `chewing.glass/multisig.{name}` by `squads.v4.{name}`, with `inputs` after the member,
 /// the multisig, and the index. `fee_payer` pays the fee and the rent.
 fn plan(squad: &Squad, name: &str, inputs: &str, fee_payer: &Keypair) -> Result<sdp_intents_planner::Plan, String> {
     let member = squad.members.first().ok_or("no member")?.pubkey();
@@ -29,8 +29,8 @@ fn plan(squad: &Squad, name: &str, inputs: &str, fee_payer: &Keypair) -> Result<
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/multisig.{name}@^1",
-  "implementation": "solana.org/squads.v4.{name}@^1",
+  "interface": "chewing.glass/multisig.{name}@^1",
+  "implementation": "chewing.glass/squads.v4.{name}@^1",
   "inputs": {{ "member": "{member}", "multisig": "{}", "transactionIndex": "{TRANSACTION_INDEX}"{inputs} }},
   "options": {{ "verifyIntent": false }}
 }}"#,

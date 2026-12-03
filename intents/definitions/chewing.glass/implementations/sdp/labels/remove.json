@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/sdp.labels.remove",
+  "id": "chewing.glass/sdp.labels.remove",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/labels.remove@^1",
+  "implements": "chewing.glass/labels.remove@^1",
   "message": "forget the labels of {inputs.addresses} in the book of {inputs.owner}",
   "recipe": {
     "kind": "static",

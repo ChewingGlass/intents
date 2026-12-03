@@ -15,10 +15,10 @@ use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 const IMPLEMENTATION: &str = r#"{
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/remote-transfer",
+  "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/token.transfer@^1",
+  "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
@@ -53,8 +53,8 @@ fn intent(setup: &Setup, amount: u64) -> String {
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/remote-transfer@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/remote-transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         setup.from.pubkey(),
@@ -218,10 +218,10 @@ fn refuses_verify_intent_without_the_assertions() {
 const FROZEN_IMPLEMENTATION: &str = r#"{
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/remote-transfer",
+  "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/token.transfer@^1",
+  "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by a provider",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "transaction" },

@@ -1,5 +1,5 @@
 //! Governance of the registry through a multisig. The vault is the approve authority of
-//! `program.upgrade`, and a member proposes `solana.org/sdp.registry.approve` as a stated intent, so the
+//! `program.upgrade`, and a member proposes `chewing.glass/sdp.registry.approve` as a stated intent, so the
 //! proposal's message names the implementation version and the interface. A vote and the execution
 //! take the approval as their witness, and the execution approves the version.
 
@@ -40,7 +40,7 @@ fn registry_setup(setup: &mut Setup) -> Result<(), Failure> {
 
 fn approval_inputs(setup: &Setup) -> String {
     format!(
-        r#"{{ "authority": "{}", "interface": "solana.org/program.upgrade", "implementation": "solana.org/bpf.program.upgrade@1.1.0" }}"#,
+        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "implementation": "chewing.glass/bpf.program.upgrade@1.1.0" }}"#,
         setup.vault
     )
 }
@@ -74,7 +74,7 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
     registry_setup(&mut setup).unwrap();
     let approval = format!(
-        "approve solana.org/bpf.program.upgrade@1.1.0 for solana.org/program.upgrade as {VAULT_LABEL}; approved versions \
+        "approve chewing.glass/bpf.program.upgrade@1.1.0 for chewing.glass/program.upgrade as {VAULT_LABEL}; approved versions \
          after: 1.0.0, 1.1.0"
     );
 

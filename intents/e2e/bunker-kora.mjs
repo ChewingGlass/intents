@@ -66,8 +66,8 @@ const request = {
   options: { validForSeconds: 300 },
   intents: [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/system.token.transfer@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/system.token.transfer@^1",
       inputs: {
         from: bunker.vault,
         to: recipient.address,
@@ -346,7 +346,7 @@ await rpc("surfnet_setTokenAccount", [
   TOKEN_PROGRAM,
 ]);
 const rentRequest = structuredClone(request);
-rentRequest.intents[0].implementation = "solana.org/splToken.transfer@^1";
+rentRequest.intents[0].implementation = "chewing.glass/splToken.transfer@^1";
 rentRequest.intents[0].inputs.mint = USDC;
 rentRequest.intents[0].inputs.memo = null;
 await refused(
@@ -405,7 +405,7 @@ expect(
 const longRequest = structuredClone(request);
 const labeledKeys = await Promise.all(Array.from({ length: 9 }, () => textSigner()));
 longRequest.intents = [{
-  interface: "solana.org/labels.add@^1", implementation: "solana.org/sdp.labels.add@^1",
+  interface: "chewing.glass/labels.add@^1", implementation: "chewing.glass/sdp.labels.add@^1",
   inputs: { owner: bunker.vault, addresses: labeledKeys.map((key) => key.address),
     labels: labeledKeys.map((_, index) => `label-${index}-` + "m".repeat(20)),
     kinds: labeledKeys.map(() => "wallet") },

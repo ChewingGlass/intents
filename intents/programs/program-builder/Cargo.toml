@@ -1,6 +1,6 @@
 [package]
 name = "program-builder"
-description = "The builder of solana.org/bpf.program.upgrade: a program upgrade from a buffer, with the executable hash and the verify record in its message"
+description = "The builder of chewing.glass/bpf.program.upgrade: a program upgrade from a buffer, with the executable hash and the verify record in its message"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

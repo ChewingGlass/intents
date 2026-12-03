@@ -17,7 +17,7 @@ pub(crate) const SCRATCH: Address = Address([0x5c; 32]);
 /// unless the documents name another rent payer.
 pub(crate) const PAYER: &str = "5ZWj7a1f8tWkjBESHKgrLmXshuXxqeY9SYcfbshpAqPG";
 /// The organization that publishes every test document.
-const ORGANIZATION: &str = "solana.org";
+const ORGANIZATION: &str = "chewing.glass";
 
 pub(crate) fn organization_address() -> Address {
     sdp_intents_registry_client::organization_address(ORGANIZATION).unwrap()
@@ -75,8 +75,8 @@ impl Compiled {
 
     pub(crate) fn compile(implementation: &str, intent: &str) -> Self {
         let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address());
-        let interface =
-            catalog.compile_interface(include_str!("../../../definitions/solana.org/interfaces/token/transfer.json"));
+        let interface = catalog
+            .compile_interface(include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"));
         let interface = interface.unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
 
@@ -87,14 +87,14 @@ impl Compiled {
 
     pub(crate) fn system_transfer(intent: &str) -> Self {
         Self::compile(
-            include_str!("../../../definitions/solana.org/implementations/system/token/transfer.json"),
+            include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json"),
             intent,
         )
     }
 
     pub(crate) fn spl_transfer() -> Self {
         Self::compile(
-            include_str!("../../../definitions/solana.org/implementations/splToken/transfer.json"),
+            include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
             include_str!("../../../fixtures/intents/spl-token-transfer.json"),
         )
     }
@@ -103,14 +103,14 @@ impl Compiled {
     pub(crate) fn privacy_transfer() -> Self {
         let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address());
         catalog
-            .compile_circuit(include_str!("../../../definitions/solana.org/circuits/privacyRings/confidential.json"))
+            .compile_circuit(include_str!("../../../definitions/chewing.glass/circuits/privacyRings/confidential.json"))
             .unwrap();
-        let interface =
-            catalog.compile_interface(include_str!("../../../definitions/solana.org/interfaces/token/transfer.json"));
+        let interface = catalog
+            .compile_interface(include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"));
         let interface = interface.unwrap().bytes.clone();
         let implementation = catalog
             .compile_implementation(include_str!(
-                "../../../definitions/solana.org/implementations/privacyRings/token/transfer.json"
+                "../../../definitions/chewing.glass/implementations/privacyRings/token/transfer.json"
             ))
             .unwrap()
             .bytes
@@ -126,7 +126,7 @@ impl Compiled {
 
     /// The Token-2022 implementation, with its builder at `BUILDER`. The sender pays the rent.
     pub(crate) fn token_2022_transfer() -> Self {
-        let implementation = include_str!("../../../definitions/solana.org/implementations/token2022/transfer.json");
+        let implementation = include_str!("../../../definitions/chewing.glass/implementations/token2022/transfer.json");
         let builder = bs58::encode(BUILDER.0).into_string();
         let compiled = Self::compile(
             &implementation.replace("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp", &builder),

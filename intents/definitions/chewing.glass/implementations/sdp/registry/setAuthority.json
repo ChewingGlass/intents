@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/sdp.registry.setAuthority",
+  "id": "chewing.glass/sdp.registry.setAuthority",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/registry.setAuthority@^1",
+  "implements": "chewing.glass/registry.setAuthority@^1",
   "message": "set the {inputs.role} authority of {outputs.kind} {inputs.document} to {outputs.next} as {inputs.authority}, in place of {outputs.previous}",
   "recipe": {
     "kind": "program",

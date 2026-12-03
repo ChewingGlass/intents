@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.2",
   "kind": "implementation",
-  "id": "solana.org/squads.v4.propose",
+  "id": "chewing.glass/squads.v4.propose",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/multisig.propose@^1",
+  "implements": "chewing.glass/multisig.propose@^1",
   "applies": [
     { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
   ],

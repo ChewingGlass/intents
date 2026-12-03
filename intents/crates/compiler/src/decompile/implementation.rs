@@ -79,7 +79,7 @@ pub fn decompile_implementation(
     ]))
 }
 
-/// `solana.org/token.transfer@^1`. The range is the shortest caret range whose lowest version is
+/// `chewing.glass/token.transfer@^1`. The range is the shortest caret range whose lowest version is
 /// the one that the implementation holds.
 fn implements(
     view: &Implementation<'_>,

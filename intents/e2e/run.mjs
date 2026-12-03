@@ -425,7 +425,7 @@ expect(cli("plan", ...squads).includes("holds every definition"), "the registry 
 
 const organization = await rpc("getAccountInfo", [ORGANIZATION, { encoding: "base64" }]);
 const organizationAuthority = base58(Buffer.from(organization.value.data[0], "base64").subarray(8, 40));
-expect(organizationAuthority === vault, "the vault is the authority of solana.org");
+expect(organizationAuthority === vault, "the vault is the authority of chewing.glass");
 
 const ring = await startRing();
 const localWallet = await startWallet();
@@ -442,17 +442,17 @@ try {
     `it lists ${defined.interfaces} interfaces, ${defined.implementations} implementations, and ${defined.circuits} circuit`,
   );
 
-  const transfer = await service("/v1/interfaces/solana.org/token.transfer");
+  const transfer = await service("/v1/interfaces/chewing.glass/token.transfer");
   expect(transfer.head === "1.0.0", "the interface's head is 1.0.0");
 
-  const published = await service("/v1/interfaces/solana.org/token.transfer/versions/1.0.0");
-  expect(published.document.id === "solana.org/token.transfer", "the service decompiles the interface's document");
+  const published = await service("/v1/interfaces/chewing.glass/token.transfer/versions/1.0.0");
+  expect(published.document.id === "chewing.glass/token.transfer", "the service decompiles the interface's document");
 
-  const recipe = (await service("/v1/implementations/solana.org/token2022.transfer/versions/1.0.0")).document.recipe;
+  const recipe = (await service("/v1/implementations/chewing.glass/token2022.transfer/versions/1.0.0")).document.recipe;
   expect(recipe.kind === "program" && recipe.data.some((segment) => segment.value === "{builder.bumps}"), "and an implementation's, with its builder call");
 
   const candidates = await service(
-    "/v1/interfaces/solana.org/token.transfer/versions/1.0.0/matches",
+    "/v1/interfaces/chewing.glass/token.transfer/versions/1.0.0/matches",
     {
       inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: "1", memo: null },
       payers: { fee: payer.address },
@@ -460,7 +460,7 @@ try {
   );
   const fitting = candidates.implementations.filter((candidate) => candidate.status === "applies").map((candidate) => candidate.id);
   expect(
-    fitting.sort().join() === "solana.org/privacyRings.token.transfer,solana.org/privacyRings.token.transfer.shieldFirst,solana.org/splToken.transfer",
+    fitting.sort().join() === "chewing.glass/privacyRings.token.transfer,chewing.glass/privacyRings.token.transfer.shieldFirst,chewing.glass/splToken.transfer",
     `implementationsFor lists the public and the private transfers of USDC, for the caller to pin one (${fitting.join()})`,
   );
 
@@ -469,13 +469,13 @@ try {
     "transfers",
     plan(payer, [
       {
-        interface: "solana.org/token.transfer@^1",
-        implementation: "solana.org/splToken.transfer@^1",
+        interface: "chewing.glass/token.transfer@^1",
+        implementation: "chewing.glass/splToken.transfer@^1",
         inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: { decimal: "100" }, memo: null },
       },
       {
-        interface: "solana.org/token.transfer@^1",
-        implementation: "solana.org/system.token.transfer@^1",
+        interface: "chewing.glass/token.transfer@^1",
+        implementation: "chewing.glass/system.token.transfer@^1",
         inputs: { from: sender.address, to: receiver.address, mint: SYSTEM, amount: { decimal: "0.25" } },
       },
     ]),
@@ -484,17 +484,17 @@ try {
   expect((await rpc("getBalance", [receiver.address])).value === 250_000_000, "the receiver holds 0.25 SOL");
 
   console.log("the signer's own labels: labels set by intent, then a transfer that prints them");
-  const assets = await service("/v1/labels/solana.org/assets");
+  const assets = await service("/v1/labels/chewing.glass/assets");
   expect(
     assets.entries.length === 10 && assets.entries.some((entry) => entry.label === "USDC" && entry.kind === "mint"),
-    "the registry holds the list solana.org/assets, which suggests input values to UIs",
+    "the registry holds the list chewing.glass/assets, which suggests input values to UIs",
   );
   const labelsAdd = await run(
     "labels-add",
     plan(payer, [
       {
-        interface: "solana.org/labels.add@^1",
-        implementation: "solana.org/sdp.labels.add@^1",
+        interface: "chewing.glass/labels.add@^1",
+        implementation: "chewing.glass/sdp.labels.add@^1",
         inputs: { owner: sender.address, addresses: [USDC, receiver.address], labels: ["USDC", "Receiver"], kinds: ["mint", "wallet"] },
       },
     ]),
@@ -507,8 +507,8 @@ try {
   expect(book.entries.length === 2, "the sender's book holds its 2 labels");
   const labeledTransfer = [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/splToken.transfer@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/splToken.transfer@^1",
       inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: { decimal: "1" }, memo: null },
     },
   ];
@@ -531,8 +531,8 @@ try {
   const receivedBefore = await tokenAmount(rpc, receiver.address, USDC);
   const transferRequest = plan(payer, [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/splToken.transfer@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/splToken.transfer@^1",
       inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: "1000000", memo: null },
     },
   ]);
@@ -544,8 +544,8 @@ try {
     "jupiter-deposit",
     plan(payer, [
       {
-        interface: "solana.org/vault.deposit@^1",
-        implementation: "solana.org/jupiter.lend.vault.deposit@^1",
+        interface: "chewing.glass/vault.deposit@^1",
+        implementation: "chewing.glass/jupiter.lend.vault.deposit@^1",
         inputs: { owner: sender.address, vault: JUPITER_USDT_VAULT, asset: USDT, amount: "100000000", minShares: "90000000" },
       },
     ]),
@@ -565,8 +565,8 @@ try {
     "kamino.vault.deposit",
     plan(payer, [
       {
-        interface: "solana.org/vault.deposit@^1",
-        implementation: "solana.org/kamino.vault.deposit@^1",
+        interface: "chewing.glass/vault.deposit@^1",
+        implementation: "chewing.glass/kamino.vault.deposit@^1",
         inputs: { owner: sender.address, vault: KAMINO_USDC_VAULT, asset: USDC, amount: "100000000", minShares: "1" },
       },
     ]),
@@ -590,8 +590,8 @@ try {
   const { intent, outputs, span } = kaminoDeposit.intents[0];
   const [typescriptLanded] = verifier.landed(kaminoTransaction, [
     {
-      interface: await versionBytes("interfaces/solana.org/vault.deposit"),
-      implementation: await versionBytes("implementations/solana.org/kamino.vault.deposit"),
+      interface: await versionBytes("interfaces/chewing.glass/vault.deposit"),
+      implementation: await versionBytes("implementations/chewing.glass/kamino.vault.deposit"),
       intent,
       outputs,
       span,
@@ -609,8 +609,8 @@ try {
     "kamino.vault.withdraw",
     plan(payer, [
       {
-        interface: "solana.org/vault.withdraw@^1",
-        implementation: "solana.org/kamino.vault.withdraw@^1",
+        interface: "chewing.glass/vault.withdraw@^1",
+        implementation: "chewing.glass/kamino.vault.withdraw@^1",
         inputs: {
           owner: sender.address,
           vault: KAMINO_USDC_VAULT,
@@ -636,8 +636,8 @@ try {
     "ondo-deposit",
     plan(payer, [
       {
-        interface: "solana.org/vault.deposit@^1",
-        implementation: "solana.org/ondo.usdy.vault.deposit@^1",
+        interface: "chewing.glass/vault.deposit@^1",
+        implementation: "chewing.glass/ondo.usdy.vault.deposit@^1",
         inputs: { owner: sender.address, vault: USDY, asset: USDC, amount: "100000000", minShares: "80000000" },
       },
     ]),
@@ -655,8 +655,8 @@ try {
     "ondo-withdraw",
     plan(payer, [
       {
-        interface: "solana.org/vault.withdraw@^1",
-        implementation: "solana.org/ondo.usdy.vault.withdraw@^1",
+        interface: "chewing.glass/vault.withdraw@^1",
+        implementation: "chewing.glass/ondo.usdy.vault.withdraw@^1",
         inputs: { owner: sender.address, vault: USDY, asset: USDC, shares: "50000000", minAmount: "50000000" },
       },
     ]),
@@ -669,8 +669,8 @@ try {
     "hastra-deposit",
     plan(payer, [
       {
-        interface: "solana.org/vault.deposit@^1",
-        implementation: "solana.org/hastra.prime.vault.deposit@^1",
+        interface: "chewing.glass/vault.deposit@^1",
+        implementation: "chewing.glass/hastra.prime.vault.deposit@^1",
         inputs: { owner: sender.address, vault: PRIME, asset: USDC, amount: "100000000", minShares: "80000000" },
       },
     ]),
@@ -685,13 +685,13 @@ try {
     asRentPayer(
       plan(payer, [
         {
-          interface: "solana.org/vault.withdraw@^1",
-          implementation: "solana.org/hastra.prime.vault.withdraw@^1",
+          interface: "chewing.glass/vault.withdraw@^1",
+          implementation: "chewing.glass/hastra.prime.vault.withdraw@^1",
           inputs: { owner: sender.address, vault: PRIME, asset: WYLDS, shares: "50000000", minAmount: "50000000" },
         },
         {
-          interface: "solana.org/vault.requestWithdrawal@^1",
-          implementation: "solana.org/hastra.wylds.vault.requestWithdrawal@^1",
+          interface: "chewing.glass/vault.requestWithdrawal@^1",
+          implementation: "chewing.glass/hastra.wylds.vault.requestWithdrawal@^1",
           inputs: { owner: sender.address, vault: WYLDS, asset: USDC, amount: "50000000" },
         },
       ]),
@@ -708,8 +708,8 @@ try {
     asRentPayer(
       plan(payer, [
         {
-          interface: "solana.org/vault.cancelRequest@^1",
-          implementation: "solana.org/hastra.wylds.vault.cancelRequest@^1",
+          interface: "chewing.glass/vault.cancelRequest@^1",
+          implementation: "chewing.glass/hastra.wylds.vault.cancelRequest@^1",
           inputs: { owner: sender.address, vault: WYLDS },
         },
       ]),
@@ -723,8 +723,8 @@ try {
   const redeem = asRentPayer(
     plan(payer, [
       {
-        interface: "solana.org/vault.redeem@^1",
-        implementation: "solana.org/hastra.wylds.vault.redeem@^1",
+        interface: "chewing.glass/vault.redeem@^1",
+        implementation: "chewing.glass/hastra.wylds.vault.redeem@^1",
         inputs: { owner: sender.address, vault: WYLDS, asset: USDC, amount: "20000000" },
       },
     ]),
@@ -760,8 +760,8 @@ try {
     asRentPayer(
       plan(payer, [
         {
-          interface: "solana.org/vault.cancelRequest@^1",
-          implementation: "solana.org/hastra.wylds.vault.cancelRequest@^1",
+          interface: "chewing.glass/vault.cancelRequest@^1",
+          implementation: "chewing.glass/hastra.wylds.vault.cancelRequest@^1",
           inputs: { owner: sender.address, vault: WYLDS },
         },
       ]),
@@ -779,17 +779,17 @@ try {
   const walletBefore = await tokenAmount(rpc, PROVIDER_WALLET, USDC);
   const providerRequest = plan(payer, [
     {
-      interface: "solana.org/vault.requestDeposit@^1",
-      implementation: "solana.org/testProvider.vault.requestDeposit@^1",
+      interface: "chewing.glass/vault.requestDeposit@^1",
+      implementation: "chewing.glass/testProvider.vault.requestDeposit@^1",
       inputs: { owner: sender.address, vault: NOPAL, asset: USDC, amount: "10000000" },
       options: { verifyIntent: false, assertions: false },
     },
   ]);
-  const listed = await service("/v1/implementations/solana.org/testProvider.vault.requestDeposit");
+  const listed = await service("/v1/implementations/chewing.glass/testProvider.vault.requestDeposit");
   expect(listed.deprecation?.endOfLife === "2027-06-30T00:00:00Z", "the registry lists the test provider's end of life");
   const warned = await service("/v1/intents", providerRequest);
   expect(
-    warned.warnings?.[0]?.startsWith("solana.org/testProvider.vault.requestDeposit@1.0.0 is deprecated"),
+    warned.warnings?.[0]?.startsWith("chewing.glass/testProvider.vault.requestDeposit@1.0.0 is deprecated"),
     "starting a request with a deprecated implementation warns the caller",
   );
   const provided = await run("provider-deposit", providerRequest, [payer, sender]);
@@ -825,8 +825,8 @@ try {
     "/v1/prepare",
     plan(payer, [
       {
-        interface: "solana.org/vault.deposit@^1",
-        implementation: "solana.org/ondo.usdy.vault.deposit@^1",
+        interface: "chewing.glass/vault.deposit@^1",
+        implementation: "chewing.glass/ondo.usdy.vault.deposit@^1",
         inputs: { owner: sender.address, vault: USDY, asset: USDC, amount: "10000000", minShares: "8000000" },
       },
     ]),
@@ -845,8 +845,8 @@ try {
 
   const privateTransfer = plan(sender, [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/privacyRings.token.transfer@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/privacyRings.token.transfer@^1",
       inputs: { from: sender.address, to: payer.address, mint: SYSTEM, amount: "250000000" },
     },
   ]);
@@ -922,8 +922,8 @@ try {
   console.log("a flow of two steps: shield public SOL, then send it privately");
   const send = plan(payer, [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/privacyRings.token.transfer.shieldFirst@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^1",
       inputs: { from: payer.address, to: sender.address, mint: SYSTEM, amount: "500000000" },
     },
   ]);
@@ -945,8 +945,8 @@ try {
   const shieldMessage = shieldSigning.next.steps[0].message;
   expect(
     shieldMessage.includes("Step: 1 of 2") &&
-      shieldMessage.includes("Flow: solana.org/privacyRings.token.transfer.shieldFirst@1.0.0\nprivately send ") &&
-      shieldMessage.includes("Approvals: 2\nIf it stops after step 1: recover with solana.org/privacyRings.private.unshield@^1\nFee: "),
+      shieldMessage.includes("Flow: chewing.glass/privacyRings.token.transfer.shieldFirst@1.0.0\nprivately send ") &&
+      shieldMessage.includes("Approvals: 2\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^1\nFee: "),
     `the shield's message names its place in the flow: ${shieldMessage.slice(0, 160)}`,
   );
   expect(
@@ -971,8 +971,8 @@ try {
   console.log("an unshield: private SOL out of the ring to a public address");
   const unshield = plan(payer, [
     {
-      interface: "solana.org/private.unshield@^1",
-      implementation: "solana.org/privacyRings.private.unshield@^1",
+      interface: "chewing.glass/private.unshield@^1",
+      implementation: "chewing.glass/privacyRings.private.unshield@^1",
       inputs: { owner: sender.address, to: authority.address, mint: SYSTEM, amount: "250000000" },
     },
   ]);
@@ -992,8 +992,8 @@ try {
   console.log("a flow stopped after its first step: its recovery unshields what the shield moved");
   const stopRequest = plan(payer, [
     {
-      interface: "solana.org/token.transfer@^1",
-      implementation: "solana.org/privacyRings.token.transfer.shieldFirst@^1",
+      interface: "chewing.glass/token.transfer@^1",
+      implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^1",
       inputs: { from: sender.address, to: payer.address, mint: SYSTEM, amount: "100000000" },
     },
   ]);
@@ -1002,7 +1002,7 @@ try {
     "/v1/intents/continue", { progress: stopStarted.progress, built: await build(stopStarted.next.spend) },
   );
   expect(
-    stopShieldSigning.next.steps[0].message.includes("\nIf it stops after step 1: recover with solana.org/privacyRings.private.unshield@^1"),
+    stopShieldSigning.next.steps[0].message.includes("\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^1"),
     "the shield's message names its recovery",
   );
   const shieldStep = stopShieldSigning.next.steps[0];
@@ -1045,7 +1045,7 @@ try {
   await wallet("/ring/asset", { payer: sender.address, mint: USDC });
   await rpc("surfnet_setTokenAccount", [authority.address, USDC, { amount: 0 }, TOKEN_PROGRAM]);
   const usdcIntent = (interfaceName, implementation, inputs) => plan(payer, [
-    { interface: `solana.org/${interfaceName}@^1`, implementation: `solana.org/${implementation}@^1`, inputs },
+    { interface: `chewing.glass/${interfaceName}@^1`, implementation: `chewing.glass/${implementation}@^1`, inputs },
   ]);
 
   const shieldUsdc = await runFlow(

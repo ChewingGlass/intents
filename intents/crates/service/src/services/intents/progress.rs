@@ -15,7 +15,7 @@ pub const VERSION: u8 = 2;
 pub struct Progress {
     pub v: u8,
     pub request: crate::requests::plan::PlanRequest,
-    /// Exact ids, such as `solana.org/privacyRings.private.shield@1.0.0`, read when the flow started.
+    /// Exact ids, such as `chewing.glass/privacyRings.private.shield@1.0.0`, read when the flow started.
     pub pins: Vec<String>,
     #[serde(default)]
     pub steps: BTreeMap<String, StepRecord>,
@@ -126,7 +126,7 @@ impl Progress {
         Ok(())
     }
 
-    /// The exact id that the flow pinned for `id`, such as `solana.org/privacyRings.private.shield`.
+    /// The exact id that the flow pinned for `id`, such as `chewing.glass/privacyRings.private.shield`.
     pub fn pinned(&self, id: &str) -> Option<&str> {
         self.pins.iter().map(String::as_str).find(|pin| pin.split_once('@').is_some_and(|(pinned, _)| pinned == id))
     }

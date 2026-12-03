@@ -114,7 +114,7 @@ impl Build {
         limits::check(&mut self.sink, pointer, "landed outputs", schema.landed.len(), limits::OUTPUTS);
     }
 
-    /// `"solana.org/tokens"`: the organization that owns the list, and its name.
+    /// `"chewing.glass/tokens"`: the organization that owns the list, and its name.
     pub(super) fn suggestions(&mut self, node: &Node<'_>, catalog: &Catalog) -> Option<Suggestion> {
         let id = reported(Id::parse(node.str(&mut self.sink)?), node, &mut self.sink)?;
         let Some(owner) = catalog.publisher(&id.organization) else {

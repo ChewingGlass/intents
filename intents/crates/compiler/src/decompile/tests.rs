@@ -256,7 +256,7 @@ fn decompiled_json_differs_from_the_source_only_in_canonical_spellings() {
         format!("{} /cluster: \"5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d\" became \"mainnet\"", definition.path)
     });
 
-    let flag_order = "solana.org/implementations/hastra/prime/vault/withdraw.json /recipe/accounts/1: \
+    let flag_order = "chewing.glass/implementations/hastra/prime/vault/withdraw.json /recipe/accounts/1: \
                       keys [\"name\", \"address\", \"signer\", \"writable\"] became [\"name\", \"address\", \"writable\", \"signer\"]";
 
     let mut expected: Vec<String> = clusters.chain([flag_order.to_owned()]).collect();
@@ -295,8 +295,8 @@ fn bytes_that_do_not_parse_are_an_error() {
 /// A declared account that looks like one the compiler adds stays declared, because its name comes
 /// before the instruction literals in the pool.
 const DECLARED_PROGRAM: &str = r#"{
-  "spec": "sdp-intents@1.0", "kind": "implementation", "id": "solana.org/declared-program", "version": "1.0.0",
-  "cluster": "mainnet", "implements": "solana.org/token.transfer@^1",
+  "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
+  "cluster": "mainnet", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {inputs.amount} SOL to {inputs.to}",
   "recipe": {
     "kind": "static",
@@ -317,7 +317,7 @@ fn keeps_a_declared_account_that_looks_added() {
     let mut catalog = crate::test_support::catalog();
     let interface = catalog.interfaces().next().unwrap().bytes.clone();
     let bytes = catalog.compile_implementation(DECLARED_PROGRAM).unwrap().bytes.clone();
-    let organizations = Organizations::from([(crate::test_support::SOLANA_ORG, "solana.org".to_owned())]);
+    let organizations = Organizations::from([(crate::test_support::SOLANA_ORG, "chewing.glass".to_owned())]);
 
     let json = decompile_implementation(&bytes, &interface, &organizations).unwrap();
     let recompiled = catalog.compile_implementation(&json.to_string()).unwrap();

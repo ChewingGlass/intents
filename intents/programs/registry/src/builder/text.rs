@@ -74,7 +74,7 @@ pub fn address_text(address: &Address) -> String {
     base58(&sdp_intents_spec::Address(address.to_bytes()))
 }
 
-/// The id of `name` under `organization`, such as `solana.org/bpf.program.upgrade@1.1.0`.
+/// The id of `name` under `organization`, such as `chewing.glass/bpf.program.upgrade@1.1.0`.
 pub fn id_text(organization: &[u8], name: &[u8], version: Option<&SemverV1>) -> String {
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
     let version = version.map(|version| format!("@{}", version_text(version))).unwrap_or_default();

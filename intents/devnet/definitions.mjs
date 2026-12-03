@@ -1,4 +1,4 @@
-// Writes the devnet definitions tree from `definitions/solana.org`, as `chewing.glass`:
+// Writes the devnet definitions tree from `definitions/chewing.glass`:
 //
 //     node devnet/definitions.mjs [--rpc <devnet url>] [--out target/devnet/definitions]
 //
@@ -19,12 +19,11 @@ const { values: args } = parseArgs({
   },
 });
 
-const SOURCE_ORGANIZATION = "solana.org";
 const ORGANIZATION = "chewing.glass";
-const SOURCE = join("definitions", SOURCE_ORGANIZATION);
+const SOURCE = join("definitions", ORGANIZATION);
 const OFFCHAIN_RECIPES = new Set(["remote", "shielded"]);
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const REFERENCE = new RegExp(`"${SOURCE_ORGANIZATION.replace(".", "\\.")}/([A-Za-z0-9.]+)@`, "g");
+const REFERENCE = new RegExp(`"${ORGANIZATION.replace(".", "\\.")}/([A-Za-z0-9.]+)@`, "g");
 const MAX_ACCOUNTS_PER_CALL = 100;
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 
@@ -92,8 +91,8 @@ const runnable = implementations.filter(
 
 /// Drops an implementation that names a dropped implementation, until none does.
 const keep = (kept) => {
-  const ids = new Set(kept.map(({ json }) => json.id.slice(SOURCE_ORGANIZATION.length + 1)));
-  const isImplementation = (id) => implementations.some(({ json }) => json.id === `${SOURCE_ORGANIZATION}/${id}`);
+  const ids = new Set(kept.map(({ json }) => json.id.slice(ORGANIZATION.length + 1)));
+  const isImplementation = (id) => implementations.some(({ json }) => json.id === `${ORGANIZATION}/${id}`);
   const next = kept.filter(({ text }) => referencesOf(text).every((id) => !isImplementation(id) || ids.has(id)));
 
   return next.length === kept.length ? kept : keep(next);
@@ -103,7 +102,7 @@ const keptImplementations = keep(runnable);
 const keptIds = new Set(keptImplementations.map(({ json }) => json.id));
 const referenced = new Set(keptImplementations.flatMap(({ text }) => referencesOf(text)));
 const keptInterfaces = documents.filter(
-  ({ kind, json }) => kind === "interfaces" && referenced.has(json.id.slice(SOURCE_ORGANIZATION.length + 1)),
+  ({ kind, json }) => kind === "interfaces" && referenced.has(json.id.slice(ORGANIZATION.length + 1)),
 );
 
 const withKeptApprovals = (json) =>
@@ -125,14 +124,13 @@ const written = [
   ...documents.filter(({ kind }) => kind === "labels").map((document) => ({ ...document, json: withDevnetLabels(document.json) })),
 ];
 
-const renamed = (text) => text.replaceAll(`${SOURCE_ORGANIZATION}/`, `${ORGANIZATION}/`);
 const root = join(args.out, ORGANIZATION);
 rmSync(args.out, { recursive: true, force: true });
 
 for (const { path, json } of written) {
   const target = join(root, relative(SOURCE, path));
   mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, `${renamed(JSON.stringify(json, null, 2))}\n`);
+  writeFileSync(target, `${JSON.stringify(json, null, 2)}\n`);
 }
 
 const dropped = implementations.filter(({ json }) => !keptIds.has(json.id)).map(({ json }) => json.id);

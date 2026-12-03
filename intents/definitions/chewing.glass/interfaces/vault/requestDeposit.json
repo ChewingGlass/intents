@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/vault.requestDeposit",
+  "id": "chewing.glass/vault.requestDeposit",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/testProvider.vault.requestDeposit": ["1.0.0"]
+      "chewing.glass/testProvider.vault.requestDeposit": ["1.0.0"]
     }
   },
   "settlement": "async",

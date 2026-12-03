@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/squads.v4.proposeAddMember",
+  "id": "chewing.glass/squads.v4.proposeAddMember",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/multisig.proposeAddMember@^1",
+  "implements": "chewing.glass/multisig.proposeAddMember@^1",
   "applies": [
     {
       "account": "{inputs.multisig}",

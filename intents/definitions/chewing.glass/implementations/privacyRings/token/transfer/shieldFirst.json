@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
-  "id": "solana.org/privacyRings.token.transfer.shieldFirst",
+  "id": "chewing.glass/privacyRings.token.transfer.shieldFirst",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/token.transfer@^1",
+  "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.memo}", "present": false }],
   "message": "privately send {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, after shielding that amount of public funds",
   "recipe": {
@@ -13,8 +13,8 @@
       {
         "name": "shield",
         "intent": {
-          "interface": "solana.org/private.shield@^1",
-          "implementation": "solana.org/privacyRings.private.shield@^1",
+          "interface": "chewing.glass/private.shield@^1",
+          "implementation": "chewing.glass/privacyRings.private.shield@^1",
           "inputs": {
             "owner": "{inputs.from}",
             "mint": "{inputs.mint}",
@@ -22,8 +22,8 @@
           }
         },
         "recover": {
-          "interface": "solana.org/private.unshield@^1",
-          "implementation": "solana.org/privacyRings.private.unshield@^1",
+          "interface": "chewing.glass/private.unshield@^1",
+          "implementation": "chewing.glass/privacyRings.private.unshield@^1",
           "inputs": {
             "owner": "{inputs.from}",
             "to": "{inputs.from}",
@@ -35,8 +35,8 @@
       {
         "name": "transfer",
         "intent": {
-          "interface": "solana.org/token.transfer@^1",
-          "implementation": "solana.org/privacyRings.token.transfer@^1",
+          "interface": "chewing.glass/token.transfer@^1",
+          "implementation": "chewing.glass/privacyRings.token.transfer@^1",
           "inputs": {
             "from": "{inputs.from}",
             "to": "{inputs.to}",

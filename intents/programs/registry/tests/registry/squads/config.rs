@@ -22,8 +22,8 @@ fn config_plan(
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/{interface}@^1",
-  "implementation": "solana.org/{implementation}@^1",
+  "interface": "chewing.glass/{interface}@^1",
+  "implementation": "chewing.glass/{implementation}@^1",
   "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{NEXT_INDEX}"{inputs} }}
 }}"#,
         setup.voter, setup.multisig,

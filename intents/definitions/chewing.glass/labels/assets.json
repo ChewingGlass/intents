@@ -1,5 +1,5 @@
 {
-  "id": "solana.org/assets",
+  "id": "chewing.glass/assets",
   "labels": [
     { "address": "11111111111111111111111111111111", "label": "SOL", "kind": "mint" },
     { "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "label": "USDC", "kind": "mint" },

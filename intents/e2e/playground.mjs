@@ -32,7 +32,7 @@ for (const { address } of wallets.slice(0, 2)) {
 
 await rpc("surfnet_setTokenAccount", [PROVIDER_WALLET, USDC, { amount: 0 }, TOKEN_PROGRAM]);
 
-// The `authority` wallet is the registry's admin, so it admits `solana.org`.
+// The `authority` wallet is the registry's admin, so it admits `chewing.glass`.
 await publishDefinitions(rpc, RPC, authority);
 
 // The ring program's ring and its user tree, which bunker owners register in for private spends.

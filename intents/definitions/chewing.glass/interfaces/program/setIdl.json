@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/program.setIdl",
+  "id": "chewing.glass/program.setIdl",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/pmp.program.setIdl": ["1.0.0"]
+      "chewing.glass/pmp.program.setIdl": ["1.0.0"]
     }
   },
   "inputs": [

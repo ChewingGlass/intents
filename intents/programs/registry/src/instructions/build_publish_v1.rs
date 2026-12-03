@@ -1,4 +1,4 @@
-//! `solana.org/sdp.registry.publish`: the update authority publishes the document in a buffer as a new
+//! `chewing.glass/sdp.registry.publish`: the update authority publishes the document in a buffer as a new
 //! version. A writer fills the buffer first, over several transactions, and the registry checks no
 //! authority there, so only the publish is an intent. The builder reads the document from the buffer,
 //! so the message names its id and its SHA-256. A change to the buffer after the plan changes the

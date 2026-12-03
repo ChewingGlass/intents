@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/sdp.registry.remove",
+  "id": "chewing.glass/sdp.registry.remove",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/registry.remove@^1",
+  "implements": "chewing.glass/registry.remove@^1",
   "message": "remove {outputs.kind} {inputs.document} as {inputs.authority}: it no longer plans, it cannot be published again, and its rent goes to {inputs.authority}",
   "recipe": {
     "kind": "program",

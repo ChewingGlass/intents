@@ -1,5 +1,5 @@
 //! An organization's labels lists, `<organization>/labels/<name folders>.json` (`DESIGN.md`, 4.5):
-//! `{ "id": "solana.org/tokens", "labels": [{ "address", "label", "kind" }] }`. A list suggests
+//! `{ "id": "chewing.glass/tokens", "labels": [{ "address", "label", "kind" }] }`. A list suggests
 //! values to UIs. No message prints it, because its owner can change it.
 
 use serde_json::Value;
@@ -98,8 +98,8 @@ mod tests {
 
     fn file(text: &str) -> LabelsFile {
         LabelsFile {
-            path: PathBuf::from("solana.org/labels/tokens.json"),
-            organization: "solana.org".into(),
+            path: PathBuf::from("chewing.glass/labels/tokens.json"),
+            organization: "chewing.glass".into(),
             name: "tokens".into(),
             text: text.into(),
         }
@@ -108,20 +108,21 @@ mod tests {
     #[test]
     fn reads_a_list_and_refuses_a_shared_address_or_label() {
         let list = read_list(&file(&format!(
-            r#"{{ "id": "solana.org/tokens", "labels": [{{ "address": "{USDC}", "label": "USDC", "kind": "mint" }}] }}"#
+            r#"{{ "id": "chewing.glass/tokens", "labels": [{{ "address": "{USDC}", "label": "USDC", "kind": "mint" }}] }}"#
         )))
         .unwrap();
         assert_eq!(list.entries.len(), 1);
 
         let twice = format!(
-            r#"{{ "id": "solana.org/tokens", "labels": [
+            r#"{{ "id": "chewing.glass/tokens", "labels": [
                 {{ "address": "{USDC}", "label": "USDC", "kind": "mint" }},
                 {{ "address": "{USDC}", "label": "USD Coin", "kind": "mint" }} ] }}"#
         );
 
         assert_eq!(read_list(&file(&twice)).unwrap_err().codes(), [Code::DuplicateName]);
 
-        let wrong = r#"{ "id": "solana.org/other", "labels": [{ "address": "x", "label": "A|B", "kind": "Mint" }] }"#;
+        let wrong =
+            r#"{ "id": "chewing.glass/other", "labels": [{ "address": "x", "label": "A|B", "kind": "Mint" }] }"#;
         assert_eq!(read_list(&file(wrong)).unwrap_err().codes(), [Code::PathMismatch, Code::InvalidValue]);
     }
 }

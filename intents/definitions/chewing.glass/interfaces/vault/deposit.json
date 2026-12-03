@@ -1,16 +1,16 @@
 {
   "spec": "sdp-intents@1.4",
   "kind": "interface",
-  "id": "solana.org/vault.deposit",
+  "id": "chewing.glass/vault.deposit",
   "version": "1.0.0",
-  "suggestions": "solana.org/assets",
+  "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/jupiter.lend.vault.deposit": ["1.0.0"],
-      "solana.org/kamino.vault.deposit": ["1.0.0"],
-      "solana.org/ondo.usdy.vault.deposit": ["1.0.0"],
-      "solana.org/hastra.prime.vault.deposit": ["1.0.0"]
+      "chewing.glass/jupiter.lend.vault.deposit": ["1.0.0"],
+      "chewing.glass/kamino.vault.deposit": ["1.0.0"],
+      "chewing.glass/ondo.usdy.vault.deposit": ["1.0.0"],
+      "chewing.glass/hastra.prime.vault.deposit": ["1.0.0"]
     }
   },
   "inputs": [

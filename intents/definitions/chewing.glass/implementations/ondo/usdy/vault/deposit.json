@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/ondo.usdy.vault.deposit",
+  "id": "chewing.glass/ondo.usdy.vault.deposit",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/vault.deposit@^1",
+  "implements": "chewing.glass/vault.deposit@^1",
   "annotations": {
     "endpoint": "The local Jupiter swap wrapper of the prototype, intents/adapters/jupiter.mjs. A published implementation names SDP's hosted wrapper."
   },

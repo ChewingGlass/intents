@@ -1,6 +1,6 @@
 [package]
 name = "token-2022-builder"
-description = "The builder of solana.org/token2022.transfer: a Token-2022 transfer, with what the mint's extensions need"
+description = "The builder of chewing.glass/token2022.transfer: a Token-2022 transfer, with what the mint's extensions need"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

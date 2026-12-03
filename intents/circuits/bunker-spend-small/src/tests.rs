@@ -8,6 +8,7 @@ use bunker_testing::{
 
 use crate::{TEXT_WORDS, bunker_spend_small};
 
+/// The committed proof fixtures prove this exact text, so it keeps its original organization.
 const TEXT: &str = "deposit 100 of EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v from 7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t into Kamino vault HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E for at least 99.99 of 7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS || solana.org/kamino-deposit@1.0.0 | checked onchain: instructions and guarantees || bunker private on mainnet | expires 2026-11-17T12:00:00Z";
 
 fn alice() -> Wallet {

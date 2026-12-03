@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/squads.v4.proposeRemoveMember",
+  "id": "chewing.glass/squads.v4.proposeRemoveMember",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/multisig.proposeRemoveMember@^1",
+  "implements": "chewing.glass/multisig.proposeRemoveMember@^1",
   "applies": [
     {
       "account": "{inputs.multisig}",

@@ -54,7 +54,7 @@ fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<S
         authority,
     };
 
-    sync.organization_creator("solana.org")
+    sync.organization_creator("chewing.glass")
 }
 
 #[test]
@@ -76,16 +76,16 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
     let (organizations, rest) = steps.split_at(tree.organizations().len());
 
     assert!(organizations.iter().all(|step| step.starts_with("create the organization ")));
-    assert!(organizations.contains(&"create the organization solana.org".to_owned()));
+    assert!(organizations.contains(&"create the organization chewing.glass".to_owned()));
     assert!(!rest.iter().any(|step| step.starts_with("create the organization ")));
     assert!(
-        position("publish solana.org/token.transfer@1.0.0")
-            < position("create the implementation index solana.org/system.token.transfer")
+        position("publish chewing.glass/token.transfer@1.0.0")
+            < position("create the implementation index chewing.glass/system.token.transfer")
     );
 
     assert!(
-        position("approve solana.org/system.token.transfer for solana.org/token.transfer")
-            < position("publish solana.org/system.token.transfer@1.0.0")
+        position("approve chewing.glass/system.token.transfer for chewing.glass/token.transfer")
+            < position("publish chewing.glass/system.token.transfer@1.0.0")
     );
 
     assert!(steps.last().is_some_and(|step| step.starts_with("set the head of ")));
@@ -152,7 +152,7 @@ proptest::proptest! {
 fn moves_each_authority_last() {
     let tree = definitions();
     let mut settings = read_settings(&tree).unwrap();
-    settings.organizations.push(OrganizationSettings { organization: "solana.org".into(), authority: Some(VAULT) });
+    settings.organizations.push(OrganizationSettings { organization: "chewing.glass".into(), authority: Some(VAULT) });
     settings.indexes.iter_mut().for_each(|index| index.head = None);
 
     let token_transfer = settings.indexes.iter_mut().find(|index| index.id.name == "token.transfer").unwrap();
@@ -162,6 +162,6 @@ fn moves_each_authority_last() {
 
     let [.., approve_move, organization_move] = steps.as_slice() else { panic!("the plan has no moves") };
 
-    assert_eq!(*approve_move, format!("move the approve authority of solana.org/token.transfer to {vault}"));
-    assert_eq!(*organization_move, format!("move the authority of solana.org to {vault}"));
+    assert_eq!(*approve_move, format!("move the approve authority of chewing.glass/token.transfer to {vault}"));
+    assert_eq!(*organization_move, format!("move the authority of chewing.glass to {vault}"));
 }

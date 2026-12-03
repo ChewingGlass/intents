@@ -13,7 +13,7 @@ use sdp_intents_spec::Address;
 use crate::error::ServiceError;
 use crate::Service;
 
-/// `GET /v1/labels/{organization}/{name}`: an organization's list, such as `solana.org/assets`.
+/// `GET /v1/labels/{organization}/{name}`: an organization's list, such as `chewing.glass/assets`.
 pub async fn list(service: &Service, organization: &str, name: &str) -> Result<Value, ServiceError> {
     let owner = organization_address(organization).map_err(refused)?;
     let address = labels_address(&owner, name).map_err(refused)?;

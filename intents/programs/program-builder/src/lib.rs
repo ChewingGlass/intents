@@ -1,5 +1,5 @@
-//! The builder of `solana.org/bpf.program.upgrade` (`instructions/build_upgrade_v1.rs`) and
-//! `solana.org/pmp.program.setIdl` (`instructions/build_set_idl_v1.rs`).
+//! The builder of `chewing.glass/bpf.program.upgrade` (`instructions/build_upgrade_v1.rs`) and
+//! `chewing.glass/pmp.program.setIdl` (`instructions/build_set_idl_v1.rs`).
 
 use anchor_lang::prelude::*;
 

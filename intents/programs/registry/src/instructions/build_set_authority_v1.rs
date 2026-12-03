@@ -1,6 +1,6 @@
-//! `solana.org/sdp.registry.setAuthority`: an authority hands its role to another key. The role is
+//! `chewing.glass/sdp.registry.setAuthority`: an authority hands its role to another key. The role is
 //! `update` or `approve` of a document, or `organization` of an organization, which the document
-//! argument then names, such as `solana.org`. An index whose new authority is absent follows the
+//! argument then names, such as `chewing.glass`. An index whose new authority is absent follows the
 //! organization authority, and the message says so.
 
 use anchor_lang::prelude::*;

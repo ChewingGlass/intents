@@ -236,7 +236,7 @@ mod tests {
     fn a_derived_step_intent_is_the_compiled_intent() {
         let definition = |path: &str| {
             std::fs::read_to_string(format!(
-                "{}/../../definitions/solana.org/{}.json",
+                "{}/../../definitions/chewing.glass/{}.json",
                 env!("CARGO_MANIFEST_DIR"),
                 path.replace('.', "/")
             ))
@@ -254,8 +254,8 @@ mod tests {
             [1u8, 2, 3, 4].map(|byte| bs58::encode([byte; 32]).into_string());
         let intent = |interface: &str, implementation: &str, inputs: String| {
             let text = format!(
-                r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "solana.org/{interface}@^1",
-                    "implementation": "solana.org/{implementation}@^1", "inputs": {{ {inputs} }},
+                r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
+                    "implementation": "chewing.glass/{implementation}@^1", "inputs": {{ {inputs} }},
                     "options": {{ "assertions": false }} }}"#
             );
 
@@ -304,7 +304,8 @@ mod tests {
 
     #[test]
     fn refuses_an_implementation_of_another_interface_version() {
-        let text = edit(INTENT_SPL_TRANSFER, "solana.org/splToken.transfer@^1", "solana.org/splToken.transfer@^2");
+        let text =
+            edit(INTENT_SPL_TRANSFER, "chewing.glass/splToken.transfer@^1", "chewing.glass/splToken.transfer@^2");
         let report = compile_intent(&text, &full_catalog()).unwrap_err();
 
         assert_eq!(report.codes(), [Code::VersionMismatch]);

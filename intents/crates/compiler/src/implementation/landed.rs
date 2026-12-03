@@ -384,18 +384,18 @@ mod tests {
     use crate::test_support::{edit, publishers};
     use crate::Catalog;
 
-    const DEPOSIT: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/deposit.json");
+    const DEPOSIT: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
     const KAMINO_DEPOSIT: &str =
-        include_str!("../../../../definitions/solana.org/implementations/kamino/vault/deposit.json");
-    const REDEEM: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/redeem.json");
-    const REQUEST: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/requestWithdrawal.json");
-    const CANCEL: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/cancelRequest.json");
+        include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
+    const REDEEM: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/redeem.json");
+    const REQUEST: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/requestWithdrawal.json");
+    const CANCEL: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/cancelRequest.json");
     const HASTRA_REQUEST: &str =
-        include_str!("../../../../definitions/solana.org/implementations/hastra/wylds/vault/requestWithdrawal.json");
+        include_str!("../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/requestWithdrawal.json");
     const HASTRA_CANCEL: &str =
-        include_str!("../../../../definitions/solana.org/implementations/hastra/wylds/vault/cancelRequest.json");
+        include_str!("../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/cancelRequest.json");
     const HASTRA_REDEEM: &str =
-        include_str!("../../../../definitions/solana.org/implementations/hastra/wylds/vault/redeem.json");
+        include_str!("../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/redeem.json");
 
     fn deposits() -> Catalog {
         let mut catalog = publishers();

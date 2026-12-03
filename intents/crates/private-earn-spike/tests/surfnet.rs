@@ -165,7 +165,7 @@ impl Run {
 
         format!(
             r#"{{"spec": "sdp-intents@1.0", "kind": "plan", "payers": {{"fee": "{owner}", "rent": "{owner}"}},
-              "intents": [{{"interface": "solana.org/{interface}@^1", "implementation": "solana.org/{implementation}@^1",
+              "intents": [{{"interface": "chewing.glass/{interface}@^1", "implementation": "chewing.glass/{implementation}@^1",
                 "inputs": {{"owner": "{buffer}", "vault": "{vault}", "asset": "{asset}", {amounts}}}}}]}}"#
         )
     }

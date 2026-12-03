@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/sdp.registry.deprecate",
+  "id": "chewing.glass/sdp.registry.deprecate",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/registry.deprecate@^1",
+  "implements": "chewing.glass/registry.deprecate@^1",
   "message": "deprecate {outputs.kind} {inputs.document} as {inputs.authority}; replaced by {inputs.replacement}; end of life {outputs.endOfLife}",
   "recipe": {
     "kind": "program",

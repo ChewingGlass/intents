@@ -1,10 +1,10 @@
 // The registry as a tree. Each organization is a root, and each `.` in a document's name opens a
-// group: `solana.org/multisig.propose` is `solana.org` › `multisig` › `propose`.
+// group: `chewing.glass/multisig.propose` is `chewing.glass` › `multisig` › `propose`.
 
 import type { ListedImplementation, ListedIndex, ListedInterface, Registry } from "@/api";
 
 /// The organization whose section is open when the page loads.
-export const HOME_ORGANIZATION = "solana.org";
+export const HOME_ORGANIZATION = "chewing.glass";
 
 export interface InterfaceLeaf {
   kind: "interface";

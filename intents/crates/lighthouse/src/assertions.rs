@@ -211,15 +211,15 @@ mod tests {
     }
 
     fn spl_transfer() -> Documents {
-        let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
         let interface = catalog
-            .compile_interface(include_str!("../../../definitions/solana.org/interfaces/token/transfer.json"))
+            .compile_interface(include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"))
             .unwrap()
             .bytes
             .clone();
         let implementation = catalog
             .compile_implementation(include_str!(
-                "../../../definitions/solana.org/implementations/splToken/transfer.json"
+                "../../../definitions/chewing.glass/implementations/splToken/transfer.json"
             ))
             .unwrap()
             .bytes

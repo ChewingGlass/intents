@@ -37,8 +37,8 @@ fn intent(wallets: &Wallets, amount: u64) -> String {
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/test-builder-transfer@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/test-builder-transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }},
   "options": {{ "verifyIntent": false }}
 }}"#,
@@ -62,7 +62,8 @@ fn plans_a_builder_transfer_in_two_rounds_and_sends_it() {
 
     assert_eq!(plan.intents[0].builder_simulations, 2);
     assert_eq!(built(&plan).len(), 1);
-    let transfer = format!("solana.org/test-builder-transfer@1.0.0\n\ntransfer 2 SOL from {}", wallets.from.pubkey());
+    let transfer =
+        format!("chewing.glass/test-builder-transfer@1.0.0\n\ntransfer 2 SOL from {}", wallets.from.pubkey());
     assert!(plan.message.starts_with(&transfer), "{}", plan.message);
     assert!(plan.message.contains("\n\nChecked: guarantees\n"), "{}", plan.message);
     assert_eq!(plan.intents[0].builder.map(|program| program.0), Some(test_builder::id().to_bytes()));

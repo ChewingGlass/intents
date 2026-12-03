@@ -72,8 +72,8 @@ The examples are one chain for a PYUSD transfer. "…" shortens addresses and by
 {
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/token2022.transfer@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/token2022.transfer@^1",
   "inputs": { "from": "7xKX…", "to": "9aBc…", "mint": "2b1kV6…", "amount": "100000000", "memo": null }
 }
 ```
@@ -111,7 +111,7 @@ the service writes the intent, so a waiver in it would let the service choose to
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/token.transfer",
+  "id": "chewing.glass/token.transfer",
   "version": "1.0.0",
   "inputs": [
     { "name": "from", "type": "address", "signer": true },
@@ -139,10 +139,10 @@ postcondition on an output, such as a vault's share mint, trusts the recipe (4.3
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/token2022.transfer",
+  "id": "chewing.glass/token2022.transfer",
   "version": "1.0.0",
   "cluster": "mainnet",
-  "implements": "solana.org/token.transfer@^1",
+  "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }],
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",
   "recipe": {
@@ -320,7 +320,7 @@ content a plan.
   "land": "inOrder",
   "steps": [{
     "signs": "transaction",
-    "message": "solana.org/token2022.transfer@1.0.0\n\ntransfer 100 of 2b1kV6… from 7xKX… to 9aBc…\n\nChecked: guarantees, instructions\nRent: up to 0.00203928 SOL\nFee: 0.000015 SOL\nNetwork: Mainnet",
+    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 of 2b1kV6… from 7xKX… to 9aBc…\n\nChecked: guarantees, instructions\nRent: up to 0.00203928 SOL\nFee: 0.000015 SOL\nNetwork: Mainnet",
     "intents": [{ "display": "Send 100 PYUSD to 9aBc…", "digests": { "…": "…" }, "builder": { "program": "2gMF…" }, "verify": 0, "span": { "start": 2, "end": 4 } }],
     "signers": [{ "address": "KoRa…", "role": "payer:fee" }, { "address": "7xKX…", "role": "input:from" }],
     "priorityFeeLamports": "5000",
@@ -652,7 +652,7 @@ the name. A user's book has the empty name. A book holds each address once and e
 label is at most 30 printable ASCII characters without `|`, `{`, or `}`, so it is shorter than any
 address. A kind is lowercase letters, digits, and `.`.
 
-`solana.org/labels.add` writes a book. Its inputs are the owner and three arrays of one length: the
+`chewing.glass/labels.add` writes a book. Its inputs are the owner and three arrays of one length: the
 addresses, the labels, and the kinds. The addresses are an array, so its message prints each one in
 full: `label [EPjF…Dt1v (in full), …] as [USDC, …]`. Copying a list into a book is a snapshot, so
 the list's later edits never reach the book.
@@ -1019,7 +1019,7 @@ check, with the vault as the rent payer. Any other transaction needs the caller'
 or a bunker's owner, reads what the vote is for:
 
 ```
-solana.org/squads.v4.approve@1.0.0
+chewing.glass/squads.v4.approve@1.0.0
 
 approve Squads transaction 1 of <multisig> as <bunker vault>: transfer 1 SOL from the multisig's vault 0 to <recipient>; the registry checks it again when it runs
 
@@ -1401,7 +1401,7 @@ pub struct VersionIndexV1 {
    life and a replacement of the same kind, and of the same interface for an implementation. A
    deprecated document still plans. The service ranks it last in `matches`, and warns in the first
    answer of a request that pins one. An index file states `"deprecated": { "replacedBy":
-   "solana.org/other", "endOfLife": "2027-06-30" }`.
+   "chewing.glass/other", "endOfLife": "2027-06-30" }`.
 9. A reader groups an organization's documents by the parts of the name before each `.`, so
    `vault.deposit` is under `vault`.
 
@@ -1420,12 +1420,12 @@ pub struct VersionIndexV1 {
 | `verify_intent` | None | Checks the transaction, and its flow step (4.6) |
 | `check_intent`, `check_intent_after` | None | Check an intent against instructions passed as data, then its postconditions after the caller runs them (4.7) |
 
-**Administration as intents.** The `registry.*` interfaces of `solana.org` make each change that an
+**Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the
 deprecation, set an authority, set the approval policy, and publish. A multisig whose vault holds an
 authority proposes the change as a stated intent (4.7). The registry's own `build_*_v1`
 instructions build each change. They take each document as its id, such as
-`solana.org/bpf.program.upgrade@1.1.0`, and derive the accounts from the SHA-256 of that text, so the id in
+`chewing.glass/bpf.program.upgrade@1.1.0`, and derive the accounts from the SHA-256 of that text, so the id in
 the message is the document that the change touches. The outputs name what changes: the approved
 versions after the change, or the head or the authority that it replaces.
 
@@ -1703,7 +1703,7 @@ spender's client picks notes that cover it and returns the change to the spender
   "kind": "shielded",
   "protocol": "privacy-rings",
   "pool": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
-  "circuit": "solana.org/privacyRings.confidential@1.0.0",
+  "circuit": "chewing.glass/privacyRings.confidential@1.0.0",
   "accounts": [{ "name": "spender", "address": "{inputs.owner}" }, { "name": "recipient", "address": "{inputs.to}" }],
   "notes": [],
   "withdrawals": [{ "to": "recipient", "asset": { "value": "{inputs.mint}", "encoding": "address" }, "amount": { "value": "{inputs.amount}", "encoding": "u64le" } }]
@@ -1729,7 +1729,7 @@ registry document (kind 4, spec 1.1):
 ```json
 {
   "kind": "circuit",
-  "id": "solana.org/privacyRings.confidential",
+  "id": "chewing.glass/privacyRings.confidential",
   "version": "1.0.0",
   "protocol": "privacy-rings",
   "proofSystem": "groth16-bn254",
@@ -1908,7 +1908,7 @@ with xark-wasm.
 1. The `shielded` recipe (kind 5, spec 1.1) stores its notes, deposits, and withdrawals as pool
    instructions, in that order, so a static recipe's account sources and segments apply to them.
    The extension holds the protocol, the counts, and the circuit's id, which is
-   `solana.org/privacyRings.confidential@1.0.0` for every Privacy Rings recipe.
+   `chewing.glass/privacyRings.confidential@1.0.0` for every Privacy Rings recipe.
 2. `token.transfer`, `private.shield`, and `private.unshield` have Privacy Rings implementations for
    SOL and SPL tokens. A mint needs its SPL interface in the pool. Before an SPL withdrawal, the
    wallet creates the recipient's ATA idempotently, and the rent payer pays. The planner and the
@@ -1961,18 +1961,18 @@ tier. `verify_intent` refuses a `flow` recipe and checks each step's own intent.
 {
   "kind": "implementation",
   "id": "acme.xyz/acme-vault-deposit",
-  "implements": "solana.org/vault.deposit@^1",
+  "implements": "chewing.glass/vault.deposit@^1",
   "message": "deposit {inputs.amount} of {inputs.asset} into Acme by request, then claim the shares",
   "recipe": {
     "kind": "flow",
     "steps": [
       { "name": "request",
-        "intent": { "interface": "solana.org/vault.requestDeposit@^1",
+        "intent": { "interface": "chewing.glass/vault.requestDeposit@^1",
                     "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}", "asset": "{inputs.asset}", "amount": "{inputs.amount}" } },
         "done": { "account": "{steps.request.outputs.request}", "exists": true },
-        "recover": { "interface": "solana.org/vault.cancelRequest@^1", "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" } } },
+        "recover": { "interface": "chewing.glass/vault.cancelRequest@^1", "inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" } } },
       { "name": "claim",
-        "intent": { "interface": "solana.org/vault.claimDeposit@^1",
+        "intent": { "interface": "chewing.glass/vault.claimDeposit@^1",
                     "inputs": { "owner": "{inputs.owner}", "request": "{steps.request.outputs.request}", "minShares": "{inputs.minShares}" } },
         "ready": { "account": "{steps.request.outputs.request}", "data": { "offset": "72", "type": "u8", "equals": "2" },
                    "message": "the vault fulfils request {steps.request.outputs.request}" },
@@ -2126,7 +2126,7 @@ whole, and the caller never edits it. Its fields are public.
 {
   "v": 1,
   "request": { "spec": "sdp-intents@1.0", "kind": "plan", "payers": { "…": "…" }, "intents": [{ "…": "…" }] },
-  "pins": ["solana.org/privacyRings.token.transfer.shieldFirst@1.0.0", "solana.org/privacyRings.private.shield@1.0.0", "solana.org/privacyRings.token.transfer@1.0.0"],
+  "pins": ["chewing.glass/privacyRings.token.transfer.shieldFirst@1.0.0", "chewing.glass/privacyRings.private.shield@1.0.0", "chewing.glass/privacyRings.token.transfer@1.0.0"],
   "steps": {
     "transfer": {
       "plan": { "nullifierAccounts": ["…"] },
@@ -2180,7 +2180,7 @@ writes, such as for its shares before a withdrawal. The registry holds point rea
 from an endpoint, because a recipe never calls `getProgramAccounts`.
 
 ```json
-{ "spec": "sdp-intents@1.1", "kind": "interface", "id": "solana.org/token.balance", "version": "1.0.0", "read": true,
+{ "spec": "sdp-intents@1.1", "kind": "interface", "id": "chewing.glass/token.balance", "version": "1.0.0", "read": true,
   "inputs": [{ "name": "owner", "type": "address" }, { "name": "mint", "type": "mint" }],
   "outputs": [{ "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }],
   "display": "Balance of {inputs.mint} held by {inputs.owner}", "postConditions": [] }

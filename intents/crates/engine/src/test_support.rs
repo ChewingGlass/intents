@@ -7,13 +7,14 @@ use sdp_intents_spec::Address;
 
 use crate::{AccountData, Chain, Payers, Recipe, Resolution};
 
-pub(crate) const TOKEN_TRANSFER: &str = include_str!("../../../definitions/solana.org/interfaces/token/transfer.json");
+pub(crate) const TOKEN_TRANSFER: &str =
+    include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json");
 pub(crate) const SYSTEM_TRANSFER: &str =
-    include_str!("../../../definitions/solana.org/implementations/system/token/transfer.json");
+    include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json");
 pub(crate) const SPL_TOKEN_TRANSFER: &str =
-    include_str!("../../../definitions/solana.org/implementations/splToken/transfer.json");
+    include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json");
 pub(crate) const TOKEN_2022_TRANSFER: &str =
-    include_str!("../../../definitions/solana.org/implementations/token2022/transfer.json");
+    include_str!("../../../definitions/chewing.glass/implementations/token2022/transfer.json");
 
 pub(crate) const INTENT_SYSTEM_TRANSFER: &str = include_str!("../../../fixtures/intents/system-transfer.json");
 pub(crate) const INTENT_SPL_TRANSFER: &str = include_str!("../../../fixtures/intents/spl-token-transfer.json");
@@ -47,7 +48,7 @@ impl Compiled {
     }
 
     pub(crate) fn compile_with_interface(interface: &str, implementation: &str, intent: &str) -> Self {
-        let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
         let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
 

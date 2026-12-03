@@ -1,4 +1,4 @@
-//! Finds the document that an id and a range name, such as `solana.org/token.transfer@^1`, in the
+//! Finds the document that an id and a range name, such as `chewing.glass/token.transfer@^1`, in the
 //! catalog.
 
 use sdp_intents_spec::wire::SemverV1;

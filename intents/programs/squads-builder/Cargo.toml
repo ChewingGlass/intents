@@ -1,6 +1,6 @@
 [package]
 name = "squads-builder"
-description = "The builder of solana.org/squads.v4.approve: a Squads v4 vote, with the stored transaction it approves as an intent output"
+description = "The builder of chewing.glass/squads.v4.approve: a Squads v4 vote, with the stored transaction it approves as an intent output"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

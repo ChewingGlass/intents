@@ -143,7 +143,7 @@ impl Catalog {
     }
 
     /// The circuit at exactly the version that `pinned` names, such as
-    /// `solana.org/privacyRings.confidential@1.0.0`.
+    /// `chewing.glass/privacyRings.confidential@1.0.0`.
     pub(crate) fn circuit(&self, pinned: &IdRange) -> Option<&CompiledCircuit> {
         self.circuits.resolve(pinned).filter(|_| pinned.exact)
     }
@@ -298,7 +298,7 @@ mod tests {
     /// `1.10.0.json` sorts before `1.9.0.json`.
     #[test]
     fn a_range_resolves_to_its_highest_version_in_any_order() {
-        let range = IdRange::parse("solana.org/token.transfer@^1").unwrap();
+        let range = IdRange::parse("chewing.glass/token.transfer@^1").unwrap();
 
         for order in [["1.9.0", "1.10.0"], ["1.10.0", "1.9.0"]] {
             let mut catalog = publishers();

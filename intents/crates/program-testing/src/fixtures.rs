@@ -26,7 +26,7 @@ pub fn svm() -> Result<LiteSVM, String> {
     Ok(svm)
 }
 
-/// The account at `address` in `svm`. A chain that holds no registry answers for `solana.org`
+/// The account at `address` in `svm`. A chain that holds no registry answers for `chewing.glass`
 /// with the organization account that the registry would hold.
 pub fn fetch(svm: &LiteSVM, address: &Address) -> Option<Account> {
     let account = svm.get_account(&solana_address(*address)).map(|account| Account {

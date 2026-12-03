@@ -1,5 +1,5 @@
-//! A document id as the signer reads it in the message: `solana.org/bpf.program.upgrade`, and
-//! `solana.org/bpf.program.upgrade@1.1.0` when it names one version. The parser accepts only the canonical
+//! A document id as the signer reads it in the message: `chewing.glass/bpf.program.upgrade`, and
+//! `chewing.glass/bpf.program.upgrade@1.1.0` when it names one version. The parser accepts only the canonical
 //! form. The SHA-256 of these exact bytes derives each account, so the text that the signer reads is
 //! the document that the change touches.
 
@@ -56,7 +56,7 @@ impl<'a> DocumentId<'a> {
     }
 }
 
-/// An organization name alone, such as `solana.org`.
+/// An organization name alone, such as `chewing.glass`.
 pub fn organization_name(text: &[u8]) -> Result<&str, Refusal> {
     let name = core::str::from_utf8(text).map_err(|_| Refusal::BadId)?;
 
@@ -91,13 +91,13 @@ mod tests {
 
     #[test]
     fn parses_only_the_canonical_form() {
-        let id = DocumentId::parse(b"solana.org/bpf.program.upgrade@1.10.0").unwrap();
-        assert_eq!(id.organization, b"solana.org");
+        let id = DocumentId::parse(b"chewing.glass/bpf.program.upgrade@1.10.0").unwrap();
+        assert_eq!(id.organization, b"chewing.glass");
         assert_eq!(id.name, b"bpf.program.upgrade");
         assert!(id.version == Some(semver(1, 10, 0)));
 
         for bad in
-            ["solana.org", "/a", "a/", "a/b@1.0", "a/b@01.0.0", "a/b@1.0.0.0", "a/b@+1.0.0", "a/b c", "a/b@1.0.0@1"]
+            ["chewing.glass", "/a", "a/", "a/b@1.0", "a/b@01.0.0", "a/b@1.0.0.0", "a/b@+1.0.0", "a/b c", "a/b@1.0.0@1"]
         {
             assert!(DocumentId::parse(bad.as_bytes()).is_err(), "{bad}");
         }

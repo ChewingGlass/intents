@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/test-builder-paid-transfer",
+  "id": "chewing.glass/test-builder-paid-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/token.transfer@^1",
+  "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
   "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}, and name the rent payer",
   "recipe": {

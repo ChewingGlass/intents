@@ -45,7 +45,7 @@ export interface InterfaceDocument {
   inputs: Input[];
   outputs: { name: string; type: string }[];
   postConditions: string[];
-  /// The organization list that suggests input values, such as `solana.org/assets`.
+  /// The organization list that suggests input values, such as `chewing.glass/assets`.
   suggestions: string | null;
 }
 
@@ -99,7 +99,7 @@ export interface Deprecation {
   endOfLife: string | null;
 }
 
-/// "Deprecated. Use solana.org/x. Supported until 2027-06-30."
+/// "Deprecated. Use chewing.glass/x. Supported until 2027-06-30."
 export function deprecationText(deprecation: Deprecation): string {
   const replacement = deprecation.replacedBy === null ? "" : ` Use ${deprecation.replacedBy}.`;
   const endOfLife =
@@ -470,7 +470,7 @@ function shown(index: Omit<ListedIndex, "shown">): string | null {
   return index.head ?? index.versions.filter((entry) => !entry.removed).at(-1)?.version ?? null;
 }
 
-/// `solana.org/token.transfer` as the path `solana.org/token.transfer`, with each part encoded.
+/// `chewing.glass/token.transfer` as the path `chewing.glass/token.transfer`, with each part encoded.
 function idPath(id: string): string {
   return id.split("/").map(encodeURIComponent).join("/");
 }
@@ -559,7 +559,7 @@ export const api = {
         ? { execution: { type: "relay", relay: "local-kora" } }
         : { payers: { fee: feePayer } }),
     }),
-  /// An organization's list by its id, such as `solana.org/assets`.
+  /// An organization's list by its id, such as `chewing.glass/assets`.
   labelList: (id: string) => call<LabelList>(`/v1/labels/${idPath(id)}`),
   book: (owner: string) => call<LabelList>(`/v1/labels/book/${owner}`),
   privateBunker: (owner: string) => call<PrivateBunker>(`/v1/bunker/private/${owner}`),

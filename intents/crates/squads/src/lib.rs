@@ -1,6 +1,6 @@
 //! The Squads v4 instructions that SDP sends: a multisig, a vault transaction and its proposal, a
 //! vote, and an execution. `apply --squads` publishes definitions through them, and the tests of
-//! `solana.org/squads.v4.approve` set up a multisig with them.
+//! `chewing.glass/squads.v4.approve` set up a multisig with them.
 //! Squads is an Anchor program, so each instruction is its Anchor discriminator, then the arguments
 //! in borsh. A vault transaction holds its instructions in Squads' compact message
 //! (`sdp_intents_engine::squads_message`).

@@ -66,7 +66,7 @@ function witnesses(document: InterfaceDocument, values: FormValues): (object | s
     .map(parsed);
 }
 
-/// `solana.org/token.transfer@^1` for version `1.2.0`.
+/// `chewing.glass/token.transfer@^1` for version `1.2.0`.
 export function caretRange(id: string, version: string): string {
   return `${id}@^${version.split(".")[0]}`;
 }

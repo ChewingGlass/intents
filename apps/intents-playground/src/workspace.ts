@@ -31,7 +31,7 @@ import {
 } from "@/queries";
 
 /// The interface that the page opens on, when the registry lists it with a version.
-const FIRST_INTERFACE = "solana.org/token.transfer";
+const FIRST_INTERFACE = "chewing.glass/token.transfer";
 
 /// The interface that the person chose, else `FIRST_INTERFACE`, else the first one with a version.
 export function useSelection(registry: Registry | undefined) {

@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/registry.setHead",
+  "id": "chewing.glass/registry.setHead",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/sdp.registry.setHead": ["1.0.0"]
+      "chewing.glass/sdp.registry.setHead": ["1.0.0"]
     }
   },
   "inputs": [

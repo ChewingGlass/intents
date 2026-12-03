@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/registry.deprecate",
+  "id": "chewing.glass/registry.deprecate",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/sdp.registry.deprecate": ["1.0.0"]
+      "chewing.glass/sdp.registry.deprecate": ["1.0.0"]
     }
   },
   "inputs": [

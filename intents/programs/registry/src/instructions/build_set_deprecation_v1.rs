@@ -1,4 +1,4 @@
-//! `solana.org/sdp.registry.deprecate` and `solana.org/sdp.registry.undeprecate`: the update authority marks
+//! `chewing.glass/sdp.registry.deprecate` and `chewing.glass/sdp.registry.undeprecate`: the update authority marks
 //! a document deprecated, with an optional replacement and end of life, or clears the mark. A
 //! deprecated document still plans, and readers warn its callers. The replacement is a document of
 //! the same kind, and for an implementation, of the same interface.

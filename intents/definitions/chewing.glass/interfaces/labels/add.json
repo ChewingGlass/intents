@@ -1,11 +1,11 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/labels.add",
+  "id": "chewing.glass/labels.add",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "solana.org/sdp.labels.add": ["1.0.0"] }
+    "approvals": { "chewing.glass/sdp.labels.add": ["1.0.0"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

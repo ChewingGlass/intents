@@ -1,11 +1,11 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/labels.remove",
+  "id": "chewing.glass/labels.remove",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "solana.org/sdp.labels.remove": ["1.0.0"] }
+    "approvals": { "chewing.glass/sdp.labels.remove": ["1.0.0"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

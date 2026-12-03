@@ -62,9 +62,9 @@ mod tests {
     use super::*;
     use crate::test_support::account;
 
-    const WITHDRAW: &str = include_str!("../../../definitions/solana.org/interfaces/vault/withdraw.json");
+    const WITHDRAW: &str = include_str!("../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
     const KAMINO_WITHDRAW: &str =
-        include_str!("../../../definitions/solana.org/implementations/kamino/vault/withdraw.json");
+        include_str!("../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
     const KVAULT: &str = "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd";
     const VAULT: &str = "HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E";
     const OWNER: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
@@ -74,12 +74,12 @@ mod tests {
 
     /// The documents of a Kamino withdrawal, which binds `shareMint` to the vault's share mint.
     fn documents() -> [Vec<u8>; 3] {
-        let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
         let interface = catalog.compile_interface(WITHDRAW).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(KAMINO_WITHDRAW).unwrap().bytes.clone();
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "solana.org/vault.withdraw@^1",
-                 "implementation": "solana.org/kamino.vault.withdraw@^1",
+            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/vault.withdraw@^1",
+                 "implementation": "chewing.glass/kamino.vault.withdraw@^1",
                  "inputs": {{ "owner": "{OWNER}", "vault": "{VAULT}", "asset": "{USDC}", "shares": "0", "minAmount": "0" }} }}"#
         );
         let intent = catalog.compile_intent(&intent).unwrap().bytes;

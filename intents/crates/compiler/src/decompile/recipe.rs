@@ -141,7 +141,7 @@ impl Document<'_, '_> {
         ]))
     }
 
-    /// `solana.org/privacyRings.confidential@1.0.0`.
+    /// `chewing.glass/privacyRings.confidential@1.0.0`.
     fn circuit(&self, circuit: &DocumentRefV1) -> Result<String, DecompileError> {
         let id = document_name(&circuit.id, self.view.text(circuit.name)?, self.organizations)?;
 

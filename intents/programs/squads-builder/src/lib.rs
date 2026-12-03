@@ -1,4 +1,4 @@
-//! The builder of the Squads v4 implementations of `solana.org/multisig.*` (`DESIGN.md`, 4.7). Each
+//! The builder of the Squads v4 implementations of `chewing.glass/multisig.*` (`DESIGN.md`, 4.7). Each
 //! returns the Squads v4 instructions of one action of `member`: a proposal of a stated intent
 //! (`instructions/build_propose_v1.rs`), or a vote on a stored transaction (`instructions/vote.rs`).
 //! The implementation derives the transaction and the proposal from the multisig and the index, so

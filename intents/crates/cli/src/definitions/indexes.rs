@@ -123,7 +123,7 @@ mod tests {
     #[test]
     fn a_single_file_is_the_head_and_holds_its_settings() {
         let found = index_files(&[Definition::at(
-            "solana.org/interfaces/vault/withdraw.json",
+            "chewing.glass/interfaces/vault/withdraw.json",
             r#"{ "version": "1.2.0", "index": { "approveNewVersions": true } }"#,
         )]);
 
@@ -135,9 +135,9 @@ mod tests {
     fn in_a_folder_the_file_that_holds_index_names_the_head() {
         let files = |head: &str| {
             index_files(&[
-                Definition::at("solana.org/interfaces/vault/withdraw/1.0.0.json", r#"{ "version": "1.0.0" }"#),
+                Definition::at("chewing.glass/interfaces/vault/withdraw/1.0.0.json", r#"{ "version": "1.0.0" }"#),
                 Definition::at(
-                    "solana.org/interfaces/vault/withdraw/1.1.0.json",
+                    "chewing.glass/interfaces/vault/withdraw/1.1.0.json",
                     &format!(r#"{{ "version": "1.1.0", "index": {{ {head} }} }}"#),
                 ),
             ])
@@ -151,13 +151,13 @@ mod tests {
     #[test]
     fn a_folder_needs_exactly_one_file_that_holds_index() {
         let version = |file: &str, index: &str| {
-            Definition::at(&format!("solana.org/interfaces/vault/withdraw/{file}"), &format!(r#"{{ {index} }}"#))
+            Definition::at(&format!("chewing.glass/interfaces/vault/withdraw/{file}"), &format!(r#"{{ {index} }}"#))
         };
 
         let none = index_files(&[version("1.0.0.json", ""), version("1.1.0.json", "")]);
         let two = index_files(&[version("1.0.0.json", r#""index": {}"#), version("1.1.0.json", r#""index": {}"#)]);
         let both = index_files(&[
-            Definition::at("solana.org/interfaces/vault/withdraw.json", "{}"),
+            Definition::at("chewing.glass/interfaces/vault/withdraw.json", "{}"),
             version("1.1.0.json", r#""index": {}"#),
         ]);
 

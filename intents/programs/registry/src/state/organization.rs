@@ -4,7 +4,7 @@ use crate::error::RegistryError;
 
 pub const MAX_ORGANIZATION_NAME: usize = 64;
 
-/// An organization, such as `solana.org`. Its address is the PDA of `"org"` and the SHA-256 of the
+/// An organization, such as `chewing.glass`. Its address is the PDA of `"org"` and the SHA-256 of the
 /// name, so each name has one organization. Documents name it as their `publisher`.
 #[account]
 pub struct OrganizationV1 {
@@ -57,7 +57,7 @@ mod tests {
 
     #[test]
     fn a_name_is_an_id_part() {
-        assert!(check_name(b"solana.org", MAX_ORGANIZATION_NAME).is_ok());
+        assert!(check_name(b"chewing.glass", MAX_ORGANIZATION_NAME).is_ok());
         assert!(check_name(b"", MAX_ORGANIZATION_NAME).is_err());
         assert!(check_name(b"solana org", MAX_ORGANIZATION_NAME).is_err());
         assert!(check_name(&[b'a'; 65], MAX_ORGANIZATION_NAME).is_err());

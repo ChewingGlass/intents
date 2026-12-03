@@ -1,7 +1,7 @@
-//! `solana.org/squads.v4.approve` and `solana.org/squads.v4.execute` against the mainnet Squads v4
+//! `chewing.glass/squads.v4.approve` and `chewing.glass/squads.v4.execute` against the mainnet Squads v4
 //! program: a member votes for or executes a vault transaction, and `verify_intent` proves that the
 //! transaction is the intent in the message. The vault transaction sends SOL from the vault, and its
-//! witness is `solana.org/system.token.transfer`. The member is a keypair, or a bunker whose owner signs the
+//! witness is `chewing.glass/system.token.transfer`. The member is a keypair, or a bunker whose owner signs the
 //! message.
 
 mod administration;
@@ -124,7 +124,7 @@ fn setup(voter: &Address, permissions: u8) -> Result<Setup, Failure> {
 /// Publishes `token.transfer` with `system.token.transfer`, and each vote's interface with its Squads
 /// implementation, each implementation approved.
 fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
-    let organization = Organization::create(svm, "solana.org")?;
+    let organization = Organization::create(svm, "chewing.glass")?;
     let interfaces: [(&str, &str, &[&str]); 4] = [
         (
             "token.transfer",
@@ -306,11 +306,11 @@ fn propose_transfer(
     propose(setup, catalog, &transaction, fee_payer, &[], options)
 }
 
-/// A stated intent of `solana.org/{interface}@^1` by `solana.org/{implementation}@^1`, with the JSON
+/// A stated intent of `chewing.glass/{interface}@^1` by `chewing.glass/{implementation}@^1`, with the JSON
 /// object `inputs`, as a proposal holds it.
 fn stated_text(interface: &str, implementation: &str, inputs: &str) -> String {
     format!(
-        r#"{{ "interface": "solana.org/{interface}@^1", "implementation": "solana.org/{implementation}@^1",
+        r#"{{ "interface": "chewing.glass/{interface}@^1", "implementation": "chewing.glass/{implementation}@^1",
             "inputs": {inputs} }}"#
     )
 }
@@ -331,8 +331,8 @@ fn propose(
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/multisig.propose@^1",
-  "implementation": "solana.org/squads.v4.propose@^1",
+  "interface": "chewing.glass/multisig.propose@^1",
+  "implementation": "chewing.glass/squads.v4.propose@^1",
   "inputs": {{
     "member": "{}",
     "multisig": "{}",
@@ -356,8 +356,8 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/multisig.{verb}@^1",
-  "implementation": "solana.org/squads.v4.{verb}@^1",
+  "interface": "chewing.glass/multisig.{verb}@^1",
+  "implementation": "chewing.glass/squads.v4.{verb}@^1",
   "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }}
 }}"#,
         setup.voter, setup.multisig,
@@ -402,8 +402,8 @@ fn witness_documents(setup: &Setup, transfer: Transfer, amount: u64) -> Result<D
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/{}@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/{}@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}
 }}"#,
         transfer.name(),

@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/vault.cancelRequest",
+  "id": "chewing.glass/vault.cancelRequest",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/hastra.wylds.vault.cancelRequest": ["1.0.0"]
+      "chewing.glass/hastra.wylds.vault.cancelRequest": ["1.0.0"]
     }
   },
   "inputs": [

@@ -23,7 +23,7 @@ pub(super) fn references(request: &Value) -> Result<Vec<IntentReference>, Servic
             let range = |key: &str| {
                 let text = intent.get(key).and_then(Value::as_str).ok_or_else(|| {
                     ServiceError::invalid_request(format!(
-                        "intent {position} has no `{key}`, such as `solana.org/token.transfer@^1`"
+                        "intent {position} has no `{key}`, such as `chewing.glass/token.transfer@^1`"
                     ))
                 })?;
 

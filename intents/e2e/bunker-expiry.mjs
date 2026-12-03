@@ -20,7 +20,7 @@ expect((await metadata()).maxMessageAgeSeconds === 300, "the default lifetime is
 const request = {
   spec: "sdp-intents@1.0", kind: "plan", wallet: { address: bunker.vault, type: "bunker" },
   execution: { type: "relay", relay: "local-kora" },
-  intents: [{ interface: "solana.org/token.transfer@^1", implementation: "solana.org/system.token.transfer@^1",
+  intents: [{ interface: "chewing.glass/token.transfer@^1", implementation: "chewing.glass/system.token.transfer@^1",
     inputs: { from: bunker.vault, to: recipient.address, mint: SYSTEM, amount: "1000" } }],
 };
 

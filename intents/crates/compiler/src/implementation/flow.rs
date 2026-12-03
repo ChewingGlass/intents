@@ -210,7 +210,7 @@ impl<'c> Build<'c, '_> {
         for (key, _) in unpinned {
             self.sink.push(
                 Diagnostic::new(Code::MissingKey, &format!("{pointer}/{key}"), "the step names no implementation")
-                    .help("pin the implementation that the step runs, such as `\"implementation\": \"solana.org/system.token.transfer@^1\"`"),
+                    .help("pin the implementation that the step runs, such as `\"implementation\": \"chewing.glass/system.token.transfer@^1\"`"),
             );
         }
 

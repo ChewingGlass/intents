@@ -1,4 +1,4 @@
-//! `solana.org/squads.v4.propose`: a keypair or a bunker proposes the transfer at the next index.
+//! `chewing.glass/squads.v4.propose`: a keypair or a bunker proposes the transfer at the next index.
 //! The stored transaction then holds the intent, so a vote on it plans with the same witness.
 
 use anchor_v2_testing::{Keypair, Signer};

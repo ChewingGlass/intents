@@ -1,4 +1,4 @@
-//! `solana.org/sdp.registry.approve`: the interface's approve authority approves one version of an
+//! `chewing.glass/sdp.registry.approve`: the interface's approve authority approves one version of an
 //! implementation. A version is approved when the interface lists the implementation and the
 //! version's entry is approved, so the build adds the implementation to the list when it is missing.
 //! Adding it to the list approves its other approved entries again, so the message names every
@@ -25,8 +25,8 @@ pub struct BuildRegistryChangeV1 {
     pub authority: UncheckedAccount,
 }
 
-/// An implementation, such as `solana.org/bpf.program.upgrade@1.1.0`, and the interface that approves it,
-/// such as `solana.org/program.upgrade`.
+/// An implementation, such as `chewing.glass/bpf.program.upgrade@1.1.0`, and the interface that approves it,
+/// such as `chewing.glass/program.upgrade`.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildApprovalV1Args<'a> {
     pub interface: &'a [u8],

@@ -305,10 +305,10 @@ mod tests {
             r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
-  "id": "solana.org/vault-transfer",
+  "id": "chewing.glass/vault-transfer",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/token.transfer@^1",
+  "implements": "chewing.glass/token.transfer@^1",
   "message": "deposit {{inputs.amount}}",
   "recipe": {{
     "kind": "static",
@@ -335,7 +335,7 @@ mod tests {
     }
 
     fn vault_intent() -> String {
-        INTENT_SPL_TRANSFER.replace("solana.org/splToken.transfer@^1", "solana.org/vault-transfer@^1")
+        INTENT_SPL_TRANSFER.replace("chewing.glass/splToken.transfer@^1", "chewing.glass/vault-transfer@^1")
     }
 
     fn vault_data(authority: &Address) -> Vec<u8> {

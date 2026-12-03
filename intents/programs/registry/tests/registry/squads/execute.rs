@@ -1,4 +1,4 @@
-//! `solana.org/squads.v4.execute`: once the proposer approves, a keypair or a bunker executes the
+//! `chewing.glass/squads.v4.execute`: once the proposer approves, a keypair or a bunker executes the
 //! stored transfer.
 
 use anchor_v2_testing::{Keypair, Signer};

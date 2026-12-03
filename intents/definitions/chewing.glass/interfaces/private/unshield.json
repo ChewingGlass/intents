@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/private.unshield",
+  "id": "chewing.glass/private.unshield",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/privacyRings.private.unshield": ["1.0.0"]
+      "chewing.glass/privacyRings.private.unshield": ["1.0.0"]
     }
   },
   "inputs": [

@@ -99,8 +99,8 @@ await rpc("surfnet_setAccount", [vault, { lamports: 5_000_000_000 }]);
 console.log(`multisig ${multisig}, its vault ${vault}, the bunker's vault ${bunker.vault}`);
 
 const transfer = {
-  interface: "solana.org/token.transfer@^1",
-  implementation: "solana.org/system.token.transfer@^1",
+  interface: "chewing.glass/token.transfer@^1",
+  implementation: "chewing.glass/system.token.transfer@^1",
   inputs: { from: vault, to: bob.address, mint: SYSTEM, amount: (SOL / 10n).toString(), memo: null },
 };
 
@@ -150,8 +150,8 @@ console.log("the bunker proposes the transfer, which the stored checks refuse af
 const expiresAt = Math.floor(Date.now() / 1000) + 3600;
 const proposed = await send(
   plan({
-    interface: "solana.org/multisig.propose@^1",
-    implementation: "solana.org/squads.v4.propose@^1",
+    interface: "chewing.glass/multisig.propose@^1",
+    implementation: "chewing.glass/squads.v4.propose@^1",
     inputs: { ...member, transaction: transfer, expiresAt: String(expiresAt) },
   }),
 );
@@ -163,14 +163,14 @@ expect(proposed.text.includes(`transfer 0.1 SOL from ${VAULT_LABEL} to ${bob.add
 
 /// A vote names the stored transaction only. The service reads the stored intent from its check.
 const vote = (verb, inputs = member) => ({
-  interface: `solana.org/multisig.${verb}@^1`,
-  implementation: `solana.org/squads.v4.${verb}@^1`,
+  interface: `chewing.glass/multisig.${verb}@^1`,
+  implementation: `chewing.glass/squads.v4.${verb}@^1`,
   inputs,
 });
 
 const previewed = await call(SERVICE, "/v1/prepare", plan(vote("approve")));
 const [found] = previewed.intents[0].foundWitnesses ?? [];
-expect(found?.implementation === "solana.org/system.token.transfer@1.0.0" && found?.inputs.to === bob.address, "the service finds the transfer in the stored check");
+expect(found?.implementation === "chewing.glass/system.token.transfer@1.0.0" && found?.inputs.to === bob.address, "the service finds the transfer in the stored check");
 expect(found?.rentPayer === vault, "the multisig's vault pays the witness's rent");
 expect(previewed.message.includes(`transfer 0.1 SOL from ${VAULT_LABEL} to ${bob.address}`), "the vote's message shows the transfer");
 
@@ -242,8 +242,8 @@ async function released({ programData, metadata }) {
 }
 
 const releaseIntent = (release, authority) => ({
-  interface: "solana.org/program.release@^1",
-  implementation: "solana.org/bpf.program.release@^1",
+  interface: "chewing.glass/program.release@^1",
+  implementation: "chewing.glass/bpf.program.release@^1",
   inputs: { authority, program: release.program, buffer: release.buffer, spill: authority, idlBuffer: release.idlBuffer },
 });
 
@@ -253,8 +253,8 @@ const releaseIndex = ((await lastIndex(multisig)) + 1n).toString();
 const releaseMember = { ...member, transactionIndex: releaseIndex };
 const proposedRelease = await send(
   plan({
-    interface: "solana.org/multisig.propose@^1",
-    implementation: "solana.org/squads.v4.propose@^1",
+    interface: "chewing.glass/multisig.propose@^1",
+    implementation: "chewing.glass/squads.v4.propose@^1",
     inputs: { ...releaseMember, transaction: releaseIntent(throughVault, vault) },
   }),
 );

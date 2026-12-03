@@ -47,8 +47,8 @@ function choices(input: Input, wallets: Wallet[], suggestions: Suggestion[] | nu
 
 /// A nested intent, as the request writes it.
 const INTENT_EXAMPLE = `{
-  "interface": "solana.org/token.transfer@^1",
-  "implementation": "solana.org/system.token.transfer@^1",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/system.token.transfer@^1",
   "inputs": { "from": "…", "to": "…", "mint": "11111111111111111111111111111111", "amount": "100000000" }
 }`;
 

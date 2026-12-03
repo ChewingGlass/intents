@@ -1,4 +1,4 @@
-//! Ids, versions, and version ranges: `solana.org/token.transfer`, `1.0.0`, and `^1`.
+//! Ids, versions, and version ranges: `chewing.glass/token.transfer`, `1.0.0`, and `^1`.
 
 use sha2::{Digest, Sha256};
 
@@ -23,7 +23,9 @@ pub struct Id {
 impl Id {
     pub fn parse(text: &str) -> Result<Self, String> {
         let (organization, name) = text.split_once('/').ok_or_else(|| {
-            format!("`{text}` is not an id. An id is `{{organization}}/{{name}}`, such as `solana.org/token.transfer`.")
+            format!(
+                "`{text}` is not an id. An id is `{{organization}}/{{name}}`, such as `chewing.glass/token.transfer`."
+            )
         })?;
 
         [organization, name].iter().try_for_each(|part| {
@@ -79,8 +81,8 @@ pub fn parse_range(text: &str) -> Result<SemverV1, String> {
     }
 }
 
-/// An id with a caret range, such as `solana.org/token.transfer@^1`, or with an exact version, such
-/// as `solana.org/token.transfer@1.0.0`.
+/// An id with a caret range, such as `chewing.glass/token.transfer@^1`, or with an exact version, such
+/// as `chewing.glass/token.transfer@1.0.0`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IdRange {
     pub id: Id,
@@ -91,7 +93,7 @@ pub struct IdRange {
 impl IdRange {
     pub fn parse(text: &str) -> Result<Self, String> {
         let (id, range) = text.split_once('@').ok_or_else(|| {
-            format!("`{text}` names no range. Write the id and a range, such as `solana.org/token.transfer@^1`.")
+            format!("`{text}` names no range. Write the id and a range, such as `chewing.glass/token.transfer@^1`.")
         })?;
         let exact = !range.starts_with('^');
         let lowest = if exact { parse_version(range)? } else { parse_range(range)? };
@@ -118,9 +120,9 @@ mod tests {
 
     #[test]
     fn reads_ids_versions_and_ranges() {
-        let id = Id::parse("solana.org/token.transfer").unwrap();
+        let id = Id::parse("chewing.glass/token.transfer").unwrap();
 
-        assert_eq!(id.organization, "solana.org");
+        assert_eq!(id.organization, "chewing.glass");
         assert_eq!(id.name, "token.transfer");
         assert_eq!(parse_version("1.2.3").unwrap().to_string(), "1.2.3");
         assert_eq!(parse_range("^1").unwrap().to_string(), "1.0.0");

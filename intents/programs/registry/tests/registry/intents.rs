@@ -14,7 +14,7 @@ use registry::SegmentLayout;
 use crate::fixture::{DocumentTarget, Organization};
 use crate::svm::{failure, Failure};
 
-const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
+const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
 
 /// The accounts of `verify_intent` before the implementation's.
 pub struct VerifyAccounts {
@@ -30,10 +30,10 @@ pub struct Published {
     pub implementation: &'static str,
 }
 
-/// Publishes `token.transfer` and `implementation` under `solana.org`. The implementation is
+/// Publishes `token.transfer` and `implementation` under `chewing.glass`. The implementation is
 /// approved when `approve` is set.
 pub fn publish_transfer(svm: &mut LiteSVM, implementation: &'static str, approve: bool) -> Result<Published, Failure> {
-    let organization = Organization::create(svm, "solana.org")?;
+    let organization = Organization::create(svm, "chewing.glass")?;
     let mut catalog = catalog(&organization);
     let interface_document = catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?.bytes.clone();
     let compiled = catalog.compile_implementation(implementation).map_err(report)?;
@@ -221,18 +221,18 @@ pub fn report(report: sdp_intents_compiler::diagnostic::Report) -> Failure {
     failure(format!("{report:?}"))
 }
 
-/// A definition of `solana.org`, such as `interfaces/program.upgrade`. Each dot names a folder.
+/// A definition of `chewing.glass`, such as `interfaces/program.upgrade`. Each dot names a folder.
 pub fn read(path: &str) -> Result<String, Failure> {
     let folders = path.replace('.', "/");
 
     std::fs::read_to_string(format!("{DEFINITIONS}/{folders}.json")).map_err(|error| failure(error.to_string()))
 }
 
-/// An intent of `solana.org/{interface}@^1` by `solana.org/{implementation}@^1`, with the JSON object
+/// An intent of `chewing.glass/{interface}@^1` by `chewing.glass/{implementation}@^1`, with the JSON object
 /// `inputs`.
 pub fn intent_text(interface: &str, implementation: &str, inputs: &str) -> String {
     format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "solana.org/{interface}@^1",
-            "implementation": "solana.org/{implementation}@^1", "inputs": {inputs} }}"#
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
+            "implementation": "chewing.glass/{implementation}@^1", "inputs": {inputs} }}"#
     )
 }

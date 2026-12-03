@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/multisig.executeConfig",
+  "id": "chewing.glass/multisig.executeConfig",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/squads.v4.executeConfig": ["1.0.0"]
+      "chewing.glass/squads.v4.executeConfig": ["1.0.0"]
     }
   },
   "inputs": [

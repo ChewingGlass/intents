@@ -26,7 +26,7 @@ solana program deploy target/deploy/devnet/registry.so --program-id target/deplo
 
 ## Definitions
 
-`devnet/definitions.mjs` writes `target/devnet/definitions` from `definitions/solana.org`. It keeps
+`devnet/definitions.mjs` writes `target/devnet/definitions` from `definitions/chewing.glass`. It keeps
 only what the chain can run.
 
 ```sh

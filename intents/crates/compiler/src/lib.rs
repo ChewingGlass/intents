@@ -10,14 +10,14 @@
 //! use sdp_intents_spec::Address;
 //!
 //! fn compile_intent(interface: &str, implementation: &str, intent: &str) -> Result<Vec<u8>, Report> {
-//!     let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+//!     let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
 //!     catalog.compile_interface(interface)?;
 //!     catalog.compile_implementation(implementation)?;
 //!     catalog.compile_intent(intent).map(|intent| intent.bytes)
 //! }
 //! # let compiled = compile_intent(
-//! #     include_str!("../../../definitions/solana.org/interfaces/token/transfer.json"),
-//! #     include_str!("../../../definitions/solana.org/implementations/system/token/transfer.json"),
+//! #     include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"),
+//! #     include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json"),
 //! #     include_str!("../../../fixtures/intents/system-transfer.json"),
 //! # );
 //! # assert!(compiled.is_ok());

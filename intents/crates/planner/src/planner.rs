@@ -510,7 +510,7 @@ mod tests {
         assert_eq!(
             plan.message,
             format!(
-                "solana.org/splToken.transfer@1.0.0\n\ntransfer 100 of {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL\nFee: 0.000015 SOL\nNetwork: Mainnet"
+                "chewing.glass/splToken.transfer@1.0.0\n\ntransfer 100 of {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL\nFee: 0.000015 SOL\nNetwork: Mainnet"
             )
         );
         assert_eq!(plan.intents[0].display, format!("Send 100 {USDC} to 9WzD…AWWM"));
@@ -582,7 +582,7 @@ mod tests {
     #[test]
     fn assertions_guard_the_segment() {
         let documents = Compiled::compile(
-            include_str!("../../../definitions/solana.org/implementations/splToken/transfer.json"),
+            include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
             &include_str!("../../../fixtures/intents/spl-token-transfer.json").replace(r#""assertions": false, "#, ""),
         );
         let mut planner = Planner::new(&request(&[&documents], 5_000), SCRATCH).unwrap();
@@ -706,7 +706,7 @@ mod tests {
     fn refuses_implementations_of_two_clusters() {
         let mainnet = Compiled::spl_transfer();
         let devnet = Compiled::compile(
-            &include_str!("../../../definitions/solana.org/implementations/splToken/transfer.json")
+            &include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json")
                 .replace("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "devnet"),
             include_str!("../../../fixtures/intents/spl-token-transfer.json"),
         );
@@ -808,7 +808,7 @@ mod tests {
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
         let transfer = format!("transfer 0.25 SOL from {FROM} to {TO}");
 
-        let identity = "solana.org/system.token.transfer@1.0.0";
+        let identity = "chewing.glass/system.token.transfer@1.0.0";
         assert!(plan.message.starts_with(&format!("{identity}\n\n{transfer}")));
         assert!(plan.message.contains(&format!("\n\n{identity}\n\n{transfer}")));
         assert_eq!(plan.message.matches(identity).count(), 2);

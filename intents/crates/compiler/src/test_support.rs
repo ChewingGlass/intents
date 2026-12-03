@@ -6,21 +6,22 @@ use crate::Catalog;
 
 pub(crate) const SOLANA_ORG: Address = Address([7; 32]);
 
-pub(crate) const TOKEN_TRANSFER: &str = include_str!("../../../definitions/solana.org/interfaces/token/transfer.json");
+pub(crate) const TOKEN_TRANSFER: &str =
+    include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json");
 pub(crate) const SYSTEM_TRANSFER: &str =
-    include_str!("../../../definitions/solana.org/implementations/system/token/transfer.json");
+    include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json");
 pub(crate) const SPL_TOKEN_TRANSFER: &str =
-    include_str!("../../../definitions/solana.org/implementations/splToken/transfer.json");
+    include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json");
 pub(crate) const TOKEN_2022_TRANSFER: &str =
-    include_str!("../../../definitions/solana.org/implementations/token2022/transfer.json");
+    include_str!("../../../definitions/chewing.glass/implementations/token2022/transfer.json");
 
 pub(crate) const INTENT_SPL_TRANSFER: &str = include_str!("../../../fixtures/intents/spl-token-transfer.json");
 
 pub(crate) fn publishers() -> Catalog {
-    Catalog::default().with_publisher("solana.org", SOLANA_ORG)
+    Catalog::default().with_publisher("chewing.glass", SOLANA_ORG)
 }
 
-/// A catalog with `solana.org` and the `token.transfer` interface.
+/// A catalog with `chewing.glass` and the `token.transfer` interface.
 pub(crate) fn catalog() -> Catalog {
     let mut catalog = publishers();
     catalog.compile_interface(TOKEN_TRANSFER).unwrap();

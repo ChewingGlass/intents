@@ -125,7 +125,7 @@ export function useRefreshBook() {
   };
 }
 
-/// An organization's labels list by its id, such as `solana.org/assets`.
+/// An organization's labels list by its id, such as `chewing.glass/assets`.
 export function useLabelList(id: string | null) {
   return useQuery({
     queryKey: ["labels", id],

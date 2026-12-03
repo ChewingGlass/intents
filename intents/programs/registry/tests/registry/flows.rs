@@ -43,15 +43,15 @@ fn version(major: u16, minor: u16, patch: u16) -> SemverV1 {
 #[test]
 fn creates_an_organization_once() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let data = svm.get_account(&organization.address).unwrap().data;
     let stored: &OrganizationV1 = bytemuck::from_bytes(&data[8..]);
 
     assert_eq!(stored.authority, organization.authority.pubkey());
-    assert_eq!(&stored.name[..usize::from(stored.name_len)], b"solana.org");
+    assert_eq!(&stored.name[..usize::from(stored.name_len)], b"chewing.glass");
 
     let admin = registry_admin();
-    let again = client::create_organization(&admin.pubkey(), &admin.pubkey(), "solana.org", &admin.pubkey());
+    let again = client::create_organization(&admin.pubkey(), &admin.pubkey(), "chewing.glass", &admin.pubkey());
     assert!(send(&mut svm, &[again], &[&admin]).is_err());
 
     let bad_name = client::create_organization(&admin.pubkey(), &admin.pubkey(), "solana org", &admin.pubkey());
@@ -138,7 +138,7 @@ fn only_the_upgrade_authority_creates_the_config() {
 #[test]
 fn only_the_organization_authority_changes_it() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let stranger = funded(&mut svm, SOL).unwrap();
 
     let taken = client::set_organization_authority(&organization.address, &stranger.pubkey(), &stranger.pubkey());
@@ -155,7 +155,7 @@ fn only_the_organization_authority_changes_it() {
 #[test]
 fn publishes_versions_in_order_and_never_moves_the_head() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     let newer = interface_document(&organization, "1.1.0").unwrap();
     let older = interface_document(&organization, "1.0.0").unwrap();
@@ -186,7 +186,7 @@ fn publishes_versions_in_order_and_never_moves_the_head() {
 #[test]
 fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     let document = interface_document(&organization, "1.0.0").unwrap();
     let authority = organization.authority.pubkey();
@@ -229,7 +229,7 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
 #[test]
 fn remove_returns_the_version_rent_keeps_the_entry_and_refuses_the_head() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     let first =
         organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
@@ -284,7 +284,7 @@ fn remove_returns_the_version_rent_keeps_the_entry_and_refuses_the_head() {
 #[test]
 fn a_removed_version_cannot_be_published_again() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     let document = interface_document(&organization, "1.0.0").unwrap();
     let first = organization.publish(&mut svm, INTERFACE, &document, None).unwrap();
@@ -305,7 +305,7 @@ fn a_removed_version_cannot_be_published_again() {
 #[test]
 fn authorities_of_default_follow_the_organization_authority() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     let successor = funded(&mut svm, 10 * SOL).unwrap();
     let handover = client::set_organization_authority(
@@ -345,7 +345,7 @@ struct Implemented {
 
 fn implemented() -> Result<Implemented, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "solana.org")?;
+    let organization = Organization::create(&mut svm, "chewing.glass")?;
     let interface_index = organization.create_interface(&mut svm, INTERFACE)?;
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0")?, None)?;
 
@@ -503,8 +503,8 @@ fn the_approval_policy_approves_new_versions_of_an_approved_implementation() {
 fn remote_text(version: &str) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@1.0", "kind": "implementation", "id": "solana.org/system.token.transfer", "version": "{version}",
-  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "solana.org/token.transfer@^1",
+  "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/system.token.transfer", "version": "{version}",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {{inputs.amount}} of {{inputs.mint}} by an endpoint",
   "recipe": {{ "kind": "remote", "url": "https://example.invalid", "returns": "instructions" }},
   "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" }}]
@@ -561,11 +561,11 @@ pub fn flow_catalog(
 ) -> Result<(sdp_intents_compiler::Catalog, Vec<u8>), Failure> {
     let text = format!(
         r#"{{
-  "spec": "sdp-intents@1.1", "kind": "implementation", "id": "solana.org/flow-transfer", "version": "{version}",
-  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "solana.org/token.transfer@^1",
+  "spec": "sdp-intents@1.1", "kind": "implementation", "id": "chewing.glass/flow-transfer", "version": "{version}",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {{inputs.amount}} of {{inputs.mint}} in one step",
   "recipe": {{ "kind": "flow", "steps": [{{ "name": "pay", "intent": {{
-    "interface": "solana.org/token.transfer@^1", "implementation": "solana.org/system.token.transfer@^1",
+    "interface": "chewing.glass/token.transfer@^1", "implementation": "chewing.glass/system.token.transfer@^1",
     "inputs": {{ "from": "{{inputs.from}}", "to": "{{inputs.to}}", "mint": "{{inputs.mint}}", "amount": "{{inputs.amount}}" }}
   }} }}] }}
 }}"#
@@ -697,7 +697,7 @@ fn the_approval_policy_is_only_on_an_interface_index() {
 #[test]
 fn an_implementation_must_name_a_published_interface_version() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let interface_index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     organization.create_implementation(&mut svm, IMPLEMENTATION, &interface_index).unwrap();
     let document = implementation_document(&organization, "1.0.0").unwrap();
@@ -714,7 +714,7 @@ fn an_implementation_must_name_a_published_interface_version() {
 #[test]
 fn publish_refuses_an_implementation_of_another_cluster() {
     let mut svm = svm().unwrap();
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let interface_index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
     organization.create_implementation(&mut svm, IMPLEMENTATION, &interface_index).unwrap();

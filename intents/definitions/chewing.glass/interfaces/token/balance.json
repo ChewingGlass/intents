@@ -1,13 +1,13 @@
 {
   "spec": "sdp-intents@1.1",
   "kind": "interface",
-  "id": "solana.org/token.balance",
+  "id": "chewing.glass/token.balance",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/splToken.balance": ["1.0.0"],
-      "solana.org/token2022.balance": ["1.0.0"]
+      "chewing.glass/splToken.balance": ["1.0.0"],
+      "chewing.glass/token2022.balance": ["1.0.0"]
     }
   },
   "read": true,

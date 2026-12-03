@@ -27,7 +27,7 @@ use crate::registry::VersionChoice;
 use crate::Service;
 
 /// The implementations whose intent output is a Squads v4 vault transaction.
-const SQUADS_VOTES: [&str; 2] = ["solana.org/squads.v4.approve", "solana.org/squads.v4.execute"];
+const SQUADS_VOTES: [&str; 2] = ["chewing.glass/squads.v4.approve", "chewing.glass/squads.v4.execute"];
 /// The witnesses that the service keeps. It forgets them all when it holds more.
 const MAX_KEPT: usize = 4096;
 
@@ -207,7 +207,7 @@ mod tests {
 
     use super::*;
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
     const SOLANA_ORG: Address = Address([7; 32]);
 
     fn multisig_text() -> String {
@@ -216,7 +216,7 @@ mod tests {
 
     fn catalog() -> Catalog {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
-        let mut catalog = Catalog::default().with_publisher("solana.org", SOLANA_ORG);
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", SOLANA_ORG);
         catalog.compile_interface(&read("interfaces/token/transfer")).unwrap();
         catalog.compile_interface(&read("interfaces/multisig/propose")).unwrap();
         catalog.compile_implementation(&read("implementations/system/token/transfer")).unwrap();
@@ -227,8 +227,8 @@ mod tests {
 
     fn transfer() -> Value {
         json!({
-            "interface": "solana.org/token.transfer@1.0.0",
-            "implementation": "solana.org/system.token.transfer@1.0.0",
+            "interface": "chewing.glass/token.transfer@1.0.0",
+            "implementation": "chewing.glass/system.token.transfer@1.0.0",
             "inputs": {
                 "from": bs58::encode([3; 32]).into_string(),
                 "to": bs58::encode([4; 32]).into_string(),
@@ -251,7 +251,7 @@ mod tests {
     #[test]
     fn a_vote_names_its_stored_transaction() {
         let vote = json!({
-            "implementation": "solana.org/squads.v4.approve@^1",
+            "implementation": "chewing.glass/squads.v4.approve@^1",
             "inputs": { "multisig": multisig_text(), "transactionIndex": "7", "member": multisig_text() },
         });
         let found = StoredTransaction::of(&vote).unwrap();
@@ -260,7 +260,7 @@ mod tests {
         assert_eq!(found.account, sdp_intents_squads::transaction_address(&Address([2; 32]), 7).unwrap());
         assert_eq!(found.vault, sdp_intents_squads::vault_address(&Address([2; 32])).unwrap());
 
-        let proposal = json!({ "implementation": "solana.org/squads.v4.propose@^1", "inputs": vote["inputs"] });
+        let proposal = json!({ "implementation": "chewing.glass/squads.v4.propose@^1", "inputs": vote["inputs"] });
         assert!(StoredTransaction::of(&proposal).is_none());
     }
 
@@ -272,7 +272,7 @@ mod tests {
             interface: &compiled.interface.bytes,
             implementation: &compiled.implementation.bytes,
         };
-        let organizations = Organizations::from([(SOLANA_ORG, "solana.org".to_owned())]);
+        let organizations = Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]);
         let witness = decompile_intent(&compiled.bytes, documents, &organizations).unwrap();
 
         assert_eq!(witness, transfer());

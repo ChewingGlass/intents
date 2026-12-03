@@ -32,7 +32,7 @@ pub struct IndexSettings {
     pub deprecated: Option<DeprecationSettings>,
 }
 
-/// `{ "replacedBy": "solana.org/other", "endOfLife": "2027-06-30" }`, both optional.
+/// `{ "replacedBy": "chewing.glass/other", "endOfLife": "2027-06-30" }`, both optional.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeprecationSettings {
     pub replaced_by: Option<Id>,
@@ -271,7 +271,7 @@ fn deprecation(value: &Value, findings: &mut Vec<Diagnostic>) -> Option<Deprecat
     let replaced_by = object.get("replacedBy").and_then(|value| {
         value
             .as_str()
-            .ok_or_else(|| "`replacedBy` is an id such as `solana.org/other`".to_owned())
+            .ok_or_else(|| "`replacedBy` is an id such as `chewing.glass/other`".to_owned())
             .and_then(Id::parse)
             .map_err(|reason| findings.push(Diagnostic::new(Code::InvalidValue, "/deprecated/replacedBy", reason)))
             .ok()
@@ -341,7 +341,7 @@ mod tests {
     fn index(kind: Kind, name: &str, text: &str) -> IndexFile {
         IndexFile {
             path: PathBuf::from("index.json"),
-            organization: "solana.org".into(),
+            organization: "chewing.glass".into(),
             kind,
             name: name.into(),
             text: text.into(),
@@ -362,18 +362,18 @@ mod tests {
             read_index(&index(Kind::Implementation, "system.token.transfer", &text)).ok().unwrap()
         };
 
-        let settings = file("solana.org/splToken.transfer");
+        let settings = file("chewing.glass/splToken.transfer");
         assert_eq!(
             settings.deprecated,
             Some(DeprecationSettings {
-                replaced_by: Some(Id::parse("solana.org/splToken.transfer").unwrap()),
+                replaced_by: Some(Id::parse("chewing.glass/splToken.transfer").unwrap()),
                 end_of_life: Some(1_814_313_600),
             })
         );
 
         assert!(check_references(&settings, &compiled.catalog).is_empty());
-        assert_eq!(check_references(&file("solana.org/token.transfer"), &compiled.catalog).len(), 1);
-        assert_eq!(check_references(&file("solana.org/system.token.transfer"), &compiled.catalog).len(), 1);
+        assert_eq!(check_references(&file("chewing.glass/token.transfer"), &compiled.catalog).len(), 1);
+        assert_eq!(check_references(&file("chewing.glass/system.token.transfer"), &compiled.catalog).len(), 1);
     }
 
     #[test]
@@ -420,7 +420,7 @@ mod tests {
         let file = index(
             Kind::Interface,
             "token.transfer",
-            r#"{ "head": "2.0.0", "approvals": { "solana.org/kamino.vault.deposit": ["1.0.0"], "solana.org/system.token.transfer": ["9.0.0"] } }"#,
+            r#"{ "head": "2.0.0", "approvals": { "chewing.glass/kamino.vault.deposit": ["1.0.0"], "chewing.glass/system.token.transfer": ["9.0.0"] } }"#,
         );
 
         let findings = check_references(&read_index(&file).ok().unwrap(), &compiled.catalog);
@@ -429,9 +429,9 @@ mod tests {
         assert_eq!(
             messages,
             [
-                "solana.org/token.transfer has no version 2.0.0",
-                "solana.org/kamino.vault.deposit is no implementation of solana.org/token.transfer",
-                "solana.org/system.token.transfer has no version 9.0.0",
+                "chewing.glass/token.transfer has no version 2.0.0",
+                "chewing.glass/kamino.vault.deposit is no implementation of chewing.glass/token.transfer",
+                "chewing.glass/system.token.transfer has no version 9.0.0",
             ]
         );
     }

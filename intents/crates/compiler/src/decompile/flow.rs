@@ -93,7 +93,7 @@ impl Document<'_, '_> {
         ]))
     }
 
-    /// `solana.org/private.shield@^1`.
+    /// `chewing.glass/private.shield@^1`.
     fn range(&self, document: &DocumentRefV1) -> Result<String, DecompileError> {
         let id = document_name(&document.id, self.view.text(document.name)?, self.organizations)?;
 

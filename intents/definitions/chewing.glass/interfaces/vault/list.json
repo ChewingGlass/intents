@@ -1,12 +1,12 @@
 {
   "spec": "sdp-intents@1.0",
   "kind": "interface",
-  "id": "solana.org/vault.list",
+  "id": "chewing.glass/vault.list",
   "version": "1.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "solana.org/kamino.vault.list": ["1.0.0"]
+      "chewing.glass/kamino.vault.list": ["1.0.0"]
     }
   },
   "read": true,

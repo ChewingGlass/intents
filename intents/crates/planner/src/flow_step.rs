@@ -220,7 +220,7 @@ mod tests {
     use super::*;
     use crate::test_support::{account, organization_address, PAYER};
 
-    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org");
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
     const FROM: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
     const TO: &str = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 
@@ -231,7 +231,7 @@ mod tests {
 
     /// The `privacyRings.token.transfer.shieldFirst` flow and its documents, compiled.
     fn catalog() -> Catalog {
-        let mut catalog = Catalog::default().with_publisher("solana.org", organization_address());
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", organization_address());
         catalog.compile_circuit(&read("circuits", "privacyRings.confidential")).unwrap();
         for interface in ["token.transfer", "private.shield", "private.unshield"] {
             catalog.compile_interface(&read("interfaces", interface)).unwrap();
@@ -250,8 +250,8 @@ mod tests {
 
     fn intent(catalog: &Catalog, interface: &str, implementation: &str, inputs: &str) -> Vec<u8> {
         let text = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "solana.org/{interface}@^1",
-                "implementation": "solana.org/{implementation}@^1", "inputs": {inputs} }}"#
+            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
+                "implementation": "chewing.glass/{implementation}@^1", "inputs": {inputs} }}"#
         );
 
         catalog.compile_intent(&text).unwrap().bytes

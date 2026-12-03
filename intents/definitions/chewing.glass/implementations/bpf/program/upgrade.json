@@ -1,10 +1,10 @@
 {
   "spec": "sdp-intents@1.5",
   "kind": "implementation",
-  "id": "solana.org/bpf.program.upgrade",
+  "id": "chewing.glass/bpf.program.upgrade",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "solana.org/program.upgrade@^1",
+  "implements": "chewing.glass/program.upgrade@^1",
   "applies": [
     {
       "account": "{inputs.program}",

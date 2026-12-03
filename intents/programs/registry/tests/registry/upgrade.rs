@@ -1,7 +1,7 @@
-//! Program administration. `solana.org/bpf.program.upgrade`: the upgrade authority swaps a program's
+//! Program administration. `chewing.glass/bpf.program.upgrade`: the upgrade authority swaps a program's
 //! executable for a buffer's, and the message names the buffer's executable hash, which the builder
 //! computes from the buffer, and the repository and the commit that the authority's verify record
-//! names. `solana.org/pmp.program.setIdl`: the upgrade authority sets the program's IDL in the
+//! names. `chewing.glass/pmp.program.setIdl`: the upgrade authority sets the program's IDL in the
 //! program metadata program from a buffer, and the message names the SHA-256 of the stored bytes.
 
 use anchor_lang::Address;
@@ -208,7 +208,7 @@ impl Release {
 
 fn setup() -> Result<Setup, Failure> {
     let mut svm = svm()?;
-    let organization = Organization::create(&mut svm, "solana.org")?;
+    let organization = Organization::create(&mut svm, "chewing.glass")?;
     publish_program_documents(&mut svm, &organization)?;
     let authority = funded(&mut svm, 10 * SOL)?;
     let release = Release::place(&mut svm, &authority.pubkey())?;
@@ -336,7 +336,7 @@ fn one_transaction_runs_both_steps_of_a_release() {
     assert!(plan.message.contains(&setup.release.upgrade_text()), "{}", plan.message);
     assert!(plan.message.contains(&setup.release.idl_text()), "{}", plan.message);
     assert!(
-        plan.message.contains("Steps: 1-2 of 2\nFlow: solana.org/bpf.program.release@1.0.0\nrelease\nApprovals: "),
+        plan.message.contains("Steps: 1-2 of 2\nFlow: chewing.glass/bpf.program.release@1.0.0\nrelease\nApprovals: "),
         "{}",
         plan.message
     );

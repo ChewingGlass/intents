@@ -72,10 +72,10 @@ pub struct CheckCall {
 }
 
 pub fn catalog() -> Result<Catalog, String> {
-    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/solana.org/");
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/");
     let publisher =
-        sdp_intents_registry_client::organization_address("solana.org").map_err(|_| "no organization address")?;
-    let mut catalog = Catalog::default().with_publisher("solana.org", publisher);
+        sdp_intents_registry_client::organization_address("chewing.glass").map_err(|_| "no organization address")?;
+    let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher);
 
     for path in DEFINITIONS {
         let text = std::fs::read_to_string(format!("{root}{path}")).map_err(|cause| format!("{path}: {cause}"))?;

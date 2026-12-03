@@ -17,8 +17,8 @@ use crate::fixture::{DocumentTarget, Organization};
 use crate::intents::{catalog, publish_transfer, spec_address};
 use crate::svm::{failure, funded, send, send_plan, svm, Failure, SOL};
 
-const LABELS_ADD: &str = include_str!("../../../../definitions/solana.org/interfaces/labels/add.json");
-const SDP_LABELS_ADD: &str = include_str!("../../../../definitions/solana.org/implementations/sdp/labels/add.json");
+const LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/interfaces/labels/add.json");
+const SDP_LABELS_ADD: &str = include_str!("../../../../definitions/chewing.glass/implementations/sdp/labels/add.json");
 
 fn solana(instruction: RegistryInstruction) -> Instruction {
     let accounts = instruction
@@ -109,7 +109,7 @@ fn only_the_owner_or_its_organization_authority_changes_a_list() {
     let refused = add(&mut svm, &other, &user.pubkey(), "", &[entry(&usdc, "USDC", "mint")]).unwrap_err();
     assert!(refused.is(RegistryError::WrongAccount), "{refused}");
 
-    let organization = Organization::create(&mut svm, "solana.org").unwrap();
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
     let organization_address = organization.address;
     let tokens = [entry(&usdc, "USDC", "mint")];
     add(&mut svm, &organization.authority, &organization_address, "tokens", &tokens).unwrap();
@@ -140,8 +140,8 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let user = funded(&mut svm, 10 * SOL).unwrap();
     let treasury = Address::new_unique();
     let add = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "solana.org/labels.add@^1",
-             "implementation": "solana.org/sdp.labels.add@^1",
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
+             "implementation": "chewing.glass/sdp.labels.add@^1",
              "inputs": {{ "owner": "{}", "addresses": ["{treasury}"], "labels": ["Treasury"], "kinds": ["wallet"] }} }}"#,
         user.pubkey()
     );
@@ -153,8 +153,8 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
 
     let book = registry_client::labels_address(&spec_address(&user.pubkey()), "").unwrap();
     let transfer = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "solana.org/token.transfer@^1",
-             "implementation": "solana.org/system.token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+             "implementation": "chewing.glass/system.token.transfer@^1",
              "inputs": {{ "from": "{}", "to": "{treasury}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#,
         user.pubkey()
     );

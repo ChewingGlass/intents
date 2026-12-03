@@ -449,9 +449,9 @@ mod tests {
     use crate::Payers;
     use sdp_intents_compiler::Catalog;
 
-    const WITHDRAW: &str = include_str!("../../../definitions/solana.org/interfaces/vault/withdraw.json");
+    const WITHDRAW: &str = include_str!("../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
     const KAMINO_WITHDRAW: &str =
-        include_str!("../../../definitions/solana.org/implementations/kamino/vault/withdraw.json");
+        include_str!("../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
     const KVAULT: &str = "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd";
     const VAULT: &str = "HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E";
     const SHARE_MINT: &str = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
@@ -464,12 +464,12 @@ mod tests {
     }
 
     fn documents() -> Documents {
-        let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
         let interface = catalog.compile_interface(WITHDRAW).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(KAMINO_WITHDRAW).unwrap().bytes.clone();
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "solana.org/vault.withdraw@^1",
-                 "implementation": "solana.org/kamino.vault.withdraw@^1",
+            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/vault.withdraw@^1",
+                 "implementation": "chewing.glass/kamino.vault.withdraw@^1",
                  "inputs": {{ "owner": "{FROM}", "vault": "{VAULT}", "asset": "{USDC}", "shares": "100", "minAmount": "90" }} }}"#
         );
         let intent = catalog.compile_intent(&intent).unwrap().bytes;
@@ -581,7 +581,7 @@ mod tests {
         let truncated = |events| Landing { logs_truncated: true, ..landing(events) };
 
         for binding in bindings {
-            let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+            let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
             catalog.compile_interface(WITHDRAW).unwrap();
             let text = KAMINO_WITHDRAW
                 .replace(r#"{ "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true }"#, binding);
@@ -599,7 +599,7 @@ mod tests {
 
     #[test]
     fn a_layout_walk_reads_nested_and_variable_fields() {
-        let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
         catalog.compile_interface(WITHDRAW).unwrap();
         let text = KAMINO_WITHDRAW.replace(
             r#"["sharesToBurn", "u64"],"#,
@@ -629,7 +629,7 @@ mod tests {
 
     #[test]
     fn a_balance_change_reads_the_owners_accounts_of_the_mint() {
-        let mut catalog = Catalog::default().with_publisher("solana.org", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
         catalog.compile_interface(WITHDRAW).unwrap();
         let text = KAMINO_WITHDRAW.replace(
             r#""sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true }"#,

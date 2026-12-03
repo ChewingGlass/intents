@@ -43,7 +43,7 @@ the same kind of inputs, outputs that mean the same, and guarantees that the pro
 because wallets and agents already call them.
 
 When no interface fits, decide whether the operation is generic, which means that other protocols
-do the same thing. Propose a generic interface for review under `solana.org`. When you can write
+do the same thing. Propose a generic interface for review under `chewing.glass`. When you can write
 only to the protocol's organization, draft it there, and name it a generic candidate in the
 report. Otherwise, propose an interface under the protocol's organization.
 
@@ -99,10 +99,10 @@ to copy. A new builder:
   when it has one, then the interface, such as `kamino.vault.withdraw`. A protocol that serves one
   interface family leaves the family out, such as `squads.v4.propose` and `splToken.transfer`.
   Each part is camelCase, with no dash. Copy the shape of a neighbour of the same kind, such as
-  `solana.org/implementations/hastra/wylds/vault/cancelRequest.json` for a static recipe and
-  `solana.org/implementations/kamino/vault/deposit.json` for a builder.
+  `chewing.glass/implementations/hastra/wylds/vault/cancelRequest.json` for a static recipe and
+  `chewing.glass/implementations/kamino/vault/deposit.json` for a builder.
 - The interface's `index` key holds its approvals, such as
-  `"index": { "approveNewVersions": false, "approvals": { "solana.org/kamino.vault.withdraw": ["1.0.0"] } }`.
+  `"index": { "approveNewVersions": false, "approvals": { "chewing.glass/kamino.vault.withdraw": ["1.0.0"] } }`.
 - The message starts with what the operation does, in words that a signer reads, such as
   `deposit {inputs.amount} of {inputs.asset} into Kamino {inputs.vault}`.
 - Each postcondition bounds a value that the operation moves. A token flow names its owner and

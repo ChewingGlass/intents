@@ -20,12 +20,13 @@ const KLEND: Address = Address::from_str_const("KLend2g3cP87fffoy8q1mQqGKjrxjC8b
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/kamino_builder.so");
 const FIXTURE_ACCOUNTS: &str = include_str!("../../fixtures/accounts.json");
 
-pub const DEPOSIT_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/deposit.json");
-pub const WITHDRAW_INTERFACE: &str = include_str!("../../../../definitions/solana.org/interfaces/vault/withdraw.json");
+pub const DEPOSIT_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/deposit.json");
+pub const WITHDRAW_INTERFACE: &str =
+    include_str!("../../../../definitions/chewing.glass/interfaces/vault/withdraw.json");
 pub const DEPOSIT_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/solana.org/implementations/kamino/vault/deposit.json");
+    include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
 pub const WITHDRAW_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/solana.org/implementations/kamino/vault/withdraw.json");
+    include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/withdraw.json");
 
 const SOL: u64 = 1_000_000_000;
 /// The v1 transaction limit of SIMD-0385, which has no lookup tables.
@@ -108,8 +109,8 @@ fn intent(interface: &str, implementation: &str, wallets: &Wallets, amounts: &st
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "solana.org/{interface}@^1",
-  "implementation": "solana.org/{implementation}@^1",
+  "interface": "chewing.glass/{interface}@^1",
+  "implementation": "chewing.glass/{implementation}@^1",
   "inputs": {{ "owner": "{}", "vault": "{VAULT}", "asset": "{USDC}", {amounts} }},
   "options": {{ "verifyIntent": false }}
 }}"#,
