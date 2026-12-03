@@ -55,6 +55,18 @@ pub struct PlannedIntent {
     pub span: Range<usize>,
     /// The signer's labels that the message prints, which `check_intent_digest` takes as hints.
     pub labels: Option<crate::labels::PlannedLabels>,
+    /// Each present signer input of the interface, in the interface's order.
+    pub signer_inputs: Vec<SignerInput>,
+}
+
+/// A signer input of an intent, by name. A program that signs for its PDA by seeds needs every
+/// other signer input to sign the outer transaction (`DESIGN.md`, 4.5).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignerInput {
+    pub name: String,
+    pub address: Address,
+    /// The account held lamports or data before the transaction.
+    pub existed: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,6 +207,30 @@ pub(crate) fn message_part<C: Chain>(values: &Values<'_, '_, C>) -> Result<Messa
     let publisher = values.recipe.implementation().id().publisher;
 
     Ok(values.message(&organization(values.chain, &publisher)?)?)
+}
+
+/// Each present signer input of the interface, in order, with the state of its account in `chain`
+/// before the segment.
+pub(crate) fn signer_inputs<C: Chain>(values: &Values<'_, '_, C>) -> Result<Vec<SignerInput>, PlanError> {
+    let interface = values.recipe.interface();
+    let names = (0u8..).zip(interface.inputs()?).filter(|(_, input)| input.signer()).map(|(index, input)| {
+        let absent = input.optional() && values.recipe.intent().input(index)?.first() == Some(&0);
+
+        Ok((!absent).then_some(interface.text(input.name)?))
+    });
+    let names = names.filter_map(Result::transpose).collect::<Result<Vec<_>, PlanError>>()?;
+    let addresses = values.recipe.present_signer_inputs()?.collect::<Result<Vec<_>, _>>()?;
+
+    names
+        .into_iter()
+        .zip(addresses)
+        .map(|(name, address)| {
+            let account = values.chain.account(&address);
+            let existed = account.is_some_and(|account| account.lamports > 0 || !account.data.is_empty());
+
+            Ok(SignerInput { name: String::from_utf8_lossy(name).into_owned(), address, existed })
+        })
+        .collect()
 }
 
 /// Why each signer signs. A signer that is no payer, no signer input, and no builder account

@@ -2,7 +2,9 @@
 //! every instruction must sit in a segment that the verifier proves, unless the caller lists it as
 //! one that it accepts unverified, as an intent with its onchain checks off needs. A relayed
 //! transaction ([`Relay`]) takes no such list: the wallet reads its shape itself and signs it with
-//! the fee payer's key alone. Each spend from
+//! the fee payer's key alone. A co-signer's signature comes only from the caller's `presigned`,
+//! even when the wallet holds that key, and such a relay must carry the execute of the text that
+//! the caller's owner signed (`bunkerText`). Each spend from
 //! the Privacy Rings pool must sit in a shielded segment, and be exactly an instruction that the
 //! wallet built from the statement that the segment's intent requires. The notes are hidden
 //! onchain, so the key holder is the one party that can check them.
@@ -10,7 +12,7 @@
 use serde_json::{json, Value};
 
 use sdp_intents_client::message::WireMessage;
-use sdp_intents_client::relay::Relay;
+use sdp_intents_client::relay::{runs_only_approved_text, ApprovedText, Relay};
 use std::collections::HashMap;
 
 use sdp_intents_planner::{Instruction, ShieldedSpend, VerifiedTransaction};
@@ -31,9 +33,15 @@ impl Wallet {
     }
 
     pub(crate) fn send_request(&self, request: crate::requests::SendRequest) -> Result<Value, WalletError> {
-        let crate::requests::SendRequest { message, unverified: accepted, intents: known, labels: book, presigned } =
-            request;
-        let approved = self.check(&message, &accepted, &known, book.as_ref())?;
+        let crate::requests::SendRequest {
+            message,
+            unverified: accepted,
+            intents: known,
+            labels: book,
+            presigned,
+            bunker_text,
+        } = request;
+        let approved = self.check(&message, &accepted, &known, book.as_ref(), bunker_text.as_ref())?;
         let signers = match approved.relay {
             Some(relay) => vec![self.keys.keypair_of(relay.fee_payer()).ok_or_else(|| {
                 WalletError::refused("unknownFeePayer", "the wallet holds no key of the relay's fee payer")
@@ -53,9 +61,18 @@ impl Wallet {
         accepted: &[usize],
         known: &[Vec<u8>],
         book: Option<&Address>,
+        bunker_text: Option<&ApprovedText>,
     ) -> Result<Approved, WalletError> {
         let transaction = self.client.decode(&WireMessage::parse(message)?)?;
         let relay = Relay::parse(&transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
+
+        if relay.as_ref().is_some_and(|relay| !relay.co_signers().is_empty()) {
+            let text = bunker_text.ok_or_else(|| {
+                WalletError::refused("coSigners", "a relay with co-signers needs the owner's `bunkerText`")
+            })?;
+            runs_only_approved_text(&transaction, text)
+                .map_err(|error| WalletError::refused("coSigners", error.to_string()))?;
+        }
 
         if relay.is_some() && !accepted.is_empty() {
             return Err(WalletError::refused(

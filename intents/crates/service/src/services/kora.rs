@@ -127,7 +127,12 @@ fn review(transaction: &Transaction, payer: Address, fee: &RelayFee) -> Result<(
     if transaction.fee_payer != payer || transaction.priority_fee_lamports != 0 {
         return Err(refused("the transaction needs Kora's fee payer and zero priority fee"));
     }
-    Relay::parse(transaction).map_err(failed)?.ok_or_else(|| refused("the transaction is no bunker relay"))?;
+    let relay =
+        Relay::parse(transaction).map_err(failed)?.ok_or_else(|| refused("the transaction is no bunker relay"))?;
+    if !relay.co_signers().is_empty() {
+        return Err(refused("only Kora may sign the outer transaction"));
+    }
+
     let instructions: Vec<_> = transaction.instructions.iter().filter(|ix| !ix.is_budget()).collect();
     let (execute, before) = instructions.split_last().ok_or_else(|| refused("no bunker execute"))?;
     if execute.program != BUNKER_PROGRAM
@@ -368,6 +373,17 @@ mod tests {
         compact.instructions[0].accounts[4].address = PAYER;
         compact.instructions[0].accounts[5].address = Address([8; 32]);
         assert!(review(&compact, PAYER, &fee()).is_err());
+    }
+
+    /// Kora's quote covers one signature, and Kora signs only as the fee payer.
+    #[test]
+    fn refuses_a_new_signer_beside_kora() {
+        let mut co_signed = transaction();
+        co_signed.instructions[0]
+            .accounts
+            .push(AccountMeta { address: Address([9; 32]), role: AccountRole::WritableSigner });
+
+        assert!(review(&co_signed, PAYER, &fee()).is_err());
     }
 
     #[test]

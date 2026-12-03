@@ -32,6 +32,7 @@ import { explorerUrl, programError, shortAddress } from "@/known";
 import { addressKind } from "@/labels";
 import { balanceChanges } from "@/landed";
 import { nameOf, sections, tokens } from "@/message";
+import { approveText, type BunkerText, latestApprovedText, newKeySignatures } from "@/new-keys";
 import { useBook, useBunker } from "@/queries";
 import { surfnetRpc } from "@/rpc";
 import {
@@ -313,7 +314,10 @@ async function signWithWallet(step: TextStep): Promise<string> {
     );
   }
 
-  return signText(connected, step.text);
+  const signature = await signText(connected, step.text);
+  approveText({ owner: step.signer, signature });
+
+  return signature;
 }
 
 /// A hint for the page's labels only. The service sets `checkedBy`, so it never decides what the
@@ -325,7 +329,8 @@ function byBunker(step: SignStep): boolean {
 /// Signs only a step whose verification proves its message. Instructions in no segment need the
 /// caller's consent, and the wallet checks the same list again. A bunker's transaction carries its
 /// owner's signed text, which the bunker checks onchain. The page sends it with no list: the wallet
-/// reads its relay shape itself and signs it with the fee payer's key alone.
+/// reads its relay shape itself and signs it with the fee payer's key alone. The page adds the
+/// signature of each key that it generated and that the message requires, such as a new mint's.
 async function send(step: SignStep, choice: Choice, context: CallContext): Promise<Landed> {
   const transaction = step.transaction;
 
@@ -334,7 +339,15 @@ async function send(step: SignStep, choice: Choice, context: CallContext): Promi
   const accepted = byBunker(step)
     ? { unverified: [], intents: [] }
     : await acceptedBySigner(step, choice, context);
-  const { signature } = await signAndSend(transaction, accepted.unverified, accepted.intents);
+  const newKeys = await newKeySignatures(fromBase64(transaction.messageBytes));
+  const presigned = [...transaction.presigned, ...newKeys];
+  const bunkerText = newKeys.length > 0 ? latestApprovedText() : null;
+  const { signature } = await signAndSend(
+    { ...transaction, presigned },
+    accepted.unverified,
+    accepted.intents,
+    bunkerText
+  );
   context.onSent(signature);
 
   return { signature, changes: await balanceChanges(signature) };
@@ -366,13 +379,14 @@ async function acceptedBySigner(
 async function signAndSend(
   transaction: NonNullable<SignStep["transaction"]>,
   unverified: number[],
-  intents: string[]
+  intents: string[],
+  bunkerText: BunkerText | null
 ): Promise<{ signature: string }> {
   const message = fromBase64(transaction.messageBytes);
   const connected = connectedWallet.get();
 
   if (connected === null || !signerAddresses(message).includes(connected.account.address)) {
-    return api.send(transaction, unverified, intents);
+    return api.send(transaction, unverified, intents, bunkerText);
   }
 
   const presigned = transaction.presigned.map((entry) => ({

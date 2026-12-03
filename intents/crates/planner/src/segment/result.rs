@@ -89,6 +89,7 @@ impl<'a> SegmentPlanner<'a> {
                 verify: None,
                 span: 0..0,
                 labels: checking.labels,
+                signer_inputs: checking.signer_inputs,
             },
             onchain,
             frozen: checking.built.frozen,

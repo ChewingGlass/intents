@@ -49,13 +49,17 @@ pub struct CheckedSegment {
     pub(crate) guarded: Vec<Address>,
     pub(crate) builder: Option<Address>,
     pub(crate) instructions: Vec<BuiltInstruction>,
+    /// The intent's signer inputs other than the vault, in the interface's order.
+    pub(crate) new_accounts: Vec<Address>,
 }
 
 /// The accounts that every stored check names: the transaction, its binding signer, and the vault.
+/// The stored message's other signers are the new accounts, Squads' ephemeral signers 1, 2, and so on.
 pub struct StoredAccounts {
     pub(crate) transaction: Address,
     pub(crate) binding: Address,
     pub(crate) vault: Address,
+    pub(crate) new_accounts: Vec<Address>,
 }
 
 /// A stated flow: its intent, which the first check holds, and its implementation's version
@@ -86,7 +90,10 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
 
     let accounts = &proposal.accounts;
 
-    match squads_message_with_tables(&stored, &[accounts.vault, accounts.binding], proposal.tables) {
+    let signers: Vec<Address> =
+        [accounts.vault, accounts.binding].into_iter().chain(accounts.new_accounts.iter().copied()).collect();
+
+    match squads_message_with_tables(&stored, &signers, proposal.tables) {
         Ok(message) => Ok(message.bytes),
         Err(SquadsMessageError::NotMultisigSigner) => Err(Refusal::NotVaultSigner),
         Err(SquadsMessageError::UnusedTable) => Err(Refusal::UnusedTable),

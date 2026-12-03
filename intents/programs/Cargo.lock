@@ -3090,10 +3090,13 @@ dependencies = [
 name = "sdp-intents-squads"
 version = "0.1.0"
 dependencies = [
+ "bs58",
+ "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
+ "serde_json",
 ]
 
 [[package]]
@@ -5195,9 +5198,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "strsim"
-version = "0.11.1"
-[[package]]
 name = "stake-builder"
 version = "0.1.0"
 dependencies = [
@@ -5211,6 +5211,9 @@ dependencies = [
  "solana-address 2.7.0",
 ]
 
+[[package]]
+name = "strsim"
+version = "0.11.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 

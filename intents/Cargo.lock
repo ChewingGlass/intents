@@ -4470,9 +4470,11 @@ dependencies = [
  "serde_json",
  "solana-address 2.7.0",
  "solana-instruction 3.5.1",
+ "solana-keypair",
  "solana-rpc-client",
  "solana-rpc-client-api",
  "solana-signature",
+ "solana-signer",
  "solana-transaction",
  "spr-client",
  "spr-interface",
@@ -4496,10 +4498,12 @@ name = "sdp-intents-squads"
 version = "0.1.0"
 dependencies = [
  "bs58",
+ "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
+ "serde_json",
 ]
 
 [[package]]

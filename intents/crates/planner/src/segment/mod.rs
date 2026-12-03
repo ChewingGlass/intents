@@ -141,6 +141,7 @@ struct Checking {
     labels: Option<PlannedLabels>,
     display: String,
     signatures: Vec<RequiredSignature>,
+    signer_inputs: Vec<crate::SignerInput>,
 }
 
 mod construction;

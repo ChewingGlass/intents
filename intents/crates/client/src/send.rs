@@ -9,6 +9,7 @@ use solana_transaction::versioned::VersionedTransaction;
 use sdp_intents_planner::{ProviderSignature, Transaction};
 
 use crate::message::{MessageVersion, WireMessage};
+use crate::relay::{runs_only_approved_text, ApprovedText, Relay};
 use crate::{Client, ClientError};
 
 impl Client {
@@ -65,6 +66,37 @@ pub fn sign_message(
     sign(&WireMessage::parse(message)?, signers, presigned)
 }
 
+/// The signatures of `keys` over a relayed transaction, such as a bunker's launch with its new mint.
+/// The caller generated each key for this request, and passes no other key: a service's list of
+/// signers never chooses what it signs. A key signs only a relay of [`Relay::parse`]'s shape that
+/// carries the owner's approved text, never as the fee payer, and only when the message needs its
+/// signature.
+pub fn sign_new_accounts(
+    message: &WireMessage,
+    keys: &[&Keypair],
+    approved: &ApprovedText,
+) -> Result<Vec<ProviderSignature>, ClientError> {
+    let transaction = message.decode(&[])?;
+    let relay =
+        Relay::parse(&transaction)?.ok_or_else(|| ClientError::Relay("the transaction is no relay".to_owned()))?;
+    runs_only_approved_text(&transaction, approved)?;
+
+    keys.iter()
+        .map(|key| {
+            let address = sdp_intents_spec::Address(key.pubkey().to_bytes());
+
+            if !relay.co_signers().contains(&address) {
+                return Err(ClientError::Relay(format!(
+                    "the relay does not need the new key {}",
+                    crate::rpc::base58(address)
+                )));
+            }
+
+            Ok(ProviderSignature { signer: address, signature: key.sign_message(message.bytes()).into() })
+        })
+        .collect()
+}
+
 pub fn sign(
     message: &WireMessage,
     signers: &[&Keypair],
@@ -98,6 +130,69 @@ mod tests {
     use super::*;
 
     const PROGRAM: Address = Address([9; 32]);
+
+    fn address(keypair: &Keypair) -> Address {
+        Address(keypair.pubkey().to_bytes())
+    }
+
+    const APPROVED: [u8; 64] = [4; 64];
+
+    /// The compact execute of `owner`'s bunker with the approved signature, which `fee_payer` and
+    /// `mint` sign, as an instruction of `program`.
+    fn execute(program: Address, owner: &Address, fee_payer: &Keypair, mint: &Keypair) -> Instruction {
+        let bunker = crate::bunker::addresses(owner).unwrap();
+        let meta = |address: Address, role| sdp_intents_planner::AccountMeta { address, role };
+        let accounts = vec![
+            meta(bunker.bunker, sdp_intents_spec::AccountRole::Writable),
+            meta(bunker.vault, sdp_intents_spec::AccountRole::Writable),
+            meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
+            meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
+        ];
+        let data = [&crate::relay::instruction_discriminator("execute_compact")[..], &[1], &APPROVED].concat();
+
+        Instruction { program, accounts, data }
+    }
+
+    fn message(fee_payer: &Keypair, instructions: Vec<Instruction>) -> WireMessage {
+        let transaction = Transaction {
+            fee_payer: address(fee_payer),
+            instructions,
+            budget: Budget::MAXIMUM,
+            priority_fee_lamports: 0,
+        };
+
+        WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap()
+    }
+
+    fn launch(program: Address, owner: &Address, fee_payer: &Keypair, mint: &Keypair) -> WireMessage {
+        message(fee_payer, vec![execute(program, owner, fee_payer, mint)])
+    }
+
+    /// The new mint signs the owner's launch. A transaction of another program, another owner's
+    /// execute, a key that the transaction does not need, and the fee payer's key are refused.
+    #[test]
+    fn a_new_key_signs_only_the_owners_relay_that_needs_it() {
+        let (fee_payer, mint, other) = (Keypair::new(), Keypair::new(), Keypair::new());
+        let owner = Address([3; 32]);
+        let approved = ApprovedText { owner, signature: APPROVED };
+        let relayed = launch(crate::bunker::BUNKER_PROGRAM, &owner, &fee_payer, &mint);
+
+        let signed = sign_new_accounts(&relayed, &[&mint], &approved).unwrap();
+        let expected =
+            ProviderSignature { signer: address(&mint), signature: mint.sign_message(relayed.bytes()).into() };
+        assert_eq!(signed, [expected]);
+
+        let another_owner = launch(crate::bunker::BUNKER_PROGRAM, &Address([5; 32]), &fee_payer, &mint);
+        assert!(sign_new_accounts(&another_owner, &[&mint], &approved).is_err());
+        let both =
+            [owner, Address([5; 32])].map(|owner| execute(crate::bunker::BUNKER_PROGRAM, &owner, &fee_payer, &mint));
+        assert!(sign_new_accounts(&message(&fee_payer, both.to_vec()), &[&mint], &approved).is_err());
+        assert!(sign_new_accounts(&launch(PROGRAM, &owner, &fee_payer, &mint), &[&mint], &approved).is_err());
+        assert!(sign_new_accounts(&relayed, &[&other], &approved).is_err());
+        assert!(sign_new_accounts(&relayed, &[&fee_payer], &approved).is_err());
+        let unapproved = ApprovedText { signature: [5; 64], ..approved };
+        assert!(sign_new_accounts(&relayed, &[&mint], &unapproved).is_err());
+    }
 
     /// A legacy transaction writes its signatures before the message, and a v1 one after it.
     #[test]

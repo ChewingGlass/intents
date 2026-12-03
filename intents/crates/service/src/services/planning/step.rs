@@ -147,6 +147,7 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
     let documents = Registry { chain: &service.chain }.intent_documents(&references).await?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = request.clone();
+    set_new_accounts(&catalog, &mut request)?;
     let witnesses = crate::nested::take_witnesses(&mut request);
     witnesses.iter().try_for_each(|witnesses| crate::nested::compile_witnesses(&catalog, witnesses, &[]).map(drop))?;
     let text = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?.to_string();
@@ -196,6 +197,7 @@ pub(super) async fn planned(
     let catalog = catalog(
         documents.iter().chain(&flow_documents).flat_map(|intent| [&intent.interface, &intent.implementation]),
     )?;
+    set_new_accounts(&catalog, &mut request)?;
     let text = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?.to_string();
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
     let flow_text = match flow {
@@ -222,6 +224,12 @@ pub(super) async fn planned(
         }
         Answered::Build(call) => Planning::Build(call),
     })
+}
+
+/// The proposer sets each new account of a proposed intent to its Squads ephemeral signer, so the
+/// person never names one (`sdp_intents_squads::set_new_accounts`).
+fn set_new_accounts(catalog: &sdp_intents_compiler::Catalog, request: &mut Value) -> Result<(), ServiceError> {
+    sdp_intents_squads::set_new_accounts(catalog, request).map_err(|reason| ServiceError::refused("newAccount", reason))
 }
 
 fn tamper_with(plan: &mut Plan) {

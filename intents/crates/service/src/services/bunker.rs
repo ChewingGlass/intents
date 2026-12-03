@@ -118,6 +118,12 @@ pub(crate) async fn text_step(
     };
     let call = BunkerCall::from_plan_with_fee(plan, &state, fee.as_ref(), tokens.as_ref()).map_err(refused)?;
 
+    if relay.is_some() && !call.new_signers.is_empty() {
+        return Err(refused(
+            "a relay signs only as the fee payer and quotes one signature, so a new signer runs with wallet execution",
+        ));
+    }
+
     Ok(TextStep {
         step: json!({
             "signer": base58(owner),
@@ -160,6 +166,13 @@ pub(crate) async fn signed_step(
     let recent = service.chain.latest_blockhash().await?;
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[])
         .map_err(|error| refused(error.to_string()))?;
+    let fee_payer_signer = json!({ "address": base58(&fee_payer), "role": "payer:fee" });
+    let new_signers = call
+        .new_signers
+        .iter()
+        .map(|new| json!({ "address": base58(&new.address), "role": format!("input:{}", new.input) }));
+    let signers: Vec<Value> = [fee_payer_signer].into_iter().chain(new_signers).collect();
+
     Ok(SignedStep {
         json: json!({
             "message": call.text,
@@ -169,6 +182,7 @@ pub(crate) async fn signed_step(
                 "lastValidBlockHeight": recent.last_valid_block_height.to_string(),
                 "presigned": [],
             },
+            "signers": signers,
             "checkedBy": "bunker",
         }),
         last_valid_block_height: recent.last_valid_block_height,
@@ -182,6 +196,7 @@ fn call_json(call: &BunkerCall) -> Value {
         "computeUnitLimit": call.compute_unit_limit,
         "loadedAccountsDataSizeLimit": call.loaded_accounts_data_size_limit,
         "instructions": call.instructions.iter().map(instruction).collect::<Vec<_>>(),
+        "newSigners": call.new_signers.iter().map(|new| json!({ "address": base58(&new.address), "input": new.input })).collect::<Vec<_>>(),
     })
 }
 
@@ -189,6 +204,13 @@ fn call_of(value: &Value) -> Result<BunkerCall, ServiceError> {
     let bad = || ServiceError::invalid_request("`call` is not a call that `prepare` answered");
     let number = |key: &str| value.get(key).and_then(Value::as_u64).and_then(|number| u32::try_from(number).ok());
     let instructions = value.get("instructions").and_then(Value::as_array).ok_or_else(bad)?;
+    let new_signer = |value: &Value| {
+        Some(bunker::NewSigner {
+            address: value.get("address").and_then(Value::as_str).and_then(from_base58)?,
+            input: value.get("input").and_then(Value::as_str)?.to_owned(),
+        })
+    };
+    let new_signers = value.get("newSigners").and_then(Value::as_array).ok_or_else(bad)?;
 
     Ok(BunkerCall {
         text: value.get("text").and_then(Value::as_str).ok_or_else(bad)?.to_owned(),
@@ -200,6 +222,7 @@ fn call_of(value: &Value) -> Result<BunkerCall, ServiceError> {
         compute_unit_limit: number("computeUnitLimit").ok_or_else(bad)?,
         loaded_accounts_data_size_limit: number("loadedAccountsDataSizeLimit").ok_or_else(bad)?,
         instructions: instructions.iter().map(instruction_of).collect::<Option<Vec<_>>>().ok_or_else(bad)?,
+        new_signers: new_signers.iter().map(new_signer).collect::<Option<Vec<_>>>().ok_or_else(bad)?,
     })
 }
 
@@ -231,4 +254,75 @@ pub(crate) async fn now(service: &Service) -> Result<u64, ServiceError> {
         .ok_or_else(|| refused("the Clock sysvar is invalid"))?;
 
     u64::try_from(i64::from_le_bytes(*bytes)).map_err(|_| refused("the Clock sysvar time is invalid"))
+}
+
+#[cfg(test)]
+mod tests {
+    use solana_keypair::Keypair;
+    use solana_signer::Signer as _;
+
+    use sdp_intents_planner::AccountMeta;
+    use sdp_intents_spec::AccountRole;
+
+    use super::*;
+
+    fn address(keypair: &Keypair) -> Address {
+        Address(keypair.pubkey().to_bytes())
+    }
+
+    /// A bunker execute that `fee_payer` and `signer` sign, with the new signers that the call names.
+    fn text_step(fee_payer: &Address, signer: &Address, new_signers: Vec<bunker::NewSigner>) -> TextStep {
+        let accounts =
+            [fee_payer, signer].map(|address| AccountMeta { address: *address, role: AccountRole::WritableSigner });
+        let call = BunkerCall {
+            text: "launch".to_owned(),
+            instructions: vec![Instruction {
+                program: bunker::BUNKER_PROGRAM,
+                accounts: accounts.to_vec(),
+                data: vec![1],
+            }],
+            expires_at: 0,
+            compute_unit_limit: 400_000,
+            loaded_accounts_data_size_limit: 1_000_000,
+            new_signers,
+        };
+
+        TextStep { step: Value::Null, call: call_json(&call), expires_at: 0 }
+    }
+
+    /// The step names the fee payer and the new mint with their roles. The client signs only for the
+    /// mint, whose key it generated.
+    #[tokio::test]
+    async fn the_signed_step_names_each_new_signer_by_its_input() {
+        let service = crate::tests::service_with(Default::default());
+        let (owner, fee_payer, mint) = (Keypair::new(), Keypair::new(), Keypair::new());
+        let new_signer = bunker::NewSigner { address: address(&mint), input: "mint".to_owned() };
+        let text = text_step(&address(&fee_payer), &address(&mint), vec![new_signer]);
+        let signature = bs58::encode(owner.sign_message(b"launch").as_ref()).into_string();
+
+        let signed =
+            signed_step(&service, &text, &address(&owner), &signature, &base58(&address(&fee_payer))).await.unwrap();
+
+        assert_eq!(
+            signed.json["signers"],
+            json!([
+                { "address": base58(&address(&fee_payer)), "role": "payer:fee" },
+                { "address": base58(&address(&mint)), "role": "input:mint" },
+            ])
+        );
+        assert_eq!(signed.json["transaction"]["presigned"], json!([]));
+    }
+
+    /// A call whose instructions need a key that it names as no new signer is refused.
+    #[tokio::test]
+    async fn a_call_refuses_a_signer_that_it_does_not_name() {
+        let service = crate::tests::service_with(Default::default());
+        let (owner, fee_payer, other) = (Keypair::new(), Keypair::new(), Keypair::new());
+        let text = text_step(&address(&fee_payer), &address(&other), Vec::new());
+        let signature = bs58::encode(owner.sign_message(b"launch").as_ref()).into_string();
+
+        let refused = signed_step(&service, &text, &address(&owner), &signature, &base58(&address(&fee_payer))).await;
+
+        assert!(refused.is_err());
+    }
 }

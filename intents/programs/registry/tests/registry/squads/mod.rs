@@ -11,6 +11,7 @@ mod config;
 mod execute;
 mod labels;
 mod lookup;
+mod new_account;
 mod propose;
 mod release;
 

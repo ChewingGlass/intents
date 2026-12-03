@@ -82,7 +82,7 @@ pub use landed::{
     LandedOutput, LandedTransaction,
 };
 
-pub use plan::{Digests, Plan, PlannedIntent};
+pub use plan::{Digests, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 pub use read::{Funder, ReadAmount, ReadRequest, ReadResult, ReadStep, Reader};

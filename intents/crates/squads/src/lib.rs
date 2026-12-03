@@ -7,6 +7,7 @@
 
 mod addresses;
 mod instructions;
+mod new_accounts;
 mod state;
 mod stored;
 mod vault;
@@ -17,6 +18,7 @@ pub use addresses::{
     vault_address,
 };
 pub use instructions::{approve, create_multisig, Member};
+pub use new_accounts::set_new_accounts;
 pub use state::{transaction_index, treasury};
 pub use stored::{stored_intent, stored_tables, NoStoredIntent};
 pub use vault::{execute, VaultTransaction};

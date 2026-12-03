@@ -43,5 +43,6 @@ pub fn settings_call(settings: &Settings<'_>) -> Result<BunkerCall, String> {
         expires_at: settings.window.expires_at(),
         compute_unit_limit: 150_000,
         loaded_accounts_data_size_limit: 1_000_000,
+        new_signers: Vec::new(),
     })
 }

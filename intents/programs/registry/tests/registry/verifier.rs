@@ -248,7 +248,8 @@ fn verify_intent_checks_a_step_against_its_flow() {
     // the call placed the guarded accounts one slot off, and the registry refused it after the
     // owner signed.
     use sdp_intents_check_call::check_call::{CheckCall, CheckInstruction};
-    let refused = CheckCall::from_plan(&plan, CheckInstruction::CheckIntentDigest, &[]).unwrap_err();
+    let pda = spec_address(&setup.from.pubkey());
+    let refused = CheckCall::from_plan(&plan, CheckInstruction::CheckIntentDigest, &[], &pda).unwrap_err();
     assert!(refused.contains("flow"), "{refused}");
 
     let signers = [&setup.fee_payer, &setup.from];

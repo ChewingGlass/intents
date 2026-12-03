@@ -141,7 +141,12 @@ impl CheckCall {
                 plan.intents.first().map(|intent| intent.message_accounts.as_slice()).unwrap_or_default()
             }
         };
-        let call = check_call::CheckCall::from_plan(plan, instruction, extra)?;
+        let buffer = SpecAddress(crate::program::buffer().to_bytes());
+        let call = check_call::CheckCall::from_plan(plan, instruction, extra, &buffer)?;
+
+        if !call.new_signers.is_empty() {
+            return Err("a private spend runs no intent with a new signer, because only the relayer signs".to_owned());
+        }
 
         if call.accounts.first().map(|meta| meta.address.0) != Some(signer.to_bytes()) {
             return Err("the plan's fee payer is not the signer".to_owned());

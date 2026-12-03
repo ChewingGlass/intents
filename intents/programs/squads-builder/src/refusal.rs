@@ -30,6 +30,8 @@ pub enum Refusal {
     UnstableBuild,
     UnusedTable,
     BadTable,
+    NotEphemeralSigner,
+    NewAccountExists,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -62,6 +64,8 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::UnstableBuild => "unstableBuild",
             Self::UnusedTable => "unusedTable",
             Self::BadTable => "badTable",
+            Self::NotEphemeralSigner => "notEphemeralSigner",
+            Self::NewAccountExists => "newAccountExists",
         }
     }
 
@@ -96,6 +100,10 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::UnstableBuild => "the stated intent's build reads state that can change before the transaction runs",
             Self::UnusedTable => "a lookup table loads no key of the stored transaction",
             Self::BadTable => "an account is not an active address lookup table",
+            Self::NotEphemeralSigner => {
+                "a signer input of the stated intent is neither the vault nor the transaction's ephemeral signer at its position"
+            }
+            Self::NewAccountExists => "a new account of the stated intent already holds lamports or data",
         }
     }
 }

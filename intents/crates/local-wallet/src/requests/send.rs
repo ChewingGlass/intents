@@ -1,4 +1,5 @@
 use base64::Engine as _;
+use sdp_intents_client::relay::ApprovedText;
 use sdp_intents_planner::ProviderSignature;
 use sdp_intents_spec::Address;
 use serde::{Deserialize, Deserializer};
@@ -15,6 +16,16 @@ pub(crate) struct SendRequest {
     pub presigned: Vec<ProviderSignature>,
     #[serde(default, deserialize_with = "labels")]
     pub labels: Option<Address>,
+    /// The owner's signature of a bunker's text, which a relay with co-signers must carry.
+    #[serde(default, rename = "bunkerText", deserialize_with = "bunker_text")]
+    pub bunker_text: Option<ApprovedText>,
+}
+
+#[derive(Deserialize)]
+struct BunkerText {
+    #[serde(deserialize_with = "super::address")]
+    owner: Address,
+    signature: String,
 }
 
 #[derive(Deserialize)]
@@ -51,17 +62,24 @@ fn intents<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<Vec<u8>>, D
 fn presigned<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ProviderSignature>, D::Error> {
     Vec::<Presigned>::deserialize(deserializer)?
         .into_iter()
-        .map(|entry| {
-            let mut signature = [0; 64];
-            let written = bs58::decode(entry.signature).onto(&mut signature).map_err(serde::de::Error::custom)?;
-
-            if written != signature.len() {
-                return Err(serde::de::Error::custom("expected a 64-byte signature"));
-            }
-
-            Ok(ProviderSignature { signer: entry.address, signature })
-        })
+        .map(|entry| Ok(ProviderSignature { signer: entry.address, signature: signature(&entry.signature)? }))
         .collect()
+}
+
+fn bunker_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<ApprovedText>, D::Error> {
+    Option::<BunkerText>::deserialize(deserializer)?
+        .map(|text| Ok(ApprovedText { owner: text.owner, signature: signature(&text.signature)? }))
+        .transpose()
+}
+
+fn signature<E: serde::de::Error>(text: &str) -> Result<[u8; 64], E> {
+    let mut signature = [0; 64];
+    let written = bs58::decode(text).onto(&mut signature).map_err(E::custom)?;
+
+    match written == signature.len() {
+        true => Ok(signature),
+        false => Err(E::custom("expected a 64-byte signature")),
+    }
 }
 
 fn labels<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Address>, D::Error> {

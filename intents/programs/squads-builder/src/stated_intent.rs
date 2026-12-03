@@ -200,7 +200,11 @@ impl SegmentParts {
         let ids = recipe.intent();
         let [interface_version, implementation_version] = versions;
 
+        let signer_inputs = recipe.present_signer_inputs().map_err(|_| Refusal::BadIntent)?;
+        let signer_inputs = signer_inputs.collect::<Result<Vec<_>, _>>().map_err(|_| Refusal::BadIntent)?;
+
         Ok(Box::new(CheckedSegment {
+            new_accounts: signer_inputs.into_iter().filter(|signer| signer != vault).collect(),
             intent: intent.to_vec(),
             outputs: self.outputs,
             bumps: recipe.bumps().map_err(|_| Refusal::BadIntent)?.as_slice().to_vec(),

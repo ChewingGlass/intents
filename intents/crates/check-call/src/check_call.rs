@@ -8,7 +8,9 @@
 //! `check_intent` takes no flow context, so a step of a flow has no call. [`CheckablePlan`] refuses
 //! one before any text reaches a signer, because the registry would refuse the call after.
 
-use sdp_intents_planner::{AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels};
+use sdp_intents_planner::{
+    AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
+};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::verify_args::VerifyArgsView;
 use sdp_intents_spec::{AccountRole, Address};
@@ -62,19 +64,47 @@ impl CheckInstruction {
     }
 }
 
-/// The call's data and accounts. The fee payer is the only signer, and `extra` ends the accounts,
-/// such as the mints and the organization that `check_intent_message` renders.
+/// The call's data and accounts. The fee payer and the new signers sign it, and `extra` ends the
+/// accounts, such as the mints and the organization that `check_intent_message` renders.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckCall {
     pub data: Vec<u8>,
     pub accounts: Vec<AccountMeta>,
     pub expires_at: u64,
     pub rent_cap_lamports: u64,
+    pub new_signers: Vec<NewSigner>,
+}
+
+/// A signer input other than the PDA. Its key signs the outer transaction, so the account it names
+/// must be new: the caller generated the key for this request alone.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewSigner {
+    pub address: Address,
+    /// The interface input that names it.
+    pub input: String,
 }
 
 impl CheckCall {
-    pub fn from_plan(plan: &Plan, instruction: CheckInstruction, extra: &[Address]) -> Result<Self, String> {
+    /// `pda` is the signer input that the calling program signs for by seeds. Every other signer
+    /// input comes from the intent's interface, never from the built instructions' signer flags, and
+    /// must name an account that held no lamports and no data when the plan simulated.
+    pub fn from_plan(
+        plan: &Plan,
+        instruction: CheckInstruction,
+        extra: &[Address],
+        pda: &Address,
+    ) -> Result<Self, String> {
         let CheckablePlan { plan, intent, position, arguments } = CheckablePlan::new(plan)?;
+        let new_signers = new_signers(&intent.signer_inputs, pda, &plan.transaction.fee_payer)?;
+
+        if plan.signatures.iter().any(|signature| matches!(signature.role, SignerRole::Builder | SignerRole::Provider))
+        {
+            return Err(
+                "a builder's or a provider's signer has no key here: a new account that signs is a signer input"
+                    .to_owned(),
+            );
+        }
+
         let instructions = &plan.transaction.instructions;
         let verify = instructions.get(position).ok_or("no verify_intent")?;
 
@@ -108,20 +138,23 @@ impl CheckCall {
         let fee_payer = plan.transaction.fee_payer;
         let named = fixed.iter().map(|meta| meta.address).chain(indexed.addresses.iter().copied());
         let named: Vec<Address> = named.collect();
-        let extra = extra.iter().filter(|address| !named.contains(address)).copied().collect::<Vec<_>>();
+        let signs = |address: &Address| *address == fee_payer || new_signers.iter().any(|new| new.address == *address);
+        let unnamed_signers = new_signers.iter().map(|new| new.address).filter(|address| !named.contains(address));
+        let extra = extra.iter().copied().chain(unnamed_signers).fold(Vec::new(), |mut unique, address| {
+            if !named.contains(&address) && !unique.contains(&address) {
+                unique.push(address);
+            }
+
+            unique
+        });
         let accounts = named
             .into_iter()
             .map(|address| {
                 let writable = role_in(segment, &address).writable() || address == fee_payer;
-                let role = match (writable, address == fee_payer) {
-                    (_, true) => AccountRole::WritableSigner,
-                    (true, false) => AccountRole::Writable,
-                    (false, false) => AccountRole::Readonly,
-                };
 
-                meta(address, role)
+                meta(address, role(writable, signs(&address)))
             })
-            .chain(extra.into_iter().map(|address| meta(address, AccountRole::Readonly)))
+            .chain(extra.into_iter().map(|address| meta(address, role(false, signs(&address)))))
             .chain(witness_accounts.iter().map(|witness| meta(witness.address, AccountRole::Readonly)))
             .collect::<Vec<_>>();
 
@@ -134,7 +167,34 @@ impl CheckCall {
             accounts,
             expires_at: arguments.layout.expires_at(),
             rent_cap_lamports: arguments.layout.rent_cap_lamports(),
+            new_signers,
         })
+    }
+}
+
+/// The signer inputs other than `pda`. A key that the caller generated for this request names a new
+/// account, so an input whose account existed is refused: it could be an account that the caller
+/// controls some other way, or the fee payer.
+fn new_signers(inputs: &[SignerInput], pda: &Address, fee_payer: &Address) -> Result<Vec<NewSigner>, String> {
+    inputs
+        .iter()
+        .filter(|input| input.address != *pda)
+        .map(|input| match input.existed || input.address == *fee_payer {
+            true => Err(format!(
+                "the signer input `{}` names an account that exists, so no new key signs for it",
+                input.name
+            )),
+            false => Ok(NewSigner { address: input.address, input: input.name.clone() }),
+        })
+        .collect()
+}
+
+fn role(writable: bool, signer: bool) -> AccountRole {
+    match (writable, signer) {
+        (true, true) => AccountRole::WritableSigner,
+        (false, true) => AccountRole::ReadonlySigner,
+        (true, false) => AccountRole::Writable,
+        (false, false) => AccountRole::Readonly,
     }
 }
 
@@ -161,4 +221,37 @@ fn role_in(segment: &[Instruction], address: &Address) -> AccountRole {
     let named = segment.iter().flat_map(|instruction| &instruction.accounts).filter(|meta| meta.address == *address);
 
     named.map(|meta| meta.role).fold(AccountRole::Readonly, AccountRole::union)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const VAULT: Address = Address([1; 32]);
+    const FEE_PAYER: Address = Address([2; 32]);
+    const MINT: Address = Address([3; 32]);
+
+    fn input(name: &str, address: Address, existed: bool) -> SignerInput {
+        SignerInput { name: name.to_owned(), address, existed }
+    }
+
+    /// The vault signs by seeds, so only the mint signs the outer transaction.
+    #[test]
+    fn every_signer_input_but_the_pda_is_a_new_signer() {
+        let inputs = [input("creator", VAULT, true), input("mint", MINT, false)];
+
+        let signers = new_signers(&inputs, &VAULT, &FEE_PAYER).unwrap();
+
+        assert_eq!(signers, [NewSigner { address: MINT, input: "mint".to_owned() }]);
+    }
+
+    /// An existing account, or the fee payer, may have another key holder than the caller.
+    #[test]
+    fn refuses_a_new_signer_whose_account_existed_or_that_pays() {
+        let existing = [input("creator", VAULT, true), input("mint", MINT, true)];
+        let paying = [input("creator", VAULT, true), input("mint", FEE_PAYER, false)];
+
+        assert!(new_signers(&existing, &VAULT, &FEE_PAYER).unwrap_err().contains("`mint`"));
+        assert!(new_signers(&paying, &VAULT, &FEE_PAYER).is_err());
+    }
 }

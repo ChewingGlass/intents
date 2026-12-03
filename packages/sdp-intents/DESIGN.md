@@ -579,8 +579,12 @@ pin, or list an account.
 | :-- | :-- |
 | `input:<name>` | An interface input with `"signer": true` |
 | `payer:fee`, `payer:rent` | The plan request |
-| `builder` | A builder's `Ready` result: a new account that the service signs for |
+| `builder` | A builder's `Ready` result: a new account whose key the plan's caller holds |
 | `provider` | A provider's signed transaction (4.16) |
+
+The service holds no key, so it signs for no role. A program that signs for its PDA by seeds, such
+as a bunker or a Squads vault, refuses a `builder` or `provider` signer. Its new accounts are signer
+inputs.
 
 `verify` simulates the final transaction and checks:
 
@@ -595,6 +599,33 @@ pin, or list an account.
 
 Rules 4 and 5 and `invokesOnly` replace Kora's sponsorship checks and Earn's `sponsoredPrograms`.
 An implementation's cluster replaces `assertPlanTargetsCluster`.
+
+**New accounts that sign.** Some operations create an account whose address must sign, such as
+Pump.fun's `create_v2` mint and Metaplex Core's `CreateV2` asset. The interface names the account as
+a signer input, such as `token.launch`'s `mint`. Under a wallet whose PDA signs by seeds, every
+signer input other than the PDA is a new account:
+
+1. The planner records each signer input of the interface, by name, with whether its account held
+   lamports or data before the transaction. `CheckCall` marks exactly these inputs as signers of the
+   outer call, never the PDA, and never from the built instructions' flags. It refuses an input whose
+   account existed or that is the fee payer, so the key cannot be one that the caller controls some
+   other way.
+2. A bunker's caller generates the key, puts its address in the input, and co-signs the final
+   transaction. The signed step lists `signers`: the fee payer as `payer:fee`, and each new account as
+   `input:<name>`. The list is information only. A client signs only with keys that it generated for
+   the request, for signers that the message requires, and only a transaction that runs the owner's
+   bunker alone: its `open`, and one execute with the text signature that the client approved
+   (`sign_new_accounts`). The local wallet signs a relay as its fee payer alone. It sends a
+   co-signed relay only with the caller's `bunkerText`, the owner and that signature, and checks the
+   same rule.
+3. A relay refuses a new signer. Kora signs only as the fee payer, and its quote pays one signature.
+   The service refuses such a relayed step before the owner reads any text.
+4. A Squads proposal names Squads' ephemeral signers (4.7.1).
+
+A malicious service can name another address as a new account. The owner's text shows the address,
+and the client's key cannot sign for it. A key that the client generated signs only a transaction
+that runs the owner's approved text, and nothing else. So the service cannot use the key to create
+the account for someone else.
 
 **Assertions.** Lighthouse (`L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95`, immutable) checks the
 postconditions onchain. The planner and `verify_intent` build its instructions with
@@ -1128,6 +1159,17 @@ app, keeps the caller's witness, and the text says that nothing checks it when i
   program loads from the first table that holds it. Each check names the tables, so that it can
   read the stored message. The builder refuses a table that loads no key, and a deactivated table,
   because its program closes it and the transaction then cannot run.
+
+**New accounts.** Squads signs for a vault transaction's ephemeral signers by seeds, and only while
+it executes that transaction. Signer 0 binds the checks. The stated intents' signer inputs other
+than the vault are new accounts, once each, in the interfaces' order, and take signers 1, 2, and so
+on. The propose builder requires each to equal `ephemeral_signer_address(transaction, i)`
+(`notEphemeralSigner`) and to hold no lamports and no data (`newAccountExists`). It creates the
+transaction with that many ephemeral signers, and the compact message accepts them as signers. The
+proposer, the service or `sdp-intents prepare`, sets each new account that the request leaves out,
+so the person never names one (`sdp_intents_squads::set_new_accounts`). Anyone who knows the next
+index can fund an ephemeral signer before the execution. The creation then fails, and the multisig
+proposes again.
 
 **Stable builds.** Each check builds its intent again when the transaction runs. A static recipe
 always builds the same instructions. A program recipe states `"stableBuild": true` (spec 1.5) when
@@ -2336,6 +2378,14 @@ The layout adds no dependency. Existing RPC and registry failure behavior remain
 Removing the interface publisher can remove one account read when the publishers differ.
 The implementation line alone does not provide an interface or organization allowlist.
 
+**New accounts that sign.** This Critical change adds a signer that is neither a payer nor the PDA
+(4.5). The interface, not the built instructions, chooses which accounts sign. A malicious service can
+only name another new account, which the owner's text shows and the client's key cannot sign for.
+A malicious relay cannot sign for the new account, and Kora refuses a co-signer. A malicious proposer
+cannot name an account that Squads does not sign for, because the builder requires the ephemeral
+signer and the registry checks the build. A defect in the role marking fails at the CPI as a
+privilege escalation. It cannot grant a signature, because only a key holder or Squads' seeds sign.
+
 **Flows.** A flow adds no trust to a step. It adds two risks: a stop between steps can leave funds
 with SDP's ring program, and a step planned twice can land twice. 4.19 rules 1 and 2 control them.
 
@@ -2448,6 +2498,7 @@ Production is a separate project with its own design document.
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |
 | A stated flow and a witnessed flow in Squads v4, and `check_intent_digest` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
 | A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |
+| New accounts that sign (4.5, 4.7.1) | In LiteSVM, a bunker creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and spec 1.4 suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/registry/tests/registry/labels.rs`, `squads/labels.rs`). |
 | Landed outputs and event layouts (spec 1.3), event conditions, and named outcomes (4.1, 4.19) | In LiteSVM with mainnet kvault, a Kamino deposit's outputs equal its balance changes, and a withdrawal across two reserves sums two events. On a mainnet fork, `hastra.wylds.vault.redeem` ends `fulfilled` with `assetsPaid` when RedeemCompleted lands, and `cancelled` on RedemptionCancelled. |
 

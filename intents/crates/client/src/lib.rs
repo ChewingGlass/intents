@@ -36,7 +36,7 @@ pub use prepared::{instructions_only, plan_request, prepared, Compiled, Prepared
 pub use sdp_intents_check_call::{bunker, check_call, landed};
 pub use sdp_intents_message as message;
 pub use sdp_intents_message::{MessageError, MessageVersion, WireMessage};
-pub use send::{sign, sign_message};
+pub use send::{sign, sign_message, sign_new_accounts};
 pub use solana_hash::Hash as Blockhash;
 pub use solana_keypair::{read_keypair_file, Keypair};
 pub use solana_signer::Signer;

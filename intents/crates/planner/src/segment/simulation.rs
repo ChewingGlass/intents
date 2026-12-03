@@ -3,7 +3,7 @@ use sdp_intents_spec::Address;
 
 use crate::labels::{book_names, planned_labels};
 use crate::onchain::PLACEHOLDER_RENT_CAP;
-use crate::plan::{message_part, signatures, Built};
+use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
 use crate::stated::{stated_message, StatedMessage};
 use crate::witness::{WitnessPlanner, WitnessStep};
@@ -83,7 +83,9 @@ impl<'a> SegmentPlanner<'a> {
         };
 
         let message_accounts = values.message_accounts()?;
-        let missing = observe.iter().chain(&message_accounts).fold(Vec::new(), |mut missing, address| {
+        let signer_addresses = remote::signer_inputs(&self.recipe)?;
+        let read = observe.iter().chain(&message_accounts).chain(&signer_addresses);
+        let missing = read.fold(Vec::new(), |mut missing, address| {
             if earlier.chain.account(address).is_none() && !missing.contains(address) {
                 missing.push(*address);
             }
@@ -100,6 +102,7 @@ impl<'a> SegmentPlanner<'a> {
         let message = message_part(&values)?;
         let display = values.render(self.recipe.interface().display()?, Column::Display)?;
         let signatures = signatures(&values, &segment, &built)?;
+        let signer_inputs = signer_inputs(&values)?;
         let before: Vec<Account> = observe.iter().map(|address| snapshot_of(earlier.chain, address)).collect();
         let onchain = self.onchain_checks(&built, &observe, &before, PLACEHOLDER_RENT_CAP)?;
 
@@ -135,6 +138,7 @@ impl<'a> SegmentPlanner<'a> {
             labels,
             display,
             signatures,
+            signer_inputs,
         };
 
         self.state = State::AwaitingChecks(Box::new(checking));

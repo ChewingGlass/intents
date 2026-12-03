@@ -14,6 +14,7 @@ pub use wallet::{
 
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedLabels, Transaction, REGISTRY_PROGRAM};
 
+pub use crate::check_call::NewSigner;
 use crate::check_call::{CheckCall, CheckInstruction};
 use crate::text;
 pub use sdp_intents_bunker_text::RelayFee;
@@ -66,6 +67,8 @@ pub struct BunkerCall {
     pub expires_at: u64,
     pub compute_unit_limit: u32,
     pub loaded_accounts_data_size_limit: u32,
+    /// The keys that sign beside the fee payer. The caller generated each for this request.
+    pub new_signers: Vec<NewSigner>,
 }
 
 /// The state of the owner's bunker that the call depends on.
@@ -110,7 +113,7 @@ impl BunkerCall {
             .collect::<std::collections::BTreeSet<_>>();
 
         let extra = extra.into_iter().map(Address).collect::<Vec<_>>();
-        let check = CheckCall::from_plan(plan, CheckInstruction::CheckIntentDigest, &extra)?;
+        let check = CheckCall::from_plan(plan, CheckInstruction::CheckIntentDigest, &extra, &addresses.vault)?;
 
         if check.accounts.get(1).is_some_and(|payer| payer.address == addresses.vault) {
             let options =
@@ -145,6 +148,7 @@ impl BunkerCall {
 
         let open = open_instruction(&plan.transaction.fee_payer, state.owner, &addresses.bunker);
         let expires_at = check.expires_at;
+        let new_signers = check.new_signers.clone();
         let execute = execute_instruction(check, &addresses, state.issued_at, fee, tokens)?;
         let budget = plan.transaction.budget;
 
@@ -157,6 +161,7 @@ impl BunkerCall {
             expires_at,
             compute_unit_limit: budget.compute_unit_limit.saturating_add(EXECUTE_UNITS),
             loaded_accounts_data_size_limit: budget.loaded_accounts_data_size_limit.saturating_mul(2),
+            new_signers,
         })
     }
 }
@@ -228,8 +233,19 @@ fn payment_accounts(
 }
 
 /// The transaction carries the signature and compact invocation.
+/// Each key that signs is the fee payer or one of the call's new signers.
 pub fn signed_transaction(call: &BunkerCall, signature: &[u8; 64], fee_payer: &Address) -> Result<Transaction, String> {
     let (execute, before) = call.instructions.split_last().ok_or("the bunker call contains no instruction")?;
+    let signers =
+        call.instructions.iter().flat_map(|instruction| &instruction.accounts).filter(|meta| meta.role.signer());
+    let named_signer = |address: &Address| call.new_signers.iter().any(|new| new.address == *address);
+
+    if signers.clone().any(|meta| meta.address != *fee_payer && !named_signer(&meta.address))
+        || call.new_signers.iter().any(|new| !signers.clone().any(|meta| meta.address == new.address))
+    {
+        return Err("the call's signers are not the fee payer and its new signers".to_owned());
+    }
+
     let data = [&execute.data[..], signature].concat();
     let execute = Instruction { data, ..execute.clone() };
 

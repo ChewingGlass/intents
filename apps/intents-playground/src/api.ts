@@ -510,14 +510,22 @@ export const api = {
     post<Record<string, unknown>>("/shielded/build", { spend, prover }, {}, "/wallet"),
   /// `unverified` lists the instructions in no segment that the caller accepts. The wallet refuses
   /// the transaction unless the list equals what its own verification finds.
+  /// `bunkerText` is the owner's signature of the text that a co-signed relay must run.
   send: (
     transaction: NonNullable<Plan["transaction"]>,
     unverified: number[],
-    intents: string[] = []
+    intents: string[] = [],
+    bunkerText: { owner: string; signature: string } | null = null
   ) =>
     post<{ signature: string }>(
       "/send",
-      { message: transaction.messageBytes, presigned: transaction.presigned, unverified, intents },
+      {
+        message: transaction.messageBytes,
+        presigned: transaction.presigned,
+        unverified,
+        intents,
+        ...(bunkerText === null ? {} : { bunkerText }),
+      },
       {},
       "/wallet"
     ),

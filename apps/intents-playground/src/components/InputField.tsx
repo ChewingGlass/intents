@@ -5,6 +5,7 @@ import { AddLabel } from "@/components/AddLabel";
 import type { FormValues } from "@/intent";
 import { MINTS, VAULTS } from "@/known";
 import { inputKind, type Suggestion } from "@/labels";
+import { generateNewKey } from "@/new-keys";
 
 interface Props {
   input: Input;
@@ -159,6 +160,10 @@ function ValueField({ input, values, wallets, suggestions, onChange }: Props) {
         />
       )}
 
+      {input.signer && (input.type === "address" || input.type === "mint") && (
+        <NewKeyButton onKey={(address) => onChange(input.name, address)} />
+      )}
+
       {(input.type === "address" || input.type === "mint") && (
         <AddLabel address={value.trim()} kind={inputKind(input)} />
       )}
@@ -167,6 +172,23 @@ function ValueField({ input, values, wallets, suggestions, onChange }: Props) {
         <div className="input-hint">{amountHint(input.amountMint)}</div>
       )}
     </div>
+  );
+}
+
+/// A new account that signs, such as a mint, takes a key that the page generates and co-signs with.
+function NewKeyButton({ onKey }: { onKey: (address: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const generate = () => {
+    setBusy(true);
+    generateNewKey()
+      .then(onKey)
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <button type="button" className="btn btn-ghost label-add" disabled={busy} onClick={generate}>
+      New key
+    </button>
   );
 }
 

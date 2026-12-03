@@ -7,7 +7,7 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::payer::{payer_for, SquadsV4};
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, Meta};
-use sdp_intents_engine::{LookupTable, NO_EXPIRY};
+use sdp_intents_engine::{Chain, LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::compile::{compile, CheckedSegment, StoredAccounts, StoredFlow, StoredProposal};
@@ -56,10 +56,12 @@ pub(crate) fn handler(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Arg
     finish(proposal.build(&mut build), build)
 }
 
-/// The segments of the stated intent, and whether it is a flow, whose intent the first check holds.
+/// The segments of the stated intent, whether it is a flow, whose intent the first check holds, and
+/// the new accounts that its signer inputs name, once each.
 struct StatedSegments {
     segments: Vec<CheckedSegment>,
     flow: bool,
+    new_accounts: Vec<sdp_intents_spec::Address>,
 }
 
 /// A lookup table's account, with its data borrowed while the proposal compiles.
@@ -117,6 +119,11 @@ impl Proposed<'_> {
         let transaction = accounts.transaction.address();
         let binding_seeds: [&[u8]; 4] = [SEED_PREFIX, transaction.as_ref(), SEED_EPHEMERAL_SIGNER, &[BINDING_SIGNER]];
         let binding = build.program_address(&binding_seeds, &SQUADS)?;
+        let ephemeral_signers = u8::try_from(stated.new_accounts.len())
+            .ok()
+            .and_then(|count| count.checked_add(1))
+            .ok_or(Refusal::TooLarge)?;
+        ephemeral_new_accounts(build, transaction, &stated.new_accounts)?;
         let flow = StoredFlow {
             intent: self.args.intent,
             implementation: sdp_intents_spec::Address(accounts.implementation.address().to_bytes()),
@@ -126,6 +133,7 @@ impl Proposed<'_> {
                 transaction: sdp_intents_spec::Address(transaction.to_bytes()),
                 binding: sdp_intents_spec::Address(binding.to_bytes()),
                 vault,
+                new_accounts: stated.new_accounts,
             },
             flow: stated.flow.then_some(flow),
             expires_at,
@@ -134,7 +142,7 @@ impl Proposed<'_> {
         let message = compile(&stated.segments, &proposal)?;
         build.output_bytes(checks_output::checked(expires_at).as_bytes())?;
 
-        self.emit(build, &message)
+        self.emit(build, &message, ephemeral_signers)
     }
 
     fn table_addresses(&self) -> Vec<Address> {
@@ -207,13 +215,21 @@ impl Proposed<'_> {
             tables.iter().filter(|table| chain.view(&sdp_intents_spec::Address(table.to_bytes())).is_none());
 
         match build_stated(&chain, versions, self.args.intent, vault, self.args.stated_build)? {
-            Resolved::Built(segments) if missing_tables.clone().next().is_none() => {
-                Ok(Some(StatedSegments { segments, flow }))
-            }
-            Resolved::Built(_) => {
-                build.require_accounts(&missing_tables.copied().collect::<Vec<_>>())?;
+            Resolved::Built(segments) => {
+                let new_accounts = new_accounts(&segments);
+                let unread = new_accounts.iter().filter(|address| chain.view(address).is_none());
+                let unread = unread.map(|address| Address::new_from_array(address.0));
+                let missing: Vec<Address> = missing_tables.copied().chain(unread).collect();
 
-                Ok(None)
+                if !missing.is_empty() {
+                    build.require_accounts(&missing)?;
+
+                    return Ok(None);
+                }
+
+                refuse_existing(&chain, &new_accounts)?;
+
+                Ok(Some(StatedSegments { segments, flow, new_accounts }))
             }
             Resolved::MoreAccounts(addresses) => {
                 let addresses = addresses.iter().map(|address| Address::new_from_array(address.0));
@@ -225,11 +241,13 @@ impl Proposed<'_> {
         }
     }
 
-    fn emit(&self, build: &mut Build<'_>, message: &[u8]) -> core::result::Result<(), Stop> {
+    /// Vault 0, the binding signer of the stored checks, and an ephemeral signer for each new account.
+    fn emit(&self, build: &mut Build<'_>, message: &[u8], ephemeral_signers: u8) -> core::result::Result<(), Stop> {
         let accounts = self.accounts;
         let message_len = u32::try_from(message.len()).map_err(|_| Refusal::TooLarge)?;
-        // Vault 0, and one ephemeral signer: the binding signer of the stored checks.
-        let create_data = [&VAULT_TRANSACTION_CREATE[..], &[0, 1], &message_len.to_le_bytes(), message, &[0]].concat();
+        let create_data =
+            [&VAULT_TRANSACTION_CREATE[..], &[0, ephemeral_signers], &message_len.to_le_bytes(), message, &[0]]
+                .concat();
         let proposal_data = [&PROPOSAL_CREATE[..], &self.args.transaction_index.to_le_bytes(), &[0]].concat();
         let rent_payer = Meta::writable_signer(&payer_for::<SquadsV4>());
         let create = [
@@ -249,5 +267,52 @@ impl Proposed<'_> {
 
         build.instruction(&SQUADS, &create, &create_data)?;
         Ok(build.instruction(&SQUADS, &proposal, &proposal_data)?)
+    }
+}
+
+/// The new accounts of the segments, in order, once each.
+fn new_accounts(segments: &[CheckedSegment]) -> Vec<sdp_intents_spec::Address> {
+    let named = segments.iter().flat_map(|segment| &segment.new_accounts);
+
+    named.fold(Vec::new(), |mut unique, address| {
+        if !unique.contains(address) {
+            unique.push(*address);
+        }
+
+        unique
+    })
+}
+
+/// Squads signs for an ephemeral signer by seeds while it executes the transaction, so the new
+/// account at position `i` must be the transaction's ephemeral signer `i + 1`. Signer 0 binds the
+/// stored checks.
+fn ephemeral_new_accounts(
+    build: &mut Build<'_>,
+    transaction: &Address,
+    new_accounts: &[sdp_intents_spec::Address],
+) -> core::result::Result<(), Stop> {
+    for (index, new_account) in (BINDING_SIGNER.saturating_add(1)..).zip(new_accounts) {
+        let seeds: [&[u8]; 4] = [SEED_PREFIX, transaction.as_ref(), SEED_EPHEMERAL_SIGNER, &[index]];
+
+        if build.program_address(&seeds, &SQUADS)?.to_bytes() != new_account.0 {
+            return Err(Refusal::NotEphemeralSigner.into());
+        }
+    }
+
+    Ok(())
+}
+
+/// A new account holds no lamports and no data when the proposal is made.
+fn refuse_existing(
+    chain: &ViewChain<'_>,
+    new_accounts: &[sdp_intents_spec::Address],
+) -> core::result::Result<(), Stop> {
+    let exists = |address: &sdp_intents_spec::Address| {
+        chain.account(address).is_some_and(|account| account.lamports > 0 || !account.data.is_empty())
+    };
+
+    match new_accounts.iter().any(exists) {
+        true => Err(Refusal::NewAccountExists.into()),
+        false => Ok(()),
     }
 }

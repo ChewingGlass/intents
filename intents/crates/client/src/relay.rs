@@ -4,6 +4,9 @@
 //! from the transaction itself. A caller's list of instructions to accept unverified never applies
 //! to a transaction that calls a relay program, so a service cannot append an instruction that the
 //! fee payer then signs.
+//!
+//! Another key can sign a relay instruction, such as the new mint of a launch. The relayer's wallet
+//! never signs for it: the caller that generated the key adds its signature.
 
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
@@ -15,15 +18,16 @@ use crate::ClientError;
 pub const RELAY_PROGRAMS: [Address; 2] = [BUNKER_PROGRAM, sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM];
 
 /// A transaction of relay instructions alone. [`Relay::parse`] is its one constructor.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Relay {
     fee_payer: Address,
+    co_signers: Vec<Address>,
 }
 
 impl Relay {
     /// `None` when no instruction calls a relay program. Otherwise every instruction is a
-    /// ComputeBudget instruction or a relay program's, and the fee payer signs only as the payer
-    /// that a relay instruction names. A relay program checks onchain what the rest does.
+    /// ComputeBudget instruction or a relay program's. Each key that signs beside the fee payer is a
+    /// co-signer. A relay program checks onchain what the rest does.
     pub fn parse(transaction: &Transaction) -> Result<Option<Self>, ClientError> {
         if !transaction.instructions.iter().any(calls_relay_program) {
             return Ok(None);
@@ -37,23 +41,87 @@ impl Relay {
             return Err(ClientError::Relay(format!("instruction {position} calls no relay program")));
         }
 
-        let signs_for_another = transaction
+        let co_signers = transaction
             .instructions
             .iter()
             .flat_map(|instruction| &instruction.accounts)
-            .any(|meta| signs(meta) && meta.address != transaction.fee_payer);
+            .filter(|meta| signs(meta) && meta.address != transaction.fee_payer)
+            .fold(Vec::new(), |mut co_signers, meta| {
+                if !co_signers.contains(&meta.address) {
+                    co_signers.push(meta.address);
+                }
 
-        if signs_for_another {
-            return Err(ClientError::Relay("an instruction needs a signer other than the fee payer".to_owned()));
-        }
+                co_signers
+            });
 
-        Ok(Some(Self { fee_payer: transaction.fee_payer }))
+        Ok(Some(Self { fee_payer: transaction.fee_payer, co_signers }))
     }
 
     /// The one key that a relayer's wallet signs with.
     pub fn fee_payer(&self) -> &Address {
         &self.fee_payer
     }
+
+    /// The keys that sign beside the fee payer. The relayer's wallet never signs for them.
+    pub fn co_signers(&self) -> &[Address] {
+        &self.co_signers
+    }
+}
+
+/// The owner's signature of a bunker's text, which the owner's caller approved.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ApprovedText {
+    pub owner: Address,
+    pub signature: [u8; 64],
+}
+
+/// Fails unless the transaction runs the owner's bunker alone: its `open`, and the compact execute
+/// of the approved signature. A key that the caller generated then signs only a transaction that
+/// runs the owner's intent. In any other transaction, such as one with another bunker's execute, the
+/// key could act for someone else.
+pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedText) -> Result<(), ClientError> {
+    let addresses = crate::bunker::addresses(&approved.owner).map_err(ClientError::Relay)?;
+    let names = |instruction: &Instruction, position: usize, address: &Address| {
+        instruction.accounts.get(position).is_some_and(|meta| meta.address == *address)
+    };
+    let opens = |instruction: &Instruction| {
+        instruction.data == [&instruction_discriminator("open")[..], &approved.owner.0].concat()
+            && names(instruction, 1, &addresses.bunker)
+    };
+    let executes = |instruction: &Instruction| {
+        let compact = ["execute_compact", "execute_compact_with_fee"]
+            .iter()
+            .any(|name| instruction.data.starts_with(&instruction_discriminator(name)));
+
+        compact
+            && names(instruction, 0, &addresses.bunker)
+            && names(instruction, 1, &addresses.vault)
+            && instruction.data.ends_with(&approved.signature)
+    };
+    let owned = |instruction: &&Instruction| {
+        instruction.is_budget()
+            || (instruction.program == BUNKER_PROGRAM && (opens(instruction) || executes(instruction)))
+    };
+    let executes_once = transaction
+        .instructions
+        .iter()
+        .filter(|instruction| instruction.program == BUNKER_PROGRAM && executes(instruction))
+        .count()
+        == 1;
+
+    match transaction.instructions.iter().all(|instruction| owned(&instruction)) && executes_once {
+        true => Ok(()),
+        false => Err(ClientError::Relay("the transaction runs more than the owner's approved text".to_owned())),
+    }
+}
+
+/// The first 8 bytes of the SHA-256 of `global:<name>`, as Anchor names an instruction.
+pub(crate) fn instruction_discriminator(name: &str) -> [u8; 8] {
+    use sha2::Digest as _;
+    let digest = sha2::Sha256::digest(format!("global:{name}").as_bytes());
+    let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
+
+    *discriminator
 }
 
 fn calls_relay_program(instruction: &Instruction) -> bool {
@@ -111,10 +179,21 @@ mod tests {
         assert!(Relay::parse(&appended).is_err());
     }
 
+    /// The new mint of a launch signs the bunker's execute. The relayer still signs as the fee payer
+    /// alone, so the key is a co-signer.
     #[test]
-    fn refuses_a_relay_instruction_that_another_key_signs() {
-        let relayed = transaction(vec![instruction(sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM, OTHER)]);
+    fn reads_another_key_of_a_relay_instruction_as_a_co_signer() {
+        let execute = Instruction {
+            program: BUNKER_PROGRAM,
+            accounts: vec![
+                AccountMeta { address: FEE_PAYER, role: AccountRole::WritableSigner },
+                AccountMeta { address: OTHER, role: AccountRole::WritableSigner },
+            ],
+            data: vec![],
+        };
+        let relay = Relay::parse(&transaction(vec![execute])).unwrap().unwrap();
 
-        assert!(Relay::parse(&relayed).is_err());
+        assert_eq!(*relay.fee_payer(), FEE_PAYER);
+        assert_eq!(relay.co_signers(), [OTHER]);
     }
 }
