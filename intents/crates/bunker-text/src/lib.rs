@@ -18,10 +18,10 @@ use core::num::NonZeroU64;
 use sdp_intents_render::{base58, network_name, utc_time, with_decimals};
 use sdp_intents_spec::Address;
 
-/// `CED9qi4E1YkNpozk6bLnBiVYVNtwwJfXLqD7rN2EGTfe`, the bunker program (`programs/bunker`).
+/// `Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9`, the bunker program (`programs/bunker`).
 pub const BUNKER_PROGRAM: Address = Address([
-    166, 210, 216, 244, 146, 20, 249, 71, 123, 221, 154, 140, 95, 17, 187, 58, 101, 231, 34, 241, 185, 80, 2, 193, 241,
-    41, 19, 41, 150, 198, 225, 241,
+    162, 26, 203, 63, 2, 115, 221, 180, 177, 246, 13, 238, 182, 77, 86, 27, 9, 10, 62, 162, 229, 178, 5, 226, 39, 101,
+    188, 204, 119, 167, 121, 206,
 ]);
 /// `7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t`, the ring program with a bunker's private
 /// instructions (`programs/private-earn`).

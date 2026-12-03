@@ -38,12 +38,12 @@ export const PROGRAMS: Record<string, string> = {
   TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb: "Token-2022",
   ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL: "Associated Token",
   L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95: "Lighthouse",
-  "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp": "Registry",
+  "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g": "Registry",
   jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9: "Jupiter Lend",
   KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd: "Kamino Vault",
   KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD: "Kamino Lend",
   MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr: "Memo",
-  CED9qi4E1YkNpozk6bLnBiVYVNtwwJfXLqD7rN2EGTfe: "Bunker",
+  Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9: "Bunker",
 };
 
 /// The custom errors that the playground's attacks end in, by program name, then by code.

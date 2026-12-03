@@ -16,7 +16,7 @@
         "writable": true,
         "address": {
           "pda": {
-            "program": "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp",
+            "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
             "seeds": [
               { "value": "labels", "encoding": "utf8" },
               { "value": "{inputs.owner}", "encoding": "address" },
@@ -28,7 +28,7 @@
     ],
     "instructions": [
       {
-        "program": "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp",
+        "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
         "accounts": ["recipient", "owner", "owner", "book"],
         "data": [
           { "value": "e4e5ab571b2056ee", "encoding": "hex" },
@@ -39,6 +39,6 @@
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp"], "message": "only registry instructions run" }
+    { "invokesOnly": ["RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"], "message": "only registry instructions run" }
   ]
 }

@@ -1,0 +1,140 @@
+// Writes the devnet definitions tree from `definitions/solana.org`, as `chewing.glass`:
+//
+//     node devnet/definitions.mjs [--rpc <devnet url>] [--out target/devnet/definitions]
+//
+// The chain decides what devnet can run, so the tree needs no list. An implementation stays when
+// its recipe runs on devnet, every address it names is a program or program-owned account there,
+// and every implementation it names stays. Anyone can fund any address, so an account that only
+// the System program owns does not count. An interface stays when a kept document names it. Circuits stay out, because
+// devnet has no Privacy Rings pool.
+
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { dirname, join, relative } from "node:path";
+import { parseArgs } from "node:util";
+
+const { values: args } = parseArgs({
+  options: {
+    rpc: { type: "string", default: "https://api.devnet.solana.com" },
+    out: { type: "string", default: "target/devnet/definitions" },
+  },
+});
+
+const SOURCE_ORGANIZATION = "solana.org";
+const ORGANIZATION = "chewing.glass";
+const SOURCE = join("definitions", SOURCE_ORGANIZATION);
+const OFFCHAIN_RECIPES = new Set(["remote", "shielded"]);
+const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const REFERENCE = new RegExp(`"${SOURCE_ORGANIZATION.replace(".", "\\.")}/([A-Za-z0-9.]+)@`, "g");
+const MAX_ACCOUNTS_PER_CALL = 100;
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+
+const files = (folder) =>
+  readdirSync(folder).flatMap((name) => {
+    const path = join(folder, name);
+    return statSync(path).isDirectory() ? files(path) : path.endsWith(".json") ? [path] : [];
+  });
+
+const documents = files(SOURCE).map((path) => {
+  const text = readFileSync(path, "utf8");
+  return { path, text, json: JSON.parse(text), kind: relative(SOURCE, path).split("/")[0] };
+});
+
+/// Every literal address in a document. Templates hold `{`, so they never match.
+const addressesOf = (value) =>
+  typeof value === "string"
+    ? BASE58.test(value) ? [value] : []
+    : Array.isArray(value)
+      ? value.flatMap(addressesOf)
+      : value && typeof value === "object"
+        ? Object.entries(value)
+            .filter(([key]) => key !== "cluster")
+            .flatMap(([, inner]) => addressesOf(inner))
+        : [];
+
+const referencesOf = (text) => [...text.matchAll(REFERENCE)].map(([, id]) => id);
+
+async function programOwned(addresses) {
+  const chunks = Array.from({ length: Math.ceil(addresses.length / MAX_ACCOUNTS_PER_CALL) }, (_, index) =>
+    addresses.slice(index * MAX_ACCOUNTS_PER_CALL, (index + 1) * MAX_ACCOUNTS_PER_CALL),
+  );
+  const answers = await Promise.all(
+    chunks.map(async (chunk) => {
+      const response = await fetch(args.rpc, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "getMultipleAccounts",
+          params: [chunk, { encoding: "base64", dataSlice: { offset: 0, length: 0 } }],
+        }),
+      });
+      const { result, error } = await response.json();
+      if (error) throw new Error(`getMultipleAccounts failed: ${error.message}`);
+
+      return chunk.filter((_, index) => {
+        const account = result.value[index];
+        return account !== null && (account.executable || account.owner !== SYSTEM_PROGRAM);
+      });
+    }),
+  );
+
+  return new Set(answers.flat());
+}
+
+const implementations = documents.filter((document) => document.kind === "implementations");
+const named = [...new Set(documents.flatMap((document) => addressesOf(document.json)))];
+const onDevnet = await programOwned(named);
+
+const runnable = implementations.filter(
+  ({ json }) => !OFFCHAIN_RECIPES.has(json.recipe?.kind) && addressesOf(json).every((address) => onDevnet.has(address)),
+);
+
+/// Drops an implementation that names a dropped implementation, until none does.
+const keep = (kept) => {
+  const ids = new Set(kept.map(({ json }) => json.id.slice(SOURCE_ORGANIZATION.length + 1)));
+  const isImplementation = (id) => implementations.some(({ json }) => json.id === `${SOURCE_ORGANIZATION}/${id}`);
+  const next = kept.filter(({ text }) => referencesOf(text).every((id) => !isImplementation(id) || ids.has(id)));
+
+  return next.length === kept.length ? kept : keep(next);
+};
+
+const keptImplementations = keep(runnable);
+const keptIds = new Set(keptImplementations.map(({ json }) => json.id));
+const referenced = new Set(keptImplementations.flatMap(({ text }) => referencesOf(text)));
+const keptInterfaces = documents.filter(
+  ({ kind, json }) => kind === "interfaces" && referenced.has(json.id.slice(SOURCE_ORGANIZATION.length + 1)),
+);
+
+const withKeptApprovals = (json) =>
+  json.index?.approvals
+    ? {
+        ...json,
+        index: {
+          ...json.index,
+          approvals: Object.fromEntries(Object.entries(json.index.approvals).filter(([id]) => keptIds.has(id))),
+        },
+      }
+    : json;
+
+const withDevnetLabels = (json) => ({ ...json, labels: json.labels.filter(({ address }) => onDevnet.has(address)) });
+
+const written = [
+  ...keptInterfaces.map((document) => ({ ...document, json: withKeptApprovals(document.json) })),
+  ...keptImplementations.map((document) => ({ ...document, json: { ...withKeptApprovals(document.json), cluster: "devnet" } })),
+  ...documents.filter(({ kind }) => kind === "labels").map((document) => ({ ...document, json: withDevnetLabels(document.json) })),
+];
+
+const renamed = (text) => text.replaceAll(`${SOURCE_ORGANIZATION}/`, `${ORGANIZATION}/`);
+const root = join(args.out, ORGANIZATION);
+rmSync(args.out, { recursive: true, force: true });
+
+for (const { path, json } of written) {
+  const target = join(root, relative(SOURCE, path));
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, `${renamed(JSON.stringify(json, null, 2))}\n`);
+}
+
+const dropped = implementations.filter(({ json }) => !keptIds.has(json.id)).map(({ json }) => json.id);
+console.log(`wrote ${keptInterfaces.length} interfaces and ${keptImplementations.length} implementations to ${root}`);
+console.log(`left out ${dropped.length} implementations: ${dropped.join(", ")}`);

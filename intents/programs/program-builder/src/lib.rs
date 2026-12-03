@@ -11,7 +11,7 @@ mod refusal;
 pub use instructions::*;
 pub use refusal::Refusal;
 
-declare_id!("Ecgr4K3WxTw2DCXZ592LjkHTS9vuU2vVqW4QNEoeMSwq");
+declare_id!("ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc");
 
 #[program]
 pub mod program_builder {

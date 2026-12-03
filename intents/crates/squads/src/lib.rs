@@ -26,11 +26,11 @@ pub const SQUADS_PROGRAM: Address = Address([
     6, 129, 196, 206, 71, 226, 35, 104, 184, 177, 85, 94, 200, 135, 175, 9, 46, 252, 126, 251, 182, 108, 163, 245, 47,
     191, 104, 212, 172, 156, 183, 168,
 ]);
-/// `Fyd2Z6C4cPo2MehvavrEVwfn5tAEmRHrbvv7mc8LmoWC`, the builder of the Squads implementations, whose
+/// `Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr`, the builder of the Squads implementations, whose
 /// `verify_intent_v1` a proposal stores.
 pub const SQUADS_BUILDER_PROGRAM: Address = Address([
-    222, 132, 224, 189, 63, 51, 220, 234, 71, 219, 223, 146, 76, 165, 68, 11, 238, 58, 14, 178, 41, 83, 246, 6, 251,
-    166, 212, 64, 155, 89, 150, 69,
+    6, 158, 120, 32, 183, 207, 11, 110, 100, 193, 71, 67, 40, 135, 95, 167, 127, 112, 246, 173, 82, 119, 28, 100, 65,
+    187, 65, 151, 149, 27, 124, 73,
 ]);
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// A member who can initiate, vote, and execute.
@@ -54,9 +54,6 @@ mod tests {
     #[test]
     fn the_constants_are_squads_and_its_builder() {
         assert_eq!(bs58::encode(SQUADS_PROGRAM.0).into_string(), "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
-        assert_eq!(
-            bs58::encode(SQUADS_BUILDER_PROGRAM.0).into_string(),
-            "Fyd2Z6C4cPo2MehvavrEVwfn5tAEmRHrbvv7mc8LmoWC"
-        );
+        assert_eq!(bs58::encode(SQUADS_BUILDER_PROGRAM.0).into_string(), "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr");
     }
 }

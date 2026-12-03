@@ -12,7 +12,7 @@
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, less any transfer fee that the mint withholds",
   "recipe": {
     "kind": "program",
-    "program": "2gMFoKF3p5eB2m72ccjncZH8e5agVYbHBH8A29zDMdBm",
+    "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
     "accounts": [
       { "name": "mint", "address": "{inputs.mint}" },
       { "name": "from", "address": "{inputs.from}" },

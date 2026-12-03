@@ -14,7 +14,7 @@
   "message": "set the IDL of program {inputs.program} to the {outputs.format} bytes whose SHA-256 is {outputs.idlHash}, from metadata buffer {inputs.buffer}",
   "recipe": {
     "kind": "program",
-    "program": "Ecgr4K3WxTw2DCXZ592LjkHTS9vuU2vVqW4QNEoeMSwq",
+    "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
     "stableBuild": true,
     "accounts": [
       {

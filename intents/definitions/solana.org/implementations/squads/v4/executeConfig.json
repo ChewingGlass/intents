@@ -15,7 +15,7 @@
   "message": "execute Squads config transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: {outputs.change}",
   "recipe": {
     "kind": "program",
-    "program": "Fyd2Z6C4cPo2MehvavrEVwfn5tAEmRHrbvv7mc8LmoWC",
+    "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
     "accounts": [
       {
         "name": "multisig",

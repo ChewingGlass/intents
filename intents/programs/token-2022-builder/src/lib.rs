@@ -25,7 +25,7 @@ pub mod token_data;
 pub use instructions::*;
 pub use refusal::Refusal;
 
-declare_id!("2gMFoKF3p5eB2m72ccjncZH8e5agVYbHBH8A29zDMdBm");
+declare_id!("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp");
 
 #[program]
 pub mod token_2022_builder {

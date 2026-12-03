@@ -127,7 +127,7 @@ mod tests {
 
         assert_eq!(text(&PROGRAM_FUNDER_SLOTS[0].0), "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
         assert_eq!(text(&PROGRAM_FUNDER_SLOTS[1].0), "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH");
-        assert_eq!(text(&PROGRAM_FUNDER_SLOTS[2].0), "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp");
+        assert_eq!(text(&PROGRAM_FUNDER_SLOTS[2].0), "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g");
     }
 
     #[test]

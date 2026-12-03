@@ -24,7 +24,7 @@ pub use instructions::*;
 pub use sdp_intents_inner_intent::InnerError;
 pub use state::{BunkerV1, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 
-declare_id!("CED9qi4E1YkNpozk6bLnBiVYVNtwwJfXLqD7rN2EGTfe");
+declare_id!("Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9");
 
 #[cfg(feature = "devnet")]
 pub const CLUSTER: &str = "devnet";

@@ -8,7 +8,7 @@
   "message": "remove {outputs.kind} {inputs.document} as {inputs.authority}: it no longer plans, it cannot be published again, and its rent goes to {inputs.authority}",
   "recipe": {
     "kind": "program",
-    "program": "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp",
+    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
     "accounts": [
       {
         "name": "authority",
@@ -33,7 +33,7 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp"
+        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
       ],
       "message": "only registry instructions run"
     }

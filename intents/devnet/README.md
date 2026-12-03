@@ -1,0 +1,48 @@
+# Devnet
+
+The demo runs on devnet under the organization `chewing.glass`. The registry admin and every
+upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
+
+| Program | Address |
+| :-- | :-- |
+| registry | `RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g` |
+| bunker | `Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9` |
+| squads-builder | `Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr` |
+| token-2022-builder | `Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp` |
+| program-builder | `ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc` |
+
+## Programs
+
+The registry and the bunker name their cluster at build time. A build without `devnet` signs
+texts that say `Network: Mainnet`.
+
+```sh
+cd programs
+cargo build-sbf --manifest-path registry/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
+cargo build-sbf --manifest-path bunker/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
+cp target/deploy/{squads_builder,token_2022_builder,program_builder}.so target/deploy/devnet/
+solana program deploy target/deploy/devnet/registry.so --program-id target/deploy/registry-keypair.json -u devnet
+```
+
+## Definitions
+
+`devnet/definitions.mjs` writes `target/devnet/definitions` from `definitions/solana.org`. It keeps
+only what the chain can run.
+
+```sh
+node devnet/definitions.mjs
+cargo run -p sdp-intents-cli -- lint --root target/devnet/definitions
+cargo run -p sdp-intents-cli -- init-registry --rpc https://api.devnet.solana.com --keypair <admin> --admin <admin>
+cargo run -p sdp-intents-cli -- apply --rpc https://api.devnet.solana.com --keypair <admin> --root target/devnet/definitions
+```
+
+`apply` resumes from the registry's state. Run it again after a failed step.
+
+## Service
+
+```sh
+podman build -f crates/service/Dockerfile -t sdp-intents-service .
+podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.com sdp-intents-service
+```
+
+`crates/service/cloud-run.yaml` deploys the image to Cloud Run.

@@ -147,7 +147,7 @@ postcondition on an output, such as a vault's share mint, trusts the recipe (4.3
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",
   "recipe": {
     "kind": "program",
-    "program": "2gMFoKF3p5eB2m72ccjncZH8e5agVYbHBH8A29zDMdBm",
+    "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
     "accounts": [
       { "name": "mint", "address": "{inputs.mint}" },
       { "name": "from", "address": "{inputs.from}" },

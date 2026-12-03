@@ -8,7 +8,7 @@
   "message": "set the approval policy of interface {inputs.interface} as {inputs.authority} to: {outputs.policy}; in place of: {outputs.previous}",
   "recipe": {
     "kind": "program",
-    "program": "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp",
+    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
     "accounts": [
       {
         "name": "authority",
@@ -37,7 +37,7 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "9sgttDZ2vnzb85HWuQbx8vy6Boga32zpP5QRZ7UtbWpp"
+        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
       ],
       "message": "only registry instructions run"
     }

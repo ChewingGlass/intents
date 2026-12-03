@@ -14,7 +14,7 @@
   "message": "upgrade program {inputs.program} to the executable whose SHA-256 is {outputs.executableHash}, from buffer {inputs.buffer}; the verify record of {inputs.authority} names {outputs.repository} at commit {outputs.commit}; the buffer's lamports return to {inputs.spill}",
   "recipe": {
     "kind": "program",
-    "program": "Ecgr4K3WxTw2DCXZ592LjkHTS9vuU2vVqW4QNEoeMSwq",
+    "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
     "stableBuild": true,
     "accounts": [
       {

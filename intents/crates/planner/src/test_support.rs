@@ -129,7 +129,7 @@ impl Compiled {
         let implementation = include_str!("../../../definitions/solana.org/implementations/token2022/transfer.json");
         let builder = bs58::encode(BUILDER.0).into_string();
         let compiled = Self::compile(
-            &implementation.replace("2gMFoKF3p5eB2m72ccjncZH8e5agVYbHBH8A29zDMdBm", &builder),
+            &implementation.replace("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp", &builder),
             include_str!("../../../fixtures/intents/token-2022-transfer.json"),
         );
 

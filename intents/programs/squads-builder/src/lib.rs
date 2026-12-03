@@ -32,7 +32,7 @@ pub use squads::SQUADS;
 
 use crate::instructions::vote::Vote;
 
-declare_id!("Fyd2Z6C4cPo2MehvavrEVwfn5tAEmRHrbvv7mc8LmoWC");
+declare_id!("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr");
 
 #[program]
 pub mod squads_builder {
