@@ -14,6 +14,7 @@ pub enum Refusal {
     NoReserves,
     InsufficientLiquidity,
     AmountBelowMinimum,
+    ReserveClosed,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -30,6 +31,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NoReserves => "noReserves",
             Self::InsufficientLiquidity => "insufficientLiquidity",
             Self::AmountBelowMinimum => "amountBelowMinimum",
+            Self::ReserveClosed => "reserveClosed",
         }
     }
 
@@ -46,6 +48,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NoReserves => "the vault allocates to no reserve",
             Self::InsufficientLiquidity => "the vault and its reserves hold less liquidity than the withdrawal needs",
             Self::AmountBelowMinimum => "the shares are worth less than the minimum amount",
+            Self::ReserveClosed => "klend takes no deposits or withdrawals in this reserve now",
         }
     }
 }

@@ -1,0 +1,68 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/marinade.liquid",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/stake.liquid@^1",
+  "annotations": {
+    "release": "Marinade liquid staking program MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD, instruction `deposit`. The same program and state serve mainnet and devnet."
+  },
+  "applies": [
+    { "value": "{inputs.pool}", "equals": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC" }
+  ],
+  "message": "deposit {inputs.amount} SOL from {inputs.owner} into Marinade for at least {inputs.minOut} mSOL of mint {outputs.liquidMint}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "rentPayer", "address": "{payers.rent}", "writable": true, "signer": true },
+      { "name": "owner", "address": "{inputs.owner}", "writable": true, "signer": true },
+      { "name": "marinadeProgram", "address": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD" },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
+      { "name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+      { "name": "state", "address": "{inputs.pool}", "writable": true },
+      { "name": "msolMint", "writable": true, "address": { "hasOne": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "8" } } },
+      { "name": "liqPoolMsolLeg", "writable": true, "address": { "hasOne": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "420" } } },
+      { "name": "liqPoolSolLeg", "writable": true, "address": { "pda": { "program": "{accounts.marinadeProgram}", "seeds": [
+        { "value": "{inputs.pool}", "encoding": "address" },
+        { "value": "liq_sol", "encoding": "utf8" }
+      ] } } },
+      { "name": "liqPoolMsolLegAuthority", "address": { "pda": { "program": "{accounts.marinadeProgram}", "seeds": [
+        { "value": "{inputs.pool}", "encoding": "address" },
+        { "value": "liq_st_sol_authority", "encoding": "utf8" }
+      ] } } },
+      { "name": "reserve", "writable": true, "address": { "pda": { "program": "{accounts.marinadeProgram}", "seeds": [
+        { "value": "{inputs.pool}", "encoding": "address" },
+        { "value": "reserve", "encoding": "utf8" }
+      ] } } },
+      { "name": "msolMintAuthority", "address": { "pda": { "program": "{accounts.marinadeProgram}", "seeds": [
+        { "value": "{inputs.pool}", "encoding": "address" },
+        { "value": "st_mint", "encoding": "utf8" }
+      ] } } },
+      { "name": "ownerMsol", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.msolMint}", "tokenProgram": "{accounts.tokenProgram}" } } }
+    ],
+    "instructions": [
+      {
+        "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "accounts": ["rentPayer", "ownerMsol", "owner", "msolMint", "systemProgram", "tokenProgram"],
+        "data": [{ "value": "01", "encoding": "hex" }]
+      },
+      {
+        "program": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+        "accounts": [
+          "state", "msolMint", "liqPoolSolLeg", "liqPoolMsolLeg", "liqPoolMsolLegAuthority", "reserve",
+          "owner", "ownerMsol", "msolMintAuthority", "systemProgram", "tokenProgram"
+        ],
+        "data": [
+          { "value": "f223c68952e1f2b6", "encoding": "hex" },
+          { "value": "{inputs.amount}", "encoding": "u64le" }
+        ]
+      }
+    ],
+    "outputs": { "sol": "systemProgram", "liquidMint": "msolMint" }
+  },
+  "postConditions": [
+    { "invokesOnly": ["MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"],
+      "message": "only Marinade and ATA instructions run" }
+  ]
+}

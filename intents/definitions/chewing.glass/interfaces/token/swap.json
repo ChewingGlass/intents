@@ -1,0 +1,33 @@
+{
+  "spec": "sdp-intents@1.4",
+  "kind": "interface",
+  "id": "chewing.glass/token.swap",
+  "version": "1.0.0",
+  "suggestions": "chewing.glass/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/pumpFun.curve.swap.buy": ["1.0.0"],
+      "chewing.glass/pumpFun.curve.swap.sell": ["1.0.0"],
+      "chewing.glass/orca.whirlpools.swap": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "sell", "type": "mint", "labelKind": "mint" },
+    { "name": "buy", "type": "mint", "labelKind": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.sell}" } } },
+    { "name": "minOut", "type": "u64", "display": { "amount": { "mint": "{inputs.buy}" } } },
+    { "name": "pool", "type": "address", "optional": true, "labelKind": "pool" }
+  ],
+  "outputs": [],
+  "display": "Swap {inputs.amount} {inputs.sell} for at least {inputs.minOut} {inputs.buy}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.sell}", "max": "{inputs.amount}" },
+      "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.sell}" },
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.buy}", "min": "{inputs.minOut}" },
+      "message": "{inputs.owner} receives at least {inputs.minOut} of {inputs.buy}" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" },
+      "message": "nothing else leaves {inputs.owner}" }
+  ]
+}

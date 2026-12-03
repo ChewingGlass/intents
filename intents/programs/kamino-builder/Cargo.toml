@@ -1,6 +1,6 @@
 [package]
 name = "kamino-builder"
-description = "Builds Kamino vault deposits and withdrawals for vault.deposit and vault.withdraw"
+description = "Builds Kamino vault and Kamino Lend reserve deposits and withdrawals for vault.deposit and vault.withdraw"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -30,6 +30,7 @@ solana-pubkey = { version = "=2.4.0", default-features = false }
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true
+bytemuck.workspace = true
 sdp-intents-planner = { path = "../../crates/planner" }
 sdp-intents-program-testing = { path = "../../crates/program-testing" }
 sdp-intents-spec.workspace = true

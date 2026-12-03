@@ -30,6 +30,16 @@
     "sha256": "1ea52a5d8954b39b6a1bf876c2a937344ad9f84574bd1dc3c4a89769effddd6a"
   },
   {
+    "program": "Stake11111111111111111111111111111111111111",
+    "file": "stake-builder/fixtures/stake.so",
+    "sha256": "3d2d39c596ce8be2d47816b4ee5db9fc759d80fde54b08c930ad0b6daed64c2c"
+  },
+  {
+    "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+    "file": "orca-builder/fixtures/whirlpool.so",
+    "sha256": "94da79f11a6c57646c7483cbee37dbb135d91dbe4c2a6200e3ef24f4ca776273"
+  },
+  {
     "program": "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95",
     "file": "../crates/program-testing/fixtures/lighthouse.so",
     "sha256": "a89179ae024ac36aa5fc308251caa84cd0a3390ae66d8523514004a86d5148bb"

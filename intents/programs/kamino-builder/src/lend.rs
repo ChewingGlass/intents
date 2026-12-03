@@ -1,0 +1,159 @@
+//! A klend reserve as a vault: the owner deposits the reserve's liquidity for its collateral token,
+//! and redeems the collateral token for liquidity. Each klend instruction follows a
+//! `refresh_reserve`, as the klend SDK sends them.
+
+use klend_interface::instructions::deposit::{deposit_reserve_liquidity, DepositReserveLiquidityAccounts};
+use klend_interface::instructions::refresh::{refresh_reserve, RefreshReserveAccounts};
+use klend_interface::instructions::withdraw::{redeem_reserve_collateral, RedeemReserveCollateralAccounts};
+use klend_interface::state::Reserve;
+use solana_instruction_2::Instruction;
+use solana_pubkey::Pubkey;
+
+use crate::kamino::pubkey;
+use crate::reserve::{self, lending_market_authority};
+use crate::vault::VaultAccounts;
+
+/// The address that klend writes for an oracle that a reserve does not use, as well as the default address.
+const NULL_ORACLE: Pubkey = Pubkey::from_str_const("nu11111111111111111111111111111111111111111");
+
+/// The reserve flags that stop a deposit, a redemption, or both.
+pub(crate) struct ReserveFlags {
+    pub(crate) takes_deposits: bool,
+    pub(crate) takes_redemptions: bool,
+}
+
+pub(crate) fn flags(reserve: &Reserve) -> ReserveFlags {
+    let config = &reserve.config;
+    let emergency = config.emergency_mode != 0;
+
+    ReserveFlags {
+        takes_deposits: config.status == 0 && !emergency && config.block_ctoken_usage == 0,
+        takes_redemptions: !emergency,
+    }
+}
+
+/// klend refuses an oracle account for an oracle that the reserve does not use, so each unused
+/// oracle is the klend program, which Anchor reads as no account.
+pub(crate) fn refresh(address: Pubkey, reserve: &Reserve) -> Instruction {
+    let token_info = &reserve.config.token_info;
+    let oracle = |address: Pubkey| (address != Pubkey::default() && address != NULL_ORACLE).then_some(address);
+
+    refresh_reserve(RefreshReserveAccounts {
+        reserve: address,
+        lending_market: reserve.lending_market,
+        pyth_oracle: oracle(token_info.pyth_configuration.price),
+        switchboard_price_oracle: oracle(token_info.switchboard_configuration.price_aggregator),
+        switchboard_twap_oracle: oracle(token_info.switchboard_configuration.twap_aggregator),
+        scope_prices: oracle(token_info.scope_configuration.price_feed),
+    })
+}
+
+pub(crate) fn deposit(accounts: &VaultAccounts<'_>, reserve: &Reserve, amount: u64) -> Instruction {
+    let deposit_accounts = DepositReserveLiquidityAccounts {
+        owner: pubkey(accounts.owner),
+        reserve: pubkey(accounts.vault.address()),
+        lending_market: reserve.lending_market,
+        lending_market_authority: lending_market_authority(&reserve.lending_market),
+        reserve_liquidity_mint: reserve.liquidity.mint_pubkey,
+        reserve_liquidity_supply: reserve.liquidity.supply_vault,
+        reserve_collateral_mint: reserve.collateral.mint_pubkey,
+        user_source_liquidity: pubkey(accounts.owner_asset_account.address()),
+        user_destination_collateral: pubkey(accounts.owner_share_account.address()),
+        liquidity_token_program: reserve.liquidity.token_program,
+    };
+
+    deposit_reserve_liquidity(deposit_accounts, amount)
+}
+
+pub(crate) fn redeem(accounts: &VaultAccounts<'_>, reserve: &Reserve, collateral: u64) -> Instruction {
+    let redeem_accounts = RedeemReserveCollateralAccounts {
+        owner: pubkey(accounts.owner),
+        lending_market: reserve.lending_market,
+        reserve: pubkey(accounts.vault.address()),
+        lending_market_authority: lending_market_authority(&reserve.lending_market),
+        reserve_liquidity_mint: reserve.liquidity.mint_pubkey,
+        reserve_collateral_mint: reserve.collateral.mint_pubkey,
+        reserve_liquidity_supply: reserve.liquidity.supply_vault,
+        user_source_collateral: pubkey(accounts.owner_share_account.address()),
+        user_destination_liquidity: pubkey(accounts.owner_asset_account.address()),
+        liquidity_token_program: reserve.liquidity.token_program,
+    };
+
+    redeem_reserve_collateral(redeem_accounts, collateral)
+}
+
+/// The collateral that klend mints for `liquidity`, rounded down, from the reserve as the account
+/// holds it. The refresh accrues interest first, so klend mints at most this. An empty reserve
+/// mints one for one.
+pub(crate) fn collateral_for(reserve: &Reserve, liquidity: u64) -> Option<u128> {
+    let supply = reserve.collateral.mint_total_supply;
+    let total = reserve::total_liquidity(reserve)?;
+
+    if supply == 0 || total == 0 {
+        return Some(u128::from(liquidity));
+    }
+
+    u128::from(liquidity).checked_mul(u128::from(supply))?.checked_div(total)
+}
+
+/// The liquidity that klend pays for `collateral`, rounded down, from the reserve as the account
+/// holds it. The refresh accrues interest first, so klend pays at least about this.
+pub(crate) fn liquidity_for(reserve: &Reserve, collateral: u64) -> Option<u128> {
+    let supply = reserve.collateral.mint_total_supply;
+
+    if supply == 0 {
+        return Some(u128::from(collateral));
+    }
+
+    u128::from(collateral).checked_mul(reserve::total_liquidity(reserve)?)?.checked_div(u128::from(supply))
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use bytemuck::Zeroable;
+    use klend_interface::state::PodU128;
+    use klend_interface::KLEND_PROGRAM_ID;
+
+    use super::*;
+
+    /// 1,000 tokens available and 500 lent, with 1,200 collateral tokens: 1.25 tokens each.
+    fn reserve() -> Reserve {
+        let mut reserve = Reserve::zeroed();
+        reserve.liquidity.total_available_amount = 1_000;
+        reserve.liquidity.borrowed_amount_sf = PodU128::from_primitive(500u128 << reserve::FRACTION_BITS);
+        reserve.collateral.mint_total_supply = 1_200;
+
+        reserve
+    }
+
+    #[test]
+    fn collateral_and_liquidity_convert_at_the_exchange_rate_rounded_down() {
+        assert_eq!(collateral_for(&reserve(), 125), Some(100));
+        assert_eq!(collateral_for(&reserve(), 126), Some(100));
+        assert_eq!(liquidity_for(&reserve(), 100), Some(125));
+        assert_eq!(liquidity_for(&reserve(), 101), Some(126));
+    }
+
+    #[test]
+    fn an_empty_reserve_converts_one_for_one() {
+        let empty = Reserve::zeroed();
+
+        assert_eq!(collateral_for(&empty, 7), Some(7));
+        assert_eq!(liquidity_for(&empty, 7), Some(7));
+    }
+
+    #[test]
+    fn an_unused_oracle_is_no_account() {
+        let mut reserve = reserve();
+        let pyth = Pubkey::new_from_array([7; 32]);
+        reserve.config.token_info.pyth_configuration.price = pyth;
+        reserve.config.token_info.scope_configuration.price_feed = NULL_ORACLE;
+
+        let refresh = refresh(Pubkey::new_from_array([1; 32]), &reserve);
+        let oracles: Vec<Pubkey> = refresh.accounts.iter().skip(2).map(|meta| meta.pubkey).collect();
+
+        assert_eq!(oracles, [pyth, KLEND_PROGRAM_ID, KLEND_PROGRAM_ID, KLEND_PROGRAM_ID]);
+    }
+}

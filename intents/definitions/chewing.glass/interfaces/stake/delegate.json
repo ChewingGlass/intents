@@ -1,0 +1,30 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/stake.delegate",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/stakeProgram.delegate": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "validator", "type": "address" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } }
+  ],
+  "outputs": [
+    { "name": "sol", "type": "mint" },
+    { "name": "stakeAccount", "type": "address" }
+  ],
+  "display": "Stake {inputs.amount} {outputs.sol} with the validator whose vote account is {inputs.validator}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" },
+      "message": "{inputs.owner} sends at most {inputs.amount} of {outputs.sol}" },
+    { "inflow": { "to": "{outputs.stakeAccount}", "mint": "{outputs.sol}", "min": "{inputs.amount}" },
+      "message": "{outputs.stakeAccount} receives at least {inputs.amount} of {outputs.sol}" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" },
+      "message": "nothing else leaves {inputs.owner}" }
+  ]
+}

@@ -1,0 +1,36 @@
+//! Builds native stake delegations for the `chewing.glass/stakeProgram.delegate` implementation of
+//! `chewing.glass/stake.delegate`, with the instruction layouts that every version of the Stake
+//! program accepts.
+//!
+//! The stake account is at a seed of the owner (`CreateAccountWithSeed`), so the owner signs for it,
+//! and a PDA owner such as a bunker vault needs no new keypair. The seed is `stake:<n>` for the first
+//! `n` whose address holds no account. The owner is the staker and the withdrawer, with no lockup.
+
+#![cfg_attr(not(feature = "idl-build"), no_std)]
+
+extern crate alloc;
+
+mod instructions;
+pub mod refusal;
+
+use anchor_lang::prelude::*;
+
+pub use instructions::*;
+
+declare_id!("C6TAmSL4zYFv3JK476SRa4gAd2NCuUPG8kxXhZcyYL56");
+
+pub const STAKE_PROGRAM: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
+pub const VOTE_PROGRAM: Address = Address::from_str_const("Vote111111111111111111111111111111111111111");
+pub const STAKE_CONFIG: Address = Address::from_str_const("StakeConfig11111111111111111111111111111111");
+pub const CLOCK: Address = Address::from_str_const("SysvarC1ock11111111111111111111111111111111");
+pub const RENT: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
+pub const STAKE_HISTORY: Address = Address::from_str_const("SysvarStakeHistory1111111111111111111111111");
+
+#[program]
+pub mod stake_builder {
+    use super::*;
+
+    pub fn build_delegate_v1(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {
+        instructions::build_delegate_v1::handler(ctx, args)
+    }
+}

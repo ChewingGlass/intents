@@ -1,0 +1,107 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/pumpFun.curve.launch",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.launch@^1",
+  "annotations": {
+    "release": "Pump create_v2 and buy_exact_quote_in_v3, as pump-fun/pump-public-docs of 2026-11-27 states them, checked against devnet and mainnet transactions."
+  },
+  "applies": [
+    { "value": "{inputs.quote}", "equals": "11111111111111111111111111111111" }
+  ],
+  "message": "create the pump.fun coin {inputs.name} ({inputs.symbol}) at {inputs.mint} with metadata at {inputs.uri} and {inputs.creator} as its creator, then buy at least {inputs.minTokens} base units of it for {inputs.amount} SOL, fees included",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "creator", "address": "{inputs.creator}", "writable": true, "signer": true },
+      { "name": "mint", "address": "{inputs.mint}", "writable": true, "signer": true },
+      { "name": "pump", "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P" },
+      { "name": "mayhem", "address": "MAyhSmzXzV1pTf7LsNkrNwkWKTo4ougAJ1PPg47MD4e", "writable": true },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
+      { "name": "token2022", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
+      { "name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+      { "name": "associatedTokenProgram", "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" },
+      { "name": "wrappedSol", "address": "So11111111111111111111111111111111111111112" },
+      { "name": "global", "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "global", "encoding": "utf8" }
+      ] } } },
+      { "name": "mintAuthority", "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "mint-authority", "encoding": "utf8" }
+      ] } } },
+      { "name": "eventAuthority", "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "__event_authority", "encoding": "utf8" }
+      ] } } },
+      { "name": "bondingCurve", "writable": true, "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "bonding-curve", "encoding": "utf8" },
+        { "value": "{inputs.mint}", "encoding": "address" }
+      ] } } },
+      { "name": "curveTokens", "writable": true, "address": { "ata": { "owner": "{accounts.bondingCurve}", "mint": "{inputs.mint}", "tokenProgram": "{accounts.token2022}" } } },
+      { "name": "curveQuote", "writable": true, "address": { "ata": { "owner": "{accounts.bondingCurve}", "mint": "{accounts.wrappedSol}", "tokenProgram": "{accounts.tokenProgram}" } } },
+      { "name": "creatorTokens", "writable": true, "address": { "ata": { "owner": "{inputs.creator}", "mint": "{inputs.mint}", "tokenProgram": "{accounts.token2022}" } } },
+      { "name": "creatorQuote", "writable": true, "address": { "ata": { "owner": "{inputs.creator}", "mint": "{accounts.wrappedSol}", "tokenProgram": "{accounts.tokenProgram}" } } },
+      { "name": "creatorVolume", "writable": true, "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "user_volume_accumulator", "encoding": "utf8" },
+        { "value": "{inputs.creator}", "encoding": "address" }
+      ] } } },
+      { "name": "feeConfig", "address": { "pda": { "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ", "seeds": [
+        { "value": "fee_config", "encoding": "utf8" },
+        { "value": "{accounts.pump}", "encoding": "address" }
+      ] } } },
+      { "name": "buybackFeeRecipient", "writable": true, "address": { "hasOne": { "account": "{accounts.global}", "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", "offset": "741" } } },
+      { "name": "mayhemParams", "address": { "pda": { "program": "{accounts.mayhem}", "seeds": [
+        { "value": "global-params", "encoding": "utf8" }
+      ] } } },
+      { "name": "mayhemSolVault", "writable": true, "address": { "pda": { "program": "{accounts.mayhem}", "seeds": [
+        { "value": "sol-vault", "encoding": "utf8" }
+      ] } } },
+      { "name": "mayhemState", "writable": true, "address": { "pda": { "program": "{accounts.mayhem}", "seeds": [
+        { "value": "mayhem-state", "encoding": "utf8" },
+        { "value": "{inputs.mint}", "encoding": "address" }
+      ] } } },
+      { "name": "mayhemTokens", "writable": true, "address": { "ata": { "owner": "{accounts.mayhemSolVault}", "mint": "{inputs.mint}", "tokenProgram": "{accounts.token2022}" } } }
+    ],
+    "instructions": [
+      {
+        "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+        "accounts": [
+          "mint", "mintAuthority", "bondingCurve", "curveTokens", "global", "creator", "systemProgram",
+          "token2022", "associatedTokenProgram", "mayhem", "mayhemParams", "mayhemSolVault", "mayhemState",
+          "mayhemTokens", "eventAuthority", "pump"
+        ],
+        "data": [
+          { "value": "d6904cec5f8b31b4", "encoding": "hex" },
+          { "value": "{inputs.name}", "encoding": "borsh" },
+          { "value": "{inputs.symbol}", "encoding": "borsh" },
+          { "value": "{inputs.uri}", "encoding": "borsh" },
+          { "value": "{inputs.creator}", "encoding": "address" },
+          { "value": "0000", "encoding": "hex" }
+        ]
+      },
+      {
+        "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "accounts": ["creator", "creatorTokens", "creator", "mint", "systemProgram", "token2022"],
+        "data": [{ "value": "01", "encoding": "hex" }]
+      },
+      {
+        "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+        "accounts": [
+          "global", "mint", "wrappedSol", "token2022", "tokenProgram", "bondingCurve", "curveTokens", "curveQuote",
+          "creator", "creatorTokens", "creatorQuote", "creatorVolume", "feeConfig", "buybackFeeRecipient",
+          "systemProgram", "eventAuthority", "pump"
+        ],
+        "data": [
+          { "value": "e1f7501ed5b38488", "encoding": "hex" },
+          { "value": "{inputs.amount}", "encoding": "u64le" },
+          { "value": "{inputs.minTokens}", "encoding": "u64le" },
+          { "value": "00", "encoding": "hex" }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    { "invokesOnly": ["6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"],
+      "message": "only pump.fun and ATA instructions run" }
+  ]
+}

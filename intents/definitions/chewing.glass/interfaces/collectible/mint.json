@@ -1,0 +1,29 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/collectible.mint",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/metaplex.core.mint": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "asset", "type": "address", "signer": true },
+    { "name": "name", "type": "string" },
+    { "name": "uri", "type": "string" },
+    { "name": "maxPrice", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } }
+  ],
+  "outputs": [
+    { "name": "sol", "type": "mint" }
+  ],
+  "display": "Mint the collectible {inputs.name} to {inputs.owner} for at most {inputs.maxPrice} {outputs.sol}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxPrice}" },
+      "message": "{inputs.owner} sends at most {inputs.maxPrice} of {outputs.sol}" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" },
+      "message": "nothing else leaves {inputs.owner}" }
+  ]
+}

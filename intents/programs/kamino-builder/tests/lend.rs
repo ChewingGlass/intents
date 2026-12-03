@@ -1,0 +1,144 @@
+//! The planner against `build_lend_deposit_v1` and `build_lend_withdraw_v1` in LiteSVM, over the
+//! mainnet USDC reserve of the main Kamino Lend market at one slot: a deposit, a redemption, and
+//! refusals. Each plan is sent, signed by the owner.
+
+#[allow(dead_code)]
+mod common;
+
+use anchor_v2_testing::{Keypair, Signer};
+use sdp_intents_planner::{Plan, PlanError};
+use sdp_intents_program_testing::{
+    built, fixture_program, load_fixture_accounts, prepare, send, spl_token_account, Documents,
+};
+use solana_address::Address;
+
+use common::{balance, token_address, Wallets, DEPOSIT_INTERFACE, USDC, WITHDRAW_INTERFACE};
+use kamino_builder::Refusal;
+use sdp_intents_builder::refusal::Refusal as _;
+
+const RESERVE: Address = Address::from_str_const("D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59");
+const COLLATERAL_MINT: Address = Address::from_str_const("B8V6WVjPxW1UGwVDfxH2d2r8SyT4cqn7dQRK6XneVa7D");
+const KLEND: Address = Address::from_str_const("KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD");
+const ASSOCIATED_TOKEN: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+
+const BUILDER_PROGRAM: &[u8] = include_bytes!("../../target/deploy/kamino_builder.so");
+const LEND_ACCOUNTS: &str = include_str!("../fixtures/lend-accounts.json");
+const DEPOSIT_IMPLEMENTATION: &str =
+    include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
+const WITHDRAW_IMPLEMENTATION: &str =
+    include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw.json");
+
+const UNIT: u64 = 1_000_000;
+const SOL: u64 = 1_000_000_000;
+
+struct Setup {
+    svm: anchor_v2_testing::litesvm::LiteSVM,
+    wallets: Wallets,
+}
+
+fn setup(usdc: u64, collateral: u64) -> Result<Setup, String> {
+    let debug = |error: &dyn core::fmt::Debug| format!("{error:?}");
+    let mut svm = sdp_intents_program_testing::svm()?;
+    svm.add_program(kamino_builder::id(), BUILDER_PROGRAM).map_err(|error| debug(&error))?;
+    svm.add_program(KLEND, &fixture_program(env!("CARGO_MANIFEST_DIR"), "klend.so")?).map_err(|error| debug(&error))?;
+    load_fixture_accounts(&mut svm, LEND_ACCOUNTS)?;
+
+    let wallets = Wallets { fee_payer: Keypair::new(), owner: Keypair::new() };
+    svm.airdrop(&wallets.fee_payer.pubkey(), SOL).map_err(|failed| debug(&failed.err))?;
+
+    let owner = wallets.owner.pubkey();
+    let balances = [(USDC, usdc), (COLLATERAL_MINT, collateral)];
+
+    for (mint, amount) in balances.into_iter().filter(|(_, amount)| *amount > 0) {
+        let account = spl_token_account(&mint, &owner, amount);
+        svm.set_account(token_address(&owner, &mint)?, account).map_err(|error| debug(&error))?;
+    }
+
+    Ok(Setup { svm, wallets })
+}
+
+fn documents(wallets: &Wallets, operation: &str, amounts: &str) -> Result<Documents, String> {
+    let (interface, implementation) = match operation {
+        "deposit" => (DEPOSIT_INTERFACE, DEPOSIT_IMPLEMENTATION),
+        _ => (WITHDRAW_INTERFACE, WITHDRAW_IMPLEMENTATION),
+    };
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+             "interface": "chewing.glass/vault.{operation}@^1",
+             "implementation": "chewing.glass/kamino.lend.vault.{operation}@^1",
+             "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "{USDC}", {amounts} }},
+             "options": {{ "verifyIntent": false }} }}"#,
+        wallets.owner.pubkey(),
+    );
+
+    Documents::compile(&[interface], &[implementation], &intent, &wallets.fee_payer.pubkey())
+}
+
+fn programs(plan: &Plan) -> Vec<String> {
+    built(plan).iter().map(|instruction| Address::new_from_array(instruction.program.0).to_string()).collect()
+}
+
+fn refused(code: Refusal) -> Option<PlanError> {
+    Some(PlanError::Refused { code: code.code().into(), message: code.message().into() })
+}
+
+#[test]
+fn deposits_after_a_refresh_and_creates_the_collateral_account() {
+    let Setup { mut svm, wallets } = setup(1_000 * UNIT, 0).unwrap();
+    let plan =
+        prepare(&svm, &documents(&wallets, "deposit", r#""amount": "100000000", "minShares": "1""#).unwrap()).unwrap();
+
+    assert_eq!(programs(&plan), [ASSOCIATED_TOKEN, &KLEND.to_string(), &KLEND.to_string()]);
+    assert_eq!(plan.intents[0].outputs, COLLATERAL_MINT.to_bytes());
+
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+
+    let owner = wallets.owner.pubkey();
+    assert_eq!(balance(&svm, &owner, &USDC).unwrap(), 900 * UNIT);
+    assert!(balance(&svm, &owner, &COLLATERAL_MINT).unwrap() > 0);
+}
+
+#[test]
+fn redeems_collateral_into_an_existing_asset_account() {
+    let Setup { mut svm, wallets } = setup(1, 100 * UNIT).unwrap();
+    let plan =
+        prepare(&svm, &documents(&wallets, "withdraw", r#""shares": "100000000", "minAmount": "100000000""#).unwrap())
+            .unwrap();
+
+    assert_eq!(programs(&plan), [KLEND.to_string(), KLEND.to_string()]);
+
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+
+    let owner = wallets.owner.pubkey();
+    assert_eq!(balance(&svm, &owner, &COLLATERAL_MINT).unwrap(), 0);
+    assert!(balance(&svm, &owner, &USDC).unwrap() > 100 * UNIT);
+}
+
+#[test]
+fn a_deposit_minimum_above_the_estimate_is_refused() {
+    let Setup { svm, wallets } = setup(1_000 * UNIT, 0).unwrap();
+
+    let result =
+        prepare(&svm, &documents(&wallets, "deposit", r#""amount": "100000000", "minShares": "100000000""#).unwrap());
+
+    assert_eq!(result.err(), refused(Refusal::SharesBelowMinimum));
+}
+
+#[test]
+fn a_redemption_minimum_above_the_estimate_is_refused() {
+    let Setup { svm, wallets } = setup(0, 100 * UNIT).unwrap();
+
+    let result =
+        prepare(&svm, &documents(&wallets, "withdraw", r#""shares": "100000000", "minAmount": "200000000""#).unwrap());
+
+    assert_eq!(result.err(), refused(Refusal::AmountBelowMinimum));
+}
+
+#[test]
+fn a_deposit_of_more_than_the_owner_holds_is_refused() {
+    let Setup { svm, wallets } = setup(10 * UNIT, 0).unwrap();
+
+    let result = prepare(&svm, &documents(&wallets, "deposit", r#""amount": "100000000", "minShares": "1""#).unwrap());
+
+    assert_eq!(result.err(), refused(Refusal::InsufficientBalance));
+}

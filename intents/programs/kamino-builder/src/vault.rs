@@ -13,7 +13,7 @@ use solana_pubkey::Pubkey;
 use crate::kamino::{address, pubkey};
 use crate::reserve::{self, FRACTION_BITS};
 
-/// The accounts of the implementation that the build reads.
+/// The accounts of the implementation that the build reads. For a klend reserve, `vault` is the reserve.
 pub(crate) struct VaultAccounts<'a> {
     pub(crate) vault: &'a AccountView,
     pub(crate) owner: &'a Address,

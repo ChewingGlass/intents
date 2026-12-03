@@ -1,0 +1,33 @@
+{
+  "spec": "sdp-intents@1.4",
+  "kind": "interface",
+  "id": "chewing.glass/token.launch",
+  "version": "1.0.0",
+  "suggestions": "chewing.glass/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/pumpFun.curve.launch": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "creator", "type": "address", "signer": true },
+    { "name": "mint", "type": "mint", "signer": true },
+    { "name": "name", "type": "string" },
+    { "name": "symbol", "type": "string" },
+    { "name": "uri", "type": "string" },
+    { "name": "quote", "type": "mint", "labelKind": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.quote}" } } },
+    { "name": "minTokens", "type": "u64" }
+  ],
+  "outputs": [],
+  "display": "Launch {inputs.name} ({inputs.symbol}) and buy its first tokens with {inputs.amount} {inputs.quote}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.creator}", "mint": "{inputs.quote}", "max": "{inputs.amount}" },
+      "message": "{inputs.creator} sends at most {inputs.amount} of {inputs.quote}" },
+    { "inflow": { "to": "{inputs.creator}", "mint": "{inputs.mint}", "min": "{inputs.minTokens}" },
+      "message": "{inputs.creator} receives at least {inputs.minTokens} base units of {inputs.mint}" },
+    { "noOtherOutflows": { "from": "{inputs.creator}" },
+      "message": "nothing else leaves {inputs.creator}" }
+  ]
+}

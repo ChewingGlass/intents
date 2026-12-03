@@ -44,8 +44,9 @@ pub(crate) fn lending_market_authority(lending_market: &Pubkey) -> Pubkey {
     klend_interface::pda::lending_market_authority(&klend_interface::KLEND_PROGRAM_ID, lending_market).0
 }
 
-/// In whole token units. The scaled fractions lose less than one unit here.
-fn total_liquidity(reserve: &Reserve) -> Option<u128> {
+/// What the reserve holds and lends, less its fees, in whole token units. The scaled fractions
+/// lose less than one unit here.
+pub(crate) fn total_liquidity(reserve: &Reserve) -> Option<u128> {
     let liquidity = &reserve.liquidity;
     let fees = [
         liquidity.accumulated_protocol_fees_sf,

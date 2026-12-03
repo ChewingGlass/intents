@@ -1,0 +1,32 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/stake.liquid",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/marinade.liquid": ["1.0.0"],
+      "chewing.glass/splStakePool.liquid": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "pool", "type": "address" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } },
+    { "name": "minOut", "type": "u64", "display": { "amount": { "mint": "{outputs.liquidMint}" } } }
+  ],
+  "outputs": [
+    { "name": "sol", "type": "mint" },
+    { "name": "liquidMint", "type": "mint" }
+  ],
+  "display": "Stake {inputs.amount} {outputs.sol} in pool {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" },
+      "message": "{inputs.owner} sends at most {inputs.amount} of {outputs.sol}" },
+    { "inflow": { "to": "{inputs.owner}", "mint": "{outputs.liquidMint}", "min": "{inputs.minOut}" },
+      "message": "{inputs.owner} receives at least {inputs.minOut} of {outputs.liquidMint}" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" },
+      "message": "nothing else leaves {inputs.owner}" }
+  ]
+}

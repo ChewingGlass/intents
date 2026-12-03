@@ -1977,6 +1977,7 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
+ "bytemuck",
  "klend-interface",
  "kvault-interface",
  "pinocchio",
@@ -2359,6 +2360,21 @@ dependencies = [
  "openssl-src",
  "pkg-config",
  "vcpkg",
+]
+
+[[package]]
+name = "orca-builder"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-v2-testing",
+ "bytemuck",
+ "pinocchio",
+ "sdp-intents-builder",
+ "sdp-intents-planner",
+ "sdp-intents-program-testing",
+ "solana-address 2.7.0",
+ "solana-sha256-hasher 3.1.0",
 ]
 
 [[package]]
@@ -5181,6 +5197,20 @@ dependencies = [
 [[package]]
 name = "strsim"
 version = "0.11.1"
+[[package]]
+name = "stake-builder"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-v2-testing",
+ "pinocchio",
+ "sdp-intents-builder",
+ "sdp-intents-planner",
+ "sdp-intents-program-testing",
+ "solana-account",
+ "solana-address 2.7.0",
+]
+
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 

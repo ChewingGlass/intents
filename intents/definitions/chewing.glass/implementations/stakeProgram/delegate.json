@@ -1,0 +1,32 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/stakeProgram.delegate",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/stake.delegate@^1",
+  "annotations": {
+    "builder": "The address is a placeholder until stake-builder is deployed."
+  },
+  "applies": [
+    { "account": "{inputs.validator}", "owner": "Vote111111111111111111111111111111111111111" }
+  ],
+  "message": "stake {inputs.amount} SOL from {inputs.owner} in the new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",
+  "recipe": {
+    "kind": "program",
+    "program": "C6TAmSL4zYFv3JK476SRa4gAd2NCuUPG8kxXhZcyYL56",
+    "accounts": [
+      { "name": "owner", "address": "{inputs.owner}" },
+      { "name": "validator", "address": "{inputs.validator}" }
+    ],
+    "data": [
+      { "value": "5c0a370cde190660", "encoding": "hex" },
+      { "value": "{inputs.amount}", "encoding": "u64le" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  },
+  "postConditions": [
+    { "invokesOnly": ["11111111111111111111111111111111", "Stake11111111111111111111111111111111111111"],
+      "message": "only System and Stake program instructions run" }
+  ]
+}

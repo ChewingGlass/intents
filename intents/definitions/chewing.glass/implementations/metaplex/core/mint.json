@@ -1,0 +1,38 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/metaplex.core.mint",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/collectible.mint@^1",
+  "annotations": {
+    "release": "Metaplex Core CreateV2, as idls/mpl_core.json of metaplex-foundation/mpl-core states it. A missing optional account is the Core program's own address."
+  },
+  "message": "mint the Metaplex Core collectible {inputs.name} at {inputs.asset} with metadata at {inputs.uri}, owned by {inputs.owner}, who also holds its update authority, pays its rent, and pays at most {inputs.maxPrice} SOL in Core's fee",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "owner", "address": "{inputs.owner}", "writable": true, "signer": true },
+      { "name": "asset", "address": "{inputs.asset}", "writable": true, "signer": true },
+      { "name": "core", "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d" },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
+    ],
+    "instructions": [
+      {
+        "program": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+        "accounts": ["asset", "core", "core", "owner", "owner", "core", "systemProgram", "core"],
+        "data": [
+          { "value": "1400", "encoding": "hex" },
+          { "value": "{inputs.name}", "encoding": "borsh" },
+          { "value": "{inputs.uri}", "encoding": "borsh" },
+          { "value": "0000", "encoding": "hex" }
+        ]
+      }
+    ],
+    "outputs": { "sol": "systemProgram" }
+  },
+  "postConditions": [
+    { "invokesOnly": ["CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"],
+      "message": "only Metaplex Core instructions run" }
+  ]
+}

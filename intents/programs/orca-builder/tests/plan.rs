@@ -1,0 +1,112 @@
+//! The planner against orca-builder in LiteSVM, over the mainnet USDC/USDT pool of one slot: swaps
+//! in both directions, and refusals. Each plan is sent, signed by the owner.
+
+mod common;
+
+use sdp_intents_planner::{Plan, PlanError};
+use sdp_intents_program_testing::{built, send, SendError};
+use solana_address::Address;
+
+use anchor_v2_testing::Signer;
+use common::*;
+use orca_builder::Refusal;
+use sdp_intents_builder::refusal::Refusal as _;
+
+const UNIT: u64 = 1_000_000;
+
+const ASSOCIATED_TOKEN: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+
+/// The Whirlpool error `AmountOutBelowMinimum`.
+const AMOUNT_OUT_BELOW_MINIMUM: u32 = 6036;
+
+fn programs(plan: &Plan) -> Vec<String> {
+    let program = |instruction: &sdp_intents_planner::Instruction| Address::new_from_array(instruction.program.0);
+
+    built(plan).iter().map(|instruction| program(instruction).to_string()).collect()
+}
+
+fn refused(code: Refusal) -> Option<PlanError> {
+    Some(PlanError::Refused { code: code.code().into(), message: code.message().into() })
+}
+
+fn usdc_for_usdt(amount: u64, min_out: u64) -> Swap {
+    Swap { sell: USDC, buy: USDT, amount, min_out, pool: POOL }
+}
+
+#[test]
+fn swaps_usdc_for_usdt_in_three_rounds_and_creates_the_output_account() {
+    let Setup { mut svm, wallets } = setup(Holdings { usdc: 1_000 * UNIT, usdt: 0 }).unwrap();
+    let documents = swap_documents(&wallets, &usdc_for_usdt(100 * UNIT, 99 * UNIT)).unwrap();
+
+    let measured = prepare(&svm, &documents).unwrap();
+
+    assert_eq!(measured.builder_rounds, 3);
+    assert_eq!(programs(&measured.plan), [ASSOCIATED_TOKEN, &WHIRLPOOL.to_string()]);
+
+    send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+
+    let owner = wallets.owner.pubkey();
+    assert_eq!(balance(&svm, &owner, &USDC).unwrap(), 900 * UNIT);
+    assert!(balance(&svm, &owner, &USDT).unwrap() >= 99 * UNIT);
+}
+
+#[test]
+fn swaps_usdt_for_usdc_into_an_existing_account() {
+    let Setup { mut svm, wallets } = setup(Holdings { usdc: 5 * UNIT, usdt: 1_000 * UNIT }).unwrap();
+    let swap = Swap { sell: USDT, buy: USDC, amount: 100 * UNIT, min_out: 99 * UNIT, pool: POOL };
+
+    let measured = prepare(&svm, &swap_documents(&wallets, &swap).unwrap()).unwrap();
+
+    assert_eq!(programs(&measured.plan), [WHIRLPOOL.to_string()]);
+
+    send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+
+    let owner = wallets.owner.pubkey();
+    assert_eq!(balance(&svm, &owner, &USDT).unwrap(), 900 * UNIT);
+    assert!(balance(&svm, &owner, &USDC).unwrap() >= 104 * UNIT);
+}
+
+#[test]
+fn the_whirlpool_program_holds_the_minimum_output() {
+    let Setup { mut svm, wallets } = setup(Holdings { usdc: 1_000 * UNIT, usdt: 0 }).unwrap();
+    let mut plan =
+        prepare(&svm, &swap_documents(&wallets, &usdc_for_usdt(100 * UNIT, 99 * UNIT)).unwrap()).unwrap().plan;
+    let swap_position = plan.intents[0].span.end - 1;
+    let swap = &mut plan.transaction.instructions[swap_position];
+    swap.data.splice(16..24, (101 * UNIT).to_le_bytes());
+
+    let Err(SendError::Failed(failed)) = send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]) else {
+        panic!("the swap lands");
+    };
+
+    assert!(format!("{:?}", failed.err).ends_with(&format!("Custom({AMOUNT_OUT_BELOW_MINIMUM}))")), "{:?}", failed.err);
+}
+
+#[test]
+fn a_swap_of_more_than_the_owner_holds_is_refused() {
+    let Setup { svm, wallets } = setup(Holdings { usdc: 10 * UNIT, usdt: 0 }).unwrap();
+
+    let result = prepare(&svm, &swap_documents(&wallets, &usdc_for_usdt(100 * UNIT, 1)).unwrap());
+
+    assert_eq!(result.err(), refused(Refusal::InsufficientBalance));
+}
+
+#[test]
+fn a_mint_outside_the_pool_is_refused() {
+    let Setup { svm, wallets } = setup(Holdings { usdc: 10 * UNIT, usdt: 0 }).unwrap();
+    let swap = Swap { sell: USDC, buy: TOKEN_PROGRAM, amount: UNIT, min_out: 1, pool: POOL };
+
+    let result = prepare(&svm, &swap_documents(&wallets, &swap).unwrap());
+
+    assert_eq!(result.err(), refused(Refusal::MintsNotInPool));
+}
+
+#[test]
+fn a_pool_that_is_not_a_whirlpool_is_refused() {
+    let Setup { svm, wallets } = setup(Holdings { usdc: 10 * UNIT, usdt: 0 }).unwrap();
+    let swap = Swap { sell: USDC, buy: USDT, amount: UNIT, min_out: 1, pool: USDC };
+
+    let result = prepare(&svm, &swap_documents(&wallets, &swap).unwrap());
+
+    assert_eq!(result.err(), refused(Refusal::NotAWhirlpool));
+}

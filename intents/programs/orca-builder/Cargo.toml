@@ -1,0 +1,34 @@
+[package]
+name = "orca-builder"
+description = "Builds Orca Whirlpool swaps for token.swap"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = ["no-log-ix-name"]
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+idl-build = []
+no-log-ix-name = []
+
+[dependencies]
+anchor-lang.workspace = true
+bytemuck.workspace = true
+pinocchio.workspace = true
+sdp-intents-builder = { path = "../../crates/builder" }
+
+[dev-dependencies]
+anchor-v2-testing.workspace = true
+sdp-intents-planner = { path = "../../crates/planner" }
+sdp-intents-program-testing = { path = "../../crates/program-testing" }
+solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
+solana-sha256-hasher.workspace = true
+
+[lints]
+workspace = true

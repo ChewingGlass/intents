@@ -9,6 +9,7 @@
     "approvals": {
       "chewing.glass/jupiter.lend.vault.deposit": ["1.0.0"],
       "chewing.glass/kamino.vault.deposit": ["1.0.0"],
+      "chewing.glass/kamino.lend.vault.deposit": ["1.0.0"],
       "chewing.glass/ondo.usdy.vault.deposit": ["1.0.0"],
       "chewing.glass/hastra.prime.vault.deposit": ["1.0.0"]
     }

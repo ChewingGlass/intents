@@ -1,0 +1,71 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/pumpFun.curve.swap.sell",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.swap@^1",
+  "annotations": {
+    "release": "Pump sell_v3, as pump-fun/pump-public-docs of 2026-11-27 states it, checked against devnet and mainnet transactions."
+  },
+  "applies": [
+    { "value": "{inputs.buy}", "equals": "11111111111111111111111111111111" },
+    { "account": "{inputs.sell}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
+    { "value": "{inputs.pool}", "present": false }
+  ],
+  "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on the coin's pump.fun bonding curve",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "owner", "address": "{inputs.owner}", "writable": true, "signer": true },
+      { "name": "coin", "address": "{inputs.sell}" },
+      { "name": "pump", "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P" },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
+      { "name": "token2022", "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
+      { "name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+      { "name": "wrappedSol", "address": "So11111111111111111111111111111111111111112" },
+      { "name": "global", "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "global", "encoding": "utf8" }
+      ] } } },
+      { "name": "eventAuthority", "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "__event_authority", "encoding": "utf8" }
+      ] } } },
+      { "name": "bondingCurve", "writable": true, "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "bonding-curve", "encoding": "utf8" },
+        { "value": "{inputs.sell}", "encoding": "address" }
+      ] } } },
+      { "name": "curveTokens", "writable": true, "address": { "ata": { "owner": "{accounts.bondingCurve}", "mint": "{accounts.coin}", "tokenProgram": "{accounts.token2022}" } } },
+      { "name": "curveQuote", "writable": true, "address": { "ata": { "owner": "{accounts.bondingCurve}", "mint": "{accounts.wrappedSol}", "tokenProgram": "{accounts.tokenProgram}" } } },
+      { "name": "ownerTokens", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.coin}", "tokenProgram": "{accounts.token2022}" } } },
+      { "name": "ownerQuote", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.wrappedSol}", "tokenProgram": "{accounts.tokenProgram}" } } },
+      { "name": "ownerVolume", "writable": true, "address": { "pda": { "program": "{accounts.pump}", "seeds": [
+        { "value": "user_volume_accumulator", "encoding": "utf8" },
+        { "value": "{inputs.owner}", "encoding": "address" }
+      ] } } },
+      { "name": "feeConfig", "address": { "pda": { "program": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ", "seeds": [
+        { "value": "fee_config", "encoding": "utf8" },
+        { "value": "{accounts.pump}", "encoding": "address" }
+      ] } } },
+      { "name": "buybackFeeRecipient", "writable": true, "address": { "hasOne": { "account": "{accounts.global}", "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", "offset": "741" } } }
+    ],
+    "instructions": [
+      {
+        "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+        "accounts": [
+          "global", "coin", "wrappedSol", "token2022", "tokenProgram", "bondingCurve", "curveTokens", "curveQuote",
+          "owner", "ownerTokens", "ownerQuote", "ownerVolume", "feeConfig", "buybackFeeRecipient",
+          "systemProgram", "eventAuthority", "pump"
+        ],
+        "data": [
+          { "value": "1c92de7726c469d5", "encoding": "hex" },
+          { "value": "{inputs.amount}", "encoding": "u64le" },
+          { "value": "{inputs.minOut}", "encoding": "u64le" }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    { "invokesOnly": ["6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"],
+      "message": "only pump.fun instructions run" }
+  ]
+}

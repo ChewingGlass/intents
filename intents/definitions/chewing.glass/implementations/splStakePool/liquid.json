@@ -1,0 +1,57 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/splStakePool.liquid",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/stake.liquid@^1",
+  "annotations": {
+    "release": "SPL stake pool program SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy, instruction `DepositSol`, on mainnet and devnet. A pool with a SOL deposit authority fails in the simulation, because the recipe does not pass that signer."
+  },
+  "applies": [
+    { "account": "{inputs.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "discriminator": "01" }
+  ],
+  "message": "deposit {inputs.amount} SOL from {inputs.owner} into stake pool {inputs.pool} for at least {inputs.minOut} of the pool token {outputs.liquidMint}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "rentPayer", "address": "{payers.rent}", "writable": true, "signer": true },
+      { "name": "owner", "address": "{inputs.owner}", "writable": true, "signer": true },
+      { "name": "stakePoolProgram", "address": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy" },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
+      { "name": "pool", "address": "{inputs.pool}", "writable": true },
+      { "name": "withdrawAuthority", "address": { "pda": { "program": "{accounts.stakePoolProgram}", "seeds": [
+        { "value": "{inputs.pool}", "encoding": "address" },
+        { "value": "withdraw", "encoding": "utf8" }
+      ] } } },
+      { "name": "reserve", "writable": true, "address": { "hasOne": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "130" } } },
+      { "name": "poolMint", "writable": true, "address": { "hasOne": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "162" } } },
+      { "name": "managerFeeAccount", "writable": true, "address": { "hasOne": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "194" } } },
+      { "name": "tokenProgram", "address": { "hasOne": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "226" } } },
+      { "name": "ownerPoolTokens", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.poolMint}", "tokenProgram": "{accounts.tokenProgram}" } } }
+    ],
+    "instructions": [
+      {
+        "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "accounts": ["rentPayer", "ownerPoolTokens", "owner", "poolMint", "systemProgram", "tokenProgram"],
+        "data": [{ "value": "01", "encoding": "hex" }]
+      },
+      {
+        "program": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+        "accounts": [
+          "pool", "withdrawAuthority", "reserve", "owner", "ownerPoolTokens", "managerFeeAccount",
+          "ownerPoolTokens", "poolMint", "systemProgram", "tokenProgram"
+        ],
+        "data": [
+          { "value": "0e", "encoding": "hex" },
+          { "value": "{inputs.amount}", "encoding": "u64le" }
+        ]
+      }
+    ],
+    "outputs": { "sol": "systemProgram", "liquidMint": "poolMint" }
+  },
+  "postConditions": [
+    { "invokesOnly": ["SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"],
+      "message": "only SPL stake pool and ATA instructions run" }
+  ]
+}
