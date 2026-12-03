@@ -16,12 +16,13 @@ use sdp_intents_service::{router, FoundWitnesses, Metrics, RegistryListing, Serv
 #[derive(Parser)]
 #[command(name = "sdp-intents-service", about = "The SDP intents planner behind an HTTP API")]
 struct Args {
-    #[arg(long, default_value = "http://127.0.0.1:8899")]
+    /// The RPC. An RPC URL can hold an API key, so a container passes it in the environment.
+    #[arg(long, env = "INTENTS_RPC", default_value = "http://127.0.0.1:8899", hide_env_values = true)]
     rpc: String,
 
     /// The websocket of the RPC. The default is the RPC's host at the next port, as a validator
     /// serves it.
-    #[arg(long)]
+    #[arg(long, env = "INTENTS_WS", hide_env_values = true)]
     ws: Option<String>,
 
     #[arg(long, default_value = "127.0.0.1:8787")]
@@ -156,16 +157,41 @@ async fn run(args: Args) -> Result<(), String> {
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", args.listen))?;
     eprintln!(
-        "sdp-intents-service on http://{} over {} and {ws}, simulating in {simulate_in:?}, with {endpoints:?} endpoints",
-        args.listen, args.rpc
+        "sdp-intents-service on http://{} over {} and {}, simulating in {simulate_in:?}, with {endpoints:?} endpoints",
+        args.listen,
+        host_of(&args.rpc),
+        host_of(&ws)
     );
 
     axum::serve(listener, router(service))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
+        .with_graceful_shutdown(stop_signal())
         .await
         .map_err(|error| error.to_string())
+}
+
+/// Ctrl-C, or the SIGTERM that a container runtime such as Cloud Run sends before it kills the
+/// process.
+async fn stop_signal() {
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut terminate) => terminate.recv().await,
+            Err(_) => std::future::pending().await,
+        }
+    };
+
+    tokio::select! {
+        _ = tokio::signal::ctrl_c() => {}
+        _ = terminate => {}
+    }
+}
+
+/// The scheme and host of a URL, without the path and query that can hold an API key.
+fn host_of(url: &str) -> &str {
+    let host_end = url.find("://").map_or(0, |scheme| scheme.saturating_add(3));
+    let rest = url.get(host_end..).unwrap_or_default();
+    let end = rest.find(['/', '?']).map_or(url.len(), |at| host_end.saturating_add(at));
+
+    url.get(..end).unwrap_or(url)
 }
 
 /// `http://host:8899` becomes `ws://host:8900`, and `https` becomes `wss`.
@@ -193,5 +219,12 @@ mod tests {
     fn the_websocket_is_at_the_next_port() {
         assert_eq!(websocket_url("http://127.0.0.1:8899").unwrap(), "ws://127.0.0.1:8900/");
         assert_eq!(websocket_url("https://rpc.example.com/key").unwrap(), "wss://rpc.example.com/key");
+    }
+
+    #[test]
+    fn the_start_up_line_names_only_the_host() {
+        assert_eq!(host_of("https://devnet.helius-rpc.com/?api-key=secret"), "https://devnet.helius-rpc.com");
+        assert_eq!(host_of("wss://rpc.example.com/key"), "wss://rpc.example.com");
+        assert_eq!(host_of("http://127.0.0.1:8899"), "http://127.0.0.1:8899");
     }
 }

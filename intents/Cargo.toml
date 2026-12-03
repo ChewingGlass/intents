@@ -39,7 +39,7 @@ rust-version = "1.95"
 [workspace.dependencies]
 base64 = "=0.23.1"
 bs58 = "=0.5.1"
-clap = { version = "=4.6.7", features = ["derive"] }
+clap = { version = "=4.6.7", features = ["derive", "env"] }
 # Property tests of the parsers and the compiler. Tests only.
 proptest = "=1.7.0"
 bytemuck = { version = "=1.25.2", features = ["derive", "min_const_generics"] }

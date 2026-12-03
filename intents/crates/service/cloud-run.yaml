@@ -1,0 +1,45 @@
+# The devnet service on Cloud Run:
+#
+#     gcloud run services replace crates/service/cloud-run.yaml --region <region>
+#
+# Replace `image` with the pushed image's digest first. The service holds no key.
+#
+# One instance at most, so every request shares one cache and one LiteSVM. The instance stops when
+# idle and runs only while it serves a request, which keeps it inside the free tier. The follower
+# stalls between requests, so a value-bearing read stays live and a registry read can be stale.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: sdp-intents-service
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+    spec:
+      # The router's own limits: `MAX_CONCURRENT_REQUESTS` and `REQUEST_TIMEOUT` in `src/http/mod.rs`.
+      containerConcurrency: 64
+      timeoutSeconds: 90
+      containers:
+        - image: REGION-docker.pkg.dev/PROJECT/intents/sdp-intents-service@sha256:DIGEST
+          ports:
+            - containerPort: 8080
+          env:
+            # A keyed RPC goes in Secret Manager: `valueFrom.secretKeyRef` in place of `value`.
+            - name: INTENTS_RPC
+              value: https://api.devnet.solana.com
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          # `/health` answers 503 until the service lists the registry.
+          startupProbe:
+            httpGet:
+              path: /health
+            periodSeconds: 2
+            failureThreshold: 60

@@ -1,3 +1,5 @@
+use solana_rpc_client_api::client_error::ErrorKind;
+
 /// A failed RPC call, as text, so that every request that shares a fetch gets the same error.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ChainError {
@@ -10,9 +12,16 @@ pub enum ChainError {
     },
 }
 
+/// A transport error names the request's URL, which can hold an API key, so the text drops it.
 impl From<solana_rpc_client_api::client_error::Error> for ChainError {
     fn from(error: solana_rpc_client_api::client_error::Error) -> Self {
-        Self::Rpc(error.to_string())
+        let kind = *error.kind;
+
+        if let ErrorKind::Reqwest(transport) = kind {
+            Self::Rpc(transport.without_url().to_string())
+        } else {
+            Self::Rpc(kind.to_string())
+        }
     }
 }
 
@@ -33,3 +42,18 @@ impl core::fmt::Display for ChainError {
 }
 
 impl std::error::Error for ChainError {}
+
+#[cfg(test)]
+mod tests {
+    use solana_rpc_client::nonblocking::rpc_client::RpcClient;
+
+    use super::ChainError;
+
+    #[tokio::test]
+    async fn a_transport_error_does_not_name_the_api_key() {
+        let rpc = RpcClient::new("http://127.0.0.1:1/?api-key=secret".to_owned());
+        let error = rpc.get_slot().await.map(|_| ()).map_err(ChainError::from);
+
+        assert!(matches!(&error, Err(ChainError::Rpc(text)) if !text.contains("secret")), "{error:?}");
+    }
+}

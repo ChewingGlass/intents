@@ -1,0 +1,8 @@
+# The service's image builds from the files that git tracks. `crates/bunker-proof` inherits from
+# the programs workspace, so the programs' sources stay in.
+**/target
+**/node_modules
+adapters
+e2e
+/crates/*/fixtures/*.so
+/programs/*/fixtures
