@@ -1,0 +1,13 @@
+packages:
+  - apps/*
+  - packages/*
+
+saveExact: true
+engineStrict: true
+
+# A new release waits 7 days before an install accepts it.
+minimumReleaseAge: 10080
+
+# esbuild installs its platform binary in a script. Vite needs it.
+onlyBuiltDependencies:
+  - esbuild

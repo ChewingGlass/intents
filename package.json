@@ -1,0 +1,9 @@
+{
+  "name": "intents",
+  "private": true,
+  "packageManager": "pnpm@10.16.0",
+  "engines": {
+    "node": ">=24.22.1",
+    "pnpm": ">=10.16.0"
+  }
+}
