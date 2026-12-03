@@ -71,7 +71,7 @@
                   "../**",
                   "!../package.json"
                 ],
-                "message": "Parent-relative imports are banned (ADR 0010). Use @/ in an app, #/ inside a package, @sdp/<pkg>/<subpath> across workspaces."
+                "message": "Parent-relative imports are banned. Use @/ in an app, #/ inside a package, and the package name across workspaces."
               }
             ]
           }
@@ -168,6 +168,19 @@
       "plugins": [
         "./.biome-plugins/no-export-from.grit"
       ]
+    },
+    {
+      "includes": [
+        "**/*.config.ts",
+        "**/*.config.mjs"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noDefaultExport": "off"
+          }
+        }
+      }
     }
   ]
 }
