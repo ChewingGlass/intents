@@ -454,6 +454,14 @@ function idPath(id: string): string {
 
 /// The service's routes at `base`. A relayed wallet setting or bunker names the local Kora relay
 /// when `feePayer` is `null`.
+/// The intent that a Squads vault transaction's stored check holds. The checks run when Squads
+/// executes the transaction, so it runs this intent or fails.
+export interface StoredIntent {
+  interface: string;
+  implementation: string;
+  inputs: Record<string, unknown>;
+}
+
 export function serviceClient(base: string) {
   const get = <T>(path: string) => call<T>(base, path);
   const send = <T>(path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -487,6 +495,8 @@ export function serviceClient(base: string) {
     resume: (body: ContinueBody) => send<Answer>("/v1/intents/continue", body),
     read: (body: ReadBody) => send<ReadAnswer>("/v1/read", body),
     bunker: (owner: string) => get<Bunker>(`/v1/bunker/${owner}`),
+    storedIntent: (multisig: string, index: bigint) =>
+      get<StoredIntent>(`/v1/multisigs/${multisig}/transactions/${index}/intent`),
     prepareWalletSettings: (vault: string, maxMessageAgeSeconds: number, feePayer: string | null) =>
       send<{
         kind: "sign";

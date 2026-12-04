@@ -88,6 +88,10 @@ impl StoredTransaction {
             }
         };
 
+        Self::at(multisig, index)
+    }
+
+    fn at(multisig: Address, index: u64) -> Option<Self> {
         Some(Self {
             account: sdp_intents_squads::transaction_address(&multisig, index).ok()?,
             multisig,
@@ -106,6 +110,23 @@ impl StoredTransaction {
                 base58(&self.multisig),
             ),
         )
+    }
+}
+
+/// `GET /v1/multisigs/{multisig}/transactions/{index}/intent`: the intent that the transaction's
+/// first check holds, as a witness. The checks run when Squads executes the transaction, and they
+/// refuse any instruction outside the intent's segments, so the transaction runs this intent or
+/// fails. A transaction with no check answers `needsWitness`.
+pub async fn stored_intent(service: &Service, multisig: &str, index: &str) -> Result<Value, ServiceError> {
+    let multisig =
+        from_base58(multisig).ok_or_else(|| ServiceError::invalid_request("the multisig is a base58 address"))?;
+    let index = index.parse().map_err(|_| ServiceError::invalid_request("the index is a u64"))?;
+    let stored = StoredTransaction::at(multisig, index)
+        .ok_or_else(|| ServiceError::invalid_request("the multisig has no transaction address at the index"))?;
+
+    match service.found_witnesses.get(&stored.account) {
+        Some(witness) => Ok(witness),
+        None => proposed_witness(&service.chain, &stored).await,
     }
 }
 
