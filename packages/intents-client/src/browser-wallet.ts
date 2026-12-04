@@ -6,6 +6,8 @@ import { base58 } from "#/encoding";
 import { createStore } from "#/store";
 
 const CHAIN = "solana:mainnet";
+/// The chain of a transaction that the page sends to devnet itself.
+export const DEVNET_CHAIN = "solana:devnet";
 
 interface StandardAccount {
   address: string;
@@ -138,12 +140,19 @@ export async function signMessageChecked(
 
 type Presigned = { address: string; signature: Uint8Array }[];
 
+/// Whether the connected wallet signs transactions, not only messages.
+export function signsTransactions(connected: Connected): boolean {
+  return "solana:signTransaction" in connected.wallet.features;
+}
+
 /// The wallet's signature over the transaction of `message`. The wallet sees the transaction with
 /// the signatures of `presigned` in place, and a wallet that changes the message gets refused.
+/// `chain` tells the wallet which cluster to simulate on.
 export async function signTransaction(
   connected: Connected,
   message: Uint8Array,
-  presigned: Presigned
+  presigned: Presigned,
+  chain: string = CHAIN
 ): Promise<Uint8Array> {
   const layout = transactionLayout(message);
   const position = layout.signers.findIndex((signer) => equal(signer, connected.account.publicKey));
@@ -157,7 +166,7 @@ export async function signTransaction(
   )({
     account: connected.account,
     transaction: layout.wire(layout.signers.map((signer) => presignedFor(signer, presigned))),
-    chain: CHAIN,
+    chain,
   });
   const signed: unknown = Array.isArray(answers)
     ? Reflect.get(Object(answers[0]), "signedTransaction")

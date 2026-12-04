@@ -15,7 +15,9 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import { describeUnknown } from "@/devnet/errors";
-import { SETUP_STEPS, type Session, startSession } from "@/devnet/session";
+import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
+import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
+import { formatAmount } from "@/tokens";
 import { TextBox } from "./SignedText";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
@@ -44,7 +46,7 @@ function useWallets(): StandardWallet[] {
 /// One setup run at a time. A retry, or leaving the page, aborts the run in flight.
 function useSetup(onDone: (session: Session) => void) {
   const [step, setStep] = useState(0);
-  const [funding, setFunding] = useState<string | null>(null);
+  const [funding, setFunding] = useState<Funding | null>(null);
   const controller = useRef<AbortController | null>(null);
 
   useEffect(() => () => controller.current?.abort(), []);
@@ -131,8 +133,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
       </main>
 
       <p className="type-body-xs text-subtle">
-        A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address
-        and signs nothing.
+        A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address.
+        A wallet with devnet SOL is asked to fund this page, and signs nothing else.
       </p>
     </div>
   );
@@ -162,7 +164,7 @@ function WalletChoices(props: {
 
 function SetupProgress(props: {
   step: number;
-  funding: string | null;
+  funding: Funding | null;
   failure: string | null;
   onRetry: () => void;
 }) {
@@ -186,7 +188,8 @@ function SetupProgress(props: {
           </List.Item>
         ))}
       </List.Root>
-      {props.funding !== null && <FundingRequest address={props.funding} />}
+      {props.funding?.kind === "faucet" && <FundingRequest address={props.funding.address} />}
+      {props.funding?.kind === "wallet" && <WalletFunding lamports={props.funding.lamports} />}
       {props.failure !== null && (
         <Alert.Root tone="danger">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -199,6 +202,26 @@ function SetupProgress(props: {
         </Alert.Root>
       )}
     </div>
+  );
+}
+
+/// The owner's wallet holds devnet SOL, so it funds the page's fee payer in one transfer.
+function WalletFunding({ lamports }: { lamports: bigint }) {
+  return (
+    <section
+      className="flex flex-col gap-xs rounded-card border border-default p-md"
+      aria-label="Fund this page from your wallet"
+    >
+      <span className="type-body-md-strong text-strong">Approve the transfer in your wallet</span>
+      <p className="type-body-sm text-subtle">
+        Your wallet sends {formatAmount(Number(lamports) / LAMPORTS_PER_SOL)} devnet SOL to this
+        page's fee payer. It pays fees, and the page moves the rest into your vault.
+      </p>
+      <span className="flex items-center gap-xs type-body-sm text-subtle">
+        <Spinner aria-hidden />
+        Waiting for your wallet
+      </span>
+    </section>
   );
 }
 

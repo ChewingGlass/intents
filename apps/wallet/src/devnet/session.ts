@@ -1,13 +1,19 @@
 // A connected session: the owner's wallet, the page's fee payer, and the owner's bunker. Connecting
 // asks the owner's wallet for its address only. The fee payer pays for everything after that.
 
-import { type Connected, connect, type StandardWallet } from "@sdp/intents-client/browser-wallet";
+import {
+  type Connected,
+  connect,
+  type StandardWallet,
+  signsTransactions,
+} from "@sdp/intents-client/browser-wallet";
 import type { Bunker } from "@sdp/intents-client/service";
 
 import { openBunker } from "@/devnet/bunker";
 import { type FeePayer, loadFeePayer, tryAirdrop, waitForFunds } from "@/devnet/fee-payer";
 import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
-import { transferSol } from "@/devnet/transfer";
+import { transferFromWallet, transferSol } from "@/devnet/transfer";
+import { bunkerAddresses } from "@/devnet/verifier";
 
 export interface Session {
   owner: Connected;
@@ -22,18 +28,24 @@ export const SETUP_STEPS = [
   "Moving SOL into your vault",
 ] as const;
 
+export type Funding = { kind: "wallet"; lamports: bigint } | { kind: "faucet"; address: string };
+
 export interface SetupHooks {
   /// The index of each step of `SETUP_STEPS` as it starts.
   onStep: (step: number) => void;
-  /// The fee payer's address, when the person must fund it at the web faucet.
-  onNeedsFunds: (address: string) => void;
+  /// What the fee payer waits for: the owner's wallet to approve a transfer, or the person to use
+  /// the web faucet.
+  onNeedsFunds: (funding: Funding) => void;
   /// Aborting stops the setup, such as a wait for the faucet.
   signal: AbortSignal;
 }
 
 /// Enough to open the bunker. A fee payer that kept its float from an earlier session has it.
-const PAYER_MINIMUM_SOL = 0.1;
+const PAYER_MINIMUM_LAMPORTS = 100_000_000n;
 const AIRDROP_SOL = 1;
+/// What the owner's wallet keeps after it funds the fee payer: its fee, and the rent-exempt
+/// minimum of an account with no data.
+const WALLET_RESERVE_LAMPORTS = 5_000n + 890_880n;
 /// SOL that the fee payer keeps for fees and the rent it fronts, such as the 0.07 SOL that a stake
 /// delegation's plan moves from it. It moves the rest into the vault.
 const PAYER_FLOAT_LAMPORTS = 250_000_000n;
@@ -45,33 +57,61 @@ export async function startSession(wallet: StandardWallet, hooks: SetupHooks): P
 
   hooks.onStep(1);
   const payer = await loadFeePayer();
-  await fundPayer(payer, PAYER_MINIMUM_SOL, hooks);
+  const { vault } = await bunkerAddresses(owner.account.address);
+  const vaultFunded = BigInt(await lamports(vault)) >= VAULT_MINIMUM_LAMPORTS;
+  const target = vaultFunded
+    ? PAYER_MINIMUM_LAMPORTS
+    : PAYER_FLOAT_LAMPORTS + VAULT_MINIMUM_LAMPORTS;
+  await fundPayer(owner, payer, target, hooks);
 
   hooks.onStep(2);
   const bunker = await openBunker(owner.account.address, payer);
 
   hooks.onStep(3);
-  await fundVault(payer, bunker.vault, hooks);
+  if (!vaultFunded) {
+    const spare = BigInt(await lamports(payer.address)) - PAYER_FLOAT_LAMPORTS;
+    await transferSol(payer, bunker.vault, spare);
+  }
 
   return { owner, payer, bunker };
 }
 
-/// Airdrops where the RPC allows it, and otherwise waits for the person to use the web faucet.
-async function fundPayer(payer: FeePayer, minimumSol: number, hooks: SetupHooks): Promise<void> {
-  if (await tryAirdrop(payer.address, minimumSol, AIRDROP_SOL)) return;
+/// Tops the fee payer up to `target` in one step: an airdrop where the RPC allows it, then a
+/// transfer from the owner's wallet when it holds enough devnet SOL, and otherwise the web faucet.
+async function fundPayer(
+  owner: Connected,
+  payer: FeePayer,
+  target: bigint,
+  hooks: SetupHooks
+): Promise<void> {
+  const held = BigInt(await lamports(payer.address));
+  if (held >= target) return;
 
-  hooks.onNeedsFunds(payer.address);
-  await waitForFunds(payer.address, minimumSol, hooks.signal);
+  const targetSol = Number(target) / LAMPORTS_PER_SOL;
+  if (await tryAirdrop(payer.address, targetSol, AIRDROP_SOL)) return;
+  if (await fundFromWallet(owner, payer.address, target - held, hooks)) return;
+
+  hooks.onNeedsFunds({ kind: "faucet", address: payer.address });
+  await waitForFunds(payer.address, targetSol, hooks.signal);
 }
 
-/// Moves the fee payer's spare SOL into the vault when the vault holds little. A new owner has an
-/// empty vault, so the fee payer may need the faucet again to fill it.
-async function fundVault(payer: FeePayer, vault: string, hooks: SetupHooks): Promise<void> {
-  if (BigInt(await lamports(vault)) >= VAULT_MINIMUM_LAMPORTS) return;
+/// `false` when the wallet signs no transactions, holds too little, or the person declines.
+async function fundFromWallet(
+  owner: Connected,
+  payer: string,
+  needed: bigint,
+  hooks: SetupHooks
+): Promise<boolean> {
+  if (!signsTransactions(owner)) return false;
+  if (BigInt(await lamports(owner.account.address)) < needed + WALLET_RESERVE_LAMPORTS)
+    return false;
 
-  const funded = PAYER_FLOAT_LAMPORTS + VAULT_MINIMUM_LAMPORTS;
-  await fundPayer(payer, Number(funded) / LAMPORTS_PER_SOL, hooks);
+  hooks.onNeedsFunds({ kind: "wallet", lamports: needed });
 
-  const spare = BigInt(await lamports(payer.address)) - PAYER_FLOAT_LAMPORTS;
-  await transferSol(payer, vault, spare);
+  try {
+    await transferFromWallet(owner, payer, needed);
+    return true;
+  } catch {
+    return false;
+  }
 }
