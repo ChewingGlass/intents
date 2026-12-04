@@ -8,13 +8,21 @@ import { Input } from "@solana/ui/input";
 import { NumberField } from "@solana/ui/number-field";
 import { Select } from "@solana/ui/select";
 import { Spinner } from "@solana/ui/spinner";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { type Completion, complete, type Scope } from "./completions";
+import {
+  type Completion,
+  complete,
+  isTypedSentence,
+  type Prediction,
+  predict,
+  type Scope,
+} from "./completions";
 import {
   type Action,
   type ActionId,
   amountUnit,
+  EMPTY_SLOTS,
   earnedIn,
   offeredStakeTarget,
   offeredStakeTargets,
@@ -30,14 +38,54 @@ import { SignedText } from "./SignedText";
 import { balance, formatAmount, isKnown, TOKENS } from "./tokens";
 import { type Problems, problemsOf, tokenOptions } from "./validate";
 
-export function IntentPicker(props: {
+interface PickerProps {
   wallet: WalletState;
   scope: Scope;
   icons: Record<Action["id"], ReactNode>;
   onPick: (completion: Completion) => void;
-}) {
+}
+
+/// The typing box. Its ghost text predicts the next word, and Tab or ArrowRight accepts it. Enter
+/// on a typed sentence that fills every slot opens the action with focus on Sign. Enter on a typed
+/// sentence with a slot still empty opens the action and keeps the sentence in the box. The form
+/// then follows each change to the sentence, until the sentence stops naming that action.
+export function IntentPicker(props: PickerProps) {
   const [query, setQuery] = useState("");
+  const [caretAtEnd, setCaretAtEnd] = useState(true);
+  const [followed, setFollowed] = useState<Action | null>(null);
   const completions = complete(query, props.wallet, props.scope);
+  const prediction = caretAtEnd ? predict(query, props.wallet, props.scope) : null;
+
+  const change = (next: string) => {
+    setQuery(next);
+    if (followed === null) return;
+
+    const [top] = complete(next, props.wallet, props.scope);
+    const stillNamed =
+      top !== undefined &&
+      top.action.interface === followed.interface &&
+      isTypedSentence(next, top.action);
+    if (stillNamed) props.onPick(top);
+    else setFollowed(null);
+  };
+
+  const pick = (completion: Completion | null, details: { event: Event; cancel: () => void }) => {
+    if (completion === null) return;
+
+    const typed = details.event instanceof KeyboardEvent;
+    const filled = { ...EMPTY_SLOTS, ...completion.slots };
+    const ready = Object.keys(problemsOf(completion.action, filled, props.wallet)).length === 0;
+    if (typed && !ready && isTypedSentence(query, completion.action)) {
+      details.cancel();
+      setFollowed(completion.action);
+      props.onPick(completion);
+      return;
+    }
+
+    setQuery("");
+    setFollowed(null);
+    props.onPick({ ...completion, focusSign: typed && ready });
+  };
 
   return (
     <Combobox.Root
@@ -45,23 +93,22 @@ export function IntentPicker(props: {
       filter={null}
       value={null}
       inputValue={query}
-      onInputValueChange={setQuery}
-      onValueChange={(completion: Completion | null) => {
-        if (completion === null) return;
-        setQuery("");
-        props.onPick(completion);
-      }}
+      onInputValueChange={change}
+      onValueChange={pick}
       itemToStringLabel={(completion: Completion) => completion.label}
       itemToStringValue={(completion: Completion) => completion.id}
       openOnInputClick
       autoHighlight
     >
       <Combobox.InputGroup size="lg">
-        <Combobox.Input
+        <GhostedInput
+          query={query}
+          prediction={prediction}
           placeholder={
             props.scope.kind === "wallet" ? "Send, swap, stake, launch…" : "Send, add a member…"
           }
-          aria-label="What do you want to do?"
+          onAccept={(text) => change(query + text)}
+          onCaret={setCaretAtEnd}
         />
         <Combobox.Trigger aria-label="Show everything this vault can do" />
       </Combobox.InputGroup>
@@ -86,8 +133,66 @@ export function IntentPicker(props: {
   );
 }
 
+/// The picker's input, with the prediction drawn after the typed text. The overlay copies the text
+/// invisibly, so the ghost starts where the caret is, and follows the input's horizontal scroll.
+function GhostedInput(props: {
+  query: string;
+  prediction: Prediction | null;
+  placeholder: string;
+  onAccept: (text: string) => void;
+  onCaret: (atEnd: boolean) => void;
+}) {
+  const overlay = useRef<HTMLSpanElement>(null);
+  const followScroll = (input: HTMLInputElement) => {
+    if (overlay.current !== null) overlay.current.scrollLeft = input.scrollLeft;
+  };
+  const ghost = props.prediction?.text ?? "";
+
+  return (
+    <span className="relative flex min-w-12 flex-1 self-stretch">
+      <Combobox.Input
+        placeholder={props.placeholder}
+        aria-label="What do you want to do?"
+        className="w-full"
+        onKeyDown={(event) => {
+          const input = event.currentTarget;
+          const atEnd = input.selectionStart === input.value.length;
+          const accepts =
+            (event.key === "Tab" && !event.shiftKey) || (event.key === "ArrowRight" && atEnd);
+          if (!accepts || ghost === "") return;
+
+          event.preventDefault();
+          event.preventBaseUIHandler();
+          props.onAccept(ghost);
+        }}
+        onSelect={(event) => {
+          const input = event.currentTarget;
+          props.onCaret(input.selectionStart === input.value.length);
+          followScroll(input);
+        }}
+        onScroll={(event) => followScroll(event.currentTarget)}
+      />
+      {props.prediction !== null && (
+        <span
+          ref={overlay}
+          aria-hidden
+          className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre"
+        >
+          <span className="invisible">{props.query}</span>
+          <span className="text-muted">{ghost}</span>
+          {props.prediction.hint !== "" && (
+            <span className="text-muted italic opacity-70">{props.prediction.hint}</span>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
 interface BuilderProps {
   action: Action;
+  /** Moves focus to Sign, so a second Enter signs once the text is ready. */
+  focusSign: boolean;
   slots: Slots;
   wallet: WalletState;
   icon: ReactNode;
@@ -104,12 +209,17 @@ const waiting = (phase: Exclude<Phase, "draft" | "done">, wallet: string) =>
   phase === "signing" ? `Waiting for ${wallet}…` : "Landing on devnet…";
 
 export function SentenceBuilder(props: BuilderProps) {
+  const signButton = useRef<HTMLButtonElement>(null);
   const editable = props.phase === "draft";
   const problems = problemsOf(props.action, props.slots, props.wallet);
   const blocked = Object.values(problems).length > 0 || props.preview.kind !== "ready";
   const shownProblems = Object.fromEntries(
     Object.entries(problems).filter(([slot]) => props.slots[slot as keyof Slots] !== "")
   ) as Problems;
+
+  useEffect(() => {
+    if (props.focusSign) signButton.current?.focus();
+  }, [props.focusSign]);
 
   return (
     <Card.Root variant="elevated" size="sm">
@@ -140,7 +250,7 @@ export function SentenceBuilder(props: BuilderProps) {
 
       {props.phase === "draft" && (
         <div className="flex flex-wrap gap-2xs">
-          <Button disabled={blocked} onClick={props.onSign}>
+          <Button ref={signButton} disabled={blocked} focusableWhenDisabled onClick={props.onSign}>
             Sign in {props.wallet.ownerWallet}
           </Button>
           <Button variant="tertiary" onClick={props.onCancel}>

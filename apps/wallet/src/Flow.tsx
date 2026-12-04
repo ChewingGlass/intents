@@ -160,6 +160,7 @@ export function ActionFlow(props: FlowProps) {
         slots={slots}
         wallet={props.wallet}
         icon={ACTION_ICONS[action.id]}
+        focusSign={props.completion.focusSign === true}
         developer={props.developer}
         phase={phase}
         preview={preview}

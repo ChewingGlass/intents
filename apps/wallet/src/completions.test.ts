@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { complete } from "@/completions";
-import { testWallet } from "@/test/wallet";
+import { complete, predict } from "@/completions";
+import { BOB, testWallet } from "@/test/wallet";
 
 const WALLET = { kind: "wallet" } as const;
 
@@ -52,5 +52,69 @@ describe("complete", () => {
     const send = completions.find((completion) => completion.action.id === "send");
     expect(stake?.slots).toEqual({ stakeWith: "Jito" });
     expect(send?.slots).toEqual({ token: "JitoSOL" });
+  });
+});
+
+describe("complete a typed sentence", () => {
+  it("fills every slot of a whole sentence in one completion", () => {
+    const completions = complete("send 5 usdc to bob", testWallet(), WALLET);
+    expect(completions).toHaveLength(1);
+    expect(completions[0]?.slots).toEqual({ amount: "5", token: "USDC", recipient: "bob" });
+    expect(completions[0]?.label).toBe("Send 5 USDC to bob");
+  });
+
+  it("reads a typed address as the recipient", () => {
+    const [send] = complete(`send 1 sol to ${BOB}`, testWallet(), WALLET);
+    expect(send?.slots).toMatchObject({ recipient: BOB });
+  });
+});
+
+describe("predict", () => {
+  const wallet = testWallet({
+    book: [...testWallet().book, { name: "alice", address: BOB, kind: "person" }],
+  });
+  const text = (query: string) => predict(query, wallet, WALLET)?.text;
+
+  it("completes a verb, then asks for an amount", () => {
+    expect(text("se")).toBe("nd");
+    expect(predict("send", wallet, WALLET)).toEqual({ text: " ", hint: "amount" });
+    expect(predict("send ", wallet, WALLET)).toEqual({ text: "", hint: "amount" });
+  });
+
+  it("completes a token after an amount, from the holdings first", () => {
+    expect(text("send 5 u")).toBe("sdc");
+    expect(text("send 5 ")).toBe("sol");
+    expect(text("send 5")).toBe(" sol");
+  });
+
+  it("offers the fixed word that follows a slot", () => {
+    expect(text("send 5 usdc")).toBe(" to ");
+    expect(text("send 5 usdc ")).toBe("to ");
+    expect(text("stake 1")).toBe(" sol with ");
+  });
+
+  it("completes a contact after `to`", () => {
+    expect(text("send 5 usdc to a")).toBe("lice");
+    expect(text("send 5 usdc to ")).toBe("bob");
+  });
+
+  it("completes a pool after `with` and a provider after `on`", () => {
+    expect(text("stake 1 with j")).toBe("ito");
+    expect(text("stake 1 sol with ma")).toBe("rinade");
+    expect(text("swap 1 sol for usdc on o")).toBe("rca");
+    expect(text("earn 5 usdc with k")).toBe("amino lend");
+  });
+
+  it("predicts nothing once the sentence is whole", () => {
+    expect(predict("send 5 usdc to bob", wallet, WALLET)).toBeNull();
+  });
+
+  it("keeps the case of a choice once the query holds a capital", () => {
+    expect(text("Send 5 u")).toBe("SDC");
+  });
+
+  it("completes a word without a verb", () => {
+    expect(text("jit")).toBe("osol");
+    expect(text("sol to us")).toBe("dc");
   });
 });
