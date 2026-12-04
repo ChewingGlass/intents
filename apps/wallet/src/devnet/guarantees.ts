@@ -1,0 +1,122 @@
+// The guarantees of a planned intent: the interface's and the implementation's postconditions,
+// filled with the request's own inputs. The chain checks these, so the page renders them from the
+// registry and not from its own estimate. A published version never changes, so each document is
+// fetched once.
+
+import type { ImplementationDefinition, InterfaceDefinition } from "@sdp/intents-client/service";
+
+import { short } from "@/addresses";
+import { contact, type WalletState } from "@/data";
+import { service } from "@/devnet/config";
+import type { IntentRequest } from "@/devnet/intent";
+import { serviceCall } from "@/devnet/service-call";
+import { SOL_MINT, tokenOfMint } from "@/tokens";
+
+const interfaces = new Map<string, Promise<InterfaceDefinition>>();
+const implementations = new Map<string, Promise<ImplementationDefinition>>();
+
+function once<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
+  const found = cache.get(key) ?? load();
+  cache.set(key, found);
+
+  return found;
+}
+
+/// The id and the version of `id@1.0.0`, or of `id@^1` resolved to the registry's shown version.
+async function versionOf(reference: string): Promise<{ id: string; version: string }> {
+  const [id = "", wanted = ""] = reference.split("@");
+  if (!wanted.startsWith("^")) return { id, version: wanted };
+
+  const registry = await serviceCall(() => service.registry());
+  const listed = [...registry.interfaces, ...registry.implementations].find(
+    (index) => index.id === id
+  );
+
+  return { id, version: listed?.shown ?? wanted.slice(1) };
+}
+
+/// A base-unit amount as a decimal with `decimals` places.
+function decimal(units: string, decimals: number): string {
+  if (!/^\d+$/.test(units)) return units;
+
+  const padded = units.padStart(decimals + 1, "0");
+  const whole = padded.slice(0, padded.length - decimals);
+  const fraction = padded.slice(padded.length - decimals).replace(/0+$/, "");
+
+  return fraction === "" ? whole : `${whole}.${fraction}`;
+}
+
+function decimalsOf(mint: string, wallet: WalletState): number | undefined {
+  if (mint === SOL_MINT) return 9;
+  return (
+    wallet.holdings.find((holding) => holding.mint === mint)?.decimals ??
+    tokenOfMint(mint)?.decimals
+  );
+}
+
+/// An address as the owner knows it: the vault, a contact, a token's symbol, or a short address.
+function nameOf(address: string, wallet: WalletState): string {
+  if (address === wallet.vault) return "your vault";
+  if (address === SOL_MINT) return "SOL";
+
+  const token = wallet.holdings.find((holding) => holding.mint === address) ?? tokenOfMint(address);
+  return contact(address, wallet)?.name ?? token?.symbol ?? short(address);
+}
+
+interface Filling {
+  inputs: Record<string, unknown>;
+  /// Each amount input's mint input, such as `amount` to `mint`.
+  amountMints: Map<string, string>;
+  wallet: WalletState;
+}
+
+function show(name: string, filling: Filling): string {
+  const value = filling.inputs[name];
+  if (Array.isArray(value)) return `[${value.map(String).join(", ")}]`;
+  if (typeof value !== "string") return JSON.stringify(value);
+
+  const mintInput = filling.amountMints.get(name);
+  if (mintInput === undefined) return value.length > 30 ? nameOf(value, filling.wallet) : value;
+
+  const mint = filling.inputs[mintInput];
+  const decimals = typeof mint === "string" ? decimalsOf(mint, filling.wallet) : undefined;
+  return decimals === undefined ? `${value} base units` : decimal(value, decimals);
+}
+
+function render(template: string, filling: Filling): string {
+  return template.replace(/\{(inputs|outputs)\.(\w+)\}/g, (_, kind: string, name: string) =>
+    kind === "outputs"
+      ? `the ${name.replace(/([A-Z])/g, " $1").toLowerCase()}`
+      : show(name, filling)
+  );
+}
+
+export async function guaranteesOf(intent: IntentRequest, wallet: WalletState): Promise<string[]> {
+  const [face, recipe] = await Promise.all([
+    versionOf(intent.interface),
+    versionOf(intent.implementation ?? ""),
+  ]);
+  const [definition, implementation] = await Promise.all([
+    once(interfaces, `${face.id}@${face.version}`, () =>
+      serviceCall(() => service.interfaceVersion(face.id, face.version)).then(
+        (published) => published.document
+      )
+    ),
+    once(implementations, `${recipe.id}@${recipe.version}`, () =>
+      serviceCall(() => service.implementationVersion(recipe.id, recipe.version)).then(
+        (published) => published.document
+      )
+    ),
+  ]);
+  const amountMints = new Map(
+    definition.inputs.flatMap((input) => {
+      const mint = /^\{inputs\.(\w+)\}$/.exec(input.display?.amount?.mint ?? "")?.[1];
+      return mint === undefined ? [] : [[input.name, mint] as const];
+    })
+  );
+  const filling = { inputs: intent.inputs, amountMints, wallet };
+
+  return [...definition.postConditions, ...(implementation.postConditions ?? [])].map((condition) =>
+    render(condition.message, filling)
+  );
+}

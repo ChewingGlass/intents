@@ -14,16 +14,14 @@ import {
   type Action,
   amountUnit,
   earnedIn,
-  registryEntry,
   type Slots,
   sentence,
   spentFrom,
   type WalletState,
 } from "./data";
 import type { Phase, Preview } from "./Flow";
-import { reserveFor, stakeTargetOf, stakeTargets } from "./positions";
-import { providerOf, providersFor, swapTargets } from "./providers";
-import { guarantees, termsOf } from "./texts";
+import { stakeTargetOf, stakeTargets } from "./positions";
+import { providersFor, swapTargets } from "./providers";
 import { balance, formatAmount, isKnown, TOKENS } from "./tokens";
 import { type Problems, problemsOf, tokenOptions } from "./validate";
 
@@ -185,7 +183,7 @@ function SignedPreview(props: BuilderProps) {
             {preview.planned.text.text}
           </pre>
           <ul className="flex flex-col gap-xs">
-            {guarantees(props.action, props.slots, props.wallet).map((guarantee) => (
+            {preview.guarantees.map((guarantee) => (
               <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
                 <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
                 <span className="cap-trim">{guarantee}</span>
@@ -193,7 +191,10 @@ function SignedPreview(props: BuilderProps) {
             ))}
           </ul>
           {props.developer && (
-            <RegistryEntry {...registryEntry(props.action, props.slots, props.wallet)} />
+            <RegistryEntry
+              interface={preview.planned.intent.interface}
+              implementation={preview.planned.intent.implementation ?? ""}
+            />
           )}
         </div>
       );
@@ -226,7 +227,6 @@ function balanceNote(action: Action, slots: Slots, wallet: WalletState): string 
   const unit = amountUnit(action, slots);
   const source = spentFrom(action, wallet, slots);
   const held = `${formatAmount(balance(source.holdings, unit))} ${unit} in ${source.owner}`;
-  const provider = providerOf(action, slots, wallet);
 
   switch (action.id) {
     case "withdraw":
@@ -234,19 +234,8 @@ function balanceNote(action: Action, slots: Slots, wallet: WalletState): string 
       return slots.token === ""
         ? null
         : `${formatAmount(earnedIn(wallet, slots.token))} ${slots.token} lent`;
-    case "swap": {
-      const received = termsOf(action, slots, wallet)?.receive;
-      if (unit === "") return null;
-      return provider === undefined || slots.amount === "" || received === undefined
-        ? held
-        : `${held}. At least ${received} back`;
-    }
+    case "swap":
     case "deposit":
-      return unit === ""
-        ? null
-        : provider === undefined
-          ? held
-          : `${held}. About ${reserveFor(unit)?.apy ?? 0}% a year`;
     case "send":
     case "propose":
     case "stake":

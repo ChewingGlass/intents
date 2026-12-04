@@ -7,6 +7,7 @@ import { Link } from "@solana/ui/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
+import { guaranteesOf } from "@/devnet/guarantees";
 import { type Planned, plan, run } from "@/devnet/intent";
 import { signOwnerText } from "@/devnet/owner";
 import { useDebounced } from "@/devnet/queries";
@@ -35,7 +36,7 @@ export type Preview =
   | { kind: "incomplete" }
   | { kind: "unsupported" }
   | { kind: "planning" }
-  | { kind: "ready"; planned: Planned; newKeys: NewKey[] }
+  | { kind: "ready"; planned: Planned; newKeys: NewKey[]; guarantees: string[] }
   | { kind: "failed"; message: string };
 
 export interface FlowProps {
@@ -74,10 +75,10 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
       const chosen = settled === null ? null : await intentFor(action, settled, props.wallet);
       if (chosen === null) return null;
 
-      return {
-        planned: await plan(chosen.intent, session.payer, session.bunker.vault),
-        newKeys: chosen.newKeys,
-      };
+      const planned = await plan(chosen.intent, session.payer, session.bunker.vault);
+      const guarantees = await guaranteesOf(planned.intent, props.wallet);
+
+      return { planned, newKeys: chosen.newKeys, guarantees };
     },
     enabled: draft && runs && complete,
     staleTime: PLAN_FRESH_MS,
@@ -190,9 +191,9 @@ export function ActionFlow(props: FlowProps) {
         open={howOpen}
         onOpenChange={setHowOpen}
         action={action}
-        slots={slots}
         wallet={props.wallet}
         nonce={props.nonce}
+        preview={preview}
       />
     </div>
   );

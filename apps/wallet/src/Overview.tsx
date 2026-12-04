@@ -8,7 +8,7 @@ import { short } from "./addresses";
 
 import type { Completion } from "./completions";
 import { type ActionId, actionOf, type WalletState } from "./data";
-import { earnValue, reserveFor, type StakePosition, type StakeStatus } from "./positions";
+import { earnValue, type StakePosition, type StakeStatus } from "./positions";
 import { PROVIDERS } from "./providers";
 import { balance, LIQUID_RATE } from "./tokens";
 
@@ -67,7 +67,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
             ? "Nothing lent yet"
             : earning.length > 1
               ? `And ${earning.slice(1).join(" · ")}`
-              : `About ${reserveFor(wallet.earn[0]?.asset ?? "")?.apy ?? 0}% a year`}
+              : "On Kamino Lend"}
         </Card.Description>
       </Card.Root>
     </section>
@@ -128,9 +128,7 @@ export function Positions(props: {
               <List.Title>
                 {format(earnValue(position))} {position.asset} lent
               </List.Title>
-              <List.Description>
-                With Kamino Lend · about {reserveFor(position.asset)?.apy ?? 0}% a year
-              </List.Description>
+              <List.Description>With Kamino Lend</List.Description>
             </List.Content>
             <List.End>
               <Button

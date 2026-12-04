@@ -3,171 +3,31 @@ import { Button } from "@solana/ui/button";
 import { Drawer } from "@solana/ui/drawer";
 import { Tabs } from "@solana/ui/tabs";
 import { Timeline } from "@solana/ui/timeline";
+import { CLUSTER, SERVICE_URL } from "@/devnet/config";
 import { short } from "./addresses";
-
-import {
-  type Action,
-  BUNKER_PROGRAM,
-  CORE_MAX_FEE,
-  coinOf,
-  collectibleAddress,
-  contact,
-  metadataUri,
-  REGISTRY_PROGRAM,
-  registryEntry,
-  type Slots,
-  stakeOf,
-  type WalletState,
-} from "./data";
-import { reserveFor, stakeTargetOf } from "./positions";
-import { providerOf } from "./providers";
-import { minTokensForSol, newCoin } from "./pump";
-import { guarantees, termsOf } from "./texts";
-import { poolFor } from "./tokens";
-
-/// SOL, where an interface takes a mint. The System program stands for it.
-const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+import { type Action, BUNKER_PROGRAM, REGISTRY_PROGRAM, type WalletState } from "./data";
+import type { Preview } from "./Flow";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   action: Action;
-  slots: Slots;
   wallet: WalletState;
   nonce: number;
+  preview: Preview;
 }
 
-const API = "https://api.chewing.glass";
+type Ready = Extract<Preview, { kind: "ready" }>;
 
-function addressOf(name: string, wallet: WalletState): string {
-  return contact(name, wallet)?.address ?? name;
-}
-
-/// The inputs of the actions that trade or put tokens to work.
-function tradeInputsOf(action: Action, slots: Slots, wallet: WalletState): Record<string, string> {
-  const target = stakeTargetOf(wallet.validators, slots.stakeWith);
-  const reserve = reserveFor(slots.token)?.reserve ?? "";
-  const mint = (symbol: string) =>
-    symbol === "SOL" ? SYSTEM_PROGRAM : (coinOf(wallet, symbol)?.mint ?? symbol);
-  const minOut = () => termsOf(action, slots, wallet)?.receive.split(" ")[0] ?? "";
-
-  switch (action.id) {
-    case "swap":
-      return providerOf(action, slots, wallet)?.id === "orca"
-        ? {
-            owner: wallet.vault,
-            sell: mint(slots.token),
-            buy: mint(slots.toToken),
-            amount: slots.amount,
-            minOut: minOut(),
-            pool: poolFor(slots.token, slots.toToken)?.address ?? "",
-          }
-        : {
-            owner: wallet.vault,
-            sell: mint(slots.token),
-            buy: mint(slots.toToken),
-            amount: slots.amount,
-            minOut: minOut(),
-          };
-    case "stake":
-      return target?.kind === "pool"
-        ? { owner: wallet.vault, pool: target.address, amount: slots.amount, minOut: minOut() }
-        : { owner: wallet.vault, validator: target?.vote ?? "", amount: slots.amount };
-    case "deposit":
-      return {
-        owner: wallet.vault,
-        vault: reserve,
-        asset: slots.token,
-        amount: slots.amount,
-        minShares: minOut(),
-      };
-    case "withdraw":
-      return {
-        owner: wallet.vault,
-        vault: reserve,
-        asset: slots.token,
-        shares: termsOf(action, slots, wallet)?.spend.split(" ")[0] ?? "",
-        minAmount: slots.amount,
-      };
-    case "launch": {
-      const coin = newCoin(slots.name, slots.symbol);
-      const minTokens = String(
-        Math.floor(minTokensForSol(coin, Number.parseFloat(slots.amount || "0")) * 1e6)
-      );
-      return {
-        creator: wallet.vault,
-        mint: coin.mint,
-        name: slots.name,
-        symbol: slots.symbol,
-        uri: metadataUri("coins", slots.symbol),
-        quote: SYSTEM_PROGRAM,
-        amount: slots.amount,
-        minTokens,
-      };
-    }
-    default:
-      return {
-        owner: wallet.vault,
-        asset: collectibleAddress(wallet, slots.name),
-        name: slots.name,
-        uri: metadataUri("collectibles", slots.name),
-        maxPrice: String(CORE_MAX_FEE),
-      };
-  }
-}
-
-/// The inputs as the interface names them. The mock maps its slots by hand.
-function inputsOf(action: Action, slots: Slots, wallet: WalletState): Record<string, string> {
-  switch (action.id) {
-    case "swap":
-    case "stake":
-    case "deposit":
-    case "withdraw":
-    case "launch":
-    case "mint":
-      return tradeInputsOf(action, slots, wallet);
-    case "send":
-      return {
-        from: wallet.vault,
-        to: addressOf(slots.recipient, wallet),
-        mint: slots.token,
-        amount: slots.amount,
-      };
-    case "unstake":
-      return { owner: wallet.vault, stakeAccount: stakeOf(wallet, slots)?.account ?? "" };
-    case "propose":
-      return {
-        multisig: addressOf(slots.multisig, wallet),
-        transaction: `token.transfer of ${slots.amount} ${slots.token}`,
-      };
-    case "approve":
-    case "execute":
-      return { multisig: addressOf(slots.multisig, wallet), index: slots.proposal };
-    case "addMember":
-      return {
-        multisig: addressOf(slots.multisig, wallet),
-        member: addressOf(slots.recipient, wallet),
-      };
-    case "contact":
-      return { address: addressOf(slots.recipient, wallet), label: slots.label };
-  }
-}
-
-function requestOf(action: Action, slots: Slots, wallet: WalletState) {
-  const entry = registryEntry(action, slots, wallet);
+/// The request that the page sent for the preview, as the service received it.
+function requestOf(ready: Ready, wallet: WalletState) {
   return {
+    wallet: { type: "bunker", address: wallet.vault },
     spec: "sdp-intents@1.0",
     kind: "plan",
-    cluster: "devnet",
-    wallet: { type: "bunker", owner: "7Ytq…k3Fz" },
+    cluster: CLUSTER,
     payers: { fee: wallet.feePayer },
-    intents: [
-      {
-        interface: entry.interface,
-        implementation: entry.implementation,
-        inputs: inputsOf(action, slots, wallet),
-      },
-    ],
+    intents: [ready.planned.intent],
   };
 }
 
@@ -196,7 +56,9 @@ const CALLS = [
 ];
 
 export function HowItWorks(props: Props) {
-  const request = JSON.stringify(requestOf(props.action, props.slots, props.wallet), null, 2);
+  const ready = props.preview.kind === "ready" ? props.preview : null;
+  const request = ready === null ? null : JSON.stringify(requestOf(ready, props.wallet), null, 2);
+  const unplanned = "Finish the sentence, and the request that the page sends shows here.";
 
   return (
     <Drawer.Root open={props.open} onOpenChange={props.onOpenChange} swipeDirection="right">
@@ -208,7 +70,7 @@ export function HowItWorks(props: Props) {
               <Drawer.Header>
                 <Drawer.Title>How this works</Drawer.Title>
                 <Drawer.Description>
-                  {registryEntry(props.action, props.slots, props.wallet).interface}
+                  {ready?.planned.intent.interface ?? props.action.interface}
                 </Drawer.Description>
               </Drawer.Header>
               <Tabs.Root defaultValue="flow">
@@ -233,19 +95,22 @@ export function HowItWorks(props: Props) {
                   </Timeline.Root>
                 </Tabs.Panel>
                 <Tabs.Panel value="onchain" className="flex flex-col gap-md pt-md">
-                  <Onchain
-                    action={props.action}
-                    slots={props.slots}
-                    wallet={props.wallet}
-                    nonce={props.nonce}
-                  />
+                  {ready === null ? (
+                    <p className="type-body-sm text-subtle">{unplanned}</p>
+                  ) : (
+                    <Onchain ready={ready} nonce={props.nonce} />
+                  )}
                 </Tabs.Panel>
                 <Tabs.Panel value="request" className="pt-md">
-                  <Code text={request} />
+                  <Code text={request ?? unplanned} />
                 </Tabs.Panel>
                 <Tabs.Panel value="curl" className="pt-md">
                   <Code
-                    text={`curl -X POST ${API}/v1/intents \\\n  -H 'content-type: application/json' \\\n  -d '${request}'`}
+                    text={
+                      request === null
+                        ? unplanned
+                        : `curl -X POST ${SERVICE_URL}/v1/intents \\\n  -H 'content-type: application/json' \\\n  -d '${request}'`
+                    }
                   />
                 </Tabs.Panel>
               </Tabs.Root>
@@ -260,10 +125,10 @@ export function HowItWorks(props: Props) {
   );
 }
 
-function Onchain(props: { action: Action; slots: Slots; wallet: WalletState; nonce: number }) {
+function Onchain(props: { ready: Ready; nonce: number }) {
   const checks = [
-    `The bunker ${short(BUNKER_PROGRAM)} checks Phantom's signature over the text, and nonce ${props.nonce}.`,
-    `The registry ${short(REGISTRY_PROGRAM)} rebuilds ${registryEntry(props.action, props.slots, props.wallet).implementation} from its document and matches it to the text.`,
+    `The bunker ${short(BUNKER_PROGRAM)} checks the owner's signature over the text, and nonce ${props.nonce}.`,
+    `The registry ${short(REGISTRY_PROGRAM)} rebuilds ${props.ready.planned.intent.implementation} from its document and matches it to the text.`,
     "Your vault signs the instructions. No key signs for it.",
     "Lighthouse assertions check what changed, after the instructions run.",
   ];
@@ -278,8 +143,8 @@ function Onchain(props: { action: Action; slots: Slots; wallet: WalletState; non
         ))}
       </ol>
       <div className="flex flex-col gap-2xs">
-        <span className="type-body-xs-strong text-subtle">The interface guarantees</span>
-        {guarantees(props.action, props.slots, props.wallet).map((guarantee) => (
+        <span className="type-body-xs-strong text-subtle">The guarantees</span>
+        {props.ready.guarantees.map((guarantee) => (
           <span key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
             <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
             <span className="cap-trim">{guarantee}</span>

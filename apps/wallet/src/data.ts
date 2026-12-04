@@ -1,16 +1,8 @@
 // The wallet's state and actions. The holdings, stakes and positions come from devnet. The label
 // book and the multisigs live in the page until they are read from the chain.
 
-import { exampleAddress, short } from "./addresses";
-import {
-  type EarnPosition,
-  earnValue,
-  LIQUID_STAKE_INTERFACE,
-  type StakePosition,
-  stakeTargetOf,
-  type Validator,
-} from "./positions";
-import { providerOf } from "./providers";
+import { short } from "./addresses";
+import { type EarnPosition, earnValue, type StakePosition, type Validator } from "./positions";
 import type { Coin } from "./pump";
 import { type Holding, TOKENS } from "./tokens";
 
@@ -235,30 +227,6 @@ export function actionOf(id: ActionId): Action {
 
 export const NATIVE_STAKE_IMPLEMENTATION = "chewing.glass/stakeProgram.delegate@1.0.0";
 
-/// The interface and implementation the slots select. Staking with a pool is liquid staking. The
-/// implementation is "" until the slots pick one.
-export function registryEntry(
-  action: Action,
-  slots: Slots,
-  wallet: WalletState
-): { interface: string; implementation: string } {
-  const target = stakeTargetOf(wallet.validators, slots.stakeWith);
-  if (action.id === "stake") {
-    if (target?.kind === "pool")
-      return { interface: LIQUID_STAKE_INTERFACE, implementation: target.implementation };
-    return {
-      interface: action.interface,
-      implementation: target === undefined ? "" : NATIVE_STAKE_IMPLEMENTATION,
-    };
-  }
-
-  return {
-    interface: action.interface,
-    implementation:
-      action.implementation ?? providerOf(action, slots, wallet)?.implementation ?? "",
-  };
-}
-
 /// Everything the wallet can name: its label book and its multisigs.
 export function contact(name: string, wallet: WalletState): Contact | undefined {
   const multisigs = wallet.multisigs.map(
@@ -321,18 +289,8 @@ export function coinOf(wallet: WalletState, symbol: string): Coin | undefined {
   return wallet.coins.find((coin) => coin.symbol === symbol);
 }
 
-/// Where the page hosts a new coin's or collectible's metadata JSON.
-export function metadataUri(kind: "coins" | "collectibles", name: string): string {
-  return `https://chewing.glass/${kind}/${encodeURIComponent(name.trim().toLowerCase().replace(/\s+/g, "-"))}.json`;
-}
-
 /// The most SOL that Core's create fee takes, which the mint signs as a bound.
 export const CORE_MAX_FEE = 0.0011;
-
-/// A new Metaplex Core asset's address. Its builder makes a fresh keypair, so two mints never share one.
-export function collectibleAddress(wallet: WalletState, name: string): string {
-  return exampleAddress(`core-${name}-${wallet.collectibles.length}`);
-}
 
 export function proposalOf(wallet: WalletState, slots: Slots): Proposal | undefined {
   return multisigOf(wallet, slots)?.proposals.find(

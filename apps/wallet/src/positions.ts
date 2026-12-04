@@ -56,7 +56,6 @@ export interface LendReserve {
   collateralMint: string;
   /** Asset per collateral token, as the reserve reports it. Both devnet reserves are at 1. */
   exchangeRate: number;
-  apy: number;
 }
 
 export const KAMINO_RESERVES: LendReserve[] = [
@@ -70,7 +69,6 @@ export const KAMINO_RESERVES: LendReserve[] = [
     // biome-ignore lint/security/noSecrets: a public devnet account.
     collateralMint: "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd",
     exchangeRate: 1,
-    apy: 6.1,
   },
   {
     asset: "SOL",
@@ -82,7 +80,6 @@ export const KAMINO_RESERVES: LendReserve[] = [
     // biome-ignore lint/security/noSecrets: a public devnet account.
     collateralMint: "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
     exchangeRate: 1,
-    apy: 5.2,
   },
 ];
 

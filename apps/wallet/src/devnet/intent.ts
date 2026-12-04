@@ -20,6 +20,8 @@ export interface IntentRequest {
 export interface Planned {
   answer: Answer;
   text: TextStep;
+  /// The intent as the page sent it, with its implementation resolved.
+  intent: IntentRequest;
 }
 
 const WAIT_FALLBACK_MS = 2000;
@@ -85,7 +87,7 @@ export async function plan(
     });
   }
 
-  return { answer, text: first };
+  return { answer, text: first, intent: chosen };
 }
 
 /// The owner signs the planned text, then the page sends each transaction. Returns the signatures
