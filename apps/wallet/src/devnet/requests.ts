@@ -7,11 +7,13 @@ import {
   coinOf,
   contact,
   NATIVE_STAKE_IMPLEMENTATION,
+  offeredStakeTarget,
   type Slots,
   stakeOf,
   type WalletState,
 } from "@/data";
 import type { FeePayer } from "@/devnet/fee-payer";
+import { genericIntent } from "@/devnet/generic-request";
 import type { IntentRequest } from "@/devnet/intent";
 import { addMemberIntent, proposeIntent, voteIntent } from "@/devnet/multisig-requests";
 import { newKey } from "@/devnet/new-key";
@@ -28,7 +30,7 @@ import {
 } from "@/devnet/quotes";
 import type { NewKey } from "@/devnet/send";
 import { updateStakePoolIfStale } from "@/devnet/stake-pool-update";
-import { LIQUID_STAKE_INTERFACE, reserveFor, stakeTargetOf } from "@/positions";
+import { LIQUID_STAKE_INTERFACE, reserveFor } from "@/positions";
 import { PROVIDERS, providerOf } from "@/providers";
 import { isKnown, poolFor, SOL_MINT, TOKENS } from "@/tokens";
 
@@ -42,28 +44,6 @@ export interface PlannedIntent {
   intent: IntentRequest;
   newKeys: NewKey[];
   outputs: Record<string, string>;
-}
-
-/// Whether the action runs on devnet today. The others show their sentence and sign nothing.
-export function runsOnDevnet(action: Action): boolean {
-  switch (action.id) {
-    case "send":
-    case "swap":
-    case "stake":
-    case "unstake":
-    case "deposit":
-    case "withdraw":
-    case "launch":
-    case "mint":
-    case "contact":
-    case "propose":
-    case "approve":
-    case "execute":
-    case "addMember":
-      return true;
-    default:
-      return false;
-  }
 }
 
 /// Every amount goes in base units, which each interface takes whether or not it knows the mint's
@@ -85,7 +65,7 @@ async function stakeIntent(
   action: Action,
   payer: FeePayer
 ): Promise<IntentRequest | null> {
-  const target = stakeTargetOf(wallet.validators, slots.stakeWith);
+  const target = offeredStakeTarget(wallet, slots.stakeWith);
   if (target === undefined) return null;
 
   if (target.kind === "validator") {
@@ -361,6 +341,10 @@ export async function intentFor(
     intent === null ? null : { intent, newKeys: [], outputs: {} };
 
   switch (action.id) {
+    case "generic": {
+      const generic = await genericIntent(action, slots, wallet);
+      return { ...generic, outputs: {} };
+    }
     case "send":
       return plain(sendIntent(action, slots, wallet));
     case "stake":

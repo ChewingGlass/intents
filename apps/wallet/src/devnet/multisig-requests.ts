@@ -18,7 +18,7 @@ import { units } from "@/devnet/quotes";
 import { ALL_PERMISSIONS } from "@/devnet/squads";
 
 /// The index that the multisig's next transaction takes.
-async function nextIndex(multisig: string): Promise<string> {
+export async function nextIndex(multisig: string): Promise<string> {
   const state = await multisigState(multisig);
   if (state === null)
     return fail({ kind: "notOnDevnet", reason: "The multisig is no longer on devnet." });

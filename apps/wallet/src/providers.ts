@@ -3,7 +3,7 @@
 // the implementations' `applies` hints do: an Orca swap needs a pool for the pair, and a Pump.fun
 // swap needs a coin on its curve.
 
-import type { Action, ActionId, Slots, WalletState } from "./data";
+import { type Action, type ActionId, isOffered, type Slots, type WalletState } from "./data";
 import { reserveFor } from "./positions";
 import { poolFor, swapPartners } from "./tokens";
 
@@ -75,8 +75,14 @@ function swapProviders(from: string, to: string, wallet: WalletState): Provider[
   ];
 }
 
-/// The providers that can run the action with the slots so far.
+/// The providers that can run the action with the slots so far, among those the registry offers.
 export function providersFor(action: Action, slots: Slots, wallet: WalletState): Provider[] {
+  return candidates(action, slots, wallet).filter((provider) =>
+    isOffered(wallet, provider.implementation, "implementation")
+  );
+}
+
+function candidates(action: Action, slots: Slots, wallet: WalletState): Provider[] {
   switch (action.id) {
     case "swap":
       return swapProviders(slots.token, slots.toToken, wallet);

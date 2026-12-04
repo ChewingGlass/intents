@@ -1,21 +1,14 @@
 import { Badge } from "@solana/ui/badge";
+import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { IntentPicker } from "./Composer";
 import type { Completion, Scope } from "./completions";
 import type { Landed } from "./data";
-import {
-  ACTIONS,
-  type ActionId,
-  actionOf,
-  NATIVE_STAKE_IMPLEMENTATION,
-  type WalletState,
-} from "./data";
+import { type Action, type ActionId, actionOf, isOffered, type WalletState } from "./data";
 import { ActionFlow } from "./Flow";
 import { ACTION_ICONS } from "./icons";
-import { LIQUID_STAKE_INTERFACE, STAKE_POOLS } from "./positions";
-import { PROVIDERS } from "./providers";
 
 interface Props {
   scope: Scope;
@@ -82,88 +75,114 @@ export function IntentPanel(props: Props) {
         </div>
       )}
 
-      {props.developer && props.picked === null && <RegistryList />}
+      {props.developer && props.picked === null && <RegistryList wallet={props.wallet} />}
     </section>
   );
 }
 
-/// One card per common action, for people who would rather click than type.
+/// One card per common action, for people who would rather click than type, then one per action
+/// that the registry offers and no curated card covers.
 function ActionCards(props: Props) {
   const multisigSlot = props.scope.kind === "multisig" ? { multisig: props.scope.name } : {};
-  const cards = CARDS[props.scope.kind];
+  const curated = CARDS[props.scope.kind].flatMap(({ id, line }) => {
+    const action = actionOf(id);
+    return isOffered(props.wallet, action.interface, "interface") ? [{ action, line }] : [];
+  });
+  const generic = (props.wallet.offered?.generic ?? [])
+    .filter((action) => action.scope === props.scope.kind)
+    .map((action) => ({ action, line: action.description }));
+  const pick = (action: Action) =>
+    props.onPick({
+      id: `card-${action.interface}-${Date.now()}`,
+      label: action.title,
+      action,
+      slots: multisigSlot,
+    });
 
   return (
-    <div className={`grid grid-cols-2 gap-xs ${cards.length > 4 ? "md:grid-cols-3" : ""}`}>
-      {cards.map(({ id, line }) => {
-        const action = actionOf(id);
-        return (
-          <Card.Root
-            key={id}
-            render={<button type="button" />}
-            onClick={() =>
-              props.onPick({
-                id: `card-${id}-${Date.now()}`,
-                label: action.title,
-                action,
-                slots: multisigSlot,
-              })
-            }
-            className="text-start"
-          >
-            <span
-              className="flex size-control-md items-center justify-center rounded-item bg-brand-subtle text-brand"
-              aria-hidden
-            >
-              {ACTION_ICONS[id]}
-            </span>
-            <Card.Group>
-              <Card.Title>{action.title}</Card.Title>
-              <Card.Description>{line}</Card.Description>
-            </Card.Group>
-          </Card.Root>
-        );
-      })}
+    <div className="flex flex-col gap-lg">
+      <CardGrid cards={curated} onPick={pick} />
+      {generic.length > 0 && <RegistryCards cards={generic} onPick={pick} />}
     </div>
   );
 }
 
-/// Every implementation the vault can pick, under the interface it serves.
-function RegistryList() {
-  const fixed = ACTIONS.flatMap((action) =>
-    action.implementation === null
-      ? []
-      : [{ interface: action.interface, implementation: action.implementation }]
+/// The actions that only the registry names, closed until the person asks for them, so the
+/// common actions stay first.
+function RegistryCards(props: {
+  cards: { action: Action; line: string }[];
+  onPick: (action: Action) => void;
+}) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="flex flex-col gap-xs">
+      <Button
+        variant="ghost"
+        size="sm"
+        trim="start"
+        className="self-start"
+        onClick={() => setOpen(!open)}
+      >
+        {open ? "Fewer actions" : `More from the registry (${props.cards.length})`}
+      </Button>
+      {open && <CardGrid cards={props.cards} onPick={props.onPick} compact />}
+    </div>
   );
-  const picked = Object.values(PROVIDERS).map((provider) => ({
-    interface: actionOf(provider.action).interface,
-    implementation: provider.implementation,
-  }));
-  const pools = STAKE_POOLS.flatMap((target) =>
-    target.kind === "pool"
-      ? [{ interface: LIQUID_STAKE_INTERFACE, implementation: target.implementation }]
-      : []
+}
+
+/// `compact` cards drop the icon, for actions that only the registry names.
+function CardGrid(props: {
+  cards: { action: Action; line: string }[];
+  onPick: (action: Action) => void;
+  compact?: boolean;
+}) {
+  const columns = props.compact
+    ? "sm:grid-cols-2 lg:grid-cols-3"
+    : `grid-cols-2 ${props.cards.length > 4 ? "md:grid-cols-3" : ""}`;
+
+  return (
+    <div className={`grid grid-cols-1 gap-xs ${columns}`}>
+      {props.cards.map(({ action, line }) => (
+        <Card.Root
+          key={action.interface}
+          size={props.compact ? "sm" : undefined}
+          render={<button type="button" />}
+          onClick={() => props.onPick(action)}
+          className="text-start"
+        >
+          {!props.compact && (
+            <span
+              className="flex size-control-md items-center justify-center rounded-item bg-brand-subtle text-brand"
+              aria-hidden
+            >
+              {ACTION_ICONS[action.id]}
+            </span>
+          )}
+          <Card.Group>
+            <Card.Title>{action.title}</Card.Title>
+            <Card.Description>{line}</Card.Description>
+          </Card.Group>
+        </Card.Root>
+      ))}
+    </div>
   );
-  const entries = [
-    ...fixed,
-    { interface: actionOf("stake").interface, implementation: NATIVE_STAKE_IMPLEMENTATION },
-    ...pools,
-    ...picked,
-  ];
+}
+
+/// Every implementation that the registry offers, as the page read it.
+function RegistryList(props: { wallet: WalletState }) {
+  const implementations = [...(props.wallet.offered?.implementations ?? [])].sort();
 
   return (
     <Card.Root size="sm" variant="outlined">
       <Card.Row>
         <Card.Title>What the registry offers this vault</Card.Title>
-        <Badge tone="neutral">{entries.length} implementations</Badge>
+        <Badge tone="neutral">{implementations.length} implementations</Badge>
       </Card.Row>
       <ul className="flex flex-col gap-2xs">
-        {entries.map((entry) => (
-          <li
-            key={entry.implementation}
-            className="flex flex-wrap items-baseline justify-between gap-xs"
-          >
-            <span className="type-mono-sm text-strong">{entry.implementation}</span>
-            <span className="type-mono-sm text-subtle">{entry.interface}</span>
+        {implementations.map((implementation) => (
+          <li key={implementation} className="type-mono-sm text-strong break-all">
+            {implementation}
           </li>
         ))}
       </ul>

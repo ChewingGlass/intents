@@ -9,6 +9,7 @@ import {
   MULTISIGS_KEY,
   multisigKey,
   useMultisigs,
+  useOffered,
   useValidators,
   useVault,
   vaultKey,
@@ -110,6 +111,7 @@ function useSessionWallet(session: Session): SessionWallet {
   const [activity, setActivity] = useState<Activity[]>([]);
   const vault = useVault(session.bunker.vault);
   const validators = useValidators();
+  const offered = useOffered();
   const multisigReads = useMultisigs(
     saved.map((entry) => entry.address),
     session.bunker.vault,
@@ -132,6 +134,7 @@ function useSessionWallet(session: Session): SessionWallet {
     collectibles: reading?.collectibles ?? [],
     coins: reading?.coins ?? [],
     book: reading?.book ?? [],
+    offered: offered.data ?? null,
     vault: session.bunker.vault,
     owner: session.owner.account.address,
     ownerWallet: session.owner.wallet.name,

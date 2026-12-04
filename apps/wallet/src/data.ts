@@ -1,7 +1,15 @@
 // The wallet's state and actions. The holdings, stakes, positions, label book and multisigs come
 // from devnet. The page keeps only which multisigs the person added, and the names they gave them.
 
-import type { EarnPosition, LiquidStake, StakePosition, Validator } from "./positions";
+import type { GenericAction, Offered } from "./generic";
+import {
+  type EarnPosition,
+  type LiquidStake,
+  type StakePosition,
+  type StakeTarget,
+  stakeTargets,
+  type Validator,
+} from "./positions";
 import type { Coin } from "./pump";
 import { type Holding, TOKENS } from "./tokens";
 
@@ -71,6 +79,8 @@ export interface WalletState {
   validators: Validator[];
   /** The label book: the names that the signed texts print for addresses. */
   book: Contact[];
+  /** What the registry offers, or `null` until the page reads it. */
+  offered: Offered | null;
 }
 
 export const INITIAL_WALLET: Omit<WalletState, "vault" | "owner" | "ownerWallet" | "feePayer"> = {
@@ -86,6 +96,7 @@ export const INITIAL_WALLET: Omit<WalletState, "vault" | "owner" | "ownerWallet"
   multisigs: [],
   validators: [],
   book: INITIAL_BOOK,
+  offered: null,
 };
 
 /// What a landed action adds to the page: an activity entry, and the line that says it landed.
@@ -119,6 +130,8 @@ export interface Slots {
   /** The name of a new coin or collectible. */
   name: string;
   symbol: string;
+  /** A generic action's typed inputs, by input name. */
+  values: Readonly<Record<string, string>>;
 }
 
 export const EMPTY_SLOTS: Slots = {
@@ -134,6 +147,7 @@ export const EMPTY_SLOTS: Slots = {
   provider: "",
   name: "",
   symbol: "",
+  values: {},
 };
 
 export type ActionId =
@@ -151,9 +165,9 @@ export type ActionId =
   | "addMember"
   | "contact";
 
-/// What the registry on devnet lets this vault do. In the real app these come from the registry's
-/// interfaces and their display templates; the mock writes them out.
-export interface Action {
+/// An action that the page knows how to quote and fill. It shows only when the registry offers its
+/// interface (`isOffered`).
+export interface CuratedAction {
   id: ActionId;
   title: string;
   interface: string;
@@ -162,12 +176,14 @@ export interface Action {
   slots: (keyof Slots)[];
 }
 
+export type Action = CuratedAction | GenericAction;
+
 const action = (
   id: ActionId,
   title: string,
   ids: [string, string | null],
   slots: (keyof Slots)[]
-): Action => ({
+): CuratedAction => ({
   id,
   title,
   interface: `chewing.glass/${ids[0]}@1.0.0`,
@@ -175,7 +191,7 @@ const action = (
   slots,
 });
 
-export const ACTIONS: Action[] = [
+export const ACTIONS: CuratedAction[] = [
   action(
     "send",
     "Send tokens",
@@ -221,13 +237,67 @@ export const ACTIONS: Action[] = [
   action("contact", "Name an address", ["labels.add", "sdp.labels.add"], ["recipient", "label"]),
 ];
 
-export function actionOf(id: ActionId): Action {
+export function actionOf(id: ActionId): CuratedAction {
   const found = ACTIONS.find((candidate) => candidate.id === id);
   if (found === undefined) throw new Error(`no action ${id}`);
   return found;
 }
 
 export const NATIVE_STAKE_IMPLEMENTATION = "chewing.glass/stakeProgram.delegate@1.0.0";
+
+/// "chewing.glass/token.transfer@1.0.0" as "chewing.glass/token.transfer".
+export function withoutVersion(reference: string): string {
+  return reference.split("@")[0] ?? reference;
+}
+
+/// Whether the registry offers an interface or an implementation. Before the page reads the
+/// registry, it offers every curated one.
+export function isOffered(
+  wallet: WalletState,
+  reference: string,
+  kind: "interface" | "implementation"
+): boolean {
+  if (wallet.offered === null) return true;
+
+  const offered = kind === "interface" ? wallet.offered.interfaces : wallet.offered.implementations;
+  return offered.has(withoutVersion(reference));
+}
+
+/// The validators and pools whose implementation the registry offers.
+export function offeredStakeTargets(wallet: WalletState): StakeTarget[] {
+  return stakeTargets(wallet.validators).filter((target) =>
+    isOffered(
+      wallet,
+      target.kind === "pool" ? target.implementation : NATIVE_STAKE_IMPLEMENTATION,
+      "implementation"
+    )
+  );
+}
+
+export function offeredStakeTarget(wallet: WalletState, name: string): StakeTarget | undefined {
+  return offeredStakeTargets(wallet).find((target) => target.name === name);
+}
+
+/// A generic action's display, filled with what the person typed and what the page fills.
+function genericSentence(action: GenericAction, slots: Slots, wallet: WalletState): string {
+  const auto = new Map(action.auto.map((input) => [input.name, input.fill]));
+  const filled: Record<string, string> = {
+    vault: "your vault",
+    newKey: "a new account",
+    multisig: slots.multisig,
+    nextIndex: "the next transaction",
+  };
+
+  return action.display.replace(/\{(inputs|outputs)\.(\w+)\}/g, (_, kind: string, name: string) => {
+    if (kind === "outputs") return `the ${name.replace(/([A-Z])/g, " $1").toLowerCase()}`;
+
+    const fill = auto.get(name);
+    if (fill !== undefined) return filled[fill] ?? "…";
+
+    const typed = slots.values[name] ?? "";
+    return typed === "" ? "…" : (contact(typed, wallet)?.name ?? typed);
+  });
+}
 
 /// Everything the wallet can name: its label book and its multisigs.
 export function contact(
@@ -331,6 +401,8 @@ export function sentence(action: Action, slots: Slots, wallet: WalletState): str
   const gap = (value: string) => value || "…";
 
   switch (action.id) {
+    case "generic":
+      return genericSentence(action, slots, wallet);
     case "send":
       return `Send ${gap(slots.amount)} ${gap(slots.token)} to ${gap(shown(slots.recipient, wallet))}`;
     case "swap":

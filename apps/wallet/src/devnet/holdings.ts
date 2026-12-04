@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 
+import { fail } from "@/devnet/errors";
 import { LAMPORTS_PER_SOL, lamports, rpc } from "@/devnet/rpc";
 
 const TOKEN_PROGRAMS = [
@@ -115,4 +116,21 @@ export async function mintNames(mints: string[]): Promise<Map<string, MintName>>
   });
 
   return new Map(named);
+}
+
+const ParsedMint = z.object({
+  value: z.nullable(
+    z.object({ data: z.object({ parsed: z.object({ info: z.object({ decimals: z.number() }) }) }) })
+  ),
+});
+
+/// A mint's decimals as the chain holds them. SOL's mint is the System program, at 9.
+export async function mintDecimals(mint: string): Promise<number> {
+  if (mint === "11111111111111111111111111111111") return 9;
+
+  const { value } = await rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }], ParsedMint);
+  if (value === null)
+    return fail({ kind: "notOnDevnet", reason: `${mint} is not a mint on devnet` });
+
+  return value.data.parsed.info.decimals;
 }

@@ -114,10 +114,6 @@ export function stakeTargets(validators: Validator[]): StakeTarget[] {
   return [...validators, ...STAKE_POOLS];
 }
 
-export function stakeTargetOf(validators: Validator[], name: string): StakeTarget | undefined {
-  return stakeTargets(validators).find((target) => target.name === name);
-}
-
 export function reserveFor(asset: string): LendReserve | undefined {
   return KAMINO_RESERVES.find((reserve) => reserve.asset === asset);
 }

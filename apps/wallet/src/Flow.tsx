@@ -12,7 +12,7 @@ import { type Planned, plan, run } from "@/devnet/intent";
 import { useLane } from "@/devnet/lanes";
 import { signOwnerText } from "@/devnet/owner";
 import { useDebounced } from "@/devnet/queries";
-import { intentFor, runsOnDevnet } from "@/devnet/requests";
+import { intentFor } from "@/devnet/requests";
 import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
 import { short } from "./addresses";
@@ -68,7 +68,6 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
   const settled = settledKey === JSON.stringify(slots) ? slots : null;
   const complete =
     settled !== null && Object.keys(problemsOf(action, settled, props.wallet)).length === 0;
-  const runs = runsOnDevnet(action);
 
   const planned = useQuery({
     queryKey: ["plan", session.bunker.vault, lane, action.id, settledKey],
@@ -87,13 +86,12 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
 
       return { planned, newKeys: chosen.newKeys, guarantees };
     },
-    enabled: draft && runs && complete && lane !== null,
+    enabled: draft && complete && lane !== null,
     staleTime: PLAN_FRESH_MS,
     gcTime: 0,
     retry: false,
   });
 
-  if (!runs) return { kind: "unsupported" };
   if (!complete)
     return Object.keys(problemsOf(action, slots, props.wallet)).length === 0
       ? { kind: "planning" }

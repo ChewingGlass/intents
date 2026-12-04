@@ -4,6 +4,7 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { discover } from "@/devnet/discovery";
 import { fail } from "@/devnet/errors";
 import { readMultisig } from "@/devnet/multisig-reading";
 import { loadValidators } from "@/devnet/stakes";
@@ -16,6 +17,11 @@ export const vaultKey = (vault: string) => ["vault", vault] as const;
 export const MULTISIGS_KEY = ["multisig"] as const;
 
 export const multisigKey = (address: string) => [...MULTISIGS_KEY, address] as const;
+
+/// What the registry offers. A new approval shows within a minute.
+export function useOffered() {
+  return useQuery({ queryKey: ["offered"], queryFn: discover, staleTime: 60_000 });
+}
 
 /// Devnet's validators change slowly, so the page reads them once.
 export function useValidators() {

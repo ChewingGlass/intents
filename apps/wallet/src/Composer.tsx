@@ -3,6 +3,7 @@ import { Autocomplete } from "@solana/ui/autocomplete";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { Combobox } from "@solana/ui/combobox";
+import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { NumberField } from "@solana/ui/number-field";
 import { Select } from "@solana/ui/select";
@@ -12,15 +13,18 @@ import { type ReactNode, useState } from "react";
 import { type Completion, complete, type Scope } from "./completions";
 import {
   type Action,
+  type ActionId,
   amountUnit,
   earnedIn,
+  offeredStakeTarget,
+  offeredStakeTargets,
   type Slots,
   sentence,
   spentFrom,
   type WalletState,
 } from "./data";
 import type { Phase, Preview } from "./Flow";
-import { stakeTargetOf, stakeTargets } from "./positions";
+import type { GenericAction, GenericField } from "./generic";
 import { providersFor, swapTargets } from "./providers";
 import { SignedText } from "./SignedText";
 import { balance, formatAmount, isKnown, TOKENS } from "./tokens";
@@ -284,18 +288,18 @@ function ProviderSlot(props: SlotProps) {
 }
 
 function StakeWithSlot(props: SlotProps) {
-  const { validators } = props.wallet;
+  const { wallet } = props;
 
   return (
     <InlineSelect
       label="Validator or pool"
       value={props.slots.stakeWith}
-      options={stakeTargets(validators).map((target) => target.name)}
+      options={offeredStakeTargets(wallet).map((target) => target.name)}
       group={(name) =>
-        stakeTargetOf(validators, name)?.kind === "pool" ? "Liquid staking" : "Validators"
+        offeredStakeTarget(wallet, name)?.kind === "pool" ? "Liquid staking" : "Validators"
       }
       format={(name) => {
-        const target = stakeTargetOf(validators, name);
+        const target = offeredStakeTarget(wallet, name);
         return target?.kind === "pool" ? `${name} for ${target.token}` : name;
       }}
       onChange={(v) => setter(props)("stakeWith", v)}
@@ -377,7 +381,58 @@ function AddressSlot(props: SlotProps) {
 }
 
 /// The action's sentence, with each slot as an inline control that accepts only its own type.
+/// A generic action's inputs, one labelled field each. A list takes values separated by commas.
+function GenericFields(props: SlotProps & { action: GenericAction }) {
+  const set = (name: string, value: string) =>
+    props.onSlots({ ...props.slots, values: { ...props.slots.values, [name]: value } });
+
+  return (
+    <div className="flex flex-col gap-sm">
+      <p className="type-body-sm text-subtle">{props.action.description}</p>
+      {props.action.fields.map((field) => (
+        <Field.Root key={field.name} className="min-w-0">
+          <Field.Label>
+            {field.label}
+            {field.optional ? " (optional)" : ""}
+          </Field.Label>
+          {field.kind === "flag" ? (
+            <InlineSelect
+              label={field.label}
+              value={props.slots.values[field.name] ?? ""}
+              options={["yes", "no"]}
+              onChange={(value) => set(field.name, value)}
+            />
+          ) : (
+            <Input
+              size="sm"
+              className="w-full"
+              aria-label={field.label}
+              placeholder={FIELD_HINTS[field.kind]}
+              value={props.slots.values[field.name] ?? ""}
+              onChange={(e) => set(field.name, e.target.value)}
+            />
+          )}
+        </Field.Root>
+      ))}
+      {props.problems.values !== undefined && (
+        <p className="type-body-xs text-subtle">{props.problems.values}</p>
+      )}
+    </div>
+  );
+}
+
+const FIELD_HINTS: Record<Exclude<GenericField["kind"], "flag">, string> = {
+  address: "a Solana address",
+  addresses: "addresses, separated by commas",
+  amount: "an amount, such as 1.5",
+  integer: "a whole number",
+  text: "text",
+  texts: "values, separated by commas",
+};
+
 function SentenceSlots(props: SlotProps) {
+  if (props.action.id === "generic") return <GenericFields {...props} action={props.action} />;
+
   const multisig = (
     <strong key="multisig" className="type-body-lg-strong">
       {props.slots.multisig}
@@ -391,7 +446,7 @@ function SentenceSlots(props: SlotProps) {
   const recipient = <RecipientSlot key="recipient" {...props} />;
   const said = sentence(props.action, props.slots, props.wallet);
 
-  const parts: Record<Action["id"], ReactNode[]> = {
+  const parts: Record<ActionId, ReactNode[]> = {
     send: ["Send", amount, token, "to", recipient],
     swap: ["Swap", amount, token, "for", <ToTokenSlot key="toToken" {...props} />, "on", provider],
     stake: ["Stake", amount, "SOL with", <StakeWithSlot key="stakeWith" {...props} />],
@@ -429,7 +484,7 @@ function SentenceSlots(props: SlotProps) {
 
   return (
     <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs type-body-lg text-strong">
-      {parts[props.action.id].map((part, index) => (
+      {(parts[props.action.id] ?? []).map((part, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: an action's sentence parts never reorder.
         <span key={index}>{part}</span>
       ))}

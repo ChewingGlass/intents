@@ -7,13 +7,15 @@ import {
   type Contact,
   earnedIn,
   multisigOf,
+  offeredStakeTarget,
   proposalOf,
   type Slots,
   spentFrom,
   stakeOf,
   type WalletState,
 } from "./data";
-import { MIN_DELEGATION, reserveFor, stakeTargetOf } from "./positions";
+import type { GenericAction, GenericField } from "./generic";
+import { MIN_DELEGATION, reserveFor } from "./positions";
 import { providerOf, providersFor, swapTargets } from "./providers";
 import { LAUNCH_RENT } from "./pump";
 import { balance, roundDown, SOL_RESERVE } from "./tokens";
@@ -60,7 +62,7 @@ function amountProblem(action: Action, slots: Slots, wallet: WalletState): strin
 
   if (
     action.id === "stake" &&
-    stakeTargetOf(wallet.validators, slots.stakeWith)?.kind === "validator" &&
+    offeredStakeTarget(wallet, slots.stakeWith)?.kind === "validator" &&
     amount < MIN_DELEGATION
   ) {
     return `Devnet stakes at least ${MIN_DELEGATION} SOL with a validator`;
@@ -127,7 +129,44 @@ function proposalProblem(action: Action, slots: Slots, wallet: WalletState): str
   return undefined;
 }
 
+/// The first field of a generic action that is empty or does not parse.
+function genericProblem(action: GenericAction, slots: Slots): string | undefined {
+  const problem = (field: GenericField): string | undefined => {
+    const value = (slots.values[field.name] ?? "").trim();
+    if (value === "") return field.optional ? undefined : `Enter ${field.label.toLowerCase()}`;
+
+    switch (field.kind) {
+      case "address":
+        return isAddress(value) ? undefined : `${field.label} is not a Solana address`;
+      case "addresses":
+        return value.split(/[\s,]+/).every(isAddress)
+          ? undefined
+          : `${field.label} lists a non-address`;
+      case "amount":
+        return /^\d+(\.\d+)?$/.test(value) && Number(value) > 0
+          ? undefined
+          : `${field.label} is not an amount`;
+      case "integer":
+        return /^\d+$/.test(value) ? undefined : `${field.label} is not a whole number`;
+      case "flag":
+        return value === "yes" || value === "no"
+          ? undefined
+          : `Pick yes or no for ${field.label.toLowerCase()}`;
+      case "text":
+      case "texts":
+        return undefined;
+    }
+  };
+
+  return action.fields.map(problem).find((found) => found !== undefined);
+}
+
 export function problemsOf(action: Action, slots: Slots, wallet: WalletState): Problems {
+  if (action.id === "generic") {
+    const problem = genericProblem(action, slots);
+    return problem === undefined ? {} : { values: problem };
+  }
+
   const needs = (slot: keyof Slots) => action.slots.includes(slot);
   const name = slots.name.trim();
 
@@ -139,7 +178,7 @@ export function problemsOf(action: Action, slots: Slots, wallet: WalletState): P
       ["amount", needs("amount") ? amountProblem(action, slots, wallet) : undefined],
       [
         "stakeWith",
-        needs("stakeWith") && stakeTargetOf(wallet.validators, slots.stakeWith) === undefined
+        needs("stakeWith") && offeredStakeTarget(wallet, slots.stakeWith) === undefined
           ? "Pick a validator or a pool"
           : undefined,
       ],

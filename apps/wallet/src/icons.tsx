@@ -7,6 +7,8 @@ import {
   RiCheckDoubleLine,
   RiContactsBookFill,
   RiContactsBookLine,
+  RiFileList3Fill,
+  RiFileList3Line,
   RiGroupFill,
   RiGroupLine,
   RiHandCoinFill,
@@ -44,8 +46,10 @@ const WithdrawIcon = icon(RiInboxUnarchiveLine, RiInboxUnarchiveFill);
 const SwapIcon = icon(RiArrowLeftRightLine, RiArrowLeftRightFill);
 const LaunchIcon = icon(RiRocket2Line, RiRocket2Fill);
 const MintIcon = icon(RiImageAddLine, RiImageAddFill);
+const GenericIcon = icon(RiFileList3Line, RiFileList3Fill);
 
-export const ACTION_ICONS: Record<ActionId, ReactNode> = {
+export const ACTION_ICONS: Record<ActionId | "generic", ReactNode> = {
+  generic: <GenericIcon />,
   send: <SendIcon />,
   swap: <SwapIcon />,
   launch: <LaunchIcon />,

@@ -6,11 +6,12 @@ import {
   type ActionId,
   actionOf,
   EMPTY_SLOTS,
+  isOffered,
+  offeredStakeTargets,
   type Slots,
   sentence,
   type WalletState,
 } from "./data";
-import { stakeTargets } from "./positions";
 import { PROVIDERS } from "./providers";
 import { TOKENS } from "./tokens";
 
@@ -42,6 +43,17 @@ const VERBS: Partial<Record<ActionId, string[]>> = {
   propose: ["send", "pay", "transfer", "propose"],
   addMember: ["add", "invite", "member"],
 };
+
+/// A generic action starts with any word of its title.
+function verbsOf(action: Action): string[] {
+  if (action.id === "generic")
+    return action.title
+      .toLowerCase()
+      .split(/[\s()]+/)
+      .filter((word) => word !== "");
+
+  return VERBS[action.id] ?? [];
+}
 
 const MIN_PREFIX = 2;
 
@@ -97,7 +109,7 @@ function fill(words: string[], wallet: WalletState, scope: Scope): Partial<Slots
       "stakeWith",
       named(
         rest,
-        stakeTargets(wallet.validators).map((target) => target.name)
+        offeredStakeTargets(wallet).map((target) => target.name)
       ),
     ],
     [
@@ -116,7 +128,11 @@ export function complete(query: string, wallet: WalletState, scope: Scope): Comp
     .trim()
     .split(/\s+/)
     .filter((word) => word !== "");
-  const actions = SCOPE_ACTIONS[scope.kind].map(actionOf);
+  const curated = SCOPE_ACTIONS[scope.kind]
+    .map(actionOf)
+    .filter((action) => isOffered(wallet, action.interface, "interface"));
+  const generic = (wallet.offered?.generic ?? []).filter((action) => action.scope === scope.kind);
+  const actions: Action[] = [...curated, ...generic];
   const multisigSlot = scope.kind === "multisig" ? { multisig: scope.name } : {};
 
   if (words.length === 0) {
@@ -129,7 +145,7 @@ export function complete(query: string, wallet: WalletState, scope: Scope): Comp
   }
 
   return actions
-    .filter((action) => (VERBS[action.id] ?? []).some((verb) => verb.startsWith(words[0] ?? "")))
+    .filter((action) => verbsOf(action).some((verb) => verb.startsWith(words[0] ?? "")))
     .map((action) => {
       const slots = fill(words, wallet, scope);
       return {

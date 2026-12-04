@@ -1,0 +1,137 @@
+// An action built from an interface's inputs, for an interface that the registry offers and no
+// curated action covers. The page fills what it knows: the vault, a new account's key, and in a
+// multisig the multisig and its next index. The person types the rest and reads the text that the
+// registry renders before signing.
+
+import type { InterfaceDefinition } from "@sdp/intents-client/service";
+
+export type ScopeKind = "wallet" | "multisig";
+
+/// What the registry offers: interface and implementation ids without versions, and the generic
+/// actions for the interfaces that no curated action covers.
+export interface Offered {
+  interfaces: ReadonlySet<string>;
+  implementations: ReadonlySet<string>;
+  generic: GenericAction[];
+}
+
+/// An input that the page fills.
+export type AutoFill = "vault" | "newKey" | "multisig" | "nextIndex";
+
+export interface AutoInput {
+  name: string;
+  fill: AutoFill;
+}
+
+export type FieldKind = "address" | "amount" | "integer" | "text" | "flag" | "addresses" | "texts";
+
+/// An input that the person types. An amount's decimals come from the mint that `mintInput` names.
+export interface GenericField {
+  name: string;
+  label: string;
+  kind: FieldKind;
+  /** The input's base type, such as `u16`, which sets how an integer is sent. */
+  type: string;
+  optional: boolean;
+  mintInput: string | null;
+}
+
+export interface GenericAction {
+  id: "generic";
+  title: string;
+  /** The interface's display, with each value as "…". */
+  description: string;
+  interface: string;
+  implementation: null;
+  slots: ["values"];
+  scope: ScopeKind;
+  display: string;
+  auto: AutoInput[];
+  fields: GenericField[];
+}
+
+const INTEGER = /^[ui](8|16|32|64|128)$/;
+const MINT_REFERENCE = /^\{inputs\.(\w+)\}$/;
+
+type Input = InterfaceDefinition["inputs"][number];
+
+/// "proposeRemoveMember" as "propose remove member".
+function words(name: string): string {
+  return name.replace(/([A-Z])/g, " $1").toLowerCase();
+}
+
+function capitalized(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function fieldKind(input: Input): FieldKind | null {
+  if (typeof input.type !== "string") {
+    if (input.type.array === "address" || input.type.array === "mint") return "addresses";
+    return input.type.array === "string" ? "texts" : null;
+  }
+
+  if (input.type === "address" || input.type === "mint") return "address";
+  if (input.type === "string") return "text";
+  if (input.type === "bool") return "flag";
+  if (!INTEGER.test(input.type)) return null;
+
+  return input.display?.amount?.mint === undefined ? "integer" : "amount";
+}
+
+/// What the page fills for `input`, or `null` when the person types it.
+function autoFill(input: Input, signers: Input[], proposes: boolean): AutoFill | null {
+  if (input.signer === true) return signers.indexOf(input) === 0 ? "vault" : "newKey";
+  if (input.name === "multisig" && input.type === "address") return "multisig";
+  if (input.name === "transactionIndex" && proposes) return "nextIndex";
+
+  return null;
+}
+
+/// The form for an interface, or `null` when the page cannot fill one of its inputs: bytes, an
+/// intent, or a transaction index of a stored proposal, which a vote names and a form cannot pick.
+export function genericAction(definition: InterfaceDefinition): GenericAction | null {
+  const [, name = ""] = definition.id.split("/");
+  const parts = name.split(".");
+  const verb = parts.at(-1) ?? name;
+  const proposes = parts[0] === "multisig" && verb.startsWith("propose");
+  const signers = definition.inputs.filter((input) => input.signer === true);
+  const auto: AutoInput[] = [];
+  const fields: GenericField[] = [];
+
+  for (const input of definition.inputs) {
+    const fill = autoFill(input, signers, proposes);
+    if (fill !== null) {
+      auto.push({ name: input.name, fill });
+      continue;
+    }
+
+    const kind = fieldKind(input);
+    if (kind === null || input.name === "transactionIndex") return null;
+
+    const mint = MINT_REFERENCE.exec(input.display?.amount?.mint ?? "")?.[1] ?? null;
+    fields.push({
+      name: input.name,
+      label: capitalized(words(input.name)),
+      kind: kind === "amount" && mint === null ? "integer" : kind,
+      type: typeof input.type === "string" ? input.type : input.type.array,
+      optional: input.optional === true,
+      mintInput: mint,
+    });
+  }
+
+  if (!auto.some((entry) => entry.fill === "vault")) return null;
+
+  const major = definition.version.split(".")[0] ?? "1";
+  return {
+    id: "generic",
+    title: `${capitalized(words(verb))} (${parts.slice(0, -1).join(".") || name})`,
+    description: definition.display.replace(/\{(inputs|outputs)\.\w+\}/g, "…"),
+    interface: `${definition.id}@^${major}`,
+    implementation: null,
+    slots: ["values"],
+    scope: auto.some((entry) => entry.fill === "multisig") ? "multisig" : "wallet",
+    display: definition.display,
+    auto,
+    fields,
+  };
+}
