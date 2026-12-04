@@ -231,7 +231,10 @@ export function actionOf(id: ActionId): Action {
 export const NATIVE_STAKE_IMPLEMENTATION = "chewing.glass/stakeProgram.delegate@1.0.0";
 
 /// Everything the wallet can name: its label book and its multisigs.
-export function contact(name: string, wallet: WalletState): Contact | undefined {
+export function contact(
+  name: string,
+  wallet: Pick<WalletState, "book" | "multisigs">
+): Contact | undefined {
   const multisigs = wallet.multisigs.map(
     (m): Contact => ({ name: m.name, address: m.address, kind: "multisig" })
   );

@@ -210,7 +210,7 @@ function ConnectedApp(props: {
         )}
         {(route.page === "join" ||
           (route.page === "multisig" && multisig === undefined && !reading)) && (
-          <JoinMultisig wallet={wallet} onAdd={onAdd} />
+          <JoinMultisig wallet={wallet} developer={developer} onAdd={onAdd} />
         )}
         {multisig !== undefined && (
           <MultisigPage key={multisig.name} {...shared} multisig={multisig} />

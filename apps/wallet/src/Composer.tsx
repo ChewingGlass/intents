@@ -1,4 +1,4 @@
-import { RiCheckLine, RiCodeSSlashLine } from "@remixicon/react";
+import { RiCodeSSlashLine } from "@remixicon/react";
 import { Autocomplete } from "@solana/ui/autocomplete";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
@@ -22,6 +22,7 @@ import {
 import type { Phase, Preview } from "./Flow";
 import { stakeTargetOf, stakeTargets } from "./positions";
 import { providersFor, swapTargets } from "./providers";
+import { SignedText } from "./SignedText";
 import { balance, formatAmount, isKnown, TOKENS } from "./tokens";
 import { type Problems, problemsOf, tokenOptions } from "./validate";
 
@@ -175,41 +176,14 @@ function SignedPreview(props: BuilderProps) {
       return <p className="signed-text type-body-sm text-danger">{preview.message}</p>;
     case "ready":
       return (
-        <div className="flex flex-col gap-xs">
-          <span className="type-body-xs-strong text-subtle">
-            {props.phase === "draft" ? "You sign" : "You signed"}
-          </span>
-          <pre className="signed-text rounded-item bg-emphasized px-md py-sm type-mono-sm text-strong">
-            {preview.planned.text.text}
-          </pre>
-          <ul className="flex flex-col gap-xs">
-            {preview.guarantees.map((guarantee) => (
-              <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
-                <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
-                <span className="cap-trim">{guarantee}</span>
-              </li>
-            ))}
-          </ul>
-          {props.developer && (
-            <RegistryEntry
-              interface={preview.planned.intent.interface}
-              implementation={preview.planned.intent.implementation ?? ""}
-            />
-          )}
-        </div>
+        <SignedText
+          planned={preview.planned}
+          guarantees={preview.guarantees}
+          signed={props.phase !== "draft"}
+          developer={props.developer}
+        />
       );
   }
-}
-
-function RegistryEntry(entry: { interface: string; implementation: string }) {
-  return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-md gap-y-2xs type-body-xs">
-      <dt className="text-subtle">Interface</dt>
-      <dd className="type-mono-sm text-strong">{entry.interface}</dd>
-      <dt className="text-subtle">Implementation</dt>
-      <dd className="type-mono-sm text-strong">{entry.implementation}</dd>
-    </dl>
-  );
 }
 
 /// A problem with a value the person entered, or else the balance the amount spends from. An empty

@@ -29,10 +29,12 @@ and deploys both. It needs the Pages variable `SERVICE_ORIGIN` and the repositor
 
 ## What runs on devnet
 
-Send, stake with a validator, stake with Jito, and unstake run through the service. Swap, earn,
-launch, mint, Marinade and the label book show their sentences and sign nothing yet.
+Every action runs through the service: send, swap on Orca or Pump.fun, stake with a validator,
+Marinade or Jito, unstake, earn on Kamino Lend, launch a coin, mint a collectible, and label an
+address. Before a Jito stake, the page runs the stake pool's update when the pool is behind the
+epoch. The fee payer pays for the update.
 
-Multisigs are Squads v4 multisigs on devnet, with the vault as a member. The page's fee payer creates
-one with Squads' `multisig_create_v2`, because no interface creates a multisig. The vault proposes,
-approves and executes through the service. Browser storage keeps the multisigs that the owner
-added, under the vault.
+Multisigs are Squads v4 multisigs on devnet, with the vault as a member. The vault creates one
+through `chewing.glass/multisig.create`, and proposes, approves and executes through the service.
+A proposal is named by the intent that its stored check holds. Browser storage keeps the multisigs
+that the owner added, under the vault.

@@ -47,13 +47,16 @@ function decimal(units: string, decimals: number): string {
   return fraction === "" ? whole : `${whole}.${fraction}`;
 }
 
+/// What the renderer names addresses with: the vault, its contacts and multisigs, and its tokens.
+export type Naming = Pick<WalletState, "vault" | "book" | "multisigs" | "holdings">;
+
 interface KnownToken {
   symbol: string;
   decimals: number;
 }
 
 /// A mint as the owner knows it: SOL, a Kamino Lend share, a holding, or a listed token.
-function tokenNamed(mint: string, wallet: WalletState): KnownToken | undefined {
+function tokenNamed(mint: string, wallet: Naming): KnownToken | undefined {
   if (mint === SOL_MINT) return { symbol: "SOL", decimals: 9 };
 
   const share = reserveOfCollateral(mint);
@@ -63,7 +66,7 @@ function tokenNamed(mint: string, wallet: WalletState): KnownToken | undefined {
 }
 
 /// An address as the owner knows it: the vault, a contact, a token's symbol, or a short address.
-function nameOf(address: string, wallet: WalletState): string {
+function nameOf(address: string, wallet: Naming): string {
   if (address === wallet.vault) return "your vault";
 
   return contact(address, wallet)?.name ?? tokenNamed(address, wallet)?.symbol ?? short(address);
@@ -80,7 +83,7 @@ interface Filling {
   values: KnownValues;
   /// Each amount input's mint, as the reference that its display names, such as `{inputs.mint}`.
   amountMints: Map<string, string>;
-  wallet: WalletState;
+  wallet: Naming;
 }
 
 const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
@@ -99,13 +102,22 @@ function mintToken(reference: string | undefined, filling: Filling): KnownToken 
   return typeof mint === "string" ? tokenNamed(mint, filling.wallet) : undefined;
 }
 
+/// An address by its name, or any other text as it is.
+function shownText(value: string, filling: Filling): string {
+  return value.length > 30 ? nameOf(value, filling.wallet) : value;
+}
+
 function show(name: string, filling: Filling): string {
   const value = filling.values.inputs[name];
-  if (Array.isArray(value)) return `[${value.map(String).join(", ")}]`;
-  if (typeof value !== "string") return JSON.stringify(value);
+  if (Array.isArray(value)) {
+    const named = value.map((item) =>
+      typeof item === "string" ? shownText(item, filling) : String(item)
+    );
+    return named.join(", ");
+  }
 
-  if (!filling.amountMints.has(name))
-    return value.length > 30 ? nameOf(value, filling.wallet) : value;
+  if (typeof value !== "string") return JSON.stringify(value);
+  if (!filling.amountMints.has(name)) return shownText(value, filling);
 
   const token = mintToken(filling.amountMints.get(name), filling);
   return token === undefined ? `${value} base units` : decimal(value, token.decimals);
@@ -137,18 +149,11 @@ function render(template: string, filling: Filling): string {
 export async function guaranteesOf(
   intent: IntentRequest,
   outputs: Record<string, string>,
-  wallet: WalletState
+  wallet: Naming
 ): Promise<string[]> {
-  const [face, recipe] = await Promise.all([
-    versionOf(intent.interface),
-    versionOf(intent.implementation ?? ""),
-  ]);
+  const recipe = await versionOf(intent.implementation ?? "");
   const [definition, implementation] = await Promise.all([
-    once(interfaces, `${face.id}@${face.version}`, () =>
-      serviceCall(() => service.interfaceVersion(face.id, face.version)).then(
-        (published) => published.document
-      )
-    ),
+    interfaceOf(intent.interface),
     once(implementations, `${recipe.id}@${recipe.version}`, () =>
       serviceCall(() => service.implementationVersion(recipe.id, recipe.version)).then(
         (published) => published.document
@@ -160,12 +165,39 @@ export async function guaranteesOf(
   return renderConditions(definition, conditions, { inputs: intent.inputs, outputs }, wallet);
 }
 
+/// The interface's display, filled with the intent's inputs, such as "Send 1 SOL to bob".
+export async function displayOf(
+  intent: Pick<IntentRequest, "interface" | "inputs">,
+  wallet: Naming
+): Promise<string> {
+  const definition = await interfaceOf(intent.interface);
+  const values = { inputs: intent.inputs, outputs: {} };
+  const [display = ""] = renderConditions(
+    definition,
+    [{ message: definition.display }],
+    values,
+    wallet
+  );
+
+  return display;
+}
+
+async function interfaceOf(reference: string): Promise<InterfaceDefinition> {
+  const face = await versionOf(reference);
+
+  return once(interfaces, `${face.id}@${face.version}`, () =>
+    serviceCall(() => service.interfaceVersion(face.id, face.version)).then(
+      (published) => published.document
+    )
+  );
+}
+
 /// Each condition's template, filled with `values`. An amount shows with its mint's decimals.
 export function renderConditions(
   definition: InterfaceDefinition,
   conditions: readonly { message: string }[],
   values: KnownValues,
-  wallet: WalletState
+  wallet: Naming
 ): string[] {
   const amountMints = new Map(
     definition.inputs.flatMap((input) => {

@@ -23,10 +23,6 @@ function u64le(value: bigint): Uint8Array {
 
 const squads = (...seeds: Uint8Array[]) => programAddress(SQUADS_PROGRAM, seeds);
 
-export function programConfigAddress(): Promise<string> {
-  return squads(utf8("multisig"), utf8("program_config"));
-}
-
 export function multisigAddress(createKey: string): Promise<string> {
   return squads(utf8("multisig"), utf8("multisig"), fromBase58(createKey));
 }

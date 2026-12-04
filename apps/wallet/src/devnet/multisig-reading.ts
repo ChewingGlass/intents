@@ -5,15 +5,9 @@ import { z } from "zod";
 import type { MultisigAccount, Proposal, ProposalEffect } from "@/data";
 import { fail } from "@/devnet/errors";
 import { solBalance, tokenBalances } from "@/devnet/holdings";
-import { storedEffect, type Vote } from "@/devnet/proposal-names";
+import { storedEffect } from "@/devnet/proposal-names";
 import { AccountData, rpc, sleep } from "@/devnet/rpc";
-import {
-  EXECUTE_PERMISSION,
-  proposalAddress,
-  transactionAddress,
-  VOTE_PERMISSION,
-  vaultAddress,
-} from "@/devnet/squads";
+import { proposalAddress, transactionAddress, vaultAddress } from "@/devnet/squads";
 import {
   type ConfigChange,
   decodeConfigChanges,
@@ -82,22 +76,6 @@ function configEffect(changes: ConfigChange[]): ProposalEffect {
   return { kind: "described", text: changes.map(changeText).join(", then ") };
 }
 
-/// A vote the service can plan now, which makes it read the stored intent.
-function voteFor(multisig: MultisigState, proposal: ProposalState, vault: string): Vote | null {
-  const can = (permission: number) =>
-    multisig.members.filter((member) => (member.permissions & permission) !== 0);
-  const voted = new Set([...proposal.approved, ...proposal.rejected]);
-
-  if (proposal.status === "approved") {
-    const executors = can(EXECUTE_PERMISSION);
-    const member = executors.find((entry) => entry.address === vault) ?? executors[0];
-    return member === undefined ? null : { verb: "execute", member: member.address };
-  }
-
-  const voter = can(VOTE_PERMISSION).find((entry) => !voted.has(entry.address));
-  return voter === undefined ? null : { verb: "approve", member: voter.address };
-}
-
 interface Stored {
   index: bigint;
   transaction: string;
@@ -108,17 +86,18 @@ interface Stored {
 
 async function proposalOf(
   address: string,
-  state: MultisigState,
   stored: Stored,
   context: { vault: string; feePayer: string }
 ): Promise<Proposal> {
-  const vote = voteFor(state, stored.proposal, context.vault);
   const effect: ProposalEffect =
     stored.kind === "config"
       ? configEffect(decodeConfigChanges(stored.account))
-      : vote === null
-        ? { kind: "described", text: "a transaction that no member can vote on now" }
-        : await storedEffect(address, stored.index, stored.transaction, vote, context.feePayer);
+      : await storedEffect(address, stored.index, stored.transaction, {
+          vault: context.vault,
+          book: [],
+          multisigs: [],
+          holdings: [],
+        });
 
   return {
     index: Number(stored.index),
@@ -128,11 +107,12 @@ async function proposalOf(
   };
 }
 
-/// The open proposals among the recent transactions: active or approved, and not stale.
+/// The open proposals among the recent transactions: active or approved, and not stale. A later
+/// config change makes earlier proposals stale, but Squads still executes an approved vault
+/// transaction that went stale, so the page lists it.
 async function openStored(address: string, state: MultisigState): Promise<Stored[]> {
   const recent = state.transactionIndex - RECENT_TRANSACTIONS;
-  // biome-ignore lint/complexity/useMathMinMax: `Math.max` takes no bigint.
-  const after = state.staleTransactionIndex > recent ? state.staleTransactionIndex : recent;
+  const after = recent > 0n ? recent : 0n;
   const slots = await Promise.all(
     Array.from({ length: Number(state.transactionIndex - after) }, async (_, offset) => {
       const index = after + 1n + BigInt(offset);
@@ -153,7 +133,11 @@ async function openStored(address: string, state: MultisigState): Promise<Stored
     if (kind !== "vaultTransaction" && kind !== "configTransaction") return [];
 
     const decoded = decodeProposal(proposal);
-    if (decoded.status !== "active" && decoded.status !== "approved") return [];
+    const stale = slot.index <= state.staleTransactionIndex;
+    const open = stale
+      ? decoded.status === "approved" && kind === "vaultTransaction"
+      : decoded.status === "active" || decoded.status === "approved";
+    if (!open) return [];
 
     return [
       {
@@ -183,7 +167,7 @@ export async function readMultisig(
     openStored(address, state),
   ]);
   const proposals = await Promise.all(
-    stored.map((entry) => proposalOf(address, state, entry, { vault, feePayer }))
+    stored.map((entry) => proposalOf(address, entry, { vault, feePayer }))
   );
 
   return {

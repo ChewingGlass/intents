@@ -1,4 +1,5 @@
 import { RiCloseLine } from "@remixicon/react";
+import type { TextStep } from "@sdp/intents-client/service";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Autocomplete } from "@solana/ui/autocomplete";
@@ -11,21 +12,25 @@ import { Tabs } from "@solana/ui/tabs";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
+import { run } from "@/devnet/intent";
+import { type MultisigDraft, type PlannedCreate, planCreate } from "@/devnet/multisig-create";
 import { readMultisig, readNewMultisig } from "@/devnet/multisig-reading";
+import { signOwnerText } from "@/devnet/owner";
 import { useSession } from "@/devnet/session-context";
-import { createMultisig } from "@/devnet/squads-create";
 import { isAddress, short } from "./addresses";
 
 import { type MultisigAccount, memberName, type WalletState } from "./data";
 import { Page } from "./Shell";
+import { SignedText } from "./SignedText";
 
 interface Props {
   wallet: WalletState;
+  developer: boolean;
   onAdd: (multisig: MultisigAccount, created: boolean) => void;
 }
 
 /// Joining a multisig needs nothing from the wallet: a member adds the vault's address to theirs.
-/// Creating one is a Squads transaction that the page pays for, and the vault signs nothing.
+/// Creating one is an intent that the vault pays the rent of, so the owner signs its text.
 export function JoinMultisig(props: Props) {
   return (
     <Page
@@ -69,22 +74,25 @@ function resolveMember(text: string, wallet: WalletState): string | null {
   return known ?? (isAddress(text) ? text : null);
 }
 
-/// The page's fee payer creates the multisig, then the page reads it back from devnet.
+/// The text of the new multisig, planned from the form, then the owner's signature and the read of
+/// the multisig from devnet.
 function useCreate(props: Props, name: string) {
   const session = useSession();
+  const review = useMutation({
+    mutationFn: (draft: MultisigDraft) => planCreate(draft, props.wallet, session.payer),
+  });
+  const sign = useMutation({
+    mutationFn: async (created: PlannedCreate) => {
+      const signText = (step: TextStep) => signOwnerText(session.owner, step.text);
+      await run(created.planned, signText, session.payer, [created.createKey]);
 
-  return useMutation({
-    mutationFn: async (members: { addresses: string[]; threshold: number }) => {
       const { vault, feePayer } = props.wallet;
-      const created = await createMultisig(
-        session.payer,
-        [vault, ...members.addresses],
-        members.threshold
-      );
-      return { ...(await readNewMultisig(created.address, vault, feePayer)), name: name.trim() };
+      return { ...(await readNewMultisig(created.multisig, vault, feePayer)), name: name.trim() };
     },
     onSuccess: (multisig) => props.onAdd(multisig, true),
   });
+
+  return { review, sign };
 }
 
 function CreateForm(props: Props) {
@@ -92,6 +100,12 @@ function CreateForm(props: Props) {
   const [others, setOthers] = useState<string[]>([""]);
   const [threshold, setThreshold] = useState(2);
   const creating = useCreate(props, name);
+  const replanned =
+    <T,>(set: (value: T) => void) =>
+    (value: T) => {
+      creating.review.reset();
+      set(value);
+    };
 
   const addresses = others.map((text) => resolveMember(text, props.wallet));
   const chosen = addresses.filter((address) => address !== null);
@@ -127,33 +141,73 @@ function CreateForm(props: Props) {
         wallet={props.wallet}
         others={others}
         addresses={addresses}
-        onOthers={setOthers}
+        onOthers={replanned(setOthers)}
       />
 
       <Field.Root>
         <Field.Label>Approvals needed</Field.Label>
-        <ThresholdSelect size={size} value={Math.min(threshold, size)} onChange={setThreshold} />
+        <ThresholdSelect
+          size={size}
+          value={Math.min(threshold, size)}
+          onChange={replanned(setThreshold)}
+        />
         <Field.Description>
           Each proposal runs once {Math.min(threshold, size)} of {size} members approve it.
         </Field.Description>
       </Field.Root>
 
-      <p className="type-body-xs text-subtle">
-        This page pays for the account. Your wallet signs nothing, because nothing leaves your
-        vault.
-      </p>
-
-      <Button
-        className="self-start"
-        disabled={!ready || creating.isPending}
-        onClick={() => creating.mutate({ addresses: chosen, threshold: Math.min(threshold, size) })}
-      >
-        {creating.isPending ? "Creating…" : "Create multisig"}
-      </Button>
-      {creating.isError && (
-        <p className="type-body-xs text-danger">{describeUnknown(creating.error)}</p>
-      )}
+      <CreateReview
+        creating={creating}
+        developer={props.developer}
+        ownerWallet={props.wallet.ownerWallet}
+        ready={ready}
+        draft={{ members: [props.wallet.vault, ...chosen], threshold: Math.min(threshold, size) }}
+      />
     </div>
+  );
+}
+
+/// "Review" plans the text. Changing the form drops the plan, so the text always matches the form.
+function CreateReview(props: {
+  creating: ReturnType<typeof useCreate>;
+  developer: boolean;
+  ownerWallet: string;
+  ready: boolean;
+  draft: MultisigDraft;
+}) {
+  const { review, sign } = props.creating;
+  const planned = review.data;
+  const failure = review.error ?? sign.error;
+
+  return (
+    <>
+      {planned === undefined ? (
+        <Button
+          className="self-start"
+          disabled={!props.ready || review.isPending}
+          onClick={() => review.mutate(props.draft)}
+        >
+          {review.isPending ? "Asking the registry for the text…" : "Review"}
+        </Button>
+      ) : (
+        <>
+          <SignedText
+            planned={planned.planned}
+            guarantees={planned.guarantees}
+            signed={sign.isPending || sign.isSuccess}
+            developer={props.developer}
+          />
+          <Button
+            className="self-start"
+            disabled={sign.isPending}
+            onClick={() => sign.mutate(planned)}
+          >
+            {sign.isPending ? "Creating…" : `Sign in ${props.ownerWallet}`}
+          </Button>
+        </>
+      )}
+      {failure !== null && <p className="type-body-xs text-danger">{describeUnknown(failure)}</p>}
+    </>
   );
 }
 

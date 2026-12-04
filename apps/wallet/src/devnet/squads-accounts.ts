@@ -12,7 +12,6 @@ const DISCRIMINATORS = {
   proposal: "1a5ebdbb74883521",
   vaultTransaction: "a8faa264510ea2cf",
   configTransaction: "5e080423718b8b70",
-  programConfig: "c4d25ae790958c3f",
 } as const;
 // biome-ignore-end lint/security/noSecrets: Anchor's public account discriminators.
 
@@ -194,11 +193,4 @@ function configChange(read: Reader): ConfigChange {
     default:
       return { kind: "other" };
   }
-}
-
-/// The treasury that takes Squads' creation fee, after the authority and the fee.
-export function decodeTreasury(account: RawAccount): string {
-  const read = reader(account, "programConfig");
-  read.take(32 + 8);
-  return read.address();
 }
