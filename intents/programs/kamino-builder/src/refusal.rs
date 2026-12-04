@@ -17,7 +17,6 @@ pub enum Refusal {
     ReserveClosed,
     NotWrappedSol,
     NoSolForWrappedRent,
-    WrappedSolAccountExists,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -37,7 +36,6 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::ReserveClosed => "reserveClosed",
             Self::NotWrappedSol => "notWrappedSol",
             Self::NoSolForWrappedRent => "noSolForWrappedRent",
-            Self::WrappedSolAccountExists => "wrappedSolAccountExists",
         }
     }
 
@@ -58,9 +56,6 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NotWrappedSol => "the asset is SOL, and the reserve does not hold wrapped SOL",
             Self::NoSolForWrappedRent => {
                 "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns"
-            }
-            Self::WrappedSolAccountExists => {
-                "the owner has a wrapped SOL account, which the build does not close, so ask for wrapped SOL"
             }
         }
     }

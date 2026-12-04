@@ -57,12 +57,7 @@ fn build_deposit(
     }
 
     let share_mint = address(&state.shares_mint);
-    build.ensure_associated_token_account(
-        accounts.owner_share_account,
-        accounts.owner,
-        &share_mint,
-        &TOKEN,
-    )?;
+    build.ensure_associated_token_account(accounts.owner_share_account, accounts.owner, &share_mint, &TOKEN)?;
 
     kamino::push(build, &instruction(&state, accounts, reserves, amount, min_shares)?)?;
     build.output(share_mint.as_ref());

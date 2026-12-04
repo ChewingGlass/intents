@@ -115,18 +115,32 @@ fn a_second_delegation_takes_the_next_seed() {
     assert_eq!(field::<8>(&setup.svm, &stake_address(&owner, 1).unwrap(), DELEGATED), Some(AMOUNT.to_le_bytes()));
 }
 
-/// Anyone can send lamports to the owner's next seed address. That seed is not free, so the
-/// delegation takes the seed after it.
+/// Anyone can send lamports to the owner's next seed address. The build still takes that seed,
+/// and the extra lamports join the stake account.
 #[test]
-fn a_seed_that_someone_funded_is_skipped() {
+fn a_seed_that_someone_funded_still_takes_the_delegation() {
     let mut setup = setup().unwrap();
     let owner = setup.owner.pubkey();
-    let griefed = stake_address(&owner, 0).unwrap();
-    setup.svm.airdrop(&griefed, SOL).unwrap();
+    let funded = stake_address(&owner, 0).unwrap();
+    setup.svm.airdrop(&funded, SOL).unwrap();
 
     delegate(&mut setup, AMOUNT).unwrap();
 
-    assert_eq!(field::<8>(&setup.svm, &stake_address(&owner, 1).unwrap(), DELEGATED), Some(AMOUNT.to_le_bytes()));
+    assert_eq!(field::<32>(&setup.svm, &funded, VOTER), Some(VOTE.to_bytes()));
+    assert!(setup.svm.get_balance(&funded).unwrap() > AMOUNT + SOL);
+}
+
+/// A transfer to the planned seed between the plan and the transaction does not change the build.
+#[test]
+fn a_seed_funded_after_the_plan_does_not_fail_it() {
+    let mut setup = setup().unwrap();
+    let owner = setup.owner.pubkey();
+    let plan = prepare(&setup.svm, &documents(&setup, AMOUNT).unwrap()).map_err(debug).unwrap();
+    setup.svm.airdrop(&stake_address(&owner, 0).unwrap(), SOL).unwrap();
+
+    send(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.owner]).map_err(debug).unwrap();
+
+    assert_eq!(field::<32>(&setup.svm, &stake_address(&owner, 0).unwrap(), VOTER), Some(VOTE.to_bytes()));
 }
 
 #[test]

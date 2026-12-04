@@ -41,12 +41,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildWithdrawV1>, args: BuildWithdrawV1A
 
     let asset = accounts.market.asset.address();
 
-    build.ensure_associated_token_account(
-        &accounts.owner_asset_account,
-        accounts.owner.address(),
-        asset,
-        &TOKEN,
-    )?;
+    build.ensure_associated_token_account(&accounts.owner_asset_account, accounts.owner.address(), asset, &TOKEN)?;
 
     build.instruction(&LENDING_PROGRAM, &metas(accounts), &data(&args))?;
     build.output(accounts.market.share_mint.address().as_ref());

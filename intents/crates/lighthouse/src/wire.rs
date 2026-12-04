@@ -20,6 +20,7 @@ const LOG_SILENT: u8 = 0;
 const GREATER_THAN_OR_EQUAL: u8 = 4;
 const EQUAL: u8 = 0;
 
+const INFO_LAMPORTS: u8 = 0;
 const INFO_DATA_LENGTH: u8 = 1;
 const INFO_KNOWN_OWNER: u8 = 3;
 const KNOWN_PROGRAM_SYSTEM: u8 = 0;
@@ -246,6 +247,20 @@ pub(crate) fn system_frame(account: &Address, data_len: u64) -> LighthouseInstru
         .bytes(&[INFO_KNOWN_OWNER, KNOWN_PROGRAM_SYSTEM, EQUAL])
         .bytes(&[INFO_DATA_LENGTH])
         .bytes(&data_len.to_le_bytes())
+        .bytes(&[EQUAL]);
+
+    instruction
+}
+
+/// Fails unless `account` holds no lamports, so the runtime deletes it after the transaction. It
+/// needs no snapshot.
+pub(crate) fn no_lamports(account: &Address) -> LighthouseInstruction {
+    let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
+    instruction
+        .bytes(&[ASSERT_ACCOUNT_INFO_MULTI, LOG_SILENT])
+        .leb128(1)
+        .bytes(&[INFO_LAMPORTS])
+        .bytes(&0u64.to_le_bytes())
         .bytes(&[EQUAL]);
 
     instruction

@@ -14,7 +14,9 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{is_token_account, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+use sdp_intents_engine::token::{
+    is_token_account, wrapped_sol_owner, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL,
+};
 use sdp_intents_engine::{associated_token_account, Condition, NamedAta, Payers};
 use sdp_intents_spec::Address;
 
@@ -41,6 +43,9 @@ pub(crate) struct Guards {
     pub(crate) new_accounts: Vec<NewAccountGuard>,
     pub(crate) frames: Vec<FrameGuard>,
     pub(crate) authorities: Vec<AuthorityGuard>,
+    /// The wrapped SOL accounts that count in their owner's SOL. Each must end with no lamports,
+    /// so none survives the span without its authority guards.
+    pub(crate) closed: Vec<Address>,
 }
 
 /// An account that is not a token account, whose authority fields hold an owner whose authorities
@@ -118,14 +123,17 @@ impl GuardInputs<'_> {
         let tokens = self
             .accounts
             .iter()
+            .filter(|account| !self.counts_as_sol(account))
             .filter_map(|account| holding(account).map(|held| self.token_guard(&account.address, held)))
             .filter_map(Result::transpose)
             .collect::<Result<Vec<_>, _>>()?;
         let new_accounts = self.new_account_guards()?;
         let frames = self.frame_guards()?;
         let authorities = self.authority_guards();
+        let closed =
+            self.accounts.iter().filter(|account| self.counts_as_sol(account)).map(|account| account.address).collect();
 
-        Ok(Guards { lamports, tokens, new_accounts, frames, authorities })
+        Ok(Guards { lamports, tokens, new_accounts, frames, authorities, closed })
     }
 
     fn authority_guards(&self) -> Vec<AuthorityGuard> {
@@ -168,8 +176,56 @@ impl GuardInputs<'_> {
             .collect()
     }
 
-    /// The least lamport change of `address`: the strictest bound of every SOL postcondition on it.
+    /// Whether `account` is a wrapped SOL account whose lamports count in its owner's SOL. It then
+    /// needs no token or authority guard, and the span must close it to the owner.
+    fn counts_as_sol(&self, account: &GuardedAccount<'_>) -> bool {
+        wrapped_sol_owner(&account.owner, account.data).is_some_and(|owner| self.folds_wrapped_sol(&owner))
+    }
+
+    /// Whether `owner`'s wrapped SOL counts in its SOL: the owner is guarded, a postcondition bounds
+    /// its SOL, and none names wrapped SOL of the owner as a token. An owner that the span does not
+    /// name writable has no lamport guard, so its accounts keep their token guards.
+    fn folds_wrapped_sol(&self, owner: &Address) -> bool {
+        let bounds_sol = self.conditions.iter().any(|condition| match *condition {
+            Condition::Outflow { from, mint, .. } => from == *owner && mint == SOL,
+            Condition::Inflow { to, mint, .. } => to == *owner && mint == SOL,
+            Condition::NoOtherOutflows { from } => from == *owner,
+            Condition::NoAuthorityChange { .. }
+            | Condition::InvokesOnly
+            | Condition::Delegates { .. }
+            | Condition::NoDelegate { .. } => false,
+        });
+        let names_wrapped_sol = self.conditions.iter().any(|condition| match *condition {
+            Condition::Outflow { from: party, mint, .. }
+            | Condition::Inflow { to: party, mint, .. }
+            | Condition::Delegates { from: party, mint, .. }
+            | Condition::NoDelegate { from: party, mint } => party == *owner && mint == WRAPPED_SOL,
+            Condition::NoOtherOutflows { .. } | Condition::NoAuthorityChange { .. } | Condition::InvokesOnly => false,
+        });
+
+        self.guarded(owner) && bounds_sol && !names_wrapped_sol
+    }
+
+    /// The lamports that `owner`'s wrapped SOL accounts hold before the span, when they count in
+    /// its SOL.
+    fn wrapped_sol_lamports(&self, owner: &Address) -> Result<i128, GuardError> {
+        self.accounts
+            .iter()
+            .filter(|account| {
+                self.counts_as_sol(account) && wrapped_sol_owner(&account.owner, account.data) == Some(*owner)
+            })
+            .try_fold(0i128, |sum, account| sum.checked_add(i128::from(account.lamports)).ok_or(GuardError::Overflow))
+    }
+
+    /// The least lamport change of `address`: the strictest bound of every SOL postcondition on it,
+    /// raised by what its folded wrapped SOL accounts held, which it must get back.
     fn lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
+        let Some(bound) = self.sol_bound(address)? else { return Ok(None) };
+
+        bound.checked_add(self.wrapped_sol_lamports(address)?).map(Some).ok_or(GuardError::Overflow)
+    }
+
+    fn sol_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
         let allowance = if address == self.payers.rent { self.rent_cap } else { 0 };
         let sol_outflow = self.conditions.iter().any(|condition| is_outflow(condition, address, &SOL));
 
@@ -360,4 +416,66 @@ fn signed(value: u128) -> Result<i128, GuardError> {
 
 fn negate(value: u128) -> Result<i128, GuardError> {
     signed(value)?.checked_neg().ok_or(GuardError::Overflow)
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec;
+
+    use super::*;
+
+    const OWNER_KEY: Address = Address([1; 32]);
+    const PAYER: Address = Address([2; 32]);
+    const WRAPPED: Address = Address([3; 32]);
+    const WRAPPED_LAMPORTS: u64 = 2_039_285;
+
+    fn wrapped_sol_account() -> Vec<u8> {
+        [&WRAPPED_SOL.0[..], &OWNER_KEY.0, &5u64.to_le_bytes(), &[0; 165 - 72]].concat()
+    }
+
+    fn guards(conditions: Vec<Condition>, wrapped: &[u8]) -> Result<Guards, GuardError> {
+        let accounts = [
+            GuardedAccount { address: OWNER_KEY, owner: SYSTEM_PROGRAM, lamports: 10, data: &[] },
+            GuardedAccount { address: WRAPPED, owner: TOKEN_PROGRAM, lamports: WRAPPED_LAMPORTS, data: wrapped },
+        ];
+        let inputs = GuardInputs {
+            conditions,
+            accounts: &accounts,
+            named_atas: Vec::new(),
+            payers: Payers { fee: &PAYER, rent: &PAYER },
+            rent_cap: 0,
+            signers: &[],
+        };
+
+        inputs.guards()
+    }
+
+    #[test]
+    fn a_wrapped_sol_account_counts_in_the_sol_of_its_owner_and_must_close() {
+        let wrapped = wrapped_sol_account();
+        let conditions = vec![Condition::Outflow { from: OWNER_KEY, mint: SOL, max: 100 }];
+
+        let built = guards(conditions, &wrapped).unwrap();
+
+        assert!(built.tokens.is_empty());
+        assert_eq!(built.closed, [WRAPPED]);
+        assert_eq!(built.lamports.len(), 1);
+        assert_eq!(built.lamports[0].min_change, i128::from(WRAPPED_LAMPORTS) - 100);
+    }
+
+    #[test]
+    fn an_intent_that_names_wrapped_sol_as_a_token_keeps_its_token_guard() {
+        let wrapped = wrapped_sol_account();
+        let conditions = vec![
+            Condition::Outflow { from: OWNER_KEY, mint: WRAPPED_SOL, max: 5 },
+            Condition::NoOtherOutflows { from: OWNER_KEY },
+        ];
+
+        let built = guards(conditions, &wrapped).unwrap();
+
+        assert!(built.closed.is_empty());
+        assert_eq!(built.tokens.len(), 1);
+        assert_eq!(built.tokens[0].min_change, Some(-5));
+        assert_eq!(built.lamports[0].min_change, 0);
+    }
 }

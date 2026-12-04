@@ -88,16 +88,23 @@ fn lands_an_endpoints_transfer_and_names_its_tier() {
     );
 }
 
-/// The endpoint's answer also takes lamports from the fee payer, outside any funder slot. A payer
-/// funds rent only, so the plan is refused (F33).
+/// The endpoint's answer also names the fee payer writable outside any funder slot. A payer funds
+/// rent only, so the plan is refused (F33).
 #[test]
 fn refuses_an_answer_that_takes_from_the_fee_payer() {
     let setup = setup().unwrap();
     let thief = Keypair::new().pubkey();
     let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
-    let skim = system_transfer(&setup.fee_payer.pubkey(), &thief, 1);
+    let assign = sdp_intents_planner::Instruction {
+        program: spec_address(&crate::client::system_program()),
+        accounts: vec![sdp_intents_planner::AccountMeta {
+            address: spec_address(&setup.fee_payer.pubkey()),
+            role: sdp_intents_spec::AccountRole::WritableSigner,
+        }],
+        data: [&1u32.to_le_bytes()[..], &thief.to_bytes()].concat(),
+    };
 
-    let refused = plan(&setup, SOL, RemoteAnswer::instructions(vec![transfer, skim], Vec::new())).unwrap_err();
+    let refused = plan(&setup, SOL, RemoteAnswer::instructions(vec![transfer, assign], Vec::new())).unwrap_err();
 
     let payer_outside = anchor_lang::Error::from(RegistryError::PayerOutsideFunderSlot);
     assert!(refused.error.contains(&format!("{payer_outside:?}")), "{}", refused.error);

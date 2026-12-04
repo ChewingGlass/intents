@@ -158,19 +158,24 @@ fn deposits_sol_through_a_new_wrapped_account_that_it_closes() {
 }
 
 #[test]
-fn deposits_sol_from_an_existing_wrapped_account_and_leaves_it_open() {
+fn deposits_sol_through_an_existing_wrapped_account_and_closes_it_to_the_owner() {
     let holdings = Holdings { lamports: 2 * SOL, wrapped_sol: 5, collateral: 0 };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
+    let wrapped = token_address(&owner, &WRAPPED_SOL).unwrap();
+    let wrapped_lamports = lamports(&svm, &wrapped);
     let plan = prepare(&svm, &documents(&wallets, &sol_deposit(SOL, 1)).unwrap()).unwrap();
 
     let klend = KLEND.to_string();
-    assert_eq!(programs(&plan), [ASSOCIATED_TOKEN, SYSTEM_PROGRAM, TOKEN_PROGRAM, &klend, &klend]);
+    assert_eq!(
+        programs(&plan),
+        [ASSOCIATED_TOKEN, ASSOCIATED_TOKEN, SYSTEM_PROGRAM, TOKEN_PROGRAM, &klend, &klend, TOKEN_PROGRAM]
+    );
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert_eq!(lamports(&svm, &owner), SOL);
-    assert_eq!(balance(&svm, &owner, &WRAPPED_SOL).unwrap(), 5);
+    assert_eq!(lamports(&svm, &owner), SOL + wrapped_lamports);
+    assert_eq!(lamports(&svm, &wrapped), 0);
 }
 
 #[test]
@@ -192,7 +197,7 @@ fn withdraws_sol_through_a_new_wrapped_account_that_it_closes() {
 
 #[test]
 fn deposits_and_withdraws_wrapped_sol_as_before() {
-    let holdings = Holdings { lamports: 0, wrapped_sol: 2 * SOL, collateral: 0 };
+    let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 2 * SOL, collateral: 0 };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
     let wrapped_sol = WRAPPED_SOL.to_string();
@@ -255,11 +260,16 @@ fn a_sol_deposit_of_more_than_the_owner_holds_is_refused() {
 }
 
 #[test]
-fn a_sol_withdrawal_into_an_existing_wrapped_account_is_refused() {
+fn a_sol_withdrawal_into_a_wrapped_account_that_someone_else_funded_pays_it_all_to_the_owner() {
     let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 5, collateral: SOL };
-    let Setup { svm, wallets } = setup(holdings).unwrap();
+    let Setup { mut svm, wallets } = setup(holdings).unwrap();
+    let owner = wallets.owner.pubkey();
+    let wrapped = token_address(&owner, &WRAPPED_SOL).unwrap();
+    let wrapped_lamports = lamports(&svm, &wrapped);
+    let plan = prepare(&svm, &documents(&wallets, &sol_withdrawal(SOL, SOL)).unwrap()).unwrap();
 
-    let result = prepare(&svm, &documents(&wallets, &sol_withdrawal(SOL, 1)).unwrap());
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert_eq!(result.err(), refused(Refusal::WrappedSolAccountExists));
+    assert!(lamports(&svm, &owner) > OWNER_FLOAT + SOL + wrapped_lamports);
+    assert_eq!(lamports(&svm, &wrapped), 0);
 }

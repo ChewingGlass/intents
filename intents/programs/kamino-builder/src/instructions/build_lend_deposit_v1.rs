@@ -59,12 +59,7 @@ fn build_deposit(
     }
 
     let share_mint = address(&reserve.collateral.mint_pubkey);
-    build.ensure_associated_token_account(
-        accounts.owner_share_account,
-        accounts.owner,
-        &share_mint,
-        &TOKEN,
-    )?;
+    build.ensure_associated_token_account(accounts.owner_share_account, accounts.owner, &share_mint, &TOKEN)?;
 
     if let Holding::Sol(wrapped) = &liquidity {
         build.open_wrapped_sol(wrapped)?;

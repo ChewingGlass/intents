@@ -46,6 +46,10 @@ impl Guard<'_, '_> {
             check(unchanged)?;
         }
 
+        for address in &guards.closed {
+            check(find(address).is_some_and(|account| account.lamports == 0))?;
+        }
+
         for guard in &guards.frames {
             let account = find(&guard.address).ok_or(GuardError::Violated)?;
             let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;

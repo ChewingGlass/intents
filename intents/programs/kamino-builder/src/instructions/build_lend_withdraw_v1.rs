@@ -90,13 +90,12 @@ fn precondition(
 ) -> Result<Option<Refusal>> {
     let balance = token_account_amount(accounts.owner_share_account)?.unwrap_or(0);
     let liquidity_out = lend::liquidity_for(reserve, withdrawal.shares).ok_or(ProgramError::ArithmeticOverflow)?;
-    let (wrapped_exists, rent_needed) = match liquidity {
-        Holding::Token => (false, 0),
-        Holding::Sol(wrapped) => (!wrapped.is_new(), wrapped.lamports_needed(0)?),
+    let rent_needed = match liquidity {
+        Holding::Token => 0,
+        Holding::Sol(wrapped) => wrapped.lamports_needed(0)?,
     };
     let checks = [
         (withdrawal.shares == 0, Refusal::ZeroShares),
-        (wrapped_exists, Refusal::WrappedSolAccountExists),
         (!lend::flags(reserve).takes_redemptions, Refusal::ReserveClosed),
         (balance < withdrawal.shares, Refusal::InsufficientShares),
         (withdrawal.owner_lamports < rent_needed, Refusal::NoSolForWrappedRent),

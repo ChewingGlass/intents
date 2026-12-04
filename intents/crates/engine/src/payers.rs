@@ -11,8 +11,10 @@ use sdp_intents_spec::Address;
 use crate::ASSOCIATED_TOKEN_PROGRAM;
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
-/// `CreateAccount` and `CreateAccountWithSeed` take the funder first.
-const SYSTEM_CREATES: [[u8; 4]; 2] = [[0, 0, 0, 0], [3, 0, 0, 0]];
+/// `CreateAccount`, `Transfer` and `CreateAccountWithSeed` take the funder first. A transfer funds
+/// an account that the build then allocates with a seed, which works when someone sent lamports to
+/// the address first. The rent cap that the signer states bounds what the payer spends in all of them.
+const SYSTEM_FUNDED: [[u8; 4]; 3] = [[0, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0]];
 
 /// An instruction of a program that takes the payer as a funder: its data starts with
 /// `data_prefix`, and the payer is account `index`.
@@ -74,7 +76,7 @@ pub fn is_program_funder_slot(program: &Address, data: &[u8], index: usize) -> b
 /// Whether account `index` of an instruction of `program` with `data` funds an account that the
 /// instruction creates.
 pub fn is_funder_slot(program: &Address, data: &[u8], index: usize) -> bool {
-    let system_create = *program == SYSTEM_PROGRAM && SYSTEM_CREATES.iter().any(|tag| data.starts_with(tag));
+    let system_create = *program == SYSTEM_PROGRAM && SYSTEM_FUNDED.iter().any(|tag| data.starts_with(tag));
     let ata_create = *program == ASSOCIATED_TOKEN_PROGRAM && matches!(data, [] | [0] | [1]);
 
     ((system_create || ata_create) && index == 0) || is_program_funder_slot(program, data, index)
@@ -112,7 +114,9 @@ mod tests {
         let create = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3, 7];
 
         assert!(is_funder_slot(&SYSTEM_PROGRAM, &[0, 0, 0, 0, 9], 0));
-        assert!(!is_funder_slot(&SYSTEM_PROGRAM, &[2, 0, 0, 0], 0), "a transfer funds no account");
+        assert!(is_funder_slot(&SYSTEM_PROGRAM, &[2, 0, 0, 0, 9], 0));
+        assert!(!is_funder_slot(&SYSTEM_PROGRAM, &[2, 0, 0, 0], 1));
+        assert!(!is_funder_slot(&SYSTEM_PROGRAM, &[8, 0, 0, 0], 0), "an allocate funds no account");
         assert!(!is_funder_slot(&SYSTEM_PROGRAM, &[0, 0, 0, 0], 1));
         assert!(is_funder_slot(&ASSOCIATED_TOKEN_PROGRAM, &[1], 0));
         assert!(!is_funder_slot(&ASSOCIATED_TOKEN_PROGRAM, &[2], 0));

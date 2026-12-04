@@ -11,7 +11,6 @@ pub enum Refusal {
     InsufficientBalance,
     NoWrappedSolSide,
     NoSolForWrappedRent,
-    WrappedSolAccountExists,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -25,7 +24,6 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::InsufficientBalance => "insufficientBalance",
             Self::NoWrappedSolSide => "noWrappedSolSide",
             Self::NoSolForWrappedRent => "noSolForWrappedRent",
-            Self::WrappedSolAccountExists => "wrappedSolAccountExists",
         }
     }
 
@@ -40,9 +38,6 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NoWrappedSolSide => "the swap trades SOL, and the pool has no wrapped SOL side",
             Self::NoSolForWrappedRent => {
                 "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns"
-            }
-            Self::WrappedSolAccountExists => {
-                "the owner has a wrapped SOL account, which the build does not close, so ask for wrapped SOL"
             }
         }
     }

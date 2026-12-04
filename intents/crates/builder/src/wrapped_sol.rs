@@ -2,10 +2,11 @@
 //! build wraps the owner's lamports in the owner's wrapped SOL account before the instruction, and
 //! unwraps them after it.
 //!
-//! The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the
-//! same transaction. So the owner's lamports change only by what the build wraps and unwraps, and the
-//! rent payer funds nothing. The build closes only an account that it creates, because rule 3 of
-//! `DESIGN.md` 4.5 refuses a close of an existing token account of a signer.
+//! The build creates the owner's wrapped SOL account idempotently, funded by the owner, and always
+//! closes it to the owner, so the build is the same whether or not the account exists. The guards
+//! count a wrapped SOL account's lamports in its owner's SOL (`DESIGN.md` 4.5), so closing one that
+//! someone created first, or that already held wrapped SOL, pays all of it to the owner. The rent
+//! payer funds nothing.
 
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
@@ -30,51 +31,42 @@ pub enum Holding {
     Sol(WrappedSol),
 }
 
-/// The owner's wrapped SOL account, as the build found it.
+/// The owner's wrapped SOL account.
 pub struct WrappedSol {
     account: Address,
     owner: Address,
-    is_new: bool,
 }
 
 impl WrappedSol {
-    /// A new account when no program created `account`. An existing account must be an SPL Token
-    /// account of `owner` for wrapped SOL. The ATA program checks the address of a new account.
+    /// An account that no program created, or an SPL Token account of `owner` for wrapped SOL. The
+    /// ATA program checks the address.
     pub fn read(account: &AccountView, owner: &Address) -> Result<Self, BuildError> {
-        let is_new = match token_slot(account)? {
-            Slot::Uninitialized => true,
-            Slot::Initialized(token) if token.holds(owner, &WRAPPED_SOL, &TOKEN) => false,
+        match token_slot(account)? {
+            Slot::Uninitialized => {}
+            Slot::Initialized(token) if token.holds(owner, &WRAPPED_SOL, &TOKEN) => {}
             Slot::Initialized(_) | Slot::Foreign => return Err(BuildError::WrongAccounts),
-        };
+        }
 
-        Ok(Self { account: *account.address(), owner: *owner, is_new })
+        Ok(Self { account: *account.address(), owner: *owner })
     }
 
     pub fn address(&self) -> &Address {
         &self.account
     }
 
-    pub fn is_new(&self) -> bool {
-        self.is_new
-    }
-
-    /// What the owner must hold to wrap `lamports`: those, and the rent of a new account until the
-    /// close returns it.
+    /// What the owner must hold to wrap `lamports`: those, and the rent of the account until the
+    /// close returns it. It counts the rent whether or not the account exists, so the refusal is
+    /// the same for a plan and its transaction.
     pub fn lamports_needed(&self, lamports: u64) -> Result<u64, BuildError> {
         let space = u64::try_from(TOKEN_ACCOUNT_LEN).map_err(|_| BuildError::TooLarge)?;
-        let rent = if self.is_new { rent_exempt_minimum(space)? } else { 0 };
 
-        lamports.checked_add(rent).ok_or(BuildError::TooLarge)
+        lamports.checked_add(rent_exempt_minimum(space)?).ok_or(BuildError::TooLarge)
     }
 }
 
 impl Build<'_> {
-    /// Creates a new wrapped SOL account, funded by its owner.
+    /// Creates the wrapped SOL account idempotently, funded by its owner.
     pub fn open_wrapped_sol(&mut self, wrapped: &WrappedSol) -> Result<(), BuildError> {
-        if !wrapped.is_new {
-            return Ok(());
-        }
-
         let funder = Meta::writable_signer(&wrapped.owner);
 
         self.create_associated_token_account_funded_by(funder, &wrapped.account, &wrapped.owner, &WRAPPED_SOL, &TOKEN)
@@ -86,13 +78,8 @@ impl Build<'_> {
         self.instruction(&TOKEN, &[Meta::writable(&wrapped.account)], &[SYNC_NATIVE])
     }
 
-    /// Closes a new account to its owner, which gets its wrapped SOL and its rent as lamports. An
-    /// existing account stays open.
+    /// Closes the account to its owner, which gets all its wrapped SOL and its rent as lamports.
     pub fn close_wrapped_sol(&mut self, wrapped: &WrappedSol) -> Result<(), BuildError> {
-        if !wrapped.is_new {
-            return Ok(());
-        }
-
         let accounts = [Meta::writable(&wrapped.account), Meta::writable(&wrapped.owner), Meta::signer(&wrapped.owner)];
 
         self.instruction(&TOKEN, &accounts, &[CLOSE_ACCOUNT])

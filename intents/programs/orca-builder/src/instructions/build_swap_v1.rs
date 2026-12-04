@@ -118,12 +118,9 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
 
     match &output_holding {
         Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
-        Holding::Token => build.ensure_associated_token_account(
-            owner_output,
-            owner,
-            &output.mint,
-            &output.token_program,
-        )?,
+        Holding::Token => {
+            build.ensure_associated_token_account(owner_output, owner, &output.mint, &output.token_program)?
+        }
     }
 
     let swap = Swap { pool: &pool_address, head: &pool, owner, direction, input, output };
@@ -206,8 +203,7 @@ fn input_holding(
     Ok(Holding::Sol(wrapped))
 }
 
-/// SOL out goes only to a new wrapped SOL account, because the build closes only an account that it
-/// creates.
+/// SOL out goes to the owner's wrapped SOL account, which the build then closes to the owner.
 fn output_holding(
     account: &AccountView,
     output: &Side,
@@ -219,10 +215,6 @@ fn output_holding(
     }
 
     let wrapped = WrappedSol::read(account, owner)?;
-
-    if !wrapped.is_new() {
-        return Err(Refusal::WrappedSolAccountExists.into());
-    }
 
     if request.owner_lamports < wrapped.lamports_needed(0)? {
         return Err(Refusal::NoSolForWrappedRent.into());

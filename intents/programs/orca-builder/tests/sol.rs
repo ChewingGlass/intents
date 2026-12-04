@@ -192,7 +192,7 @@ fn swaps_usdc_for_sol_through_a_new_wrapped_account_that_it_closes() {
 
 #[test]
 fn swaps_wrapped_sol_as_before() {
-    let Setup { mut svm, wallets } = setup(Holdings { lamports: 0, wrapped_sol: 2 * SOL, usdc: 0 }).unwrap();
+    let Setup { mut svm, wallets } = setup(Holdings { lamports: OWNER_FLOAT, wrapped_sol: 2 * SOL, usdc: 0 }).unwrap();
     let owner = wallets.owner.pubkey();
     let swap = Swap {
         implementation: SWAP_IMPLEMENTATION,
@@ -242,11 +242,29 @@ fn a_sol_swap_of_more_than_the_owner_holds_is_refused() {
 }
 
 #[test]
-fn a_swap_for_sol_into_an_existing_wrapped_account_is_refused() {
+fn a_swap_for_sol_into_a_wrapped_account_that_someone_else_funded_pays_it_all_to_the_owner() {
     let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 5, usdc: 100 * USDC_UNIT };
-    let Setup { svm, wallets } = setup(holdings).unwrap();
+    let Setup { mut svm, wallets } = setup(holdings).unwrap();
+    let owner = wallets.owner.pubkey();
+    let wrapped_lamports = lamports(&svm, &token_address(&owner, &WRAPPED_SOL).unwrap());
+    let plan = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, SOL / 1_000)).unwrap()).unwrap().plan;
 
-    let result = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, 1)).unwrap());
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert_eq!(result.err(), refused(Refusal::WrappedSolAccountExists));
+    assert!(lamports(&svm, &owner) >= OWNER_FLOAT + SOL / 1_000 + wrapped_lamports);
+    assert!(wrapped_sol_is_closed(&svm, &owner));
+}
+
+#[test]
+fn swaps_sol_through_an_existing_wrapped_account_and_closes_it_to_the_owner() {
+    let holdings = Holdings { lamports: 2 * SOL, wrapped_sol: 5, usdc: 0 };
+    let Setup { mut svm, wallets } = setup(holdings).unwrap();
+    let owner = wallets.owner.pubkey();
+    let wrapped_lamports = lamports(&svm, &token_address(&owner, &WRAPPED_SOL).unwrap());
+    let plan = prepare(&svm, &documents(&wallets, &sol_for_usdc(SOL, USDC_UNIT)).unwrap()).unwrap().plan;
+
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+
+    assert_eq!(lamports(&svm, &owner), SOL + wrapped_lamports);
+    assert!(wrapped_sol_is_closed(&svm, &owner));
 }
