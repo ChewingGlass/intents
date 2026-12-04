@@ -1,0 +1,26 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.deposit",
+  "version": "1.0.0",
+  "annotations": { "draft": "Needs spec additions S3 (account-bytes output) and S5 (read bound). See report section 5." },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "venue", "type": "address", "labelKind": "perpVenue" },
+    { "name": "subaccount", "type": "u8" },
+    { "name": "asset", "type": "mint", "labelKind": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
+  ],
+  "outputs": [
+    { "name": "tradingAccount", "type": "address" }
+  ],
+  "display": "Deposit {inputs.amount} {inputs.asset} to perp account {outputs.tradingAccount}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.asset}", "max": "{inputs.amount}" },
+      "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.asset}" },
+    { "readBound": { "read": "chewing.glass/perp.account@^1", "inputs": { "owner": "{inputs.owner}", "venue": "{inputs.venue}", "subaccount": "{inputs.subaccount}" },
+                     "output": "collateral", "increase": { "min": "{inputs.amount}" } },
+      "message": "collateral of {outputs.tradingAccount} grows by at least {inputs.amount}" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" }, "message": "nothing else leaves {inputs.owner}" }
+  ]
+}

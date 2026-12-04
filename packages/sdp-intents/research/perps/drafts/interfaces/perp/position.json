@@ -1,0 +1,22 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.position",
+  "version": "1.0.0",
+  "annotations": { "draft": "Checkable point read. Postconditions of the write interfaces name it (S5), so each implementation must be a tier 1 read that runs under CPI. It holds only stored state, no PnL or liquidation price. size is signed base atoms: positive long, negative short. quoteBasis is the signed quote amount that the position cost, so a fill price is -delta(quoteBasis) / delta(size)." },
+  "read": true,
+  "inputs": [
+    { "name": "owner", "type": "address" },
+    { "name": "market", "type": "address", "labelKind": "perpMarket" },
+    { "name": "subaccount", "type": "u8" }
+  ],
+  "outputs": [
+    { "name": "tradingAccount", "type": "address" },
+    { "name": "size", "type": "i64", "display": { "amount": { "decimals": "{outputs.baseDecimals}" } } },
+    { "name": "quoteBasis", "type": "i64", "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "baseDecimals", "type": "u8" },
+    { "name": "quoteMint", "type": "mint" }
+  ],
+  "display": "Position of {inputs.owner} in perp {inputs.market}",
+  "postConditions": []
+}

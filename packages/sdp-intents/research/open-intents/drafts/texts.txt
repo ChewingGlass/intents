@@ -1,0 +1,48 @@
+Drafts of the texts that an owner signs. Addresses are shortened here only; the real text prints
+each address in full, or "your vault" for the signer's own vault. Times need the time display of
+spec 1.8 (not built): today a u64 input renders as a plain integer.
+
+--- 1. Post an open order from a bunker (sdp.order.post, a program recipe, tier 1) ---
+
+chewing.glass/sdp.order.post@1.0.0
+
+post order 7 of your vault: sell up to 100 of 4zMMC9sr... for at least 0.52 of So111111..., starting at 0.55 and falling to it by 2026-12-04T12:30:00Z; any filler in parts of at least 10, only none until none; expires 2026-12-05T12:00:00Z, then anyone returns the rest to your vault
+
+Rent: up to 0.0075 SOL from your vault   (illustrative: order 360 B, escrow and receive ATAs, at mainnet rent)
+Network: Devnet
+Nonce: 3-8xYz...
+Valid: 2026-12-04 12:00:00 to 12:05:00 UTC
+
+Note: the renderer prints an absent optional input as "none" in a message
+(crates/render/src/template.rs:92), so the clause reads "only none until none". That is legible
+but poor. Either add a template form that drops a clause when its input is absent, or use two
+implementations, one with `"applies": [{ "value": "{inputs.filler}", "present": false }]` and
+one with `present: true`, each with its own message.
+
+--- 2. Cancel one order (sdp.order.cancel, static recipe, tier 1) ---
+
+chewing.glass/sdp.order.cancel@1.0.0
+
+cancel order 7 of your vault, returning at least 60 of 4zMMC9sr... to your vault
+
+Network: Devnet
+Nonce: 3-Qp4r...
+Valid: 2026-12-04 13:00:00 to 13:05:00 UTC
+
+--- 3. Stop every order and every unsent text at once ---
+
+Two moves, one text each, or one flow:
+  a. bunker cancel of every lane (moves the epoch): every unsent text stops.
+  b. sdp.order.invalidateAll: every posted order stops filling, and anyone can close them.
+A bunker-native order (option C of the report) needs only (a), because the order stores the
+epoch it was posted under.
+
+--- 4. What a filler's transaction holds (v1) ---
+
+[compute budget]
+[filler's own instructions, optional: a flash loan of the buy token, or nothing]
+[order.fill { give, pay }]                      <- the only instruction that the order checks
+[filler's own instructions, optional: swap the sell token back to the buy token, repay]
+
+The fee payer is the filler. Nothing in the transaction carries the owner's signature, and no
+registry instruction runs.

@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.markets",
+  "version": "1.0.0",
+  "annotations": { "draft": "Every market of a venue, for naming and prices. A market is the address that the write interfaces take. fundingRates is per hour in millionths of the mark price, positive when longs pay. maxLeverage is in hundredths at the smallest size tier." },
+  "read": true,
+  "inputs": [
+    { "name": "venue", "type": "address", "labelKind": "perpVenue" }
+  ],
+  "outputs": [
+    { "name": "quoteMint", "type": "mint" },
+    { "name": "markets", "type": { "array": "address" } },
+    { "name": "symbols", "type": { "array": "string" } },
+    { "name": "baseDecimals", "type": { "array": "u8" } },
+    { "name": "markPrices", "type": { "array": "u64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "fundingRates", "type": { "array": "i64" } },
+    { "name": "openInterest", "type": { "array": "u64" }, "display": { "amount": { "decimals": "{outputs.baseDecimals}" } } },
+    { "name": "maxLeverage", "type": { "array": "u32" } }
+  ],
+  "display": "Perp markets of {inputs.venue}",
+  "postConditions": []
+}

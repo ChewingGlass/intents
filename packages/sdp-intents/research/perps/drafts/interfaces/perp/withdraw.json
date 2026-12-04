@@ -1,0 +1,26 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.withdraw",
+  "version": "1.0.0",
+  "annotations": { "draft": "A venue that can queue a withdrawal (Phoenix) implements perp.requestWithdrawal with settlement async instead." },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "venue", "type": "address", "labelKind": "perpVenue" },
+    { "name": "subaccount", "type": "u8" },
+    { "name": "asset", "type": "mint", "labelKind": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
+  ],
+  "outputs": [
+    { "name": "tradingAccount", "type": "address" }
+  ],
+  "display": "Withdraw {inputs.amount} {inputs.asset} from perp account {outputs.tradingAccount}",
+  "postConditions": [
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.asset}", "min": "{inputs.amount}" },
+      "message": "{inputs.owner} receives at least {inputs.amount} of {inputs.asset}" },
+    { "readBound": { "read": "chewing.glass/perp.account@^1", "inputs": { "owner": "{inputs.owner}", "venue": "{inputs.venue}", "subaccount": "{inputs.subaccount}" },
+                     "output": "collateral", "decrease": { "max": "{inputs.amount}" } },
+      "message": "collateral of {outputs.tradingAccount} falls by at most {inputs.amount}" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" }, "message": "nothing else leaves {inputs.owner}" }
+  ]
+}

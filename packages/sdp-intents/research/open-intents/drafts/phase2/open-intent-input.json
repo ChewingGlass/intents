@@ -1,0 +1,45 @@
+{
+  "annotations": {
+    "draft": "Phase 2, generic layer. An interface-only stated intent as the input of order.post. The order builder derives the terms from the nested interface's resolved postconditions. Spec additions: an `open` input flag, an intent document with no implementation (only as such an input), the openability rule at parse, and nested rendering from the interface's display and postcondition messages."
+  },
+  "interface": {
+    "spec": "sdp-intents@1.8",
+    "kind": "interface",
+    "id": "chewing.glass/order.postIntent",
+    "version": "1.0.0",
+    "settlement": "async",
+    "inputs": [
+      { "name": "owner", "type": "address", "signer": true },
+      { "name": "orderId", "type": "u64", "from": "{reads.quote.outputs.orderId}" },
+      { "name": "outcome", "type": "intent", "open": true },
+      { "name": "expiresAt", "type": "u64", "display": { "time": true } }
+    ],
+    "outputs": [{ "name": "order", "type": "address" }],
+    "display": "Post {inputs.outcome} for any filler until {inputs.expiresAt}",
+    "postConditions": [
+      { "noOtherOutflows": { "from": "{inputs.owner}" }, "message": "nothing leaves {inputs.owner} except to escrow" }
+    ]
+  },
+  "intent": {
+    "spec": "sdp-intents@1.8",
+    "kind": "intent",
+    "interface": "chewing.glass/order.postIntent@^1",
+    "implementation": "chewing.glass/sdp.order.postIntent@^1",
+    "inputs": {
+      "owner": "<vault>",
+      "orderId": "7",
+      "outcome": {
+        "interface": "chewing.glass/token.swap@^1.2",
+        "implementation": null,
+        "inputs": { "owner": "<vault>", "sell": "4zMMC9sr...", "buy": "So111111...", "amount": "100000000", "minOut": "520000000", "pool": null }
+      },
+      "expiresAt": "1796474400"
+    }
+  },
+  "openability": [
+    "Every postcondition of the nested interface is outflow, inflow, or noOtherOutflows.",
+    "Every value of those postconditions is an input or a literal. A value from an output trusts a recipe, and an open intent has none.",
+    "Each outflow and each inflow names the one signer input. At least one inflow exists, so the terms never pay whoever finds them.",
+    "token.swap passes. vault.deposit, vault.withdraw and stake.liquid fail: their minted side is an output. token.transfer fails: it has no inflow. Every authority interface fails."
+  ]
+}

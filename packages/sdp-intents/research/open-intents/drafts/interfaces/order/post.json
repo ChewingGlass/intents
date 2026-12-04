@@ -1,0 +1,40 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/order.post",
+  "version": "1.0.0",
+  "annotations": {
+    "draft": "An open swap order. The owner's tokens move to the order's escrow now. Anyone fills later, by any route: each fill pays the owner at least the order's price for what it takes, in the same instruction. Spec 1.8 adds the time display (not built).",
+    "settles": "Fills are atomic inside order.fill, which no intent runs. This intent bounds only what leaves the owner now."
+  },
+  "settlement": "async",
+  "suggestions": "chewing.glass/assets",
+  "reads": [
+    { "name": "quote", "interface": "chewing.glass/order.post.quote@^1",
+      "inputs": { "owner": "{inputs.owner}", "sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}" } }
+  ],
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "orderId", "type": "u64", "from": "{reads.quote.outputs.orderId}" },
+    { "name": "sell", "type": "mint", "labelKind": "mint" },
+    { "name": "buy", "type": "mint", "labelKind": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.sell}" } } },
+    { "name": "minOut", "type": "u64", "display": { "amount": { "mint": "{inputs.buy}" } } },
+    { "name": "startMinOut", "type": "u64", "display": { "amount": { "mint": "{inputs.buy}" } }, "default": "{inputs.minOut}" },
+    { "name": "auctionEnds", "type": "u64", "display": { "time": true }, "from": "{reads.quote.outputs.auctionEnds}" },
+    { "name": "expiresAt", "type": "u64", "display": { "time": true } },
+    { "name": "minFill", "type": "u64", "display": { "amount": { "mint": "{inputs.sell}" } }, "default": "{inputs.amount}" },
+    { "name": "filler", "type": "address", "optional": true },
+    { "name": "exclusiveUntil", "type": "u64", "optional": true, "display": { "time": true } }
+  ],
+  "outputs": [
+    { "name": "order", "type": "address" }
+  ],
+  "display": "Sell {inputs.amount} {inputs.sell} for at least {inputs.minOut} {inputs.buy} until {inputs.expiresAt}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.sell}", "max": "{inputs.amount}" },
+      "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.sell} to escrow" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" },
+      "message": "nothing else leaves {inputs.owner}" }
+  ]
+}

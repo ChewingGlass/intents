@@ -1,0 +1,42 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "implementation",
+  "id": "chewing.glass/phoenix.perp.buy",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/perp.buy@^1",
+  "annotations": {
+    "builder": "Placeholder until phoenix-builder exists. build_buy_v1 reads num_arenas of GTI and ATB, reads the market entry of PerpAssetMap, converts size to base lots and maxPrice to ticks (floor), refuses a size that is not whole lots, and emits one PlaceMarketOrder (ImmediateOrCancel, side 0, order_flags 0, self_trade_behavior 0 Abort, last_valid_slot from the plan).",
+    "reads": "perp.position and perp.orders postconditions resolve to chewing.glass/phoenix.perp.position and chewing.glass/phoenix.perp.orders (S5)."
+  },
+  "applies": [
+    { "account": "{inputs.market}", "owner": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih" }
+  ],
+  "message": "buy at most {inputs.size} of Phoenix perp {inputs.market} for {outputs.tradingAccount} at {inputs.maxPrice} or less, immediate or cancel",
+  "recipe": {
+    "kind": "program",
+    "program": "PHXbui1der1111111111111111111111111111111111",
+    "accounts": [
+      { "name": "owner", "address": "{inputs.owner}" },
+      { "name": "market", "address": "{inputs.market}" },
+      { "name": "globalConfig", "address": "2zskx2iyCvb6Stg7RBZkt1f6MrF4dpYtMG3yMvKwqtUZ" },
+      { "name": "perpAssetMap", "address": "2nHGAaEw3D5dd4hVueaUNoygkQFmoeKqRQWnSPqSMFUC" },
+      { "name": "gti0", "address": "HCrPXLByGqRh2szQi3gj7oRdRVBNi1gccAyn4CQCT3HK" },
+      { "name": "atb0", "address": "2U32rSzzrQS3eVmGHsnbw5kcqKF3wQXpHGd3hMq5YJok" },
+      { "name": "spline", "address": { "pda": { "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih", "seeds": [ { "value": "spline", "encoding": "utf8" }, { "value": "{inputs.market}", "encoding": "address" } ] } } },
+      { "name": "trader", "address": { "pda": { "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih", "seeds": [ { "value": "trader", "encoding": "utf8" }, { "value": "{inputs.owner}", "encoding": "address" }, { "value": "00", "encoding": "hex" }, { "value": "{inputs.subaccount}", "encoding": "u8" } ] } } }
+    ],
+    "data": [
+      { "value": "<sha256(global:build_buy_v1)[..8]>", "encoding": "hex" },
+      { "value": "{inputs.size}", "encoding": "u64le" },
+      { "value": "{inputs.maxPrice}", "encoding": "u64le" },
+      { "value": "{inputs.clientOrderId}", "encoding": "borsh" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ],
+    "outputs": { "tradingAccount": "trader" }
+  },
+  "postConditions": [
+    { "invokesOnly": [ { "program": "EtrnLzgbS7nMMy5fbD42kXiUzGg8XQzJ972Xtk1cjWih", "instructions": ["5a76c0fcc0632791"] } ],
+      "message": "only Phoenix PlaceMarketOrder runs" }
+  ]
+}

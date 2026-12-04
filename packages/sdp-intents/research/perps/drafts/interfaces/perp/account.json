@@ -1,0 +1,27 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.account",
+  "version": "1.0.0",
+  "annotations": { "draft": "Account-level margin. collateral is stored state and checkable. equity, free, withdrawable, the margins and leverage are computed at the venue's mark price. leverage is in hundredths: 250 is 2.5x." },
+  "read": true,
+  "inputs": [
+    { "name": "owner", "type": "address" },
+    { "name": "venue", "type": "address", "labelKind": "perpVenue" },
+    { "name": "subaccount", "type": "u8" }
+  ],
+  "outputs": [
+    { "name": "tradingAccount", "type": "address" },
+    { "name": "quoteMint", "type": "mint" },
+    { "name": "collateral", "type": "i64", "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "equity", "type": "i64", "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "freeCollateral", "type": "i64", "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "withdrawable", "type": "u64", "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "initialMargin", "type": "u64", "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "maintenanceMargin", "type": "u64", "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "leverage", "type": "u32" },
+    { "name": "liquidatable", "type": "bool" }
+  ],
+  "display": "Perp account of {inputs.owner} at {inputs.venue}",
+  "postConditions": []
+}

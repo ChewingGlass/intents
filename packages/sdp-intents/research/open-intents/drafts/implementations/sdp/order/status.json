@@ -1,0 +1,27 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/sdp.order.status",
+  "version": "1.0.0",
+  "cluster": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  "implements": "chewing.glass/order.status@^1",
+  "annotations": { "layout": "OrderV1 of drafts/program/order.rs. Offsets count from the start of the account data, so they include the 8-byte discriminator." },
+  "message": "order {inputs.order} of {outputs.owner} has {outputs.remaining} of {outputs.sell} left and has received {outputs.received} of {outputs.buy}",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      { "name": "order", "address": "{inputs.order}" }
+    ],
+    "outputs": {
+      "owner": { "address": { "account": "{accounts.order}", "owner": "Ordr1111111111111111111111111111111111111111", "offset": "20" } },
+      "sell": { "address": { "account": "{accounts.order}", "owner": "Ordr1111111111111111111111111111111111111111", "offset": "92" } },
+      "buy": { "address": { "account": "{accounts.order}", "owner": "Ordr1111111111111111111111111111111111111111", "offset": "124" } },
+      "remaining": { "sub": [
+        { "u64": { "account": "{accounts.order}", "owner": "Ordr1111111111111111111111111111111111111111", "offset": "220" } },
+        { "u64": { "account": "{accounts.order}", "owner": "Ordr1111111111111111111111111111111111111111", "offset": "228" } }
+      ] },
+      "received": { "u64": { "account": "{accounts.order}", "owner": "Ordr1111111111111111111111111111111111111111", "offset": "236" } },
+      "expiresAt": { "u64": { "account": "{accounts.order}", "owner": "Ordr1111111111111111111111111111111111111111", "offset": "276" } }
+    }
+  }
+}

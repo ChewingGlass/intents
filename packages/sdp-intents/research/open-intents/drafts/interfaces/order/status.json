@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "interface",
+  "id": "chewing.glass/order.status",
+  "version": "1.0.0",
+  "read": true,
+  "annotations": {
+    "draft": "A point read of one order. The wallet shows it, and a filler polls it. order.list (a program read over the owner's profile count) lists an owner's orders with no getProgramAccounts."
+  },
+  "inputs": [
+    { "name": "order", "type": "address", "labelKind": "order" }
+  ],
+  "outputs": [
+    { "name": "owner", "type": "address" },
+    { "name": "sell", "type": "mint" },
+    { "name": "buy", "type": "mint" },
+    { "name": "remaining", "type": "u64", "display": { "amount": { "mint": "{outputs.sell}" } } },
+    { "name": "received", "type": "u64", "display": { "amount": { "mint": "{outputs.buy}" } } },
+    { "name": "expiresAt", "type": "u64" }
+  ],
+  "display": "Status of order {inputs.order}",
+  "postConditions": []
+}

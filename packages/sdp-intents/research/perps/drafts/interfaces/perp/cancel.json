@@ -1,0 +1,94 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.cancel",
+  "version": "1.0.0",
+  "annotations": {
+    "draft": "Without orderId it cancels every order of the account in the market. orderId is the opaque id that perp.orders returns."
+  },
+  "inputs": [
+    {
+      "name": "owner",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "market",
+      "type": "address",
+      "labelKind": "perpMarket"
+    },
+    {
+      "name": "subaccount",
+      "type": "u8"
+    },
+    {
+      "name": "orderId",
+      "type": "u128",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "tradingAccount",
+      "type": "address"
+    },
+    {
+      "name": "venue",
+      "type": "address"
+    }
+  ],
+  "display": "Cancel perp orders in {inputs.market}",
+  "postConditions": [
+    {
+      "readBound": {
+        "read": "chewing.glass/perp.position@^1",
+        "inputs": {
+          "owner": "{inputs.owner}",
+          "market": "{inputs.market}",
+          "subaccount": "{inputs.subaccount}"
+        },
+        "output": "size",
+        "unchanged": true
+      },
+      "message": "position in {inputs.market} does not change"
+    },
+    {
+      "readBound": {
+        "read": "chewing.glass/perp.orders@^1",
+        "inputs": {
+          "owner": "{inputs.owner}",
+          "market": "{inputs.market}",
+          "subaccount": "{inputs.subaccount}",
+          "venue": "{outputs.venue}"
+        },
+        "output": "bidSize",
+        "increase": {
+          "max": "0"
+        }
+      },
+      "message": "resting bids in {inputs.market} do not grow"
+    },
+    {
+      "readBound": {
+        "read": "chewing.glass/perp.orders@^1",
+        "inputs": {
+          "owner": "{inputs.owner}",
+          "market": "{inputs.market}",
+          "subaccount": "{inputs.subaccount}",
+          "venue": "{outputs.venue}"
+        },
+        "output": "askSize",
+        "increase": {
+          "max": "0"
+        }
+      },
+      "message": "resting asks in {inputs.market} do not grow"
+    },
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.owner}"
+      },
+      "message": "nothing leaves {inputs.owner}"
+    }
+  ]
+}

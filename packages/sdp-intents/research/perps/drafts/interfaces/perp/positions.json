@@ -1,0 +1,28 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.positions",
+  "version": "1.0.0",
+  "annotations": { "draft": "Display read for a wallet. Arrays of one length, one entry per open position, across the owner's subaccounts. Needs S1 (element-wise amount display) and S2 (signed amounts). Prices are quote atoms per whole base unit. leverage is in hundredths. liquidationPrices is 0 where no price liquidates the position. funding is positive when the owner owes it." },
+  "read": true,
+  "inputs": [
+    { "name": "owner", "type": "address" },
+    { "name": "venue", "type": "address", "labelKind": "perpVenue" }
+  ],
+  "outputs": [
+    { "name": "quoteMint", "type": "mint" },
+    { "name": "tradingAccounts", "type": { "array": "address" } },
+    { "name": "markets", "type": { "array": "address" } },
+    { "name": "baseDecimals", "type": { "array": "u8" } },
+    { "name": "sizes", "type": { "array": "i64" }, "display": { "amount": { "decimals": "{outputs.baseDecimals}" } } },
+    { "name": "entryPrices", "type": { "array": "u64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "markPrices", "type": { "array": "u64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "unrealizedPnl", "type": { "array": "i64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "margins", "type": { "array": "u64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "leverage", "type": { "array": "u32" } },
+    { "name": "liquidationPrices", "type": { "array": "u64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "funding", "type": { "array": "i64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } }
+  ],
+  "display": "Perp positions of {inputs.owner} at {inputs.venue}",
+  "postConditions": []
+}

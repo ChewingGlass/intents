@@ -1,0 +1,32 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.orders",
+  "version": "1.0.0",
+  "annotations": { "draft": "Open orders of one account. Without market it lists every market, and the scalar counts are 0. With market, count, bidSize and askSize hold that market's totals; the write interfaces bound those (S5). sides: true is a bid. clientOrderIds is 0 where the venue stores none. placedAt is a slot." },
+  "read": true,
+  "inputs": [
+    { "name": "owner", "type": "address" },
+    { "name": "venue", "type": "address", "labelKind": "perpVenue" },
+    { "name": "market", "type": "address", "labelKind": "perpMarket", "optional": true },
+    { "name": "subaccount", "type": "u8" }
+  ],
+  "outputs": [
+    { "name": "count", "type": "u32" },
+    { "name": "bidSize", "type": "u64" },
+    { "name": "askSize", "type": "u64" },
+    { "name": "quoteMint", "type": "mint" },
+    { "name": "markets", "type": { "array": "address" } },
+    { "name": "orderIds", "type": { "array": "u128" } },
+    { "name": "clientOrderIds", "type": { "array": "u128" } },
+    { "name": "sides", "type": { "array": "bool" } },
+    { "name": "reduceOnly", "type": { "array": "bool" } },
+    { "name": "baseDecimals", "type": { "array": "u8" } },
+    { "name": "sizes", "type": { "array": "u64" }, "display": { "amount": { "decimals": "{outputs.baseDecimals}" } } },
+    { "name": "remaining", "type": { "array": "u64" }, "display": { "amount": { "decimals": "{outputs.baseDecimals}" } } },
+    { "name": "prices", "type": { "array": "u64" }, "display": { "amount": { "mint": "{outputs.quoteMint}" } } },
+    { "name": "placedAt", "type": { "array": "u64" } }
+  ],
+  "display": "Perp orders of {inputs.owner} at {inputs.venue}",
+  "postConditions": []
+}

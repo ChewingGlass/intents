@@ -1,0 +1,126 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/perp.buy",
+  "version": "1.0.0",
+  "annotations": {
+    "draft": "Immediate or cancel. perp.sell mirrors it with minPrice and deltaMin -size. Prices are quote atoms per whole base unit; sizes are base atoms at the market's baseDecimals."
+  },
+  "inputs": [
+    {
+      "name": "owner",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "market",
+      "type": "address",
+      "labelKind": "perpMarket"
+    },
+    {
+      "name": "subaccount",
+      "type": "u8"
+    },
+    {
+      "name": "size",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "decimals": "{outputs.baseDecimals}"
+        }
+      }
+    },
+    {
+      "name": "maxPrice",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.quoteMint}"
+        }
+      }
+    },
+    {
+      "name": "clientOrderId",
+      "type": "u128",
+      "optional": true
+    }
+  ],
+  "outputs": [
+    {
+      "name": "tradingAccount",
+      "type": "address"
+    },
+    {
+      "name": "venue",
+      "type": "address"
+    },
+    {
+      "name": "baseDecimals",
+      "type": "u8"
+    },
+    {
+      "name": "quoteMint",
+      "type": "mint"
+    }
+  ],
+  "landedOutputs": [
+    {
+      "name": "filled",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "decimals": "{outputs.baseDecimals}"
+        }
+      }
+    },
+    {
+      "name": "quoteSpent",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.quoteMint}"
+        }
+      }
+    }
+  ],
+  "display": "Buy {inputs.size} of perp {inputs.market} at {inputs.maxPrice} or less, now or never",
+  "postConditions": [
+    {
+      "readBound": {
+        "read": "chewing.glass/perp.position@^1",
+        "inputs": {
+          "owner": "{inputs.owner}",
+          "market": "{inputs.market}",
+          "subaccount": "{inputs.subaccount}"
+        },
+        "output": "size",
+        "increase": {
+          "max": "{inputs.size}"
+        }
+      },
+      "message": "position in {inputs.market} grows by at most {inputs.size}"
+    },
+    {
+      "readBound": {
+        "read": "chewing.glass/perp.orders@^1",
+        "inputs": {
+          "owner": "{inputs.owner}",
+          "market": "{inputs.market}",
+          "subaccount": "{inputs.subaccount}",
+          "venue": "{outputs.venue}"
+        },
+        "output": "bidSize",
+        "increase": {
+          "max": "0"
+        }
+      },
+      "message": "resting bids in {inputs.market} do not grow"
+    },
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.owner}"
+      },
+      "message": "nothing leaves {inputs.owner}"
+    }
+  ]
+}

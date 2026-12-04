@@ -1,0 +1,26 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/order.cancel",
+  "version": "1.0.0",
+  "annotations": {
+    "draft": "Ends one order. The escrow's rest returns to the owner, and the rent returns to whoever paid it. order.invalidateAll ends every order of the owner in one call, as the pull program's Invalidate does."
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "order", "type": "address", "labelKind": "order" },
+    { "name": "sell", "type": "mint" },
+    { "name": "remaining", "type": "u64", "display": { "amount": { "mint": "{inputs.sell}" } }, "from": "{reads.status.outputs.remaining}" }
+  ],
+  "reads": [
+    { "name": "status", "interface": "chewing.glass/order.status@^1", "inputs": { "order": "{inputs.order}" } }
+  ],
+  "outputs": [],
+  "display": "Cancel order {inputs.order}, returning {inputs.remaining} {inputs.sell}",
+  "postConditions": [
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.sell}", "min": "{inputs.remaining}" },
+      "message": "{inputs.owner} receives at least {inputs.remaining} of {inputs.sell}" },
+    { "noOtherOutflows": { "from": "{inputs.owner}" },
+      "message": "nothing leaves {inputs.owner}" }
+  ]
+}
