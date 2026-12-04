@@ -1,10 +1,11 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.7",
   "kind": "implementation",
   "id": "chewing.glass/splStakePool.liquid",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.liquid@^1.2",
+  "reads": { "quote": "chewing.glass/splStakePool.liquid.quote@^1" },
   "annotations": {
     "release": "SPL stake pool program SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy, instruction `DepositSol`, on mainnet and devnet. A pool with a SOL deposit authority fails in the simulation, because the recipe does not pass that signer."
   },

@@ -243,6 +243,7 @@ mod tests {
         catalog.compile_interface(&read("interfaces/token/transfer")).unwrap();
         catalog.compile_interface(&read("interfaces/multisig/propose")).unwrap();
         catalog.compile_implementation(&read("implementations/system/token/transfer")).unwrap();
+        catalog.compile_implementation(&read("implementations/squads/v4/propose/quote")).unwrap();
         catalog.compile_implementation(&read("implementations/squads/v4/propose")).unwrap();
 
         catalog

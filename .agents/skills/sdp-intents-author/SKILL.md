@@ -114,7 +114,8 @@ to copy. A new builder:
   `{reads.quote.outputs.minOut}`. `default` is a value that the person can change. `new` makes a
   fresh key for a signer. A bound that depends on chain state, such as a minimum output, comes from
   a quote interface `<interface>.quote`, whose outputs have the names of the inputs that they fill.
-  Write its implementation as a static read with computed outputs (DESIGN.md 4.20, 4.21). An input
+  Write its implementation as a static read with computed outputs (DESIGN.md 4.20, 4.21). Each
+  action implementation binds its quote in `"reads": { "quote": "<org>/<impl>.quote@^1" }`. An input
   that the person picks from a list states a `labelKind`. `lint` refuses an input with no place.
 - The message prints every input that can change what the transaction does, unless a
   postcondition names it, `applies` pins it or requires it absent, it is a signer or a `new` key,

@@ -1283,7 +1283,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, a postcondition loosened, or a postcondition's message changed | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
 | Minor | An optional input added, a postcondition tightened, or input sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, or an optional input handled |
-| Patch | Display wording | Message wording |
+| Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
 major keeps each input, output, landed output, and postcondition of the version below it at its
@@ -1404,6 +1404,10 @@ versions add these parts:
 - Spec 1.6: in an implementation, `ComputeDocV1 { nodes, outputs }` after `BuildDocV1`, which holds
   a static read's computed outputs (4.20). An implementation with computed outputs writes the earlier
   parts, empty when it has none.
+- Spec 1.7: in an implementation, `ReadBindingsDocV1 { bindings }` after `ComputeDocV1`, which names
+  a table of `ReadBindingV1 { read: PoolRefV1, implementation: DocumentRefV1 }` (4.21). The
+  implementation names its lowest accepted version. A read implementation binds nothing. An
+  implementation with bindings writes the earlier parts, empty when it has none.
 
 ```rust
 #[repr(C)] pub struct InterfaceSourcesV1 { pub reads: TableRefV1, pub read_inputs: TableRefV1, pub input_sources: TableRefV1 }
@@ -1412,6 +1416,8 @@ versions add these parts:
 #[repr(C)] pub struct InputSourceV1 { pub input: u8, pub kind: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct ComputeDocV1 { pub nodes: TableRefV1, pub outputs: TableRefV1 }
 #[repr(C)] pub struct ComputeNodeV1 { pub op: u8, pub value_type: u8, pub payload: [u8; 6] }
+#[repr(C)] pub struct ReadBindingsDocV1 { pub bindings: TableRefV1 }
+#[repr(C)] pub struct ReadBindingV1 { pub read: PoolRefV1, pub implementation: DocumentRefV1 }
 #[repr(C)] pub struct EventV1 { pub name: PoolRefV1, pub program: ValueRefV1, pub discriminator: [u8; 8], pub fields: RangeV1 }
 #[repr(C)] pub struct EventFieldV1 { pub name: PoolRefV1, pub field_type: u8 }
 #[repr(C)] pub struct EventTypeV1 { pub kind: u8, pub payload: [u8; 3] }
@@ -1451,7 +1457,7 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Document | 10,000 bytes, so a version account fits a 10,240-byte CPI allocation |
 | Byte pool, template | 4,096 and 256 bytes |
 | Inputs, outputs, postconditions, literals | 16, 8, 8, 16 |
-| Reads, read inputs, compute nodes | 4, 16, 64 |
+| Reads, read inputs, compute nodes, read bindings | 4, 16, 64, 4 |
 | `applies` hints | 4 |
 | Programs, accounts, seeds, instructions, segments | 16, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
@@ -2404,8 +2410,23 @@ reads them. The postconditions bound every value, whatever its source.
    interface in its catalog, so the read interfaces compile first.
 7. A quote interface is named `<interface>.quote`, such as `vault.deposit.quote`. Its outputs have
    the names of the inputs that they fill. Each protocol implements it, as a static read with
-   computed outputs where it can (4.20), and a client picks the implementation with `applies`.
-   `multisig.propose.quote` serves every `propose` interface of a multisig.
+   computed outputs where it can (4.20). `multisig.propose.quote` serves every `propose` interface
+   of a multisig.
+8. An implementation binds each read to the read implementation that serves it, from spec 1.7. A
+   client runs the bound implementation. A read without a binding takes the read interface's one
+   match by `applies`, and a client refuses more than one.
+
+```json
+"implements": "chewing.glass/token.create@^3.1",
+"reads": { "quote": "chewing.glass/token2022.create.quote@^1" }
+```
+
+The compiler checks that the bound implementation implements the read's interface in the same
+major. It requires a binding when two implementations of the read interface in its catalog have no
+`applies` hints that exclude each other (`missingReadBinding`). Two hints on the same input exclude
+each other when they require two values, present and absent, or two owners. The names of two
+documents never relate them, so `token2022.create.quote` serves `token2022.create` only through
+the binding.
 
 An input that the person picks from a list states a `labelKind`, such as `mint`, `vault`, `pool`,
 `validator`, `stake.account`, `metadata`, `multisig`, or `proposal`. A client may know these kinds,

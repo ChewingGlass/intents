@@ -88,6 +88,13 @@ fn files(folder: &str) -> Vec<SourceFile> {
     files
 }
 
+/// The `id` that a definition states.
+fn stated_id(text: &str) -> String {
+    let value: Value = serde_json::from_str(text).unwrap();
+
+    value["id"].as_str().unwrap().to_owned()
+}
+
 fn compile_tree() -> Tree {
     let mut catalog = publishers();
     let circuits = files("circuits")
@@ -101,6 +108,7 @@ fn compile_tree() -> Tree {
     // An interface names the read interfaces that fill its inputs, so the reads compile first.
     let (reads, writes): (Vec<SourceFile>, Vec<SourceFile>) =
         files("interfaces").into_iter().partition(|file| file.text.contains(r#""read": true"#));
+    let read_ids: Vec<String> = reads.iter().map(|file| format!("\"{}@", stated_id(&file.text))).collect();
     let interfaces = reads
         .into_iter()
         .chain(writes)
@@ -111,11 +119,16 @@ fn compile_tree() -> Tree {
         })
         .collect();
 
-    // A flow names other implementations, so it compiles after them.
+    // An implementation binds the implementations of its reads, and a flow names other
+    // implementations, so each compiles after them.
     let (flows, others): (Vec<SourceFile>, Vec<SourceFile>) =
         files("implementations").into_iter().partition(|file| file.text.contains(r#""kind": "flow""#));
-    let implementations = others
+    let (served_reads, writes): (Vec<SourceFile>, Vec<SourceFile>) = others
         .into_iter()
+        .partition(|file| read_ids.iter().any(|id| file.text.contains(&format!(r#""implements": {id}"#))));
+    let implementations = served_reads
+        .into_iter()
+        .chain(writes)
         .chain(flows)
         .map(|SourceFile { path, text }| {
             let compiled = catalog.compile_implementation(&text).unwrap();
@@ -356,6 +369,7 @@ fn catalog_and_flow(edit: impl Fn(&str) -> String) -> (Catalog, String) {
 
     let (reads, writes): (Vec<SourceFile>, Vec<SourceFile>) =
         files("interfaces").into_iter().partition(|file| file.text.contains(r#""read": true"#));
+    let read_ids: Vec<String> = reads.iter().map(|file| format!("\"{}@", stated_id(&file.text))).collect();
 
     for file in reads.into_iter().chain(writes) {
         catalog.compile_interface(&file.text).unwrap();
@@ -364,7 +378,11 @@ fn catalog_and_flow(edit: impl Fn(&str) -> String) -> (Catalog, String) {
     let (flows, others): (Vec<SourceFile>, Vec<SourceFile>) =
         files("implementations").into_iter().partition(|file| file.text.contains(r#""kind": "flow""#));
 
-    for file in &others {
+    let (served_reads, writes): (Vec<SourceFile>, Vec<SourceFile>) = others
+        .into_iter()
+        .partition(|file| read_ids.iter().any(|id| file.text.contains(&format!(r#""implements": {id}"#))));
+
+    for file in served_reads.iter().chain(&writes) {
         catalog.compile_implementation(&edit(&file.text)).unwrap();
     }
 

@@ -6,6 +6,7 @@ use super::build::BuildDocV1;
 use super::compute::ComputeDocV1;
 use super::landed::LandedDocV1;
 use super::names::{NameV1, NamesDocV1};
+use super::read_bindings::ReadBindingsDocV1;
 use super::segment::Segment;
 use super::shielded::ShieldedEntry;
 use super::view::Implementation;
@@ -13,7 +14,7 @@ use super::wire::{AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, 
 use crate::counts::{check_index, Counts};
 use crate::{
     CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
-    LANDED_MINOR, NAMES_MINOR,
+    LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
 };
 
 impl Implementation<'_> {
@@ -118,7 +119,8 @@ impl Implementation<'_> {
 
     /// A flow's tables, a shielded recipe's protocol, and a static read's outputs are in the
     /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
-    /// landed tables' from spec 1.3, the build's from spec 1.5, and the computed outputs' from spec 1.6.
+    /// landed tables' from spec 1.3, the build's from spec 1.5, the computed outputs' from spec 1.6, and the
+    /// read bindings' from spec 1.7.
     /// The extension holds nothing else.
     fn validate_extension(&self) -> Result<(), SpecError> {
         let recipe_len = self.recipe_extension_len()?;
@@ -130,11 +132,13 @@ impl Implementation<'_> {
         let landed_len = from_minor(LANDED_MINOR, core::mem::size_of::<LandedDocV1>());
         let build_len = from_minor(BUILD_MINOR, core::mem::size_of::<BuildDocV1>());
         let compute_len = from_minor(COMPUTE_MINOR, core::mem::size_of::<ComputeDocV1>());
+        let bindings_len = from_minor(READ_BINDINGS_MINOR, core::mem::size_of::<ReadBindingsDocV1>());
         let expected_len = recipe_len
             .saturating_add(names_len)
             .saturating_add(landed_len)
             .saturating_add(build_len)
-            .saturating_add(compute_len);
+            .saturating_add(compute_len)
+            .saturating_add(bindings_len);
 
         if self.extension().len() != expected_len || (recipe_len > 0 && self.spec_minor() < EXTENSION_MINOR) {
             return Err(SpecError::BadRecipe);
@@ -142,6 +146,7 @@ impl Implementation<'_> {
 
         self.validate_landed()?;
         self.validate_build()?;
+        self.validate_read_bindings()?;
 
         match self.recipe()? {
             RecipeKind::Flow => self.validate_flow(self.literals()?.len()),

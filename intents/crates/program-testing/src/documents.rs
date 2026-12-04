@@ -25,10 +25,10 @@ impl Documents {
                 .map(|publisher| catalog.with_publisher(name, publisher))
                 .map_err(|error| error.to_string())
         })?;
-        let mut catalog = catalog.compile_read_interfaces(std::path::Path::new(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../definitions/chewing.glass/interfaces"
-        )));
+        let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass"));
+        let mut catalog = catalog
+            .compile_read_interfaces(&definitions.join("interfaces"))
+            .compile_read_implementations(&definitions.join("implementations"));
 
         for text in interfaces {
             catalog.compile_interface(text).map_err(|report| report.render("interface.json", text))?;

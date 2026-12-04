@@ -42,7 +42,8 @@ pub fn decompile_implementation(
     let spec_1_3 = !(view.events()?.is_empty() && view.landed()?.is_empty() && view.outcomes()?.is_empty());
     let spec_1_5 = view.recipe()? == RecipeKind::Program && view.stable_build()?;
     let spec_1_6 = !view.computed_outputs()?.is_empty();
-    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6 }.spec(view.recipe()?);
+    let spec_1_7 = !view.read_bindings()?.is_empty();
+    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7 }.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?
         .iter()
@@ -51,6 +52,18 @@ pub fn decompile_implementation(
                 ("address", document.address_source(name.address()?)?),
                 ("label", Value::from(names.template(view.name_label(name)?)?)),
             ]))
+        })
+        .collect::<Result<_, DecompileError>>()?;
+
+    let reads: Vec<(String, Value)> = view
+        .read_bindings()?
+        .iter()
+        .map(|binding| {
+            let read = utf8(view.text(binding.read)?)?.to_owned();
+            let implementation = &binding.implementation;
+            let id = document_name(&implementation.id, view.text(implementation.name)?, organizations)?;
+
+            Ok((read, Value::from(format!("{id}@^{}", caret(implementation.id.version)))))
         })
         .collect::<Result<_, DecompileError>>()?;
 
@@ -70,6 +83,7 @@ pub fn decompile_implementation(
         ("version", Some(Value::from(view.id().version.to_string()))),
         ("cluster", Some(Value::from(cluster_text(view.cluster())))),
         ("implements", Some(Value::from(implements))),
+        ("reads", (!reads.is_empty()).then(|| Value::Object(reads.into_iter().collect()))),
         ("applies", non_empty(applies)),
         ("message", Some(Value::from(names.template(view.message()?)?))),
         ("events", document.events()?),

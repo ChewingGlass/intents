@@ -214,9 +214,12 @@ pub fn spec_address(address: &Address) -> sdp_intents_spec::Address {
 }
 
 pub fn catalog(organization: &Organization) -> Catalog {
-    Catalog::default().with_publisher(&organization.name, spec_address(&organization.address)).compile_read_interfaces(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
-    )
+    let definitions = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass"));
+
+    Catalog::default()
+        .with_publisher(&organization.name, spec_address(&organization.address))
+        .compile_read_interfaces(&definitions.join("interfaces"))
+        .compile_read_implementations(&definitions.join("implementations"))
 }
 
 pub fn report(report: sdp_intents_compiler::diagnostic::Report) -> Failure {

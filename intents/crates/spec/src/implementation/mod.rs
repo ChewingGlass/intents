@@ -15,6 +15,7 @@ mod landed;
 mod names;
 mod payload;
 mod read;
+mod read_bindings;
 mod segment;
 mod shielded;
 mod validate;
@@ -39,6 +40,7 @@ pub use landed::{
 };
 pub use names::{NameV1, NamesDocV1};
 pub use read::{ReadDocV1, ReadOutputV1};
+pub use read_bindings::{ReadBindingV1, ReadBindingsDocV1};
 pub use segment::Segment;
 pub use shielded::{ShieldedDocV1, ShieldedEntry, ShieldedProtocol};
 pub use view::Implementation;

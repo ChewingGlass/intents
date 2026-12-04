@@ -23,6 +23,8 @@ pub const SPEC_1_4: &str = "sdp-intents@1.4";
 pub const SPEC_1_5: &str = "sdp-intents@1.5";
 /// Spec 1.6 adds a read's computed outputs (4.20).
 pub const SPEC_1_6: &str = "sdp-intents@1.6";
+/// Spec 1.7 adds an implementation's read bindings (4.21).
+pub const SPEC_1_7: &str = "sdp-intents@1.7";
 
 /// The `spec` of a document whose fields need minor version `minor`.
 pub fn spec_of_minor(minor: u8) -> &'static str {
@@ -33,7 +35,8 @@ pub fn spec_of_minor(minor: u8) -> &'static str {
         3 => SPEC_1_3,
         4 => SPEC_1_4,
         5 => SPEC_1_5,
-        _ => SPEC_1_6,
+        6 => SPEC_1_6,
+        _ => SPEC_1_7,
     }
 }
 
@@ -100,7 +103,7 @@ pub fn read_kind(object: &mut Object<'_>, kind: &str, sink: &mut Sink) -> Option
     let spec = object.required("spec", sink).and_then(|spec| {
         let text = spec.str(sink)?;
 
-        if ![SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6].contains(&text) {
+        if ![SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7].contains(&text) {
             sink.push(
                 Diagnostic::new(Code::InvalidValue, &spec.pointer, format!("expected `{SPEC}`, found `{text}`"))
                     .help("this compiler reads spec versions 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, and 1.6"),

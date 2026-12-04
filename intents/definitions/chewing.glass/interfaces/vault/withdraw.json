@@ -9,8 +9,8 @@
     "approvals": {
       "chewing.glass/jupiter.lend.vault.withdraw": ["1.0.1"],
       "chewing.glass/kamino.vault.withdraw": ["1.0.1"],
-      "chewing.glass/kamino.lend.vault.withdraw": ["1.1.1"],
-      "chewing.glass/kamino.lend.vault.withdraw.sol": ["1.2.1"],
+      "chewing.glass/kamino.lend.vault.withdraw": ["1.1.2"],
+      "chewing.glass/kamino.lend.vault.withdraw.sol": ["1.2.2"],
       "chewing.glass/ondo.usdy.vault.withdraw": ["1.0.1"],
       "chewing.glass/hastra.prime.vault.withdraw": ["1.0.1"]
     }

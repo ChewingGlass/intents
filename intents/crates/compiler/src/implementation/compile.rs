@@ -31,6 +31,9 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
         build.read_applies(&applies);
     }
 
+    let reads = object.field("reads");
+    build.read_bindings_of(reads.as_ref(), &implements.interface.bytes, object.pointer());
+
     let message = object.required("message", build.sink).and_then(|message| {
         let names = Names::new(build.schema, &[], Allowed { payers: false, accounts: false, builder: false });
 
@@ -60,6 +63,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
             spec_1_3: build.lands(),
             spec_1_5: recipe.stable_build,
             spec_1_6: !build.computed_outputs.is_empty(),
+            spec_1_7: !build.read_bindings.is_empty(),
         };
         let wanted = later.spec(recipe.kind);
         check_stated_spec(envelope.as_ref(), wanted, "implementation", &pointer, build.sink);

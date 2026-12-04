@@ -88,7 +88,8 @@ pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{
         DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
-        LANDED_MINOR, MAGIC, NAMES_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+        LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR,
+        SUGGESTIONS_MINOR,
     };
     pub use crate::implementation::{
         AccountV1, AppliesV1, ConditionV1, DocumentRefV1, FlowDocV1, ImplementationDocV1, InstructionV1,
@@ -99,6 +100,7 @@ pub mod wire {
     pub use crate::implementation::{
         EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedDocV1, LandedV1, OutcomeOutputV1, OutcomeV1,
     };
+    pub use crate::implementation::{ReadBindingV1, ReadBindingsDocV1};
     pub use crate::intent::IntentDocV1;
     pub use crate::interface::{
         InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceReadV1,

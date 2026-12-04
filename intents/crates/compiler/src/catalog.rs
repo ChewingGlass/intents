@@ -135,21 +135,31 @@ impl Catalog {
     /// `definitions/chewing.glass/interfaces`, for a tool or a test that compiles an interface whose
     /// reads name them. A file that does not read or does not compile is skipped.
     pub fn compile_read_interfaces(mut self, root: &std::path::Path) -> Self {
-        let mut folders = vec![root.to_path_buf()];
-        let mut texts = Vec::new();
-
-        while let Some(folder) = folders.pop() {
-            for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
-                match path.is_dir() {
-                    true => folders.push(path),
-                    false => texts.extend(std::fs::read_to_string(path)),
-                }
-            }
+        for text in definition_texts(root).iter().filter(|text| text.contains(r#""read": true"#)) {
+            let _ = self.compile_interface(text);
         }
 
-        texts.sort();
-        for text in texts.iter().filter(|text| text.contains(r#""read": true"#)) {
-            let _ = self.compile_interface(text);
+        self
+    }
+
+    /// Compiles every implementation in the folder `root` and below that implements a read interface
+    /// of the catalog, such as `definitions/chewing.glass/implementations`, for a tool or a test that
+    /// compiles an implementation whose reads bind them. Compile the read interfaces first. A file
+    /// that does not compile is skipped.
+    pub fn compile_read_implementations(mut self, root: &std::path::Path) -> Self {
+        let read_interfaces: Vec<String> = self
+            .interfaces
+            .all()
+            .filter(|interface| interface.schema.read)
+            .map(|interface| format!("\"{}@", interface.id))
+            .collect();
+
+        for text in definition_texts(root) {
+            let serves_read = read_interfaces.iter().any(|id| text.contains(&format!(r#""implements": {id}"#)));
+
+            if serves_read {
+                let _ = self.compile_implementation(&text);
+            }
         }
 
         self
@@ -301,6 +311,24 @@ macro_rules! versioned {
 }
 
 versioned!(CompiledInterface, CompiledImplementation, CompiledCircuit);
+
+/// The text of every file in the folder `root` and below, sorted.
+fn definition_texts(root: &std::path::Path) -> Vec<String> {
+    let mut folders = vec![root.to_path_buf()];
+    let mut texts = Vec::new();
+
+    while let Some(folder) = folders.pop() {
+        for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
+            match path.is_dir() {
+                true => folders.push(path),
+                false => texts.extend(std::fs::read_to_string(path)),
+            }
+        }
+    }
+
+    texts.sort();
+    texts
+}
 
 /// The `id` that a document states, read without compiling it.
 fn stated_id(text: &str) -> Option<String> {

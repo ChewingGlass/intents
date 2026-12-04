@@ -4,7 +4,7 @@
 //! Each check destructures every fixed part with no `..`, so a table that a later minor version
 //! adds does not compile until it has a limit.
 
-use crate::implementation::{ComputeDocV1, FlowDocV1, LandedDocV1, NamesDocV1, ReadDocV1};
+use crate::implementation::{ComputeDocV1, FlowDocV1, LandedDocV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1};
 use crate::interface::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSourcesV1, InterfaceSuggestionsV1};
 use crate::region::Region;
 use crate::wire::{CircuitDocV1, ImplementationDocV1, InterfaceDocV1};
@@ -191,6 +191,10 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
             Bound::table("compute nodes", nodes, COMPUTE_NODES),
             Bound::table("computed outputs", outputs, OUTPUTS),
         ])?;
+    }
+
+    if let Some(ReadBindingsDocV1 { bindings }) = implementation.read_bindings_doc()?.copied() {
+        Bound::table("read bindings", bindings, READS).check()?;
     }
 
     implementation.post_conditions()?.iter().try_for_each(|condition| {

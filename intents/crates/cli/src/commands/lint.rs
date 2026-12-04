@@ -158,17 +158,21 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
     // An interface names the read interfaces that fill its inputs, so the reads compile first.
     let (reads, writes): (Vec<&Definition>, Vec<&Definition>) =
         tree.of_kind(Kind::Interface).partition(|definition| is_read(&definition.text));
+    let read_ids: Vec<String> = reads.iter().filter_map(|definition| stated(&definition.text, "/id")).collect();
 
     for definition in reads.into_iter().chain(writes) {
         let report = catalog.compile_interface(&definition.text).err().unwrap_or_default();
         reports.push(with_position_findings(definition, report));
     }
 
-    // A flow names other implementations, so it compiles after them.
+    // An implementation binds the implementations of its interface's reads, and a flow names other
+    // implementations, so each compiles after them.
     let (flows, others): (Vec<&Definition>, Vec<&Definition>) =
         tree.of_kind(Kind::Implementation).partition(|definition| is_flow(&definition.text));
+    let (served_reads, writes): (Vec<&Definition>, Vec<&Definition>) =
+        others.into_iter().partition(|definition| serves_read(&definition.text, &read_ids));
 
-    for definition in others.into_iter().chain(flows) {
+    for definition in served_reads.into_iter().chain(writes).chain(flows) {
         let report = catalog.compile_implementation(&definition.text).err().unwrap_or_default();
         reports.push(with_position_findings(definition, report));
     }
@@ -180,6 +184,21 @@ fn is_read(text: &str) -> bool {
     serde_json::from_str::<serde_json::Value>(text)
         .ok()
         .is_some_and(|value| value.get("read").and_then(serde_json::Value::as_bool) == Some(true))
+}
+
+/// The string at `pointer` in a definition's JSON.
+fn stated(text: &str, pointer: &str) -> Option<String> {
+    let value = serde_json::from_str::<serde_json::Value>(text).ok()?;
+
+    value.pointer(pointer).and_then(serde_json::Value::as_str).map(str::to_owned)
+}
+
+/// Whether the implementation implements one of the read interfaces `read_ids`.
+fn serves_read(text: &str, read_ids: &[String]) -> bool {
+    let implements = stated(text, "/implements").unwrap_or_default();
+    let id = implements.split('@').next().unwrap_or_default();
+
+    read_ids.iter().any(|read| read == id)
 }
 
 fn is_flow(text: &str) -> bool {

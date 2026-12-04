@@ -7,11 +7,11 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/pumpFun.curve.swap.buy": ["1.0.1"],
-      "chewing.glass/pumpFun.curve.swap.sell": ["1.0.1"],
-      "chewing.glass/orca.whirlpools.swap": ["1.0.1"],
-      "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.1"],
-      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.1"]
+      "chewing.glass/pumpFun.curve.swap.buy": ["1.0.2"],
+      "chewing.glass/pumpFun.curve.swap.sell": ["1.0.2"],
+      "chewing.glass/orca.whirlpools.swap": ["1.0.2"],
+      "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.2"],
+      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.2"]
     }
   },
   "reads": [

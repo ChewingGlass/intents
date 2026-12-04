@@ -1,10 +1,11 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.7",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.launch",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.launch@^1.2",
+  "reads": { "quote": "chewing.glass/pumpFun.curve.launch.quote@^1" },
   "annotations": {
     "release": "Pump create_v2 and buy_exact_quote_in_v3, as pump-fun/pump-public-docs of 2026-11-27 states them, checked against devnet and mainnet transactions."
   },

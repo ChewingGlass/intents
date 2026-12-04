@@ -93,6 +93,9 @@ export interface ImplementationDefinition {
     kind: "static" | "program" | "remote" | "shielded" | "flow" | "read";
     returns?: "instructions" | "transaction" | "outputs";
   };
+  /// The read implementation that serves each read of the interface, by the read's name, such as
+  /// `{ quote: "chewing.glass/token2022.create.quote@^1" }` (`DESIGN.md`, 4.21).
+  reads?: Record<string, string>;
   /// What the signer reads. A request's message says who settles it, by when, and how to cancel it.
   message: string;
   /// What the implementation promises beyond the interface's guarantees.

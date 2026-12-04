@@ -146,6 +146,7 @@ mod tests {
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
         );
         catalog.compile_interface(&read("interfaces/collectible/mint.json")).unwrap();
+        catalog.compile_implementation(&read("implementations/metaplex/core/mint/quote.json")).unwrap();
         catalog.compile_implementation(&read("implementations/metaplex/core/mint.json")).unwrap();
 
         catalog

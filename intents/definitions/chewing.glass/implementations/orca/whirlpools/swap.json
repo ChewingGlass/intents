@@ -1,10 +1,11 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.7",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.swap@^1.2",
+  "reads": { "quote": "chewing.glass/orca.whirlpools.swap.quote@^1" },
   "annotations": { "builder": "The address is a placeholder until orca-builder is deployed." },
   "applies": [
     { "value": "{inputs.pool}", "present": true }
