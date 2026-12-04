@@ -2,8 +2,9 @@
 // not a holding.
 
 import { short } from "@/addresses";
-import type { Collectible } from "@/data";
+import type { Collectible, Contact } from "@/data";
 import { collectiblesOf } from "@/devnet/collectibles";
+import { service } from "@/devnet/config";
 import { curvesOf } from "@/devnet/curves";
 import { type MintName, mintNames, solBalance, tokenBalances } from "@/devnet/holdings";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
@@ -24,6 +25,8 @@ export interface VaultReading {
   validators: Validator[];
   collectibles: Collectible[];
   coins: Coin[];
+  /// The vault's label book, which names addresses in the texts the owner signs.
+  book: Contact[];
 }
 
 /// A Pump.fun coin has 6 decimals.
@@ -61,10 +64,11 @@ export async function readVault(vault: string): Promise<VaultReading> {
     tokenBalances(vault),
     knownValidators(),
   ]);
-  const [stakes, collectibles, curves] = await Promise.all([
+  const [stakes, collectibles, curves, book] = await Promise.all([
     stakesOf(vault, listed),
     collectiblesOf(vault),
     curvesOf(balances.map((balance) => balance.mint)),
+    service.book(vault),
   ]);
   const collateral = new Map(KAMINO_RESERVES.map((reserve) => [reserve.collateralMint, reserve]));
   const unnamed = balances.filter(
@@ -89,6 +93,11 @@ export async function readVault(vault: string): Promise<VaultReading> {
     stakes,
     validators: listed,
     collectibles,
+    book: book.entries.map((entry) => ({
+      name: entry.label,
+      address: entry.address,
+      kind: "person",
+    })),
     coins: curves.flatMap((curve) => {
       const holding = tokens.find((token) => token.mint === curve.mint);
       if (holding === undefined) return [];

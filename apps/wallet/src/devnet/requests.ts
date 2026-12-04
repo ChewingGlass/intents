@@ -44,6 +44,7 @@ export function runsOnDevnet(action: Action, slots: Slots, wallet: WalletState):
     case "launch":
     case "mint":
     case "stake":
+    case "contact":
       return true;
     case "swap":
       return providerOf(action, slots, wallet)?.id !== "orca";
@@ -201,6 +202,20 @@ async function swapIntent(
   return null;
 }
 
+/// A label in the vault's own book. The bunker prints only this book's labels in a text.
+function contactIntent(action: Action, slots: Slots, wallet: WalletState): IntentRequest {
+  return {
+    interface: action.interface,
+    implementation: "chewing.glass/sdp.labels.add@^1",
+    inputs: {
+      owner: wallet.vault,
+      addresses: [slots.recipient],
+      labels: [slots.label.trim()],
+      kinds: ["wallet"],
+    },
+  };
+}
+
 function sendIntent(action: Action, slots: Slots, wallet: WalletState): IntentRequest | null {
   const holding = wallet.holdings.find((candidate) => candidate.symbol === slots.token);
   if (holding === undefined) return null;
@@ -245,6 +260,8 @@ export async function intentFor(
       return plain(await swapIntent(action, slots, wallet));
     case "unstake":
       return plain(unstakeIntent(action, slots, wallet));
+    case "contact":
+      return plain(contactIntent(action, slots, wallet));
     case "launch":
       return launchIntent(action, slots, wallet);
     case "mint":
