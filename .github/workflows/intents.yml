@@ -149,6 +149,17 @@ jobs:
           pnpm --filter intents-playground exec tsc --noEmit -p .
           pnpm --filter intents-playground lint
 
+      - name: Shared client
+        run: |
+          pnpm --filter @sdp/intents-client exec tsc --noEmit -p .
+          pnpm --filter @sdp/intents-client lint
+
+      - name: Bunker wallet
+        run: |
+          pnpm --filter bunker-wallet typecheck
+          pnpm --filter bunker-wallet lint
+          pnpm --filter bunker-wallet test
+
       # Untrusted data never chooses what a wallet signs, so no service field reaches the wallet as
       # the list of instructions to accept unverified.
       - name: No service field chooses what the wallet signs

@@ -19,6 +19,14 @@ The dev server forwards `/api` to the service on port 8790. A build for the host
 Public devnet closed its RPC faucet. On first connect, the page shows its fee payer's address. Fund
 it at faucet.solana.com, and the page moves the spare SOL into the vault.
 
+## Hosting
+
+The service runs on Cloud Run (`intents/crates/service/cloud-run.yaml`). The wallet runs on
+Cloudflare Pages, and `functions/api/[[path]].ts` forwards `/api/*` to the service, so the page calls
+only its own origin. The `Bunker wallet deploy` workflow builds the verifier module and the wallet
+and deploys both. It needs the Pages variable `SERVICE_ORIGIN` and the repository secrets
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+
 ## What runs on devnet
 
 Send, stake with a validator, stake with Jito, and unstake run through the service. Swap, earn,

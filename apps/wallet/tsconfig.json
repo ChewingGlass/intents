@@ -14,5 +14,5 @@
     "noEmit": true,
     "paths": { "@/*": ["./src/*"] }
   },
-  "include": ["src", "theme.config.ts", "vite.config.ts"]
+  "include": ["src", "functions", "theme.config.ts", "vite.config.ts"]
 }
