@@ -8,6 +8,7 @@
 //! - The builder derives the three tick arrays that the swap crosses first, as the Whirlpool program
 //!   expects them. A tick array that nobody created is valid, because the program reads it as zeros.
 //! - The Whirlpool program refuses an output below the minimum, so the builder reads no tick array.
+//! - The System program as a mint is SOL, which the builder wraps and unwraps around the swap.
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
 

@@ -81,6 +81,24 @@ pub fn spl_token_account(
     }
 }
 
+/// `So11111111111111111111111111111111111111112`.
+const WRAPPED_SOL: solana_address::Address = solana_address::Address::new_from_array([
+    6, 155, 136, 87, 254, 171, 129, 132, 251, 104, 127, 99, 70, 24, 192, 53, 218, 196, 57, 220, 26, 235, 59, 85, 152,
+    160, 240, 0, 0, 0, 0, 1,
+]);
+
+/// An SPL Token account of wrapped SOL for `owner` that holds `amount`. A native account holds its
+/// amount as lamports above `rent`, and states `rent` in `is_native`. `rent` is the rent-exempt
+/// minimum of the chain, because `SyncNative` reads it from the rent sysvar.
+pub fn wrapped_sol_account(owner: &solana_address::Address, amount: u64, rent: u64) -> solana_account::Account {
+    let mut account = spl_token_account(&WRAPPED_SOL, owner, amount);
+    let is_native = [&1u32.to_le_bytes()[..], &rent.to_le_bytes()].concat();
+    account.data.splice(109..121, is_native);
+    account.lamports = rent.saturating_add(amount);
+
+    account
+}
+
 /// The account of an organization of `ORGANIZATIONS` as the registry lays it out: the
 /// discriminator, the authority, the name's hash, the name's length, and the name in 64 bytes.
 pub(crate) fn organization(address: &Address) -> Option<Account> {

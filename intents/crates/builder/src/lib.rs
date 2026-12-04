@@ -73,6 +73,7 @@ pub mod refusal;
 pub mod stated;
 mod system;
 pub mod token;
+pub mod wrapped_sol;
 
 pub use build::Build;
 pub use error::BuildError;

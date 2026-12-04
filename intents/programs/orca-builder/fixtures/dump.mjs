@@ -1,9 +1,10 @@
 // Writes the fixtures of the orca-builder tests from mainnet: the Whirlpool program, and the
 // accounts of one pool at one slot. Run it from this directory:
 //
-//   node dump.mjs [pool] [rpc]
+//   node dump.mjs [pool] [rpc] [file]
 //
-// The tests read `accounts.json` and `whirlpool.so`. Every account except the program is read in
+// The tests read `accounts.json` for the USDC/USDT pool, `sol-accounts.json` for the SOL/USDC pool,
+// and `whirlpool.so`. A dump to another file than `accounts.json` leaves the program as it is. Every account except the program is read in
 // one `getMultipleAccounts` call, so the accounts and the clock are of one slot. A tick array that
 // nobody created is left out, as the chain holds none.
 //
@@ -48,6 +49,9 @@ const fixture = addresses
   .filter((entry) => entry.account !== null)
   .map(({ pubkey, account }) => fixtureEntry(pubkey, account));
 
-writeFixture("accounts.json", fixture);
-await program(WHIRLPOOL, "whirlpool.so");
+const file = process.argv[4] ?? "accounts.json";
+writeFixture(file, fixture);
+
+if (file === "accounts.json") await program(WHIRLPOOL, "whirlpool.so");
+
 console.log(`wrote ${fixture.length} accounts of ${POOL}`);

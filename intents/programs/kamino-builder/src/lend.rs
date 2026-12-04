@@ -1,15 +1,22 @@
 //! A klend reserve as a vault: the owner deposits the reserve's liquidity for its collateral token,
 //! and redeems the collateral token for liquidity. Each klend instruction follows a
 //! `refresh_reserve`, as the klend SDK sends them.
+//!
+//! The asset of a wrapped SOL reserve can also be the System program, for SOL. The build then moves
+//! the liquidity through the owner's wrapped SOL account (`sdp_intents_builder::wrapped_sol`).
 
 use klend_interface::instructions::deposit::{deposit_reserve_liquidity, DepositReserveLiquidityAccounts};
 use klend_interface::instructions::refresh::{refresh_reserve, RefreshReserveAccounts};
 use klend_interface::instructions::withdraw::{redeem_reserve_collateral, RedeemReserveCollateralAccounts};
 use klend_interface::state::Reserve;
+use pinocchio::address::Address;
+use sdp_intents_builder::programs::SYSTEM;
+use sdp_intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
 use solana_instruction_2::Instruction;
 use solana_pubkey::Pubkey;
 
-use crate::kamino::pubkey;
+use crate::kamino::{address, pubkey};
+use crate::refusal::{Refusal, Stop};
 use crate::reserve::{self, lending_market_authority};
 use crate::vault::VaultAccounts;
 
@@ -29,6 +36,30 @@ pub(crate) fn flags(reserve: &Reserve) -> ReserveFlags {
     ReserveFlags {
         takes_deposits: config.status == 0 && !emergency && config.block_ctoken_usage == 0,
         takes_redemptions: !emergency,
+    }
+}
+
+/// Where the owner's liquidity moves: its token account of the asset, or its SOL through its
+/// wrapped SOL account.
+pub(crate) enum OwnerLiquidity {
+    Token,
+    Sol(WrappedSol),
+}
+
+pub(crate) fn owner_liquidity(reserve: &Reserve, accounts: &VaultAccounts<'_>) -> Result<OwnerLiquidity, Stop> {
+    match is_sol(accounts.asset, &address(&reserve.liquidity.mint_pubkey))? {
+        false => Ok(OwnerLiquidity::Token),
+        true => Ok(OwnerLiquidity::Sol(WrappedSol::read(accounts.owner_asset_account, accounts.owner)?)),
+    }
+}
+
+/// The asset is the reserve's liquidity mint, or the System program for SOL in a wrapped SOL reserve.
+fn is_sol(asset: &Address, liquidity_mint: &Address) -> Result<bool, Refusal> {
+    match (asset == liquidity_mint, *asset == SYSTEM, *liquidity_mint == WRAPPED_SOL) {
+        (true, _, _) => Ok(false),
+        (false, true, true) => Ok(true),
+        (false, true, false) => Err(Refusal::NotWrappedSol),
+        (false, false, _) => Err(Refusal::AssetMismatch),
     }
 }
 
@@ -142,6 +173,17 @@ mod tests {
 
         assert_eq!(collateral_for(&empty, 7), Some(7));
         assert_eq!(liquidity_for(&empty, 7), Some(7));
+    }
+
+    #[test]
+    fn sol_is_an_asset_only_of_a_wrapped_sol_reserve() {
+        let usdc = Address::new_from_array([7; 32]);
+
+        assert_eq!(is_sol(&SYSTEM, &WRAPPED_SOL), Ok(true));
+        assert_eq!(is_sol(&WRAPPED_SOL, &WRAPPED_SOL), Ok(false));
+        assert_eq!(is_sol(&usdc, &usdc), Ok(false));
+        assert_eq!(is_sol(&SYSTEM, &usdc), Err(Refusal::NotWrappedSol));
+        assert_eq!(is_sol(&WRAPPED_SOL, &usdc), Err(Refusal::AssetMismatch));
     }
 
     #[test]

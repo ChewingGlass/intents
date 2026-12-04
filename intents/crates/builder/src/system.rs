@@ -85,7 +85,7 @@ impl Build<'_> {
 
 /// The payer funds rent and nothing more, so a builder cannot move the payer's lamports through a
 /// create.
-fn rent_exempt_minimum(space: u64) -> Result<u64, BuildError> {
+pub(crate) fn rent_exempt_minimum(space: u64) -> Result<u64, BuildError> {
     let space = usize::try_from(space).map_err(|_| BuildError::TooLarge)?;
     let rent = Rent::get().map_err(|_| BuildError::NoRentSysvar)?;
 

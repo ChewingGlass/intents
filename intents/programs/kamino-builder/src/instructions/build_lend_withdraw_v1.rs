@@ -1,5 +1,6 @@
 //! `build_lend_withdraw_v1`: the owner's asset account when it does not exist, then a klend
-//! `refresh_reserve` and a `redeem_reserve_collateral` of `shares`.
+//! `refresh_reserve` and a `redeem_reserve_collateral` of `shares`. A withdrawal of SOL redeems into
+//! a new wrapped SOL account, and closes it after the redemption, so the owner gets lamports.
 //!
 //! `redeem_reserve_collateral` has no minimum. The interface's `inflow` postcondition holds
 //! `min_amount`, and the builder refuses a redemption that its estimate already puts below it.
@@ -12,7 +13,7 @@ use sdp_intents_builder::Build;
 
 use crate::instructions::BuildReserveV1;
 use crate::kamino::{self, address, pubkey};
-use crate::lend;
+use crate::lend::{self, OwnerLiquidity};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
 use crate::vault::VaultAccounts;
@@ -24,56 +25,82 @@ pub struct BuildLendWithdrawV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
+struct Withdrawal {
+    shares: u64,
+    min_amount: u64,
+    owner_lamports: u64,
+}
+
 pub(crate) fn handler(ctx: &mut Context<BuildReserveV1>, args: BuildLendWithdrawV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildReserveV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+    #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
+    let withdrawal = Withdrawal {
+        shares: args.shares,
+        min_amount: args.min_amount,
+        owner_lamports: ctx.accounts.owner.account().lamports(),
+    };
 
-    finish(build_withdrawal(&mut build, &ctx.accounts.views(), args.shares, args.min_amount), build)
+    finish(build_withdrawal(&mut build, &ctx.accounts.views(), &withdrawal), build)
 }
 
 fn build_withdrawal(
     build: &mut Build<'_>,
     accounts: &VaultAccounts<'_>,
-    shares: u64,
-    min_amount: u64,
+    withdrawal: &Withdrawal,
 ) -> core::result::Result<(), Stop> {
     let reserve = reserve::state(accounts.vault)?;
+    let liquidity = lend::owner_liquidity(&reserve, accounts)?;
 
-    if let Some(refusal) = precondition(&reserve, accounts, shares, min_amount)? {
+    if let Some(refusal) = precondition(&reserve, accounts, &liquidity, withdrawal)? {
         return Err(refusal.into());
     }
 
-    build.create_associated_token_account_if_missing(
-        accounts.owner_asset_account,
-        accounts.owner,
-        &address(&reserve.liquidity.mint_pubkey),
-        &address(&reserve.liquidity.token_program),
-    )?;
+    match &liquidity {
+        OwnerLiquidity::Token => build.create_associated_token_account_if_missing(
+            accounts.owner_asset_account,
+            accounts.owner,
+            &address(&reserve.liquidity.mint_pubkey),
+            &address(&reserve.liquidity.token_program),
+        )?,
+        OwnerLiquidity::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
+    }
 
     kamino::push(build, &lend::refresh(pubkey(accounts.vault.address()), &reserve))?;
-    kamino::push(build, &lend::redeem(accounts, &reserve, shares))?;
+    kamino::push(build, &lend::redeem(accounts, &reserve, withdrawal.shares))?;
+
+    if let OwnerLiquidity::Sol(wrapped) = &liquidity {
+        build.close_wrapped_sol(wrapped)?;
+    }
+
     build.output(reserve.collateral.mint_pubkey.as_ref());
 
     Ok(())
 }
 
 /// The liquidity is an estimate from the reserve as the account holds it. The refresh accrues
-/// interest first, so klend pays a little more.
+/// interest first, so klend pays a little more. SOL goes only to a new wrapped SOL account, because
+/// the build closes only an account that it creates.
 fn precondition(
     reserve: &Reserve,
     accounts: &VaultAccounts<'_>,
-    shares: u64,
-    min_amount: u64,
+    liquidity: &OwnerLiquidity,
+    withdrawal: &Withdrawal,
 ) -> Result<Option<Refusal>> {
     let balance = token_account_amount(accounts.owner_share_account)?.unwrap_or(0);
-    let liquidity = lend::liquidity_for(reserve, shares).ok_or(ProgramError::ArithmeticOverflow)?;
+    let liquidity_out = lend::liquidity_for(reserve, withdrawal.shares).ok_or(ProgramError::ArithmeticOverflow)?;
+    let (wrapped_exists, rent_needed) = match liquidity {
+        OwnerLiquidity::Token => (false, 0),
+        OwnerLiquidity::Sol(wrapped) => (!wrapped.is_new(), wrapped.lamports_needed(0)?),
+    };
     let checks = [
-        (address(&reserve.liquidity.mint_pubkey) != *accounts.asset, Refusal::AssetMismatch),
-        (shares == 0, Refusal::ZeroShares),
+        (withdrawal.shares == 0, Refusal::ZeroShares),
+        (wrapped_exists, Refusal::WrappedSolAccountExists),
         (!lend::flags(reserve).takes_redemptions, Refusal::ReserveClosed),
-        (balance < shares, Refusal::InsufficientShares),
-        (liquidity > u128::from(reserve.liquidity.total_available_amount), Refusal::InsufficientLiquidity),
-        (liquidity < u128::from(min_amount), Refusal::AmountBelowMinimum),
+        (balance < withdrawal.shares, Refusal::InsufficientShares),
+        (withdrawal.owner_lamports < rent_needed, Refusal::NoSolForWrappedRent),
+        (liquidity_out > u128::from(reserve.liquidity.total_available_amount), Refusal::InsufficientLiquidity),
+        (liquidity_out < u128::from(withdrawal.min_amount), Refusal::AmountBelowMinimum),
     ];
 
     Ok(checks.into_iter().find_map(|(fails, refusal)| fails.then_some(refusal)))

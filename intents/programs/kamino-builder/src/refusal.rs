@@ -15,6 +15,9 @@ pub enum Refusal {
     InsufficientLiquidity,
     AmountBelowMinimum,
     ReserveClosed,
+    NotWrappedSol,
+    NoSolForWrappedRent,
+    WrappedSolAccountExists,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -32,6 +35,9 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::InsufficientLiquidity => "insufficientLiquidity",
             Self::AmountBelowMinimum => "amountBelowMinimum",
             Self::ReserveClosed => "reserveClosed",
+            Self::NotWrappedSol => "notWrappedSol",
+            Self::NoSolForWrappedRent => "noSolForWrappedRent",
+            Self::WrappedSolAccountExists => "wrappedSolAccountExists",
         }
     }
 
@@ -49,6 +55,13 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::InsufficientLiquidity => "the vault and its reserves hold less liquidity than the withdrawal needs",
             Self::AmountBelowMinimum => "the shares are worth less than the minimum amount",
             Self::ReserveClosed => "klend takes no deposits or withdrawals in this reserve now",
+            Self::NotWrappedSol => "the asset is SOL, and the reserve does not hold wrapped SOL",
+            Self::NoSolForWrappedRent => {
+                "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns"
+            }
+            Self::WrappedSolAccountExists => {
+                "the owner has a wrapped SOL account, which the build does not close, so ask for wrapped SOL"
+            }
         }
     }
 }

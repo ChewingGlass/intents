@@ -1,5 +1,9 @@
 //! `build_swap_v1`: the owner's output token account when it does not exist, then one Whirlpool
 //! `swap_v2` of `amount` of the input mint, for at least `min_output` of the output mint.
+//!
+//! The System program as a mint is SOL, which the pool trades as wrapped SOL. SOL in is wrapped in the
+//! owner's wrapped SOL account before the swap. SOL out goes to a new wrapped SOL account, which the
+//! build closes after the swap (`sdp_intents_builder::wrapped_sol`).
 
 use alloc::string::ToString;
 use alloc::vec::Vec;
@@ -8,8 +12,9 @@ use core::num::NonZeroU16;
 use anchor_lang::prelude::*;
 use pinocchio::error::ProgramError;
 use sdp_intents_builder::account::read;
-use sdp_intents_builder::programs::{MEMO, TOKEN, TOKEN_2022};
+use sdp_intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
 use sdp_intents_builder::token::token_account_amount;
+use sdp_intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
 use sdp_intents_builder::{Build, BuildError, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
@@ -41,19 +46,32 @@ pub struct BuildSwapV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-/// One side of the swap: a mint, its token program, and the owner's token account.
+/// One side of the swap: the mint that the pool trades, its token program, and the owner's token
+/// account. `is_sol` marks a side that the owner trades as SOL.
 struct Side {
     mint: Address,
     token_program: Address,
     owner_account: Address,
+    is_sol: bool,
+}
+
+/// How the owner holds one side during the swap.
+enum Holding {
+    Token,
+    Sol(WrappedSol),
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildSwapV1>, args: BuildSwapV1Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <BuildSwapV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
 
-    let request =
-        SwapRequest { amount: args.amount, min_output: args.min_output, pool: args.pool.map(Address::new_from_array) };
+    #[allow(clippy::disallowed_methods, reason = "the owner's lamports pay for SOL that the build wraps")]
+    let request = SwapRequest {
+        amount: args.amount,
+        min_output: args.min_output,
+        pool: args.pool.map(Address::new_from_array),
+        owner_lamports: ctx.accounts.owner.account().lamports(),
+    };
 
     finish(build_swap(&mut build, &ctx.accounts, &request), build)
 }
@@ -62,6 +80,7 @@ struct SwapRequest {
     amount: u64,
     min_output: u64,
     pool: Option<Address>,
+    owner_lamports: u64,
 }
 
 fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapRequest) -> core::result::Result<(), Stop> {
@@ -76,11 +95,9 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
 
     let pool = read::<WhirlpoolHeadV1>(pool_view).ok_or(Refusal::NotAWhirlpool)?;
     let owner = accounts.owner.address();
-    let amount = request.amount;
-    let direction =
-        pool.direction(accounts.input_mint.address(), accounts.output_mint.address()).ok_or(Refusal::MintsNotInPool)?;
+    let direction = direction(&pool, accounts.input_mint.address(), accounts.output_mint.address())?;
 
-    if amount == 0 {
+    if request.amount == 0 {
         return Err(Refusal::ZeroAmount.into());
     }
 
@@ -94,28 +111,130 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
         return Err(BuildError::WrongAccounts.into());
     };
 
-    if token_account_amount(owner_input)?.unwrap_or(0) < amount {
-        return Err(Refusal::InsufficientBalance.into());
+    let input_holding = input_holding(owner_input, &input, owner, request)?;
+    let output_holding = output_holding(owner_output, &output, owner, request)?;
+
+    match &input_holding {
+        Holding::Sol(wrapped) => {
+            build.open_wrapped_sol(wrapped)?;
+            build.wrap_sol(wrapped, request.amount)?;
+        }
+        Holding::Token => {}
     }
 
-    build.create_associated_token_account_if_missing(owner_output, owner, &output.mint, &output.token_program)?;
+    match &output_holding {
+        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
+        Holding::Token => build.create_associated_token_account_if_missing(
+            owner_output,
+            owner,
+            &output.mint,
+            &output.token_program,
+        )?,
+    }
 
     let swap = Swap { pool: &pool_address, head: &pool, owner, direction, input, output };
     let metas = swap.metas(build)?;
-    build.instruction(&WHIRLPOOL_PROGRAM, &metas, &swap_data(amount, request.min_output, direction))?;
+    build.instruction(&WHIRLPOOL_PROGRAM, &metas, &swap_data(request.amount, request.min_output, direction))?;
+
+    for holding in [&input_holding, &output_holding] {
+        if let Holding::Sol(wrapped) = holding {
+            build.close_wrapped_sol(wrapped)?;
+        }
+    }
 
     Ok(())
 }
 
-/// The token program that owns `mint`, and the owner's associated token account for it.
-fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> core::result::Result<Side, Stop> {
-    let token_program = [TOKEN, TOKEN_2022]
-        .into_iter()
-        .find(|program| mint.owned_by(program))
-        .ok_or(Refusal::UnsupportedTokenProgram)?;
-    let owner_account = build.associated_token_address(owner, mint.address(), &token_program)?;
+/// The pool trades SOL as wrapped SOL.
+fn traded_mint(mint: &Address) -> Address {
+    if *mint == SYSTEM {
+        WRAPPED_SOL
+    } else {
+        *mint
+    }
+}
 
-    Ok(Side { mint: *mint.address(), token_program, owner_account })
+fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core::result::Result<Direction, Refusal> {
+    let trades_sol = *input == SYSTEM || *output == SYSTEM;
+    let pool_has_sol = pool.mint_a() == WRAPPED_SOL || pool.mint_b() == WRAPPED_SOL;
+
+    match pool.direction(&traded_mint(input), &traded_mint(output)) {
+        Some(direction) => Ok(direction),
+        None if trades_sol && !pool_has_sol => Err(Refusal::NoWrappedSolSide),
+        None => Err(Refusal::MintsNotInPool),
+    }
+}
+
+/// The token program that owns `mint`, and the owner's associated token account for it. SOL is the
+/// owner's wrapped SOL account.
+fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> core::result::Result<Side, Stop> {
+    let (traded, token_program, is_sol) = match *mint.address() == SYSTEM {
+        true => (WRAPPED_SOL, TOKEN, true),
+        false => {
+            let program = [TOKEN, TOKEN_2022]
+                .into_iter()
+                .find(|program| mint.owned_by(program))
+                .ok_or(Refusal::UnsupportedTokenProgram)?;
+
+            (*mint.address(), program, false)
+        }
+    };
+    let owner_account = build.associated_token_address(owner, &traded, &token_program)?;
+
+    Ok(Side { mint: traded, token_program, owner_account, is_sol })
+}
+
+/// SOL in draws on the owner's lamports, and on the rent of a new wrapped SOL account until the close.
+fn input_holding(
+    account: &AccountView,
+    input: &Side,
+    owner: &Address,
+    request: &SwapRequest,
+) -> core::result::Result<Holding, Stop> {
+    if !input.is_sol {
+        if token_account_amount(account)?.unwrap_or(0) < request.amount {
+            return Err(Refusal::InsufficientBalance.into());
+        }
+
+        return Ok(Holding::Token);
+    }
+
+    let wrapped = WrappedSol::read(account, owner)?;
+
+    if request.owner_lamports < request.amount {
+        return Err(Refusal::InsufficientBalance.into());
+    }
+
+    if request.owner_lamports < wrapped.lamports_needed(request.amount)? {
+        return Err(Refusal::NoSolForWrappedRent.into());
+    }
+
+    Ok(Holding::Sol(wrapped))
+}
+
+/// SOL out goes only to a new wrapped SOL account, because the build closes only an account that it
+/// creates.
+fn output_holding(
+    account: &AccountView,
+    output: &Side,
+    owner: &Address,
+    request: &SwapRequest,
+) -> core::result::Result<Holding, Stop> {
+    if !output.is_sol {
+        return Ok(Holding::Token);
+    }
+
+    let wrapped = WrappedSol::read(account, owner)?;
+
+    if !wrapped.is_new() {
+        return Err(Refusal::WrappedSolAccountExists.into());
+    }
+
+    if request.owner_lamports < wrapped.lamports_needed(0)? {
+        return Err(Refusal::NoSolForWrappedRent.into());
+    }
+
+    Ok(Holding::Sol(wrapped))
 }
 
 /// What the `swap_v2` instruction names.
@@ -197,6 +316,35 @@ mod tests {
         let hash = solana_sha256_hasher::hash(b"global:swap_v2").to_bytes();
 
         assert_eq!(hash[..8], SWAP_V2);
+    }
+
+    fn pool(mint_a: Address, mint_b: Address) -> WhirlpoolHeadV1 {
+        let mut pool = <WhirlpoolHeadV1 as bytemuck::Zeroable>::zeroed();
+        pool.token_mint_a = mint_a.to_bytes();
+        pool.token_mint_b = mint_b.to_bytes();
+
+        pool
+    }
+
+    #[test]
+    fn sol_trades_as_the_wrapped_sol_side_of_the_pool() {
+        let usdc = Address::new_from_array([7; 32]);
+        let sol_pool = pool(WRAPPED_SOL, usdc);
+
+        assert_eq!(direction(&sol_pool, &SYSTEM, &usdc), Ok(Direction::AToB));
+        assert_eq!(direction(&sol_pool, &usdc, &SYSTEM), Ok(Direction::BToA));
+        assert_eq!(direction(&sol_pool, &WRAPPED_SOL, &usdc), Ok(Direction::AToB));
+    }
+
+    #[test]
+    fn sol_in_a_pool_without_wrapped_sol_is_refused() {
+        let usdc = Address::new_from_array([7; 32]);
+        let usdt = Address::new_from_array([8; 32]);
+        let stable_pool = pool(usdc, usdt);
+
+        assert_eq!(direction(&stable_pool, &SYSTEM, &usdc), Err(Refusal::NoWrappedSolSide));
+        assert_eq!(direction(&stable_pool, &usdc, &SYSTEM), Err(Refusal::NoWrappedSolSide));
+        assert_eq!(direction(&pool(WRAPPED_SOL, usdc), &SYSTEM, &usdt), Err(Refusal::MintsNotInPool));
     }
 
     #[test]

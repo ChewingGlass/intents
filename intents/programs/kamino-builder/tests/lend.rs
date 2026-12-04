@@ -1,6 +1,6 @@
 //! The planner against `build_lend_deposit_v1` and `build_lend_withdraw_v1` in LiteSVM, over the
 //! mainnet USDC reserve of the main Kamino Lend market at one slot: a deposit, a redemption, and
-//! refusals. Each plan is sent, signed by the owner.
+//! refusals, one of them a deposit of SOL. Each plan is sent, signed by the owner.
 
 #[allow(dead_code)]
 mod common;
@@ -27,6 +27,8 @@ const DEPOSIT_IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw.json");
+const SOL_DEPOSIT_IMPLEMENTATION: &str =
+    include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit/sol.json");
 
 const UNIT: u64 = 1_000_000;
 const SOL: u64 = 1_000_000_000;
@@ -141,4 +143,23 @@ fn a_deposit_of_more_than_the_owner_holds_is_refused() {
     let result = prepare(&svm, &documents(&wallets, "deposit", r#""amount": "100000000", "minShares": "1""#).unwrap());
 
     assert_eq!(result.err(), refused(Refusal::InsufficientBalance));
+}
+
+#[test]
+fn a_sol_deposit_into_a_reserve_of_another_mint_is_refused() {
+    let Setup { svm, wallets } = setup(0, 0).unwrap();
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+             "interface": "chewing.glass/vault.deposit@^1",
+             "implementation": "chewing.glass/kamino.lend.vault.deposit.sol@^1",
+             "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "11111111111111111111111111111111",
+                         "amount": "1000000", "minShares": "1" }},
+             "options": {{ "verifyIntent": false }} }}"#,
+        wallets.owner.pubkey(),
+    );
+    let documents =
+        Documents::compile(&[DEPOSIT_INTERFACE], &[SOL_DEPOSIT_IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey())
+            .unwrap();
+
+    assert_eq!(prepare(&svm, &documents).err(), refused(Refusal::NotWrappedSol));
 }

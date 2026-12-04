@@ -2,9 +2,10 @@
 // lending market, its mints, its liquidity supply, and its oracles, at one slot. Run it from this
 // directory:
 //
-//   node dump-lend.mjs [reserve] [rpc]
+//   node dump-lend.mjs [reserve] [rpc] [file]
 //
-// The tests read `lend-accounts.json`, and `klend.so`, which `dump.mjs` writes. Every account but
+// The tests read `lend-accounts.json` for the USDC reserve, `lend-sol-accounts.json` for the SOL
+// reserve, and `klend.so`, which `dump.mjs` writes. Every account but
 // the reserve is read in one `getMultipleAccounts` call with the clock. The oracles are those that
 // the reserve names, so `refresh_reserve` reads fresh prices at the fixture's clock.
 
@@ -40,5 +41,5 @@ const fixture = addresses
   .filter((entry) => entry.account !== null)
   .map(({ pubkey, account }) => fixtureEntry(pubkey, account));
 
-writeFixture("lend-accounts.json", fixture);
+writeFixture(process.argv[4] ?? "lend-accounts.json", fixture);
 console.log(`wrote ${fixture.length} accounts of ${RESERVE}`);
