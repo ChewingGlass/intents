@@ -1,0 +1,60 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/metaplex.tokenMetadata.mint",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/collectible.mint@^1",
+  "annotations": {
+    "release": "Metaplex Token Metadata CreateV1 and MintV1, as idls/token_metadata.json of metaplex-foundation/mpl-token-metadata states them. A missing optional account is the Token Metadata program's own address.",
+    "rent": "CreateV1 creates the mint because the mint signs. The owner pays the rent of the mint, the metadata, the master edition and the token account, and Token Metadata's creation fee. maxPrice bounds all of them."
+  },
+  "message": "mint the Metaplex Token Metadata NFT {inputs.name} at {inputs.asset} with metadata at {inputs.uri} and a master edition, owned by {inputs.owner}, who also holds its update authority, pays its rent, and pays at most {inputs.maxPrice} SOL with Token Metadata's fee",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "owner", "address": "{inputs.owner}", "writable": true, "signer": true },
+      { "name": "asset", "address": "{inputs.asset}", "writable": true, "signer": true },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" },
+      { "name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+      { "name": "ataProgram", "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL" },
+      { "name": "instructionsSysvar", "address": "Sysvar1nstructions1111111111111111111111111" },
+      { "name": "tokenMetadata", "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s" },
+      { "name": "metadata", "writable": true, "address": { "pda": { "program": "{accounts.tokenMetadata}", "seeds": [
+        { "value": "metadata", "encoding": "utf8" },
+        { "value": "{accounts.tokenMetadata}", "encoding": "address" },
+        { "value": "{inputs.asset}", "encoding": "address" }
+      ] } } },
+      { "name": "masterEdition", "writable": true, "address": { "pda": { "program": "{accounts.tokenMetadata}", "seeds": [
+        { "value": "metadata", "encoding": "utf8" },
+        { "value": "{accounts.tokenMetadata}", "encoding": "address" },
+        { "value": "{inputs.asset}", "encoding": "address" },
+        { "value": "edition", "encoding": "utf8" }
+      ] } } },
+      { "name": "ownerTokens", "writable": true, "address": { "ata": { "owner": "{inputs.owner}", "mint": "{inputs.asset}", "tokenProgram": "{accounts.tokenProgram}" } } }
+    ],
+    "instructions": [
+      {
+        "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+        "accounts": ["metadata", "masterEdition", "asset", "owner", "owner", "owner", "systemProgram", "instructionsSysvar", "tokenProgram"],
+        "data": [
+          { "value": "2a00", "encoding": "hex" },
+          { "value": "{inputs.name}", "encoding": "borsh" },
+          { "value": "00000000", "encoding": "hex" },
+          { "value": "{inputs.uri}", "encoding": "borsh" },
+          { "value": "00000000010000000000000100", "encoding": "hex" }
+        ]
+      },
+      {
+        "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+        "accounts": ["ownerTokens", "owner", "metadata", "masterEdition", "tokenMetadata", "asset", "owner", "tokenMetadata", "owner", "systemProgram", "instructionsSysvar", "tokenProgram", "ataProgram", "tokenMetadata", "tokenMetadata"],
+        "data": [{ "value": "2b00010000000000000000", "encoding": "hex" }]
+      }
+    ],
+    "outputs": { "sol": "systemProgram" }
+  },
+  "postConditions": [
+    { "invokesOnly": ["metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"],
+      "message": "only Metaplex Token Metadata instructions run" }
+  ]
+}

@@ -3,9 +3,11 @@
 import { fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
 import { z } from "zod";
 
+import type { Collectible } from "@/data";
 import { dataView, utf8 } from "@/devnet/bytes";
+import { isMasterEdition } from "@/devnet/collectibles";
 import { fail } from "@/devnet/errors";
-import { LAMPORTS_PER_SOL, lamports, multipleAccounts, rpc } from "@/devnet/rpc";
+import { LAMPORTS_PER_SOL, lamports, multipleAccounts, type RawAccount, rpc } from "@/devnet/rpc";
 import { programAddress } from "@/devnet/verifier";
 import {
   type MintableToken,
@@ -98,6 +100,8 @@ const ParsedMints = z.object({
             .object({
               info: z.object({
                 mintAuthority: z.nullable(z.string()).optional(),
+                decimals: z.number().optional(),
+                supply: z.string().optional(),
                 extensions: z.array(Metadata).optional(),
               }),
             })
@@ -114,12 +118,14 @@ export interface MintFacts {
   names: Map<string, MintName>;
   /** The mints whose mint authority is `owner`, so `owner` can mint more of them. */
   mintable: MintableToken[];
+  /** The Token Metadata NFTs among the mints. They are collectibles, not holdings. */
+  nfts: Collectible[];
 }
 
 /// A Token-2022 mint names itself in its metadata extension. A classic mint names itself in its
 /// Metaplex Token Metadata account.
 export async function mintFacts(mints: string[], owner: string): Promise<MintFacts> {
-  if (mints.length === 0) return { names: new Map(), mintable: [] };
+  if (mints.length === 0) return { names: new Map(), mintable: [], nfts: [] };
 
   const { value } = await rpc(
     "getMultipleAccounts",
@@ -138,9 +144,15 @@ export async function mintFacts(mints: string[], owner: string): Promise<MintFac
   const classic = mints.filter(
     (mint, index) => value[index]?.owner === TOKEN_PROGRAM && !named.has(mint)
   );
+  const singles = classic.filter((mint) => {
+    const info = value[mints.indexOf(mint)]?.data.parsed?.info;
+    return info?.decimals === 0 && info.supply === "1";
+  });
+  const metaplex = await tokenMetadataFacts(classic, singles);
 
   return {
-    names: new Map([...extensionNames, ...(await metaplexNames(classic))]),
+    names: new Map([...extensionNames, ...metaplex.names]),
+    nfts: metaplex.nfts,
     mintable: mints.flatMap((mint, index) => {
       const account = value[index];
       return account?.data.parsed?.info.mintAuthority === owner
@@ -151,35 +163,62 @@ export async function mintFacts(mints: string[], owner: string): Promise<MintFac
 }
 
 const METADATA_SEED = utf8("metadata");
+const EDITION_SEED = utf8("edition");
 /// The key byte, the update authority and the mint come before the name.
 const METADATA_NAME_OFFSET = 65;
 
-/// The name and symbol in each classic mint's Token Metadata account. Token Metadata pads them with
-/// zero bytes.
-async function metaplexNames(mints: string[]): Promise<(readonly [string, MintName])[]> {
-  if (mints.length === 0) return [];
+interface TokenMetadataFacts {
+  names: (readonly [string, MintName])[];
+  nfts: Collectible[];
+}
+
+/// The Token Metadata account of each classic mint, and the master edition of each mint in
+/// `singles`, in one read. A single token with a master edition is an NFT, so it gets no name.
+async function tokenMetadataFacts(
+  classic: string[],
+  singles: string[]
+): Promise<TokenMetadataFacts> {
+  if (classic.length === 0) return { names: [], nfts: [] };
 
   const program = fromBase58(TOKEN_METADATA_PROGRAM);
-  const addresses = await Promise.all(
-    mints.map((mint) =>
-      programAddress(TOKEN_METADATA_PROGRAM, [METADATA_SEED, program, fromBase58(mint)])
-    )
-  );
+  const pda = (mint: string, ...rest: Uint8Array[]) =>
+    programAddress(TOKEN_METADATA_PROGRAM, [METADATA_SEED, program, fromBase58(mint), ...rest]);
+  const addresses = await Promise.all([
+    ...classic.map((mint) => pda(mint)),
+    ...singles.map((mint) => pda(mint, EDITION_SEED)),
+  ]);
   const accounts = await multipleAccounts(addresses);
+  const names = new Map(classic.map((mint, index) => [mint, metadataName(accounts[index])]));
 
-  return mints.flatMap((mint, index) => {
-    const account = accounts[index];
-    if (account === null || account === undefined || account.owner !== TOKEN_METADATA_PROGRAM)
-      return [];
-
-    const data = fromBase64(account.data[0]);
-    const name = borshString(data, METADATA_NAME_OFFSET);
-    const symbol = name === null ? null : borshString(data, name.end);
-
-    return name !== null && symbol !== null && name.text !== "" && symbol.text !== ""
-      ? [[mint, { name: name.text, symbol: symbol.text }] as const]
+  const nfts = singles.flatMap((mint, index) => {
+    const name = names.get(mint);
+    return name && isMasterEdition(accounts[classic.length + index])
+      ? [{ name: name.name, asset: mint, standard: "tokenMetadata" as const }]
       : [];
   });
+  const nftMints = new Set(nfts.map((nft) => nft.asset));
+
+  return {
+    names: classic.flatMap((mint) => {
+      const name = names.get(mint);
+      return name && name.symbol !== "" && !nftMints.has(mint) ? [[mint, name] as const] : [];
+    }),
+    nfts,
+  };
+}
+
+/// The name and symbol in a Token Metadata account, which pads them with zero bytes.
+function metadataName(account: RawAccount | null | undefined): MintName | null {
+  if (account === null || account === undefined || account.owner !== TOKEN_METADATA_PROGRAM)
+    return null;
+
+  const data = fromBase64(account.data[0]);
+  const name = borshString(data, METADATA_NAME_OFFSET);
+  const symbol = name === null ? null : borshString(data, name.end);
+
+  return name !== null && symbol !== null && name.text !== ""
+    ? { name: name.text, symbol: symbol.text }
+    : null;
 }
 
 /// A borsh string at `offset` without its padding, and the offset after it.

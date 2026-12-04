@@ -55,9 +55,13 @@ export interface MultisigAccount {
   proposals: Proposal[];
 }
 
+export type CollectibleStandard = "metaplexCore" | "tokenMetadata";
+
 export interface Collectible {
   name: string;
+  /** The Core asset, or the Token Metadata NFT's mint. */
   asset: string;
+  standard: CollectibleStandard;
 }
 
 /// What the wallet knows: its holdings and positions, the multisigs it belongs to, and its label book.

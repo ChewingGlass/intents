@@ -15,6 +15,7 @@ export type ProviderId =
   | "kaminoLendDeposit"
   | "kaminoLendWithdraw"
   | "metaplexCore"
+  | "tokenMetadata"
   | "token2022Create"
   | "splTokenCreate";
 
@@ -57,6 +58,7 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     "kamino.lend.vault.withdraw"
   ),
   metaplexCore: provider("metaplexCore", "mint", "Metaplex Core", "metaplex.core.mint"),
+  tokenMetadata: provider("tokenMetadata", "mint", "Token Metadata", "metaplex.tokenMetadata.mint"),
   token2022Create: provider(
     "token2022Create",
     "createToken",
@@ -112,7 +114,7 @@ function candidates(action: Action, slots: Slots, wallet: WalletState): Provider
     case "launch":
       return [PROVIDERS.pumpFunLaunch];
     case "mint":
-      return [PROVIDERS.metaplexCore];
+      return [PROVIDERS.metaplexCore, PROVIDERS.tokenMetadata];
     case "createToken":
       return [PROVIDERS.token2022Create, PROVIDERS.splTokenCreate];
     default:

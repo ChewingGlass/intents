@@ -6,7 +6,7 @@ import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import type { StartedAction } from "@/command/grammar";
 import { short } from "./addresses";
-import { type ActionId, actionOf, type WalletState } from "./data";
+import { type ActionId, actionOf, type CollectibleStandard, type WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { PROVIDERS } from "./providers";
 import { balance, formatAmount } from "./tokens";
@@ -148,6 +148,11 @@ export function Positions(props: {
   );
 }
 
+const STANDARD_NAMES: Record<CollectibleStandard, string> = {
+  metaplexCore: "Metaplex Core",
+  tokenMetadata: "Token Metadata",
+};
+
 export function Collectibles({ wallet }: { wallet: WalletState }) {
   if (wallet.collectibles.length === 0) return null;
 
@@ -166,7 +171,9 @@ export function Collectibles({ wallet }: { wallet: WalletState }) {
             </List.Media>
             <List.Content>
               <List.Title>{collectible.name}</List.Title>
-              <List.Description>Metaplex Core · {short(collectible.asset)}</List.Description>
+              <List.Description>
+                {STANDARD_NAMES[collectible.standard]} · {short(collectible.asset)}
+              </List.Description>
             </List.Content>
           </List.Item>
         ))}

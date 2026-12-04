@@ -33,7 +33,7 @@ import { rentExemption } from "@/devnet/rpc";
 import type { NewKey } from "@/devnet/send";
 import { updateStakePoolIfStale } from "@/devnet/stake-pool-update";
 import { LIQUID_STAKE_INTERFACE, reserveFor } from "@/positions";
-import { PROVIDERS, providerOf } from "@/providers";
+import { PROVIDERS, type ProviderId, providerOf } from "@/providers";
 import { COIN_DECIMALS } from "@/pump";
 import { isKnown, poolFor, SOL_MINT, TOKEN_PROGRAM, TOKENS } from "@/tokens";
 
@@ -213,24 +213,47 @@ function mintTokenIntent(action: Action, slots: Slots, wallet: WalletState): Int
   };
 }
 
-/// A Metaplex Core collectible that the vault owns. The asset is a key that the page makes for it.
+/// The rent that a Token Metadata NFT needs: its mint, metadata, master edition and token account.
+/// Rent is linear in an account's size plus its storage overhead, so one call prices all four.
+const NFT_ACCOUNTS = 4;
+const ACCOUNT_STORAGE_OVERHEAD = 128;
+const MASTER_EDITION_BYTES = 282;
+const TOKEN_ACCOUNT_BYTES = 165;
+const NFT_RENT_BYTES =
+  CLASSIC_MINT_BYTES +
+  TOKEN_METADATA_BYTES +
+  MASTER_EDITION_BYTES +
+  TOKEN_ACCOUNT_BYTES +
+  (NFT_ACCOUNTS - 1) * ACCOUNT_STORAGE_OVERHEAD;
+
+/// The most SOL that the collectible's owner pays. Core takes its fee. Token Metadata takes its
+/// fee and the rent of the accounts it creates.
+async function collectibleMaxPrice(provider: ProviderId): Promise<bigint> {
+  return provider === "tokenMetadata"
+    ? (await rentExemption(NFT_RENT_BYTES)) + TOKEN_METADATA_FEE
+    : units(String(CORE_MAX_FEE), SOL_DECIMALS);
+}
+
+/// A collectible that the vault owns, as a Metaplex Core asset or a Token Metadata NFT. The asset is
+/// a key that the page makes for it.
 async function mintIntent(
   action: Action,
   slots: Slots,
   wallet: WalletState
 ): Promise<PlannedIntent | null> {
-  if (providerOf(action, slots, wallet)?.id !== "metaplexCore") return null;
+  const provider = providerOf(action, slots, wallet);
+  if (provider === undefined) return null;
 
-  const asset = await newKey();
+  const [asset, maxPrice] = await Promise.all([newKey(), collectibleMaxPrice(provider.id)]);
   const intent = {
     interface: action.interface,
-    implementation: caret(PROVIDERS.metaplexCore.implementation),
+    implementation: caret(provider.implementation),
     inputs: {
       owner: wallet.vault,
       asset: asset.address,
       name: slots.name.trim(),
       uri: `${location.origin}/metadata/collectible.json`,
-      maxPrice: units(String(CORE_MAX_FEE), SOL_DECIMALS).toString(),
+      maxPrice: maxPrice.toString(),
     },
   };
 

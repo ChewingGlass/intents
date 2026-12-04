@@ -1,5 +1,5 @@
 // The vault as the wallet shows it, read from devnet. A Kamino Lend collateral token is a position,
-// not a holding.
+// and a Token Metadata NFT is a collectible. Neither is a holding.
 
 import { fromBase64 } from "@sdp/intents-client/encoding";
 import type { Collectible } from "@/data";
@@ -156,13 +156,17 @@ export async function readVault(vault: string, validators: Validator[]): Promise
     (balance) =>
       reserveOfCollateral(balance.mint) === undefined && tokenOfMint(balance.mint) === undefined
   );
-  const { names, mintable } = await mintFacts(
+  const { names, mintable, nfts } = await mintFacts(
     unnamed.map((balance) => balance.mint),
     vault
   );
 
+  const nftMints = new Set(nfts.map((nft) => nft.asset));
+
   const tokens = balances
-    .filter((balance) => reserveOfCollateral(balance.mint) === undefined)
+    .filter(
+      (balance) => reserveOfCollateral(balance.mint) === undefined && !nftMints.has(balance.mint)
+    )
     .map((balance) => ({
       ...tokenInfo(balance.mint, balance.decimals, names, takenSymbols(names)),
       amount: balance.amount,
@@ -173,7 +177,7 @@ export async function readVault(vault: string, validators: Validator[]): Promise
     earn,
     liquid,
     stakes,
-    collectibles,
+    collectibles: [...collectibles, ...nfts],
     mintable,
     coins: curves.flatMap((curve) => {
       const holding = tokens.find((token) => token.mint === curve.mint);

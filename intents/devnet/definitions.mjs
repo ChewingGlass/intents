@@ -26,6 +26,8 @@ const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const REFERENCE = new RegExp(`"${ORGANIZATION.replace(".", "\\.")}/([A-Za-z0-9.]+)@`, "g");
 const MAX_ACCOUNTS_PER_CALL = 100;
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+/// The runtime builds the instructions sysvar for each transaction, so no account holds it.
+const RUNTIME_ACCOUNTS = ["Sysvar1nstructions1111111111111111111111111"];
 
 const files = (folder) =>
   readdirSync(folder).flatMap((name) => {
@@ -78,11 +80,13 @@ async function programOwned(addresses) {
     }),
   );
 
-  return new Set(answers.flat());
+  return new Set([...answers.flat(), ...RUNTIME_ACCOUNTS]);
 }
 
 const implementations = documents.filter((document) => document.kind === "implementations");
-const named = [...new Set(documents.flatMap((document) => addressesOf(document.json)))];
+const named = [...new Set(documents.flatMap((document) => addressesOf(document.json)))].filter(
+  (address) => !RUNTIME_ACCOUNTS.includes(address),
+);
 const onDevnet = await programOwned(named);
 
 const runnable = implementations.filter(

@@ -113,6 +113,10 @@ describe("parse", () => {
     const collectible = read('mint collectible "Name" via metaplex core', MINTABLE);
     expect(collectible.action?.id).toBe("mint");
     expect(collectible.slots).toMatchObject({ name: "Name", provider: "Metaplex Core" });
+    expect(read('mint collectible "Name" via token metadata', MINTABLE).slots).toMatchObject({
+      name: "Name",
+      provider: "Token Metadata",
+    });
   });
 
   it("reads an unstake of a position", () => {
@@ -157,6 +161,7 @@ describe("commandText", () => {
       "deposit 5 usdc into kamino lend",
       'create token "Bunker Coin" BNKR and mint 1000000 via spl token',
       'mint collectible "Name" via metaplex core',
+      'mint collectible "Name" via token metadata',
       "forget bob",
     ]) {
       expect(roundTrip(text)).toEqual(read(text).slots);
