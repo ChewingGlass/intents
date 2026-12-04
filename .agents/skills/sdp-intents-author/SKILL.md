@@ -106,6 +106,9 @@ to copy. A new builder:
 - The interface's `display` reads as an active command: a verb, then its inputs, such as
   `Deposit {inputs.amount} {inputs.asset} into {inputs.vault}`. Wallets build their typed command
   line from it, so do not start with a placeholder or write it as a description.
+- Displays, messages and postcondition messages are stored onchain and signed, so write them
+  without articles or filler: `create token {inputs.name}`, not `create the token {inputs.name}`.
+  Keep every amount, address, authority and bound.
 - The message starts with what the operation does, in words that a signer reads, such as
   `deposit {inputs.amount} of {inputs.asset} into Kamino {inputs.vault}`.
 - Each postcondition bounds a value that the operation moves. A token flow names its owner and

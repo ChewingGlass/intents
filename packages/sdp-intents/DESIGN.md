@@ -145,6 +145,11 @@ inputs are fillers that the wallet inserts. An input that the wallet fills itsel
 signer or a computed bound, leaves the command with the words that introduce it. A display that
 does not read this way still signs correctly, but a wallet cannot offer it as a typed command.
 
+Displays, implementation messages and postcondition messages are stored onchain, and messages are
+part of each signed text. Write them without articles or filler words: `Create token {inputs.name}`,
+not `Create the token {inputs.name}`. Keep every fact that the signer needs: each amount, address,
+authority and bound.
+
 **Implementation, builder.**
 
 ```json
