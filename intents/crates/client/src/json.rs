@@ -83,6 +83,7 @@ fn intent_json(intent: &PlannedIntent) -> Value {
     json!({
         "intent": base64(&intent.intent),
         "display": intent.display,
+        "guarantees": intent.guarantees,
         "digests": { "interface": digest(&intent.digests.interface), "implementation": digest(&intent.digests.implementation) },
         "builder": intent.builder.map(|program| json!({ "program": base58(&program) })),
         "outputs": base64(&intent.outputs),

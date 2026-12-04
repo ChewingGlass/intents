@@ -82,6 +82,7 @@ impl<'a> SegmentPlanner<'a> {
                 message_accounts: checking.message_accounts,
                 input_accounts: crate::input_accounts::input_accounts(&self.recipe)?,
                 display: checking.display,
+                guarantees: checking.guarantees,
                 digests: self.digests,
                 builder: self.builder(),
                 outputs: checking.built.outputs,

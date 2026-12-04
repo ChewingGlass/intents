@@ -217,6 +217,8 @@ export interface Plan {
     /// the verifier and the wallet read its message from this.
     intent: string;
     display: string;
+    /// The message of each postcondition, as the chain checks it.
+    guarantees: string[];
     builder: { program: string } | null;
     verify: number | null;
     span: { start: number; end: number };
@@ -271,6 +273,8 @@ export interface TextStep {
   /// The lane that the text names, and the lane's nonce in base58.
   bunker: { account: string; vault: string; lane: number; nonce: string };
   display: string[];
+  /// The message of each postcondition of each intent, as the plan renders it and the chain checks it.
+  guarantees: string[][];
 }
 
 export function isTextStep(step: SignStep | TextStep): step is TextStep {

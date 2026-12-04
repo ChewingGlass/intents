@@ -43,6 +43,9 @@ pub struct PlannedIntent {
     pub input_accounts: Vec<Address>,
     /// The interface's display, for people.
     pub display: String,
+    /// The message of each postcondition, the interface's first, in the order that verification
+    /// checks them.
+    pub guarantees: Vec<String>,
     /// The SHA-256 of the interface and the implementation documents.
     pub digests: Digests,
     pub builder: Option<Address>,
