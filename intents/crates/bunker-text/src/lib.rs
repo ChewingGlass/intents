@@ -23,8 +23,8 @@ use sdp_intents_spec::Address;
 
 /// `BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC`, the bunker program (`programs/bunker`).
 pub const BUNKER_PROGRAM: Address = Address([
-    162, 26, 203, 192, 46, 213, 222, 169, 184, 21, 183, 38, 38, 11, 26, 135, 203, 50, 150, 14, 129, 75, 96, 185, 176, 190,
-    170, 108, 128, 247, 142, 225,
+    162, 26, 203, 192, 46, 213, 222, 169, 184, 21, 183, 38, 38, 11, 26, 135, 203, 50, 150, 14, 129, 75, 96, 185, 176,
+    190, 170, 108, 128, 247, 142, 225,
 ]);
 /// `7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t`, the ring program with a bunker's private
 /// instructions (`programs/private-earn`).

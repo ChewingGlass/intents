@@ -213,22 +213,19 @@ pub(crate) fn message_part<C: Chain>(values: &Values<'_, '_, C>) -> Result<Messa
 /// before the segment.
 pub(crate) fn signer_inputs<C: Chain>(values: &Values<'_, '_, C>) -> Result<Vec<SignerInput>, PlanError> {
     let interface = values.recipe.interface();
-    let names = (0u8..).zip(interface.inputs()?).filter(|(_, input)| input.signer()).map(|(index, input)| {
-        let absent = input.optional() && values.recipe.intent().input(index)?.first() == Some(&0);
+    let inputs = interface.inputs()?;
 
-        Ok((!absent).then_some(interface.text(input.name)?))
-    });
-    let names = names.filter_map(Result::transpose).collect::<Result<Vec<_>, PlanError>>()?;
-    let addresses = values.recipe.present_signer_inputs()?.collect::<Result<Vec<_>, _>>()?;
-
-    names
-        .into_iter()
-        .zip(addresses)
-        .map(|(name, address)| {
-            let account = values.chain.account(&address);
+    values
+        .recipe
+        .present_signers()?
+        .map(|signer| {
+            let signer = signer?;
+            let input = inputs.get(usize::from(signer.index)).ok_or(PlanError::Unresolved)?;
+            let account = values.chain.account(&signer.address);
             let existed = account.is_some_and(|account| account.lamports > 0 || !account.data.is_empty());
+            let name = String::from_utf8_lossy(interface.text(input.name)?).into_owned();
 
-            Ok(SignerInput { name: String::from_utf8_lossy(name).into_owned(), address, existed })
+            Ok(SignerInput { name, address: signer.address, existed })
         })
         .collect()
 }

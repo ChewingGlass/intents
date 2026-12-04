@@ -106,21 +106,36 @@ impl<'a> Recipe<'a> {
     pub fn present_signer_inputs(
         &self,
     ) -> Result<impl Iterator<Item = Result<Address, EngineError>> + '_, EngineError> {
+        Ok(self.present_signers()?.map(|signer| signer.map(|signer| signer.address)))
+    }
+
+    /// [`Recipe::present_signer_inputs`], with each signer's input index in the interface.
+    pub fn present_signers(
+        &self,
+    ) -> Result<impl Iterator<Item = Result<PresentSigner, EngineError>> + '_, EngineError> {
         let inputs = self.interface().inputs()?;
         let signers = inputs.iter().zip(0u8..).filter(|(input, _)| input.signer());
         let present = move |(input, index): (&sdp_intents_spec::wire::InputV1, u8)| {
             let bytes = self.intent().input(index)?;
-
-            match (input.optional(), bytes.split_first()) {
+            let address = match (input.optional(), bytes.split_first()) {
                 (false, _) => to_address(bytes).map(Some),
                 (true, Some((0, []))) => Ok(None),
                 (true, Some((1, value))) => to_address(value).map(Some),
                 (true, _) => Err(EngineError::BadCondition),
-            }
+            };
+
+            address.map(|address| address.map(|address| PresentSigner { index, address }))
         };
 
         Ok(signers.map(present).filter_map(Result::transpose))
     }
+}
+
+/// A signer input that the intent holds: its index among the interface's inputs, and its address.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PresentSigner {
+    pub index: u8,
+    pub address: Address,
 }
 
 impl ConditionValues<'_, '_> {

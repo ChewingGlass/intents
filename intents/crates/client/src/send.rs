@@ -148,7 +148,8 @@ mod tests {
             meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];
-        let data = [&crate::relay::instruction_discriminator("execute_compact")[..], &[1], &APPROVED].concat();
+        let data =
+            [&sdp_intents_registry_client::instruction_discriminator("execute_compact")[..], &[1], &APPROVED].concat();
 
         Instruction { program, accounts, data }
     }

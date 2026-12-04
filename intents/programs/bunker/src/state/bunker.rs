@@ -47,9 +47,7 @@ impl BunkerV1 {
     }
 
     pub fn set_lane(&mut self, lane: Lane, value: [u8; 32]) {
-        if let Some(stored) = self.lanes.get_mut(lane.index()) {
-            *stored = value;
-        }
+        *lane.entry_mut(&mut self.lanes) = value;
     }
 
     /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes.

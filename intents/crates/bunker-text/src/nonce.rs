@@ -15,28 +15,73 @@ const EPOCH_NONCE_TAG: &[u8] = b"sdp-bunker/epoch-nonce";
 const NEXT_LANE_TAG: &[u8] = b"sdp-bunker/lane";
 const NEXT_EPOCH_TAG: &[u8] = b"sdp-bunker/epoch";
 
-/// A lane of a bunker, 0 to 7.
+/// A lane of a bunker, 0 to 7. Each lane names one entry of the eight, so reading a lane cannot
+/// miss.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Lane(u8);
+pub enum Lane {
+    L0,
+    L1,
+    L2,
+    L3,
+    L4,
+    L5,
+    L6,
+    L7,
+}
 
 impl TryFrom<u8> for Lane {
     type Error = BadLane;
 
     fn try_from(lane: u8) -> Result<Self, BadLane> {
-        match usize::from(lane) < LANES {
-            true => Ok(Self(lane)),
-            false => Err(BadLane),
-        }
+        Self::ALL.into_iter().find(|candidate| candidate.get() == lane).ok_or(BadLane)
     }
 }
 
 impl Lane {
+    pub const ALL: [Self; LANES] = [Self::L0, Self::L1, Self::L2, Self::L3, Self::L4, Self::L5, Self::L6, Self::L7];
+
     pub fn get(self) -> u8 {
-        self.0
+        match self {
+            Self::L0 => 0,
+            Self::L1 => 1,
+            Self::L2 => 2,
+            Self::L3 => 3,
+            Self::L4 => 4,
+            Self::L5 => 5,
+            Self::L6 => 6,
+            Self::L7 => 7,
+        }
     }
 
-    pub fn index(self) -> usize {
-        usize::from(self.0)
+    /// The lane's entry of `lanes`.
+    pub fn entry(self, lanes: &[[u8; 32]; LANES]) -> &[u8; 32] {
+        let [l0, l1, l2, l3, l4, l5, l6, l7] = lanes;
+
+        match self {
+            Self::L0 => l0,
+            Self::L1 => l1,
+            Self::L2 => l2,
+            Self::L3 => l3,
+            Self::L4 => l4,
+            Self::L5 => l5,
+            Self::L6 => l6,
+            Self::L7 => l7,
+        }
+    }
+
+    pub fn entry_mut(self, lanes: &mut [[u8; 32]; LANES]) -> &mut [u8; 32] {
+        let [l0, l1, l2, l3, l4, l5, l6, l7] = lanes;
+
+        match self {
+            Self::L0 => l0,
+            Self::L1 => l1,
+            Self::L2 => l2,
+            Self::L3 => l3,
+            Self::L4 => l4,
+            Self::L5 => l5,
+            Self::L6 => l6,
+            Self::L7 => l7,
+        }
     }
 }
 
@@ -84,16 +129,16 @@ pub struct BunkerNonces {
 }
 
 impl BunkerNonces {
-    /// The nonces of a bunker that `open` or `migrate` writes. The epoch names the bunker's
-    /// account, so no two bunkers share a nonce.
+    /// The nonces of a bunker that `open` writes. The epoch names the bunker's account, so no two
+    /// bunkers share a nonce.
     pub fn opened(bunker: &Address) -> Self {
         Self { epoch: hash(&[NEXT_EPOCH_TAG, &bunker.0]), lanes: [[0; 32]; LANES] }
     }
 
     pub fn lane_nonce(&self, lane: Lane) -> LaneNonce {
-        let value = self.lanes.get(lane.index()).copied().unwrap_or_default();
+        let value = lane.entry(&self.lanes);
 
-        LaneNonce { lane, value: hash(&[LANE_NONCE_TAG, &[lane.get()], &value, &self.epoch]) }
+        LaneNonce { lane, value: hash(&[LANE_NONCE_TAG, &[lane.get()], value, &self.epoch]) }
     }
 
     pub fn epoch_nonce(&self) -> EpochNonce {
@@ -125,7 +170,7 @@ mod tests {
         let [zero, one] = [0, 1].map(|lane| Lane::try_from(lane).unwrap());
         let before = [nonces.lane_nonce(zero), nonces.lane_nonce(one)];
 
-        nonces.lanes[0] = before[0].next(&[9; 64]);
+        *zero.entry_mut(&mut nonces.lanes) = before[0].next(&[9; 64]);
 
         assert_ne!(nonces.lane_nonce(zero), before[0]);
         assert_eq!(nonces.lane_nonce(one), before[1]);
@@ -134,7 +179,7 @@ mod tests {
     #[test]
     fn moving_the_epoch_moves_every_lane() {
         let mut nonces = BunkerNonces::opened(&BUNKER);
-        let lanes: Vec<Lane> = (0..8).map(|lane| Lane::try_from(lane).unwrap()).collect();
+        let lanes = Lane::ALL;
         let before: Vec<LaneNonce> = lanes.iter().map(|lane| nonces.lane_nonce(*lane)).collect();
 
         nonces.epoch = nonces.epoch_nonce().next(&[9; 64]);

@@ -75,7 +75,7 @@ mod test_support;
 
 pub use borsh::value_len;
 pub use chain::{AccountData, Chain, NoAccounts};
-pub use conditions::Condition;
+pub use conditions::{Condition, PresentSigner};
 pub use error::EngineError;
 pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};
 pub use landed::{decode_event, Absence, DecodedEvent, Emitted, EventField, Landed, Landing, Scalar, TokenBalance};

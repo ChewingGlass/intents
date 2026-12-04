@@ -1,5 +1,5 @@
 use crate::http::middleware::Endpoint;
-use crate::{labels, proposals, ServiceError, Shared};
+use crate::{labels, ServiceError, Shared};
 use axum::{
     extract::{Path, State},
     routing::get,
@@ -13,7 +13,6 @@ pub(super) fn routes() -> Vec<Endpoint> {
     vec![
         Endpoint::lookup("/v1/labels/book/{owner}", "labels", get(labels_book)),
         Endpoint::lookup("/v1/labels/{organization}/{name}", "labels", get(labels_list)),
-        Endpoint::lookup("/v1/multisigs/{multisig}/transactions/{index}/intent", "multisigs", get(stored_intent)),
     ]
 }
 
@@ -23,8 +22,4 @@ async fn labels_list(State(service): Shared, Path((organization, name)): Path<(S
 
 async fn labels_book(State(service): Shared, Path(owner): Path<String>) -> Answer {
     labels::book(&service, &owner).await.map(Json)
-}
-
-async fn stored_intent(State(service): Shared, Path((multisig, index)): Path<(String, String)>) -> Answer {
-    proposals::stored_intent(&service, &multisig, &index).await.map(Json)
 }

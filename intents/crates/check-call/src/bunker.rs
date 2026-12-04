@@ -93,6 +93,8 @@ pub struct BunkerState<'a> {
     pub lane: Lane,
     /// The cluster that the bunker program names, such as `mainnet`.
     pub cluster: &'a str,
+    /// The earliest start of the text. It starts later when the start would make the text outlive
+    /// the wallet's maximum lifetime.
     pub issued_at: u64,
     pub maximum: MessageAge,
 }
@@ -151,7 +153,8 @@ impl BunkerCall {
             })
             .unwrap_or_default();
 
-        let window = MessageWindow::new(state.issued_at, check.expires_at, state.issued_at, state.maximum)
+        let issued_at = start_within(state.issued_at, check.expires_at, state.maximum);
+        let window = MessageWindow::new(issued_at, check.expires_at, issued_at, state.maximum)
             .map_err(|_| "the message exceeds the wallet's maximum message lifetime")?;
         let nonce = state.nonces.unwrap_or_else(|| BunkerNonces::opened(&addresses.bunker)).lane_nonce(state.lane);
         let text = format!(
@@ -165,7 +168,7 @@ impl BunkerCall {
         let open = open_instruction(&plan.transaction.fee_payer, state.owner, &addresses.bunker);
         let expires_at = check.expires_at;
         let new_signers = check.new_signers.clone();
-        let signed = SignedArgs { issued_at: state.issued_at, nonce };
+        let signed = SignedArgs { issued_at: window.issued_at(), nonce };
         let execute = execute_instruction(check, &addresses, &signed, fee, tokens)?;
         let budget = plan.transaction.budget;
 
@@ -193,6 +196,11 @@ fn open_instruction(payer: &Address, owner: &Address, bunker: &Address) -> Instr
         ],
         data: [&instruction_discriminator("open")[..], &owner.0].concat(),
     }
+}
+
+/// The text's start: `earliest`, or later when `earliest` would make it outlive `maximum`.
+fn start_within(earliest: u64, expires_at: u64, maximum: MessageAge) -> u64 {
+    earliest.max(expires_at.saturating_sub(u64::from(maximum.seconds())))
 }
 
 /// The arguments of `execute_compact` that the text states, before the owner's signature.
@@ -316,6 +324,14 @@ pub(crate) fn vec_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_text_starts_early_only_within_the_wallets_maximum() {
+        let maximum = MessageAge::DEFAULT;
+
+        assert_eq!(start_within(1_000, 1_250, maximum), 1_000);
+        assert_eq!(start_within(1_000, 1_301, maximum), 1_001);
+    }
 
     #[test]
     fn a_plan_may_print_only_the_vaults_book() {

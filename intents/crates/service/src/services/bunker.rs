@@ -17,8 +17,6 @@ use crate::error::ServiceError;
 use crate::intents::progress::TextStep;
 use crate::Service;
 
-const DEFAULT_CLUSTER: &str = "mainnet";
-
 /// The owner's bunker: its account, its vault, and each lane's nonce. Before `open` the nonces are
 /// the ones that `open` writes.
 pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
@@ -35,8 +33,8 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
         }
         None => bunker::BunkerNonces::opened(&addresses.bunker),
     };
-    let lanes: Vec<Value> = (0..bunker::LANES)
-        .filter_map(|lane| u8::try_from(lane).ok().and_then(|lane| bunker::Lane::try_from(lane).ok()))
+    let lanes: Vec<Value> = bunker::Lane::ALL
+        .into_iter()
         .map(|lane| json!({ "lane": lane.get(), "nonce": nonces.lane_nonce(lane).text() }))
         .collect();
 
@@ -64,13 +62,13 @@ pub(crate) fn configure_request(
     let vault = bunker::addresses(owner).map_err(refused)?.vault;
     let book = sdp_intents_registry_client::labels_address(&vault, "").map_err(|error| refused(error.to_string()))?;
     let options = request.options.get_or_insert_default();
-    // A text's `Valid from` starts `CLOCK_SKEW_SECONDS` early, and its lifetime counts from there.
-    let longest = u64::from(maximum.seconds()).saturating_sub(bunker::CLOCK_SKEW_SECONDS);
-    let age = options.valid_for_seconds.get_or_insert(crate::requests::plan::JsonInteger::Number(longest));
-    if age.number()? > longest {
-        return Err(refused(
-            "validForSeconds exceeds the wallet's maximum message lifetime, less 30 seconds of clock skew",
-        ));
+    // The default leaves room for a text to start `CLOCK_SKEW_SECONDS` early, or half the
+    // maximum when that is shorter, so the default is never zero.
+    let seconds = u64::from(maximum.seconds());
+    let default = seconds.saturating_sub(bunker::CLOCK_SKEW_SECONDS.min(seconds / 2));
+    let age = options.valid_for_seconds.get_or_insert(crate::requests::plan::JsonInteger::Number(default));
+    if age.number()? > seconds {
+        return Err(refused("validForSeconds exceeds the wallet's maximum message lifetime"));
     }
 
     request.labels.get_or_insert_with(|| base58(&book));
@@ -80,7 +78,8 @@ pub(crate) fn configure_request(
 }
 
 /// The text that the owner signs for `plan`, whose signer input is the vault of the owner's bunker,
-/// and the bunker's call that runs it. `request` names the cluster, which the text states.
+/// and the bunker's call that runs it. The text states the cluster that `request` names, or the
+/// service's cluster, which the bunker program's build names.
 pub(crate) async fn text_step(
     service: &Service,
     plan: &Plan,
@@ -91,7 +90,7 @@ pub(crate) async fn text_step(
     let addresses = bunker::addresses(owner).map_err(refused)?;
     let issued_at = now(service).await?.saturating_sub(bunker::CLOCK_SKEW_SECONDS);
     let nonce = signer.nonces().lane_nonce(signer.lane());
-    let cluster = request.cluster.as_deref().unwrap_or(DEFAULT_CLUSTER);
+    let cluster = request.cluster.as_deref().unwrap_or(&service.cluster);
     let state = BunkerState {
         owner,
         nonces: Some(signer.nonces()),

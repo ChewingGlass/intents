@@ -1,5 +1,6 @@
 mod intents;
 mod labels;
+mod multisigs;
 mod planning;
 mod private_bunker;
 mod registry;
@@ -14,6 +15,7 @@ pub(crate) fn routes() -> Vec<Endpoint> {
         .chain(planning::routes())
         .chain(wallets::routes())
         .chain(labels::routes())
+        .chain(multisigs::routes())
         .chain(private_bunker::routes())
         .collect()
 }

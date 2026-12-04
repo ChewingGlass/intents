@@ -115,6 +115,20 @@ fn a_second_delegation_takes_the_next_seed() {
     assert_eq!(field::<8>(&setup.svm, &stake_address(&owner, 1).unwrap(), DELEGATED), Some(AMOUNT.to_le_bytes()));
 }
 
+/// Anyone can send lamports to the owner's next seed address. That seed is not free, so the
+/// delegation takes the seed after it.
+#[test]
+fn a_seed_that_someone_funded_is_skipped() {
+    let mut setup = setup().unwrap();
+    let owner = setup.owner.pubkey();
+    let griefed = stake_address(&owner, 0).unwrap();
+    setup.svm.airdrop(&griefed, SOL).unwrap();
+
+    delegate(&mut setup, AMOUNT).unwrap();
+
+    assert_eq!(field::<8>(&setup.svm, &stake_address(&owner, 1).unwrap(), DELEGATED), Some(AMOUNT.to_le_bytes()));
+}
+
 #[test]
 fn a_zero_amount_is_refused() {
     let setup = setup().unwrap();

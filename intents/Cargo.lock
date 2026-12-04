@@ -4250,6 +4250,7 @@ dependencies = [
  "sdp-intents-compiler",
  "sdp-intents-message",
  "sdp-intents-planner",
+ "sdp-intents-registry-client",
  "sdp-intents-render",
  "sdp-intents-spec",
  "serde_json",

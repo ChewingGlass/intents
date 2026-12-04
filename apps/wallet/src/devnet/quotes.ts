@@ -17,7 +17,7 @@ function lessSlippage(amount: bigint): bigint {
 }
 
 /// An SPL stake pool's `total_lamports` and `pool_token_supply`, which follow its account type,
-/// six addresses, a bump, and four more addresses.
+/// three addresses, a bump, and five more addresses.
 const STAKE_POOL_TOTALS_OFFSET = 258;
 
 async function accountBytes(address: string, offset: number, length: number): Promise<Uint8Array> {
@@ -82,7 +82,7 @@ export async function launchMinimum(lamports: bigint): Promise<bigint> {
   const spent = (lamports * (10_000n - feeBps)) / 10_000n;
   const quoted = virtualTokens - (virtualSol * virtualTokens) / (virtualSol + spent);
 
-  return (quoted * BigInt(Math.round((1 - LAUNCH_MARGIN) * 10_000))) / 10_000n;
+  return lessMargin(quoted);
 }
 
 async function pumpFeeBps(): Promise<bigint> {
@@ -183,9 +183,13 @@ export async function whirlpoolMinimum(
   return (quoted * BigInt(Math.round((1 - SWAP_MARGIN) * 10_000))) / 10_000n;
 }
 
-/// A Kamino Lend reserve's available liquidity and borrowed amount (scaled by 2^60), and its
-/// collateral supply.
+/// A Kamino Lend reserve's `ReserveLiquidity` from `total_available_amount` through
+/// `pending_referrer_fees_sf` (klend-interface 0.6.0), and its collateral supply. Each `_sf` field is
+/// a u128 scaled by 2^60.
 const RESERVE_AVAILABLE_OFFSET = 224;
+const RESERVE_LIQUIDITY_LEN = 168;
+const BORROWED_SF = 8;
+const FEES_SF = [120, 136, 152];
 const RESERVE_COLLATERAL_SUPPLY_OFFSET = 2592;
 
 interface ReserveTotals {
@@ -195,16 +199,20 @@ interface ReserveTotals {
 
 async function reserveTotals(reserve: string): Promise<ReserveTotals> {
   const [liquid, collateral] = await Promise.all([
-    accountBytes(reserve, RESERVE_AVAILABLE_OFFSET, 24),
+    accountBytes(reserve, RESERVE_AVAILABLE_OFFSET, RESERVE_LIQUIDITY_LEN),
     accountBytes(reserve, RESERVE_COLLATERAL_SUPPLY_OFFSET, 8),
   ]);
   const view = new DataView(liquid.buffer, liquid.byteOffset, liquid.byteLength);
-  const borrowedScaled = view.getBigUint64(8, true) | (view.getBigUint64(16, true) << 64n);
+  const u128 = (at: number) =>
+    view.getBigUint64(at, true) | (view.getBigUint64(at + 8, true) << 64n);
+  const fees = FEES_SF.reduce((sum, at) => sum + u128(at), 0n);
   const supply = new DataView(collateral.buffer, collateral.byteOffset, 8).getBigUint64(0, true);
   if (supply === 0n)
     return fail({ kind: "notOnDevnet", reason: "the reserve has no collateral supply" });
 
-  return { liquidity: view.getBigUint64(0, true) + (borrowedScaled >> 60n), supply };
+  // What the reserve holds and lends, less its fees, as the kamino builder's `total_liquidity`.
+  const scaled = (view.getBigUint64(0, true) << 60n) + u128(BORROWED_SF) - fees;
+  return { liquidity: scaled >> 60n, supply };
 }
 
 /// The collateral that depositing `amount` mints at least, less the margin.

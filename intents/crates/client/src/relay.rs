@@ -9,6 +9,7 @@
 //! never signs for it: the caller that generated the key adds its signature.
 
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
+use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
 
 use crate::bunker::BUNKER_PROGRAM;
@@ -113,15 +114,6 @@ pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedTex
         true => Ok(()),
         false => Err(ClientError::Relay("the transaction runs more than the owner's approved text".to_owned())),
     }
-}
-
-/// The first 8 bytes of the SHA-256 of `global:<name>`, as Anchor names an instruction.
-pub(crate) fn instruction_discriminator(name: &str) -> [u8; 8] {
-    use sha2::Digest as _;
-    let digest = sha2::Sha256::digest(format!("global:{name}").as_bytes());
-    let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
-
-    *discriminator
 }
 
 fn calls_relay_program(instruction: &Instruction) -> bool {

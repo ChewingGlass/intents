@@ -85,8 +85,7 @@ fn build_delegate(
 }
 
 /// The first seed whose address holds no account, or `None` while the builder asks for the
-/// addresses of the next round. Anyone can send lamports to a seed's address, and the create then
-/// fails, so a griefed seed stops the build at the simulation.
+/// addresses of the next round.
 fn free_seed(build: &mut Build<'_>, owner: &Address) -> core::result::Result<Option<String>, Stop> {
     for round in SEED_ROUNDS {
         let seeds: Vec<String> = round.map(seed).collect();
@@ -99,12 +98,21 @@ fn free_seed(build: &mut Build<'_>, owner: &Address) -> core::result::Result<Opt
             return Ok(None);
         };
 
-        if let Some(free) = accounts.iter().position(is_uninitialized) {
+        if let Some(free) = accounts.iter().position(is_free) {
             return Ok(seeds.into_iter().nth(free));
         }
     }
 
     Err(Refusal::NoFreeSeed.into())
+}
+
+/// Anyone can send lamports to a seed's address, and `CreateAccountWithSeed` then fails there. A
+/// seed with lamports is not free, so a transfer to it moves the build to the next seed.
+fn is_free(account: &AccountView) -> bool {
+    #[allow(clippy::disallowed_methods, reason = "a seed's address with lamports refuses the create")]
+    let lamports = account.lamports();
+
+    is_uninitialized(account) && lamports == 0
 }
 
 pub fn seed(index: u8) -> String {
