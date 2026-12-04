@@ -6,7 +6,7 @@ import { base58 } from "#/encoding";
 import { createStore } from "#/store";
 
 const CHAIN = "solana:mainnet";
-/// The chain of a transaction that the page sends to devnet itself.
+/// The chain of a transaction that the page sends to devnet itself, so the wallet reads it there.
 export const DEVNET_CHAIN = "solana:devnet";
 
 interface StandardAccount {
@@ -147,12 +147,10 @@ export function signsTransactions(connected: Connected): boolean {
 
 /// The wallet's signature over the transaction of `message`. The wallet sees the transaction with
 /// the signatures of `presigned` in place, and a wallet that changes the message gets refused.
-/// `chain` tells the wallet which cluster to simulate on.
 export async function signTransaction(
   connected: Connected,
   message: Uint8Array,
-  presigned: Presigned,
-  chain: string = CHAIN
+  presigned: Presigned
 ): Promise<Uint8Array> {
   const layout = transactionLayout(message);
   const position = layout.signers.findIndex((signer) => equal(signer, connected.account.publicKey));
@@ -166,7 +164,7 @@ export async function signTransaction(
   )({
     account: connected.account,
     transaction: layout.wire(layout.signers.map((signer) => presignedFor(signer, presigned))),
-    chain,
+    chain: CHAIN,
   });
   const signed: unknown = Array.isArray(answers)
     ? Reflect.get(Object(answers[0]), "signedTransaction")
@@ -182,6 +180,38 @@ export async function signTransaction(
   }
 
   return layout.signatureOf(signed, position);
+}
+
+/// The signed transaction that the wallet returns for `message`, which only the wallet signs. A
+/// wallet may add its own instructions, such as compute budget or guards, so the page sends what
+/// the wallet signed. Use it only for a transaction that moves the wallet's own funds, which the
+/// wallet shows the person, never for an intent's transaction.
+export async function signOwnTransaction(
+  connected: Connected,
+  message: Uint8Array,
+  chain: string
+): Promise<Uint8Array> {
+  const layout = transactionLayout(message);
+
+  if (
+    layout.signers.length !== 1 ||
+    !equal(layout.signers[0] ?? new Uint8Array(), connected.account.publicKey)
+  )
+    throw new Error("the connected account is not the only signer of this transaction");
+
+  const answers = await required(
+    connected.wallet,
+    "solana:signTransaction",
+    "signTransaction"
+  )({ account: connected.account, transaction: layout.wire([new Uint8Array(64)]), chain });
+  const signed: unknown = Array.isArray(answers)
+    ? Reflect.get(Object(answers[0]), "signedTransaction")
+    : null;
+
+  if (!(signed instanceof Uint8Array))
+    throw new Error(`${connected.wallet.name} returned no transaction`);
+
+  return signed;
 }
 
 /// The transaction of `message` when `presigned` holds a signature for each of its signers, or

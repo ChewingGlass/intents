@@ -13,6 +13,7 @@ import { openBunker } from "@/devnet/bunker";
 import { type FeePayer, loadFeePayer, tryAirdrop, waitForFunds } from "@/devnet/fee-payer";
 import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { transferFromWallet, transferSol } from "@/devnet/transfer";
+import { describeUnknown } from "@/devnet/errors";
 import { bunkerAddresses } from "@/devnet/verifier";
 
 export interface Session {
@@ -28,7 +29,10 @@ export const SETUP_STEPS = [
   "Moving SOL into your vault",
 ] as const;
 
-export type Funding = { kind: "wallet"; lamports: bigint } | { kind: "faucet"; address: string };
+/// `walletFailure` says why the owner's wallet did not fund the fee payer, when it tried.
+export type Funding =
+  | { kind: "wallet"; lamports: bigint }
+  | { kind: "faucet"; address: string; walletFailure: string | null };
 
 export interface SetupHooks {
   /// The index of each step of `SETUP_STEPS` as it starts.
@@ -89,29 +93,36 @@ async function fundPayer(
 
   const targetSol = Number(target) / LAMPORTS_PER_SOL;
   if (await tryAirdrop(payer.address, targetSol, AIRDROP_SOL)) return;
-  if (await fundFromWallet(owner, payer.address, target - held, hooks)) return;
 
-  hooks.onNeedsFunds({ kind: "faucet", address: payer.address });
+  const fromWallet = await fundFromWallet(owner, payer.address, target - held, hooks);
+  const arrived = BigInt(await lamports(payer.address)) >= target;
+  if (fromWallet === FUNDED && arrived) return;
+
+  const walletFailure =
+    fromWallet === FUNDED ? "the transfer landed short of what the page needs" : fromWallet;
+  hooks.onNeedsFunds({ kind: "faucet", address: payer.address, walletFailure });
   await waitForFunds(payer.address, targetSol, hooks.signal);
 }
 
-/// `false` when the wallet signs no transactions, holds too little, or the person declines.
+const FUNDED = "funded";
+
+/// `FUNDED`, or why the wallet did not fund the fee payer, or `null` when it could not try: it
+/// signs no transactions, or holds too little devnet SOL.
 async function fundFromWallet(
   owner: Connected,
   payer: string,
   needed: bigint,
   hooks: SetupHooks
-): Promise<boolean> {
-  if (!signsTransactions(owner)) return false;
-  if (BigInt(await lamports(owner.account.address)) < needed + WALLET_RESERVE_LAMPORTS)
-    return false;
+): Promise<string | null> {
+  if (!signsTransactions(owner)) return null;
+  if (BigInt(await lamports(owner.account.address)) < needed + WALLET_RESERVE_LAMPORTS) return null;
 
   hooks.onNeedsFunds({ kind: "wallet", lamports: needed });
 
   try {
     await transferFromWallet(owner, payer, needed);
-    return true;
-  } catch {
-    return false;
+    return FUNDED;
+  } catch (error) {
+    return describeUnknown(error);
   }
 }

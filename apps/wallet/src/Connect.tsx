@@ -22,14 +22,26 @@ import { TextBox } from "./SignedText";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
-const SAMPLE = `chewing.glass/splToken.transfer@1.0.0
+/// A text that the service rendered for a devnet send, with the recipient in the owner's address
+/// book, so it shows by name. An address outside the book shows in full.
+const SAMPLE = `chewing.glass/system.token.transfer@1.0.0
 
-transfer 25 USDC from your bunker vault to alice (8fJ2…kq1P)
+transfer 0.5 SOL from 6wyWk51EFWgu5MTwWLSDuDWfgSvrXfQVsfFJvbAxC1ru to alice
 
 Checked: guarantees, instructions
-Network: Devnet`;
+Rent: up to 0 SOL from 6wyWk51EFWgu5MTwWLSDuDWfgSvrXfQVsfFJvbAxC1ru
+Network: Devnet
+Bunker: 6wyWk51EFWgu5MTwWLSDuDWfgSvrXfQVsfFJvbAxC1ru
 
-const SAMPLE_GUARANTEES = ["alice receives at least 25 USDC", "No other token leaves your vault"];
+Nonce: 0-FNrt8eUBR7BCVAcn3yUFSWuLNb82TMaSKMdzcQAppcKv
+Valid from: 2026-12-04T05:26:33Z
+Expires: 2026-12-04T05:31:22Z`;
+
+const SAMPLE_GUARANTEES = [
+  "your vault sends at most 0.5 SOL",
+  "nothing else leaves your vault",
+  "alice receives at least 0.5 SOL",
+];
 
 const FAUCET = "https://faucet.solana.com";
 
@@ -133,8 +145,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
       </main>
 
       <p className="type-body-xs text-subtle">
-        A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address.
-        A wallet with devnet SOL is asked to fund this page, and signs nothing else.
+        A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address. A
+        wallet with devnet SOL is asked to fund this page, and signs nothing else.
       </p>
     </div>
   );
@@ -188,7 +200,12 @@ function SetupProgress(props: {
           </List.Item>
         ))}
       </List.Root>
-      {props.funding?.kind === "faucet" && <FundingRequest address={props.funding.address} />}
+      {props.funding?.kind === "faucet" && (
+        <FundingRequest
+          address={props.funding.address}
+          walletFailure={props.funding.walletFailure}
+        />
+      )}
       {props.funding?.kind === "wallet" && <WalletFunding lamports={props.funding.lamports} />}
       {props.failure !== null && (
         <Alert.Root tone="danger">
@@ -227,18 +244,23 @@ function WalletFunding({ lamports }: { lamports: bigint }) {
 
 /// Public devnet closed its RPC faucet. The person funds the page's fee payer at the web faucet, and
 /// the page moves the spare SOL into the vault.
-function FundingRequest({ address }: { address: string }) {
+function FundingRequest(props: { address: string; walletFailure: string | null }) {
   return (
     <section
       className="flex flex-col gap-xs rounded-card border border-default p-md"
       aria-label="Fund this page"
     >
       <span className="type-body-md-strong text-strong">Fund this page with devnet SOL</span>
+      {props.walletFailure !== null && (
+        <p className="type-body-sm text-danger">
+          Your wallet did not fund it: {props.walletFailure}
+        </p>
+      )}
       <p className="type-body-sm text-subtle">
         Get devnet SOL for this address at the faucet. It pays fees, and the page moves the rest
         into your vault. Your wallet holds nothing here.
       </p>
-      <Address value={address} variant="field" />
+      <Address value={props.address} variant="field" />
       <Link href={FAUCET}>Open faucet.solana.com</Link>
       <span className="flex items-center gap-xs type-body-sm text-subtle">
         <Spinner aria-hidden />
