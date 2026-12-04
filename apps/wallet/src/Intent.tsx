@@ -117,13 +117,7 @@ function RegistryCards(props: {
 
   return (
     <div className="flex flex-col gap-xs">
-      <Button
-        variant="ghost"
-        size="sm"
-        trim="start"
-        className="self-start"
-        onClick={() => setOpen(!open)}
-      >
+      <Button variant="secondary" size="sm" className="self-start" onClick={() => setOpen(!open)}>
         {open ? "Fewer actions" : `More from the registry (${props.cards.length})`}
       </Button>
       {open && <CardGrid cards={props.cards} onPick={props.onPick} compact />}

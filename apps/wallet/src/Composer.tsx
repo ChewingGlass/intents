@@ -113,7 +113,7 @@ export function SentenceBuilder(props: BuilderProps) {
 
   return (
     <Card.Root variant="elevated" size="sm">
-      <Card.Row>
+      <Card.Row className="flex-wrap">
         <span className="flex items-center gap-xs">
           <span className="text-subtle" aria-hidden>
             {props.icon}
@@ -129,7 +129,7 @@ export function SentenceBuilder(props: BuilderProps) {
       {editable ? (
         <SentenceSlots {...props} problems={shownProblems} />
       ) : (
-        <p className="type-body-lg text-strong">
+        <p className="type-body-lg text-strong wrap-anywhere">
           {sentence(props.action, props.slots, props.wallet)}
         </p>
       )}
@@ -370,7 +370,7 @@ function AddressSlot(props: SlotProps) {
   return (
     <Input
       size="sm"
-      className="w-72"
+      className="w-72 max-w-full"
       aria-label="Address"
       placeholder="Paste an address"
       value={props.slots.recipient}
@@ -483,10 +483,12 @@ function SentenceSlots(props: SlotProps) {
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs type-body-lg text-strong">
+    <div className="flex min-w-0 flex-wrap items-center gap-x-xs gap-y-2xs type-body-lg text-strong wrap-anywhere">
       {(parts[props.action.id] ?? []).map((part, index) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: an action's sentence parts never reorder.
-        <span key={index}>{part}</span>
+        <span key={index} className="max-w-full">
+          {part}
+        </span>
       ))}
     </div>
   );

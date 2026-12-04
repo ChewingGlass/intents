@@ -16,7 +16,7 @@ import { Badge } from "@solana/ui/badge";
 import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
 import { Sidebar } from "@solana/ui/sidebar";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { short } from "./addresses";
 
 import type { MultisigAccount, WalletState } from "./data";
@@ -60,13 +60,42 @@ interface SidebarProps {
   onDisconnect: () => void;
 }
 
+/// On a phone, the collapsed sidebar is a bar across the top that holds only its trigger, and the
+/// open sidebar covers the page. The bar keeps its height while the sidebar is open.
+const PHONE_BAR =
+  "max-md:z-30 max-md:h-auto max-md:min-h-[calc(3*var(--padding-xs)+var(--size-icon-sm)+2*var(--padding-sm))] max-md:bg-page max-md:shadow-[0_1px_0_var(--border-separator)]";
+const PHONE_NAV =
+  "max-md:data-collapsed:h-auto max-md:data-collapsed:w-full max-md:data-collapsed:[&>:not(:first-child)]:hidden max-md:not-data-collapsed:fixed max-md:not-data-collapsed:inset-y-0 max-md:not-data-collapsed:start-0 max-md:not-data-collapsed:overflow-y-auto max-md:not-data-collapsed:bg-page max-md:not-data-collapsed:shadow-elevation-3";
+const PHONE_HEADER = "max-md:group-data-collapsed/sidebar:[&>:not([data-sidebar-trigger])]:hidden";
+
+const onPhone = () => matchMedia("(max-width: 767px)").matches;
+
+/// On a phone the open sidebar covers the page, so it closes when the person picks a page.
+function usePhoneCollapse(route: Route) {
+  const [collapsed, setCollapsed] = useState(onPhone);
+  const [shownFor, setShownFor] = useState(hashOf(route));
+
+  if (shownFor !== hashOf(route)) {
+    setShownFor(hashOf(route));
+    if (onPhone()) setCollapsed(true);
+  }
+
+  return { collapsed, setCollapsed };
+}
+
 export function AppSidebar(props: SidebarProps) {
   const is = (route: Route) => hashOf(route) === hashOf(props.route);
+  const { collapsed, setCollapsed } = usePhoneCollapse(props.route);
 
   return (
-    <div className="sticky top-0 h-dvh shrink-0">
-      <Sidebar.Root aria-label="Main" defaultCollapsed={matchMedia("(max-width: 767px)").matches}>
-        <Sidebar.Header>
+    <div className={`sticky top-0 h-dvh shrink-0 ${PHONE_BAR}`}>
+      <Sidebar.Root
+        aria-label="Main"
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        className={PHONE_NAV}
+      >
+        <Sidebar.Header className={PHONE_HEADER}>
           <Sidebar.Item render={<a href="#wallet" />}>
             <Avatar.Root shape="square" className="bg-brand text-on-brand">
               <BunkerIcon aria-hidden />

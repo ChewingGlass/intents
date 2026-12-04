@@ -426,7 +426,7 @@ function FoundMultisig(
   return (
     <Card.Root variant="elevated" size="sm">
       <Card.Title>Your vault is a member</Card.Title>
-      <Card.Description>
+      <Card.Description className="wrap-anywhere">
         {multisig.threshold} of {multisig.members.length} approve each proposal. The other members:{" "}
         {others.join(", ")}.
       </Card.Description>

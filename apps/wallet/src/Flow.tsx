@@ -180,7 +180,7 @@ export function ActionFlow(props: FlowProps) {
         <div className="flex flex-col gap-md">
           <ChatEvent.Root>
             <CoinsIcon aria-hidden />
-            <ChatEvent.Text>
+            <ChatEvent.Text className="wrap-anywhere">
               {sentence(action, slots, props.wallet)}: landed on devnet
             </ChatEvent.Text>
             <Link href={EXPLORER(signature)}>View on explorer</Link>

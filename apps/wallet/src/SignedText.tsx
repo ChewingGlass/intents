@@ -21,7 +21,7 @@ export function SignedText(props: {
         {props.guarantees.map((guarantee) => (
           <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
             <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
-            <span className="cap-trim">{guarantee}</span>
+            <span className="cap-trim min-w-0 wrap-anywhere">{guarantee}</span>
           </li>
         ))}
       </ul>

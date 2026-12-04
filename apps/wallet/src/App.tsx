@@ -194,7 +194,7 @@ function ConnectedApp(props: {
   };
 
   return (
-    <div className="flex min-h-dvh">
+    <div className="flex min-h-dvh max-md:flex-col">
       <AppSidebar
         route={route}
         wallet={wallet}
@@ -203,7 +203,7 @@ function ConnectedApp(props: {
         onCancelTexts={() => cancelling.mutate()}
         onDisconnect={props.onDisconnect}
       />
-      <main className="flex min-w-0 flex-1 flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))]">
+      <main className="flex min-w-0 flex-1 flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
         <Notices
           vaultError={vaultError}
           cancel={
@@ -331,6 +331,9 @@ function ActivityList({ activity }: { activity: Activity[] }) {
       <h2 id="activity" className="type-heading-xs text-strong">
         Activity
       </h2>
+      {activity.length === 0 && (
+        <p className="type-body-sm text-subtle">What you do in this session shows here.</p>
+      )}
       <Timeline.Root line aria-label="Activity">
         {activity.map((entry) => (
           <Timeline.Item key={`${entry.time}-${entry.title}`}>
