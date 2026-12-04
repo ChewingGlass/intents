@@ -2,6 +2,8 @@
 // Lend reserves that pay interest. The Kamino reserves, Marinade and the Jito pool are real devnet
 // accounts. The validators are the ones devnet lists when the wallet loads.
 
+import { TOKENS } from "./tokens";
+
 export interface Validator {
   kind: "validator";
   name: string;
@@ -37,8 +39,7 @@ export const STAKE_POOLS: StakePool[] = [
     // biome-ignore lint/security/noSecrets: Marinade's public state account.
     address: "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC",
     token: "mSOL",
-    // biome-ignore lint/security/noSecrets: a public mint.
-    mint: "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+    mint: TOKENS.mSOL.mint,
     implementation: "chewing.glass/marinade.liquid@1.0.0",
   },
   {
@@ -47,8 +48,7 @@ export const STAKE_POOLS: StakePool[] = [
     // biome-ignore lint/security/noSecrets: Jito's public stake pool.
     address: "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
     token: "JitoSOL",
-    // biome-ignore lint/security/noSecrets: a public mint.
-    mint: "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+    mint: TOKENS.JitoSOL.mint,
     implementation: "chewing.glass/splStakePool.liquid@1.0.0",
   },
 ];

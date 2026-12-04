@@ -5,17 +5,24 @@
 
 import { signedTransaction } from "@sdp/intents-client/browser-wallet";
 import { base58, fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
-import { z } from "zod";
 
+import { dataView, readU64, u32le, u64le, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
 import type { FeePayer } from "@/devnet/fee-payer";
 import { type Instruction, legacyMessage } from "@/devnet/legacy-message";
-import { AccountData, confirm, rpc, sendTransaction } from "@/devnet/rpc";
+import {
+  accountInfo,
+  confirm,
+  currentEpoch,
+  type DataSlice,
+  latestBlockhash,
+  sendTransaction,
+} from "@/devnet/rpc";
+import { STAKE_PROGRAM } from "@/devnet/stakes";
 import { programAddress } from "@/devnet/verifier";
 
 // biome-ignore lint/security/noSecrets: the SPL stake pool program's public address.
 const STAKE_POOL_PROGRAM = "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy";
-const STAKE_PROGRAM = "Stake11111111111111111111111111111111111111";
 const CLOCK_SYSVAR = "SysvarC1ock11111111111111111111111111111111";
 const STAKE_HISTORY_SYSVAR = "SysvarStakeHistory1111111111111111111111111";
 
@@ -50,7 +57,6 @@ const ENTRY_VALIDATOR_SEED = 36;
 const ENTRY_VOTE = 41;
 
 const ADDRESS_LENGTH = 32;
-const utf8 = new TextEncoder();
 
 interface StakePool {
   address: string;
@@ -80,48 +86,17 @@ interface StakeAccounts {
   transient: string;
 }
 
-interface DataSlice {
-  offset: number;
-  length: number;
-}
-
-const Blockhash = z.object({ value: z.object({ blockhash: z.string() }) });
-const EpochInfo = z.object({ epoch: z.number().int().nonnegative() });
-
-function view(bytes: Uint8Array): DataView {
-  return new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-}
-
-function u32le(value: number): Uint8Array {
-  const bytes = new Uint8Array(4);
-  view(bytes).setUint32(0, value, true);
-
-  return bytes;
-}
-
-function u64le(value: bigint): Uint8Array {
-  const bytes = new Uint8Array(8);
-  view(bytes).setBigUint64(0, value, true);
-
-  return bytes;
-}
-
 function addressAt(bytes: Uint8Array, offset: number): string {
   return base58(bytes.subarray(offset, offset + ADDRESS_LENGTH));
 }
 
 /// The data of an account that the stake pool program owns, or the part of it in `slice`.
 async function programData(address: string, slice: DataSlice | null): Promise<Uint8Array> {
-  const dataSlice = slice === null ? {} : { dataSlice: slice };
-  const { value } = await rpc(
-    "getAccountInfo",
-    [address, { encoding: "base64", commitment: "confirmed", ...dataSlice }],
-    z.object({ value: AccountData })
-  );
-  if (value?.owner !== STAKE_POOL_PROGRAM)
+  const account = await accountInfo(address, slice);
+  if (account?.owner !== STAKE_POOL_PROGRAM)
     return fail({ kind: "notOnDevnet", reason: `${address} is not an SPL stake pool account` });
 
-  return fromBase64(value.data[0]);
+  return fromBase64(account.data[0]);
 }
 
 async function readStakePool(address: string): Promise<StakePool> {
@@ -136,18 +111,16 @@ async function readStakePool(address: string): Promise<StakePool> {
     poolMint: addressAt(bytes, POOL_MINT_OFFSET),
     managerFeeAccount: addressAt(bytes, MANAGER_FEE_OFFSET),
     tokenProgram: addressAt(bytes, TOKEN_PROGRAM_OFFSET),
-    lastUpdateEpoch: view(bytes).getBigUint64(LAST_UPDATE_EPOCH_OFFSET, true),
+    lastUpdateEpoch: readU64(bytes, LAST_UPDATE_EPOCH_OFFSET),
   };
 }
 
 function decodeValidator(bytes: Uint8Array): ValidatorEntry {
-  const fields = view(bytes);
-
   return {
     vote: bytes.slice(ENTRY_VOTE, ENTRY_VOTE + ADDRESS_LENGTH),
-    lastUpdateEpoch: fields.getBigUint64(ENTRY_LAST_UPDATE_EPOCH, true),
-    validatorSeed: fields.getUint32(ENTRY_VALIDATOR_SEED, true),
-    transientSeed: fields.getBigUint64(ENTRY_TRANSIENT_SEED, true),
+    lastUpdateEpoch: readU64(bytes, ENTRY_LAST_UPDATE_EPOCH),
+    validatorSeed: dataView(bytes).getUint32(ENTRY_VALIDATOR_SEED, true),
+    transientSeed: readU64(bytes, ENTRY_TRANSIENT_SEED),
   };
 }
 
@@ -158,7 +131,7 @@ async function readValidators(list: string): Promise<ValidatorEntry[]> {
   if (header[0] !== VALIDATOR_LIST_ACCOUNT || header.length !== VALIDATORS_OFFSET)
     return fail({ kind: "notOnDevnet", reason: `${list} is not an SPL validator list` });
 
-  const count = view(header).getUint32(VALIDATOR_COUNT_OFFSET, true);
+  const count = dataView(header).getUint32(VALIDATOR_COUNT_OFFSET, true);
   if (count === 0) return [];
 
   const length = count * VALIDATOR_LENGTH;
@@ -189,12 +162,7 @@ function staleChunks(validators: ValidatorEntry[], epoch: bigint): ValidatorChun
 async function stakeAccountsOf(pool: string, entry: ValidatorEntry): Promise<StakeAccounts> {
   const poolBytes = fromBase58(pool);
   const validatorSeed = entry.validatorSeed === 0 ? [] : [u32le(entry.validatorSeed)];
-  const transientSeeds = [
-    utf8.encode("transient"),
-    entry.vote,
-    poolBytes,
-    u64le(entry.transientSeed),
-  ];
+  const transientSeeds = [utf8("transient"), entry.vote, poolBytes, u64le(entry.transientSeed)];
   const [validator, transient] = await Promise.all([
     programAddress(STAKE_POOL_PROGRAM, [entry.vote, poolBytes, ...validatorSeed]),
     programAddress(STAKE_POOL_PROGRAM, transientSeeds),
@@ -261,11 +229,11 @@ function cleanupRemovedValidators(pool: StakePool): Instruction {
 
 /// Sends one transaction for each group in parallel, and waits until all of them confirm.
 async function sendAll(payer: FeePayer, groups: Instruction[][]): Promise<void> {
-  const latest = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }], Blockhash);
+  const blockhash = await latestBlockhash();
 
   const signatures = await Promise.all(
     groups.map(async (instructions) => {
-      const message = legacyMessage(payer.address, instructions, latest.value.blockhash);
+      const message = legacyMessage(payer.address, instructions, blockhash);
       const signature = await payer.sign(message);
       const wire = signedTransaction(message, [{ address: payer.address, signature }]);
       if (wire === null)
@@ -279,17 +247,12 @@ async function sendAll(payer: FeePayer, groups: Instruction[][]): Promise<void> 
 }
 
 async function update(address: string, payer: FeePayer): Promise<void> {
-  const [pool, epochInfo] = await Promise.all([
-    readStakePool(address),
-    rpc("getEpochInfo", [{ commitment: "confirmed" }], EpochInfo),
-  ]);
-
-  const epoch = BigInt(epochInfo.epoch);
+  const [pool, epoch] = await Promise.all([readStakePool(address), currentEpoch()]);
   if (pool.lastUpdateEpoch >= epoch) return;
 
   const [validators, withdrawAuthority] = await Promise.all([
     readValidators(pool.validatorList),
-    programAddress(STAKE_POOL_PROGRAM, [fromBase58(address), utf8.encode("withdraw")]),
+    programAddress(STAKE_POOL_PROGRAM, [fromBase58(address), utf8("withdraw")]),
   ]);
 
   const listUpdates = await Promise.all(

@@ -14,9 +14,7 @@ export function SignedText(props: {
       <span className="type-body-xs-strong text-subtle">
         {props.signed ? "You signed" : "You sign"}
       </span>
-      <pre className="signed-text rounded-item bg-emphasized px-md py-sm type-mono-sm text-strong">
-        {props.planned.text.text}
-      </pre>
+      <TextBox text={props.planned.text.text} />
       <ul className="flex flex-col gap-xs">
         {props.guarantees.map((guarantee) => (
           <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
@@ -32,6 +30,15 @@ export function SignedText(props: {
         />
       )}
     </div>
+  );
+}
+
+/// A text as the owner's wallet shows it, with its line breaks.
+export function TextBox(props: { text: string }) {
+  return (
+    <pre className="signed-text rounded-item bg-emphasized px-md py-sm type-mono-sm text-strong">
+      {props.text}
+    </pre>
   );
 }
 

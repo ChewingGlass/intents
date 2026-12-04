@@ -14,7 +14,7 @@ import {
 } from "@/data";
 import type { FeePayer } from "@/devnet/fee-payer";
 import { genericIntent } from "@/devnet/generic-request";
-import type { IntentRequest } from "@/devnet/intent";
+import { caretRange, type IntentRequest } from "@/devnet/intent";
 import { addMemberIntent, proposeIntent, voteIntent } from "@/devnet/multisig-requests";
 import { newKey } from "@/devnet/new-key";
 import {
@@ -32,11 +32,11 @@ import type { NewKey } from "@/devnet/send";
 import { updateStakePoolIfStale } from "@/devnet/stake-pool-update";
 import { LIQUID_STAKE_INTERFACE, reserveFor } from "@/positions";
 import { PROVIDERS, providerOf } from "@/providers";
+import { COIN_DECIMALS } from "@/pump";
 import { isKnown, poolFor, SOL_MINT, TOKENS } from "@/tokens";
 
-const SOL_DECIMALS = 9;
+const SOL_DECIMALS = TOKENS.SOL.decimals;
 const SPL_STAKE_POOL = "chewing.glass/splStakePool.liquid@1.0.0";
-const COIN_DECIMALS = 6;
 
 /// An intent, with the keys that the page made for the accounts it creates, and the outputs that
 /// the page knows before the plan, which the guarantees name.
@@ -54,9 +54,9 @@ function baseUnits(amount: string, decimals: number): string {
 
 /// The caret range of an id that names an exact version, such as `x@1.0.0` as `x@^1`.
 function caret(id: string): string {
-  const [name, version = "1"] = id.split("@");
+  const [name = "", version = "1"] = id.split("@");
 
-  return `${name}@^${version.split(".")[0]}`;
+  return caretRange(name, version);
 }
 
 async function stakeIntent(

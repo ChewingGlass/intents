@@ -5,7 +5,7 @@ import { fromBase64 } from "@sdp/intents-client/encoding";
 import { z } from "zod";
 import type { Collectible } from "@/data";
 
-import { rpc } from "@/devnet/rpc";
+import { Base64Data, rpc } from "@/devnet/rpc";
 
 // biome-ignore lint/security/noSecrets: a public program id.
 const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
@@ -41,7 +41,7 @@ export async function collectiblesOf(vault: string): Promise<Collectible[]> {
     z.array(
       z.object({
         pubkey: z.string(),
-        account: z.object({ data: z.tuple([z.string(), z.string()]) }),
+        account: z.object({ data: Base64Data }),
       })
     )
   );

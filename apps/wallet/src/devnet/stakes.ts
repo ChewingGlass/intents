@@ -2,10 +2,10 @@
 
 import { z } from "zod";
 
-import { LAMPORTS_PER_SOL, rpc } from "@/devnet/rpc";
+import { currentEpoch, LAMPORTS_PER_SOL, rpc } from "@/devnet/rpc";
 import type { StakePosition, StakeStatus, Validator } from "@/positions";
 
-const STAKE_PROGRAM = "Stake11111111111111111111111111111111111111";
+export const STAKE_PROGRAM = "Stake11111111111111111111111111111111111111";
 /// The withdrawer's offset in a stake account: the enum tag, the rent reserve, then the staker.
 const WITHDRAWER_OFFSET = 44;
 const VALIDATORS_SHOWN = 6;
@@ -59,7 +59,7 @@ function status(activation: bigint, deactivation: string, epoch: bigint): StakeS
 
 /// The stake accounts whose withdrawer is the vault. An account with no delegation is left out.
 export async function stakesOf(vault: string, validators: Validator[]): Promise<StakePosition[]> {
-  const [accounts, { epoch }] = await Promise.all([
+  const [accounts, epoch] = await Promise.all([
     rpc(
       "getProgramAccounts",
       [
@@ -72,7 +72,7 @@ export async function stakesOf(vault: string, validators: Validator[]): Promise<
       ],
       StakeAccounts
     ),
-    rpc("getEpochInfo", [{ commitment: "confirmed" }], z.object({ epoch: z.number() })),
+    currentEpoch(),
   ]);
 
   return accounts.flatMap(({ pubkey, account }) => {
@@ -87,11 +87,7 @@ export async function stakesOf(vault: string, validators: Validator[]): Promise<
         account: pubkey,
         validator: named ?? `Validator ${delegation.voter}`,
         amount: Number(delegation.stake) / LAMPORTS_PER_SOL,
-        status: status(
-          BigInt(delegation.activationEpoch),
-          delegation.deactivationEpoch,
-          BigInt(epoch)
-        ),
+        status: status(BigInt(delegation.activationEpoch), delegation.deactivationEpoch, epoch),
       },
     ];
   });

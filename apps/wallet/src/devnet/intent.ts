@@ -7,6 +7,7 @@ import { type Answer, isTextStep, type TextStep } from "@sdp/intents-client/serv
 import { CLUSTER, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import type { FeePayer } from "@/devnet/fee-payer";
+import { sleep } from "@/devnet/rpc";
 import { type NewKey, signAndSend } from "@/devnet/send";
 import { serviceCall } from "@/devnet/service-call";
 
@@ -27,7 +28,7 @@ export interface Planned {
 const WAIT_FALLBACK_MS = 2000;
 
 /// `chewing.glass/token.transfer@^1` for version `1.2.0`.
-function caretRange(id: string, version: string): string {
+export function caretRange(id: string, version: string): string {
   return `${id}@^${version.split(".")[0]}`;
 }
 
@@ -118,7 +119,7 @@ export async function run(
       fail({ kind: "wallet", reason: "A private spend needs the playground's wallet." });
 
     if (next.kind === "wait") {
-      await new Promise((resolve) => setTimeout(resolve, WAIT_FALLBACK_MS));
+      await sleep(WAIT_FALLBACK_MS);
       answer = await serviceCall(() => service.resume({ progress: answer.progress }));
       continue;
     }

@@ -2,18 +2,28 @@
 // less a margin, so a price that moves against it fails onchain and moves nothing.
 
 import { fromBase64 } from "@sdp/intents-client/encoding";
-import { z } from "zod";
 
+import { dataView, readU64, readU128 } from "@/devnet/bytes";
 import { type Curve, curvesOf } from "@/devnet/curves";
 import { fail } from "@/devnet/errors";
-import { AccountData, rpc } from "@/devnet/rpc";
+import { accountInfo } from "@/devnet/rpc";
 import type { StakePool } from "@/positions";
 
 /// The margin under the quote that a signed minimum allows.
 const SLIPPAGE = 0.01;
 
-function lessSlippage(amount: bigint): bigint {
-  return (amount * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
+/// `amount` less `margin`, a fraction such as `0.01`.
+function lessMargin(amount: bigint, margin: number): bigint {
+  return (amount * BigInt(Math.round((1 - margin) * 10_000))) / 10_000n;
+}
+
+function lessFee(amount: bigint, feeBps: bigint): bigint {
+  return (amount * (10_000n - feeBps)) / 10_000n;
+}
+
+/// What a constant-product curve pays out of `reserveOut` for `paidIn` into `reserveIn`.
+function curveOut(reserveIn: bigint, reserveOut: bigint, paidIn: bigint): bigint {
+  return reserveOut - (reserveIn * reserveOut) / (reserveIn + paidIn);
 }
 
 /// An SPL stake pool's `total_lamports` and `pool_token_supply`, which follow its account type,
@@ -21,15 +31,11 @@ function lessSlippage(amount: bigint): bigint {
 const STAKE_POOL_TOTALS_OFFSET = 258;
 
 async function accountBytes(address: string, offset: number, length: number): Promise<Uint8Array> {
-  const { value } = await rpc(
-    "getAccountInfo",
-    [address, { encoding: "base64", dataSlice: { offset, length }, commitment: "confirmed" }],
-    z.object({ value: AccountData })
-  );
-  if (value === null)
+  const account = await accountInfo(address, { offset, length });
+  if (account === null)
     return fail({ kind: "notOnDevnet", reason: `${address} does not exist on devnet` });
 
-  return fromBase64(value.data[0]);
+  return fromBase64(account.data[0]);
 }
 
 /// SOL per pool token, as a ratio of lamports to the pool token's base units.
@@ -40,9 +46,8 @@ interface PoolRate {
 
 async function stakePoolRate(pool: string): Promise<PoolRate> {
   const bytes = await accountBytes(pool, STAKE_POOL_TOTALS_OFFSET, 16);
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const lamports = view.getBigUint64(0, true);
-  const tokens = view.getBigUint64(8, true);
+  const lamports = readU64(bytes, 0);
+  const tokens = readU64(bytes, 8);
   if (lamports === 0n || tokens === 0n)
     return fail({ kind: "notOnDevnet", reason: "the stake pool holds no SOL" });
 
@@ -53,7 +58,7 @@ async function stakePoolRate(pool: string): Promise<PoolRate> {
 export async function stakePoolMinimum(pool: string, lamports: bigint): Promise<bigint> {
   const rate = await stakePoolRate(pool);
 
-  return lessSlippage((lamports * rate.tokens) / rate.lamports);
+  return lessMargin((lamports * rate.tokens) / rate.lamports, SLIPPAGE);
 }
 
 // biome-ignore lint/security/noSecrets: Pump.fun's public Global account.
@@ -74,25 +79,16 @@ export async function launchMinimum(lamports: bigint): Promise<bigint> {
     PUMP_RESERVES_OFFSET,
     PUMP_FEE_OFFSET + 8 - PUMP_RESERVES_OFFSET
   );
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const virtualTokens = view.getBigUint64(0, true);
-  const virtualSol = view.getBigUint64(8, true);
-  const feeBps = view.getBigUint64(PUMP_FEE_OFFSET - PUMP_RESERVES_OFFSET, true);
+  const virtualTokens = readU64(bytes, 0);
+  const virtualSol = readU64(bytes, 8);
+  const feeBps = readU64(bytes, PUMP_FEE_OFFSET - PUMP_RESERVES_OFFSET);
+  const quoted = curveOut(virtualSol, virtualTokens, lessFee(lamports, feeBps));
 
-  const spent = (lamports * (10_000n - feeBps)) / 10_000n;
-  const quoted = virtualTokens - (virtualSol * virtualTokens) / (virtualSol + spent);
-
-  return lessMargin(quoted);
+  return lessMargin(quoted, LAUNCH_MARGIN);
 }
 
 async function pumpFeeBps(): Promise<bigint> {
-  const bytes = await accountBytes(PUMP_GLOBAL, PUMP_FEE_OFFSET, 8);
-
-  return new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
-}
-
-function lessMargin(amount: bigint): bigint {
-  return (amount * BigInt(Math.round((1 - LAUNCH_MARGIN) * 10_000))) / 10_000n;
+  return readU64(await accountBytes(PUMP_GLOBAL, PUMP_FEE_OFFSET, 8), 0);
 }
 
 async function openCurve(mint: string): Promise<Curve> {
@@ -106,22 +102,17 @@ async function openCurve(mint: string): Promise<Curve> {
 /// The coin's base units that spending `lamports` on its curve receives at least.
 export async function curveBuyMinimum(mint: string, lamports: bigint): Promise<bigint> {
   const [curve, feeBps] = await Promise.all([openCurve(mint), pumpFeeBps()]);
-  const spent = (lamports * (10_000n - feeBps)) / 10_000n;
-  const quoted =
-    curve.virtualTokens -
-    (curve.virtualLamports * curve.virtualTokens) / (curve.virtualLamports + spent);
+  const quoted = curveOut(curve.virtualLamports, curve.virtualTokens, lessFee(lamports, feeBps));
 
-  return lessMargin(quoted);
+  return lessMargin(quoted, LAUNCH_MARGIN);
 }
 
 /// The lamports that selling `tokens` base units to the coin's curve receives at least.
 export async function curveSellMinimum(mint: string, tokens: bigint): Promise<bigint> {
   const [curve, feeBps] = await Promise.all([openCurve(mint), pumpFeeBps()]);
-  const gross =
-    curve.virtualLamports -
-    (curve.virtualLamports * curve.virtualTokens) / (curve.virtualTokens + tokens);
+  const gross = curveOut(curve.virtualTokens, curve.virtualLamports, tokens);
 
-  return lessMargin((gross * (10_000n - feeBps)) / 10_000n);
+  return lessMargin(lessFee(gross, feeBps), LAUNCH_MARGIN);
 }
 
 /// Marinade's `msol_price`: SOL per mSOL in 32-bit fixed point, after the state's liquidity pool.
@@ -129,8 +120,7 @@ const MARINADE_PRICE_OFFSET = 512;
 
 /// Marinade states the mSOL price in lamports, as a 2^32 fixed-point number.
 async function marinadeRate(state: string): Promise<PoolRate> {
-  const bytes = await accountBytes(state, MARINADE_PRICE_OFFSET, 8);
-  const price = new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
+  const price = readU64(await accountBytes(state, MARINADE_PRICE_OFFSET, 8), 0);
   if (price === 0n) return fail({ kind: "notOnDevnet", reason: "Marinade reports no mSOL price" });
 
   return { lamports: price, tokens: 1n << 32n };
@@ -140,7 +130,7 @@ async function marinadeRate(state: string): Promise<PoolRate> {
 export async function marinadeMinimum(state: string, lamports: bigint): Promise<bigint> {
   const rate = await marinadeRate(state);
 
-  return lessSlippage((lamports * rate.tokens) / rate.lamports);
+  return lessMargin((lamports * rate.tokens) / rate.lamports, SLIPPAGE);
 }
 
 /// The lamports that `tokens` of the pool's liquid token are worth now.
@@ -170,17 +160,15 @@ export async function whirlpoolMinimum(
     WHIRLPOOL_FEE_OFFSET,
     WHIRLPOOL_SQRT_PRICE_OFFSET + 16 - WHIRLPOOL_FEE_OFFSET
   );
-  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const feeMillionths = BigInt(view.getUint16(0, true));
-  const at = WHIRLPOOL_SQRT_PRICE_OFFSET - WHIRLPOOL_FEE_OFFSET;
-  const sqrtPrice = view.getBigUint64(at, true) | (view.getBigUint64(at + 8, true) << 64n);
+  const feeMillionths = BigInt(dataView(bytes).getUint16(0, true));
+  const sqrtPrice = readU128(bytes, WHIRLPOOL_SQRT_PRICE_OFFSET - WHIRLPOOL_FEE_OFFSET);
   if (sqrtPrice === 0n) return fail({ kind: "notOnDevnet", reason: "the pool holds no price" });
 
   const priceX128 = sqrtPrice * sqrtPrice;
   const afterFee = (amount * (1_000_000n - feeMillionths)) / 1_000_000n;
   const quoted = sellsA ? (afterFee * priceX128) >> 128n : (afterFee << 128n) / priceX128;
 
-  return (quoted * BigInt(Math.round((1 - SWAP_MARGIN) * 10_000))) / 10_000n;
+  return lessMargin(quoted, SWAP_MARGIN);
 }
 
 /// A Kamino Lend reserve's `ReserveLiquidity` from `total_available_amount` through
@@ -202,16 +190,13 @@ async function reserveTotals(reserve: string): Promise<ReserveTotals> {
     accountBytes(reserve, RESERVE_AVAILABLE_OFFSET, RESERVE_LIQUIDITY_LEN),
     accountBytes(reserve, RESERVE_COLLATERAL_SUPPLY_OFFSET, 8),
   ]);
-  const view = new DataView(liquid.buffer, liquid.byteOffset, liquid.byteLength);
-  const u128 = (at: number) =>
-    view.getBigUint64(at, true) | (view.getBigUint64(at + 8, true) << 64n);
-  const fees = FEES_SF.reduce((sum, at) => sum + u128(at), 0n);
-  const supply = new DataView(collateral.buffer, collateral.byteOffset, 8).getBigUint64(0, true);
+  const fees = FEES_SF.reduce((sum, at) => sum + readU128(liquid, at), 0n);
+  const supply = readU64(collateral, 0);
   if (supply === 0n)
     return fail({ kind: "notOnDevnet", reason: "the reserve has no collateral supply" });
 
   // What the reserve holds and lends, less its fees, as the kamino builder's `total_liquidity`.
-  const scaled = (view.getBigUint64(0, true) << 60n) + u128(BORROWED_SF) - fees;
+  const scaled = (readU64(liquid, 0) << 60n) + readU128(liquid, BORROWED_SF) - fees;
   return { liquidity: scaled >> 60n, supply };
 }
 
@@ -219,7 +204,7 @@ async function reserveTotals(reserve: string): Promise<ReserveTotals> {
 export async function reserveDepositMinimum(reserve: string, amount: bigint): Promise<bigint> {
   const totals = await reserveTotals(reserve);
 
-  return lessSlippage((amount * totals.supply) / totals.liquidity);
+  return lessMargin((amount * totals.supply) / totals.liquidity, SLIPPAGE);
 }
 
 export interface Redemption {
@@ -237,7 +222,10 @@ export async function reserveRedemption(
   const needed = (amount * totals.supply + totals.liquidity - 1n) / totals.liquidity;
   const shares = needed < held ? needed : held;
 
-  return { shares, minAmount: lessSlippage((shares * totals.liquidity) / totals.supply) };
+  return {
+    shares,
+    minAmount: lessMargin((shares * totals.liquidity) / totals.supply, SLIPPAGE),
+  };
 }
 
 /// The asset that `shares` of the reserve's collateral redeem for now, in base units.

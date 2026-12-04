@@ -16,6 +16,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { describeUnknown } from "@/devnet/errors";
 import { SETUP_STEPS, type Session, startSession } from "@/devnet/session";
+import { TextBox } from "./SignedText";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
@@ -117,9 +118,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
 
         <Card.Root variant="elevated" size="sm" aria-label="An example of what you sign">
           <Card.Description>Phantom shows you</Card.Description>
-          <pre className="signed-text rounded-item bg-emphasized px-md py-sm type-mono-sm text-strong">
-            {SAMPLE}
-          </pre>
+          <TextBox text={SAMPLE} />
           <ul className="flex flex-col gap-1">
             {SAMPLE_GUARANTEES.map((guarantee) => (
               <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">

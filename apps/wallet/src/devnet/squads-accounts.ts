@@ -4,6 +4,7 @@
 import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 
 import { fail } from "@/devnet/errors";
+import type { RawAccount } from "@/devnet/rpc";
 import { SQUADS_PROGRAM } from "@/devnet/squads";
 
 // biome-ignore-start lint/security/noSecrets: Anchor's public account discriminators.
@@ -16,12 +17,6 @@ const DISCRIMINATORS = {
 // biome-ignore-end lint/security/noSecrets: Anchor's public account discriminators.
 
 type AccountKind = keyof typeof DISCRIMINATORS;
-
-/// An account as `getMultipleAccounts` gives it in base64.
-export interface RawAccount {
-  owner: string;
-  data: [string, string];
-}
 
 export interface SquadsMember {
   address: string;

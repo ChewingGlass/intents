@@ -2,10 +2,10 @@
 // private key cannot be exported, and it holds only devnet SOL. It pays fees and the rent of new
 // accounts. It never holds the owner's funds, which sit in the bunker's vault.
 
-import { base58 } from "@sdp/intents-client/encoding";
 import { z } from "zod";
 
 import { PUBLIC_DEVNET, RPC_URL } from "@/devnet/config";
+import { generateKeyPair, keySigner } from "@/devnet/new-key";
 import { confirm, LAMPORTS_PER_SOL, lamports, rpc, sleep } from "@/devnet/rpc";
 
 export interface FeePayer {
@@ -35,10 +35,6 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-function fresh(): Promise<CryptoKeyPair> {
-  return crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]) as Promise<CryptoKeyPair>;
-}
-
 /// The kept key, or a new one that the page keeps. A browser that blocks IndexedDB gets a key for
 /// this page load only.
 async function keyPair(): Promise<CryptoKeyPair> {
@@ -49,26 +45,17 @@ async function keyPair(): Promise<CryptoKeyPair> {
     );
     if (found !== undefined) return found;
 
-    const keys = await fresh();
+    const keys = await generateKeyPair();
     await request(() => db.transaction(STORE, "readwrite").objectStore(STORE).put(keys, KEY));
 
     return keys;
   } catch {
-    return fresh();
+    return generateKeyPair();
   }
 }
 
 export async function loadFeePayer(): Promise<FeePayer> {
-  const keys = await keyPair();
-  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
-
-  return {
-    address: base58(publicKey),
-    sign: async (message) =>
-      new Uint8Array(
-        await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(message))
-      ),
-  };
+  return keySigner(await keyPair());
 }
 
 /// Asks the RPC's faucet for SOL when `address` holds less than `minimum`. Public devnet closed its

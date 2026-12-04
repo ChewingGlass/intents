@@ -18,13 +18,9 @@ import type { GenericAction, GenericField } from "./generic";
 import { MIN_DELEGATION, reserveFor } from "./positions";
 import { providerOf, providersFor, swapTargets } from "./providers";
 import { LAUNCH_RENT } from "./pump";
-import { balance, roundDown, SOL_RESERVE } from "./tokens";
+import { balance, roundDown, SOL_RESERVE, SYSTEM_PROGRAM, TOKEN_PROGRAM } from "./tokens";
 
-const PROGRAM_ADDRESSES = new Set([
-  "11111111111111111111111111111111",
-  // biome-ignore lint/security/noSecrets: a public program id.
-  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-]);
+const PROGRAM_ADDRESSES = new Set([SYSTEM_PROGRAM, TOKEN_PROGRAM]);
 
 export type Problems = Partial<Record<keyof Slots, string>>;
 

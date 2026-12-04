@@ -1,6 +1,7 @@
 // The playground's routes. The dev server forwards `/api` to the intents service and `/wallet` to
 // the local wallet, which holds the test keys.
 
+import type { BunkerText } from "@sdp/intents-client/new-keys";
 import { call, type Plan, post, serviceClient } from "@sdp/intents-client/service";
 
 /// Where a build proves its spend. The service's prover sees the spend; it cannot sign it.
@@ -39,7 +40,7 @@ export const api = {
     transaction: NonNullable<Plan["transaction"]>,
     unverified: number[],
     intents: string[] = [],
-    bunkerText: { owner: string; signature: string } | null = null
+    bunkerText: BunkerText | null = null
   ) =>
     post<{ signature: string }>(WALLET, "/send", {
       message: transaction.messageBytes,

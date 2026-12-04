@@ -1,7 +1,8 @@
 // The wallet's state and actions. The holdings, stakes, positions, label book and multisigs come
 // from devnet. The page keeps only which multisigs the person added, and the names they gave them.
 
-import type { GenericAction, Offered } from "./generic";
+import { short } from "./addresses";
+import { type GenericAction, type Offered, REFERENCE, words } from "./generic";
 import {
   type EarnPosition,
   type LiquidStake,
@@ -109,6 +110,23 @@ export interface Activity {
   title: string;
   description: string;
   time: string;
+}
+
+/// The time of day of an activity, such as `14:05`.
+export function now(): string {
+  return new Date().toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+/// What `title` adds to the page once its transaction `signature` lands.
+export function landedOnDevnet(title: string, signature: string): Landed {
+  return {
+    activity: { title, description: `Landed in ${short(signature)}`, time: now() },
+    event: `${title}: landed on devnet`,
+  };
 }
 
 /// The values the person fills in. Each action reads only the slots it names.
@@ -288,8 +306,8 @@ function genericSentence(action: GenericAction, slots: Slots, wallet: WalletStat
     nextIndex: "the next transaction",
   };
 
-  return action.display.replace(/\{(inputs|outputs)\.(\w+)\}/g, (_, kind: string, name: string) => {
-    if (kind === "outputs") return `the ${name.replace(/([A-Z])/g, " $1").toLowerCase()}`;
+  return action.display.replace(REFERENCE, (_, kind: string, name: string) => {
+    if (kind === "outputs") return `the ${words(name)}`;
 
     const fill = auto.get(name);
     if (fill !== undefined) return filled[fill] ?? "…";

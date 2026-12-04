@@ -3,6 +3,7 @@
 
 import { fromBase58 } from "@sdp/intents-client/encoding";
 
+import { u64le, utf8 } from "@/devnet/bytes";
 import { programAddress } from "@/devnet/verifier";
 
 // biome-ignore lint/security/noSecrets: a public program id.
@@ -12,14 +13,6 @@ export const SQUADS_PROGRAM = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
 export const ALL_PERMISSIONS = 0b111;
 export const VOTE_PERMISSION = 0b010;
 export const EXECUTE_PERMISSION = 0b100;
-
-const utf8 = (text: string) => new TextEncoder().encode(text);
-
-function u64le(value: bigint): Uint8Array {
-  const bytes = new Uint8Array(8);
-  new DataView(bytes.buffer).setBigUint64(0, value, true);
-  return bytes;
-}
 
 const squads = (...seeds: Uint8Array[]) => programAddress(SQUADS_PROGRAM, seeds);
 

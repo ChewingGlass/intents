@@ -10,7 +10,7 @@ import type { Completion } from "./completions";
 import { type ActionId, actionOf, type WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { PROVIDERS } from "./providers";
-import { balance } from "./tokens";
+import { balance, formatAmount } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
   activating: { label: "Activating", tone: "info" },
@@ -19,7 +19,7 @@ const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "w
 };
 
 function format(value: number): string {
-  return value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 2 });
+  return formatAmount(value, 2);
 }
 
 /// The three balances a person checks first: what they can spend, what is staked, what is earning.

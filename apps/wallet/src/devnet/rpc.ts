@@ -73,10 +73,64 @@ export async function lamports(address: string): Promise<number> {
   ).value;
 }
 
+/// Account data as `[base64, "base64"]`.
+export const Base64Data = z.tuple([z.string(), z.string()]);
+
 /// The base64 data of an account, or `null` when it does not exist.
-export const AccountData = z.nullable(
-  z.object({ owner: z.string(), data: z.tuple([z.string(), z.string()]) })
-);
+export const AccountData = z.nullable(z.object({ owner: z.string(), data: Base64Data }));
+
+export type RawAccount = NonNullable<z.infer<typeof AccountData>>;
+
+export interface DataSlice {
+  offset: number;
+  length: number;
+}
+
+/// The account at `address`, or the part of its data in `slice`.
+export async function accountInfo(
+  address: string,
+  slice: DataSlice | null
+): Promise<RawAccount | null> {
+  const dataSlice = slice === null ? {} : { dataSlice: slice };
+  const { value } = await rpc(
+    "getAccountInfo",
+    [address, { encoding: "base64", commitment: "confirmed", ...dataSlice }],
+    z.object({ value: AccountData })
+  );
+
+  return value;
+}
+
+/// Each account in the order of `addresses`, with `null` for one that does not exist.
+export async function multipleAccounts(addresses: string[]): Promise<(RawAccount | null)[]> {
+  const { value } = await rpc(
+    "getMultipleAccounts",
+    [addresses, { encoding: "base64", commitment: "confirmed" }],
+    z.object({ value: z.array(AccountData) })
+  );
+
+  return value;
+}
+
+export async function latestBlockhash(): Promise<string> {
+  const { value } = await rpc(
+    "getLatestBlockhash",
+    [{ commitment: "confirmed" }],
+    z.object({ value: z.object({ blockhash: z.string() }) })
+  );
+
+  return value.blockhash;
+}
+
+export async function currentEpoch(): Promise<bigint> {
+  const { epoch } = await rpc(
+    "getEpochInfo",
+    [{ commitment: "confirmed" }],
+    z.object({ epoch: z.number().int().nonnegative() })
+  );
+
+  return BigInt(epoch);
+}
 
 export function sendTransaction(wire: Uint8Array): Promise<string> {
   return rpc(

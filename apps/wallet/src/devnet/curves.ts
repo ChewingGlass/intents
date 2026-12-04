@@ -3,14 +3,13 @@
 
 import { fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
 
-import { z } from "zod";
-
-import { AccountData, rpc } from "@/devnet/rpc";
+import { readU64, utf8 } from "@/devnet/bytes";
+import { multipleAccounts } from "@/devnet/rpc";
 import { programAddress } from "@/devnet/verifier";
 
 // biome-ignore lint/security/noSecrets: a public program id.
 export const PUMP_PROGRAM = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
-const CURVE_SEED = new TextEncoder().encode("bonding-curve");
+const CURVE_SEED = utf8("bonding-curve");
 /// A curve's virtual token and SOL reserves follow its discriminator, and `complete` follows five
 /// u64 fields.
 const RESERVES_OFFSET = 8;
@@ -30,27 +29,20 @@ export async function curveAddress(mint: string): Promise<string> {
 export async function curvesOf(mints: string[]): Promise<Curve[]> {
   if (mints.length === 0) return [];
 
-  const addresses = await Promise.all(mints.map(curveAddress));
-  const { value } = await rpc(
-    "getMultipleAccounts",
-    [addresses, { encoding: "base64", commitment: "confirmed" }],
-    z.object({ value: z.array(AccountData) })
-  );
+  const accounts = await multipleAccounts(await Promise.all(mints.map(curveAddress)));
 
   return mints.flatMap((mint, index) => {
-    const account = value[index];
+    const account = accounts[index];
     if (account?.owner !== PUMP_PROGRAM) return [];
 
     const data = fromBase64(account.data[0]);
     if (data.length <= COMPLETE_OFFSET || data[COMPLETE_OFFSET] !== 0) return [];
 
-    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
-
     return [
       {
         mint,
-        virtualTokens: view.getBigUint64(RESERVES_OFFSET, true),
-        virtualLamports: view.getBigUint64(RESERVES_OFFSET + 8, true),
+        virtualTokens: readU64(data, RESERVES_OFFSET),
+        virtualLamports: readU64(data, RESERVES_OFFSET + 8),
       },
     ];
   });

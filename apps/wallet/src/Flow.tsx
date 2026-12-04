@@ -15,10 +15,16 @@ import { useDebounced } from "@/devnet/queries";
 import { intentFor } from "@/devnet/requests";
 import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
-import { short } from "./addresses";
 import { SentenceBuilder } from "./Composer";
 import type { Completion } from "./completions";
-import { EMPTY_SLOTS, type Landed, type Slots, sentence, type WalletState } from "./data";
+import {
+  EMPTY_SLOTS,
+  type Landed,
+  landedOnDevnet,
+  type Slots,
+  sentence,
+  type WalletState,
+} from "./data";
 import { HowItWorks } from "./HowItWorks";
 import { ACTION_ICONS } from "./icons";
 import { problemsOf } from "./validate";
@@ -46,14 +52,6 @@ export interface FlowProps {
   developer: boolean;
   onLanded: (landed: Landed) => void;
   onClose: () => void;
-}
-
-function now(): string {
-  return new Date().toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }
 
 const EXPLORER = (signature: string) =>
@@ -122,13 +120,8 @@ function useSigning(props: FlowProps, slots: Slots) {
 
       return signatures.at(-1) ?? "";
     },
-    onSuccess: (signature) => {
-      const said = sentence(action, slots, props.wallet);
-      props.onLanded({
-        activity: { title: said, description: `Landed in ${short(signature)}`, time: now() },
-        event: `${said}: landed on devnet`,
-      });
-    },
+    onSuccess: (signature) =>
+      props.onLanded(landedOnDevnet(sentence(action, slots, props.wallet), signature)),
   });
 
   const phase: Phase = signing.isSuccess

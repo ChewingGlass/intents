@@ -25,7 +25,7 @@ import {
   type StakePosition,
   type Validator,
 } from "@/positions";
-import type { Coin } from "@/pump";
+import { COIN_DECIMALS, type Coin } from "@/pump";
 import { type Holding, TOKENS, type TokenInfo, tokenOfMint } from "@/tokens";
 
 export interface VaultReading {
@@ -38,9 +38,6 @@ export interface VaultReading {
   /// The vault's label book, which names addresses in the texts the owner signs.
   book: Contact[];
 }
-
-/// A Pump.fun coin has 6 decimals.
-const COIN_UNITS = 1_000_000;
 
 /// A listed token, or a token by its own metadata. Its minter chose that symbol, and the page picks
 /// a token by its symbol, so a symbol that a listed token or another holding also uses becomes the
@@ -156,7 +153,7 @@ export async function readVault(vault: string, validators: Validator[]): Promise
           name: holding.name,
           mint: curve.mint,
           virtualSol: Number(curve.virtualLamports) / LAMPORTS_PER_SOL,
-          virtualTokens: Number(curve.virtualTokens) / COIN_UNITS,
+          virtualTokens: Number(curve.virtualTokens) / 10 ** COIN_DECIMALS,
         },
       ];
     }),

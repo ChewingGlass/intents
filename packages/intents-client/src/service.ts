@@ -463,8 +463,6 @@ function idPath(id: string): string {
   return id.split("/").map(encodeURIComponent).join("/");
 }
 
-/// The service's routes at `base`. A relayed wallet setting or bunker names the local Kora relay
-/// when `feePayer` is `null`.
 /// The intent that a Squads vault transaction's stored check holds. The checks run when Squads
 /// executes the transaction, so it runs this intent or fails.
 export interface StoredIntent {
@@ -473,6 +471,14 @@ export interface StoredIntent {
   inputs: Record<string, unknown>;
 }
 
+function relayOrFeePayer(feePayer: string | null) {
+  return feePayer === null
+    ? { execution: { type: "relay", relay: "local-kora" } }
+    : { payers: { fee: feePayer } };
+}
+
+/// The service's routes at `base`. A relayed wallet setting or bunker names the local Kora relay
+/// when `feePayer` is `null`.
 export function serviceClient(base: string) {
   const get = <T>(path: string) => call<T>(base, path);
   const send = <T>(path: string, body: unknown, headers: Record<string, string> = {}) =>
@@ -523,9 +529,7 @@ export function serviceClient(base: string) {
       }>(`/v1/wallets/${vault}/settings`, {
         kind: "prepare",
         maxMessageAgeSeconds,
-        ...(feePayer === null
-          ? { execution: { type: "relay", relay: "local-kora" } }
-          : { payers: { fee: feePayer } }),
+        ...relayOrFeePayer(feePayer),
       }),
     submitWalletSettings: (vault: string, authorization: unknown, signature: string) =>
       send<{
@@ -551,13 +555,7 @@ export function serviceClient(base: string) {
         wallet: { address: string; type: "bunker" };
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
-      }>("/v1/wallets", {
-        type: "bunker",
-        owner,
-        ...(feePayer === null
-          ? { execution: { type: "relay", relay: "local-kora" } }
-          : { payers: { fee: feePayer } }),
-      }),
+      }>("/v1/wallets", { type: "bunker", owner, ...relayOrFeePayer(feePayer) }),
     /// An organization's list by its id, such as `chewing.glass/assets`.
     labelList: (id: string) => get<LabelList>(`/v1/labels/${idPath(id)}`),
     book: (owner: string) => get<LabelList>(`/v1/labels/book/${owner}`),

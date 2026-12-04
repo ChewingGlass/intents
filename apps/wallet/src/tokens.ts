@@ -15,7 +15,13 @@ export interface Holding extends TokenInfo {
   amount: number;
 }
 
-export const SOL_MINT = "11111111111111111111111111111111";
+export const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+// biome-ignore lint/security/noSecrets: a public program id.
+export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+// biome-ignore lint/security/noSecrets: a public program id.
+export const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+
+export const SOL_MINT = SYSTEM_PROGRAM;
 
 /// The devnet tokens the wallet names. Circle's devnet USDC is the one Kamino Lend's reserve takes.
 export const TOKENS = {
@@ -93,8 +99,10 @@ export function spend(holdings: Holding[], symbol: string, amount: number): Hold
 }
 
 /// An amount as the page shows it. Large amounts, such as a coin's supply, drop their decimals.
-export function formatAmount(value: number): string {
-  return value.toLocaleString("en-US", { maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : 4 });
+export function formatAmount(value: number, maximumFractionDigits = 4): string {
+  return value.toLocaleString("en-US", {
+    maximumFractionDigits: Math.abs(value) >= 1000 ? 0 : maximumFractionDigits,
+  });
 }
 
 export function roundDown(value: number, decimals = 6): number {

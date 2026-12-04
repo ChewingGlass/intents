@@ -6,6 +6,7 @@ import type { Bunker } from "@sdp/intents-client/service";
 import { service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import type { FeePayer } from "@/devnet/fee-payer";
+import { sleep } from "@/devnet/rpc";
 import { signAndSend } from "@/devnet/send";
 import { serviceCall } from "@/devnet/service-call";
 import { bunkerAddresses } from "@/devnet/verifier";
@@ -39,7 +40,7 @@ export async function openBunker(owner: string, payer: FeePayer): Promise<Bunker
     const registered = await serviceCall(() => service.bunker(owner));
     if (registered.walletRegistered) return registered;
 
-    await new Promise((resolve) => setTimeout(resolve, REGISTRATION_POLL_MS));
+    await sleep(REGISTRATION_POLL_MS);
   }
 
   return fail({ kind: "notOnDevnet", reason: "The bunker's registration has not appeared yet." });

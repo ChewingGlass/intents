@@ -4,13 +4,9 @@ import { z } from "zod";
 
 import { fail } from "@/devnet/errors";
 import { LAMPORTS_PER_SOL, lamports, rpc } from "@/devnet/rpc";
+import { SOL_MINT, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, TOKENS } from "@/tokens";
 
-const TOKEN_PROGRAMS = [
-  // biome-ignore lint/security/noSecrets: a public program id.
-  "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
-  // biome-ignore lint/security/noSecrets: a public program id.
-  "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-];
+const TOKEN_PROGRAMS = [TOKEN_PROGRAM, TOKEN_2022_PROGRAM];
 
 export interface TokenBalance {
   mint: string;
@@ -126,7 +122,7 @@ const ParsedMint = z.object({
 
 /// A mint's decimals as the chain holds them. SOL's mint is the System program, at 9.
 export async function mintDecimals(mint: string): Promise<number> {
-  if (mint === "11111111111111111111111111111111") return 9;
+  if (mint === SOL_MINT) return TOKENS.SOL.decimals;
 
   const { value } = await rpc("getAccountInfo", [mint, { encoding: "jsonParsed" }], ParsedMint);
   if (value === null)

@@ -9,8 +9,9 @@ import { contact, type WalletState } from "@/data";
 import { service } from "@/devnet/config";
 import type { IntentRequest } from "@/devnet/intent";
 import { serviceCall } from "@/devnet/service-call";
+import { REFERENCE, words } from "@/generic";
 import { reserveOfCollateral } from "@/positions";
-import { SOL_MINT, tokenOfMint } from "@/tokens";
+import { tokenOfMint } from "@/tokens";
 
 const interfaces = new Map<string, Promise<InterfaceDefinition>>();
 const implementations = new Map<string, Promise<ImplementationDefinition>>();
@@ -58,8 +59,6 @@ interface KnownToken {
 /// token's own metadata names it as its minter chose, so any other mint shows in full, with the
 /// decimals that the vault's holding reads from the chain.
 function tokenNamed(mint: string, wallet: Naming): KnownToken | undefined {
-  if (mint === SOL_MINT) return { symbol: "SOL", decimals: 9 };
-
   const share = reserveOfCollateral(mint);
   if (share !== undefined) return { symbol: share.collateral, decimals: share.collateralDecimals };
 
@@ -92,7 +91,6 @@ interface Filling {
   wallet: Naming;
 }
 
-const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
 const AMOUNT_OF_MINT = /\{inputs\.(\w+)\} of (\{(?:inputs|outputs)\.\w+\})/g;
 
 function referencedValue(reference: string, values: KnownValues): unknown {
@@ -132,9 +130,7 @@ function show(name: string, filling: Filling): string {
 function showOutput(name: string, filling: Filling): string {
   const value = filling.values.outputs[name];
 
-  return value === undefined
-    ? `the ${name.replace(/([A-Z])/g, " $1").toLowerCase()}`
-    : nameOf(value, filling.wallet);
+  return value === undefined ? `the ${words(name)}` : nameOf(value, filling.wallet);
 }
 
 /// "{inputs.amount} of {inputs.mint}" reads as "0.5 SOL" when the page knows the mint.

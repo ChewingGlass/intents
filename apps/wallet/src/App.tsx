@@ -17,16 +17,17 @@ import {
 import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
-import { short } from "./addresses";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import type { Completion } from "./completions";
-import type { Landed } from "./data";
 import {
   type Activity,
   actionOf,
   INITIAL_WALLET,
+  type Landed,
+  landedOnDevnet,
   type MultisigAccount,
+  now,
   type WalletState,
 } from "./data";
 import { Holdings } from "./Holdings";
@@ -53,14 +54,6 @@ function useRoute(): [Route | null, (route: Route | null) => void] {
       setRoute(next);
     },
   ];
-}
-
-function now(): string {
-  return new Date().toLocaleTimeString("en-US", {
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }
 
 export function App() {
@@ -254,11 +247,7 @@ function useCancel(session: Session, onLanded: (landed: Landed) => void) {
   return useMutation({
     mutationFn: () => cancelUnsentTexts(session),
     onSuccess: (signature) => {
-      const title = "Cancelled every unsent text";
-      onLanded({
-        activity: { title, description: `Landed in ${short(signature)}`, time: now() },
-        event: `${title}: landed on devnet`,
-      });
+      onLanded(landedOnDevnet("Cancelled every unsent text", signature));
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
     },
   });

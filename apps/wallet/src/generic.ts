@@ -51,12 +51,14 @@ export interface GenericAction {
 }
 
 const INTEGER = /^[ui](8|16|32|64|128)$/;
+/// A value in a display or a condition, such as `{inputs.amount}`.
+export const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
 const MINT_REFERENCE = /^\{inputs\.(\w+)\}$/;
 
 type Input = InterfaceDefinition["inputs"][number];
 
 /// "proposeRemoveMember" as "propose remove member".
-function words(name: string): string {
+export function words(name: string): string {
   return name.replace(/([A-Z])/g, " $1").toLowerCase();
 }
 
@@ -125,7 +127,7 @@ export function genericAction(definition: InterfaceDefinition): GenericAction | 
   return {
     id: "generic",
     title: `${capitalized(words(verb))} (${parts.slice(0, -1).join(".") || name})`,
-    description: definition.display.replace(/\{(inputs|outputs)\.\w+\}/g, "…"),
+    description: definition.display.replace(REFERENCE, "…"),
     interface: `${definition.id}@^${major}`,
     implementation: null,
     slots: ["values"],

@@ -1,12 +1,11 @@
 // A Squads v4 multisig as the wallet shows it, read from devnet: its members, its threshold, what
 // vault 0 holds, and its open proposals, each named by what it does.
 
-import { z } from "zod";
 import type { MultisigAccount, Proposal, ProposalEffect } from "@/data";
 import { fail } from "@/devnet/errors";
 import { solBalance, tokenBalances } from "@/devnet/holdings";
 import { storedEffect } from "@/devnet/proposal-names";
-import { AccountData, rpc, sleep } from "@/devnet/rpc";
+import { multipleAccounts, type RawAccount, sleep } from "@/devnet/rpc";
 import { proposalAddress, transactionAddress, vaultAddress } from "@/devnet/squads";
 import {
   type ConfigChange,
@@ -16,7 +15,6 @@ import {
   kindOf,
   type MultisigState,
   type ProposalState,
-  type RawAccount,
 } from "@/devnet/squads-accounts";
 import { tokenInfo } from "@/devnet/vault";
 import { type Holding, TOKENS } from "@/tokens";
@@ -26,20 +24,9 @@ const RECENT_TRANSACTIONS = 20n;
 
 export type MultisigReading = Omit<MultisigAccount, "name">;
 
-const Accounts = z.object({ value: z.array(AccountData) });
-
-async function accounts(addresses: string[]): Promise<(RawAccount | null)[]> {
-  const { value } = await rpc(
-    "getMultipleAccounts",
-    [addresses, { encoding: "base64", commitment: "confirmed" }],
-    Accounts
-  );
-  return value;
-}
-
 /// The multisig's state, or `null` when the address holds no Squads multisig.
 export async function multisigState(address: string): Promise<MultisigState | null> {
-  const [account = null] = await accounts([address]);
+  const [account = null] = await multipleAccounts([address]);
   return kindOf(account) === "multisig" && account !== null ? decodeMultisig(account) : null;
 }
 
@@ -123,7 +110,7 @@ async function openStored(address: string, state: MultisigState): Promise<Stored
       return { index, proposal, transaction };
     })
   );
-  const read = await accounts(slots.flatMap((slot) => [slot.proposal, slot.transaction]));
+  const read = await multipleAccounts(slots.flatMap((slot) => [slot.proposal, slot.transaction]));
 
   return slots.flatMap((slot, at) => {
     const proposal = read[2 * at] ?? null;
