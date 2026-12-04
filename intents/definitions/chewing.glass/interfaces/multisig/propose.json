@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/multisig.propose",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -20,7 +20,7 @@
   "outputs": [
     { "name": "checks", "type": "string" }
   ],
-  "display": "Propose transaction {inputs.transactionIndex} of {inputs.multisig}: {inputs.transaction}",
+  "display": "Propose the transaction {inputs.transaction} as number {inputs.transactionIndex} of {inputs.multisig}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.member}" },
       "message": "nothing leaves {inputs.member}" }

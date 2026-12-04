@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/token2022.create",
-  "version": "2.0.0",
+  "version": "3.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.create@^2",
+  "implements": "chewing.glass/token.create@^3",
   "annotations": {
     "release": "Token-2022 with the metadata pointer and token metadata extensions, as spl-token-2022 and spl-token-metadata-interface state them.",
     "rent": "The creator funds the mint with mintRent lamports. The mint grows when the metadata is written, so mintRent must be the rent of its final size: 319 bytes plus the UTF-8 bytes of the name, the symbol and the uri. The rent payer funds the creator's token account."
   },
-  "message": "create the Token-2022 mint {inputs.mint} with {inputs.decimals} decimals and the metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, with {inputs.creator} as its mint, metadata and update authority and no freeze authority, then mint {inputs.supply} of it to {inputs.creator}",
+  "message": "create the Token-2022 mint {inputs.mint} with {inputs.decimals} decimals and the metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -47,7 +47,7 @@
           { "value": "14", "encoding": "hex" },
           { "value": "{inputs.decimals}", "encoding": "u8" },
           { "value": "{inputs.creator}", "encoding": "address" },
-          { "value": "00", "encoding": "hex" }
+          { "value": "{inputs.freezeAuthority}", "encoding": "borsh" }
         ]
       },
       {
@@ -72,6 +72,14 @@
           { "value": "0e", "encoding": "hex" },
           { "value": "{inputs.supply}", "encoding": "u64le" },
           { "value": "{inputs.decimals}", "encoding": "u8" }
+        ]
+      },
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": ["mint", "creator"],
+        "data": [
+          { "value": "0600", "encoding": "hex" },
+          { "value": "{inputs.mintAuthority}", "encoding": "borsh" }
         ]
       }
     ],

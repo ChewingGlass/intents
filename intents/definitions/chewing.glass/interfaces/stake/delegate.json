@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/stake.delegate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -18,7 +18,7 @@
     { "name": "sol", "type": "mint" },
     { "name": "stakeAccount", "type": "address" }
   ],
-  "display": "Stake {inputs.amount} {outputs.sol} with the validator whose vote account is {inputs.validator}",
+  "display": "Stake {inputs.amount} {outputs.sol} with {inputs.validator}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" },
       "message": "{inputs.owner} sends at most {inputs.amount} of {outputs.sol}" },

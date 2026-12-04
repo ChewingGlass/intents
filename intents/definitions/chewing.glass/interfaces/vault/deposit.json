@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/vault.deposit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
@@ -29,7 +29,7 @@
     { "name": "sharesMinted", "type": "u64", "display": { "amount": { "mint": "{outputs.shareMint}" } } },
     { "name": "assetsDeposited", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
   ],
-  "display": "Deposit {inputs.amount} {inputs.asset} into vault {inputs.vault}",
+  "display": "Deposit {inputs.amount} {inputs.asset} into {inputs.vault}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.asset}", "max": "{inputs.amount}" },
       "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.asset}" },

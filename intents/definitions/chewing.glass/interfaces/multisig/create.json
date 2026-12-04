@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/multisig.create",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -18,7 +18,7 @@
   "outputs": [
     { "name": "multisig", "type": "address" }
   ],
-  "display": "Create the multisig {outputs.multisig} of {inputs.members}, where {inputs.threshold} of them approve a transaction",
+  "display": "Create the multisig of {inputs.members} that needs {inputs.threshold} approvals, at {outputs.multisig}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.creator}" },
       "message": "nothing leaves {inputs.creator} but the multisig's rent" }

@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/token.launch",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
@@ -21,7 +21,7 @@
     { "name": "minTokens", "type": "u64" }
   ],
   "outputs": [],
-  "display": "Launch {inputs.name} ({inputs.symbol}) and buy its first tokens with {inputs.amount} {inputs.quote}",
+  "display": "Launch the token {inputs.name} ({inputs.symbol}) and buy {inputs.amount} {inputs.quote} of it",
   "postConditions": [
     { "outflow": { "from": "{inputs.creator}", "mint": "{inputs.quote}", "max": "{inputs.amount}" },
       "message": "{inputs.creator} sends at most {inputs.amount} of {inputs.quote}" },

@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/vault.withdraw",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
@@ -29,7 +29,7 @@
     { "name": "sharesBurned", "type": "u64", "display": { "amount": { "mint": "{outputs.shareMint}" } } },
     { "name": "assetsPaid", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
   ],
-  "display": "Withdraw {inputs.minAmount} {inputs.asset} or more from vault {inputs.vault}",
+  "display": "Withdraw {inputs.minAmount} {inputs.asset} from {inputs.vault}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.shareMint}", "max": "{inputs.shares}" },
       "message": "{inputs.owner} sends at most {inputs.shares} of {outputs.shareMint}" },

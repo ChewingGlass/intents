@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/token.swap",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
@@ -23,7 +23,7 @@
     { "name": "pool", "type": "address", "optional": true, "labelKind": "pool" }
   ],
   "outputs": [],
-  "display": "Swap {inputs.amount} {inputs.sell} for at least {inputs.minOut} {inputs.buy}",
+  "display": "Swap {inputs.amount} {inputs.sell} for {inputs.buy}, receiving at least {inputs.minOut}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.sell}", "max": "{inputs.amount}" },
       "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.sell}" },

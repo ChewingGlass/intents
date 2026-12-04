@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/stake.deactivate",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -14,7 +14,7 @@
     { "name": "stakeAccount", "type": "address" }
   ],
   "outputs": [],
-  "display": "Deactivate the stake in {inputs.stakeAccount}",
+  "display": "Unstake {inputs.stakeAccount}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" },
       "message": "nothing leaves {inputs.owner}" }

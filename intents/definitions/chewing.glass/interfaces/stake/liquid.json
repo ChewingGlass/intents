@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/stake.liquid",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -20,7 +20,7 @@
     { "name": "sol", "type": "mint" },
     { "name": "liquidMint", "type": "mint" }
   ],
-  "display": "Stake {inputs.amount} {outputs.sol} in pool {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",
+  "display": "Stake {inputs.amount} {outputs.sol} in {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" },
       "message": "{inputs.owner} sends at most {inputs.amount} of {outputs.sol}" },
