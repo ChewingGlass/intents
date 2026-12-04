@@ -103,6 +103,20 @@ export async function curveSellMinimum(mint: string, tokens: bigint): Promise<bi
   return lessMargin((gross * (10_000n - feeBps)) / 10_000n);
 }
 
+/// Marinade's `msol_price`: SOL per mSOL in 32-bit fixed point, after the state's liquidity pool.
+const MARINADE_PRICE_OFFSET = 512;
+
+/// The mSOL that depositing `lamports` into Marinade mints at least, less the margin.
+export async function marinadeMinimum(state: string, lamports: bigint): Promise<bigint> {
+  const bytes = await accountBytes(state, MARINADE_PRICE_OFFSET, 8);
+  const price = new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
+  if (price === 0n) throw new Error("Marinade reports no mSOL price");
+
+  const quoted = (lamports << 32n) / price;
+
+  return (quoted * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
+}
+
 /// A decimal as base units, rounded down.
 export function units(decimalText: string, decimals: number): bigint {
   const [whole = "0", fraction = ""] = decimalText.split(".");

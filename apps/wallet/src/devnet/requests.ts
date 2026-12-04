@@ -17,6 +17,7 @@ import {
   curveBuyMinimum,
   curveSellMinimum,
   launchMinimum,
+  marinadeMinimum,
   stakePoolMinimum,
   units,
 } from "@/devnet/quotes";
@@ -42,9 +43,8 @@ export function runsOnDevnet(action: Action, slots: Slots, wallet: WalletState):
     case "unstake":
     case "launch":
     case "mint":
-      return true;
     case "stake":
-      return stakeTargetOf(wallet.validators, slots.stakeWith)?.name !== "Marinade";
+      return true;
     case "swap":
       return providerOf(action, slots, wallet)?.id !== "orca";
     default:
@@ -85,7 +85,11 @@ async function stakeIntent(
     };
   }
 
-  const minimum = await stakePoolMinimum(target.address, units(slots.amount, SOL_DECIMALS));
+  const lamports = units(slots.amount, SOL_DECIMALS);
+  const minimum =
+    target.name === "Marinade"
+      ? await marinadeMinimum(target.address, lamports)
+      : await stakePoolMinimum(target.address, lamports);
 
   return {
     interface: LIQUID_STAKE_INTERFACE,
