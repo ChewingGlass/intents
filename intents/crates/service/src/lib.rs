@@ -55,6 +55,7 @@ pub use listing::RegistryListing;
 pub use metrics::Metrics;
 pub use proposals::FoundWitnesses;
 pub use state::Service;
+pub use wallets::BunkerOwners;
 
 use std::sync::Arc;
 type Shared = axum::extract::State<Arc<Service>>;

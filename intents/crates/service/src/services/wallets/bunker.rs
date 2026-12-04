@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::sync::Mutex;
+
 use serde_json::{json, Value};
 
 use sdp_intents_chain::Freshness;
@@ -17,11 +20,41 @@ pub(super) struct Identity {
     pub maximum: bunker::MessageAge,
 }
 
+/// The owner of each vault that the service has seen. A vault is a program address of its owner,
+/// so the pair never changes, and a later request reads the lookup and the bunker in one call.
+#[derive(Default)]
+pub struct BunkerOwners {
+    by_vault: Mutex<HashMap<Address, Address>>,
+}
+
+/// Past this many vaults, the service forgets them all and learns each again.
+const MAX_KEPT_OWNERS: usize = 10_000;
+
+impl BunkerOwners {
+    fn get(&self, vault: &Address) -> Option<Address> {
+        self.by_vault.lock().ok()?.get(vault).copied()
+    }
+
+    fn keep(&self, vault: Address, owner: Address) {
+        let Ok(mut by_vault) = self.by_vault.lock() else { return };
+
+        if by_vault.len() >= MAX_KEPT_OWNERS {
+            by_vault.clear();
+        }
+
+        by_vault.insert(vault, owner);
+    }
+}
+
 pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity, ServiceError> {
     let vault =
         from_base58(vault).ok_or_else(|| ServiceError::invalid_request("wallet.address is not a base58 address"))?;
-    let lookup = bunker::wallet_lookup_address(&vault).map_err(refused)?;
-    let found = service.chain.accounts(&[lookup], Freshness::Live).await?;
+    let lookup_address = bunker::wallet_lookup_address(&vault).map_err(refused)?;
+    let known_owner = service.bunker_owners.get(&vault);
+    let known_bunker = known_owner.map(|owner| bunker::addresses(&owner).map(|addresses| addresses.bunker));
+    let known_bunker = known_bunker.transpose().map_err(refused)?;
+    let reads: Vec<Address> = std::iter::once(lookup_address).chain(known_bunker).collect();
+    let found = service.chain.accounts(&reads, Freshness::Live).await?;
     let lookup = found
         .first()
         .and_then(Option::as_ref)
@@ -34,12 +67,15 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
         return Err(refused("the wallet lookup belongs to another vault"));
     }
 
-    let found = service.chain.accounts(&[addresses.bunker], Freshness::Live).await?;
-    let control = found
-        .first()
-        .and_then(Option::as_ref)
+    let bunker_state = match (known_owner == Some(owner), found.get(1)) {
+        (true, Some(account)) => account.clone(),
+        _ => service.chain.accounts(&[addresses.bunker], Freshness::Live).await?.into_iter().next().flatten(),
+    };
+    let control = bunker_state
+        .as_ref()
         .filter(|account| account.owner == BUNKER_PROGRAM)
         .ok_or_else(|| refused("the wallet has no bunker state"))?;
+    service.bunker_owners.keep(vault, owner);
 
     if bunker::bunker_owner(&control.data) != Some(owner) {
         return Err(refused("the bunker state names another owner"));

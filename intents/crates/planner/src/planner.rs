@@ -258,10 +258,10 @@ impl<'a> Planner<'a> {
 
     pub fn next<C: Chain>(&mut self, chain: &C) -> Result<Step, PlanError> {
         // Every `verify_intent` of the plan names one expiry, so the clock is read once, before any
-        // segment plans.
+        // segment plans, in the same call as the first segment's accounts.
         if self.expires_at.is_none() {
             let Some(clock) = chain.account(&CLOCK_SYSVAR) else {
-                return Ok(Step::Fetch(vec![CLOCK_SYSVAR]));
+                return Ok(Step::Fetch(self.with_first_accounts(chain, CLOCK_SYSVAR)?));
             };
             let expires_at =
                 clock_unix_seconds(clock.data)?.checked_add(self.valid_for_seconds).ok_or(PlanError::BadClock)?;
@@ -316,6 +316,17 @@ impl<'a> Planner<'a> {
                 SegmentStep::Planned(segment) => self.add(*segment),
             }
         }
+    }
+
+    /// `address` and, when nothing comes before the first segment, the accounts that its recipe
+    /// fetches first.
+    fn with_first_accounts<C: Chain>(&mut self, chain: &C, address: Address) -> Result<Vec<Address>, PlanError> {
+        let first = match (self.flow, &self.projection, self.segments.first_mut()) {
+            (None, None, Some(segment)) => segment.accounts_to_fetch(chain)?.addresses,
+            _ => Vec::new(),
+        };
+
+        Ok(std::iter::once(address).chain(first.into_iter().filter(|first| *first != address)).collect())
     }
 
     /// Reads the answer of the remote endpoint that `next` asked for.
@@ -485,6 +496,21 @@ mod tests {
     /// fee payer, the destination ATA, and the source ATA, in that order.
     fn spl_final_simulation(planner: &mut Planner<'_>, accounts: &mut AccountMap) -> Simulation {
         simulation(fetch(planner, accounts, spl_accounts(None)))
+    }
+
+    /// The clock and the first segment's accounts arrive in one call.
+    #[test]
+    fn the_first_fetch_holds_the_clock_and_the_segments_accounts() {
+        let documents = Compiled::spl_transfer();
+        let mut planner = Planner::new(&request(&[&documents], 5_000), SCRATCH).unwrap();
+
+        let Ok(Step::Fetch(addresses)) = planner.next(&AccountMap::default()) else {
+            panic!("the planner does not fetch")
+        };
+
+        assert_eq!(addresses.first(), Some(&CLOCK_SYSVAR));
+        assert!(addresses.contains(&account(FEE_PAYER)), "{addresses:?}");
+        assert_eq!(addresses.iter().filter(|address| **address == CLOCK_SYSVAR).count(), 1);
     }
 
     fn spl_result(source_after: u64, fee_payer_after: u64) -> SimulationResult {

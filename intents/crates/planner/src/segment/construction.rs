@@ -11,6 +11,13 @@ use crate::stated_build::{StatedBuildPlanner, StatedBuildStep};
 use crate::{Digests, IntentDocuments, PlanError, Simulation, SimulationResult};
 
 use super::{Earlier, SegmentPlace, SegmentPlanner, SegmentStep, State, MAX_BUILDER_SIMULATIONS};
+/// What a segment would fetch now: whether its recipe resolves without more accounts, and the
+/// accounts that it names and the chain does not hold.
+pub(crate) struct FetchNeed {
+    pub(crate) resolves: bool,
+    pub(crate) addresses: Vec<Address>,
+}
+
 impl<'a> SegmentPlanner<'a> {
     pub(crate) fn new(
         documents: IntentDocuments<'a>,
@@ -187,22 +194,32 @@ impl<'a> SegmentPlanner<'a> {
         Ok(SegmentStep::Shield(call))
     }
 
-    /// A fetch that the recipe needs also asks for every account that the segment names and that
-    /// the recipe already resolved, so that a static recipe's accounts arrive in one call.
-    pub(super) fn resolve<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
-        if let Resolution::Missing(missing) = self.recipe.resolve(earlier.chain)? {
-            let needed: Vec<Address> = missing.addresses().copied().collect();
-            let known = self.known_accounts()?;
-            let addresses = needed.into_iter().chain(known).fold(Vec::new(), |mut addresses, address| {
-                if earlier.chain.account(&address).is_none() && !addresses.contains(&address) {
-                    addresses.push(address);
-                }
+    /// The accounts that the recipe needs, or none when it resolves, then every account that the
+    /// segment names and that the recipe already resolved, which the chain does not hold yet. A
+    /// fetch asks for all of them, so that a static recipe's accounts arrive in one call.
+    pub(crate) fn accounts_to_fetch<C: Chain>(&mut self, chain: &C) -> Result<FetchNeed, PlanError> {
+        let (resolves, needed): (bool, Vec<Address>) = match self.recipe.resolve(chain)? {
+            Resolution::Missing(missing) => (false, missing.addresses().copied().collect()),
+            Resolution::Complete => (true, Vec::new()),
+        };
+        let addresses = needed.into_iter().chain(self.known_accounts()?).fold(Vec::new(), |mut addresses, address| {
+            if chain.account(&address).is_none() && !addresses.contains(&address) {
+                addresses.push(address);
+            }
 
-                addresses
-            });
+            addresses
+        });
+
+        Ok(FetchNeed { resolves, addresses })
+    }
+
+    pub(super) fn resolve<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
+        let need = self.accounts_to_fetch(earlier.chain)?;
+
+        if !need.resolves {
             self.state = State::Resolving;
 
-            return Ok(SegmentStep::Fetch(addresses));
+            return Ok(SegmentStep::Fetch(need.addresses));
         }
 
         match self.recipe.implementation().recipe()? {

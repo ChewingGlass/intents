@@ -1,4 +1,4 @@
-use crate::{kora, listing::RegistryListing, private_bunker, prover, FoundWitnesses, Metrics};
+use crate::{kora, listing::RegistryListing, private_bunker, prover, BunkerOwners, FoundWitnesses, Metrics};
 use sdp_intents_chain::CachedRpc;
 use sdp_intents_client::remote::RemoteTransport;
 
@@ -14,6 +14,7 @@ pub struct Service {
     /// The optional local Kora proof of concept. This service never holds its fee-payer key.
     pub bunker_relay: Option<kora::KoraRelay>,
     pub found_witnesses: FoundWitnesses,
+    pub bunker_owners: BunkerOwners,
     /// The registry's organizations and indexes, which the start-up read lists.
     pub registry: RegistryListing,
     /// Every remote recipe's call goes through it.
