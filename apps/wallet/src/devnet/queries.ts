@@ -1,15 +1,21 @@
 // The page's reads of devnet and the service, as queries. A landed action invalidates the vault's
 // query, so the page reads what the action changed.
 
-import { useQuery } from "@tanstack/react-query";
+import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import { fail } from "@/devnet/errors";
+import { readMultisig } from "@/devnet/multisig-reading";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
 
 const VAULT_REFRESH_MS = 20_000;
 
 export const vaultKey = (vault: string) => ["vault", vault] as const;
+
+export const MULTISIGS_KEY = ["multisig"] as const;
+
+export const multisigKey = (address: string) => [...MULTISIGS_KEY, address] as const;
 
 /// Devnet's validators change slowly, so the page reads them once.
 export function useValidators() {
@@ -28,6 +34,20 @@ export function useVault(vault: string) {
     queryFn: () => readVault(vault, validators.data ?? []),
     enabled: validators.data !== undefined,
     refetchInterval: VAULT_REFRESH_MS,
+  });
+}
+
+/// Each multisig the vault belongs to, by its address. Other members vote from their own wallets, so
+/// the page reads the multisigs again on the vault's interval.
+export function useMultisigs(addresses: string[], vault: string, feePayer: string) {
+  return useQueries({
+    queries: addresses.map((address) => ({
+      queryKey: multisigKey(address),
+      queryFn: async () =>
+        (await readMultisig(address, vault, feePayer)) ??
+        fail({ kind: "notOnDevnet", reason: `${address} is no longer a Squads multisig.` }),
+      refetchInterval: VAULT_REFRESH_MS,
+    })),
   });
 }
 

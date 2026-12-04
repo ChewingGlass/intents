@@ -33,7 +33,10 @@ function caretRange(id: string, version: string): string {
 
 /// The first approved implementation that applies to the inputs, when the intent leaves it open.
 /// The registry decides which apply, from each implementation's `applies` checks.
-async function resolved(intent: IntentRequest, payer: FeePayer): Promise<IntentRequest> {
+export async function resolved(
+  intent: IntentRequest,
+  payer: Pick<FeePayer, "address">
+): Promise<IntentRequest> {
   if (intent.implementation !== undefined) return intent;
 
   const [id = "", version = "1.0.0"] = intent.interface.split("@");

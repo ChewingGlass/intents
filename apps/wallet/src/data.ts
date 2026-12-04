@@ -1,5 +1,5 @@
-// The wallet's state and actions. The holdings, stakes and positions come from devnet. The label
-// book and the multisigs live in the page until they are read from the chain.
+// The wallet's state and actions. The holdings, stakes, positions, label book and multisigs come
+// from devnet. The page keeps only which multisigs the person added, and the names they gave them.
 
 import { short } from "./addresses";
 import type { EarnPosition, LiquidStake, StakePosition, Validator } from "./positions";
@@ -20,18 +20,19 @@ export const REGISTRY_PROGRAM = "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g";
 /// The label book starts empty. The person names addresses on the Contacts page.
 export const INITIAL_BOOK: Contact[] = [];
 
-export interface Transfer {
-  amount: number;
-  token: string;
-  recipient: string;
-}
+/// What a stored proposal does: the intent it states, or the change it makes to the multisig.
+export type ProposalEffect =
+  | { kind: "transfer"; amount: number; token: string; recipient: string }
+  | { kind: "addMember"; member: string }
+  | { kind: "described"; text: string };
 
+/// An open proposal. A config proposal changes the multisig, and a vault proposal runs from vault 0.
 export interface Proposal {
   index: number;
-  transfer: Transfer;
+  stored: "vault" | "config";
+  effect: ProposalEffect;
   /** Member addresses. Your vault's address stands for you. */
   approvals: string[];
-  executed: boolean;
 }
 
 /// A Squads multisig that the vault is a member of. The name is the person's own label for it.
@@ -301,8 +302,17 @@ export function proposalOf(wallet: WalletState, slots: Slots): Proposal | undefi
 }
 
 /// What a proposal does, as a person reads it: "send 25 USDC to alice".
-export function summary(transfer: Transfer): string {
-  return `send ${transfer.amount} ${transfer.token} to ${transfer.recipient}`;
+export function summary(proposal: Proposal, wallet: WalletState): string {
+  const { effect } = proposal;
+
+  switch (effect.kind) {
+    case "transfer":
+      return `send ${effect.amount} ${effect.token} to ${shown(effect.recipient, wallet)}`;
+    case "addMember":
+      return `add ${shown(effect.member, wallet)} as a member`;
+    case "described":
+      return effect.text;
+  }
 }
 
 /// A recipient as a sentence shows it: a contact's name, or a pasted address in short.
@@ -314,7 +324,7 @@ export function shown(recipient: string, wallet: WalletState): string {
 /// The sentence the action reads as, filled with the slots.
 export function sentence(action: Action, slots: Slots, wallet: WalletState): string {
   const stored = proposalOf(wallet, slots);
-  const what = stored === undefined ? "…" : summary(stored.transfer);
+  const what = stored === undefined ? "…" : summary(stored, wallet);
   const gap = (value: string) => value || "…";
 
   switch (action.id) {

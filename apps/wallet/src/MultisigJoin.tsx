@@ -8,7 +8,12 @@ import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { Select } from "@solana/ui/select";
 import { Tabs } from "@solana/ui/tabs";
+import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+import { describeUnknown } from "@/devnet/errors";
+import { readMultisig, readNewMultisig } from "@/devnet/multisig-reading";
+import { useSession } from "@/devnet/session-context";
+import { createMultisig } from "@/devnet/squads-create";
 import { isAddress, short } from "./addresses";
 
 import { type MultisigAccount, memberName, type WalletState } from "./data";
@@ -64,12 +69,32 @@ function resolveMember(text: string, wallet: WalletState): string | null {
   return known ?? (isAddress(text) ? text : null);
 }
 
+/// The page's fee payer creates the multisig, then the page reads it back from devnet.
+function useCreate(props: Props, name: string) {
+  const session = useSession();
+
+  return useMutation({
+    mutationFn: async (members: { addresses: string[]; threshold: number }) => {
+      const { vault, feePayer } = props.wallet;
+      const created = await createMultisig(
+        session.payer,
+        [vault, ...members.addresses],
+        members.threshold
+      );
+      return { ...(await readNewMultisig(created.address, vault, feePayer)), name: name.trim() };
+    },
+    onSuccess: (multisig) => props.onAdd(multisig, true),
+  });
+}
+
 function CreateForm(props: Props) {
   const [name, setName] = useState("");
   const [others, setOthers] = useState<string[]>([""]);
   const [threshold, setThreshold] = useState(2);
+  const creating = useCreate(props, name);
 
   const addresses = others.map((text) => resolveMember(text, props.wallet));
+  const chosen = addresses.filter((address) => address !== null);
   const size = others.length + 1;
   const taken = props.wallet.multisigs.some((m) => m.name === name.trim());
   const unique =
@@ -77,7 +102,7 @@ function CreateForm(props: Props) {
   const ready =
     name.trim() !== "" &&
     !taken &&
-    addresses.every((a) => a !== null) &&
+    chosen.length === addresses.length &&
     unique &&
     threshold <= size;
 
@@ -118,11 +143,15 @@ function CreateForm(props: Props) {
         vault.
       </p>
 
-      <Button className="self-start" disabled>
-        Create multisig
+      <Button
+        className="self-start"
+        disabled={!ready || creating.isPending}
+        onClick={() => creating.mutate({ addresses: chosen, threshold: Math.min(threshold, size) })}
+      >
+        {creating.isPending ? "Creating…" : "Create multisig"}
       </Button>
-      {ready && (
-        <p className="type-body-xs text-subtle">Creating a Squads multisig on devnet comes next.</p>
+      {creating.isError && (
+        <p className="type-body-xs text-danger">{describeUnknown(creating.error)}</p>
       )}
     </div>
   );
@@ -250,23 +279,25 @@ function ThresholdSelect(props: {
 type Lookup =
   | { kind: "found"; multisig: MultisigAccount }
   | { kind: "notMember" }
+  | { kind: "notMultisig" }
   | { kind: "notAddress" };
 
-/// The page does not read Squads accounts yet, so it finds no multisig with this vault as a member.
-function lookUp(address: string): Lookup {
-  return isAddress(address) ? { kind: "notMember" } : { kind: "notAddress" };
+/// The multisig at `address`, read from devnet. The page adds it only when the vault is a member.
+async function lookUp(address: string, wallet: WalletState): Promise<Lookup> {
+  if (!isAddress(address)) return { kind: "notAddress" };
+
+  const read = await readMultisig(address, wallet.vault, wallet.feePayer);
+  if (read === null) return { kind: "notMultisig" };
+  if (!read.members.includes(wallet.vault)) return { kind: "notMember" };
+
+  return { kind: "found", multisig: { ...read, name: "" } };
 }
 
 function AddForm(props: Props) {
   const [address, setAddress] = useState("");
-  const [lookup, setLookup] = useState<Lookup | null>(null);
   const [name, setName] = useState("");
-
-  const find = (value: string) => {
-    const result = lookUp(value.trim());
-    setLookup(result);
-    if (result.kind === "found") setName(result.multisig.name);
-  };
+  const finding = useMutation({ mutationFn: (value: string) => lookUp(value, props.wallet) });
+  const lookup = finding.data ?? null;
 
   return (
     <div className="flex flex-col gap-lg">
@@ -280,19 +311,25 @@ function AddForm(props: Props) {
             placeholder="Paste the multisig's address"
             onChange={(e) => {
               setAddress(e.target.value);
-              setLookup(null);
+              finding.reset();
             }}
           />
           <Button
             variant="secondary"
-            disabled={address.trim() === ""}
-            onClick={() => find(address)}
+            disabled={address.trim() === "" || finding.isPending}
+            onClick={() => finding.mutate(address.trim())}
           >
-            Find
+            {finding.isPending ? "Finding…" : "Find"}
           </Button>
         </div>
       </Field.Root>
 
+      {finding.isError && (
+        <p className="type-body-xs text-danger">{describeUnknown(finding.error)}</p>
+      )}
+      {lookup?.kind === "notMultisig" && (
+        <p className="type-body-xs text-danger">That address holds no Squads multisig.</p>
+      )}
       {lookup?.kind === "notAddress" && (
         <p className="type-body-xs text-danger">That is not a Solana address.</p>
       )}
@@ -319,6 +356,7 @@ function FoundMultisig(
 ) {
   const { multisig } = props;
   const added = props.wallet.multisigs.some((m) => m.address === multisig.address);
+  const taken = props.wallet.multisigs.some((m) => m.name === props.name.trim());
   const others = multisig.members
     .filter((member) => member !== props.wallet.vault)
     .map((member) => memberName(member, props.wallet));
@@ -332,11 +370,21 @@ function FoundMultisig(
       </Card.Description>
       <Field.Root>
         <Field.Label>Name it</Field.Label>
-        <Input id="found-name" value={props.name} onChange={(e) => props.onName(e.target.value)} />
+        <Input
+          id="found-name"
+          value={props.name}
+          placeholder="Ops"
+          onChange={(e) => props.onName(e.target.value)}
+        />
+        {taken && !added && (
+          <Field.Description className="text-danger">
+            You already have a multisig with that name
+          </Field.Description>
+        )}
       </Field.Root>
       <Button
         className="self-start"
-        disabled={added || props.name.trim() === ""}
+        disabled={added || taken || props.name.trim() === ""}
         onClick={() => props.onAdd({ ...multisig, name: props.name.trim() }, false)}
       >
         {added ? "Already added" : "Add multisig"}

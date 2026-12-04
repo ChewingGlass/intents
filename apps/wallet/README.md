@@ -30,4 +30,9 @@ and deploys both. It needs the Pages variable `SERVICE_ORIGIN` and the repositor
 ## What runs on devnet
 
 Send, stake with a validator, stake with Jito, and unstake run through the service. Swap, earn,
-launch, mint, Marinade, multisigs and the label book show their sentences and sign nothing yet.
+launch, mint, Marinade and the label book show their sentences and sign nothing yet.
+
+Multisigs are Squads v4 multisigs on devnet, with the vault as a member. The page's fee payer creates
+one with Squads' `multisig_create_v2`, because no interface creates a multisig. The vault proposes,
+approves and executes through the service. Browser storage keeps the multisigs that the owner
+added, under the vault.

@@ -42,7 +42,6 @@ function completionFor(id: ActionId, multisig: MultisigAccount, proposal: Propos
 export function MultisigPage(props: Props) {
   const [picked, setPicked] = useState<Completion | null>(null);
   const { multisig } = props;
-  const open = multisig.proposals.filter((p) => !p.executed).length;
 
   return (
     <Page
@@ -63,7 +62,7 @@ export function MultisigPage(props: Props) {
         </Card.Root>
         <Card.Root size="sm">
           <Card.Description>Open proposals</Card.Description>
-          <Card.Value>{open}</Card.Value>
+          <Card.Value>{multisig.proposals.length}</Card.Value>
           <Card.Description>
             {waitingOnYou(multisig, props.wallet.vault) > 0
               ? `${waitingOnYou(multisig, props.wallet.vault)} waiting on you`
@@ -109,6 +108,16 @@ function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/// Where a proposal acts: the vault's funds, or the multisig's own settings.
+function proposalPlace(proposal: Proposal, name: string, wallet: WalletState): string {
+  const { effect } = proposal;
+  if (effect.kind === "transfer")
+    return `From ${name}'s vault 0 to ${named(effect.recipient, wallet)}`;
+  return proposal.stored === "config"
+    ? `Changes ${name} once members approve`
+    : `Runs from ${name}'s vault 0`;
+}
+
 function Proposals(props: {
   multisig: MultisigAccount;
   wallet: WalletState;
@@ -127,10 +136,9 @@ function Proposals(props: {
           {props.multisig.proposals.map((proposal) => (
             <List.Item key={proposal.index}>
               <List.Content>
-                <List.Title>{capitalized(summary(proposal.transfer))}</List.Title>
+                <List.Title>{capitalized(summary(proposal, props.wallet))}</List.Title>
                 <List.Description>
-                  From {props.multisig.name}'s vault 0 to{" "}
-                  {named(proposal.transfer.recipient, props.wallet)}
+                  {proposalPlace(proposal, props.multisig.name, props.wallet)}
                 </List.Description>
               </List.Content>
               <List.End>
@@ -146,7 +154,6 @@ function Proposals(props: {
 }
 
 function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {
-  if (proposal.executed) return <Badge tone="success">Executed</Badge>;
   if (proposal.approvals.length >= threshold) return <Badge tone="info">Ready to execute</Badge>;
   return (
     <Badge tone="warning">
@@ -165,7 +172,6 @@ function ProposalAction(props: {
 }) {
   const { proposal } = props;
   const missing = props.multisig.threshold - proposal.approvals.length;
-  if (proposal.executed) return null;
   if (proposal.approvals.includes(props.wallet.vault) && missing > 0) {
     return <span className="type-body-xs text-subtle">Waiting for {missing} more</span>;
   }
@@ -179,13 +185,18 @@ function ProposalAction(props: {
 }
 
 function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: WalletState }) {
+  const youFirst = [
+    ...multisig.members.filter((member) => member === wallet.vault),
+    ...multisig.members.filter((member) => member !== wallet.vault),
+  ];
+
   return (
     <section className="flex flex-col gap-xs" aria-labelledby="members">
       <h2 id="members" className="type-heading-xs text-strong">
         Members
       </h2>
       <List.Root aria-label="Members">
-        {multisig.members.map((address) => {
+        {youFirst.map((address) => {
           const name = memberName(address, wallet);
           return (
             <List.Item key={address}>

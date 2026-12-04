@@ -45,7 +45,7 @@ export function routeOf(hash: string): Route | null {
 /// Proposals that wait on the person: open ones they have not approved, and ones ready to execute.
 export function waitingOnYou(multisig: MultisigAccount, vault: string): number {
   return multisig.proposals.filter(
-    (p) => !p.executed && (!p.approvals.includes(vault) || p.approvals.length >= multisig.threshold)
+    (p) => !p.approvals.includes(vault) || p.approvals.length >= multisig.threshold
   ).length;
 }
 

@@ -12,6 +12,7 @@ import {
   type WalletState,
 } from "@/data";
 import type { IntentRequest } from "@/devnet/intent";
+import { addMemberIntent, proposeIntent, voteIntent } from "@/devnet/multisig-requests";
 import { newKey } from "@/devnet/new-key";
 import {
   curveBuyMinimum,
@@ -52,6 +53,10 @@ export function runsOnDevnet(action: Action): boolean {
     case "launch":
     case "mint":
     case "contact":
+    case "propose":
+    case "approve":
+    case "execute":
+    case "addMember":
       return true;
     default:
       return false;
@@ -366,6 +371,13 @@ export async function intentFor(
       return launchIntent(action, slots, wallet);
     case "mint":
       return mintIntent(action, slots, wallet);
+    case "propose":
+      return plain(await proposeIntent(action, slots, wallet));
+    case "addMember":
+      return plain(await addMemberIntent(action, slots, wallet));
+    case "approve":
+    case "execute":
+      return plain(voteIntent(action, slots, wallet));
     default:
       return null;
   }

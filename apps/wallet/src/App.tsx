@@ -4,7 +4,15 @@ import { Timeline } from "@solana/ui/timeline";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
-import { useValidators, useVault, vaultKey } from "@/devnet/queries";
+import {
+  MULTISIGS_KEY,
+  multisigKey,
+  useMultisigs,
+  useValidators,
+  useVault,
+  vaultKey,
+} from "@/devnet/queries";
+import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { Connect } from "./Connect";
@@ -87,23 +95,35 @@ interface SessionWallet {
   activity: Activity[];
   nonce: number;
   vaultError: string | null;
+  /** The names of added multisigs that devnet has not answered for yet. */
+  readingMultisigs: string[];
   onLanded: (landed: Landed) => void;
   addMultisig: (multisig: MultisigAccount, created: boolean) => void;
 }
 
-/// The wallet as the pages show it: the vault read from devnet, and the label book, multisigs and
-/// activity that the page keeps.
+/// The wallet as the pages show it: the vault and its multisigs read from devnet, and the activity
+/// that the page keeps.
 function useSessionWallet(session: Session): SessionWallet {
   const queryClient = useQueryClient();
-  const [local, setLocal] = useState(INITIAL_WALLET);
+  const [saved, setSaved] = useState(() => savedMultisigs(session.bunker.vault));
   const [activity, setActivity] = useState<Activity[]>([]);
   const [nonce, setNonce] = useState(Number(session.bunker.nonce ?? 0));
   const vault = useVault(session.bunker.vault);
   const validators = useValidators();
+  const multisigReads = useMultisigs(
+    saved.map((entry) => entry.address),
+    session.bunker.vault,
+    session.payer.address
+  );
   const reading = vault.data;
+  const multisigs = saved.flatMap((entry, at) => {
+    const read = multisigReads[at]?.data;
+    return read === undefined ? [] : [{ ...read, name: entry.name }];
+  });
 
   const wallet: WalletState = {
-    ...local,
+    ...INITIAL_WALLET,
+    multisigs,
     holdings: reading?.holdings ?? [],
     earn: reading?.earn ?? [],
     liquid: reading?.liquid ?? [],
@@ -122,19 +142,32 @@ function useSessionWallet(session: Session): SessionWallet {
     setActivity((current) => [landed.activity, ...current]);
     setNonce((current) => current + 1);
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
+    void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
   };
 
   const addMultisig = (multisig: MultisigAccount, created: boolean) => {
-    setLocal((current) => ({ ...current, multisigs: [...current.multisigs, multisig] }));
+    const { name, ...read } = multisig;
+    const next = [...saved, { name, address: multisig.address }];
+    queryClient.setQueryData(multisigKey(multisig.address), read);
+    setSaved(next);
+    saveMultisigs(session.bunker.vault, next);
+
     const title = created ? `Created ${multisig.name}` : `Added ${multisig.name}`;
     const description = `${multisig.threshold} of ${multisig.members.length} multisig`;
     setActivity((current) => [{ title, description, time: now() }, ...current]);
   };
 
-  const failure = vault.error ?? validators.error;
+  const failure =
+    vault.error ??
+    validators.error ??
+    multisigReads.find((read) => read.error !== null)?.error ??
+    null;
   const vaultError = failure === null ? null : describeUnknown(failure);
+  const readingMultisigs = saved
+    .filter((_, at) => multisigReads[at]?.isPending ?? false)
+    .map((entry) => entry.name);
 
-  return { wallet, activity, nonce, vaultError, onLanded, addMultisig };
+  return { wallet, activity, nonce, vaultError, readingMultisigs, onLanded, addMultisig };
 }
 
 function ConnectedApp(props: {
@@ -145,10 +178,12 @@ function ConnectedApp(props: {
 }) {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
-  const { wallet, activity, nonce, vaultError, onLanded, addMultisig } = useSessionWallet(session);
+  const { wallet, activity, nonce, vaultError, readingMultisigs, onLanded, addMultisig } =
+    useSessionWallet(session);
   const shared = { developer, wallet, nonce, onLanded };
   const multisig =
     route.page === "multisig" ? wallet.multisigs.find((m) => m.name === route.name) : undefined;
+  const reading = route.page === "multisig" && readingMultisigs.includes(route.name);
 
   const onAdd = (added: MultisigAccount, created: boolean) => {
     addMultisig(added, created);
@@ -168,7 +203,13 @@ function ConnectedApp(props: {
         <Notices vaultError={vaultError} vaultFunding={session.vaultFunding} />
         {route.page === "wallet" && <WalletPage {...shared} activity={activity} />}
         {route.page === "contacts" && <ContactsPage {...shared} />}
-        {(route.page === "join" || (route.page === "multisig" && multisig === undefined)) && (
+        {reading && route.page === "multisig" && (
+          <Page title={route.name} description="Reading it from devnet…">
+            {null}
+          </Page>
+        )}
+        {(route.page === "join" ||
+          (route.page === "multisig" && multisig === undefined && !reading)) && (
           <JoinMultisig wallet={wallet} onAdd={onAdd} />
         )}
         {multisig !== undefined && (

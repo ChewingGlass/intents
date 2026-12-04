@@ -118,7 +118,6 @@ function symbolProblem(symbol: string, wallet: WalletState): string | undefined 
 function proposalProblem(action: Action, slots: Slots, wallet: WalletState): string | undefined {
   const proposal = proposalOf(wallet, slots);
   if (proposal === undefined) return "Pick an open proposal";
-  if (proposal.executed) return "That proposal already ran";
 
   const threshold = multisigOf(wallet, slots)?.threshold ?? 1;
   if (action.id === "approve" && proposal.approvals.includes(wallet.vault))
