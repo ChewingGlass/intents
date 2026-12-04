@@ -87,6 +87,7 @@ export function offeredWallet(
       ]),
       definitions: DEFINITIONS,
       generic,
+      organizations: ["chewing.glass"],
     },
     ...overrides,
   });

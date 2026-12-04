@@ -5,12 +5,19 @@
 
 import { COVERED, CURATED } from "@/data";
 import { interfaceDocument, registryListing } from "@/devnet/documents";
+import { organizationOf } from "@/devnet/organizations";
 import { type GenericAction, genericAction, type Offered } from "@/generic";
 
-export async function discover(): Promise<Offered> {
+/// Only the documents of `organizations` count, so two publishers of the same verb never mix.
+export async function discover(organizations: readonly string[]): Promise<Offered> {
   const registry = await registryListing();
+  const chosen = (id: string) => organizations.includes(organizationOf(id));
   const approved = registry.implementations.filter(
-    (implementation) => implementation.approved && implementation.deprecation === null
+    (implementation) =>
+      implementation.approved &&
+      implementation.deprecation === null &&
+      chosen(implementation.id) &&
+      (implementation.interface === null || chosen(implementation.interface))
   );
   const interfaces = new Set(
     approved.flatMap((implementation) =>
@@ -37,5 +44,6 @@ export async function discover(): Promise<Offered> {
     implementations: new Set(approved.map((implementation) => implementation.id)),
     definitions: new Map(definitions.map((definition) => [definition.id, definition])),
     generic,
+    organizations: registry.organizations.map((organization) => organization.name),
   };
 }

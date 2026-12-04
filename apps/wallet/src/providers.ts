@@ -62,14 +62,14 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     "createToken",
     "Token-2022",
     "token2022.create",
-    "2.0.0"
+    "3.1.0"
   ),
   splTokenCreate: provider(
     "splTokenCreate",
     "createToken",
     "SPL Token",
     "splToken.create",
-    "2.0.0"
+    "3.1.0"
   ),
 };
 

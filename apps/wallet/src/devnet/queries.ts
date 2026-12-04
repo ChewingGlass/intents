@@ -26,8 +26,12 @@ export const MULTISIGS_KEY = ["multisig"] as const;
 export const multisigKey = (address: string) => [...MULTISIGS_KEY, address] as const;
 
 /// What the registry offers. A new approval shows within a minute.
-export function useOffered() {
-  return useQuery({ queryKey: ["offered"], queryFn: discover, staleTime: 60_000 });
+export function useOffered(organizations: readonly string[]) {
+  return useQuery({
+    queryKey: ["offered", ...organizations],
+    queryFn: () => discover(organizations),
+    staleTime: 60_000,
+  });
 }
 
 /// Devnet's validators change slowly, so the page reads them once.

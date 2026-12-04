@@ -9,6 +9,9 @@ import { type Choice, type Context, choicesFor } from "./choices";
 import { targetKey } from "./derive";
 import {
   actionsIn,
+  isSet,
+  type Modifier,
+  optionsOf,
   type Scope,
   type SlotStep,
   type Step,
@@ -184,6 +187,38 @@ function walkOne(walk: Walk, words: Word[], at: number, steps: Step[], context: 
   return { walk: { slots, roles, next: Math.max(walk.next, index + 1) }, length: hit.length };
 }
 
+/// The modifier whose words start at `at`.
+export function modifierAt(options: Modifier[], words: Word[], at: number): Modifier | undefined {
+  return options.find((option) =>
+    option.words.every((part, offset) => words[at + offset]?.value.toLowerCase() === part)
+  );
+}
+
+/// The walk after a modifier's words and its value. "none" clears an optional address, and a
+/// contact's name writes its address. A modifier with no value yet sets nothing.
+function walkModifier(walk: Walk, words: Word[], at: number, option: Modifier, context: Context) {
+  const phrase = Array.from(option.words, (): Role => ({ kind: "word" }));
+  const valueIndex = at + option.words.length;
+  const typed = words[valueIndex]?.value;
+  if (typed === undefined)
+    return { walk: { ...walk, roles: [...walk.roles, ...phrase] }, length: phrase.length };
+
+  const here = { ...context, slots: walk.slots };
+  const exact =
+    typed.toLowerCase() === "none" ? null : exactHit(option.slot, words, valueIndex, here);
+  const value =
+    typed.toLowerCase() === "none" ? "" : exact === null ? typed : writtenValue(option.slot, exact);
+  const role: Role = { kind: "slot", key: targetKey(option.slot.target) };
+  return {
+    walk: {
+      ...walk,
+      slots: withValue(walk.slots, option.slot.target, value),
+      roles: [...walk.roles, ...phrase, role],
+    },
+    length: phrase.length + 1,
+  };
+}
+
 export function baseSlots(scope: Scope): Slots {
   return { ...EMPTY_SLOTS, multisig: scope.kind === "multisig" ? scope.name : "" };
 }
@@ -197,6 +232,7 @@ export function parse(words: Word[], wallet: WalletState, scope: Scope): Parsed 
 
   const { action } = verb;
   const steps = stepsOf(action, wallet);
+  const options = optionsOf(action, wallet);
   const context: Context = { action, slots, wallet, scope };
   let walk: Walk = {
     slots,
@@ -205,7 +241,11 @@ export function parse(words: Word[], wallet: WalletState, scope: Scope): Parsed 
   };
   let at = verb.length;
   while (at < words.length) {
-    const step = walkOne(walk, words, at, steps, context);
+    const option = modifierAt(options, words, at);
+    const step =
+      option === undefined
+        ? walkOne(walk, words, at, steps, context)
+        : walkModifier(walk, words, at, option, context);
     walk = step.walk;
     at += step.length;
   }
@@ -213,14 +253,21 @@ export function parse(words: Word[], wallet: WalletState, scope: Scope): Parsed 
   return { action, ...walk };
 }
 
+/// A command written from slots, and where its caret goes: the first empty slot, or the end.
+export interface Placement {
+  text: string;
+  caret: number;
+}
+
 /// The command that names `slots` for `action`, so a pick or a form edit shows in the box. Filler
-/// words show up to the last filled slot, and an empty slot leaves no word.
-export function commandText(
+/// words show up to the last filled slot. An empty slot before a filled one leaves a gap for the
+/// caret, as in "swap  SOL GLAS".
+export function commandAt(
   action: Action,
   slots: Slots,
   wallet: WalletState,
   scope: Scope
-): string {
+): Placement {
   const context: Context = { action, slots, wallet, scope };
   const steps = stepsOf(action, wallet);
   const filled = steps.map((step) => step.kind === "slot" && valueAt(slots, step.target) !== "");
@@ -228,12 +275,34 @@ export function commandText(
     choicesFor(step, context, "match").find(
       (choice) => choice.value === value || choice.address === value
     )?.key ?? value;
-  const parts = steps.slice(0, filled.lastIndexOf(true) + 1).flatMap((step) => {
-    if (step.kind === "word") return step.words.slice(0, 1);
+  const parts = steps.slice(0, filled.lastIndexOf(true) + 1).map((step) => {
+    if (step.kind === "word") return step.words[0] ?? "";
 
     const value = valueAt(slots, step.target);
-    return value === "" ? [] : [quoted(keyOf(step, value))];
+    return value === "" ? null : quoted(keyOf(step, value));
   });
+  const modifiers = optionsOf(action, wallet)
+    .filter((option) => isSet(slots, option.slot.target))
+    .flatMap((option) => {
+      const value = valueAt(slots, option.slot.target);
+      return [...option.words, value === "" ? "none" : quoted(keyOf(option.slot, value))];
+    });
+  const verb = verbsOf(action, wallet, scope)[0] ?? "";
+  const text = `${[verb, ...parts.map((part) => part ?? ""), ...modifiers].join(" ")} `;
+  const gap = parts.indexOf(null);
+  const caret =
+    gap === -1
+      ? text.length
+      : [verb, ...parts.slice(0, gap).map((part) => part ?? "")].join(" ").length + 1;
 
-  return `${[verbsOf(action, wallet, scope)[0] ?? "", ...parts].join(" ")} `;
+  return { text, caret };
+}
+
+export function commandText(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState,
+  scope: Scope
+): string {
+  return commandAt(action, slots, wallet, scope).text;
 }

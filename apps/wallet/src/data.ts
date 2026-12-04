@@ -207,11 +207,11 @@ const action = (
   title: string,
   ids: [string, string | null],
   slots: (keyof Slots)[],
-  version = "1.0.0"
+  major = 1
 ): CuratedAction => ({
   id,
   title,
-  interface: `chewing.glass/${ids[0]}@${version}`,
+  interface: `chewing.glass/${ids[0]}@^${major}`,
   implementation: ids[1] === null ? null : `chewing.glass/${ids[1]}@1.0.0`,
   slots,
 });
@@ -240,7 +240,7 @@ export const ACTIONS: CuratedAction[] = [
     "Create a token",
     ["token.create", null],
     ["name", "symbol", "provider", "amount"],
-    "2.0.0"
+    3
   ),
   action("mintToken", "Mint more tokens", ["token.mint", null], ["amount", "token", "recipient"]),
   action(

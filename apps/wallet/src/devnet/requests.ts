@@ -131,8 +131,8 @@ async function launchIntent(
   return { intent, newKeys: [mint], outputs: {} };
 }
 
-/// The decimals of a token that the vault creates.
-const CREATED_DECIMALS = 6;
+/// The decimals of a token that the vault creates, unless the command says otherwise.
+const CREATED_DECIMALS = "6";
 const CLASSIC_MINT_BYTES = 82;
 /// A Token-2022 mint with a metadata pointer and its metadata, before the name, symbol and uri.
 const TOKEN_2022_MINT_BYTES = 319;
@@ -156,13 +156,14 @@ async function createTokenIntent(
   const uri = `${location.origin}/metadata/token.json`;
   const classic = provider.id === "splTokenCreate";
   const metadataBytes = [name, slots.symbol, uri].reduce((sum, text) => sum + utf8(text).length, 0);
+  const decimals = Number(slots.values.decimals ?? CREATED_DECIMALS);
   const [mintRent, metadataRent] = await Promise.all([
     rentExemption(classic ? CLASSIC_MINT_BYTES : TOKEN_2022_MINT_BYTES + metadataBytes),
     classic ? rentExemption(TOKEN_METADATA_BYTES) : Promise.resolve(0n),
   ]);
   const maxCost = classic ? mintRent + metadataRent + TOKEN_METADATA_FEE : mintRent;
   const intent = {
-    interface: caret(action.interface),
+    interface: action.interface,
     implementation: caret(provider.implementation),
     inputs: {
       creator: wallet.vault,
@@ -170,14 +171,25 @@ async function createTokenIntent(
       name,
       symbol: slots.symbol,
       uri,
-      decimals: String(CREATED_DECIMALS),
-      supply: baseUnits(slots.amount, CREATED_DECIMALS),
+      decimals: String(decimals),
+      supply: baseUnits(slots.amount, decimals),
       mintRent: mintRent.toString(),
       maxCost: maxCost.toString(),
+      mintAuthority: authority(slots.values.mintAuthority, wallet.vault, wallet),
+      freezeAuthority: authority(slots.values.freezeAuthority, null, wallet),
     },
   };
 
   return { intent, newKeys: [mint], outputs: { sol: SOL_MINT } };
+}
+
+/// An optional authority as the command states it: "none" leaves it empty, a contact's name gives
+/// its address, and no value gives `fallback`.
+function authority(stated: string | undefined, fallback: string | null, wallet: WalletState) {
+  if (stated === undefined || stated === "") return fallback;
+  if (stated.toLowerCase() === "none") return null;
+
+  return contact(stated, wallet)?.address ?? stated;
 }
 
 /// More of a token whose mint authority is the vault, under the mint's own token program.

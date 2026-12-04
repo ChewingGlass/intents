@@ -15,6 +15,8 @@ export interface Offered {
   implementations: ReadonlySet<string>;
   definitions: ReadonlyMap<string, InterfaceDefinition>;
   generic: GenericAction[];
+  /** Every organization that the registry lists, for the person to pick from. */
+  organizations: string[];
 }
 
 /// An input that the page fills.
@@ -88,6 +90,19 @@ export function pageFillOf(input: Input, definition: InterfaceDefinition): AutoF
   const proposes = parts[0] === "multisig" && (parts.at(-1) ?? "").startsWith("propose");
   const signers = definition.inputs.filter((candidate) => candidate.signer === true);
   return autoFill(input, signers, proposes);
+}
+
+/// What the page sends for an input that the person may set but leaves out: a fixed value, or a
+/// value the page fills. An optional input with no default is left empty.
+export type PageDefault = { value: string } | { fill: AutoFill };
+
+const PAGE_DEFAULTS: Partial<Record<string, PageDefault>> = {
+  decimals: { value: "6" },
+  mintAuthority: { fill: "vault" },
+};
+
+export function pageDefaultOf(input: Input): PageDefault | null {
+  return PAGE_DEFAULTS[input.name] ?? null;
 }
 
 function autoFill(input: Input, signers: Input[], proposes: boolean): AutoFill | null {

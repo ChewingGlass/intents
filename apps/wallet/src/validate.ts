@@ -13,8 +13,9 @@ import {
   spentFrom,
   stakeOf,
   type WalletState,
+  withoutVersion,
 } from "./data";
-import type { GenericAction, GenericField } from "./generic";
+import { capitalized, type GenericAction, type GenericField, words } from "./generic";
 import { MIN_DELEGATION, reserveFor } from "./positions";
 import { providerOf, providersFor, swapTargets } from "./providers";
 import { LAUNCH_RENT } from "./pump";
@@ -161,6 +162,29 @@ function genericProblem(action: GenericAction, slots: Slots): string | undefined
   return action.fields.map(problem).find((found) => found !== undefined);
 }
 
+/// The first option that a curated command sets and its interface's input type refuses. An empty
+/// address means none.
+function optionProblem(action: Action, slots: Slots, wallet: WalletState): string | undefined {
+  const definition = wallet.offered?.definitions.get(withoutVersion(action.interface));
+  const problem = ([name, value]: [string, string]): string | undefined => {
+    const input = definition?.inputs.find((candidate) => candidate.name === name);
+    const label = capitalized(words(name));
+    if (input?.type === "address") {
+      return value === "" || isAddress(value) ? undefined : `${label} is not an address or none`;
+    }
+
+    if (typeof input?.type === "string" && /^[ui]\d+$/.test(input.type)) {
+      return /^\d+$/.test(value) ? undefined : `${label} is not a whole number`;
+    }
+
+    return undefined;
+  };
+
+  return Object.entries(slots.values)
+    .map(problem)
+    .find((found) => found !== undefined);
+}
+
 export function problemsOf(action: Action, slots: Slots, wallet: WalletState): Problems {
   if (action.id === "generic") {
     const problem = genericProblem(action, slots);
@@ -203,6 +227,7 @@ export function problemsOf(action: Action, slots: Slots, wallet: WalletState): P
           : undefined,
       ],
       ["symbol", needs("symbol") ? symbolProblem(slots.symbol, wallet) : undefined],
+      ["values", optionProblem(action, slots, wallet)],
     ].filter(([, problem]) => problem !== undefined)
   ) as Problems;
 }

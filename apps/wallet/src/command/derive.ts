@@ -5,9 +5,9 @@
 
 import type { InterfaceDefinition } from "@sdp/intents-client/service";
 import type { Action } from "@/data";
-import { capitalized, type Input, pageFillOf, words } from "@/generic";
+import { capitalized, type Input, pageDefaultOf, pageFillOf, words } from "@/generic";
 import { providerLabel } from "@/providers";
-import type { PageSlot, Phrase, SlotKind, SlotStep, Step, Target } from "./grammar";
+import type { Modifier, PageSlot, Phrase, SlotKind, SlotStep, Step, Target } from "./grammar";
 
 const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
 const ARTICLES = new Set(["the", "a", "an"]);
@@ -188,6 +188,50 @@ function appended(action: Action, used: ReadonlySet<string>): Step[] {
   ];
 }
 
+/// What the page sends for a modifier the command leaves out, as the list shows it.
+function fallbackOf(input: Input): string {
+  const fallback = pageDefaultOf(input);
+  if (fallback === null) return "none";
+  return "value" in fallback
+    ? fallback.value
+    : fallback.fill === "vault"
+      ? "your vault"
+      : "the page's";
+}
+
+/// The inputs a command may set after its template: an optional input, or one with a page
+/// default, that the display does not name and that no slot of the action already fills.
+function modifiersOf(
+  definition: InterfaceDefinition,
+  action: Action,
+  used: ReadonlySet<string>
+): Modifier[] {
+  const named = new Set([...definition.display.matchAll(REFERENCE)].map((match) => match[2]));
+  return definition.inputs.flatMap((input): Modifier[] => {
+    const holds = holdsOf(input);
+    const settable = input.optional === true || pageDefaultOf(input) !== null;
+    const page = pageSlotOf(holds, used);
+    const covered =
+      action.id === "generic"
+        ? !action.fields.some((field) => field.name === input.name)
+        : page !== null && action.slots.includes(page);
+    if (!settable || covered || named.has(input.name) || pageFillOf(input, definition) !== null) {
+      return [];
+    }
+
+    const none = input.optional === true && holds === "recipient" ? ", or none" : "";
+    const label = capitalized(words(input.name));
+    const slot: SlotStep = {
+      kind: "slot",
+      holds,
+      target: { input: input.name },
+      label,
+      hint: `${HINTS[holds]}${none}`,
+    };
+    return [{ words: wordsIn(words(input.name)), slot, fallback: fallbackOf(input) }];
+  });
+}
+
 /// The grammar of `action` from its interface's display, or null when the display has no verb.
 export function grammarOf(
   definition: InterfaceDefinition,
@@ -216,5 +260,9 @@ export function grammarOf(
     steps.flatMap((step) => (step.kind === "slot" ? [targetKey(step.target)] : []))
   );
 
-  return { verbs: [verb.join(" ")], steps: [...steps, ...appended(action, used)] };
+  return {
+    verbs: [verb.join(" ")],
+    steps: [...steps, ...appended(action, used)],
+    options: modifiersOf(definition, action, used),
+  };
 }

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { StartedAction } from "@/command/grammar";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
+import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
 import {
   bookKey,
   MULTISIGS_KEY,
@@ -102,14 +103,14 @@ interface SessionWallet {
 
 /// The wallet as the pages show it: the vault and its multisigs read from devnet, and the activity
 /// that the page keeps.
-function useSessionWallet(session: Session): SessionWallet {
+function useSessionWallet(session: Session, organizations: readonly string[]): SessionWallet {
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(() => savedMultisigs(session.bunker.vault));
   const [activity, setActivity] = useState<Activity[]>([]);
   const vault = useVault(session.bunker.vault);
   const book = useBook(session.bunker.vault);
   const validators = useValidators();
-  const offered = useOffered();
+  const offered = useOffered(organizations);
   const multisigReads = useMultisigs(
     saved.map((entry) => entry.address),
     session.bunker.vault,
@@ -180,8 +181,13 @@ function ConnectedApp(props: {
 }) {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
+  const [organizations, setOrganizations] = useState(savedOrganizations);
   const { wallet, activity, vaultError, readingMultisigs, onLanded, addMultisig } =
-    useSessionWallet(session);
+    useSessionWallet(session, organizations);
+  const chooseOrganizations = (chosen: readonly string[]) => {
+    saveOrganizations(chosen);
+    setOrganizations(chosen);
+  };
   const shared = { developer, wallet, onLanded };
   const cancelling = useCancel(session, onLanded);
   const multisig =
@@ -200,6 +206,8 @@ function ConnectedApp(props: {
         wallet={wallet}
         developer={developer}
         onDeveloper={setDeveloper}
+        organizations={organizations}
+        onOrganizations={chooseOrganizations}
         onCancelTexts={() => cancelling.mutate()}
         onDisconnect={props.onDisconnect}
       />

@@ -32,14 +32,12 @@ describe("grammarOf derives a command from the display", () => {
 
   it("drops a computed bound with its filler in a swap", () => {
     const phrase = grammarOf(definition("chewing.glass/token.swap"), actionOf("swap"));
-    expect(line(phrase)).toBe("swap <amount> <token> <token to receive> via <venue>");
+    expect(line(phrase)).toBe("swap <amount> <token> for <token to receive> via <venue>");
   });
 
-  it("keeps a display's own words, even where they read as a description", () => {
+  it("keeps a display's own fillers", () => {
     const phrase = grammarOf(definition("chewing.glass/stake.delegate"), actionOf("stake"));
-    expect(line(phrase)).toBe(
-      "stake <amount> with validator whose vote account is <validator or pool>"
-    );
+    expect(line(phrase)).toBe("stake <amount> with <validator or pool>");
   });
 
   it("reads a proposal's intent as the display of the interface it holds", () => {
@@ -57,7 +55,7 @@ describe("grammarOf derives a command from the display", () => {
     );
     if (forget === undefined) throw new Error("no labels.remove");
     const phrase = grammarOf(definition("chewing.glass/labels.remove"), forget);
-    expect(line(phrase)).toBe("forget labels of <addresses>");
+    expect(line(phrase)).toBe("forget <addresses>");
     expect(phrase?.steps.at(-1)).toMatchObject({
       holds: "recipient",
       target: { input: "addresses" },

@@ -69,16 +69,25 @@ export interface SlotStep {
 export type Step = { kind: "word"; words: string[] } | SlotStep;
 
 /// The phrase that starts an action, and the steps after it.
+/// An input that a command may set after its template, by the words of its name, as in "freeze
+/// authority none". `fallback` names what the page sends when the command leaves it out.
+export interface Modifier {
+  words: string[];
+  slot: SlotStep;
+  fallback: string;
+}
+
 export interface Phrase {
   verbs: string[];
   steps: Step[];
+  options: Modifier[];
 }
 
 /// The curated actions each scope offers, in the order the verbs list them.
 export const SCOPE_ACTIONS: Record<Scope["kind"], ActionId[]> = {
   wallet: [
-    "contact",
     "send",
+    "contact",
     "swap",
     "stake",
     "unstake",
@@ -147,6 +156,15 @@ export function verbsOf(action: Action, wallet: WalletState, scope: Scope): stri
 
 export function stepsOf(action: Action, wallet: WalletState): Step[] {
   return phraseOf(action, wallet)?.steps ?? [];
+}
+
+export function optionsOf(action: Action, wallet: WalletState): Modifier[] {
+  return phraseOf(action, wallet)?.options ?? [];
+}
+
+/// Whether the slots hold a value for the target. A modifier set to "none" holds "".
+export function isSet(slots: Slots, target: Target): boolean {
+  return "page" in target ? slots[target.page] !== "" : target.input in slots.values;
 }
 
 /// A slot's value in the slots.

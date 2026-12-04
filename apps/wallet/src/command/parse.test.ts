@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import type { Scope } from "@/command/grammar";
-import { commandText, parse } from "@/command/parse";
+import { commandAt, commandText, parse } from "@/command/parse";
+import { hintAt } from "@/command/suggest";
 import { wordsOf } from "@/command/words";
 import { actionOf, EMPTY_SLOTS, type MultisigAccount, type WalletState } from "@/data";
 import { offeredWallet } from "@/test/definitions";
@@ -87,9 +88,9 @@ describe("parse", () => {
   });
 
   it("reads a vault of two words, its first word, or its key", () => {
-    expect(read("deposit 5 usdc into vault kamino lend").slots.provider).toBe("Kamino Lend");
+    expect(read("deposit 5 usdc into kamino lend").slots.provider).toBe("Kamino Lend");
     expect(read("deposit 5 usdc kamino").slots.provider).toBe("Kamino Lend");
-    expect(read("deposit 5 usdc into vault kamino-lend").slots.provider).toBe("Kamino Lend");
+    expect(read("deposit 5 usdc into kamino-lend").slots.provider).toBe("Kamino Lend");
   });
 
   it("reads a verb only as a whole phrase", () => {
@@ -115,7 +116,7 @@ describe("parse", () => {
   });
 
   it("reads an unstake of a position", () => {
-    expect(read("deactivate stake in stakeA", STAKED).slots.position).toBe("stakeA");
+    expect(read("unstake stakeA", STAKED).slots.position).toBe("stakeA");
   });
 
   it("reads a vote on a proposal in a multisig", () => {
@@ -135,7 +136,7 @@ describe("parse", () => {
   });
 
   it("reads a registry action into its inputs, with addresses for names", () => {
-    const forget = read("forget labels of bob");
+    const forget = read("forget bob");
     expect(forget.action?.id).toBe("generic");
     expect(forget.slots.values).toEqual({ addresses: BOB });
     expect(read("shield 5 usdc").slots.values).toEqual({ amount: "5", mint: TOKENS.USDC.mint });
@@ -153,10 +154,10 @@ describe("commandText", () => {
     for (const text of [
       "send 5 usdc to bob",
       `stake 1 with ${VOTE}`,
-      "deposit 5 usdc into vault kamino lend",
+      "deposit 5 usdc into kamino lend",
       'create token "Bunker Coin" BNKR and mint 1000000 via spl token',
       'mint collectible "Name" via metaplex core',
-      "forget labels of bob",
+      "forget bob",
     ]) {
       expect(roundTrip(text)).toEqual(read(text).slots);
     }
@@ -164,6 +165,58 @@ describe("commandText", () => {
 
   it("leaves out an empty slot", () => {
     const slots = { ...EMPTY_SLOTS, token: "SOL", toToken: "GLAS" };
-    expect(commandText(actionOf("swap"), slots, offeredWallet(), WALLET)).toBe("swap SOL GLAS ");
+    expect(commandText(actionOf("swap"), slots, offeredWallet(), WALLET)).toBe(
+      "swap  SOL for GLAS "
+    );
+  });
+});
+
+describe("options", () => {
+  it("read after the template, with none for an empty address", () => {
+    const parsed = read(
+      'create token "Box" BOX and mint 1000 via token-2022 freeze authority none decimals 9'
+    );
+    expect(parsed.slots).toMatchObject({ name: "Box", symbol: "BOX", amount: "1000" });
+    expect(parsed.slots.values).toEqual({ freezeAuthority: "", decimals: "9" });
+  });
+
+  it("write a contact's address", () => {
+    const parsed = read('create token "Box" BOX and mint 1 via token-2022 mint authority bob');
+    expect(parsed.slots.values).toEqual({ mintAuthority: BOB });
+  });
+
+  it("are written back after the template", () => {
+    const slots = {
+      ...EMPTY_SLOTS,
+      name: "Box",
+      symbol: "BOX",
+      amount: "1",
+      provider: "Token-2022",
+      values: { freezeAuthority: "" },
+    };
+    expect(commandText(actionOf("createToken"), slots, offeredWallet(), WALLET)).toBe(
+      "create token Box BOX and mint 1 via token-2022 freeze authority none "
+    );
+  });
+});
+
+describe("commandAt puts the caret on the first input", () => {
+  const first = (id: Parameters<typeof actionOf>[0], slots = EMPTY_SLOTS) => {
+    const placed = commandAt(actionOf(id), slots, offeredWallet(), WALLET);
+    return { ...placed, header: hintAt(placed.text, placed.caret, offeredWallet(), WALLET).header };
+  };
+
+  it("after the verb of a fresh action", () => {
+    expect(first("send")).toMatchObject({ text: "send ", caret: 5 });
+    expect(first("send").header?.label).toBe("Amount");
+    expect(first("createToken")).toMatchObject({ text: "create token ", caret: 13 });
+    expect(first("createToken").header?.label).toBe("Name");
+    expect(first("stake").header?.label).toBe("Amount");
+  });
+
+  it("at the first empty slot when later ones are filled", () => {
+    const placed = first("swap", { ...EMPTY_SLOTS, token: "SOL", toToken: "GLAS" });
+    expect(placed).toMatchObject({ text: "swap  SOL for GLAS ", caret: 5 });
+    expect(placed.header?.label).toBe("Amount");
   });
 });

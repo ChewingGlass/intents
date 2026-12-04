@@ -13,9 +13,9 @@ import {
   useState,
 } from "react";
 import { targetKey } from "@/command/derive";
-import { type Scope, type SlotStep, stepsOf, valueAt } from "@/command/grammar";
+import { isSet, optionsOf, type Scope, type SlotStep, stepsOf, valueAt } from "@/command/grammar";
 import { browse } from "@/command/history";
-import type { Parsed, Role } from "@/command/parse";
+import type { Parsed, Placement, Role } from "@/command/parse";
 import { type Hint, hintAt, type Suggestion } from "@/command/suggest";
 import { wordsOf } from "@/command/words";
 import type { WalletState } from "./data";
@@ -30,6 +30,8 @@ interface Props {
   scope: Scope;
   flow: Flow;
   history: string[];
+  /** A command written from outside the box, with where its caret goes. */
+  placement: Placement | null;
   placeholder: string;
   onText: (text: string) => void;
   onClear: () => void;
@@ -47,10 +49,35 @@ interface BoxState {
 
 const CLOSED: BoxState = { caret: 0, highlight: -1, open: false, browsing: -1, draft: "" };
 
+/// Where the caret goes once React writes new text. A placement, an accepted suggestion or a
+/// history entry sets it.
+function useCaretTarget(inputRef: RefObject<HTMLInputElement | null>) {
+  const target = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    const at = target.current;
+    const input = inputRef.current;
+    if (at === null || input === null) return;
+
+    target.current = null;
+    input.setSelectionRange(at, at);
+  });
+
+  return target;
+}
+
 /// The state of the box and what each key does.
 function useCommandBox(props: Props) {
   const [box, setBox] = useState(CLOSED);
-  const nextCaret = useRef<number | null>(null);
+  const nextCaret = useCaretTarget(props.inputRef);
+  const [placed, setPlaced] = useState(props.placement);
+  if (props.placement !== placed) {
+    setPlaced(props.placement);
+    const at = props.placement?.caret ?? props.text.length;
+    nextCaret.current = at;
+    setBox((current) => ({ ...current, caret: at, open: true, highlight: -1, browsing: -1 }));
+  }
+
   const caret = Math.min(box.caret, props.text.length);
   const hint = hintAt(props.text, caret, props.wallet, props.scope);
   const { phase, preview } = props.flow;
@@ -58,17 +85,9 @@ function useCommandBox(props: Props) {
     props.parsed.action !== null &&
     Object.keys(problemsOf(props.parsed.action, props.parsed.slots, props.wallet)).length === 0;
   const atEnd = caret === props.text.length;
-  const listShown = box.open && phase === "draft" && hint.header !== null && !(complete && atEnd);
-
-  // An accepted suggestion or a history entry moves the caret after React writes the new text.
-  useLayoutEffect(() => {
-    const target = nextCaret.current;
-    const input = props.inputRef.current;
-    if (target === null || input === null) return;
-
-    nextCaret.current = null;
-    input.setSelectionRange(target, target);
-  });
+  // A whole command keeps the list closed so its preview shows, until a space asks for options.
+  const resting = complete && atEnd && !/\s$/.test(props.text);
+  const listShown = box.open && phase === "draft" && hint.header !== null && !resting;
 
   const write = (text: string, next: Partial<BoxState>) => {
     nextCaret.current = next.caret ?? text.length;
@@ -322,24 +341,29 @@ function SlotChips(props: {
   }
 
   const problems = props.draft ? problemsOf(action, slots, props.wallet) : {};
-  const chips = stepsOf(action, props.wallet).flatMap((step) => {
-    if (step.kind !== "slot") return [];
-
+  const shortened = (value: string) =>
+    value.length > 20 && !/\s/.test(value) ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
+  const chipOf = (step: SlotStep, label: string, value: string) => {
     const key = targetKey(step.target);
-    const value = valueAt(slots, step.target);
-    return [
-      {
-        key,
-        label: step.label.toLowerCase(),
-        value:
-          value.length > 20 && !/\s/.test(value)
-            ? `${value.slice(0, 4)}…${value.slice(-4)}`
-            : value,
-        active: props.active?.kind === "slot" && props.active.key === key,
-        problem: problemOf(step, problems) !== undefined,
-      },
-    ];
-  });
+    return {
+      key,
+      label,
+      value: shortened(value),
+      active: props.active?.kind === "slot" && props.active.key === key,
+      problem: problemOf(step, problems) !== undefined,
+    };
+  };
+  const template = stepsOf(action, props.wallet).flatMap((step) =>
+    step.kind === "slot"
+      ? [chipOf(step, step.label.toLowerCase(), valueAt(slots, step.target))]
+      : []
+  );
+  const modifiers = optionsOf(action, props.wallet)
+    .filter((option) => isSet(slots, option.slot.target))
+    .map((option) =>
+      chipOf(option.slot, option.words.join(" "), valueAt(slots, option.slot.target) || "none")
+    );
+  const chips = [...template, ...modifiers];
 
   return (
     <ul className="flex min-w-0 flex-wrap items-center gap-2xs" aria-label="Slots">

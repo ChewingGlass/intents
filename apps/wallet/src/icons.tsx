@@ -11,6 +11,8 @@ import {
   RiCoinLine,
   RiContactsBookFill,
   RiContactsBookLine,
+  RiEraserFill,
+  RiEraserLine,
   RiFileList3Fill,
   RiFileList3Line,
   RiGroupFill,
@@ -21,6 +23,8 @@ import {
   RiImageAddLine,
   RiInboxUnarchiveFill,
   RiInboxUnarchiveLine,
+  RiPriceTag3Fill,
+  RiPriceTag3Line,
   RiRocket2Fill,
   RiRocket2Line,
   RiSendPlaneFill,
@@ -53,6 +57,8 @@ const MintIcon = icon(RiImageAddLine, RiImageAddFill);
 const CreateTokenIcon = icon(RiCoinLine, RiCoinFill);
 const MintTokenIcon = icon(RiAddCircleLine, RiAddCircleFill);
 const GenericIcon = icon(RiFileList3Line, RiFileList3Fill);
+export const LabelIcon = icon(RiPriceTag3Line, RiPriceTag3Fill);
+export const ForgetIcon = icon(RiEraserLine, RiEraserFill);
 
 export const ACTION_ICONS: Record<ActionId | "generic", ReactNode> = {
   generic: <GenericIcon />,
