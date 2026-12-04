@@ -422,8 +422,14 @@ function sendIntent(action: Action, slots: Slots, wallet: WalletState): IntentRe
       to: contact(slots.recipient, wallet)?.address ?? slots.recipient,
       mint: holding.mint,
       amount: baseUnits(slots.amount, holding.decimals),
+      memo: optionalText(slots.values.memo),
     },
   };
+}
+
+/// An optional text option: empty or "none" leaves it out.
+function optionalText(stated: string | undefined): string | null {
+  return stated === undefined || stated === "" || stated.toLowerCase() === "none" ? null : stated;
 }
 
 function unstakeIntent(action: Action, slots: Slots, wallet: WalletState): IntentRequest | null {

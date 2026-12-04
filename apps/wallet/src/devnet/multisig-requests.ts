@@ -61,6 +61,7 @@ export async function proposeIntent(
       multisig: multisig.address,
       transactionIndex,
       transaction: transfer,
+      expiresAt: /^\d+$/.test(slots.values.expiresAt ?? "") ? slots.values.expiresAt : null,
     },
   };
 }
