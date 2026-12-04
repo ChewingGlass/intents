@@ -26,6 +26,7 @@
 //! or `{ "error": { code, message } }`.
 
 mod abi;
+mod address;
 mod bunker;
 mod input;
 mod landed;

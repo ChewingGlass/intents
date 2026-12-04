@@ -16,7 +16,16 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
   const bytes = await readFile(new URL("../wasm/verifier.wasm", import.meta.url));
   const module = await WebAssembly.compile(bytes);
   const exports = WebAssembly.Module.exports(module).map((entry) => entry.name);
-  const required = ["memory", "input", "verify", "landed", "bunker", "owner_messages", "output"];
+  const required = [
+    "memory",
+    "input",
+    "verify",
+    "landed",
+    "bunker",
+    "owner_messages",
+    "program_address",
+    "output",
+  ];
   assert.ok(required.every((name) => exports.includes(name)));
 
   const verifier = await Verifier.load(bytes);

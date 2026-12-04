@@ -7,6 +7,7 @@ interface Exports {
   landed(): number;
   bunker(): number;
   ownerMessages(): number;
+  programAddress(): number;
   output(): number;
 }
 
@@ -21,7 +22,8 @@ async function fetchModule(url: URL | string): Promise<ArrayBuffer> {
 }
 
 function exportsOf(instance: WebAssembly.Instance): Exports {
-  const { memory, input, verify, landed, bunker, owner_messages, output } = instance.exports;
+  const { memory, input, verify, landed, bunker, owner_messages, program_address, output } =
+    instance.exports;
 
   if (
     !(memory instanceof WebAssembly.Memory) ||
@@ -30,6 +32,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof landed !== "function" ||
     typeof bunker !== "function" ||
     typeof owner_messages !== "function" ||
+    typeof program_address !== "function" ||
     typeof output !== "function"
   ) {
     throw new VerifyError("noModule", "the module is not the SDP verifier");
@@ -42,11 +45,12 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     landed: () => Number(landed()),
     bunker: () => Number(bunker()),
     ownerMessages: () => Number(owner_messages()),
+    programAddress: () => Number(program_address()),
     output: () => Number(output()),
   };
 }
 
-type Entry = "verify" | "landed" | "bunker" | "ownerMessages";
+type Entry = "verify" | "landed" | "bunker" | "ownerMessages" | "programAddress";
 
 export class WasmModule {
   readonly #exports: Exports;

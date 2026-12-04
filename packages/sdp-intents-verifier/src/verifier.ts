@@ -1,6 +1,12 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
-import { parseBunker, parseLanded, parseOwnerMessages, parseStep } from "#/responses";
+import {
+  parseBunker,
+  parseLanded,
+  parseOwnerMessages,
+  parseProgramAddress,
+  parseStep,
+} from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 import type {
   Account,
@@ -59,6 +65,15 @@ export class Verifier {
     const input = new TextEncoder().encode(JSON.stringify({ owner }));
 
     return parseBunker(this.#module.call(input, "bunker"));
+  }
+
+  /// The program address of `seeds` under `program`, derived here rather than read from a service,
+  /// so a page reads the account that the program uses.
+  programAddress(program: string, seeds: readonly Uint8Array[]): string {
+    const encoded = seeds.map((seed) => btoa(String.fromCharCode(...seed)));
+    const input = new TextEncoder().encode(JSON.stringify({ program, seeds: encoded }));
+
+    return parseProgramAddress(this.#module.call(input, "programAddress"));
   }
 
   /// The bytes that `owner` signs, built here rather than read from a service, so a wallet signs

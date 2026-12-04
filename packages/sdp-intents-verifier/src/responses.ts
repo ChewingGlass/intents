@@ -151,6 +151,14 @@ export function parseBunker(value: unknown): BunkerAddresses {
   throw new VerifyError("badOutput", "the verifier returned invalid bunker addresses");
 }
 
+export function parseProgramAddress(value: unknown): string {
+  const response = answer(value);
+
+  if (typeof response.address === "string") return response.address;
+
+  throw new VerifyError("badOutput", "the verifier returned no program address");
+}
+
 export function parseOwnerMessages(value: unknown): OwnerMessages {
   const response = answer(value);
 

@@ -1,5 +1,6 @@
 use std::sync::{Mutex, PoisonError};
 
+use crate::address::program_address_json_answer;
 use crate::bunker::{bunker_json_answer, owner_messages_json_answer};
 use crate::landed::landed_json_answer;
 use crate::verification::step_json;
@@ -52,6 +53,15 @@ pub extern "C" fn bunker() -> usize {
 #[no_mangle]
 pub extern "C" fn owner_messages() -> usize {
     let answer = owner_messages_json_answer(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// Derives a program address from its seeds, and returns the length of its JSON. The input of this
+/// call is JSON, not the layout above.
+#[allow(unsafe_code)]
+#[no_mangle]
+pub extern "C" fn program_address() -> usize {
+    let answer = program_address_json_answer(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 
