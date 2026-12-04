@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/registry.publish",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -38,7 +38,7 @@
       "type": "string"
     }
   ],
-  "display": "Publish {outputs.document}",
+  "display": "Publish {outputs.document} from {inputs.buffer}",
   "postConditions": [
     {
       "noOtherOutflows": {

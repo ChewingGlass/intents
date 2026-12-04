@@ -26,7 +26,7 @@ pub fn decompile_implementation(
     let interface = Interface::parse(interface)?;
     let implements = implements(&view, &interface, organizations)?;
 
-    if !view.literals()?.is_empty() {
+    if !view.literals()?.is_empty() && view.computed_outputs()?.is_empty() {
         return Err(DecompileError::Unrepresentable("a literals table"));
     }
 
@@ -41,7 +41,8 @@ pub fn decompile_implementation(
     let spec_1_2 = !view.names()?.is_empty() || view.stated_payer()?.is_some();
     let spec_1_3 = !(view.events()?.is_empty() && view.landed()?.is_empty() && view.outcomes()?.is_empty());
     let spec_1_5 = view.recipe()? == RecipeKind::Program && view.stable_build()?;
-    let spec = Later { spec_1_2, spec_1_3, spec_1_5 }.spec(view.recipe()?);
+    let spec_1_6 = !view.computed_outputs()?.is_empty();
+    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6 }.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?
         .iter()

@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/hastra.wylds.vault.cancelRequest",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.cancelRequest@^1",
+  "implements": "chewing.glass/vault.cancelRequest@^1.1",
   "annotations": {
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2."
   },
@@ -14,7 +14,7 @@
       "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih"
     }
   ],
-  "message": "cancel {inputs.owner}'s Hastra redemption request {outputs.request}, which returns its rent",
+  "message": "cancel Hastra redemption request {outputs.request} of {inputs.owner} at {inputs.vault}, which returns its rent",
   "recipe": {
     "kind": "static",
     "accounts": [

@@ -2,13 +2,13 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/stakeProgram.deactivate",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.deactivate@^1",
+  "implements": "chewing.glass/stake.deactivate@^1.2",
   "applies": [
     { "account": "{inputs.stakeAccount}", "owner": "Stake11111111111111111111111111111111111111" }
   ],
-  "message": "deactivate the stake in stake account {inputs.stakeAccount}, whose staker is {inputs.owner}",
+  "message": "deactivate stake in stake account {inputs.stakeAccount}, whose staker is {inputs.owner}",
   "recipe": {
     "kind": "static",
     "accounts": [

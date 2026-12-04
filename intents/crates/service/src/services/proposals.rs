@@ -237,7 +237,9 @@ mod tests {
 
     fn catalog() -> Catalog {
         let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", SOLANA_ORG);
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", SOLANA_ORG).compile_read_interfaces(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+        );
         catalog.compile_interface(&read("interfaces/token/transfer")).unwrap();
         catalog.compile_interface(&read("interfaces/multisig/propose")).unwrap();
         catalog.compile_implementation(&read("implementations/system/token/transfer")).unwrap();

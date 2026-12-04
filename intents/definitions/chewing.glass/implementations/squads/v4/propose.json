@@ -2,13 +2,13 @@
   "spec": "sdp-intents@1.2",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.propose",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.propose@^1",
+  "implements": "chewing.glass/multisig.propose@^1.3",
   "applies": [
     { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
   ],
-  "message": "propose Squads transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: {inputs.transaction}; {outputs.checks}",
+  "message": "propose Squads transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}, expiry {inputs.expiresAt}: {inputs.transaction}; {outputs.checks}",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
@@ -58,6 +58,6 @@
         { "value": "vault", "encoding": "utf8" },
         { "value": "00", "encoding": "hex" }
       ] } },
-      "label": "the multisig's vault 0" }
+      "label": "multisig vault 0" }
   ]
 }

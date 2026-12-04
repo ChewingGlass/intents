@@ -20,11 +20,15 @@ impl Documents {
         intent: &str,
         fee_payer: &solana_address::Address,
     ) -> Result<Self, String> {
-        let mut catalog = ORGANIZATIONS.iter().try_fold(Catalog::default(), |catalog, name| {
+        let catalog = ORGANIZATIONS.iter().try_fold(Catalog::default(), |catalog, name| {
             sdp_intents_registry_client::organization_address(name)
                 .map(|publisher| catalog.with_publisher(name, publisher))
                 .map_err(|error| error.to_string())
         })?;
+        let mut catalog = catalog.compile_read_interfaces(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../definitions/chewing.glass/interfaces"
+        )));
 
         for text in interfaces {
             catalog.compile_interface(text).map_err(|report| report.render("interface.json", text))?;

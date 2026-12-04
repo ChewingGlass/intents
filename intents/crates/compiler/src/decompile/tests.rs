@@ -98,8 +98,12 @@ fn compile_tree() -> Tree {
             Definition { path, text, bytes, implements: None }
         })
         .collect();
-    let interfaces = files("interfaces")
+    // An interface names the read interfaces that fill its inputs, so the reads compile first.
+    let (reads, writes): (Vec<SourceFile>, Vec<SourceFile>) =
+        files("interfaces").into_iter().partition(|file| file.text.contains(r#""read": true"#));
+    let interfaces = reads
         .into_iter()
+        .chain(writes)
         .map(|SourceFile { path, text }| {
             let bytes = catalog.compile_interface(&text).unwrap().bytes.clone();
 
@@ -297,7 +301,7 @@ fn bytes_that_do_not_parse_are_an_error() {
 const DECLARED_PROGRAM: &str = r#"{
   "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
   "cluster": "mainnet", "implements": "chewing.glass/token.transfer@^1",
-  "message": "transfer {inputs.amount} SOL to {inputs.to}",
+  "message": "transfer {inputs.amount} SOL to {inputs.to}; memo {inputs.memo}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -350,7 +354,10 @@ fn catalog_and_flow(edit: impl Fn(&str) -> String) -> (Catalog, String) {
         catalog.compile_circuit(&file.text).unwrap();
     }
 
-    for file in files("interfaces") {
+    let (reads, writes): (Vec<SourceFile>, Vec<SourceFile>) =
+        files("interfaces").into_iter().partition(|file| file.text.contains(r#""read": true"#));
+
+    for file in reads.into_iter().chain(writes) {
         catalog.compile_interface(&file.text).unwrap();
     }
 

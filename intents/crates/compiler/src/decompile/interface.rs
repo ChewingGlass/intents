@@ -12,10 +12,6 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
     let interface = Interface::parse(bytes)?;
     let names = Names::new(&interface, Vec::new(), interface.addresses()?)?;
 
-    if !interface.literals()?.is_empty() {
-        return Err(DecompileError::Unrepresentable("a literals table"));
-    }
-
     let inputs: Vec<Value> = interface
         .inputs()?
         .iter()
@@ -23,8 +19,9 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .zip(0u8..)
         .map(|((input, name), index)| {
             let unit = interface.amount_unit(input.amount_mint()?)?;
+            let source = super::sources::input_source(&interface, index, &names)?;
 
-            input_entry(input, name, interface.input_kind(index)?, unit, &names)
+            input_entry(input, name, Described { kind: interface.input_kind(index)?, unit, source }, &names)
         })
         .collect::<Result<_, _>>()?;
     let suggestions = interface
@@ -53,11 +50,6 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .zip(&names.landed)
         .map(|(output, name)| landed_entry(output, name, interface.amount_unit(output.amount_mint()?)?, &names))
         .collect::<Result<_, _>>()?;
-    let displays_outputs = (0u8..)
-        .take(outputs.len())
-        .map(|index| interface.output_amount_mint(index).map(|mint| mint.source != ValueSource::None))
-        .collect::<Result<Vec<_>, _>>()?
-        .contains(&true);
 
     let post_conditions: Vec<Value> = interface
         .post_conditions()?
@@ -65,8 +57,8 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .map(|condition| post_condition(condition, interface.post_condition_message(condition)?, &names))
         .collect::<Result<_, _>>()?;
 
-    let spec =
-        Parts { displays_outputs, lands: !landed.is_empty(), suggests: interface.suggestions()?.is_some() }.spec();
+    let reads = super::sources::reads(&interface, &names, organizations)?;
+    let spec = parts(&interface)?.spec();
 
     Ok(sparse_object([
         ("spec", Some(Value::from(spec))),
@@ -76,6 +68,7 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         ("read", interface.is_read().then_some(Value::Bool(true))),
         ("settlement", interface.settles_later().then(|| Value::from("async"))),
         ("suggestions", suggestions),
+        ("reads", reads),
         ("inputs", Some(Value::Array(inputs))),
         ("outputs", Some(Value::Array(outputs))),
         ("landedOutputs", super::json::non_empty(landed)),
@@ -84,23 +77,58 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
     ]))
 }
 
+/// The parts that the interface holds, which name the lowest spec version that holds them.
+fn parts(interface: &Interface<'_>) -> Result<Parts, DecompileError> {
+    let displays_outputs = (0u8..)
+        .take(interface.outputs()?.len())
+        .map(|index| interface.output_amount_mint(index).map(|mint| mint.source != ValueSource::None))
+        .collect::<Result<Vec<_>, _>>()?
+        .contains(&true);
+    let sources = !interface.reads()?.is_empty()
+        || !interface.input_sources()?.is_empty()
+        || interface.inputs()?.iter().any(|input| !input.affects());
+
+    Ok(Parts {
+        displays_outputs,
+        lands: !interface.landed_outputs()?.is_empty(),
+        suggests: interface.suggestions()?.is_some(),
+        sources,
+    })
+}
+
+/// What an input states beside its name and type.
+struct Described<'d> {
+    kind: Option<&'d str>,
+    unit: AmountUnit,
+    source: Option<(&'static str, Value)>,
+}
+
 fn input_entry(
     input: &InputV1,
     name: &str,
-    kind: Option<&str>,
-    unit: AmountUnit,
+    described: Described<'_>,
     names: &Names<'_>,
 ) -> Result<Value, DecompileError> {
-    let display = amount_display(unit, names)?;
-
-    Ok(sparse_object([
+    let display = amount_display(described.unit, names)?;
+    let (source_key, source) = match described.source {
+        Some((key, value)) => (key, Some(value)),
+        None => ("from", None),
+    };
+    let mut entry = sparse_object([
         ("name", Some(Value::from(name))),
         ("type", Some(value_type(input.value_type()?))),
         ("signer", flag(input.signer())),
         ("optional", flag(input.optional())),
         ("display", display),
-        ("labelKind", kind.map(Value::from)),
-    ]))
+        ("labelKind", described.kind.map(Value::from)),
+        ("affects", (!input.affects()).then_some(Value::Bool(false))),
+    ]);
+
+    if let (Some(source), Value::Object(map)) = (source, &mut entry) {
+        map.insert(source_key.to_owned(), source);
+    }
+
+    Ok(entry)
 }
 
 fn output_entry(output: &OutputV1, name: &str, unit: AmountUnit, names: &Names<'_>) -> Result<Value, DecompileError> {

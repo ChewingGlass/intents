@@ -1,0 +1,46 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/splToken.create.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.create.quote@^1",
+  "annotations": {
+    "size": "A classic mint holds 82 bytes. Token Metadata's largest metadata account holds 679 bytes, and its fee for a new one is 0.01 SOL, as of December 2026."
+  },
+  "message": "quote mint rent {outputs.mintRent} lamports and cost at most {outputs.maxCost} lamports for SPL Token mint {inputs.name} with Token Metadata account",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "rent",
+        "address": "SysvarRent111111111111111111111111111111111"
+      }
+    ],
+    "outputs": {
+      "mintRent": {
+        "rent": {
+          "bytes": "82",
+          "sysvar": "{accounts.rent}"
+        }
+      },
+      "maxCost": {
+        "add": [
+          {
+            "rent": {
+              "bytes": "82",
+              "sysvar": "{accounts.rent}"
+            }
+          },
+          {
+            "rent": {
+              "bytes": "679",
+              "sysvar": "{accounts.rent}"
+            }
+          },
+          "10000000"
+        ]
+      }
+    }
+  }
+}

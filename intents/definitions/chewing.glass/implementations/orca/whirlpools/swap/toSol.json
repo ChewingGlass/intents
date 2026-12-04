@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap.toSol",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^1",
+  "implements": "chewing.glass/token.swap@^1.2",
   "annotations": {
     "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
   },

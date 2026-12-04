@@ -2,13 +2,13 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.core.mint",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/collectible.mint@^1",
+  "implements": "chewing.glass/collectible.mint@^1.1",
   "annotations": {
     "release": "Metaplex Core CreateV2, as idls/mpl_core.json of metaplex-foundation/mpl-core states it. A missing optional account is the Core program's own address."
   },
-  "message": "mint the Metaplex Core collectible {inputs.name} at {inputs.asset} with metadata at {inputs.uri}, owned by {inputs.owner}, who also holds its update authority, pays its rent, and pays at most {inputs.maxPrice} SOL in Core's fee",
+  "message": "mint Metaplex Core collectible {inputs.name} at {inputs.asset} with metadata {inputs.uri}, owned by {inputs.owner}, who holds its update authority, pays its rent, and pays at most {inputs.maxPrice} SOL in Core fee",
   "recipe": {
     "kind": "static",
     "accounts": [

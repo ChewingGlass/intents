@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/registry.setApprovalPolicy",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.registry.setApprovalPolicy": ["1.0.0"]
+      "chewing.glass/sdp.registry.setApprovalPolicy": ["1.0.1"]
     }
   },
   "inputs": [
@@ -34,7 +34,7 @@
       "type": "string"
     }
   ],
-  "display": "Set the approval policy of {inputs.interface}",
+  "display": "Set approval policy of {inputs.interface} to approve new versions {inputs.approveNewVersions}",
   "postConditions": [
     {
       "noOtherOutflows": {

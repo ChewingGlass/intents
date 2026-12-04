@@ -1,17 +1,17 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/stake.deactivate",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/stakeProgram.deactivate": ["1.0.0"]
+      "chewing.glass/stakeProgram.deactivate": ["1.0.1"]
     }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "stakeAccount", "type": "address" }
+    { "name": "stakeAccount", "type": "address", "labelKind": "stake.account" }
   ],
   "outputs": [],
   "display": "Unstake {inputs.stakeAccount}",

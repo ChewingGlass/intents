@@ -99,7 +99,7 @@ fn the_buffer_lamports_return_to_the_authority_that_the_message_names() {
     let before = setup.svm.get_balance(&authority).unwrap();
 
     let plan = prepare(&setup.svm, &documents(&setup, &authority).unwrap()).unwrap();
-    assert!(plan.message.contains(&format!("; the buffer's lamports return to {authority}")), "{}", plan.message);
+    assert!(plan.message.contains(&format!("; buffer lamports return to {authority}")), "{}", plan.message);
     let landed = send(&mut setup.svm, &plan, &[&setup.authority]).unwrap();
 
     assert_eq!(setup.svm.get_balance(&authority), Some(before + buffer_lamports - landed.fee));

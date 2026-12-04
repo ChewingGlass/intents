@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/jupiter.lend.vault.withdraw",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.withdraw@^1",
+  "implements": "chewing.glass/vault.withdraw@^1.2",
   "annotations": { "builder": "The address is a placeholder until jupiter-lend-builder is deployed." },
   "applies": [
     { "account": "{inputs.vault}", "owner": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9", "discriminator": "87c75210f983b6f1" },

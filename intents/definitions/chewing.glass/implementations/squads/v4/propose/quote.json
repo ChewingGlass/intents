@@ -1,0 +1,42 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/squads.v4.propose.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/multisig.propose.quote@^1",
+  "annotations": {
+    "layout": "Squads v4 Multisig: transaction_index u64 at 78, after the discriminator, the create key, the config authority, the threshold and the time lock."
+  },
+  "applies": [
+    {
+      "account": "{inputs.multisig}",
+      "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+      "discriminator": "e07479ba44a14fec"
+    }
+  ],
+  "message": "quote next transaction index {outputs.transactionIndex} of Squads multisig {inputs.multisig}",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "multisig",
+        "address": "{inputs.multisig}"
+      }
+    ],
+    "outputs": {
+      "transactionIndex": {
+        "add": [
+          {
+            "u64": {
+              "account": "{accounts.multisig}",
+              "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+              "offset": "78"
+            }
+          },
+          "1"
+        ]
+      }
+    }
+  }
+}

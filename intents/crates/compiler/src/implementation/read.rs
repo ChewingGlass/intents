@@ -19,20 +19,48 @@ impl Build<'_, '_> {
 
         let mut outputs = object.required("outputs", self.sink)?.object(self.sink)?;
         let schema = self.schema;
+        let nodes: Vec<Option<_>> =
+            schema.outputs.iter().map(|output| outputs.required(&output.name, self.sink)).collect();
+        outputs.finish(self.sink);
+        let nodes = nodes.into_iter().collect::<Option<Vec<_>>>()?;
+
+        if nodes.iter().any(|node| !is_bytes_entry(node)) {
+            let computed: Vec<Option<u8>> = nodes.iter().map(|node| self.read_expression(node)).collect();
+            self.computed_outputs = computed.into_iter().collect::<Option<Vec<_>>>()?;
+            self.check_computed_types();
+
+            return Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None, stable_build: false });
+        }
+
         let read: Vec<Option<ReadOutputV1>> = schema
             .outputs
             .iter()
-            .map(|output| {
-                let node = outputs.required(&output.name, self.sink)?;
-
-                self.read_output_entry(&node, output.shape.value_type)
-            })
+            .zip(&nodes)
+            .map(|(output, node)| self.read_output_entry(node, output.shape.value_type))
             .collect();
-        outputs.finish(self.sink);
 
         self.read_outputs = read.into_iter().collect::<Option<Vec<_>>>()?;
 
         Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None, stable_build: false })
+    }
+
+    /// A computed output is an unsigned integer or a key, which a node's value fits.
+    fn check_computed_types(&mut self) {
+        let unfit = self.schema.outputs.iter().find(|output| {
+            let value_type = output.shape.value_type;
+            let scalar = value_type.base.is_unsigned()
+                || matches!(value_type.base, sdp_intents_spec::BaseType::Address | sdp_intents_spec::BaseType::Mint);
+
+            value_type.array || !scalar
+        });
+
+        if let Some(output) = unfit {
+            self.sink.push(Diagnostic::new(
+                Code::InvalidValue,
+                "/recipe/outputs",
+                format!("the computed output `{}` is not an unsigned integer, an address, or a mint", output.name),
+            ));
+        }
     }
 
     fn read_output_entry(&mut self, node: &Node<'_>, value_type: sdp_intents_spec::ValueType) -> Option<ReadOutputV1> {
@@ -65,6 +93,11 @@ impl Build<'_, '_> {
             absent: self.pool.add(&absent),
         })
     }
+}
+
+/// `{ "account", "owner", "offset", "absent" }`: bytes of an account, the form of spec 1.1.
+fn is_bytes_entry(node: &Node<'_>) -> bool {
+    node.value.get("account").is_some()
 }
 
 #[cfg(test)]
@@ -115,5 +148,51 @@ mod tests {
         let report = catalog.compile_implementation(&text).map(|_| ()).unwrap_err();
 
         assert!(report.codes().contains(&Code::InvalidValue));
+    }
+}
+
+#[cfg(test)]
+mod computed_tests {
+    use sdp_intents_spec::{BinaryOp, ComputeNode, Implementation};
+
+    use crate::diagnostic::Code;
+    use crate::test_support::{edit, publishers};
+
+    const QUOTE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/multisig/propose/quote.json");
+    const SQUADS_QUOTE: &str =
+        include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/propose/quote.json");
+
+    #[test]
+    fn compiles_a_computed_output_as_nodes_in_post_order() {
+        let mut catalog = publishers();
+        catalog.compile_interface(QUOTE).unwrap();
+        let compiled = catalog.compile_implementation(SQUADS_QUOTE).unwrap();
+        let implementation = Implementation::parse(&compiled.bytes).unwrap();
+        let nodes: Vec<ComputeNode> =
+            implementation.compute_nodes().unwrap().iter().map(|node| node.node().unwrap()).collect();
+
+        assert!(implementation.read_outputs().unwrap().is_empty());
+        assert_eq!(implementation.computed_outputs().unwrap(), [2]);
+        assert!(matches!(
+            nodes.as_slice(),
+            [
+                ComputeNode::Field { offset: 78, .. },
+                ComputeNode::Value(_),
+                ComputeNode::Binary { op: BinaryOp::Add, left: 0, right: 1 }
+            ]
+        ));
+    }
+
+    #[test]
+    fn refuses_an_unknown_operation_and_a_wrong_operand_count() {
+        let mut catalog = publishers();
+        catalog.compile_interface(QUOTE).unwrap();
+
+        for (from, to) in [(r#""add": ["#, r#""plus": ["#), (r#""add": ["#, r#""mulDiv": ["#)] {
+            let text = edit(SQUADS_QUOTE, from, to);
+            let report = catalog.compile_implementation(&text).map(|_| ()).unwrap_err();
+
+            assert!(report.codes().contains(&Code::InvalidValue), "{to}");
+        }
     }
 }

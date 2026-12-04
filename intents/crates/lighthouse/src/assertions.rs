@@ -199,6 +199,8 @@ fn source_len(source: Source) -> u64 {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use sdp_intents_compiler::Catalog;
     use sdp_intents_engine::Payers;
 
@@ -222,7 +224,9 @@ mod tests {
     }
 
     fn spl_transfer() -> Documents {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+        );
         let interface = catalog
             .compile_interface(include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"))
             .unwrap()

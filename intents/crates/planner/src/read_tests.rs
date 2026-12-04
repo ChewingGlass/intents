@@ -28,7 +28,12 @@ struct ReadDocuments {
 
 impl ReadDocuments {
     fn compile(interface: &str, implementation: &str, inputs: serde_json::Value) -> Self {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", organization_address());
+        let mut catalog = Catalog::default()
+            .with_publisher("chewing.glass", organization_address())
+            .compile_read_interfaces(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../definitions/chewing.glass/interfaces"
+            )));
         let interface = catalog.compile_interface(interface).unwrap();
         let interface_id = format!("{}@{}", interface.id, interface.version);
         let interface = interface.bytes.clone();

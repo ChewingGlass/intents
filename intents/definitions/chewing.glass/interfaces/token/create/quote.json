@@ -1,0 +1,44 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/token.create.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/token2022.create.quote": [
+        "1.0.0"
+      ],
+      "chewing.glass/splToken.create.quote": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "name",
+      "type": "string"
+    },
+    {
+      "name": "symbol",
+      "type": "string"
+    },
+    {
+      "name": "uri",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "mintRent",
+      "type": "u64"
+    },
+    {
+      "name": "maxCost",
+      "type": "u64"
+    }
+  ],
+  "display": "Quote creation of token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri}",
+  "postConditions": []
+}

@@ -45,7 +45,7 @@ impl Build<'_, '_> {
                     Allowed { payers: true, accounts: true, builder: builder_call },
                 );
                 let resolved = names.resolve(reference, &value.pointer, self.sink)?;
-                let wire = self.check_fit(&encoding, resolved.shape, text)?;
+                let wire = self.check_fit(&encoding, self.present_shape(resolved.value, resolved.shape), text)?;
 
                 Some(SegmentV1::new(Segment::Reference {
                     value: ValueRef::try_from(resolved.value).ok()?,
@@ -105,6 +105,19 @@ impl Build<'_, '_> {
         };
 
         Some(NamedEncoding { name, text: text.to_owned(), pointer: node.pointer.clone() })
+    }
+
+    /// An optional input that an `applies` hint requires present holds a value whenever the
+    /// implementation runs, so an encoding of its type fits it.
+    fn present_shape(&self, value: sdp_intents_spec::wire::ValueRefV1, shape: Shape) -> Shape {
+        let required = self.applies.iter().any(|applies| {
+            applies.kind == u8::from(sdp_intents_spec::AppliesKind::InputPresent) && applies.value == value
+        });
+
+        match value.source == u8::from(sdp_intents_spec::ValueSource::Input) && required {
+            true => Shape { optional: false, ..shape },
+            false => shape,
+        }
     }
 
     /// An encoding must hold every value of the reference's type. The finding names the encoding

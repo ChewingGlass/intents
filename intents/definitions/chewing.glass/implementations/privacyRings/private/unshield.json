@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.private.unshield",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/private.unshield@^1",
-  "message": "unshield {inputs.amount} of {inputs.mint} from the private balance of {inputs.owner} to {inputs.to}, in Solana Privacy Rings' default ring",
+  "implements": "chewing.glass/private.unshield@^2",
+  "message": "unshield {inputs.amount} of {inputs.mint} from private balance of {inputs.owner} to {inputs.to}, in Solana Privacy Rings default ring",
   "recipe": {
     "kind": "shielded",
     "protocol": "privacy-rings",
@@ -42,7 +42,7 @@
         "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
       ],
-      "message": "only the privacy ring's pool runs, after the recipient's token account is created when it is missing"
+      "message": "only privacy ring pool runs, after recipient token account is created when missing"
     }
   ]
 }

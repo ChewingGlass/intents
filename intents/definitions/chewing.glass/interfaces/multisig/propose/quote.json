@@ -1,0 +1,29 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/multisig.propose.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/squads.v4.propose.quote": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "multisig",
+      "type": "address"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "transactionIndex",
+      "type": "u64"
+    }
+  ],
+  "display": "Quote next transaction index of {inputs.multisig}",
+  "postConditions": []
+}

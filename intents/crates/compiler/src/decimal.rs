@@ -356,7 +356,8 @@ mod tests {
     const SHARE_MINT: &str = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
 
     fn withdrawals(implementation: &str) -> Catalog {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog =
+            crate::test_support::with_reads(Catalog::default().with_publisher("chewing.glass", Address([7; 32])));
         catalog.compile_interface(WITHDRAW).unwrap();
         catalog.compile_implementation(implementation).unwrap();
 

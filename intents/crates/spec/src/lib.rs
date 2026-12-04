@@ -67,13 +67,13 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, AddressSource, AppliesKind, BindingError, ConditionKind, DeclaredFlowTier, DerivedStepIntent,
-    Encoding, EventCondition, EventLayout, EventType, EventTypeKind, Implementation, LandedKind, LandedSource,
-    RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StepBinding, StepValue, StepVersions, Submitter,
-    MAX_EVENT_LAYOUT_NODES, PATH_SEPARATOR, RECOVERY_BIT,
+    check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, ComputeNode, ComputeOp, ConditionKind,
+    DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType, EventTypeKind,
+    Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StepBinding,
+    StepValue, StepVersions, Submitter, MAX_EVENT_LAYOUT_NODES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use intent::{Intent, IntentOptions};
-pub use interface::{check_minor_successor, AmountUnit, CompatError, Interface};
+pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, InputSourceKind, Interface};
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::CheckKind;
 pub use refs::{ValueRef, ValueSource};
@@ -87,22 +87,23 @@ pub use value_type::{BaseType, ValueType};
 pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{
-        DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, EXTENSION_MINOR, LANDED_MINOR, MAGIC,
-        NAMES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+        DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
+        LANDED_MINOR, MAGIC, NAMES_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
     };
     pub use crate::implementation::{
         AccountV1, AppliesV1, ConditionV1, DocumentRefV1, FlowDocV1, ImplementationDocV1, InstructionV1,
         OutputBindingV1, ReadDocV1, ReadOutputV1, SegmentV1, ShieldedDocV1, StepInputV1, StepV1, NO_CONDITION,
         STEP_FACT_NULLIFIERS,
     };
-    pub use crate::implementation::{BuildDocV1, NameV1, NamesDocV1, BUILD_STABLE};
+    pub use crate::implementation::{BuildDocV1, ComputeDocV1, ComputeNodeV1, NameV1, NamesDocV1, BUILD_STABLE};
     pub use crate::implementation::{
         EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedDocV1, LandedV1, OutcomeOutputV1, OutcomeV1,
     };
     pub use crate::intent::IntentDocV1;
     pub use crate::interface::{
-        InputKindV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1,
-        LandedOutputV1, OutputV1, INTERFACE_READ, INTERFACE_SETTLES_LATER,
+        InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceReadV1,
+        InterfaceSourcesV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, ReadInputV1, INTERFACE_READ,
+        INTERFACE_SETTLES_LATER,
     };
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};

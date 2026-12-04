@@ -143,6 +143,72 @@ impl Build<'_, '_> {
         }
     }
 
+    /// The message is the signed text, so it prints every input that can change what the transaction
+    /// does. A signer, a fresh key, an input that a postcondition names, an input that `applies` pins
+    /// or requires absent, and an input with `"affects": false` need no place in it. A read builds no
+    /// transaction, and a flow's steps each sign their own message.
+    pub(super) fn check_message_coverage(
+        &mut self,
+        recipe: RecipeKind,
+        message: &[u8],
+        interface: &[u8],
+        pointer: &str,
+    ) {
+        let Ok(interface) = Interface::parse(interface) else { return };
+
+        if interface.is_read() || recipe == RecipeKind::Flow {
+            return;
+        }
+
+        let printed = |index: u8| {
+            Template::parse(message, TemplateScope::VALUES).is_ok_and(|template| {
+                template.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(index)))
+            })
+        };
+        let interface_conditions = interface.post_conditions().unwrap_or_default();
+        let named = |index: u8| {
+            self.post_conditions.iter().chain(interface_conditions).any(|condition| {
+                condition.args.iter().any(|arg| {
+                    ValueRef::try_from(*arg).is_ok_and(|value| value == ValueRef { source: ValueSource::Input, index })
+                })
+            })
+        };
+        let pinned = |index: u8| {
+            self.applies.iter().any(|applies| {
+                let fixes = applies.kind == u8::from(AppliesKind::InputEquals)
+                    || applies.kind == u8::from(AppliesKind::InputAbsent);
+
+                fixes && ValueRef::try_from(applies.value).is_ok_and(|value| value.index == index)
+            })
+        };
+        let inputs = interface.inputs().unwrap_or_default();
+        let unprinted: Vec<String> = inputs
+            .iter()
+            .zip(0u8..)
+            .filter(|(input, index)| {
+                let filled_by_key =
+                    matches!(interface.input_source(*index), Ok(Some(sdp_intents_spec::InputSource::New)));
+                let exempt = input.signer() || !input.affects() || filled_by_key || named(*index) || pinned(*index);
+
+                !exempt && !printed(*index)
+            })
+            .filter_map(|(_, index)| self.schema.inputs.get(usize::from(index)).map(|field| field.name.clone()))
+            .collect();
+
+        for name in unprinted {
+            self.sink.push(
+                Diagnostic::new(
+                    Code::UnprintedInput,
+                    &format!("{pointer}/message"),
+                    format!("the message does not print `{{inputs.{name}}}`, which can change what the transaction does"),
+                )
+                .help(format!(
+                    "print `{{inputs.{name}}}` in the message, or state `\"affects\": false` on the input when it changes no value"
+                )),
+            );
+        }
+    }
+
     pub(super) fn check_invocations(&mut self, recipe: Option<&recipe::Recipe>, pointer: &str) {
         let unbuilt = !self.schema.read
             && recipe.is_some_and(|recipe| {

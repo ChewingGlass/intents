@@ -1,0 +1,32 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/collectible.mint.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/metaplex.core.mint.quote": [
+        "1.0.0"
+      ],
+      "chewing.glass/metaplex.tokenMetadata.mint.quote": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "name",
+      "type": "string"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "maxPrice",
+      "type": "u64"
+    }
+  ],
+  "display": "Quote collectible mint of {inputs.name}",
+  "postConditions": []
+}

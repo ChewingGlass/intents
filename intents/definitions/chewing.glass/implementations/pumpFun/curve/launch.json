@@ -2,16 +2,16 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.launch",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.launch@^1",
+  "implements": "chewing.glass/token.launch@^1.2",
   "annotations": {
     "release": "Pump create_v2 and buy_exact_quote_in_v3, as pump-fun/pump-public-docs of 2026-11-27 states them, checked against devnet and mainnet transactions."
   },
   "applies": [
     { "value": "{inputs.quote}", "equals": "11111111111111111111111111111111" }
   ],
-  "message": "create the pump.fun coin {inputs.name} ({inputs.symbol}) at {inputs.mint} with metadata at {inputs.uri} and {inputs.creator} as its creator, then buy at least {inputs.minTokens} base units of it for {inputs.amount} SOL, fees included",
+  "message": "create pump.fun coin {inputs.name} ({inputs.symbol}) at {inputs.mint} with metadata {inputs.uri} and {inputs.creator} as creator, then buy at least {inputs.minTokens} base units of it for {inputs.amount} SOL, fees included",
   "recipe": {
     "kind": "static",
     "accounts": [

@@ -35,6 +35,7 @@ pub enum Code {
     DuplicateVersion,
     IncompatibleVersion,
     UnprintedWritableInput,
+    UnprintedInput,
     Internal,
 }
 
@@ -67,6 +68,7 @@ impl Code {
             Self::DuplicateVersion => "duplicateVersion",
             Self::IncompatibleVersion => "incompatibleVersion",
             Self::UnprintedWritableInput => "unprintedWritableInput",
+            Self::UnprintedInput => "unprintedInput",
             Self::Internal => "internal",
         }
     }

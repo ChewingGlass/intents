@@ -83,7 +83,11 @@ fn the_implementation_line_uses_its_own_organization() {
     let interface_owner = &setup.published.organization;
     let mut catalog = Catalog::default()
         .with_publisher("chewing.glass", spec_address(&interface_owner.address))
-        .with_publisher(&publisher.name, spec_address(&publisher.address));
+        .with_publisher(&publisher.name, spec_address(&publisher.address))
+        .compile_read_interfaces(std::path::Path::new(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../definitions/chewing.glass/interfaces"
+        )));
     catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
     let source =
         definitions::SYSTEM_TRANSFER.replace("chewing.glass/system.token.transfer", "publisher.example/transfer");

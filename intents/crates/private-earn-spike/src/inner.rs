@@ -75,7 +75,9 @@ pub fn catalog() -> Result<Catalog, String> {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/");
     let publisher =
         sdp_intents_registry_client::organization_address("chewing.glass").map_err(|_| "no organization address")?;
-    let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher);
+    let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher).compile_read_interfaces(
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+    );
 
     for path in DEFINITIONS {
         let text = std::fs::read_to_string(format!("{root}{path}")).map_err(|cause| format!("{path}: {cause}"))?;

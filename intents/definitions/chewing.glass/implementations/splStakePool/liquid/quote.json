@@ -1,0 +1,60 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/splStakePool.liquid.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/stake.liquid.quote@^1",
+  "annotations": {
+    "layout": "SPL stake pool: total_lamports u64 at 258, pool_token_supply u64 at 266. The SOL deposit fee is left to the slippage."
+  },
+  "applies": [
+    {
+      "account": "{inputs.pool}",
+      "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+      "discriminator": "01"
+    }
+  ],
+  "message": "quote {outputs.minOut} pool tokens for {inputs.amount} lamports in stake pool {inputs.pool}, less {inputs.slippageBps} bps",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "pool",
+        "address": "{inputs.pool}"
+      }
+    ],
+    "outputs": {
+      "minOut": {
+        "mulDiv": [
+          {
+            "mulDiv": [
+              "{inputs.amount}",
+              {
+                "u64": {
+                  "account": "{accounts.pool}",
+                  "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+                  "offset": "266"
+                }
+              },
+              {
+                "u64": {
+                  "account": "{accounts.pool}",
+                  "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+                  "offset": "258"
+                }
+              }
+            ]
+          },
+          {
+            "sub": [
+              "10000",
+              "{inputs.slippageBps}"
+            ]
+          },
+          "10000"
+        ]
+      }
+    }
+  }
+}

@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposeThreshold",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.proposeThreshold@^1",
+  "implements": "chewing.glass/multisig.proposeThreshold@^1.1",
   "applies": [
     {
       "account": "{inputs.multisig}",
@@ -12,7 +12,7 @@
       "discriminator": "e07479ba44a14fec"
     }
   ],
-  "message": "propose Squads config transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: set the threshold to {inputs.threshold}",
+  "message": "propose Squads config transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: set threshold to {inputs.threshold}",
   "recipe": {
     "kind": "static",
     "accounts": [

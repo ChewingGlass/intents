@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
-    BuildDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1, LandedDocV1, LiteralV1, NamesDocV1,
-    ReadDocV1, BUILD_STABLE,
+    BuildDocV1, ComputeDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1, LandedDocV1, LiteralV1,
+    NamesDocV1, ReadDocV1, BUILD_STABLE,
 };
 
 use sdp_intents_spec::{
@@ -49,7 +49,7 @@ impl Build<'_, '_> {
             instruction_accounts: writer.table(&self.instruction_accounts),
             segments: writer.table(&self.segments),
             output_bindings: writer.table(&self.output_bindings),
-            literals: writer.table::<LiteralV1>(&[]),
+            literals: writer.table::<LiteralV1>(&self.literals),
             ..ImplementationDocV1::default()
         };
 
@@ -75,18 +75,28 @@ impl Build<'_, '_> {
             writer.extension(&read);
         }
 
-        if !self.names.is_empty() || self.lands() || stable_build {
+        let computes = !self.computed_outputs.is_empty();
+
+        if !self.names.is_empty() || self.lands() || stable_build || computes {
             let names = NamesDocV1 { names: writer.table(&self.names) };
             writer.names(&names);
         }
 
-        if self.lands() || stable_build {
+        if self.lands() || stable_build || computes {
             let landed = self.landed_doc(&mut writer);
             writer.landed(&landed);
         }
 
-        if stable_build {
-            writer.build(&BuildDocV1 { flags: BUILD_STABLE });
+        if stable_build || computes {
+            writer.build(&BuildDocV1 { flags: if stable_build { BUILD_STABLE } else { 0 } });
+        }
+
+        if computes {
+            let compute = ComputeDocV1 {
+                nodes: writer.table(&self.compute_nodes),
+                outputs: writer.table(&self.computed_outputs),
+            };
+            writer.compute(&compute);
         }
 
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);

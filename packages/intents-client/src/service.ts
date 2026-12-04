@@ -42,20 +42,43 @@ export interface InterfaceDocument {
 export type AmountDisplay = { mint: string } | { decimals: string };
 
 /// An interface as `intents/definitions` writes it. The service decompiles it from the registry.
+/// A value that an interface binds: a reference to one of its inputs, such as `{inputs.amount}`, or a
+/// literal in the input's JSON form.
+export type BoundValue = string | number | boolean | string[];
+
+/// A read interface that the client runs before it plans (`DESIGN.md`, 4.21). A read input that
+/// `inputs` leaves out is an option of the action, which takes the read interface's own `default`.
+export interface InterfaceRead {
+  name: string;
+  /// A read interface and a caret range, such as `chewing.glass/token.swap.quote@^1`.
+  interface: string;
+  inputs: Record<string, BoundValue>;
+}
+
+export interface InterfaceInput {
+  name: string;
+  type: string | { array: string };
+  signer?: boolean;
+  optional?: boolean;
+  display?: { amount?: AmountDisplay };
+  labelKind?: string;
+  /// A read's output, such as `{reads.quote.outputs.minOut}`. The client fills the input from it and
+  /// never asks the person.
+  from?: string;
+  /// The client fills the input with this value and offers it as an option the person can change.
+  default?: BoundValue;
+  /// The client makes a fresh key for this signer.
+  new?: true;
+}
+
 export interface InterfaceDefinition {
   id: string;
   version: string;
   read?: true;
   settlement?: "async";
   suggestions?: string;
-  inputs: {
-    name: string;
-    type: string | { array: string };
-    signer?: boolean;
-    optional?: boolean;
-    display?: { amount?: AmountDisplay };
-    labelKind?: string;
-  }[];
+  reads?: InterfaceRead[];
+  inputs: InterfaceInput[];
   outputs: { name: string; type: string | { array: string } }[];
   display: string;
   postConditions: { message: string }[];

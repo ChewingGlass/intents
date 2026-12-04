@@ -4,6 +4,7 @@
 mod account;
 mod binding;
 mod build;
+mod compute;
 mod derived;
 mod flow;
 /// Offchain only: the compiler and the service prove a flow's guarantees. Its frame exceeds the SBF
@@ -23,6 +24,7 @@ mod wire;
 pub use account::AddressSource;
 pub use binding::{check_step_binding, BindingError, StepBinding, RECOVERY_BIT};
 pub use build::{BuildDocV1, BUILD_STABLE};
+pub use compute::{BinaryOp, ComputeDocV1, ComputeNode, ComputeNodeV1, ComputeOp};
 pub use derived::{DerivedStepIntent, StepVersions};
 pub use flow::{
     ConditionKind, ConditionV1, DeclaredFlowTier, DocumentRefV1, FlowDocV1, StepInputV1, StepV1, StepValue, Submitter,

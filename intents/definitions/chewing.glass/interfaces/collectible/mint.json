@@ -1,26 +1,29 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.5",
   "kind": "interface",
   "id": "chewing.glass/collectible.mint",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/metaplex.core.mint": ["1.0.0"],
-      "chewing.glass/metaplex.tokenMetadata.mint": ["1.0.0"]
+      "chewing.glass/metaplex.core.mint": ["1.0.1"],
+      "chewing.glass/metaplex.tokenMetadata.mint": ["1.0.1"]
     }
   },
+  "reads": [
+    {"name": "quote", "interface": "chewing.glass/collectible.mint.quote@^1", "inputs": {"name": "{inputs.name}"}}
+  ],
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "asset", "type": "address", "signer": true },
+    { "name": "asset", "type": "address", "signer": true, "new": true },
     { "name": "name", "type": "string" },
-    { "name": "uri", "type": "string" },
-    { "name": "maxPrice", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } }
+    { "name": "uri", "type": "string", "labelKind": "metadata" },
+    { "name": "maxPrice", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "from": "{reads.quote.outputs.maxPrice}" }
   ],
   "outputs": [
     { "name": "sol", "type": "mint" }
   ],
-  "display": "Mint the collectible {inputs.name} to {inputs.owner} for at most {inputs.maxPrice} {outputs.sol}",
+  "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} {outputs.sol}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxPrice}" },
       "message": "{inputs.owner} sends at most {inputs.maxPrice} of {outputs.sol}" },

@@ -23,7 +23,7 @@ const ACCOUNT_CREATE: &str = r#"{
     { "name": "owner", "type": "address" }
   ],
   "outputs": [{ "name": "sol", "type": "mint" }],
-  "display": "Create {inputs.account}",
+  "display": "Create {inputs.account} with {inputs.lamports} lamports, owned by {inputs.owner}",
   "postConditions": [
     { "outflow": { "from": "{inputs.payer}", "mint": "{outputs.sol}", "max": "{inputs.lamports}" },
       "message": "{inputs.payer} sends at most {inputs.lamports} lamports" },

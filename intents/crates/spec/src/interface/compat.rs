@@ -2,13 +2,14 @@
 //! 4.8). An implementation binds the interface's inputs and outputs by position, and one that
 //! implements `^1.2` binds every later 1.x. So a later version keeps every input, output, landed
 //! output, and postcondition at its position. It adds only optional inputs, landed outputs, and
-//! postconditions, which tighten the guarantees.
+//! postconditions, which tighten the guarantees. Input sources and `"affects": false` change no
+//! check, so a minor version can add or change them.
 //!
 //! The registry runs [`check_minor_successor`] when it publishes an interface, against the versions
 //! on each side of the new one, and the compiler runs it against the catalog.
 
 use super::view::Interface;
-use super::wire::{InputV1, LandedOutputV1, OutputV1};
+use super::wire::{InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT};
 use crate::{PostConditionV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -122,7 +123,7 @@ impl Pair<'_, '_> {
     fn same_input(self, first: &InputV1, second: &InputV1) -> Result<bool, SpecError> {
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
-            && first.flags == second.flags
+            && first.flags & !INPUT_NO_EFFECT == second.flags & !INPUT_NO_EFFECT
             && self.same_value(first.amount_mint, second.amount_mint)?)
     }
 

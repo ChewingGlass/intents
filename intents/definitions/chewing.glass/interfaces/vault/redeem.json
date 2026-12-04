@@ -1,28 +1,29 @@
 {
-  "spec": "sdp-intents@1.3",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/vault.redeem",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/hastra.wylds.vault.redeem": ["1.0.0"]
+      "chewing.glass/hastra.wylds.vault.redeem": ["2.0.0"]
     }
   },
   "settlement": "async",
+  "suggestions": "chewing.glass/assets",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "vault", "type": "address" },
-    { "name": "asset", "type": "mint" },
+    { "name": "vault", "type": "address", "labelKind": "vault" },
+    { "name": "asset", "type": "mint", "labelKind": "mint" },
     { "name": "amount", "type": "u64" }
   ],
   "outputs": [],
   "landedOutputs": [
     { "name": "assetsPaid", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
   ],
-  "display": "Redeem {inputs.amount} from vault {inputs.vault} by request, paid later in {inputs.asset}",
+  "display": "Redeem {inputs.amount} from {inputs.vault} by request, paid later in {inputs.asset}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing leaves {inputs.owner} in any transaction of the request" }
+      "message": "nothing leaves {inputs.owner} in request transactions" }
   ]
 }

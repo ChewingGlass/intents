@@ -5,7 +5,7 @@
   "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "chewing.glass/sdp.labels.remove": ["1.0.0"] }
+    "approvals": { "chewing.glass/sdp.labels.remove": ["1.0.1"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },

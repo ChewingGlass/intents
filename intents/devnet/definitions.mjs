@@ -120,12 +120,28 @@ const withKeptApprovals = (json) =>
       }
     : json;
 
-const withDevnetLabels = (json) => ({ ...json, labels: json.labels.filter(({ address }) => onDevnet.has(address)) });
+/// A list keeps its entries that devnet holds, and takes the entries of `devnet/labels` for the same
+/// list first. A devnet entry replaces a source entry of the same address or label, such as devnet's
+/// USDC mint in place of mainnet's.
+const DEVNET_LABELS = "devnet/labels";
+const overlayOf = (path) => {
+  const overlay = join(DEVNET_LABELS, relative(join(SOURCE, "labels"), path));
+  return statSync(overlay, { throwIfNoEntry: false }) ? JSON.parse(readFileSync(overlay, "utf8")).labels : [];
+};
+const withDevnetLabels = (path, json) => {
+  const overlay = overlayOf(path);
+  const replaced = (entry) => overlay.some(({ address, label }) => address === entry.address || label === entry.label);
+  const kept = json.labels.filter((entry) => onDevnet.has(entry.address) && !replaced(entry));
+
+  return { ...json, labels: [...overlay, ...kept] };
+};
 
 const written = [
   ...keptInterfaces.map((document) => ({ ...document, json: withKeptApprovals(document.json) })),
   ...keptImplementations.map((document) => ({ ...document, json: { ...withKeptApprovals(document.json), cluster: "devnet" } })),
-  ...documents.filter(({ kind }) => kind === "labels").map((document) => ({ ...document, json: withDevnetLabels(document.json) })),
+  ...documents
+    .filter(({ kind }) => kind === "labels")
+    .map((document) => ({ ...document, json: withDevnetLabels(document.path, document.json) })),
 ];
 
 const root = join(args.out, ORGANIZATION);

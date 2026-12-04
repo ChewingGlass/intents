@@ -142,7 +142,9 @@ mod tests {
         let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/");
         let read = |path: &str| std::fs::read_to_string(format!("{definitions}{path}")).unwrap();
         let publisher = sdp_intents_registry_client::organization_address("chewing.glass").unwrap();
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher);
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher).compile_read_interfaces(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+        );
         catalog.compile_interface(&read("interfaces/collectible/mint.json")).unwrap();
         catalog.compile_implementation(&read("implementations/metaplex/core/mint.json")).unwrap();
 

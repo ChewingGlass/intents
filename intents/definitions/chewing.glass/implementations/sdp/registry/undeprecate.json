@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/sdp.registry.undeprecate",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/registry.undeprecate@^1",
-  "message": "clear the deprecation of {outputs.kind} {inputs.document} as {inputs.authority}",
+  "implements": "chewing.glass/registry.undeprecate@^1.1",
+  "message": "clear deprecation of {outputs.kind} {inputs.document} as {inputs.authority}",
   "recipe": {
     "kind": "program",
     "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",

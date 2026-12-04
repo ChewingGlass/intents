@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/registry.approve",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -34,7 +34,7 @@
       "type": "string"
     }
   ],
-  "display": "Approve {inputs.implementation} for {inputs.interface}",
+  "display": "Approve implementation {inputs.implementation} for {inputs.interface}",
   "postConditions": [
     {
       "noOtherOutflows": {

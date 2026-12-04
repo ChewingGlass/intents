@@ -2,7 +2,7 @@
 //! head, removals, deprecations, authorities, the approval policy, and publishing. Each message names
 //! its documents by id. The organization authority signs each change, and another key pays.
 //!
-//! The administered documents are `program.upgrade` with `bpf.program.upgrade` 1.0.0 approved, and
+//! The administered documents are `program.upgrade` with `bpf.program.upgrade` 1.0.1 approved, and
 //! `bpf.program.upgrade` 1.1.0 published and not approved.
 
 use anchor_lang::Address;
@@ -41,7 +41,7 @@ pub(crate) const OPERATIONS: [(&str, &str); 9] = [
 pub(crate) fn bpf_upgrade_document(organization: &Organization, name: &str, version: &str) -> Result<Vec<u8>, Failure> {
     let json = read(&format!("implementations/{BPF_UPGRADE}"))?
         .replace(r#""id": "chewing.glass/bpf.program.upgrade""#, &format!(r#""id": "chewing.glass/{name}""#))
-        .replace(r#""version": "1.0.0""#, &format!(r#""version": "{version}""#));
+        .replace(r#""version": "1.0.1""#, &format!(r#""version": "{version}""#));
     let mut catalog = catalog(organization);
     catalog.compile_interface(&read("interfaces/program/upgrade")?).map_err(report)?;
 
@@ -106,7 +106,7 @@ fn setup() -> Result<Setup, Failure> {
         organization: organization.address,
         index: implementation_index,
     };
-    send(&mut svm, &[head.set_head(&semver(1, 0, 0))], &[&organization.authority])?;
+    send(&mut svm, &[head.set_head(&semver(1, 0, 1))], &[&organization.authority])?;
     let payer = funded(&mut svm, 10 * SOL)?;
 
     Ok(Setup { svm, organization, payer, interface_index, implementation_index })
@@ -182,7 +182,7 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
     let mut setup = setup().unwrap();
     let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.1.0")).unwrap();
     let expected = format!(
-        "approve chewing.glass/bpf.program.upgrade@1.1.0 for chewing.glass/program.upgrade as {}; approved versions after: 1.0.0, \
+        "approve chewing.glass/bpf.program.upgrade@1.1.0 for chewing.glass/program.upgrade as {}; approved versions after: 1.0.1, \
          1.1.0; each later version needs its own approval",
         setup.authority()
     );
@@ -190,11 +190,11 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
     assert_eq!(sdp_intents_program_testing::built(&plan).len(), 1);
 
     setup.send(&plan).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 0), semver(1, 1, 0)], true));
+    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 1), semver(1, 1, 0)], true));
 }
 
 /// Taking the implementation off the list withdraws every approval. Putting it back approves its
-/// approved entries again, so the message names 1.0.0 too.
+/// approved entries again, so the message names 1.0.1 too.
 #[test]
 fn an_approval_names_each_version_that_it_approves_again() {
     let mut setup = setup().unwrap();
@@ -202,22 +202,22 @@ fn an_approval_names_each_version_that_it_approves_again() {
     assert!(off.message.contains("for chewing.glass/program.upgrade as "), "{}", off.message);
     assert!(off.message.contains("; approved versions after: none\n\n"), "{}", off.message);
     setup.send(&off).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 0)], false));
+    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 1)], false));
 
     let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.1.0")).unwrap();
-    assert!(back.message.contains("approved versions after: 1.0.0, 1.1.0"), "{}", back.message);
+    assert!(back.message.contains("approved versions after: 1.0.1, 1.1.0"), "{}", back.message);
     assert_eq!(sdp_intents_program_testing::built(&back).len(), 2);
     setup.send(&back).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 0), semver(1, 1, 0)], true));
+    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 1), semver(1, 1, 0)], true));
 }
 
 #[test]
 fn the_approve_authority_unapproves_one_version() {
     let mut setup = setup().unwrap();
-    let plan = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.0.0")).unwrap();
+    let plan = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.0.1")).unwrap();
     assert!(plan
         .message
-        .contains("unapprove chewing.glass/bpf.program.upgrade@1.0.0 for chewing.glass/program.upgrade"));
+        .contains("unapprove chewing.glass/bpf.program.upgrade@1.0.1 for chewing.glass/program.upgrade"));
     assert!(plan.message.contains("; approved versions after: none\n\n"), "{}", plan.message);
 
     setup.send(&plan).unwrap();
@@ -232,9 +232,9 @@ fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_li
     let mut setup = setup().unwrap();
     let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade")).unwrap();
     setup.send(&off).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 0)], false));
+    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 1)], false));
 
-    let clear = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.0.0")).unwrap();
+    let clear = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.0.1")).unwrap();
     setup.send(&clear).unwrap();
     assert_eq!(setup.approvals(), approvals(&[], false));
 
@@ -248,7 +248,7 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
     let mut setup = setup().unwrap();
     let head = setup.plan(OPERATIONS[2], &setup.document_inputs("chewing.glass/bpf.program.upgrade@1.1.0")).unwrap();
     let expected = format!(
-        "make implementation chewing.glass/bpf.program.upgrade@1.1.0 the head as {}, in place of 1.0.0",
+        "make implementation chewing.glass/bpf.program.upgrade@1.1.0 head as {}, in place of 1.0.1",
         setup.authority()
     );
     assert!(head.message.contains(&expected), "{}", head.message);
@@ -258,21 +258,21 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
         setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@1.1.0")).unwrap_err();
     assert!(refused.error.contains("removesHead"), "{refused}");
 
-    let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@1.0.0")).unwrap();
+    let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@1.0.1")).unwrap();
     let authority = setup.authority();
     let expected = format!(
-        "remove implementation chewing.glass/bpf.program.upgrade@1.0.0 as {authority}: it no longer plans, it cannot be \
+        "remove implementation chewing.glass/bpf.program.upgrade@1.0.1 as {authority}: it no longer plans, it cannot be \
          published again, and its rent goes to {authority}"
     );
     assert!(remove.message.contains(&expected), "{}", remove.message);
     setup.send(&remove).unwrap();
 
     let organization = setup.organization.address;
-    let old = client::version_address(DocumentKind::Implementation, &organization, BPF_UPGRADE, &semver(1, 0, 0));
+    let old = client::version_address(DocumentKind::Implementation, &organization, BPF_UPGRADE, &semver(1, 0, 1));
     assert!(setup.svm.get_account(&old).is_none_or(|account| account.lamports == 0));
     let data = setup.index_data(&setup.implementation_index);
     let index = Index::parse(&data).unwrap();
-    assert!(index.entry(&semver(1, 0, 0)).unwrap().removed.get());
+    assert!(index.entry(&semver(1, 0, 1)).unwrap().removed.get());
     assert!(index.header.head == semver(1, 1, 0));
 }
 
@@ -300,7 +300,7 @@ fn the_update_authority_deprecates_a_document_and_clears_the_mark() {
     assert_eq!(header.end_of_life.get(), END_OF_LIFE);
 
     let clear = setup.plan(OPERATIONS[5], &setup.document_inputs("chewing.glass/program.setIdl")).unwrap();
-    assert!(clear.message.contains("clear the deprecation of interface chewing.glass/program.setIdl as "));
+    assert!(clear.message.contains("clear deprecation of interface chewing.glass/program.setIdl as "));
     setup.send(&clear).unwrap();
     assert!(!Index::parse(&setup.index_data(&set_idl)).unwrap().header.deprecated.get());
 }
@@ -318,7 +318,7 @@ fn authorities_hand_their_roles_to_other_keys() {
 
     let update = setup.plan(OPERATIONS[6], &inputs("chewing.glass/bpf.program.upgrade", "update")).unwrap();
     let expected = format!(
-        "set the update authority of implementation chewing.glass/bpf.program.upgrade to {next} as {authority}, in place of the \
+        "set update authority of implementation chewing.glass/bpf.program.upgrade to {next} as {authority}, in place of the \
          organization authority, now {authority}"
     );
     assert!(update.message.contains(&expected), "{}", update.message);
@@ -329,13 +329,13 @@ fn authorities_hand_their_roles_to_other_keys() {
     assert!(refused.error.contains("wrongKind"), "{refused}");
 
     let approve = setup.plan(OPERATIONS[6], &inputs("chewing.glass/program.upgrade", "approve")).unwrap();
-    assert!(approve.message.contains("set the approve authority of interface chewing.glass/program.upgrade to "));
+    assert!(approve.message.contains("set approve authority of interface chewing.glass/program.upgrade to "));
     setup.send(&approve).unwrap();
     assert!(Index::parse(&setup.index_data(&setup.interface_index)).unwrap().header.approve_authority == next);
 
     let organization = setup.plan(OPERATIONS[6], &inputs("chewing.glass", "organization")).unwrap();
     let expected = format!(
-        "set the organization authority of organization chewing.glass to {next} as {authority}, in place of {authority}"
+        "set organization authority of organization chewing.glass to {next} as {authority}, in place of {authority}"
     );
     assert!(organization.message.contains(&expected), "{}", organization.message);
     setup.send(&organization).unwrap();
@@ -378,8 +378,8 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
     let hash: String = anchor_lang::sha256(&document).iter().map(|byte| format!("{byte:02x}")).collect();
     let expected = format!(
         "publish implementation chewing.glass/bpf.program.upgrade@1.2.0 from buffer {buffer} as {}; its SHA-256 is {hash}; it \
-         implements chewing.glass/program.upgrade@^1.0.0; it is not approved until the interface's approve authority \
-         approves it; the head stays 1.0.0",
+         implements chewing.glass/program.upgrade@^1.1.0; it is not approved until the interface's approve authority \
+         approves it; the head stays 1.0.1",
         setup.authority()
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
@@ -428,7 +428,7 @@ fn the_publish_builder_checks_an_interface_version_against_the_one_below() {
     let interface = |version: &str, swapped: bool| {
         let mut text = read("interfaces/program/upgrade")
             .unwrap()
-            .replace(r#""version": "1.0.0""#, &format!(r#""version": "{version}""#));
+            .replace(r#""version": "1.1.0""#, &format!(r#""version": "{version}""#));
         if swapped {
             text = text
                 .replacen(r#""name": "buffer""#, r#""name": "swap""#, 1)
@@ -446,14 +446,14 @@ fn the_publish_builder_checks_an_interface_version_against_the_one_below() {
         setup.plan(OPERATIONS[8], &inputs)
     };
 
-    let (swapped, compatible) = (interface("1.1.0", true), interface("1.1.0", false));
+    let (swapped, compatible) = (interface("1.2.0", true), interface("1.2.0", false));
     let refused = plan_for(&mut setup, &swapped).unwrap_err();
     assert!(refused.to_string().contains("incompatibleVersion"), "{refused}");
 
     let plan = plan_for(&mut setup, &compatible).unwrap();
     setup.send(&plan).unwrap();
     let data = setup.index_data(&setup.interface_index);
-    assert!(Index::parse(&data).unwrap().entry(&semver(1, 1, 0)).is_some());
+    assert!(Index::parse(&data).unwrap().entry(&semver(1, 2, 0)).is_some());
 }
 
 #[test]

@@ -6,6 +6,9 @@ use crate::{DocumentHeaderV1, DocumentIdV1, PoolRefV1, SpecError, TableRefV1, Va
 
 pub(crate) const INPUT_SIGNER: u8 = 1;
 pub(crate) const INPUT_OPTIONAL: u8 = 2;
+/// Spec 1.5: the input changes no value that the transaction moves or sets, such as a lookup table
+/// that only shortens it, so an implementation's message need not print it.
+pub(crate) const INPUT_NO_EFFECT: u8 = 4;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -83,8 +86,19 @@ impl InputV1 {
         Self { name, value_type: value_type.into(), flags, amount_mint }
     }
 
+    /// The input with [`INPUT_NO_EFFECT`] set.
+    pub fn without_effect(self) -> Self {
+        Self { flags: self.flags | INPUT_NO_EFFECT, ..self }
+    }
+
     pub fn signer(&self) -> bool {
         self.flags & INPUT_SIGNER != 0
+    }
+
+    /// Whether the input can change what the transaction does. Every input can, unless it states
+    /// `"affects": false`.
+    pub fn affects(&self) -> bool {
+        self.flags & INPUT_NO_EFFECT == 0
     }
 
     pub fn optional(&self) -> bool {

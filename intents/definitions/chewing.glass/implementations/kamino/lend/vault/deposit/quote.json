@@ -1,0 +1,110 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/kamino.lend.vault.deposit.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/vault.deposit.quote@^1",
+  "annotations": {
+    "layout": "klend-interface 0.6.0 Reserve: total_available_amount u64 at 224, borrowed_amount_sf u128 at 232, accumulated protocol, referrer and pending referrer fees u128 at 344, 360 and 376, collateral mint_total_supply u64 at 2592. Each _sf field is scaled by 2^60. The liquidity is the kamino builder's total_liquidity."
+  },
+  "applies": [
+    {
+      "account": "{inputs.vault}",
+      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+      "discriminator": "2bf2ccca1af73b7f"
+    }
+  ],
+  "message": "quote {outputs.minShares} collateral for {inputs.amount} of {inputs.asset} in Kamino Lend reserve {inputs.vault}, less {inputs.slippageBps} bps",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "reserve",
+        "address": "{inputs.vault}"
+      }
+    ],
+    "outputs": {
+      "minShares": {
+        "mulDiv": [
+          {
+            "mulDiv": [
+              "{inputs.amount}",
+              {
+                "u64": {
+                  "account": "{accounts.reserve}",
+                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                  "offset": "2592"
+                }
+              },
+              {
+                "div": [
+                  {
+                    "sub": [
+                      {
+                        "add": [
+                          {
+                            "mul": [
+                              {
+                                "u64": {
+                                  "account": "{accounts.reserve}",
+                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                                  "offset": "224"
+                                }
+                              },
+                              "1152921504606846976"
+                            ]
+                          },
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "232"
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "add": [
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "344"
+                            }
+                          },
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "360"
+                            }
+                          },
+                          {
+                            "u128": {
+                              "account": "{accounts.reserve}",
+                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                              "offset": "376"
+                            }
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "1152921504606846976"
+                ]
+              }
+            ]
+          },
+          {
+            "sub": [
+              "10000",
+              "{inputs.slippageBps}"
+            ]
+          },
+          "10000"
+        ]
+      }
+    }
+  }
+}

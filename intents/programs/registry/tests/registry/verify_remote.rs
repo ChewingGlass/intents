@@ -20,7 +20,7 @@ const IMPLEMENTATION: &str = r#"{
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
-  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint",
+  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
   "postConditions": [
     { "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" },
@@ -246,7 +246,7 @@ const FROZEN_IMPLEMENTATION: &str = r#"{
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }],
-  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by a provider",
+  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by a provider; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "transaction" },
   "postConditions": [
     { "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" },

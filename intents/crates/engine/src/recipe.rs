@@ -315,6 +315,12 @@ impl<'a> Recipe<'a> {
         self.context(RecipeKind::Read, chain)?.read_output(output)
     }
 
+    /// The value of computed output `output` of a static read, once `resolve` completes.
+    #[cfg(not(target_os = "solana"))]
+    pub fn computed_output<C: Chain>(&self, chain: &C, output: u8) -> Result<crate::Computed, EngineError> {
+        self.context(RecipeKind::Read, chain)?.computed_output(output)
+    }
+
     /// The notes of a shielded recipe. Each note resolves as a static recipe's instruction does.
     pub fn notes<'r, C: Chain>(&'r self, chain: &'r C) -> Result<Instructions<'r, C>, EngineError> {
         Instructions::new(self.context(RecipeKind::Shielded, chain)?)

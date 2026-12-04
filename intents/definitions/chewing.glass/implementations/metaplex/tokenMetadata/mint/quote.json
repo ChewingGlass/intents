@@ -1,0 +1,42 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/metaplex.tokenMetadata.mint.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/collectible.mint.quote@^1",
+  "annotations": {
+    "size": "The mint, the metadata account, the master edition and the token account hold 82, 679, 282 and 165 bytes. Rent adds 128 bytes for each account, and the call adds the first, so the bytes add 3 times 128. Token Metadata's fee is 0.01 SOL."
+  },
+  "message": "quote at most {outputs.maxPrice} lamports in rent and Token Metadata fee for NFT {inputs.name}",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "rent",
+        "address": "SysvarRent111111111111111111111111111111111"
+      }
+    ],
+    "outputs": {
+      "maxPrice": {
+        "add": [
+          {
+            "rent": {
+              "bytes": {
+                "add": [
+                  "82",
+                  "679",
+                  "282",
+                  "165",
+                  "384"
+                ]
+              },
+              "sysvar": "{accounts.rent}"
+            }
+          },
+          "10000000"
+        ]
+      }
+    }
+  }
+}

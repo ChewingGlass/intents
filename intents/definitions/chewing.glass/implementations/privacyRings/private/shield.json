@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.private.shield",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/private.shield@^1",
-  "message": "shield {inputs.amount} of {inputs.mint} from {inputs.owner} into Solana Privacy Rings' default ring",
+  "implements": "chewing.glass/private.shield@^2",
+  "message": "shield {inputs.amount} of {inputs.mint} from {inputs.owner} into Solana Privacy Rings default ring",
   "recipe": {
     "kind": "shielded",
     "protocol": "privacy-rings",
@@ -50,7 +50,7 @@
       "invokesOnly": [
         "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
       ],
-      "message": "only the privacy ring's pool runs"
+      "message": "only privacy ring pool runs"
     }
   ]
 }

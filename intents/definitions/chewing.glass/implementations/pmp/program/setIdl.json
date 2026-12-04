@@ -2,16 +2,16 @@
   "spec": "sdp-intents@1.5",
   "kind": "implementation",
   "id": "chewing.glass/pmp.program.setIdl",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/program.setIdl@^1",
+  "implements": "chewing.glass/program.setIdl@^1.1",
   "applies": [
     {
       "account": "{inputs.buffer}",
       "owner": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S"
     }
   ],
-  "message": "set the IDL of program {inputs.program} to the {outputs.format} bytes whose SHA-256 is {outputs.idlHash}, from metadata buffer {inputs.buffer}",
+  "message": "set IDL of program {inputs.program} to {outputs.format} bytes with SHA-256 {outputs.idlHash}, from metadata buffer {inputs.buffer}",
   "recipe": {
     "kind": "program",
     "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
@@ -78,7 +78,7 @@
       "invokesOnly": [
         "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S"
       ],
-      "message": "only the program metadata program runs"
+      "message": "only program metadata program runs"
     }
   ]
 }

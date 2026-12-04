@@ -1,0 +1,43 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/token.launch.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/pumpFun.curve.launch.quote": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "quote",
+      "type": "mint"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.quote}"
+        }
+      }
+    },
+    {
+      "name": "slippageBps",
+      "type": "u16",
+      "default": "500"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "minTokens",
+      "type": "u64"
+    }
+  ],
+  "display": "Quote launch buy for {inputs.amount} {inputs.quote}",
+  "postConditions": []
+}

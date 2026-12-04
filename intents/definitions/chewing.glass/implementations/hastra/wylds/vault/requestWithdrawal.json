@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/hastra.wylds.vault.requestWithdrawal",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.requestWithdrawal@^1",
+  "implements": "chewing.glass/vault.requestWithdrawal@^1.1",
   "annotations": {
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2.",
     "rent": "request_redeem makes the owner pay the request account's rent, so the plan names the owner as the rent payer."
@@ -19,7 +19,7 @@
       "equals": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
     }
   ],
-  "message": "request that Hastra redeem {inputs.amount} of {outputs.escrowMint} from {inputs.owner} for {inputs.asset} at par, in request {outputs.request}. Hastra pays with no deadline, and the owner can cancel until then",
+  "message": "request Hastra redemption of {inputs.amount} of {outputs.escrowMint} from {inputs.owner} for {inputs.asset} at par, in request {outputs.request}; Hastra pays with no deadline, and owner can cancel until then",
   "recipe": {
     "kind": "static",
     "accounts": [

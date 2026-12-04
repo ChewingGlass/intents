@@ -193,7 +193,9 @@ impl<'r, C: Chain> Context<'r, C> {
     }
 
     /// The intent holds each input in borsh, so `borsh` is the bytes as they are. Every other
-    /// encoding reads a value that is neither optional nor an array.
+    /// encoding reads a value that is not an array. An optional input that the intent states reads
+    /// as its value, and an absent one has no form, so an implementation that reads it in another
+    /// encoding states an `applies` hint that it is present.
     fn input(&self, index: u8, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
         let input =
             self.documents.interface.inputs()?.get(usize::from(index)).ok_or(EngineError::BadInput { input: index })?;
@@ -204,7 +206,13 @@ impl<'r, C: Chain> Context<'r, C> {
             return Ok(Bytes::borrowed(bytes));
         }
 
-        if input.optional() || value_type.array {
+        let bytes = match (input.optional(), bytes.split_first()) {
+            (false, _) => bytes,
+            (true, Some((1, value))) => value,
+            (true, _) => return Err(EngineError::BadEncoding),
+        };
+
+        if value_type.array {
             return Err(EngineError::BadEncoding);
         }
 

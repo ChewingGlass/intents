@@ -4,7 +4,7 @@
   "id": "chewing.glass/bpf.program.release",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/program.release@^1",
+  "implements": "chewing.glass/program.release@^1.2",
   "message": "release",
   "recipe": {
     "kind": "flow",

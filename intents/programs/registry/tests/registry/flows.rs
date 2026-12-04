@@ -505,7 +505,7 @@ fn remote_text(version: &str) -> String {
         r#"{{
   "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/system.token.transfer", "version": "{version}",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
-  "message": "transfer {{inputs.amount}} of {{inputs.mint}} by an endpoint",
+  "message": "transfer {{inputs.amount}} of {{inputs.mint}} to {{inputs.to}} by an endpoint; memo {{inputs.memo}}",
   "recipe": {{ "kind": "remote", "url": "https://example.invalid", "returns": "instructions" }},
   "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" }}]
 }}"#

@@ -231,7 +231,12 @@ mod tests {
 
     /// The `privacyRings.token.transfer.shieldFirst` flow and its documents, compiled.
     fn catalog() -> Catalog {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", organization_address());
+        let mut catalog = Catalog::default()
+            .with_publisher("chewing.glass", organization_address())
+            .compile_read_interfaces(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../definitions/chewing.glass/interfaces"
+            )));
         catalog.compile_circuit(&read("circuits", "privacyRings.confidential")).unwrap();
         for interface in ["token.transfer", "private.shield", "private.unshield"] {
             catalog.compile_interface(&read("interfaces", interface)).unwrap();
@@ -250,8 +255,8 @@ mod tests {
 
     fn intent(catalog: &Catalog, interface: &str, implementation: &str, inputs: &str) -> Vec<u8> {
         let text = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
-                "implementation": "chewing.glass/{implementation}@^1", "inputs": {inputs} }}"#
+            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}",
+                "implementation": "chewing.glass/{implementation}", "inputs": {inputs} }}"#
         );
 
         catalog.compile_intent(&text).unwrap().bytes
@@ -262,8 +267,8 @@ mod tests {
         let catalog = catalog();
         let flow_intent = intent(
             &catalog,
-            "token.transfer",
-            "privacyRings.token.transfer.shieldFirst",
+            "token.transfer@^1",
+            "privacyRings.token.transfer.shieldFirst@^2",
             &format!(
                 r#"{{ "from": "{FROM}", "to": "{TO}", "mint": "11111111111111111111111111111111", "amount": "5" }}"#
             ),
@@ -271,8 +276,8 @@ mod tests {
         let shield = |amount: &str| {
             intent(
                 &catalog,
-                "private.shield",
-                "privacyRings.private.shield",
+                "private.shield@^2",
+                "privacyRings.private.shield@^2",
                 &format!(
                     r#"{{ "owner": "{FROM}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }}"#
                 ),
@@ -311,8 +316,8 @@ mod tests {
         let catalog = catalog();
         let flow_intent = intent(
             &catalog,
-            "token.transfer",
-            "privacyRings.token.transfer.shieldFirst",
+            "token.transfer@^1",
+            "privacyRings.token.transfer.shieldFirst@^2",
             &format!(
                 r#"{{ "from": "{FROM}", "to": "{TO}", "mint": "11111111111111111111111111111111", "amount": "5" }}"#
             ),
@@ -349,8 +354,8 @@ mod tests {
         let usdc = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
         let flow_intent = intent(
             &catalog,
-            "token.transfer",
-            "privacyRings.token.transfer.shieldFirst",
+            "token.transfer@^1",
+            "privacyRings.token.transfer.shieldFirst@^2",
             &format!(r#"{{ "from": "{FROM}", "to": "{TO}", "mint": "{usdc}", "amount": "5" }}"#),
         );
         let interface_bytes = catalog_bytes(&catalog, "token.transfer");

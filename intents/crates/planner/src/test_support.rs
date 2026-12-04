@@ -74,7 +74,12 @@ impl Compiled {
     }
 
     pub(crate) fn compile(implementation: &str, intent: &str) -> Self {
-        let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address());
+        let mut catalog = Catalog::default()
+            .with_publisher(ORGANIZATION, organization_address())
+            .compile_read_interfaces(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../definitions/chewing.glass/interfaces"
+            )));
         let interface = catalog
             .compile_interface(include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"));
         let interface = interface.unwrap().bytes.clone();
@@ -101,7 +106,12 @@ impl Compiled {
 
     /// `privacyRings.token.transfer`, which names its circuit, so the catalog compiles the circuit first.
     pub(crate) fn privacy_transfer() -> Self {
-        let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address());
+        let mut catalog = Catalog::default()
+            .with_publisher(ORGANIZATION, organization_address())
+            .compile_read_interfaces(std::path::Path::new(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../definitions/chewing.glass/interfaces"
+            )));
         catalog
             .compile_circuit(include_str!("../../../definitions/chewing.glass/circuits/privacyRings/confidential.json"))
             .unwrap();

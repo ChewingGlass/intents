@@ -55,7 +55,13 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let spec_1_2 = !build.names.is_empty() || build.accounts.iter().any(AccountV1::stated_payer);
 
     if let Some(recipe) = recipe.as_ref() {
-        let wanted = Later { spec_1_2, spec_1_3: build.lands(), spec_1_5: recipe.stable_build }.spec(recipe.kind);
+        let later = Later {
+            spec_1_2,
+            spec_1_3: build.lands(),
+            spec_1_5: recipe.stable_build,
+            spec_1_6: !build.computed_outputs.is_empty(),
+        };
+        let wanted = later.spec(recipe.kind);
         check_stated_spec(envelope.as_ref(), wanted, "implementation", &pointer, build.sink);
     }
 
@@ -63,6 +69,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
 
     if let (Some(recipe), Some(message)) = (recipe.as_ref(), message.as_ref()) {
         build.check_printed_inputs(recipe.kind, message, &implements.interface.bytes, &pointer);
+        build.check_message_coverage(recipe.kind, message, &implements.interface.bytes, &pointer);
     }
 
     build.check_invocations(recipe.as_ref(), &pointer);

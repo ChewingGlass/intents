@@ -214,7 +214,9 @@ pub fn spec_address(address: &Address) -> sdp_intents_spec::Address {
 }
 
 pub fn catalog(organization: &Organization) -> Catalog {
-    Catalog::default().with_publisher(&organization.name, spec_address(&organization.address))
+    Catalog::default().with_publisher(&organization.name, spec_address(&organization.address)).compile_read_interfaces(
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+    )
 }
 
 pub fn report(report: sdp_intents_compiler::diagnostic::Report) -> Failure {

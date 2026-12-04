@@ -179,16 +179,12 @@ impl Release {
 
     /// The messages that name the new executable's hash and the new IDL's hash.
     pub(crate) fn upgrade_text(&self) -> String {
-        format!(
-            "upgrade program {} to the executable whose SHA-256 is {}",
-            self.program,
-            hex_hash(trimmed_executable())
-        )
+        format!("upgrade program {} to executable with SHA-256 {}", self.program, hex_hash(trimmed_executable()))
     }
 
     pub(crate) fn idl_text(&self) -> String {
         format!(
-            "set the IDL of program {} to the json, compression none, encoding utf8 bytes whose SHA-256 is {}",
+            "set IDL of program {} to json, compression none, encoding utf8 bytes with SHA-256 {}",
             self.program,
             hex_hash(NEW_IDL)
         )
@@ -300,7 +296,7 @@ fn the_authority_upgrades_a_program_to_the_executable_that_the_message_names() {
     let mut setup = setup().unwrap();
     let plan = prepare(&setup.svm, &upgrade_documents(&setup).unwrap()).unwrap();
     let expected = format!(
-        "{}, from buffer {}; the verify record of {} names {REPOSITORY} at commit {COMMIT}",
+        "{} from buffer {}; verify record of {} names {REPOSITORY} at commit {COMMIT}",
         setup.release.upgrade_text(),
         setup.release.buffer,
         setup.authority.pubkey()

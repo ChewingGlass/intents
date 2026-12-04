@@ -2,7 +2,7 @@
 //! data allows, and names the accounts whose data the next pass needs.
 
 use sdp_intents_spec::wire::{AccountV1, NameV1, RangeV1};
-use sdp_intents_spec::{Address, AddressSource, Segment, SpecError};
+use sdp_intents_spec::{Address, AddressSource, ComputeNode, Segment, SpecError};
 
 use crate::documents::Documents;
 use crate::pda::{self, ASSOCIATED_TOKEN_PROGRAM, MAX_SEEDS};
@@ -217,6 +217,21 @@ impl Documents<'_> {
             }
         }
 
+        for node in self.implementation.compute_nodes()? {
+            let account = match node.node()? {
+                ComputeNode::Field { account, .. } | ComputeNode::Rent { sysvar: account, .. } => account,
+                ComputeNode::Value(_)
+                | ComputeNode::Len(_)
+                | ComputeNode::Binary { .. }
+                | ComputeNode::MulDiv { .. }
+                | ComputeNode::Select { .. } => continue,
+            };
+
+            if addresses.get(account).is_some_and(|address| chain.account(address).is_none()) {
+                missing.insert_address(account, addresses);
+            }
+        }
+
         Ok(())
     }
 }
@@ -309,7 +324,7 @@ mod tests {
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
-  "message": "deposit {{inputs.amount}}",
+  "message": "deposit {{inputs.amount}} for {{inputs.to}}; memo {{inputs.memo}}",
   "recipe": {{
     "kind": "static",
     "accounts": [

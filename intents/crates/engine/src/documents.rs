@@ -101,6 +101,14 @@ impl<'a> Documents<'a> {
 
         let outputs = self.interface.outputs()?;
         let reads = self.implementation.read_outputs()?;
+        let computed = self.implementation.computed_outputs()?;
+
+        if !computed.is_empty() {
+            return match computed.len() == outputs.len() && self.fixed_outputs()? {
+                true => Ok(()),
+                false => Err(EngineError::ReadRecipe),
+            };
+        }
 
         if outputs.len() != reads.len() {
             return Err(EngineError::ReadRecipe);
@@ -114,6 +122,17 @@ impl<'a> Documents<'a> {
                 true => Ok(()),
                 false => Err(EngineError::ReadRecipe),
             }
+        })
+    }
+
+    /// A computed output is an unsigned integer or a key, which a node's value fits.
+    fn fixed_outputs(&self) -> Result<bool, EngineError> {
+        self.interface.outputs()?.iter().try_fold(true, |fits, output| {
+            let value_type = output.value_type()?;
+            let scalar = value_type.base.is_unsigned()
+                || matches!(value_type.base, sdp_intents_spec::BaseType::Address | sdp_intents_spec::BaseType::Mint);
+
+            Ok(fits && !value_type.array && scalar)
         })
     }
 
@@ -172,7 +191,8 @@ impl<'a> Documents<'a> {
         Ok(())
     }
 
-    /// The inputs that an account source, a seed, or a data segment of the recipe reads.
+    /// The inputs that an account source, a seed, a data segment, or a computed node of the recipe
+    /// reads.
     fn used_inputs(&self) -> Result<InputSet, EngineError> {
         let mut used = InputSet::default();
 
@@ -204,6 +224,12 @@ impl<'a> Documents<'a> {
                 .instruction_segments(instruction)?
                 .iter()
                 .try_for_each(|segment| used.add_segment(segment))?;
+        }
+
+        for node in self.implementation.compute_nodes()? {
+            if let sdp_intents_spec::ComputeNode::Value(value) = node.node()? {
+                used.add(value);
+            }
         }
 
         Ok(used)

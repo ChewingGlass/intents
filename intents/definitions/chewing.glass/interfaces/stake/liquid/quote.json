@@ -1,0 +1,41 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/stake.liquid.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/splStakePool.liquid.quote": [
+        "1.0.0"
+      ],
+      "chewing.glass/marinade.liquid.quote": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "pool",
+      "type": "address"
+    },
+    {
+      "name": "amount",
+      "type": "u64"
+    },
+    {
+      "name": "slippageBps",
+      "type": "u16",
+      "default": "100"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "minOut",
+      "type": "u64"
+    }
+  ],
+  "display": "Quote liquid stake of {inputs.amount} lamports in {inputs.pool}",
+  "postConditions": []
+}

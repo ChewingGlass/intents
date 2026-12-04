@@ -1,19 +1,20 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/vault.requestWithdrawal",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.0"]
+      "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.1"]
     }
   },
   "settlement": "async",
+  "suggestions": "chewing.glass/assets",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "vault", "type": "address" },
-    { "name": "asset", "type": "mint" },
+    { "name": "vault", "type": "address", "labelKind": "vault" },
+    { "name": "asset", "type": "mint", "labelKind": "mint" },
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.escrowMint}" } } }
   ],
   "outputs": [
@@ -21,7 +22,7 @@
     { "name": "escrowDelegate", "type": "address" },
     { "name": "request", "type": "address" }
   ],
-  "display": "Request a withdrawal of {inputs.amount} {outputs.escrowMint} from vault {inputs.vault}, paid later in {inputs.asset}",
+  "display": "Request withdrawal of {inputs.amount} {outputs.escrowMint} from {inputs.vault}, paid later in {inputs.asset}",
   "postConditions": [
     { "delegates": { "from": "{inputs.owner}", "mint": "{outputs.escrowMint}", "to": "{outputs.escrowDelegate}", "max": "{inputs.amount}" },
       "message": "{outputs.escrowDelegate} may take at most {inputs.amount} of {outputs.escrowMint} from {inputs.owner}" },

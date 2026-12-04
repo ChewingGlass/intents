@@ -2,16 +2,16 @@
   "spec": "sdp-intents@1.5",
   "kind": "implementation",
   "id": "chewing.glass/bpf.program.upgrade",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/program.upgrade@^1",
+  "implements": "chewing.glass/program.upgrade@^1.1",
   "applies": [
     {
       "account": "{inputs.program}",
       "owner": "BPFLoaderUpgradeab1e11111111111111111111111"
     }
   ],
-  "message": "upgrade program {inputs.program} to the executable whose SHA-256 is {outputs.executableHash}, from buffer {inputs.buffer}; the verify record of {inputs.authority} names {outputs.repository} at commit {outputs.commit}; the buffer's lamports return to {inputs.spill}",
+  "message": "upgrade program {inputs.program} to executable with SHA-256 {outputs.executableHash} from buffer {inputs.buffer}; verify record of {inputs.authority} names {outputs.repository} at commit {outputs.commit}; buffer lamports return to {inputs.spill}",
   "recipe": {
     "kind": "program",
     "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
@@ -86,7 +86,7 @@
       "invokesOnly": [
         "BPFLoaderUpgradeab1e11111111111111111111111"
       ],
-      "message": "only the upgradeable loader runs"
+      "message": "only upgradeable loader runs"
     }
   ]
 }

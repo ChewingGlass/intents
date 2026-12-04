@@ -87,6 +87,9 @@ pub enum EngineError {
     EventLayout,
     /// A landed output's value does not fit its type.
     LandedOverflow,
+    /// A computed output does not evaluate: a value of the wrong kind, an overflow, a division by
+    /// zero, or an account that is not the Rent sysvar.
+    Compute,
 }
 
 impl From<SpecError> for EngineError {
@@ -133,6 +136,7 @@ impl fmt::Display for EngineError {
             Self::AbsentAccount { account } => write!(f, "account {account} does not exist"),
             Self::EventLayout => f.write_str("an event does not fit the layout that the implementation states"),
             Self::LandedOverflow => f.write_str("a landed output's value does not fit its type"),
+            Self::Compute => f.write_str("a computed output does not evaluate"),
         }
     }
 }

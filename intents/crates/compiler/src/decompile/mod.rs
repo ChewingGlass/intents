@@ -21,6 +21,7 @@
 
 mod accounts;
 mod circuit;
+mod compute;
 mod error;
 mod flow;
 mod implementation;
@@ -32,6 +33,7 @@ mod names;
 mod post_condition;
 mod programs;
 mod recipe;
+mod sources;
 
 #[cfg(test)]
 mod tests;

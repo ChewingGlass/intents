@@ -148,7 +148,22 @@ does not read this way still signs correctly, but a wallet cannot offer it as a 
 Displays, implementation messages and postcondition messages are stored onchain, and messages are
 part of each signed text. Write them without articles or filler words: `Create token {inputs.name}`,
 not `Create the token {inputs.name}`. Keep every fact that the signer needs: each amount, address,
-authority and bound.
+authority and bound. Each verb is unique in its organization, and no verb is the first words of
+another, so `Issue {inputs.amount} {inputs.mint}` and `Mint collectible {inputs.name}` do not clash.
+
+The compiler enforces two coverage rules. Lint fails on either.
+
+1. **Display coverage.** Each input is in the display, has a source that the client fills (4.21),
+   is a signer, or is optional. A client then has a place for every value. From spec 1.5,
+   `Interface::parse` enforces it too, so the registry refuses such an interface.
+2. **Message coverage.** Each implementation's message prints each input that can change what the
+   transaction does. A signer, a `new` key, an input that a postcondition of the interface or the
+   implementation names, an input that `applies` pins or requires absent, and an input that states
+   `"affects": false` are exempt. A flow's steps each sign their own message, and a read signs
+   nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
+   `multisig.propose`'s `lookupTables`. It is spec 1.5 input flag `4`, and a minor version can add
+   it. The registry publishes an implementation without its interface, so only the compiler checks
+   this rule.
 
 **Implementation, builder.**
 
@@ -432,7 +447,9 @@ string is a literal, and `{{` and `}}` are literal braces.
 | Account bytes | `{ "read": { "account": "…", "owner": "…", "offset": "44", "length": "1" } }`, at most 32 bytes |
 
 Encodings are `u8` to `u128le`, `i8` to `i128le`, `bool`, `address`, `utf8`, `borsh`, and `hex`.
-`utf8` writes no length. `borsh` takes every type, and is the only encoding for an optional value.
+`utf8` writes no length. `borsh` takes every type, and is the only encoding for an optional value
+that can be absent. An implementation with an `applies` hint that an optional input is present can
+read that input in any encoding, because the engine refuses the intent when the input is absent.
 `hex` is for literals only. A discriminator is a literal. The compiler rejects an encoding too small
 for the type.
 
@@ -686,7 +703,7 @@ in place of a base58 address. Each entry of `names` is an address, a `pda` or an
 
 ```json
 "names": [{ "address": { "pda": { "program": "SQDS4…", "seeds": ["multisig", "{inputs.multisig}", "vault", 0] } },
-            "label": "the multisig's vault 0" }]
+            "label": "multisig vault 0" }]
 ```
 
 Each renderer, the registry included, derives each address itself and prints the label for an
@@ -699,7 +716,7 @@ relabel a worthless mint `USDC`. So the two uses stay apart:
 
 1. A user's book is the only source of labels in a message. Its labels apply to every message that
    the signer reads, nested ones included, ahead of the implementation's names. So a member's vote
-   reads `transfer 1 SOL from treasury to Bob`, where `treasury` replaces "the multisig's vault 0".
+   reads `transfer 1 SOL from treasury to Bob`, where `treasury` replaces "multisig vault 0".
 2. An organization's list only suggests values to UIs. An interface names one in `suggestions`, and
    an input names a kind of entry in `labelKind`, such as `"labelKind": "vault"`. No message prints a
    list's labels.
@@ -1240,9 +1257,9 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
-| Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
-| Minor | An optional input added, or a postcondition tightened | A postcondition tightened, or an optional input handled |
-| Patch | Message wording | Message wording |
+| Major | An input or output removed or retyped, a postcondition loosened, or a postcondition's message changed | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
+| Minor | An optional input added, a postcondition tightened, or input sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, or an optional input handled |
+| Patch | Display wording | Message wording |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
 major keeps each input, output, landed output, and postcondition of the version below it at its
@@ -1354,8 +1371,23 @@ versions add these parts:
 - Spec 1.5: in an implementation, `BuildDocV1 { flags }` after `LandedDocV1`. Flag `1` states that
   a program recipe's build is stable (4.7.1), and no other recipe sets it. An implementation with a
   stable build also writes the earlier parts, empty when it has none.
+- Spec 1.5: in an interface, `InterfaceSourcesV1 { reads, read_inputs, input_sources }` after
+  `InterfaceSuggestionsV1` (4.21), and the input flag `4`, no effect. `InterfaceReadV1 { name,
+  interface: DocumentRefV1, inputs: RangeV1 }` names a read interface at its lowest version.
+  `ReadInputV1 { name, value }` binds a read input to an input or a literal. `InputSourceV1 { input,
+  kind, payload }` holds `1` from (the read's index and the output's name), `2` default (a
+  `ValueRefV1`), or `3` new. The interface's literals table holds the literals.
+- Spec 1.6: in an implementation, `ComputeDocV1 { nodes, outputs }` after `BuildDocV1`, which holds
+  a static read's computed outputs (4.20). An implementation with computed outputs writes the earlier
+  parts, empty when it has none.
 
 ```rust
+#[repr(C)] pub struct InterfaceSourcesV1 { pub reads: TableRefV1, pub read_inputs: TableRefV1, pub input_sources: TableRefV1 }
+#[repr(C)] pub struct InterfaceReadV1 { pub name: PoolRefV1, pub interface: DocumentRefV1, pub inputs: RangeV1 }
+#[repr(C)] pub struct ReadInputV1 { pub name: PoolRefV1, pub value: ValueRefV1 }
+#[repr(C)] pub struct InputSourceV1 { pub input: u8, pub kind: u8, pub payload: [u8; 6] }
+#[repr(C)] pub struct ComputeDocV1 { pub nodes: TableRefV1, pub outputs: TableRefV1 }
+#[repr(C)] pub struct ComputeNodeV1 { pub op: u8, pub value_type: u8, pub payload: [u8; 6] }
 #[repr(C)] pub struct EventV1 { pub name: PoolRefV1, pub program: ValueRefV1, pub discriminator: [u8; 8], pub fields: RangeV1 }
 #[repr(C)] pub struct EventFieldV1 { pub name: PoolRefV1, pub field_type: u8 }
 #[repr(C)] pub struct EventTypeV1 { pub kind: u8, pub payload: [u8; 3] }
@@ -1380,6 +1412,9 @@ stays at 1.0.
 | Landed binding | `1` field, `2` sum, `3` count (event, paths joined by `+`), `4` increase, `5` decrease (owner, mint) |
 | Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` flow, `7` read, `8` remote outputs |
 | Interface flag | `1` settles later, `2` read |
+| Input flag | `1` signer, `2` optional, `4` no effect (spec 1.5) |
+| Input source | `1` from, `2` default, `3` new |
+| Compute node | `1` value, `2` field, `3` length, `4` rent, `5` add, `6` sub, `7` mul, `8` div, `9` mulDiv, `10` min, `11` equals, `12` select |
 | Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `0x80` plus a code for an array |
 
 Only a program recipe's builder call can name source `7`. The compiler is deterministic: a
@@ -1392,6 +1427,7 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Document | 10,000 bytes, so a version account fits a 10,240-byte CPI allocation |
 | Byte pool, template | 4,096 and 256 bytes |
 | Inputs, outputs, postconditions, literals | 16, 8, 8, 16 |
+| Reads, read inputs, compute nodes | 4, 16, 64 |
 | `applies` hints | 4 |
 | Programs, accounts, seeds, instructions, segments | 16, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
@@ -2264,6 +2300,28 @@ from an endpoint, because a recipe never calls `getProgramAccounts`.
 | Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints |
 | Remote read | `{ "kind": "remote", "url": "…", "returns": "outputs" }`. The endpoint answers `{ "kind": "outputs", "outputs": { … } }`. | `kamino.vault.list` lists the vaults of an asset from Kamino's API |
 
+**Computed outputs.** From spec 1.6, a static read can compute each output from a small expression,
+such as a swap's minimum output from a pool's price. A client uses it to fill an input before it
+plans (4.21).
+
+```json
+"outputs": { "minOut": { "mulDiv": [{ "sub": [{ "u64": { "account": "{accounts.curve}", "owner": "6EF8…", "offset": "8" } }, "…"] }, { "sub": ["10000", "{inputs.slippageBps}"] }, "10000"] } }
+```
+
+| Node | Value |
+| :-- | :-- |
+| `"{inputs.amount}"`, `"{accounts.pool}"`, `"10000"`, a base58 address | An input, an account's address, a `u128` literal, or an address |
+| `{ "u64": { "account", "owner", "offset" } }`, and `u8` to `u128` and `address` | The bytes of an account that `owner` owns |
+| `{ "len": "{inputs.name}" }` | The bytes of a string or bytes input |
+| `{ "rent": { "bytes", "sysvar": "{accounts.rent}" } }` | The rent-exempt minimum of an account of that size, from the Rent sysvar |
+| `{ "add": [a, b, …] }`, `{ "mul": […] }`, `{ "sub" \| "div" \| "min" \| "equals": [a, b] }` | Arithmetic on `u128`. An overflow, a negative result, or a division by zero fails the read. |
+| `{ "mulDiv": [a, b, c] }` | `a * b / c`, rounded down, with a 256-bit product |
+| `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
+
+Each node runs once, in order, and a node names only earlier nodes. A node fails only when it uses a
+failed node, so a `select` does not fail on the branch that it does not take. Equal nodes share one
+index. Only the offchain reader evaluates nodes. No program runs them, and no check reads them.
+
 A static output reads as many bytes as its type holds, so its type has a fixed size. The account
 must be owned by `owner`. `absent` is the value when the account does not exist. Without it, a
 missing account fails the read. `Recipe::read_output` in the `no_std` engine computes a static read
@@ -2291,6 +2349,43 @@ postconditions still bound what it moves.
 **RPC.** A read takes one `getMultipleAccounts` for the version indexes. A static read then takes
 one more for the accounts and the input mints, so a cold `token.balance` is 2 calls. A program read
 adds the accounts of each builder round and the output mints: 6 calls for `kamino.vault.position`.
+
+### 4.21 Input sources
+
+A client fills some inputs itself. An interface states where each value comes from, so a wallet
+needs no code for each action. Spec 1.5 adds these declarations. Nobody signs them, and no check
+reads them. The postconditions bound every value, whatever its source.
+
+```json
+"reads": [{ "name": "quote", "interface": "chewing.glass/token.swap.quote@^1",
+            "inputs": { "amount": "{inputs.amount}", "sell": "{inputs.sell}", "buy": "{inputs.buy}" } }],
+"inputs": [
+  { "name": "minOut", "type": "u64", "from": "{reads.quote.outputs.minOut}" },
+  { "name": "decimals", "type": "u8", "default": "6" },
+  { "name": "mintAuthority", "type": "address", "optional": true, "default": "{inputs.creator}" },
+  { "name": "mint", "type": "mint", "signer": true, "new": true }
+]
+```
+
+1. `from`: the client fills the input from that read's output and never asks the person.
+2. `default`: the client fills the input and offers it as an option that the person can change. A
+   default is a literal or another input of the same type.
+3. `new`: the client makes a fresh key for the input. Only a signer address takes it.
+4. A signer without `new` is the person's own account.
+5. A read input that the interface leaves unbound is an option of the action, and takes the read
+   interface's own `default`, such as `slippageBps` with default 100 on `token.swap.quote`.
+6. A read names a read interface by a caret range. A read interface states no reads, so the reads
+   of an interface are one level deep. Each bound value is an input of the same type or a literal,
+   and each `from` names an output of the same type as the input. The compiler checks the read
+   interface in its catalog, so the read interfaces compile first.
+7. A quote interface is named `<interface>.quote`, such as `vault.deposit.quote`. Its outputs have
+   the names of the inputs that they fill. Each protocol implements it, as a static read with
+   computed outputs where it can (4.20), and a client picks the implementation with `applies`.
+   `multisig.propose.quote` serves every `propose` interface of a multisig.
+
+An input that the person picks from a list states a `labelKind`, such as `mint`, `vault`, `pool`,
+`validator`, `stake.account`, `metadata`, `multisig`, or `proposal`. A client may know these kinds,
+and the interface's `suggestions` list holds the organization's entries of them (4.5).
 
 ## 5. Security
 

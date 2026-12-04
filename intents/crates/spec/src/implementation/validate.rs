@@ -3,6 +3,7 @@
 
 use super::account::AddressSource;
 use super::build::BuildDocV1;
+use super::compute::ComputeDocV1;
 use super::landed::LandedDocV1;
 use super::names::{NameV1, NamesDocV1};
 use super::segment::Segment;
@@ -11,8 +12,8 @@ use super::view::Implementation;
 use super::wire::{AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, SegmentV1, MAX_DISCRIMINATOR};
 use crate::counts::{check_index, Counts};
 use crate::{
-    CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, EXTENSION_MINOR, LANDED_MINOR,
-    NAMES_MINOR,
+    CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
+    LANDED_MINOR, NAMES_MINOR,
 };
 
 impl Implementation<'_> {
@@ -45,6 +46,7 @@ impl Implementation<'_> {
 
         self.output_bindings()?.iter().try_for_each(|binding| check_index(binding.account, counts.accounts))?;
         self.literals()?.iter().try_for_each(|literal| self.text(literal.bytes).map(|_| ()))?;
+        self.validate_compute(counts)?;
         self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
     }
 
@@ -116,7 +118,8 @@ impl Implementation<'_> {
 
     /// A flow's tables, a shielded recipe's protocol, and a static read's outputs are in the
     /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
-    /// landed tables' from spec 1.3, and the build's from spec 1.5. The extension holds nothing else.
+    /// landed tables' from spec 1.3, the build's from spec 1.5, and the computed outputs' from spec 1.6.
+    /// The extension holds nothing else.
     fn validate_extension(&self) -> Result<(), SpecError> {
         let recipe_len = self.recipe_extension_len()?;
         let from_minor = |minor: u8, len: usize| match self.spec_minor() >= minor {
@@ -126,7 +129,12 @@ impl Implementation<'_> {
         let names_len = from_minor(NAMES_MINOR, core::mem::size_of::<NamesDocV1>());
         let landed_len = from_minor(LANDED_MINOR, core::mem::size_of::<LandedDocV1>());
         let build_len = from_minor(BUILD_MINOR, core::mem::size_of::<BuildDocV1>());
-        let expected_len = recipe_len.saturating_add(names_len).saturating_add(landed_len).saturating_add(build_len);
+        let compute_len = from_minor(COMPUTE_MINOR, core::mem::size_of::<ComputeDocV1>());
+        let expected_len = recipe_len
+            .saturating_add(names_len)
+            .saturating_add(landed_len)
+            .saturating_add(build_len)
+            .saturating_add(compute_len);
 
         if self.extension().len() != expected_len || (recipe_len > 0 && self.spec_minor() < EXTENSION_MINOR) {
             return Err(SpecError::BadRecipe);

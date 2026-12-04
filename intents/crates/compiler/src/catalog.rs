@@ -131,6 +131,30 @@ impl Catalog {
         Ok(())
     }
 
+    /// Compiles every read interface in the folder `root` and below, such as
+    /// `definitions/chewing.glass/interfaces`, for a tool or a test that compiles an interface whose
+    /// reads name them. A file that does not read or does not compile is skipped.
+    pub fn compile_read_interfaces(mut self, root: &std::path::Path) -> Self {
+        let mut folders = vec![root.to_path_buf()];
+        let mut texts = Vec::new();
+
+        while let Some(folder) = folders.pop() {
+            for path in std::fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
+                match path.is_dir() {
+                    true => folders.push(path),
+                    false => texts.extend(std::fs::read_to_string(path)),
+                }
+            }
+        }
+
+        texts.sort();
+        for text in texts.iter().filter(|text| text.contains(r#""read": true"#)) {
+            let _ = self.compile_interface(text);
+        }
+
+        self
+    }
+
     pub fn compile_circuit(&mut self, text: &str) -> Result<&CompiledCircuit, Report> {
         let circuit = compile_circuit(text, self)?;
 

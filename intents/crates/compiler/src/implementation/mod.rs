@@ -4,6 +4,7 @@ mod accounts;
 mod applies;
 mod cluster;
 mod compile;
+mod compute;
 mod flow;
 mod landed;
 mod names;
@@ -21,8 +22,9 @@ pub(crate) use compile::compile_implementation;
 pub use write::guarantee_text;
 
 use sdp_intents_spec::wire::{
-    AccountV1, AppliesV1, ConditionV1, DocumentIdV1, EventFilterV1, InstructionV1, LandedV1, NameV1, OutcomeOutputV1,
-    OutcomeV1, OutputBindingV1, PostConditionV1, ReadOutputV1, SegmentV1, SemverV1, StepInputV1, StepV1,
+    AccountV1, AppliesV1, ComputeNodeV1, ConditionV1, DocumentIdV1, EventFilterV1, InstructionV1, LandedV1, LiteralV1,
+    NameV1, OutcomeOutputV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadOutputV1, SegmentV1, SemverV1,
+    StepInputV1, StepV1,
 };
 
 use sdp_intents_spec::RecipeKind;
@@ -68,6 +70,11 @@ struct Build<'c, 's> {
     output_bindings: Vec<OutputBindingV1>,
     names: Vec<NameV1>,
     read_outputs: Vec<ReadOutputV1>,
+    compute_nodes: Vec<ComputeNodeV1>,
+    /// The node of each computed output, in order.
+    computed_outputs: Vec<u8>,
+    literals: Vec<LiteralV1>,
+    literal_values: Vec<u128>,
     steps: Vec<StepV1>,
     step_inputs: Vec<StepInputV1>,
     conditions: Vec<ConditionV1>,
@@ -87,15 +94,21 @@ pub(crate) struct Later {
     pub(crate) spec_1_2: bool,
     pub(crate) spec_1_3: bool,
     pub(crate) spec_1_5: bool,
+    pub(crate) spec_1_6: bool,
 }
 
 impl Later {
-    /// A stable build states spec 1.5, which adds it. An implementation with events, landed outputs,
+    /// Computed outputs state spec 1.6, and a stable build spec 1.5, which add them. An implementation
+    /// with events, landed outputs,
     /// or outcomes states spec 1.3, which adds them.
     /// One with names or a stated payer states spec 1.2. A flow, a shielded recipe, and a static read
     /// state spec 1.1, which adds their extension, and every other implementation states 1.0.
     pub(crate) fn spec(self, recipe: RecipeKind) -> &'static str {
         let extended = matches!(recipe, RecipeKind::Flow | RecipeKind::Shielded | RecipeKind::Read);
+
+        if self.spec_1_6 {
+            return spec_of_minor(6);
+        }
 
         spec_of_minor(match (self.spec_1_5, self.spec_1_3, self.spec_1_2, extended) {
             (true, _, _, _) => 5,
@@ -126,6 +139,10 @@ impl<'c, 's> Build<'c, 's> {
             output_bindings: Vec::new(),
             names: Vec::new(),
             read_outputs: Vec::new(),
+            compute_nodes: Vec::new(),
+            computed_outputs: Vec::new(),
+            literals: Vec::new(),
+            literal_values: Vec::new(),
             steps: Vec::new(),
             step_inputs: Vec::new(),
             conditions: Vec::new(),

@@ -1,11 +1,13 @@
 //! The interface: inputs, outputs, a display, and post conditions.
 
 mod compat;
+mod sources;
 mod validate;
 mod view;
 mod wire;
 
 pub use compat::{check_minor_successor, CompatError};
+pub use sources::{InputSource, InputSourceKind, InputSourceV1, InterfaceReadV1, InterfaceSourcesV1, ReadInputV1};
 pub use view::{AmountUnit, Interface};
 pub use wire::{
     InputKindV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1,

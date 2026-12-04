@@ -67,6 +67,8 @@ mod verify;
 mod witness;
 
 #[cfg(test)]
+mod quote_tests;
+#[cfg(test)]
 mod read_tests;
 #[cfg(test)]
 mod test_support;

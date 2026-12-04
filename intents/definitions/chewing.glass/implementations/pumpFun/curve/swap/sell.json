@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.swap.sell",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^1",
+  "implements": "chewing.glass/token.swap@^1.2",
   "annotations": {
     "release": "Pump sell_v3, as pump-fun/pump-public-docs of 2026-11-27 states it, checked against devnet and mainnet transactions."
   },
@@ -13,7 +13,7 @@
     { "account": "{inputs.sell}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
     { "value": "{inputs.pool}", "present": false }
   ],
-  "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on the coin's pump.fun bonding curve",
+  "message": "sell {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL, fees included, on coin pump.fun bonding curve",
   "recipe": {
     "kind": "static",
     "accounts": [

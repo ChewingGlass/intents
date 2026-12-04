@@ -1,0 +1,161 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.swap.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.swap.quote@^1",
+  "annotations": {
+    "price": "Whirlpool 8.0.0: fee_rate u16 at 45 in millionths, sqrt_price Q64.64 u128 at 65, token_mint_a at 101, token_mint_b at 181. The spot price ignores ticks that a large swap crosses, and the slippage covers them. SOL as the System program matches neither mint, so the buy side decides the direction."
+  },
+  "applies": [
+    {
+      "value": "{inputs.pool}",
+      "present": true
+    },
+    {
+      "account": "{inputs.pool}",
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+    }
+  ],
+  "message": "quote {outputs.minOut} of {inputs.buy} for {inputs.amount} of {inputs.sell} at Orca pool {inputs.pool} spot price, less pool fee and {inputs.slippageBps} bps",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "pool",
+        "address": "{inputs.pool}"
+      }
+    ],
+    "outputs": {
+      "minOut": {
+        "mulDiv": [
+          {
+            "select": [
+              {
+                "select": [
+                  {
+                    "equals": [
+                      "{inputs.sell}",
+                      {
+                        "address": {
+                          "account": "{accounts.pool}",
+                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                          "offset": "101"
+                        }
+                      }
+                    ]
+                  },
+                  "1",
+                  {
+                    "equals": [
+                      "{inputs.buy}",
+                      {
+                        "address": {
+                          "account": "{accounts.pool}",
+                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                          "offset": "181"
+                        }
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "mulDiv": [
+                  {
+                    "mulDiv": [
+                      {
+                        "mulDiv": [
+                          "{inputs.amount}",
+                          {
+                            "sub": [
+                              "1000000",
+                              {
+                                "u16": {
+                                  "account": "{accounts.pool}",
+                                  "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                                  "offset": "45"
+                                }
+                              }
+                            ]
+                          },
+                          "1000000"
+                        ]
+                      },
+                      {
+                        "u128": {
+                          "account": "{accounts.pool}",
+                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                          "offset": "65"
+                        }
+                      },
+                      "18446744073709551616"
+                    ]
+                  },
+                  {
+                    "u128": {
+                      "account": "{accounts.pool}",
+                      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                      "offset": "65"
+                    }
+                  },
+                  "18446744073709551616"
+                ]
+              },
+              {
+                "mulDiv": [
+                  {
+                    "mulDiv": [
+                      {
+                        "mulDiv": [
+                          "{inputs.amount}",
+                          {
+                            "sub": [
+                              "1000000",
+                              {
+                                "u16": {
+                                  "account": "{accounts.pool}",
+                                  "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                                  "offset": "45"
+                                }
+                              }
+                            ]
+                          },
+                          "1000000"
+                        ]
+                      },
+                      "18446744073709551616",
+                      {
+                        "u128": {
+                          "account": "{accounts.pool}",
+                          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                          "offset": "65"
+                        }
+                      }
+                    ]
+                  },
+                  "18446744073709551616",
+                  {
+                    "u128": {
+                      "account": "{accounts.pool}",
+                      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                      "offset": "65"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "sub": [
+              "10000",
+              "{inputs.slippageBps}"
+            ]
+          },
+          "10000"
+        ]
+      }
+    }
+  }
+}

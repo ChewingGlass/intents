@@ -13,7 +13,9 @@ fn each_scratch_address_is_new() {
 #[ignore = "needs a mainnet RPC in SDP_INTENTS_RPC_URL"]
 fn plans_an_spl_transfer_over_rpc() {
     let url = std::env::var("SDP_INTENTS_RPC_URL").unwrap();
-    let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+    let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+    );
     catalog
         .compile_interface(include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json"))
         .unwrap();

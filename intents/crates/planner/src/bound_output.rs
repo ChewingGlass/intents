@@ -74,7 +74,9 @@ mod tests {
 
     /// The documents of a Kamino withdrawal, which binds `shareMint` to the vault's share mint.
     fn documents() -> [Vec<u8>; 3] {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+        );
         let interface = catalog.compile_interface(WITHDRAW).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(KAMINO_WITHDRAW).unwrap().bytes.clone();
         let intent = format!(

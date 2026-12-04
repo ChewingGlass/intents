@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.2",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.approve",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.approve@^1",
+  "implements": "chewing.glass/multisig.approve@^1.1",
   "applies": [
     { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
   ],
@@ -46,6 +46,6 @@
         { "value": "vault", "encoding": "utf8" },
         { "value": "00", "encoding": "hex" }
       ] } },
-      "label": "the multisig's vault 0" }
+      "label": "multisig vault 0" }
   ]
 }

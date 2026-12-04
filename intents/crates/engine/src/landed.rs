@@ -464,7 +464,9 @@ mod tests {
     }
 
     fn documents() -> Documents {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+        );
         let interface = catalog.compile_interface(WITHDRAW).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(KAMINO_WITHDRAW).unwrap().bytes.clone();
         let intent = format!(
@@ -581,7 +583,12 @@ mod tests {
         let truncated = |events| Landing { logs_truncated: true, ..landing(events) };
 
         for binding in bindings {
-            let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+            let mut catalog = Catalog::default()
+                .with_publisher("chewing.glass", Address([7; 32]))
+                .compile_read_interfaces(std::path::Path::new(concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../definitions/chewing.glass/interfaces"
+                )));
             catalog.compile_interface(WITHDRAW).unwrap();
             let text = KAMINO_WITHDRAW
                 .replace(r#"{ "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true }"#, binding);
@@ -599,7 +606,9 @@ mod tests {
 
     #[test]
     fn a_layout_walk_reads_nested_and_variable_fields() {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+        );
         catalog.compile_interface(WITHDRAW).unwrap();
         let text = KAMINO_WITHDRAW.replace(
             r#"["sharesToBurn", "u64"],"#,
@@ -629,7 +638,9 @@ mod tests {
 
     #[test]
     fn a_balance_change_reads_the_owners_accounts_of_the_mint() {
-        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
+            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+        );
         catalog.compile_interface(WITHDRAW).unwrap();
         let text = KAMINO_WITHDRAW.replace(
             r#""sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true }"#,

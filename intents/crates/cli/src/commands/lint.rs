@@ -155,7 +155,11 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
         reports.push(with_position_findings(definition, report));
     }
 
-    for definition in tree.of_kind(Kind::Interface) {
+    // An interface names the read interfaces that fill its inputs, so the reads compile first.
+    let (reads, writes): (Vec<&Definition>, Vec<&Definition>) =
+        tree.of_kind(Kind::Interface).partition(|definition| is_read(&definition.text));
+
+    for definition in reads.into_iter().chain(writes) {
         let report = catalog.compile_interface(&definition.text).err().unwrap_or_default();
         reports.push(with_position_findings(definition, report));
     }
@@ -170,6 +174,12 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
     }
 
     CompiledTree { catalog, reports: reports.into_iter().filter(|report| !report.report.is_empty()).collect() }
+}
+
+fn is_read(text: &str) -> bool {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .is_some_and(|value| value.get("read").and_then(serde_json::Value::as_bool) == Some(true))
 }
 
 fn is_flow(text: &str) -> bool {

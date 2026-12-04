@@ -1,26 +1,29 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.5",
   "kind": "interface",
   "id": "chewing.glass/vault.withdraw",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/jupiter.lend.vault.withdraw": ["1.0.0"],
-      "chewing.glass/kamino.vault.withdraw": ["1.0.0"],
-      "chewing.glass/kamino.lend.vault.withdraw": ["1.1.0"],
-      "chewing.glass/kamino.lend.vault.withdraw.sol": ["1.2.0"],
-      "chewing.glass/ondo.usdy.vault.withdraw": ["1.0.0"],
-      "chewing.glass/hastra.prime.vault.withdraw": ["1.0.0"]
+      "chewing.glass/jupiter.lend.vault.withdraw": ["1.0.1"],
+      "chewing.glass/kamino.vault.withdraw": ["1.0.1"],
+      "chewing.glass/kamino.lend.vault.withdraw": ["1.1.1"],
+      "chewing.glass/kamino.lend.vault.withdraw.sol": ["1.2.1"],
+      "chewing.glass/ondo.usdy.vault.withdraw": ["1.0.1"],
+      "chewing.glass/hastra.prime.vault.withdraw": ["1.0.1"]
     }
   },
+  "reads": [
+    {"name": "quote", "interface": "chewing.glass/vault.withdraw.quote@^1", "inputs": {"vault": "{inputs.vault}", "asset": "{inputs.asset}", "shares": "{inputs.shares}"}}
+  ],
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "vault", "type": "address", "labelKind": "vault" },
     { "name": "asset", "type": "mint", "labelKind": "mint" },
     { "name": "shares", "type": "u64", "display": { "amount": { "mint": "{outputs.shareMint}" } } },
-    { "name": "minAmount", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
+    { "name": "minAmount", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } }, "from": "{reads.quote.outputs.minAmount}" }
   ],
   "outputs": [
     { "name": "shareMint", "type": "mint" }
@@ -29,7 +32,7 @@
     { "name": "sharesBurned", "type": "u64", "display": { "amount": { "mint": "{outputs.shareMint}" } } },
     { "name": "assetsPaid", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
   ],
-  "display": "Withdraw {inputs.minAmount} {inputs.asset} from {inputs.vault}",
+  "display": "Withdraw {inputs.shares} shares from {inputs.vault} for at least {inputs.minAmount} {inputs.asset}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.shareMint}", "max": "{inputs.shares}" },
       "message": "{inputs.owner} sends at most {inputs.shares} of {outputs.shareMint}" },

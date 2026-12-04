@@ -89,7 +89,7 @@ fn release_text(intents: &ReleaseIntents) -> [String; 3] {
 
     [
         format!("release: 1: {}", release.upgrade_text()),
-        format!("; the verify record of {VAULT_LABEL} names "),
+        format!("; verify record of {VAULT_LABEL} names "),
         format!(", then 2: {}", release.idl_text()),
     ]
 }
@@ -100,7 +100,7 @@ fn a_member_proposes_approves_and_executes_a_release() {
     let intents = release_setup(&mut setup).unwrap();
 
     let plan = propose_release(&setup, &intents, &member.pubkey()).unwrap();
-    let proposed = format!("propose Squads transaction 2 of {} as {}: ", setup.multisig, setup.voter);
+    let proposed = format!("propose Squads transaction 2 of {} as {}, expiry none: ", setup.multisig, setup.voter);
     assert!(plan.message.contains(&proposed), "{}", plan.message);
     release_text(&intents).iter().for_each(|text| assert!(plan.message.contains(text), "{}", plan.message));
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();

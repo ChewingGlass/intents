@@ -1,0 +1,139 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/pumpFun.curve.swap.buy.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.swap.quote@^1",
+  "annotations": {
+    "layout": "Pump Global: initial virtual token and SOL reserves u64 at 73 and 81, fee_basis_points u64 at 105, creator_fee_basis_points u64 at 154. A bonding curve: virtual token reserves u64 at 8, virtual SOL reserves u64 at 16. Pump's fee config can add a tier fee, which the slippage covers."
+  },
+  "applies": [
+    {
+      "value": "{inputs.sell}",
+      "equals": "11111111111111111111111111111111"
+    },
+    {
+      "account": "{inputs.buy}",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+    },
+    {
+      "value": "{inputs.pool}",
+      "present": false
+    }
+  ],
+  "message": "quote {outputs.minOut} of {inputs.buy} for {inputs.amount} SOL on pump.fun curve, less fees and {inputs.slippageBps} bps",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "global",
+        "address": "4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf"
+      },
+      {
+        "name": "curve",
+        "address": {
+          "pda": {
+            "program": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+            "seeds": [
+              {
+                "value": "bonding-curve",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.buy}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "outputs": {
+      "minOut": {
+        "mulDiv": [
+          {
+            "sub": [
+              {
+                "u64": {
+                  "account": "{accounts.curve}",
+                  "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                  "offset": "8"
+                }
+              },
+              {
+                "div": [
+                  {
+                    "mul": [
+                      {
+                        "u64": {
+                          "account": "{accounts.curve}",
+                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                          "offset": "16"
+                        }
+                      },
+                      {
+                        "u64": {
+                          "account": "{accounts.curve}",
+                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                          "offset": "8"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "add": [
+                      {
+                        "u64": {
+                          "account": "{accounts.curve}",
+                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                          "offset": "16"
+                        }
+                      },
+                      {
+                        "mulDiv": [
+                          "{inputs.amount}",
+                          {
+                            "sub": [
+                              "10000",
+                              {
+                                "add": [
+                                  {
+                                    "u64": {
+                                      "account": "{accounts.global}",
+                                      "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                                      "offset": "105"
+                                    }
+                                  },
+                                  {
+                                    "u64": {
+                                      "account": "{accounts.global}",
+                                      "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                                      "offset": "154"
+                                    }
+                                  }
+                                ]
+                              }
+                            ]
+                          },
+                          "10000"
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "sub": [
+              "10000",
+              "{inputs.slippageBps}"
+            ]
+          },
+          "10000"
+        ]
+      }
+    }
+  }
+}

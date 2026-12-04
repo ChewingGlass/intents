@@ -1,0 +1,19 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/metaplex.core.mint.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/collectible.mint.quote@^1",
+  "annotations": {
+    "fee": "Metaplex Core charges at most 0.0011 SOL to create an asset, as of December 2026. The owner pays the asset's rent apart from it."
+  },
+  "message": "quote at most {outputs.maxPrice} lamports in Metaplex Core fee for collectible {inputs.name}",
+  "recipe": {
+    "kind": "read",
+    "accounts": [],
+    "outputs": {
+      "maxPrice": "1100000"
+    }
+  }
+}

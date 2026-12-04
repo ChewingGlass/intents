@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
-    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1,
-    LandedOutputV1, LiteralV1, OutputV1, ValueRefV1,
+    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSourcesV1,
+    InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, ValueRefV1,
 };
 
 use sdp_intents_spec::{Address, Interface};
@@ -50,13 +50,14 @@ impl Build {
             outputs: writer.table(&outputs),
             post_conditions: writer.table(document.post_conditions),
             addresses: writer.addresses(&self.addresses),
-            literals: writer.table::<LiteralV1>(&[]),
+            literals: writer.table::<LiteralV1>(&document.sources.literals),
             pool: writer.pool(&self.pool),
             flags: document.flags,
             ..InterfaceDocV1::default()
         };
 
-        let suggests = document.suggestions.is_some() || !document.input_kinds.is_empty();
+        let sourced = !document.sources.is_empty() || document.inputs.iter().any(|input| !input.affects());
+        let suggests = document.suggestions.is_some() || !document.input_kinds.is_empty() || sourced;
 
         if displays_outputs || suggests {
             let extension = InterfaceExtensionV1 { output_amount_mints: writer.table(document.output_mints) };
@@ -71,6 +72,10 @@ impl Build {
         if suggests {
             let fixed = InterfaceSuggestionsV1 { input_kinds: writer.table(&kinds), ..suggestions };
             writer.suggestions(&fixed);
+        }
+
+        if sourced {
+            write_sources(&mut writer, document.sources);
         }
 
         let header = writer.header(DocumentKind::Interface);
@@ -108,4 +113,14 @@ impl Build {
 
         SuggestionTables { kinds, suggestions }
     }
+}
+
+fn write_sources(writer: &mut Writer, sources: &super::sources::SourceTables) {
+    let fixed = InterfaceSourcesV1 {
+        reads: writer.table(&sources.reads),
+        read_inputs: writer.table(&sources.read_inputs),
+        input_sources: writer.table(&sources.input_sources),
+    };
+
+    writer.sources(&fixed);
 }

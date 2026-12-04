@@ -1,0 +1,81 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/splToken.burn",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.burn@^1",
+  "applies": [
+    {
+      "account": "{inputs.mint}",
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+    }
+  ],
+  "message": "burn {inputs.amount} of SPL Token mint {inputs.mint} from {inputs.owner}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "signer": true
+      },
+      {
+        "name": "mint",
+        "address": "{inputs.mint}",
+        "writable": true
+      },
+      {
+        "name": "tokenProgram",
+        "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      },
+      {
+        "name": "source",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "{accounts.tokenProgram}"
+          }
+        }
+      }
+    ],
+    "instructions": [
+      {
+        "program": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "accounts": [
+          "source",
+          "mint",
+          "owner"
+        ],
+        "data": [
+          {
+            "value": "0f",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "read": {
+              "account": "{accounts.mint}",
+              "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+              "offset": "44",
+              "length": "1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      ],
+      "message": "only SPL Token instructions run"
+    }
+  ]
+}

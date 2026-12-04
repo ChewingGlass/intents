@@ -1,0 +1,61 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/token2022.create.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.create.quote@^1",
+  "annotations": {
+    "size": "A Token-2022 mint with a metadata pointer and token metadata holds 319 bytes before the name, the symbol and the uri."
+  },
+  "message": "quote mint rent {outputs.mintRent} lamports and cost at most {outputs.maxCost} lamports for Token-2022 mint {inputs.name} with metadata on mint",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "rent",
+        "address": "SysvarRent111111111111111111111111111111111"
+      }
+    ],
+    "outputs": {
+      "mintRent": {
+        "rent": {
+          "bytes": {
+            "add": [
+              "319",
+              {
+                "len": "{inputs.name}"
+              },
+              {
+                "len": "{inputs.symbol}"
+              },
+              {
+                "len": "{inputs.uri}"
+              }
+            ]
+          },
+          "sysvar": "{accounts.rent}"
+        }
+      },
+      "maxCost": {
+        "rent": {
+          "bytes": {
+            "add": [
+              "319",
+              {
+                "len": "{inputs.name}"
+              },
+              {
+                "len": "{inputs.symbol}"
+              },
+              {
+                "len": "{inputs.uri}"
+              }
+            ]
+          },
+          "sysvar": "{accounts.rent}"
+        }
+      }
+    }
+  }
+}

@@ -1,23 +1,24 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/vault.cancelRequest",
-  "version": "1.0.0",
+  "version": "1.1.0",
+  "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/hastra.wylds.vault.cancelRequest": ["1.0.0"]
+      "chewing.glass/hastra.wylds.vault.cancelRequest": ["1.0.1"]
     }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "vault", "type": "address" }
+    { "name": "vault", "type": "address", "labelKind": "vault" }
   ],
   "outputs": [
     { "name": "escrowMint", "type": "mint" },
     { "name": "request", "type": "address" }
   ],
-  "display": "Cancel the withdrawal request {outputs.request} of vault {inputs.vault}",
+  "display": "Cancel withdrawal request {outputs.request} of {inputs.vault}",
   "postConditions": [
     { "noDelegate": { "from": "{inputs.owner}", "mint": "{outputs.escrowMint}" },
       "message": "no one may take {outputs.escrowMint} from {inputs.owner}" },

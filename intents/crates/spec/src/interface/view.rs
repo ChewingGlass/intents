@@ -56,7 +56,7 @@ impl<'a> Interface<'a> {
     }
 
     /// The fields of later minor versions: the output displays (spec 1.1).
-    fn extension(&self) -> &'a [u8] {
+    pub(super) fn extension(&self) -> &'a [u8] {
         self.document.extension()
     }
 
@@ -209,7 +209,7 @@ impl<'a> Interface<'a> {
         self.table(self.fixed().literals)
     }
 
-    fn table<T: bytemuck::Pod>(&self, table: TableRefV1) -> Result<&'a [T], SpecError> {
+    pub(super) fn table<T: bytemuck::Pod>(&self, table: TableRefV1) -> Result<&'a [T], SpecError> {
         self.document.table(table)
     }
 }

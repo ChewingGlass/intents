@@ -2,7 +2,9 @@ use sdp_intents_spec::{AddressSource, Encoding, Implementation, RecipeKind, Segm
 
 use super::compile_implementation;
 use crate::diagnostic::Code;
-use crate::test_support::{catalog, edit, publishers, SPL_TOKEN_TRANSFER, SYSTEM_TRANSFER, TOKEN_2022_TRANSFER};
+use crate::test_support::{
+    catalog, edit, publishers, SPL_TOKEN_TRANSFER, SYSTEM_TRANSFER, TOKEN_2022_TRANSFER, TOKEN_TRANSFER,
+};
 
 #[test]
 fn a_name_is_a_derived_address_with_a_label_of_inputs() {
@@ -68,7 +70,7 @@ fn a_writable_input_that_no_text_shows_is_refused() {
     assert!(compile_implementation(&no_guarantee(SYSTEM_TRANSFER), &catalog()).is_ok());
     assert_eq!(
         compile_implementation(&no_guarantee(&silent), &catalog()).unwrap_err().codes(),
-        [Code::UnprintedWritableInput]
+        [Code::UnprintedWritableInput, Code::UnprintedInput]
     );
 }
 
@@ -89,7 +91,7 @@ fn compiles_the_system_transfer() {
 const REMOTE_TRANSFER: &str = r#"{
       "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/remote-transfer", "version": "1.0.0",
       "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
-      "message": "transfer {inputs.amount} of {inputs.mint}",
+      "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}; memo {inputs.memo}",
       "recipe": { "kind": "remote", "url": "https://example.invalid", "returns": "instructions",
                   "accounts": [{ "name": "wallet", "address": "11111111111111111111111111111112" }] },
       "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" }]
@@ -270,4 +272,21 @@ fn a_syntax_error_keeps_its_line() {
     let report = compile_implementation(&text, &catalog()).unwrap_err();
 
     assert_eq!(report.syntax.as_ref().map(|syntax| syntax.line), Some(6));
+}
+
+/// The message is the signed text, so it prints each input that can change the transaction,
+/// unless a postcondition names it or the interface states that it changes nothing.
+#[test]
+fn the_message_prints_each_input_that_affects_the_transaction() {
+    let unprinted = REMOTE_TRANSFER.replace("; memo {inputs.memo}", "");
+    let codes = compile_implementation(&unprinted, &catalog()).err().map(|report| report.codes());
+    assert_eq!(codes, Some(vec![Code::UnprintedInput]));
+
+    let mut inert = publishers();
+    let interface = edit(TOKEN_TRANSFER, r#""optional": true }"#, r#""optional": true, "affects": false }"#);
+    inert.compile_interface(&edit(&interface, r#""spec": "sdp-intents@1.4""#, r#""spec": "sdp-intents@1.5""#)).unwrap();
+    assert!(compile_implementation(&unprinted, &inert).is_ok());
+
+    let named = SYSTEM_TRANSFER.replace(" to {inputs.to}", "");
+    assert!(compile_implementation(&named, &catalog()).is_ok(), "the implementation's inflow names `to`");
 }

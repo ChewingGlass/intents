@@ -1,0 +1,76 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/system.token.transfer.memo",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1",
+  "applies": [
+    {
+      "value": "{inputs.mint}",
+      "equals": "11111111111111111111111111111111"
+    },
+    {
+      "value": "{inputs.memo}",
+      "present": true
+    }
+  ],
+  "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to} with memo {inputs.memo}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "from",
+        "address": "{inputs.from}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "to",
+        "address": "{inputs.to}",
+        "writable": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": [
+          "from",
+          "to"
+        ],
+        "data": [
+          {
+            "value": "02000000",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          }
+        ]
+      },
+      {
+        "program": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+        "accounts": [
+          "from"
+        ],
+        "data": [
+          {
+            "value": "{inputs.memo}",
+            "encoding": "utf8"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "inflow": {
+        "to": "{inputs.to}",
+        "mint": "{inputs.mint}",
+        "min": "{inputs.amount}"
+      },
+      "message": "{inputs.to} receives at least {inputs.amount} of {inputs.mint}"
+    }
+  ]
+}

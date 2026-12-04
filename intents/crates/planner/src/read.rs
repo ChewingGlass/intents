@@ -4,9 +4,9 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_engine::{value_len, Chain, EngineError, NoAccounts, Payers, Recipe, Resolution};
+use sdp_intents_engine::{value_len, Chain, Computed, EngineError, NoAccounts, Payers, Recipe, Resolution};
 use sdp_intents_render::{Column, Values};
-use sdp_intents_spec::{Address, RecipeKind};
+use sdp_intents_spec::{Address, RecipeKind, ValueType};
 
 use crate::read_json::encode_outputs;
 use crate::remote::{self, RemoteCall};
@@ -195,11 +195,21 @@ impl<'a> Reader<'a> {
         }
 
         match self.recipe.implementation().recipe()? {
-            RecipeKind::Read => {
+            RecipeKind::Read if self.recipe.implementation().computed_outputs()?.is_empty() => {
                 let outputs = (0u8..)
                     .take(self.recipe.interface().outputs()?.len())
                     .map(|output| self.recipe.read_output(chain, output))
                     .collect::<Result<Vec<_>, _>>()?;
+
+                self.render(outputs.concat(), chain)
+            }
+            RecipeKind::Read => {
+                let outputs = (0u8..)
+                    .zip(self.recipe.interface().outputs()?)
+                    .map(|(index, output)| {
+                        encode_computed(output.value_type()?, self.recipe.computed_output(chain, index)?)
+                    })
+                    .collect::<Result<Vec<_>, PlanError>>()?;
 
                 self.render(outputs.concat(), chain)
             }
@@ -281,5 +291,24 @@ fn check_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<(), PlanError> {
     match rest.is_empty() {
         true => Ok(()),
         false => Err(PlanError::ReadTrailing),
+    }
+}
+
+/// A computed value in borsh: an integer at its output's width, which it must fit, or a key.
+fn encode_computed(value_type: ValueType, value: Computed) -> Result<Vec<u8>, PlanError> {
+    let len = value_type.fixed_len().ok_or(PlanError::Engine(EngineError::Compute))?;
+
+    match value {
+        Computed::Key(address) if len == address.0.len() => Ok(address.0.to_vec()),
+        Computed::Integer(integer) if value_type.base.is_unsigned() => {
+            let bytes = integer.to_le_bytes();
+            let (kept, rest) = bytes.split_at_checked(len).ok_or(PlanError::Engine(EngineError::Compute))?;
+
+            match rest.iter().all(|byte| *byte == 0) {
+                true => Ok(kept.to_vec()),
+                false => Err(PlanError::Engine(EngineError::Compute)),
+            }
+        }
+        Computed::Key(_) | Computed::Integer(_) => Err(PlanError::Engine(EngineError::Compute)),
     }
 }

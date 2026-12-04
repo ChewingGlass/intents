@@ -50,6 +50,8 @@ extern crate alloc;
 
 mod borsh;
 mod chain;
+#[cfg(not(target_os = "solana"))]
+mod compute;
 mod conditions;
 mod documents;
 mod error;
@@ -75,6 +77,8 @@ mod test_support;
 
 pub use borsh::value_len;
 pub use chain::{AccountData, Chain, NoAccounts};
+#[cfg(not(target_os = "solana"))]
+pub use compute::Computed;
 pub use conditions::{Condition, PresentSigner};
 pub use error::EngineError;
 pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};

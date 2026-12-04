@@ -398,7 +398,7 @@ mod tests {
         include_str!("../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/redeem.json");
 
     fn deposits() -> Catalog {
-        let mut catalog = publishers();
+        let mut catalog = crate::test_support::with_reads(publishers());
         catalog.compile_interface(DEPOSIT).unwrap();
 
         catalog

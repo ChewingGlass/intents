@@ -458,7 +458,7 @@ mod tests {
 
     #[test]
     fn a_builder_binds_only_an_output_that_is_one_address() {
-        let mut catalog = publishers();
+        let mut catalog = crate::test_support::with_reads(publishers());
         let interface = edit(
             DEPOSIT,
             r#"{ "name": "shareMint", "type": "mint" }"#,

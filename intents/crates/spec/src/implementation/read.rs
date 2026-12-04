@@ -47,7 +47,7 @@ impl<'a> Implementation<'a> {
         let addresses = self.addresses()?.len();
         let outputs = self.read_outputs()?;
 
-        if outputs.is_empty() {
+        if outputs.is_empty() && self.computed_outputs()?.is_empty() {
             return Err(SpecError::BadRecipe);
         }
 

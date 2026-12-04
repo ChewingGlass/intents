@@ -14,6 +14,7 @@ use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Schema};
 use crate::template::compile_template;
 use crate::value_type::read_value_type;
+use sdp_intents_spec::Placeholder;
 
 use super::{
     check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Parts, Suggestion,
@@ -32,6 +33,7 @@ impl Build {
         let landed: Vec<Field> = landed_drafts.iter().map(|draft| draft.field.clone()).collect();
         let read = object.field("read").and_then(|read| read.bool(&mut self.sink)).unwrap_or(false);
         let suggestions = object.field("suggestions").and_then(|node| self.suggestions(&node, catalog));
+        let reads = object.field("reads");
         let schema = Schema { inputs: drafts.iter().map(|draft| draft.field.clone()).collect(), outputs, landed, read };
         let failed: Vec<String> =
             drafts.iter().filter(|draft| draft.failed).map(|draft| draft.field.name.clone()).collect();
@@ -44,6 +46,7 @@ impl Build {
             .required("display", &mut self.sink)
             .and_then(|display| compile_template(&display, &names, &mut self.sink));
         let inputs: Vec<InputV1> = drafts.iter().map(|draft| self.encode_input(draft, &names)).collect();
+        let sources = self.sources(reads, &drafts, &names, catalog);
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
         self.check_landed_units(&landed_drafts);
@@ -52,26 +55,24 @@ impl Build {
 
         let pointer = object.pointer().to_owned();
 
-        if read {
-            self.check_read(&pointer, &drafts, &schema, flags, post_conditions.len());
-        }
-
+        self.check_read(&pointer, &drafts, &schema, flags, post_conditions.len());
         self.check_landed(&pointer, &schema);
         object.finish(&mut self.sink);
         self.check_schema(&pointer, &schema, &inputs, &post_conditions);
 
-        let displays_outputs = output_mints.iter().any(|mint| *mint != ValueRefV1::default());
         let input_kinds: Vec<(u8, String)> =
             drafts.iter().zip(0u8..).filter_map(|(draft, index)| Some((index, draft.label_kind.clone()?))).collect();
         let parts = Parts {
-            displays_outputs,
+            displays_outputs: output_mints.iter().any(|mint| *mint != ValueRefV1::default()),
             lands: !schema.landed.is_empty(),
             suggests: suggestions.is_some() || !input_kinds.is_empty(),
+            sources: !sources.is_empty() || drafts.iter().any(|draft| draft.no_effect),
         };
         check_stated_spec(envelope.as_ref(), parts.spec(), "interface", &pointer, &mut self.sink);
 
         let envelope = envelope?;
         let display = display?;
+        self.check_display_coverage(&drafts, &display);
 
         if !self.sink.is_empty() {
             return None;
@@ -88,6 +89,7 @@ impl Build {
             flags,
             suggestions: suggestions.as_ref(),
             input_kinds: &input_kinds,
+            sources: &sources,
         };
 
         let bytes = self.write(&envelope, document)?;
@@ -245,6 +247,10 @@ impl Build {
         flags: u8,
         conditions: usize,
     ) {
+        if !schema.read {
+            return;
+        }
+
         let intent_output = schema.outputs.iter().any(|output| output.shape.value_type.base == BaseType::Intent);
         let findings = [
             (conditions > 0, "postConditions", "a read interface has no postconditions, because a read moves nothing"),
@@ -267,13 +273,43 @@ impl Build {
             .as_ref()
             .and_then(|unit| resolve_amount_mint(value_type, pointer, unit, names, &mut self.sink));
 
-        InputV1::new(
+        let input = InputV1::new(
             self.pool.add(draft.field.name.as_bytes()),
             draft.field.shape.value_type,
             draft.signer,
             draft.field.shape.optional,
             amount_mint.unwrap_or_default(),
-        )
+        );
+
+        match draft.no_effect {
+            true => input.without_effect(),
+            false => input,
+        }
+    }
+
+    /// A client can offer every input: the display names it, the client fills it, or it is an
+    /// option. A required input that none of these covers has no place in the command.
+    pub(super) fn check_display_coverage(&mut self, drafts: &[InputDraft<'_>], display: &[u8]) {
+        let Ok(template) = sdp_intents_spec::Template::parse(display, sdp_intents_spec::TemplateScope::VALUES) else {
+            return;
+        };
+
+        for (draft, index) in drafts.iter().zip(0u8..) {
+            let shown = template.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(index)));
+
+            if shown || draft.signer || draft.field.shape.optional || draft.source.is_some() {
+                continue;
+            }
+
+            self.sink.push(
+                Diagnostic::new(
+                    Code::InvalidValue,
+                    &draft.name_node.pointer,
+                    format!("the display does not name the input `{}`, and no client fills it", draft.field.name),
+                )
+                .help("name it in the display, give it `from`, `default` or `new`, or make it optional"),
+            );
+        }
     }
 }
 
@@ -286,6 +322,8 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     let signer = object.field("signer").and_then(|signer| signer.bool(sink)).unwrap_or(false);
     let optional = object.field("optional").and_then(|optional| optional.bool(sink)).unwrap_or(false);
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
+    let source = super::sources::read_source(object.field("from"), object.field("default"), object.field("new"), sink);
+    let no_effect = object.field("affects").and_then(|affects| affects.bool(sink)) == Some(false);
     let label_kind = object.field("labelKind").and_then(|kind| {
         let text = kind.str(sink)?;
         let checked = sdp_intents_spec::labels::check_kind(text).map(|()| text.to_owned());
@@ -300,6 +338,8 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
         signer,
         amount_unit,
         label_kind,
+        source,
+        no_effect,
         failed: value_type.is_none(),
     })
 }

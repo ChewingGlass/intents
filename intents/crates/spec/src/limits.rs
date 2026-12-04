@@ -4,8 +4,8 @@
 //! Each check destructures every fixed part with no `..`, so a table that a later minor version
 //! adds does not compile until it has a limit.
 
-use crate::implementation::{FlowDocV1, LandedDocV1, NamesDocV1, ReadDocV1};
-use crate::interface::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1};
+use crate::implementation::{ComputeDocV1, FlowDocV1, LandedDocV1, NamesDocV1, ReadDocV1};
+use crate::interface::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSourcesV1, InterfaceSuggestionsV1};
 use crate::region::Region;
 use crate::wire::{CircuitDocV1, ImplementationDocV1, InterfaceDocV1};
 use crate::{Circuit, Implementation, Interface, PoolRefV1, RecipeKind, SpecError, TableRefV1};
@@ -36,6 +36,9 @@ pub const EVENT_FILTERS: usize = 16;
 pub const OUTCOMES: usize = 4;
 pub const OUTCOME_OUTPUTS: usize = 32;
 pub const SOURCES: usize = 8;
+pub const READS: usize = 4;
+pub const READ_INPUTS: usize = 16;
+pub const COMPUTE_NODES: usize = 64;
 
 /// A count over its limit. `what` names the counted things, such as `accounts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +129,14 @@ pub fn check_interface(interface: &Interface<'_>) -> Result<(), LimitError> {
         ])?;
     }
 
+    if let Some(InterfaceSourcesV1 { reads, read_inputs, input_sources }) = interface.sources()?.copied() {
+        check_all([
+            Bound::table("reads", reads, READS),
+            Bound::table("read inputs", read_inputs, READ_INPUTS),
+            Bound::table("input sources", input_sources, INPUTS),
+        ])?;
+    }
+
     interface.post_conditions()?.iter().try_for_each(|condition| {
         Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()
     })
@@ -174,6 +185,13 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
     check_recipe_extension(implementation)?;
     check_names(implementation)?;
     check_landed(implementation)?;
+
+    if let Some(ComputeDocV1 { nodes, outputs }) = implementation.compute_doc()?.copied() {
+        check_all([
+            Bound::table("compute nodes", nodes, COMPUTE_NODES),
+            Bound::table("computed outputs", outputs, OUTPUTS),
+        ])?;
+    }
 
     implementation.post_conditions()?.iter().try_for_each(|condition| {
         Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()

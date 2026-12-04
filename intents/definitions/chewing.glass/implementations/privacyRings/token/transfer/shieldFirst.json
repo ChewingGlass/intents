@@ -2,19 +2,19 @@
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.transfer.shieldFirst",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.memo}", "present": false }],
-  "message": "privately send {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, after shielding that amount of public funds",
+  "message": "privately send {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, after shielding same amount of public funds",
   "recipe": {
     "kind": "flow",
     "steps": [
       {
         "name": "shield",
         "intent": {
-          "interface": "chewing.glass/private.shield@^1",
-          "implementation": "chewing.glass/privacyRings.private.shield@^1",
+          "interface": "chewing.glass/private.shield@^2",
+          "implementation": "chewing.glass/privacyRings.private.shield@^2",
           "inputs": {
             "owner": "{inputs.from}",
             "mint": "{inputs.mint}",
@@ -22,8 +22,8 @@
           }
         },
         "recover": {
-          "interface": "chewing.glass/private.unshield@^1",
-          "implementation": "chewing.glass/privacyRings.private.unshield@^1",
+          "interface": "chewing.glass/private.unshield@^2",
+          "implementation": "chewing.glass/privacyRings.private.unshield@^2",
           "inputs": {
             "owner": "{inputs.from}",
             "to": "{inputs.from}",
@@ -46,7 +46,7 @@
         },
         "done": {
           "spent": "{steps.transfer.plan.nullifiers}",
-          "message": "the notes that the transfer consumes are spent"
+          "message": "transfer notes are spent"
         }
       }
     ]

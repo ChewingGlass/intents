@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "interface",
   "id": "chewing.glass/program.release",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -17,7 +17,7 @@
     { "name": "idlBuffer", "type": "address" }
   ],
   "outputs": [],
-  "display": "Release {inputs.program} from {inputs.buffer} with the IDL in {inputs.idlBuffer}",
+  "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}, refunding {inputs.spill}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.authority}" },
       "message": "nothing leaves {inputs.authority}" }

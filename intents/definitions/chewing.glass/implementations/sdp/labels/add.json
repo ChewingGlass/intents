@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/sdp.labels.add",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/labels.add@^1",
-  "message": "label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in the book of {inputs.owner}",
+  "implements": "chewing.glass/labels.add@^1.1",
+  "message": "label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in book of {inputs.owner}",
   "recipe": {
     "kind": "static",
     "accounts": [

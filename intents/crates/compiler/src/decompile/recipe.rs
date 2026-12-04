@@ -26,6 +26,22 @@ impl Document<'_, '_> {
     /// Each output by name: its account, its owner, its offset, and its absent value.
     fn read_recipe(&self) -> Result<Value, DecompileError> {
         let interface_outputs = self.interface.outputs()?;
+        let computed = self.view.computed_outputs()?;
+
+        if !computed.is_empty() {
+            let outputs: Map<String, Value> = computed
+                .iter()
+                .zip(0u8..)
+                .map(|(node, index)| Ok((self.names.output(index)?.to_owned(), self.expression(*node)?)))
+                .collect::<Result<_, DecompileError>>()?;
+
+            return Ok(object([
+                ("kind", Value::from("read")),
+                ("accounts", Value::Array(self.accounts(self.view.accounts()?.len())?)),
+                ("outputs", Value::Object(outputs)),
+            ]));
+        }
+
         let outputs: Map<String, Value> = self
             .view
             .read_outputs()?

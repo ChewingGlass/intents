@@ -4,7 +4,7 @@
   "id": "chewing.glass/sdp.registry.unapprove",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/registry.unapprove@^1",
+  "implements": "chewing.glass/registry.unapprove@^1.1",
   "message": "unapprove {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}",
   "recipe": {
     "kind": "program",

@@ -1,18 +1,18 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/multisig.approve",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.approve": ["1.0.0"]
+      "chewing.glass/squads.v4.approve": ["1.0.1"]
     }
   },
   "inputs": [
     { "name": "member", "type": "address", "signer": true },
-    { "name": "multisig", "type": "address" },
-    { "name": "transactionIndex", "type": "u64" }
+    { "name": "multisig", "type": "address", "labelKind": "multisig" },
+    { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
   ],
   "outputs": [
     { "name": "transaction", "type": "intent" },

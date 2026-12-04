@@ -2,16 +2,16 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/token2022.mint",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.mint@^1",
+  "implements": "chewing.glass/token.mint@^1.1",
   "applies": [
     {
       "account": "{inputs.mint}",
       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
     }
   ],
-  "message": "mint {inputs.amount} of the Token-2022 mint {inputs.mint} to {inputs.to}, signed by its mint authority {inputs.authority}",
+  "message": "mint {inputs.amount} of Token-2022 mint {inputs.mint} to {inputs.to}, signed by its mint authority {inputs.authority}",
   "recipe": {
     "kind": "static",
     "accounts": [

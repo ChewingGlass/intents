@@ -1,0 +1,47 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/vault.deposit.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/kamino.lend.vault.deposit.quote": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "vault",
+      "type": "address"
+    },
+    {
+      "name": "asset",
+      "type": "mint"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.asset}"
+        }
+      }
+    },
+    {
+      "name": "slippageBps",
+      "type": "u16",
+      "default": "100"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "minShares",
+      "type": "u64"
+    }
+  ],
+  "display": "Quote deposit of {inputs.amount} {inputs.asset} into {inputs.vault}",
+  "postConditions": []
+}

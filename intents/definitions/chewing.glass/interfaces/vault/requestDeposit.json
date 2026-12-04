@@ -1,23 +1,24 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/vault.requestDeposit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/testProvider.vault.requestDeposit": ["1.0.0"]
+      "chewing.glass/testProvider.vault.requestDeposit": ["1.0.1"]
     }
   },
   "settlement": "async",
+  "suggestions": "chewing.glass/assets",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "vault", "type": "address" },
-    { "name": "asset", "type": "mint" },
+    { "name": "vault", "type": "address", "labelKind": "vault" },
+    { "name": "asset", "type": "mint", "labelKind": "mint" },
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } } }
   ],
   "outputs": [{ "name": "shareMint", "type": "mint" }],
-  "display": "Request a deposit of {inputs.amount} {inputs.asset} into vault {inputs.vault}, paid later in {outputs.shareMint}",
+  "display": "Request deposit of {inputs.amount} {inputs.asset} into {inputs.vault}, paid later in {outputs.shareMint}",
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.asset}", "max": "{inputs.amount}" },
       "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.asset}" },

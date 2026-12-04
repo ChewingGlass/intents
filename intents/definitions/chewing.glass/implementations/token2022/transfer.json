@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transfer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
   "annotations": { "builder": "The address is the id of the token-2022-builder program. The program is not deployed yet." },
   "applies": [
     { "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }
   ],
-  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, less any transfer fee that the mint withholds",
+  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds; memo {inputs.memo}",
   "recipe": {
     "kind": "program",
     "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",

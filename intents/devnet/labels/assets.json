@@ -1,0 +1,16 @@
+{
+  "id": "chewing.glass/assets",
+  "labels": [
+    { "address": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", "label": "USDC", "kind": "mint" },
+    { "address": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k", "label": "devUSDC", "kind": "mint" },
+    { "address": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So", "label": "mSOL", "kind": "mint" },
+    { "address": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn", "label": "JitoSOL", "kind": "mint" },
+    { "address": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd", "label": "Kamino USDC shares", "kind": "mint" },
+    { "address": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o", "label": "Kamino SOL shares", "kind": "mint" },
+    { "address": "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW", "label": "Kamino Lend USDC", "kind": "vault" },
+    { "address": "5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY", "label": "Kamino Lend SOL", "kind": "vault" },
+    { "address": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb", "label": "Jito", "kind": "stake.pool" },
+    { "address": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC", "label": "Marinade", "kind": "stake.pool" },
+    { "address": "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt", "label": "Orca SOL/devUSDC", "kind": "pool" }
+  ]
+}

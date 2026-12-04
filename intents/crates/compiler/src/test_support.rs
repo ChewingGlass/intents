@@ -21,6 +21,14 @@ pub(crate) fn publishers() -> Catalog {
     Catalog::default().with_publisher("chewing.glass", SOLANA_ORG)
 }
 
+/// `catalog` with every read interface of `chewing.glass`, which the interfaces that state reads name.
+pub(crate) fn with_reads(catalog: Catalog) -> Catalog {
+    catalog.compile_read_interfaces(std::path::Path::new(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../definitions/chewing.glass/interfaces"
+    )))
+}
+
 /// A catalog with `chewing.glass` and the `token.transfer` interface.
 pub(crate) fn catalog() -> Catalog {
     let mut catalog = publishers();

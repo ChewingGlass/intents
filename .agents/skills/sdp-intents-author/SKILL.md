@@ -109,6 +109,17 @@ to copy. A new builder:
 - Displays, messages and postcondition messages are stored onchain and signed, so write them
   without articles or filler: `create token {inputs.name}`, not `create the token {inputs.name}`.
   Keep every amount, address, authority and bound.
+- Every input has a place in the command: it is in the display, it is a signer, it is optional,
+  or it states where the client takes its value. `from` names a read's output, such as
+  `{reads.quote.outputs.minOut}`. `default` is a value that the person can change. `new` makes a
+  fresh key for a signer. A bound that depends on chain state, such as a minimum output, comes from
+  a quote interface `<interface>.quote`, whose outputs have the names of the inputs that they fill.
+  Write its implementation as a static read with computed outputs (DESIGN.md 4.20, 4.21). An input
+  that the person picks from a list states a `labelKind`. `lint` refuses an input with no place.
+- The message prints every input that can change what the transaction does, unless a
+  postcondition names it, `applies` pins it or requires it absent, it is a signer or a `new` key,
+  or the interface states `"affects": false` on it. `lint` refuses an input that the message
+  does not print.
 - The message starts with what the operation does, in words that a signer reads, such as
   `deposit {inputs.amount} of {inputs.asset} into Kamino {inputs.vault}`.
 - Each postcondition bounds a value that the operation moves. A token flow names its owner and

@@ -1,17 +1,17 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/stake.delegate",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/stakeProgram.delegate": ["1.0.0"]
+      "chewing.glass/stakeProgram.delegate": ["1.0.1"]
     }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "validator", "type": "address" },
+    { "name": "validator", "type": "address", "labelKind": "validator" },
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } }
   ],
   "outputs": [

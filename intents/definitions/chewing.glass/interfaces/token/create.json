@@ -1,32 +1,36 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.5",
   "kind": "interface",
   "id": "chewing.glass/token.create",
-  "version": "3.0.0",
+  "version": "3.1.0",
+  "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splToken.create": ["3.1.0"],
-      "chewing.glass/token2022.create": ["3.1.0"]
+      "chewing.glass/splToken.create": ["3.1.1"],
+      "chewing.glass/token2022.create": ["3.1.1"]
     }
   },
+  "reads": [
+    {"name": "quote", "interface": "chewing.glass/token.create.quote@^1", "inputs": {"name": "{inputs.name}", "symbol": "{inputs.symbol}", "uri": "{inputs.uri}"}}
+  ],
   "inputs": [
     { "name": "creator", "type": "address", "signer": true },
-    { "name": "mint", "type": "mint", "signer": true },
+    { "name": "mint", "type": "mint", "signer": true, "new": true },
     { "name": "name", "type": "string" },
     { "name": "symbol", "type": "string" },
-    { "name": "uri", "type": "string" },
-    { "name": "decimals", "type": "u8" },
+    { "name": "uri", "type": "string", "labelKind": "metadata" },
+    { "name": "decimals", "type": "u8", "default": "6" },
     { "name": "supply", "type": "u64", "display": { "amount": { "decimals": "{inputs.decimals}" } } },
-    { "name": "mintRent", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } },
-    { "name": "maxCost", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } },
-    { "name": "mintAuthority", "type": "address", "optional": true },
+    { "name": "mintRent", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "from": "{reads.quote.outputs.mintRent}" },
+    { "name": "maxCost", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "from": "{reads.quote.outputs.maxCost}" },
+    { "name": "mintAuthority", "type": "address", "optional": true, "default": "{inputs.creator}" },
     { "name": "freezeAuthority", "type": "address", "optional": true }
   ],
   "outputs": [
     { "name": "sol", "type": "mint" }
   ],
-  "display": "Create the token {inputs.name} ({inputs.symbol}) at {inputs.mint} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} {outputs.sol}",
+  "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} {outputs.sol}",
   "postConditions": [
     { "outflow": { "from": "{inputs.creator}", "mint": "{outputs.sol}", "max": "{inputs.maxCost}" },
       "message": "{inputs.creator} sends at most {inputs.maxCost} of {outputs.sol}" },

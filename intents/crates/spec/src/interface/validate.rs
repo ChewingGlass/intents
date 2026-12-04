@@ -1,14 +1,15 @@
 //! The checks that `Interface::parse` runs. After them, every accessor of the view returns `Ok`.
 
+use super::sources::InterfaceSourcesV1;
 use super::view::{AmountUnit, Interface};
 use super::wire::{
-    InputV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, INPUT_OPTIONAL,
-    INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER,
+    InputV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1,
+    INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER,
 };
 use crate::counts::Counts;
 use crate::{
     BaseType, CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, ValueType, EXTENSION_MINOR, LANDED_MINOR,
-    SUGGESTIONS_MINOR,
+    SOURCES_MINOR, SUGGESTIONS_MINOR,
 };
 
 impl Interface<'_> {
@@ -101,10 +102,10 @@ impl Interface<'_> {
         let minor = self.fixed().header.spec_minor;
         let landed_len =
             core::mem::size_of::<InterfaceExtensionV1>().saturating_add(core::mem::size_of::<InterfaceLandedV1>());
-        let expected_len = match minor >= SUGGESTIONS_MINOR {
-            true => landed_len.saturating_add(core::mem::size_of::<InterfaceSuggestionsV1>()),
-            false => landed_len,
-        };
+        let part_len = |from: u8, len: usize| if minor >= from { len } else { 0 };
+        let expected_len = landed_len
+            .saturating_add(part_len(SUGGESTIONS_MINOR, core::mem::size_of::<InterfaceSuggestionsV1>()))
+            .saturating_add(part_len(SOURCES_MINOR, core::mem::size_of::<InterfaceSourcesV1>()));
         let extension_len = usize::from(self.fixed().header.extension_len.get());
 
         if minor >= LANDED_MINOR && extension_len != expected_len {
@@ -112,6 +113,8 @@ impl Interface<'_> {
         }
 
         self.check_input_kinds(counts)?;
+        self.check_sources(counts)?;
+        self.check_display_coverage()?;
 
         let landed = self.landed_outputs()?;
 
@@ -120,6 +123,27 @@ impl Interface<'_> {
         }
 
         landed.iter().try_for_each(|output| self.check_landed_output(counts, output))
+    }
+
+    /// From spec 1.5, a client can offer every input: the display names it, the client fills it, or
+    /// it is an option. An earlier document predates the rule.
+    fn check_display_coverage(&self) -> Result<(), SpecError> {
+        if self.fixed().header.spec_minor < SOURCES_MINOR {
+            return Ok(());
+        }
+
+        let display = self.display()?;
+        let shown =
+            |index: u8| display.placeholders().any(|placeholder| placeholder == Ok(crate::Placeholder::Input(index)));
+
+        self.inputs()?.iter().zip(0u8..).try_for_each(|(input, index)| {
+            let covered = input.signer() || input.optional() || shown(index) || self.input_source(index)?.is_some();
+
+            match covered {
+                true => Ok(()),
+                false => Err(SpecError::BadIndex),
+            }
+        })
     }
 
     /// Each input names one kind at most, as a kind of a labels list spells it.
@@ -163,7 +187,12 @@ impl Interface<'_> {
     /// An `amount` display names a mint for an integer, or a `u8` that holds its decimals, so the
     /// display can place the decimal point.
     fn check_input(&self, counts: Counts, input: &InputV1) -> Result<(), SpecError> {
-        if input.flags & !(INPUT_SIGNER | INPUT_OPTIONAL) != 0 {
+        let known = match self.fixed().header.spec_minor >= SOURCES_MINOR {
+            true => INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT,
+            false => INPUT_SIGNER | INPUT_OPTIONAL,
+        };
+
+        if input.flags & !known != 0 {
             return Err(SpecError::BadCode);
         }
 
