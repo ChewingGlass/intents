@@ -30,7 +30,8 @@ solana program deploy target/deploy/devnet/registry.so --program-id target/deplo
 ## Definitions
 
 `devnet/definitions.mjs` writes `target/devnet/definitions` from `definitions/chewing.glass`. It keeps
-only what the chain can run.
+only what the chain can run. A labels list keeps its entries that devnet holds, after the entries of
+the same list in `devnet/labels`, such as devnet's USDC mint in place of mainnet's.
 
 ```sh
 node devnet/definitions.mjs
