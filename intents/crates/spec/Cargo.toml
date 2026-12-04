@@ -12,6 +12,7 @@ bytemuck.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+sha2.workspace = true
 
 [lints]
 workspace = true

@@ -3,7 +3,7 @@
 //! program can run an intent without them.
 
 use pinocchio::Address;
-use sdp_intents_spec::labels::LABELS_SEED;
+use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 
 use crate::{InnerError, REGISTRY};
 
@@ -47,8 +47,7 @@ impl<'a> PdaSigner<'a> {
 
     /// The PDA's own book of labels: the registry's list of the empty name.
     fn own_book(&self) -> Address {
-        let empty_name = solana_sha256_hasher::hash(b"").to_bytes();
-        let seeds: [&[u8]; 3] = [LABELS_SEED, self.address.as_ref(), &empty_name];
+        let seeds: [&[u8]; 3] = [LABELS_SEED, self.address.as_ref(), &OWN_BOOK_NAME_HASH];
 
         Address::find_program_address(&seeds, &REGISTRY).0
     }

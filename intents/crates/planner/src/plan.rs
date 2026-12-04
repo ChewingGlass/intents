@@ -93,7 +93,8 @@ pub(crate) struct MessageHeader<'h> {
     pub(crate) flow: Option<&'h FlowPart>,
 }
 
-/// Each intent starts with its implementation. The total fee and network follow the intent blocks.
+/// Each intent starts with its implementation. The total fee and network follow the intent blocks,
+/// after a blank line.
 pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) -> String {
     let intents = parts.iter().map(MessagePart::text).collect::<Vec<_>>().join("\n\n");
     let flow = header.flow.map_or_else(String::new, |flow| {
@@ -115,7 +116,7 @@ pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) ->
     );
     let fee = sol(header.fee_lamports);
 
-    format!("{intents}{flow}\nFee: {fee} SOL\nNetwork: {cluster}")
+    format!("{intents}{flow}\n\nFee: {fee} SOL\nNetwork: {cluster}")
 }
 
 /// What the recipe built: the instructions, the new accounts a builder signs for, and the outputs.

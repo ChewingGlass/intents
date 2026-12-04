@@ -101,11 +101,10 @@ export async function saveBunkerPolicy(
 
   const prepared = await api.prepareWalletSettings(bunker.vault, seconds, payer);
   const authorization = prepared.authorization;
-  const utc = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
   const expected =
-    `set maximum message lifetime to ${seconds} seconds for bunker vault ${bunker.vault} and cancel every unexecuted text` +
-    `\n\nNetwork: Mainnet\n\nNonce: ${authorization.nonce}` +
-    `\nValid from: ${utc(authorization.issuedAt)}\nExpires: ${utc(authorization.expiresAt)}`;
+    `set maximum message lifetime to ${seconds} seconds for your vault and cancel every unexecuted text` +
+    `\n\nNetwork: Mainnet\nNonce: ${authorization.nonce}` +
+    `\n${validLine(authorization.issuedAt, authorization.expiresAt)}`;
   if (
     authorization.maxMessageAgeSeconds !== seconds ||
     prepared.text !== expected ||
@@ -118,4 +117,18 @@ export async function saveBunkerPolicy(
   const signature = await signText(connected, expected);
   const completed = await api.submitWalletSettings(bunker.vault, authorization, signature);
   if (completed.transaction !== null) await api.send(completed.transaction, []);
+}
+
+/// `Valid: <date> <time> to <time> UTC`, with the second date only when the window crosses a day,
+/// as `bunker-text` writes it.
+function validLine(issuedAt: number, expiresAt: number): string {
+  const parts = (seconds: number) => {
+    const iso = new Date(seconds * 1000).toISOString();
+    return { date: iso.slice(0, 10), time: iso.slice(11, 19) };
+  };
+  const from = parts(issuedAt);
+  const to = parts(expiresAt);
+  const end = from.date === to.date ? to.time : `${to.date} ${to.time}`;
+
+  return `Valid: ${from.date} ${from.time} to ${end} UTC`;
 }

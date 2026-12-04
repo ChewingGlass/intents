@@ -10,6 +10,10 @@ use sdp_intents_spec::Address;
 
 use crate::{Column, RenderError, Values};
 
+/// What a signed text calls the signer whose own book the text takes labels from: the wallet that
+/// signs, such as a bunker's vault.
+pub const OWN_VAULT_NAME: &str = "your vault";
+
 /// An address and the label that a message prints in its place.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Name {

@@ -320,7 +320,7 @@ content a plan.
   "land": "inOrder",
   "steps": [{
     "signs": "transaction",
-    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 of 2b1kV6… from 7xKX… to 9aBc…\n\nChecked: guarantees, instructions\nRent: up to 0.00203928 SOL\nFee: 0.000015 SOL\nNetwork: Mainnet",
+    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 of 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet",
     "intents": [{ "display": "Send 100 PYUSD to 9aBc…", "digests": { "…": "…" }, "builder": { "program": "2gMF…" }, "verify": 0, "span": { "start": 2, "end": 4 } }],
     "signers": [{ "address": "KoRa…", "role": "payer:fee" }, { "address": "7xKX…", "role": "input:from" }],
     "priorityFeeLamports": "5000",
@@ -350,7 +350,10 @@ content a plan.
 2. Each `verify_intent` still enforces its transaction expiry.
    The planner reads Clock and adds `validForSeconds`, which defaults to 60.
    Ordinary transaction messages omit a separate text authorization window.
-   Bunker messages name their `Valid from:` and `Expires:` times because the owner signs reusable text.
+   Bunker messages name their window, `Valid: <date> <from> to <to> UTC`, because the owner signs
+   reusable text.
+   A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
+   remote builder, states one. The text calls the signer whose own book the plan passes "your vault".
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
 4. A Ledger signs an offchain message of at most 1,212 bytes, and a wallet of 4.7 signs the
@@ -813,8 +816,9 @@ with no data, holds the funds, and anyone sends and pays.
    The bunker supplies the owner from its state and the reconstructed rent, relay fee, and bunker suffix.
    The registry verifies the concatenated text directly. It returns no text and needs no return account.
    A message can exceed the 1,024-byte CPI return-data limit.
-3. The suffix names `Network: <cluster>`, then a blank line.
-   `Nonce:`, `Valid from:`, and `Expires:` follow on separate lines.
+3. After a blank line, the suffix names the rent that the vault pays when it pays any, a relay's
+   fee, `Network: <cluster>`, `Nonce:`, and `Valid:`, one per line. The nonce derives from the
+   bunker's address, so the text names the bunker without a line of its own.
    The bunker reads the nonce from its state. The nonce increases after authorization, so the text runs once.
 4. Clock must be at or after the signed start and strictly before expiry. The duration must not exceed the wallet policy.
    The default maximum is 300 seconds. The owner can set another positive duration, including 86,400 seconds.
@@ -1058,14 +1062,11 @@ or a bunker's owner, reads what the vote is for:
 ```
 chewing.glass/squads.v4.approve@1.0.0
 
-approve Squads transaction 1 of <multisig> as <bunker vault>: transfer 1 SOL from the multisig's vault 0 to <recipient>; the registry checks it again when it runs
+approve Squads transaction 1 of <multisig> as your vault: transfer 1 SOL from the multisig's vault 0 to <recipient>; the registry checks it again when it runs
 
-Checked: guarantees, instructions
 Network: Mainnet
-
-Nonce: 0
-Valid from: <UTC time>
-Expires: <UTC time>
+Nonce: 0-<nonce>
+Valid: <date> <from> to <to> UTC
 ```
 
 A config transaction changes the multisig itself. `multisig.proposeAddMember`,

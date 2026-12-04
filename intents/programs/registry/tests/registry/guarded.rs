@@ -78,7 +78,7 @@ fn verifies_a_sol_transfer_with_the_default_checks() {
     let plan = plan(&setup, "system.token.transfer", &Address::default(), 2 * SOL, &setup.fee_payer.pubkey()).unwrap();
 
     assert_eq!(lighthouse_count(&plan), 6);
-    assert!(plan.message.contains("\n\nChecked: guarantees, instructions\n"), "{}", plan.message);
+    assert!(!plan.message.contains("Checked:"), "a fully checked intent states no checks: {}", plan.message);
 
     let sent = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();

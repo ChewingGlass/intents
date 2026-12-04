@@ -14,6 +14,11 @@ use crate::region::Region;
 use crate::{Address, SpecError};
 
 pub const LABELS_SEED: &[u8] = b"labels";
+/// The SHA-256 of the empty name, the last seed of a user's own book.
+pub const OWN_BOOK_NAME_HASH: [u8; 32] = [
+    227, 176, 196, 66, 152, 252, 28, 20, 154, 251, 244, 200, 153, 111, 185, 36, 39, 174, 65, 228, 100, 155, 147, 76,
+    164, 149, 153, 27, 120, 82, 184, 85,
+];
 /// The first 8 bytes of the SHA-256 of `account:LabelsV1`, as Anchor writes it.
 pub const LABELS_DISCRIMINATOR: [u8; 8] = [87, 209, 80, 56, 189, 153, 126, 248];
 pub const MAX_LABEL_LEN: usize = 30;
@@ -199,6 +204,11 @@ pub fn check_kind(kind: &str) -> Result<(), LabelError> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_own_book_name_hash_is_the_hash_of_the_empty_name() {
+        assert_eq!(super::OWN_BOOK_NAME_HASH, <sha2::Sha256 as sha2::Digest>::digest(b"").as_slice());
+    }
+
     use super::*;
 
     #[test]

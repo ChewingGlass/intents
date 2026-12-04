@@ -26,13 +26,25 @@ impl MessagePart {
     pub fn with_rent_cap(self, rent_cap: u64) -> Self {
         match rent_cap {
             0 => self,
-            _ => Self { details: format!("{}\nRent: up to {} SOL", self.details, sol(rent_cap)), ..self },
+            _ => {
+                let rent = format!("Rent: up to {} SOL", sol(rent_cap));
+                let details = match self.details.is_empty() {
+                    true => rent,
+                    false => format!("{}\n{rent}", self.details),
+                };
+
+                Self { details, ..self }
+            }
         }
     }
 
-    /// The canonical text that the registry checks against the owner's signature.
+    /// The canonical text that the registry checks against the owner's signature. A part with no
+    /// details ends at its outcome.
     pub fn text(&self) -> String {
-        format!("{}\n\n{}\n\n{}", self.implementation, self.outcome, self.details)
+        match self.details.is_empty() {
+            true => format!("{}\n\n{}", self.implementation, self.outcome),
+            false => format!("{}\n\n{}\n\n{}", self.implementation, self.outcome, self.details),
+        }
     }
 }
 
@@ -51,6 +63,8 @@ pub fn sol(lamports: u64) -> String {
 }
 
 /// Program recipes rebuild instructions. External builders permit only program and guarantee checks.
+/// An intent that the chain checks fully, guarantees and rebuilt instructions, states nothing, so
+/// the line shows only when a check is weaker.
 pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -> Result<String, RenderError> {
     let url = || printable(implementation.url()?);
     let (builder, rebuilt) = match implementation.recipe()? {
@@ -65,6 +79,7 @@ pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -
     };
     let instructions = if rebuilt { "instructions" } else { "programs" };
     let checked = match (options.verify_intent, options.assertions) {
+        (true, true) if rebuilt => return Ok(String::new()),
         (true, true) => format!("guarantees, {instructions}"),
         (true, false) => instructions.to_owned(),
         (false, true) => "guarantees".to_owned(),

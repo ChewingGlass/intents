@@ -161,11 +161,7 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let documents = published.compile(&transfer, &user.pubkey()).unwrap();
     let request = PlanRequest { labels: Some(book), ..documents.request() };
     let plan = prepare_request(&svm, &request, Vec::new()).unwrap();
-    assert!(
-        plan.message.contains(&format!("transfer 1 SOL from {} to Treasury\n\n", user.pubkey())),
-        "{}",
-        plan.message
-    );
+    assert!(plan.message.contains("transfer 1 SOL from your vault to Treasury\n\n"), "{}", plan.message);
 
     let verified = verify_labeled(&svm, &plan.transaction, &[], Some(&book)).unwrap();
     assert_eq!(verified.message, plan.message);

@@ -85,25 +85,33 @@ pub struct RelayFee {
     pub recipient: Address,
 }
 
-/// The payment is outside the registry's intent, but inside the owner's signature. Token amounts
-/// deliberately use base units and the full mint, so a relay cannot supply a false symbol or scale.
-pub fn relay_fee_text(fee: &RelayFee) -> String {
-    let amount = if fee.mint == Address([0; 32]) {
-        format!("{} SOL", with_decimals(fee.amount.to_string(), Some(9)))
-    } else {
-        format!("{} base units of token {}", fee.amount, base58(&fee.mint))
-    };
+impl RelayFee {
+    /// The payment is outside the registry's intent, but inside the owner's signature. Token
+    /// amounts deliberately use base units and the full mint, so a relay cannot supply a false
+    /// symbol or scale.
+    fn line(&self) -> String {
+        let amount = if self.mint == Address([0; 32]) {
+            format!("{} SOL", with_decimals(self.amount.to_string(), Some(9)))
+        } else {
+            format!("{} base units of token {}", self.amount, base58(&self.mint))
+        };
 
-    format!("\nRelay: {amount} to {}", base58(&fee.recipient))
+        format!("Relay: {amount} to {}", base58(&self.recipient))
+    }
 }
 
+/// The most rent that the vault pays for the text's new accounts.
 pub struct BunkerRent {
-    pub payer: Address,
     pub max_lamports: u64,
 }
 
-pub fn bunker_rent_text(rent: &BunkerRent) -> String {
-    format!("\nRent: up to {} SOL from {}", with_decimals(rent.max_lamports.to_string(), Some(9)), base58(&rent.payer))
+impl BunkerRent {
+    /// No line when the vault pays nothing.
+    fn line(&self) -> Option<String> {
+        (self.max_lamports > 0).then(|| {
+            format!("Rent: up to {} SOL from your vault", with_decimals(self.max_lamports.to_string(), Some(9)))
+        })
+    }
 }
 
 /// Private messages name their expiry and recent slot on separate lines.

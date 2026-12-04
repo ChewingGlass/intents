@@ -4493,6 +4493,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "proptest",
+ "sha2 0.11.1",
 ]
 
 [[package]]

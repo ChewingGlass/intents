@@ -27,8 +27,7 @@ impl Cancel {
     pub fn handler(ctx: &mut Context<Self>, args: &CancelArgs) -> Result<()> {
         let accounts = &mut ctx.accounts;
         let scope = CancelScope::of(&accounts.bunker.nonces(), args.lane).map_err(|_| BunkerError::BadLane)?;
-        let vault = sdp_intents_spec::Address(accounts.vault.address().to_bytes());
-        let text = bunker_cancel_text(&vault, CLUSTER, &scope);
+        let text = bunker_cancel_text(CLUSTER, &scope);
         brine_ed25519::verify_strict(&accounts.bunker.owner, &args.signature, &[text.as_bytes()])
             .map_err(|_| BunkerError::WrongSignature)?;
 

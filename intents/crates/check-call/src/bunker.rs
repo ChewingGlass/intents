@@ -150,26 +150,15 @@ impl BunkerCall {
             .accounts
             .get(1)
             .filter(|payer| payer.address == addresses.vault)
-            .map(|_| {
-                sdp_intents_bunker_text::bunker_rent_text(&sdp_intents_bunker_text::BunkerRent {
-                    payer: addresses.vault,
-                    max_lamports: check.rent_cap_lamports,
-                })
-            })
-            .unwrap_or_default();
+            .map(|_| sdp_intents_bunker_text::BunkerRent { max_lamports: check.rent_cap_lamports });
 
         let issued_at = start_within(state.issued_at, check.expires_at, state.maximum);
         let window = MessageWindow::new(issued_at, check.expires_at, issued_at, state.maximum)
             .map_err(|_| "the message exceeds the wallet's maximum message lifetime")?;
         let nonce =
             state.nonces.ok_or("the bunker is not open: send its open transaction first")?.lane_nonce(state.lane);
-        let text = format!(
-            "{}{}{}{}",
-            intent.text,
-            rent,
-            fee.map(sdp_intents_bunker_text::relay_fee_text).unwrap_or_default(),
-            sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &addresses.vault, &nonce, window)
-        );
+        let suffix = sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window, rent.as_ref(), fee);
+        let text = format!("{}{suffix}", intent.text);
 
         let expires_at = check.expires_at;
         let new_signers = check.new_signers.clone();

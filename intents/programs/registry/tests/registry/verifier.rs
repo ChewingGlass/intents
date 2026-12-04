@@ -239,7 +239,7 @@ fn verify_intent_checks_a_step_against_its_flow() {
     let plan = sdp_intents_program_testing::prepare_flow_step(&setup.svm, &step, context).unwrap();
     assert!(plan.message.contains("Step: 1 of 1"), "{}", plan.message);
     assert!(plan.message.contains("\nFlow: chewing.glass/flow-transfer@1.0.0\ntransfer 1 of "), "{}", plan.message);
-    assert!(plan.message.contains("\nApprovals: 1\nFee: "), "{}", plan.message);
+    assert!(plan.message.contains("\nApprovals: 1\n\nFee: "), "{}", plan.message);
     let known = [flow_intent.as_slice()];
     let verified = sdp_intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
     assert_eq!(verified.message, plan.message);

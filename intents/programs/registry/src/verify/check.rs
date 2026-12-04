@@ -23,9 +23,9 @@ use pinocchio::cpi::set_return_data;
 use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_lighthouse::{guarded_addresses, span_signers, Guard, GuardedAccount, Memory, Meta};
-use sdp_intents_render::{printable, Name, RenderError, Values};
+use sdp_intents_render::{printable, Name, RenderError, Values, OWN_VAULT_NAME};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
-use sdp_intents_spec::labels::Labels;
+use sdp_intents_spec::labels::{Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use sdp_intents_spec::wire::PodU16;
 use sdp_intents_spec::{account_fixed, Address as SpecAddress, RecipeKind};
 
@@ -98,8 +98,10 @@ fn checked_part(accounts: &CheckIntent, passed: &[AccountView], check: CheckArgs
 
     // The signer's labels come first, so that they win over a derived name. They apply to every
     // message of the intent, nested ones included, as the planner renders them.
-    let labeled: Vec<Name> =
-        book_names(&chain, check.labels.unwrap_or_default())?.into_iter().chain(names(&recipe, &chain)?).collect();
+    let labeled: Vec<Name> = book_names(&chain, check.labels.unwrap_or_default(), &recipe)?
+        .into_iter()
+        .chain(names(&recipe, &chain)?)
+        .collect();
     let intents = witnesses.check(&recipe, check.outputs, &labeled)?;
     let stated_intent = witnesses.check_stated(&recipe, &labeled)?;
     let organization = organization_name(own, &recipe.implementation().id().publisher)?;
@@ -125,10 +127,12 @@ fn names(recipe: &Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<Vec<Name>> {
     values.own_names().map_err(not_rendered)
 }
 
-/// The names of the book's hinted entries. `labels` is the book's address, then each entry's index
-/// as a `u16`. The caller passes the book among the accounts. A program that acts for a signer checks
-/// that the book is that signer's, because any book is a valid source here.
-fn book_names(chain: &PassedAccounts<'_>, labels: &[u8]) -> Result<Vec<Name>> {
+/// The names of the signer's book: its owner as "your vault", then each hinted entry. `labels` is
+/// the book's address, then each entry's index as a `u16`. The book is the own book of a signer
+/// input, and a book that does not exist yet has no entries. The caller passes the book among the
+/// accounts. A program that acts for a signer checks that the book is that signer's, because any
+/// signer's book is a valid source here.
+fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) -> Result<Vec<Name>> {
     let Some((book, hints)) = labels.split_first_chunk::<32>() else {
         require!(labels.is_empty(), RegistryError::WrongLabelHint);
         return Ok(Vec::new());
@@ -137,28 +141,50 @@ fn book_names(chain: &PassedAccounts<'_>, labels: &[u8]) -> Result<Vec<Name>> {
     let (hints, rest) = hints.as_chunks::<2>();
     require!(rest.is_empty(), RegistryError::WrongLabelHint);
 
+    let owner = book_owner(book, recipe)?;
     let account = chain.account(&SpecAddress(*book)).ok_or(RegistryError::WrongLabelHint)?;
-    require!(*account.owner == spec_address(&crate::ID), RegistryError::WrongAccount);
-    let list = Labels::parse(account.data).map_err(|_| RegistryError::WrongAccount)?;
+    let exists = *account.owner == spec_address(&crate::ID);
+    require!(exists || hints.is_empty(), RegistryError::WrongLabelHint);
 
-    let names = hints
+    let entries = match exists {
+        true => Labels::parse(account.data).map_err(|_| RegistryError::WrongAccount)?.entries,
+        false => Default::default(),
+    };
+    let hinted = hints
         .iter()
         .map(|hint| {
-            let entry =
-                list.entries.get(usize::from(u16::from_le_bytes(*hint))).ok_or(RegistryError::WrongLabelHint)?;
+            let entry = entries.get(usize::from(u16::from_le_bytes(*hint))).ok_or(RegistryError::WrongLabelHint)?;
             let label = entry.label().map_err(|_| RegistryError::WrongAccount)?;
 
             Ok(Name { address: entry.address, label: label.to_owned() })
         })
         .collect::<Result<Vec<_>>>()?;
 
-    let repeated = names
+    let repeated = hinted
         .iter()
         .enumerate()
-        .any(|(at, name)| names.iter().skip(at.saturating_add(1)).any(|other| other.address == name.address));
+        .any(|(at, name)| hinted.iter().skip(at.saturating_add(1)).any(|other| other.address == name.address));
     require!(!repeated, RegistryError::WrongLabelHint);
 
-    Ok(names)
+    let owner = Name { address: owner, label: OWN_VAULT_NAME.to_owned() };
+
+    Ok(core::iter::once(owner).chain(hinted).collect())
+}
+
+/// The signer input whose own book, the registry's list of the empty name, is at `book`.
+fn book_owner(book: &[u8; 32], recipe: &Recipe<'_>) -> Result<SpecAddress> {
+    let signers = recipe.present_signer_inputs().map_err(refused)?;
+
+    for signer in signers {
+        let signer = signer.map_err(refused)?;
+        let seeds: [&[u8]; 3] = [LABELS_SEED, &signer.0, &OWN_BOOK_NAME_HASH];
+
+        if Address::find_program_address(&seeds, &crate::ID).0.to_bytes() == *book {
+            return Ok(signer);
+        }
+    }
+
+    Err(RegistryError::WrongLabelHint.into())
 }
 
 /// The checks of `check_intent`, and the recipe that they resolved.

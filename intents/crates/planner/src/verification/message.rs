@@ -58,8 +58,7 @@ pub(super) fn part<C: Chain>(
         return Ok(Part::Missing(vec![*book]));
     }
 
-    let names: Vec<Name> =
-        book_names(chain, book, labeled.signers)?.into_iter().chain(own_names(&recipe, chain)?).collect();
+    let names: Vec<Name> = book_names(chain, book, labeled.signers)?.all().chain(own_names(&recipe, chain)?).collect();
     let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadVerifyIntent(verify.position))?;
     let intents = match witness_messages(verify, &nested, chain, &names)? {
         Witnessed::Missing(addresses) => return Ok(Part::Missing(addresses)),

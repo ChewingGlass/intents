@@ -1,7 +1,11 @@
+use alloc::borrow::ToOwned;
 use alloc::format;
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::num::NonZeroU32;
-use sdp_intents_render::{base58, network_name, utc_time};
+use sdp_intents_render::{network_name, utc_time};
+
+use crate::{BunkerRent, RelayFee};
 use sdp_intents_spec::{Address, SpecError};
 
 use crate::nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce};
@@ -66,34 +70,59 @@ impl MessageWindow {
         self.expires_at
     }
 
+    /// `Valid: <date> <time> to <time> UTC`, with the second date only when the window crosses a
+    /// day.
     fn text(self) -> String {
-        format!("\nValid from: {}\nExpires: {}", utc_time(self.issued_at), utc_time(self.expires_at))
+        let (from, to) = (DateTime::of(self.issued_at), DateTime::of(self.expires_at));
+
+        match from.date == to.date {
+            true => format!("Valid: {} {} to {} UTC", from.date, from.time, to.time),
+            false => format!("Valid: {} {} to {} {} UTC", from.date, from.time, to.date, to.time),
+        }
     }
 }
 
-/// `vault` is the bunker's vault, which acts for the owner.
-pub fn bunker_message_suffix(cluster: &str, vault: &Address, nonce: &LaneNonce, window: MessageWindow) -> String {
-    format!(
-        "\nNetwork: {}\nBunker: {}\n\nNonce: {}{}",
-        network_name(cluster),
-        base58(vault),
-        nonce.text(),
-        window.text()
-    )
+/// A UTC time as its date and its time of day, such as `2026-12-04` and `05:26:33`.
+struct DateTime {
+    date: String,
+    time: String,
+}
+
+impl DateTime {
+    fn of(unix_seconds: u64) -> Self {
+        let text = utc_time(unix_seconds);
+        let part = |range: core::ops::Range<usize>| text.get(range).unwrap_or_default().to_owned();
+
+        Self { date: part(0..10), time: part(11..19) }
+    }
+}
+
+/// What the bunker adds to the intents' text, after a blank line: the rent that the vault pays,
+/// a relay's fee, the network, the nonce, and the window. The nonce derives from the bunker's
+/// address, so it names the bunker.
+pub fn bunker_message_suffix(
+    cluster: &str,
+    nonce: &LaneNonce,
+    window: MessageWindow,
+    rent: Option<&BunkerRent>,
+    fee: Option<&RelayFee>,
+) -> String {
+    let lines = [
+        rent.and_then(BunkerRent::line),
+        fee.map(RelayFee::line),
+        Some(format!("Network: {}", network_name(cluster))),
+        Some(format!("Nonce: {}", nonce.text())),
+        Some(window.text()),
+    ];
+
+    format!("\n\n{}", lines.into_iter().flatten().collect::<Vec<_>>().join("\n"))
 }
 
 /// A settings change moves the epoch, so it cancels every text that has not run.
-pub fn bunker_settings_text(
-    vault: &Address,
-    cluster: &str,
-    nonce: &EpochNonce,
-    maximum: MessageAge,
-    window: MessageWindow,
-) -> String {
+pub fn bunker_settings_text(cluster: &str, nonce: &EpochNonce, maximum: MessageAge, window: MessageWindow) -> String {
     format!(
-        "set maximum message lifetime to {} seconds for bunker vault {} and cancel every unexecuted text\n\nNetwork: {}\n\nNonce: {}{}",
+        "set maximum message lifetime to {} seconds for your vault and cancel every unexecuted text\n\nNetwork: {}\nNonce: {}\n{}",
         maximum.seconds(),
-        base58(vault),
         network_name(cluster),
         nonce.text(),
         window.text()
@@ -126,15 +155,14 @@ impl CancelScope {
 }
 
 /// A cancel has no window. It stays valid until the nonce that it names moves.
-pub fn bunker_cancel_text(vault: &Address, cluster: &str, scope: &CancelScope) -> String {
+pub fn bunker_cancel_text(cluster: &str, scope: &CancelScope) -> String {
     let what = match scope {
         CancelScope::All(_) => String::new(),
         CancelScope::Lane(nonce) => format!(" in lane {}", nonce.lane.get()),
     };
 
     format!(
-        "cancel every unexecuted text{what} of bunker vault {}\n\nNetwork: {}\n\nNonce: {}",
-        base58(vault),
+        "cancel every unexecuted text{what} of your vault\n\nNetwork: {}\nNonce: {}",
         network_name(cluster),
         scope.nonce_text()
     )
@@ -179,6 +207,7 @@ const _: () = assert!(core::mem::align_of::<WalletPolicy<'_>>() == core::mem::al
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::BunkerNonces;
 
     #[test]
     fn default_and_configured_windows_have_exact_bounds() {
@@ -194,6 +223,32 @@ mod tests {
         assert!(MessageWindow::new(101, 100, 100, MessageAge::DEFAULT).is_err());
         let day = MessageAge::try_from(86_400).unwrap();
         assert!(MessageWindow::new(100, 86_500, 1000, day).is_ok());
+    }
+
+    /// The suffix after the intents' text: rent only when the vault pays some, then the network,
+    /// the nonce, and one window line.
+    #[test]
+    fn the_suffix_names_the_network_the_nonce_and_the_window() {
+        let nonce = BunkerNonces::opened(&Address([3; 32]), &[4; 32]).lane_nonce(Lane::try_from(0).unwrap());
+        let window = MessageWindow::new(1_796_398_000, 1_796_398_300, 1_796_398_000, MessageAge::DEFAULT).unwrap();
+        let nothing = BunkerRent { max_lamports: 0 };
+        let some = BunkerRent { max_lamports: 2_039_280 };
+
+        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None);
+        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None);
+
+        assert_eq!(
+            plain,
+            format!("\n\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC", nonce.text())
+        );
+        assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from your vault\nNetwork: Devnet\n"), "{rented}");
+    }
+
+    #[test]
+    fn a_window_across_midnight_names_both_dates() {
+        let window = MessageWindow::new(1_796_428_700, 1_796_428_900, 1_796_428_700, MessageAge::DEFAULT).unwrap();
+
+        assert_eq!(window.text(), "Valid: 2026-12-04 23:58:20 to 2026-12-05 00:01:40 UTC");
     }
 
     #[test]

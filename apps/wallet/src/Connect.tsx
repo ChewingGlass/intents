@@ -26,16 +26,11 @@ const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 /// book, so it shows by name. An address outside the book shows in full.
 const SAMPLE = `chewing.glass/system.token.transfer@1.0.0
 
-transfer 0.5 SOL from 6wyWk51EFWgu5MTwWLSDuDWfgSvrXfQVsfFJvbAxC1ru to alice
+transfer 0.5 SOL from your vault to alice
 
-Checked: guarantees, instructions
-Rent: up to 0 SOL from 6wyWk51EFWgu5MTwWLSDuDWfgSvrXfQVsfFJvbAxC1ru
 Network: Devnet
-Bunker: 6wyWk51EFWgu5MTwWLSDuDWfgSvrXfQVsfFJvbAxC1ru
-
 Nonce: 0-FNrt8eUBR7BCVAcn3yUFSWuLNb82TMaSKMdzcQAppcKv
-Valid from: 2026-12-04T05:26:33Z
-Expires: 2026-12-04T05:31:22Z`;
+Valid: 2026-12-04 05:26:33 to 05:31:22 UTC`;
 
 const SAMPLE_GUARANTEES = [
   "your vault sends at most 0.5 SOL",

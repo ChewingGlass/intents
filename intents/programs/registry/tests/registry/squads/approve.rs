@@ -85,9 +85,8 @@ fn a_bunker_approves_a_transaction_that_its_owner_read() {
         setup.multisig, setup.voter, setup.to
     );
     assert!(call.text.contains(&read), "{}", call.text);
-    let bunker = format!("\nNetwork: Mainnet\nBunker: {}\n\nNonce: 0-", setup.voter);
-    assert!(call.text.contains(&bunker), "{}", call.text);
-    assert!(call.text.contains("\nValid from: "), "{}", call.text);
+    assert!(call.text.contains("\n\nNetwork: Mainnet\nNonce: 0-"), "{}", call.text);
+    assert!(call.text.contains("\nValid: "), "{}", call.text);
 
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
@@ -114,7 +113,7 @@ fn a_bunker_refuses_an_expired_message() {
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.contains("\nValid from: "), "{}", call.text);
+    assert!(call.text.contains("\nValid: "), "{}", call.text);
     let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
     clock.unix_timestamp = i64::try_from(call.expires_at).unwrap();
     setup.svm.set_sysvar(&clock);
@@ -131,7 +130,7 @@ fn a_bunker_refuses_a_changed_valid_from_time() {
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let other = call.text.replacen("Valid from: 1970-01-01T00:00:00Z", "Valid from: 1970-01-01T00:00:01Z", 1);
+    let other = call.text.replacen("Valid: 1970-01-01 00:00:00 to", "Valid: 1970-01-01 00:00:01 to", 1);
     assert_ne!(other, call.text);
 
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
@@ -191,8 +190,15 @@ fn a_bunker_signature_binds_the_implementation_checks_and_network() {
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     assert!(call.text.starts_with("chewing.glass/squads.v4.approve@1.0.0\n\n"));
 
-    for original in ["chewing.glass/squads.v4.approve@1.0.0", "Checked: guarantees, instructions", "Network: Mainnet"] {
-        let other = call.text.replacen(original, &format!("{original} altered"), 1);
+    let checked = format!("{NOT_CHECKED}\n\nChecked: guarantees");
+    let edits = [
+        ("chewing.glass/squads.v4.approve@1.0.0", "chewing.glass/squads.v4.approve@1.0.0 altered".to_owned()),
+        (NOT_CHECKED, checked),
+        ("Network: Mainnet", "Network: Mainnet altered".to_owned()),
+    ];
+
+    for (original, altered) in edits {
+        let other = call.text.replacen(original, &altered, 1);
         assert_ne!(other, call.text);
         let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
         assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");

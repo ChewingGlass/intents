@@ -33,9 +33,8 @@ impl Configure {
         let maximum = MessageAge::try_from(args.max_message_age_seconds).map_err(|_| BunkerError::InvalidWindow)?;
         let current = MessageAge::stored(u32::from_le_bytes(accounts.lookup.max_message_age_seconds));
         let window = policy::window(args.issued_at, args.expires_at, current)?;
-        let vault = sdp_intents_spec::Address(accounts.vault.address().to_bytes());
         let nonce = accounts.bunker.nonces().epoch_nonce();
-        let text = bunker_settings_text(&vault, CLUSTER, &nonce, maximum, window);
+        let text = bunker_settings_text(CLUSTER, &nonce, maximum, window);
         brine_ed25519::verify_strict(&accounts.bunker.owner, &args.signature, &[text.as_bytes()])
             .map_err(|_| BunkerError::WrongSignature)?;
         accounts.bunker.epoch = nonce.next(&args.signature);

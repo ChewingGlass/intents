@@ -8,7 +8,7 @@ use super::{addresses, meta, BunkerCall, CancelScope, BUNKER_PROGRAM};
 /// call's `expires_at` is zero.
 pub fn cancel_call(owner: &Address, cluster: &str, scope: &CancelScope) -> Result<BunkerCall, String> {
     let addresses = addresses(owner)?;
-    let text = sdp_intents_bunker_text::bunker_cancel_text(&addresses.vault, cluster, scope);
+    let text = sdp_intents_bunker_text::bunker_cancel_text(cluster, scope);
     let lane = match scope {
         CancelScope::All(_) => vec![0],
         CancelScope::Lane(nonce) => vec![1, nonce.lane.get()],

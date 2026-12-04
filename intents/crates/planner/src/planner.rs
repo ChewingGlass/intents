@@ -536,7 +536,7 @@ mod tests {
         assert_eq!(
             plan.message,
             format!(
-                "chewing.glass/splToken.transfer@1.0.0\n\ntransfer 100 of {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL\nFee: 0.000015 SOL\nNetwork: Mainnet"
+                "chewing.glass/splToken.transfer@1.0.0\n\ntransfer 100 of {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet"
             )
         );
         assert_eq!(plan.intents[0].display, format!("Send 100 {USDC} to 9WzD…AWWM"));
@@ -574,7 +574,7 @@ mod tests {
         planner.simulated(spl_result(400_000_000, SOL - 15_000)).unwrap();
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
 
-        assert!(plan.message.contains("Checked: none (simulation only)\nFee:"), "{}", plan.message);
+        assert!(plan.message.contains("Checked: none (simulation only)\n\nFee:"), "{}", plan.message);
     }
 
     #[test]
