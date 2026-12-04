@@ -135,11 +135,11 @@ impl Build<'_> {
         self.instruction(&ASSOCIATED_TOKEN, &accounts, &[CREATE_IDEMPOTENT])
     }
 
-    /// Creates `account`, the associated token account of `owner` for `mint`, only when it is not
-    /// created yet. The planner refuses an instruction that names a payer and creates no account, so
-    /// a builder that reads the account adds the create only when it is needed. An existing account
-    /// that is not that token account fails the build. The ATA program checks the address.
-    pub fn create_associated_token_account_if_missing(
+    /// Creates `account`, the associated token account of `owner` for `mint`, idempotently, whether
+    /// or not it exists. Anyone can create the account, so a create only when it is missing would
+    /// change the build between the plan and the transaction. An existing account that is not that
+    /// token account fails the build. The ATA program checks the address.
+    pub fn ensure_associated_token_account(
         &mut self,
         account: &AccountView,
         owner: &Address,
@@ -150,7 +150,9 @@ impl Build<'_> {
             Slot::Uninitialized => {
                 self.create_associated_token_account_idempotent_at(account.address(), owner, mint, token_program)
             }
-            Slot::Initialized(token) if token.holds(owner, mint, token_program) => Ok(()),
+            Slot::Initialized(token) if token.holds(owner, mint, token_program) => {
+                self.create_associated_token_account_idempotent_at(account.address(), owner, mint, token_program)
+            }
             Slot::Initialized(_) | Slot::Foreign => Err(BuildError::WrongAccounts),
         }
     }

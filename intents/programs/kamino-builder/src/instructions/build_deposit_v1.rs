@@ -57,7 +57,7 @@ fn build_deposit(
     }
 
     let share_mint = address(&state.shares_mint);
-    build.create_associated_token_account_if_missing(
+    build.ensure_associated_token_account(
         accounts.owner_share_account,
         accounts.owner,
         &share_mint,

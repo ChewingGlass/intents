@@ -118,7 +118,7 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
 
     match &output_holding {
         Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
-        Holding::Token => build.create_associated_token_account_if_missing(
+        Holding::Token => build.ensure_associated_token_account(
             owner_output,
             owner,
             &output.mint,

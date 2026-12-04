@@ -229,7 +229,7 @@ fn withdraws_the_shares_of_a_deposit() {
     report("withdrawal", &measured);
 
     assert_eq!(measured.plan.intents[0].builder_simulations, 1);
-    assert_eq!(built(&measured.plan).len(), 1);
+    assert_eq!(built(&measured.plan).len(), 2);
 
     send(&mut setup.svm, &measured.plan, &signers(&setup.wallets)).unwrap();
 
@@ -237,8 +237,10 @@ fn withdraws_the_shares_of_a_deposit() {
     assert!((99 * UNIT..=100 * UNIT).contains(&assets), "{assets} asset atoms");
 }
 
+/// The share account exists, and the build still creates it idempotently, so the build has the
+/// same instructions whether or not someone creates the account before the transaction lands.
 #[test]
-fn a_deposit_into_an_existing_share_account_is_one_instruction() {
+fn a_deposit_into_an_existing_share_account_keeps_its_idempotent_create() {
     let mut setup = setup().unwrap();
     let owner = setup.wallets.owner.pubkey();
     fund(&mut setup.svm, &owner, &USDT, 100 * UNIT).unwrap();
@@ -247,7 +249,7 @@ fn a_deposit_into_an_existing_share_account_is_one_instruction() {
     let measured = deposit_plan(&setup, &VAULT, &USDT, Amounts { amount: 100 * UNIT, floor: 94 * UNIT }).unwrap();
     report("deposit", &measured);
 
-    assert_eq!(built(&measured.plan).len(), 1);
+    assert_eq!(built(&measured.plan).len(), 2);
     send(&mut setup.svm, &measured.plan, &signers(&setup.wallets)).unwrap();
 }
 

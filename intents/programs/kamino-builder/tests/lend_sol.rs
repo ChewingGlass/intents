@@ -220,7 +220,7 @@ fn deposits_and_withdraws_wrapped_sol_as_before() {
     };
     let plan = prepare(&svm, &documents(&wallets, &withdrawal).unwrap()).unwrap();
 
-    assert_eq!(programs(&plan), [klend.clone(), klend]);
+    assert_eq!(programs(&plan), [ASSOCIATED_TOKEN, &klend, &klend]);
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
     assert!(balance(&svm, &owner, &WRAPPED_SOL).unwrap() >= 2 * SOL - 1);
 }

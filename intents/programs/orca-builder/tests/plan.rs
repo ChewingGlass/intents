@@ -50,6 +50,22 @@ fn swaps_usdc_for_usdt_in_three_rounds_and_creates_the_output_account() {
     assert!(balance(&svm, &owner, &USDT).unwrap() >= 99 * UNIT);
 }
 
+/// Anyone can create the owner's output account between the plan and the transaction. The build
+/// creates it idempotently either way, so the plan still lands.
+#[test]
+fn an_output_account_that_someone_creates_after_the_plan_does_not_fail_it() {
+    let Setup { mut svm, wallets } = setup(Holdings { usdc: 1_000 * UNIT, usdt: 0 }).unwrap();
+    let documents = swap_documents(&wallets, &usdc_for_usdt(100 * UNIT, 99 * UNIT)).unwrap();
+    let measured = prepare(&svm, &documents).unwrap();
+
+    let owner = wallets.owner.pubkey();
+    let output = token_address(&owner, &USDT).unwrap();
+    svm.set_account(output, sdp_intents_program_testing::spl_token_account(&USDT, &owner, 0)).unwrap();
+
+    send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+    assert!(balance(&svm, &owner, &USDT).unwrap() >= 99 * UNIT);
+}
+
 #[test]
 fn swaps_usdt_for_usdc_into_an_existing_account() {
     let Setup { mut svm, wallets } = setup(Holdings { usdc: 5 * UNIT, usdt: 1_000 * UNIT }).unwrap();
@@ -57,7 +73,7 @@ fn swaps_usdt_for_usdc_into_an_existing_account() {
 
     let measured = prepare(&svm, &swap_documents(&wallets, &swap).unwrap()).unwrap();
 
-    assert_eq!(programs(&measured.plan), [WHIRLPOOL.to_string()]);
+    assert_eq!(programs(&measured.plan), [ASSOCIATED_TOKEN.to_string(), WHIRLPOOL.to_string()]);
 
     send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 

@@ -184,7 +184,7 @@ fn withdraws_across_two_reserves_from_live_liquidity() {
     let measured = prepare(&svm, &documents).unwrap();
     report("withdraw, two legs", &measured);
 
-    assert_eq!(programs(&measured.plan), [KVAULT, KVAULT]);
+    assert_eq!(programs(&measured.plan), [ASSOCIATED_TOKEN, KVAULT, KVAULT]);
     assert!(measured.plan.transaction.accounts().len() <= MAX_TRANSACTION_ACCOUNTS);
 
     let metadata = send(&mut svm, &measured.plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();

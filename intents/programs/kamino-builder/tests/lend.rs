@@ -107,7 +107,7 @@ fn redeems_collateral_into_an_existing_asset_account() {
         prepare(&svm, &documents(&wallets, "withdraw", r#""shares": "100000000", "minAmount": "100000000""#).unwrap())
             .unwrap();
 
-    assert_eq!(programs(&plan), [KLEND.to_string(), KLEND.to_string()]);
+    assert_eq!(programs(&plan), [ASSOCIATED_TOKEN, &KLEND.to_string(), &KLEND.to_string()]);
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 

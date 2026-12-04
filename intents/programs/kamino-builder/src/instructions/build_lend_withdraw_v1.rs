@@ -58,7 +58,7 @@ fn build_withdrawal(
     }
 
     match &liquidity {
-        Holding::Token => build.create_associated_token_account_if_missing(
+        Holding::Token => build.ensure_associated_token_account(
             accounts.owner_asset_account,
             accounts.owner,
             &address(&reserve.liquidity.mint_pubkey),

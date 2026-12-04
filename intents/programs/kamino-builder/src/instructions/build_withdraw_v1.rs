@@ -66,7 +66,7 @@ fn build_withdrawal(
     let legs = legs::plan(&holdings, &withdrawable, shares)?;
     let leg_accounts = LegAccounts { state: &state, accounts, reserves, refresh: vault::refresh_accounts(reserves)? };
 
-    build.create_associated_token_account_if_missing(
+    build.ensure_associated_token_account(
         accounts.owner_asset_account,
         accounts.owner,
         &address(&state.token_mint),
