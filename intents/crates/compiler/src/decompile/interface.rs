@@ -1,5 +1,5 @@
 use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1};
-use sdp_intents_spec::{Interface, ValueRef, ValueSource};
+use sdp_intents_spec::{AmountUnit, Interface, ValueSource};
 use serde_json::Value;
 
 use super::json::{flag, object, sparse_object, value_type};
@@ -21,7 +21,11 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .iter()
         .zip(&names.inputs)
         .zip(0u8..)
-        .map(|((input, name), index)| input_entry(input, name, interface.input_kind(index)?, &names))
+        .map(|((input, name), index)| {
+            let unit = interface.amount_unit(input.amount_mint()?)?;
+
+            input_entry(input, name, interface.input_kind(index)?, unit, &names)
+        })
         .collect::<Result<_, _>>()?;
     let suggestions = interface
         .suggestions()?
@@ -39,13 +43,15 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .iter()
         .zip(&names.outputs)
         .zip(0u8..)
-        .map(|((output, name), index)| output_entry(output, name, interface.output_amount_mint(index)?, &names))
+        .map(|((output, name), index)| {
+            output_entry(output, name, interface.amount_unit(interface.output_amount_mint(index)?)?, &names)
+        })
         .collect::<Result<_, _>>()?;
     let landed: Vec<Value> = interface
         .landed_outputs()?
         .iter()
         .zip(&names.landed)
-        .map(|(output, name)| landed_entry(output, name, &names))
+        .map(|(output, name)| landed_entry(output, name, interface.amount_unit(output.amount_mint()?)?, &names))
         .collect::<Result<_, _>>()?;
     let displays_outputs = (0u8..)
         .take(outputs.len())
@@ -78,8 +84,14 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
     ]))
 }
 
-fn input_entry(input: &InputV1, name: &str, kind: Option<&str>, names: &Names<'_>) -> Result<Value, DecompileError> {
-    let display = amount_display(input.amount_mint()?, names)?;
+fn input_entry(
+    input: &InputV1,
+    name: &str,
+    kind: Option<&str>,
+    unit: AmountUnit,
+    names: &Names<'_>,
+) -> Result<Value, DecompileError> {
+    let display = amount_display(unit, names)?;
 
     Ok(sparse_object([
         ("name", Some(Value::from(name))),
@@ -91,39 +103,35 @@ fn input_entry(input: &InputV1, name: &str, kind: Option<&str>, names: &Names<'_
     ]))
 }
 
-fn output_entry(output: &OutputV1, name: &str, mint: ValueRef, names: &Names<'_>) -> Result<Value, DecompileError> {
+fn output_entry(output: &OutputV1, name: &str, unit: AmountUnit, names: &Names<'_>) -> Result<Value, DecompileError> {
     Ok(sparse_object([
         ("name", Some(Value::from(name))),
         ("type", Some(value_type(output.value_type()?))),
-        ("display", amount_display(mint, names)?),
+        ("display", amount_display(unit, names)?),
     ]))
 }
 
-fn landed_entry(output: &LandedOutputV1, name: &str, names: &Names<'_>) -> Result<Value, DecompileError> {
+fn landed_entry(
+    output: &LandedOutputV1,
+    name: &str,
+    unit: AmountUnit,
+    names: &Names<'_>,
+) -> Result<Value, DecompileError> {
     Ok(sparse_object([
         ("name", Some(Value::from(name))),
         ("type", Some(value_type(output.value_type()?))),
-        ("display", amount_display(output.amount_mint()?, names)?),
+        ("display", amount_display(unit, names)?),
     ]))
 }
 
-/// `{ "amount": { "mint": "{inputs.mint}" } }`, or `None` with no display.
-fn amount_display(mint: ValueRef, names: &Names<'_>) -> Result<Option<Value>, DecompileError> {
-    Ok(match mint.source {
-        ValueSource::None => None,
-        ValueSource::Input
-        | ValueSource::Output
-        | ValueSource::Payer
-        | ValueSource::Account
-        | ValueSource::Address
-        | ValueSource::Literal
-        | ValueSource::Bumps
-        | ValueSource::StepOutput
-        | ValueSource::StepFact
-        | ValueSource::IntentInterface
-        | ValueSource::IntentImplementation
-        | ValueSource::StatedBuild => {
-            Some(object([("amount", object([("mint", Value::from(names.reference(mint)?))]))]))
-        }
-    })
+/// `{ "amount": { "mint": "{inputs.mint}" } }` or `{ "amount": { "decimals": "{inputs.decimals}" } }`, or
+/// `None` with no display.
+fn amount_display(unit: AmountUnit, names: &Names<'_>) -> Result<Option<Value>, DecompileError> {
+    let (key, value) = match unit {
+        AmountUnit::None => return Ok(None),
+        AmountUnit::Mint(mint) => ("mint", mint),
+        AmountUnit::Decimals(decimals) => ("decimals", decimals),
+    };
+
+    Ok(Some(object([("amount", object([(key, Value::from(names.reference(value)?))]))])))
 }

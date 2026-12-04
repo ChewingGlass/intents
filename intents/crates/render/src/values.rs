@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 use sdp_intents_engine::{Chain, Recipe};
 use sdp_intents_spec::mint::{mint_decimals, MintAccount, NATIVE_MINT};
-use sdp_intents_spec::{Address, BaseType, SpecError, ValueRef, ValueSource, ValueType};
+use sdp_intents_spec::{Address, AmountUnit, BaseType, SpecError, ValueRef, ValueSource, ValueType};
 
 use crate::RenderError;
 
@@ -80,22 +80,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         }
 
         let value = Reader(self.recipe.intent().input(index)?).read(value_type, input.optional())?;
-        let mint = input.amount_mint()?;
-        let decimals = match mint.source {
-            ValueSource::None => None,
-            ValueSource::Input
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => Some(self.decimals(&self.address(mint, Table::Interface)?)?),
-        };
+        let decimals = self.unit_decimals(input.amount_mint()?)?;
 
         Ok(Typed { value, base: value_type.base, decimals })
     }
@@ -119,11 +104,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         }
 
         let mut typed = found.ok_or(RenderError::Spec(SpecError::BadIndex))?;
-        let mint = self.recipe.interface().output_amount_mint(index)?;
-
-        if mint.source != ValueSource::None {
-            typed.decimals = Some(self.decimals(&self.address(mint, Table::Interface)?)?);
-        }
+        typed.decimals = self.unit_decimals(self.recipe.interface().output_amount_mint(index)?)?;
 
         Ok(typed)
     }
@@ -217,30 +198,23 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 
         input_mints
             .chain(output_mints)
-            .filter(|mint| mint.source != ValueSource::None)
-            .map(|mint| self.address(mint, Table::Interface))
+            .filter_map(|display| match interface.amount_unit(display) {
+                Ok(AmountUnit::Mint(mint)) => Some(Ok(mint)),
+                Ok(AmountUnit::None | AmountUnit::Decimals(_)) => None,
+                Err(error) => Some(Err(error)),
+            })
+            .map(|mint| self.address(mint?, Table::Interface))
             .filter(|address| address.as_ref().map_or(true, |address| *address != NATIVE_MINT))
             .collect()
     }
 
     /// The mint of output `output` when it has an `amount` display.
     pub fn output_amount_mint(&self, output: u8) -> Result<Option<Address>, RenderError> {
-        let mint = self.recipe.interface().output_amount_mint(output)?;
+        let interface = self.recipe.interface();
 
-        match mint.source {
-            ValueSource::None => Ok(None),
-            ValueSource::Input
-            | ValueSource::Output
-            | ValueSource::Payer
-            | ValueSource::Account
-            | ValueSource::Address
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
-            | ValueSource::IntentInterface
-            | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => self.address(mint, Table::Interface).map(Some),
+        match interface.amount_unit(interface.output_amount_mint(output)?)? {
+            AmountUnit::Mint(mint) => self.address(mint, Table::Interface).map(Some),
+            AmountUnit::None | AmountUnit::Decimals(_) => Ok(None),
         }
     }
 
@@ -248,8 +222,14 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     /// before the recipe runs.
     pub fn input_mints(&self) -> Result<Vec<Address>, RenderError> {
         let inputs = self.recipe.interface().inputs()?;
-        let mints =
-            inputs.iter().filter_map(|input| input.amount_mint().ok()).filter(|mint| mint.source == ValueSource::Input);
+        let interface = self.recipe.interface();
+        let mints = inputs
+            .iter()
+            .filter_map(|input| match interface.amount_unit(input.amount_mint().ok()?) {
+                Ok(AmountUnit::Mint(mint)) => Some(mint),
+                Ok(AmountUnit::None | AmountUnit::Decimals(_)) | Err(_) => None,
+            })
+            .filter(|mint| mint.source == ValueSource::Input);
 
         mints.map(|mint| self.address(mint, Table::Interface)).collect()
     }
@@ -272,6 +252,17 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let account = account.as_ref().map(|account| MintAccount { owner: account.owner, data: account.data });
 
         mint_decimals(mint, account).ok_or(RenderError::NotAMint(*mint))
+    }
+
+    /// The decimals that an `amount` display places, or `None` without a display.
+    fn unit_decimals(&self, display: ValueRef) -> Result<Option<u8>, RenderError> {
+        match self.recipe.interface().amount_unit(display)? {
+            AmountUnit::None => Ok(None),
+            AmountUnit::Mint(mint) => Ok(Some(self.decimals(&self.address(mint, Table::Interface)?)?)),
+            AmountUnit::Decimals(value) => {
+                Ok(Some(u8::try_from(self.integer(value)?).map_err(|_| RenderError::Spec(SpecError::BadCode))?))
+            }
+        }
     }
 
     /// Reads an input without its amount display, so that a mint reads without its own decimals.

@@ -1,6 +1,6 @@
 //! The checks that `Interface::parse` runs. After them, every accessor of the view returns `Ok`.
 
-use super::view::Interface;
+use super::view::{AmountUnit, Interface};
 use super::wire::{
     InputV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, INPUT_OPTIONAL,
     INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER,
@@ -142,6 +142,7 @@ impl Interface<'_> {
         })
     }
 
+    /// A landed output's display names a mint. The planner reads its decimals from the chain.
     fn check_landed_output(&self, counts: Counts, output: &LandedOutputV1) -> Result<(), SpecError> {
         self.text(output.name)?;
         let value_type = output.value_type()?;
@@ -150,10 +151,17 @@ impl Interface<'_> {
             return Err(SpecError::BadCode);
         }
 
-        self.check_amount_mint(counts, value_type, output.amount_mint()?)
+        let amount_mint = output.amount_mint()?;
+
+        if matches!(self.amount_unit(amount_mint), Ok(AmountUnit::Decimals(_))) {
+            return Err(SpecError::BadIndex);
+        }
+
+        self.check_amount_mint(counts, value_type, amount_mint)
     }
 
-    /// An `amount` display names a mint for an integer, so the display can place the decimal point.
+    /// An `amount` display names a mint for an integer, or a `u8` that holds its decimals, so the
+    /// display can place the decimal point.
     fn check_input(&self, counts: Counts, input: &InputV1) -> Result<(), SpecError> {
         if input.flags & !(INPUT_SIGNER | INPUT_OPTIONAL) != 0 {
             return Err(SpecError::BadCode);
@@ -179,9 +187,27 @@ impl Interface<'_> {
 
         counts.check_value(amount_mint)?;
 
-        let mint_type = match amount_mint.source {
-            ValueSource::Input => self.inputs()?.get(usize::from(amount_mint.index)).map(InputV1::value_type),
-            ValueSource::Output => self.outputs()?.get(usize::from(amount_mint.index)).map(OutputV1::value_type),
+        // A decimals value with a display of its own could name the first value back.
+        if let AmountUnit::Decimals(value) = self.amount_unit(amount_mint)? {
+            if self.display_of(value)?.source != ValueSource::None {
+                return Err(SpecError::BadIndex);
+            }
+        }
+
+        if value_type.array || !value_type.base.is_unsigned() {
+            return Err(SpecError::BadIndex);
+        }
+
+        Ok(())
+    }
+
+    /// The `amount` display of the input or output that `value` names.
+    fn display_of(&self, value: ValueRef) -> Result<ValueRef, SpecError> {
+        match value.source {
+            ValueSource::Input => {
+                self.inputs()?.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?.amount_mint()
+            }
+            ValueSource::Output => self.output_amount_mint(value.index),
             ValueSource::None
             | ValueSource::Payer
             | ValueSource::Account
@@ -192,15 +218,8 @@ impl Interface<'_> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
-            | ValueSource::StatedBuild => None,
+            | ValueSource::StatedBuild => Err(SpecError::BadIndex),
         }
-        .ok_or(SpecError::BadIndex)??;
-
-        if mint_type.base != BaseType::Mint || value_type.array || !value_type.base.is_unsigned() {
-            return Err(SpecError::BadIndex);
-        }
-
-        Ok(())
     }
 
     /// An intent output is one intent, never a list of them.

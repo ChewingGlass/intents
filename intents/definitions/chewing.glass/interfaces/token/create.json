@@ -1,0 +1,35 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/token.create",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/splToken.create": ["1.0.0"],
+      "chewing.glass/token2022.create": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "creator", "type": "address", "signer": true },
+    { "name": "mint", "type": "mint", "signer": true },
+    { "name": "name", "type": "string" },
+    { "name": "symbol", "type": "string" },
+    { "name": "uri", "type": "string" },
+    { "name": "decimals", "type": "u8" },
+    { "name": "supply", "type": "u64", "display": { "amount": { "decimals": "{inputs.decimals}" } } },
+    { "name": "maxCost", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } }
+  ],
+  "outputs": [
+    { "name": "sol", "type": "mint" }
+  ],
+  "display": "Create the token {inputs.name} ({inputs.symbol}) at {inputs.mint} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} {outputs.sol}",
+  "postConditions": [
+    { "outflow": { "from": "{inputs.creator}", "mint": "{outputs.sol}", "max": "{inputs.maxCost}" },
+      "message": "{inputs.creator} sends at most {inputs.maxCost} of {outputs.sol}" },
+    { "inflow": { "to": "{inputs.creator}", "mint": "{inputs.mint}", "min": "{inputs.supply}" },
+      "message": "{inputs.creator} receives at least {inputs.supply} of {inputs.mint}" },
+    { "noOtherOutflows": { "from": "{inputs.creator}" },
+      "message": "nothing else leaves {inputs.creator}" }
+  ]
+}

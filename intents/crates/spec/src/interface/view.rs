@@ -7,9 +7,18 @@ use crate::name::{DocumentName, NameHasher};
 use crate::region::Region;
 use crate::template::{Template, TemplateScope};
 use crate::{
-    Address, DocumentHeaderV1, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError,
+    Address, BaseType, DocumentHeaderV1, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError,
     TableRefV1, ValueRef, ValueRefV1, ValueSource, LANDED_MINOR, SUGGESTIONS_MINOR,
 };
+
+/// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
+/// value that holds them. A mint that the intent creates has no decimals to read yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AmountUnit {
+    None,
+    Mint(ValueRef),
+    Decimals(ValueRef),
+}
 
 /// An interface document that `parse` validated, borrowed from its bytes. Each accessor returns
 /// entries in place.
@@ -110,6 +119,32 @@ impl<'a> Interface<'a> {
         let mints: &[ValueRefV1] = self.table(extension.output_amount_mints)?;
 
         ValueRef::try_from(*mints.get(usize::from(index)).ok_or(SpecError::BadIndex)?)
+    }
+
+    /// The unit of an `amount` display, by the type of the input or output that it names.
+    pub fn amount_unit(&self, display: ValueRef) -> Result<AmountUnit, SpecError> {
+        let named_type = match display.source {
+            ValueSource::None => return Ok(AmountUnit::None),
+            ValueSource::Input => self.inputs()?.get(usize::from(display.index)).map(InputV1::value_type),
+            ValueSource::Output => self.outputs()?.get(usize::from(display.index)).map(OutputV1::value_type),
+            ValueSource::Payer
+            | ValueSource::Account
+            | ValueSource::Address
+            | ValueSource::Literal
+            | ValueSource::Bumps
+            | ValueSource::StepOutput
+            | ValueSource::StepFact
+            | ValueSource::IntentInterface
+            | ValueSource::IntentImplementation
+            | ValueSource::StatedBuild => None,
+        }
+        .ok_or(SpecError::BadIndex)??;
+
+        match (named_type.base, named_type.array) {
+            (BaseType::Mint, false) => Ok(AmountUnit::Mint(display)),
+            (BaseType::U8, false) => Ok(AmountUnit::Decimals(display)),
+            _ => Err(SpecError::BadIndex),
+        }
     }
 
     pub(crate) fn fixed(&self) -> &'a InterfaceDocV1 {

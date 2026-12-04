@@ -43,7 +43,7 @@ struct InputDraft<'v> {
     field: Field,
     name_node: Node<'v>,
     signer: bool,
-    amount_mint: Option<Node<'v>>,
+    amount_unit: Option<UnitNode<'v>>,
     /// The kind of entry of the interface's suggestions that the input takes, such as `mint`.
     label_kind: Option<String>,
     /// The input's type has a finding. The draft keeps its place, so later inputs keep their
@@ -61,7 +61,19 @@ struct OutputDraft<'v> {
 struct AmountDisplay<'v> {
     /// Where the output's name is, for a finding about its type.
     name_pointer: String,
-    mint: Node<'v>,
+    unit: UnitNode<'v>,
+}
+
+/// What an `amount` display names: a `mint`, or a `u8` that holds the decimals.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UnitKind {
+    Mint,
+    Decimals,
+}
+
+struct UnitNode<'v> {
+    kind: UnitKind,
+    node: Node<'v>,
 }
 
 /// Stands in for the type of an input whose type has a finding. No document is written with it.

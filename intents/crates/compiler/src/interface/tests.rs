@@ -35,6 +35,14 @@ fn an_amount_display_must_name_a_mint() {
 }
 
 #[test]
+fn an_amount_display_takes_its_decimals_from_a_u8() {
+    let text = edit(TOKEN_TRANSFER, r#""mint": "{inputs.mint}" } }"#, r#""decimals": "{inputs.to}" } }"#);
+    let report = compile_interface(&text, &publishers()).unwrap_err();
+
+    assert_eq!(report.diagnostics.first().unwrap().pointer, "/inputs/3/display/amount/decimals");
+}
+
+#[test]
 fn an_interface_cannot_state_invokes_only() {
     let text = edit(TOKEN_TRANSFER, r#"{ "noOtherOutflows": { "from": "{inputs.from}" },"#, r#"{ "invokesOnly": [],"#);
     let report = compile_interface(&text, &publishers()).unwrap_err();

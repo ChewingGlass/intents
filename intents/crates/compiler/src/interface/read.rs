@@ -17,7 +17,7 @@ use crate::value_type::read_value_type;
 
 use super::{
     check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Parts, Suggestion,
-    PLACEHOLDER,
+    UnitKind, UnitNode, PLACEHOLDER,
 };
 
 impl Build {
@@ -46,6 +46,7 @@ impl Build {
         let inputs: Vec<InputV1> = drafts.iter().map(|draft| self.encode_input(draft, &names)).collect();
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
+        self.check_landed_units(&landed_drafts);
         let post_conditions = self.post_conditions(&mut object, &names);
         let flags = self.settlement(&mut object) | if read { INTERFACE_READ } else { 0 };
 
@@ -156,11 +157,27 @@ impl Build {
                 let Some(display) = &draft.display else { return ValueRefV1::default() };
                 let value_type = draft.field.shape.value_type;
                 let resolved =
-                    resolve_amount_mint(value_type, &display.name_pointer, &display.mint, names, &mut self.sink);
+                    resolve_amount_mint(value_type, &display.name_pointer, &display.unit, names, &mut self.sink);
 
                 resolved.unwrap_or_default()
             })
             .collect()
+    }
+
+    /// The planner reads a landed output's decimals from the chain, so its display names a mint.
+    fn check_landed_units(&mut self, drafts: &[OutputDraft<'_>]) {
+        let decimals = drafts
+            .iter()
+            .filter_map(|draft| draft.display.as_ref())
+            .filter(|display| display.unit.kind == UnitKind::Decimals);
+
+        for display in decimals {
+            self.sink.push(Diagnostic::new(
+                Code::InvalidValue,
+                &display.unit.node.pointer,
+                "the amount display of a landed output names a `mint`",
+            ));
+        }
     }
 
     /// A landed output is a scalar of fixed size that a read never reports, and its name differs from
@@ -246,9 +263,9 @@ impl Build {
         let value_type = draft.field.shape.value_type;
         let pointer = &draft.name_node.pointer;
         let amount_mint = draft
-            .amount_mint
+            .amount_unit
             .as_ref()
-            .and_then(|mint| resolve_amount_mint(value_type, pointer, mint, names, &mut self.sink));
+            .and_then(|unit| resolve_amount_mint(value_type, pointer, unit, names, &mut self.sink));
 
         InputV1::new(
             self.pool.add(draft.field.name.as_bytes()),
@@ -268,7 +285,7 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
         object.required("type", sink).and_then(|value_type| read_value_type(&value_type, sink)).map(stated);
     let signer = object.field("signer").and_then(|signer| signer.bool(sink)).unwrap_or(false);
     let optional = object.field("optional").and_then(|optional| optional.bool(sink)).unwrap_or(false);
-    let amount_mint = object.field("display").and_then(|display| read_display(&display, sink));
+    let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| {
         let text = kind.str(sink)?;
         let checked = sdp_intents_spec::labels::check_kind(text).map(|()| text.to_owned());
@@ -281,7 +298,7 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
         field: Field { name: name?, shape: Shape { value_type: value_type.unwrap_or(PLACEHOLDER), optional } },
         name_node: name_node?,
         signer,
-        amount_mint,
+        amount_unit,
         label_kind,
         failed: value_type.is_none(),
     })
@@ -311,17 +328,28 @@ fn stated(value_type: ValueType) -> ValueType {
     }
 }
 
-/// `{ "amount": { "mint": "{inputs.mint}" } }`.
-fn read_display<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<Node<'v>> {
+/// `{ "amount": { "mint": "{inputs.mint}" } }`, or `{ "amount": { "decimals": "{inputs.decimals}" } }`
+/// for a mint that the intent creates.
+fn read_display<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<UnitNode<'v>> {
     let mut display = node.object(sink)?;
     let amount = display.required("amount", sink);
     display.finish(sink);
 
-    let mut amount = amount?.object(sink)?;
-    let mint = amount.required("mint", sink);
+    let amount = amount?;
+    let pointer = amount.pointer.clone();
+    let mut amount = amount.object(sink)?;
+    let mint = amount.field("mint");
+    let decimals = amount.field("decimals");
     amount.finish(sink);
 
-    mint
+    match (mint, decimals) {
+        (Some(node), None) => Some(UnitNode { kind: UnitKind::Mint, node }),
+        (None, Some(node)) => Some(UnitNode { kind: UnitKind::Decimals, node }),
+        (Some(_), Some(_)) | (None, None) => {
+            sink.push(Diagnostic::new(Code::InvalidValue, &pointer, "an amount display names a `mint` or `decimals`"));
+            None
+        }
+    }
 }
 
 fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> {
@@ -329,49 +357,50 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let name_node = object.required("name", sink);
     let name = name_node.as_ref().and_then(|name| name.str(sink).map(str::to_owned));
     let value_type = object.required("type", sink).and_then(|value_type| read_value_type(&value_type, sink));
-    let amount_mint = object.field("display").and_then(|display| read_display(&display, sink));
+    let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     object.finish(sink);
 
-    let display = amount_mint.zip(name_node).map(|(mint, name)| AmountDisplay { name_pointer: name.pointer, mint });
+    let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
     let field = Field { name: name?, shape: Shape { value_type: value_type?, optional: false } };
 
     Some(OutputDraft { field, display })
 }
 
-/// The display places the decimal point with the mint's decimals, so the input must be an
-/// unsigned integer and the reference must name a mint.
+/// The display places the decimal point with the mint's decimals, or with a `u8` that holds them, so
+/// the input must be an unsigned integer.
 fn resolve_amount_mint(
     value_type: ValueType,
     name_pointer: &str,
-    mint: &Node<'_>,
+    unit: &UnitNode<'_>,
     names: &Names<'_>,
     sink: &mut Sink,
 ) -> Option<ValueRefV1> {
-    let reference = match parse_value(mint.str(sink)?) {
+    let node = &unit.node;
+    let reference = match parse_value(node.str(sink)?) {
         Ok(ValueText::Reference(reference)) => reference,
         Ok(ValueText::Literal(_)) => {
             sink.push(
-                Diagnostic::new(Code::InvalidValue, &mint.pointer, "the mint of an amount display must be a reference")
-                    .help("name a mint input or output, such as `{inputs.mint}`"),
+                Diagnostic::new(Code::InvalidValue, &node.pointer, "an amount display must name a reference")
+                    .help("name a mint input or output, such as `{inputs.mint}`, or a u8 such as `{inputs.decimals}`"),
             );
 
             return None;
         }
 
         Err(reason) => {
-            sink.push(Diagnostic::new(Code::BadTemplate, &mint.pointer, reason));
+            sink.push(Diagnostic::new(Code::BadTemplate, &node.pointer, reason));
             return None;
         }
     };
 
-    let resolved = names.resolve(reference, &mint.pointer, sink)?;
+    let resolved = names.resolve(reference, &node.pointer, sink)?;
+    let (expected, message) = match unit.kind {
+        UnitKind::Mint => (BaseType::Mint, "the mint of an amount display must name a `mint`"),
+        UnitKind::Decimals => (BaseType::U8, "the decimals of an amount display must name a `u8`"),
+    };
 
-    if resolved.shape.value_type != (ValueType { base: BaseType::Mint, array: false }) {
-        sink.push(Diagnostic::new(
-            Code::InvalidValue,
-            &mint.pointer,
-            "the mint of an amount display must name a `mint`",
-        ));
+    if resolved.shape.value_type != (ValueType { base: expected, array: false }) {
+        sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, message));
         return None;
     }
 

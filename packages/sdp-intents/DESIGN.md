@@ -133,6 +133,11 @@ the service writes the intent, so a waiver in it would let the service choose to
 Interface postconditions bound every implementation. Inputs have value types and no encoding. A
 postcondition on an output, such as a vault's share mint, trusts the recipe (4.3).
 
+An `amount` display places the decimal point with the decimals of the mint that it names. A mint
+that the intent creates has no decimals onchain yet, so the display can name a `u8` input that
+holds them: `{ "amount": { "decimals": "{inputs.decimals}" } }` (`chewing.glass/token.create`). A
+landed output's display names a mint.
+
 **Implementation, builder.**
 
 ```json

@@ -73,7 +73,7 @@ pub use implementation::{
     MAX_EVENT_LAYOUT_NODES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use intent::{Intent, IntentOptions};
-pub use interface::{check_minor_successor, CompatError, Interface};
+pub use interface::{check_minor_successor, AmountUnit, CompatError, Interface};
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::CheckKind;
 pub use refs::{ValueRef, ValueSource};

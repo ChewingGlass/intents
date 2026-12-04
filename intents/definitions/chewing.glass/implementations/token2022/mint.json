@@ -1,0 +1,113 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/token2022.mint",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.mint@^1",
+  "applies": [
+    {
+      "account": "{inputs.mint}",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+    }
+  ],
+  "message": "mint {inputs.amount} of the Token-2022 mint {inputs.mint} to {inputs.to}, signed by its mint authority {inputs.authority}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "rentPayer",
+        "address": "{payers.rent}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "authority",
+        "address": "{inputs.authority}",
+        "signer": true
+      },
+      {
+        "name": "to",
+        "address": "{inputs.to}"
+      },
+      {
+        "name": "mint",
+        "address": "{inputs.mint}",
+        "writable": true
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      },
+      {
+        "name": "tokenProgram",
+        "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      },
+      {
+        "name": "destination",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "{accounts.tokenProgram}"
+          }
+        }
+      }
+    ],
+    "instructions": [
+      {
+        "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "accounts": [
+          "rentPayer",
+          "destination",
+          "to",
+          "mint",
+          "systemProgram",
+          "tokenProgram"
+        ],
+        "data": [
+          {
+            "value": "01",
+            "encoding": "hex"
+          }
+        ]
+      },
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": [
+          "mint",
+          "destination",
+          "authority"
+        ],
+        "data": [
+          {
+            "value": "0e",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "read": {
+              "account": "{accounts.mint}",
+              "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+              "offset": "44",
+              "length": "1"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+      ],
+      "message": "only Token-2022 and ATA instructions run"
+    }
+  ]
+}

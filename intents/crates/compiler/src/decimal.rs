@@ -10,7 +10,7 @@
 //! another address for the output.
 
 pub use sdp_intents_spec::mint::{mint_decimals, MintAccount};
-use sdp_intents_spec::{Address, Implementation, Interface, ValueRef, ValueSource};
+use sdp_intents_spec::{Address, BaseType, Implementation, Interface, ValueRef, ValueSource};
 use serde_json::Value;
 
 use crate::diagnostic::{Code, Diagnostic, Report};
@@ -39,10 +39,12 @@ pub struct BoundMint {
     pub mint: Address,
 }
 
+/// Where a decimal amount's decimals come from: a mint, or a `u8` input of the request itself.
 #[derive(Clone, Copy)]
 enum AmountMint {
     Input(Address),
     Bound(BoundOutput),
+    Decimals(u8),
 }
 
 impl AmountMint {
@@ -50,6 +52,7 @@ impl AmountMint {
         match self {
             Self::Input(mint) => Some(mint),
             Self::Bound(output) => bound.iter().find(|known| known.bound == output).map(|known| known.mint),
+            Self::Decimals(_) => None,
         }
     }
 }
@@ -66,7 +69,7 @@ struct DecimalAmount {
 pub fn bound_outputs(request: &Value, catalog: &Catalog) -> Vec<BoundOutput> {
     let outputs = decimal_amounts(request, catalog).amounts.into_iter().filter_map(|amount| match amount.mint {
         AmountMint::Bound(output) => Some(output),
-        AmountMint::Input(_) => None,
+        AmountMint::Input(_) | AmountMint::Decimals(_) => None,
     });
 
     unique(outputs)
@@ -113,17 +116,22 @@ pub fn with_base_units(
     let mut rewritten = request.clone();
 
     for amount in amounts {
-        let converted = amount
-            .mint
-            .address(bound)
-            .ok_or_else(|| "the address of the output that names the mint is not resolved".to_owned())
-            .and_then(|mint| {
-                decimals
-                    .iter()
-                    .find(|known| known.mint == mint)
-                    .ok_or_else(|| format!("the decimals of mint {} are unknown", base58(&mint)))
-            })
-            .and_then(|known| base_units(&amount.text, known.decimals));
+        let mint_decimals = |mint: AmountMint| {
+            let mint = mint
+                .address(bound)
+                .ok_or_else(|| "the address of the output that names the mint is not resolved".to_owned())?;
+
+            decimals
+                .iter()
+                .find(|known| known.mint == mint)
+                .map(|known| known.decimals)
+                .ok_or_else(|| format!("the decimals of mint {} are unknown", base58(&mint)))
+        };
+        let amount_decimals = match amount.mint {
+            AmountMint::Decimals(stated) => Ok(stated),
+            AmountMint::Input(_) | AmountMint::Bound(_) => mint_decimals(amount.mint),
+        };
+        let converted = amount_decimals.and_then(|known| base_units(&amount.text, known));
 
         match (converted, rewritten.pointer_mut(&amount.pointer)) {
             (Ok(units), Some(slot)) => *slot = Value::from(units),
@@ -209,7 +217,17 @@ impl RequestIntent<'_> {
             };
             let input_pointer = format!("{}/inputs/{name}", self.pointer);
             let reference = ValueRef::try_from(input.amount_mint).ok();
+            let decimals_input = |index: u8| {
+                let is_u8 = inputs.get(usize::from(index))?.value_type().ok()?.base == BaseType::U8;
+                let value = values?.get(*names.get(usize::from(index))?)?;
+                let stated = value.as_u64().or_else(|| value.as_str()?.parse().ok())?;
+
+                is_u8.then(|| u8::try_from(stated).ok()).flatten()
+            };
             let mint = match reference {
+                Some(ValueRef { source: ValueSource::Input, index }) if decimals_input(index).is_some() => {
+                    decimals_input(index).map(AmountMint::Decimals)
+                }
                 Some(ValueRef { source: ValueSource::Input, index }) => names
                     .get(usize::from(index))
                     .and_then(|mint_name| values?.get(*mint_name)?.as_str())
