@@ -122,6 +122,97 @@ export async function marinadeMinimum(state: string, lamports: bigint): Promise<
   return (quoted * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
 }
 
+/// A Whirlpool's fee rate in millionths, then its liquidity, then its square-root price in Q64.64.
+const WHIRLPOOL_FEE_OFFSET = 45;
+const WHIRLPOOL_SQRT_PRICE_OFFSET = 65;
+/// A swap can cross ticks, so its minimum allows more than a curve trade does.
+const SWAP_MARGIN = 0.02;
+
+/// The base units that swapping `amount` in a Whirlpool receives at least, from the pool's price
+/// and fee less the margin. `sellsA` says whether the swap sells the pool's mint A.
+export async function whirlpoolMinimum(
+  pool: string,
+  sellsA: boolean,
+  amount: bigint
+): Promise<bigint> {
+  const bytes = await accountBytes(
+    pool,
+    WHIRLPOOL_FEE_OFFSET,
+    WHIRLPOOL_SQRT_PRICE_OFFSET + 16 - WHIRLPOOL_FEE_OFFSET
+  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const feeMillionths = BigInt(view.getUint16(0, true));
+  const at = WHIRLPOOL_SQRT_PRICE_OFFSET - WHIRLPOOL_FEE_OFFSET;
+  const sqrtPrice = view.getBigUint64(at, true) | (view.getBigUint64(at + 8, true) << 64n);
+  if (sqrtPrice === 0n) return fail({ kind: "notOnDevnet", reason: "the pool holds no price" });
+
+  const priceX128 = sqrtPrice * sqrtPrice;
+  const afterFee = (amount * (1_000_000n - feeMillionths)) / 1_000_000n;
+  const quoted = sellsA ? (afterFee * priceX128) >> 128n : (afterFee << 128n) / priceX128;
+
+  return (quoted * BigInt(Math.round((1 - SWAP_MARGIN) * 10_000))) / 10_000n;
+}
+
+/// A Kamino Lend reserve's available liquidity and borrowed amount (scaled by 2^60), and its
+/// collateral supply.
+const RESERVE_AVAILABLE_OFFSET = 224;
+const RESERVE_COLLATERAL_SUPPLY_OFFSET = 2592;
+
+interface ReserveTotals {
+  liquidity: bigint;
+  supply: bigint;
+}
+
+async function reserveTotals(reserve: string): Promise<ReserveTotals> {
+  const [liquid, collateral] = await Promise.all([
+    accountBytes(reserve, RESERVE_AVAILABLE_OFFSET, 24),
+    accountBytes(reserve, RESERVE_COLLATERAL_SUPPLY_OFFSET, 8),
+  ]);
+  const view = new DataView(liquid.buffer, liquid.byteOffset, liquid.byteLength);
+  const borrowedScaled = view.getBigUint64(8, true) | (view.getBigUint64(16, true) << 64n);
+  const supply = new DataView(collateral.buffer, collateral.byteOffset, 8).getBigUint64(0, true);
+  if (supply === 0n)
+    return fail({ kind: "notOnDevnet", reason: "the reserve has no collateral supply" });
+
+  return { liquidity: view.getBigUint64(0, true) + (borrowedScaled >> 60n), supply };
+}
+
+function lessSlippage(amount: bigint): bigint {
+  return (amount * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
+}
+
+/// The collateral that depositing `amount` mints at least, less the margin.
+export async function reserveDepositMinimum(reserve: string, amount: bigint): Promise<bigint> {
+  const totals = await reserveTotals(reserve);
+
+  return lessSlippage((amount * totals.supply) / totals.liquidity);
+}
+
+export interface Redemption {
+  shares: bigint;
+  minAmount: bigint;
+}
+
+/// The collateral that withdrawing `amount` burns, at most `held`, and the asset it returns at least.
+export async function reserveRedemption(
+  reserve: string,
+  amount: bigint,
+  held: bigint
+): Promise<Redemption> {
+  const totals = await reserveTotals(reserve);
+  const needed = (amount * totals.supply + totals.liquidity - 1n) / totals.liquidity;
+  const shares = needed < held ? needed : held;
+
+  return { shares, minAmount: lessSlippage((shares * totals.liquidity) / totals.supply) };
+}
+
+/// The asset that `shares` of the reserve's collateral redeem for now, in base units.
+export async function reserveValue(reserve: string, shares: bigint): Promise<bigint> {
+  const totals = await reserveTotals(reserve);
+
+  return (shares * totals.liquidity) / totals.supply;
+}
+
 /// A decimal as base units, rounded down.
 export function units(decimalText: string, decimals: number): bigint {
   const [whole = "0", fraction = ""] = decimalText.split(".");

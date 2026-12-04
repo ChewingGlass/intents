@@ -2,7 +2,7 @@
 // book and the multisigs live in the page until they are read from the chain.
 
 import { short } from "./addresses";
-import { type EarnPosition, earnValue, type StakePosition, type Validator } from "./positions";
+import type { EarnPosition, StakePosition, Validator } from "./positions";
 import type { Coin } from "./pump";
 import { type Holding, TOKENS } from "./tokens";
 
@@ -282,7 +282,7 @@ export function stakeOf(wallet: WalletState, slots: Slots): StakePosition | unde
 
 export function earnedIn(wallet: WalletState, asset: string): number {
   const position = wallet.earn.find((p) => p.asset === asset);
-  return position === undefined ? 0 : earnValue(position);
+  return position?.value ?? 0;
 }
 
 export function coinOf(wallet: WalletState, symbol: string): Coin | undefined {
@@ -329,7 +329,7 @@ export function sentence(action: Action, slots: Slots, wallet: WalletState): str
         : `Unstake ${stake.amount} SOL from ${stake.validator}`;
     }
     case "deposit":
-      return `Earn on ${gap(slots.amount)} ${gap(slots.token)} with ${gap(slots.provider)}`;
+      return `Earn interest on ${gap(slots.amount)} ${gap(slots.token)} with ${gap(slots.provider)}`;
     case "withdraw":
       return `Withdraw ${gap(slots.amount)} ${gap(slots.token)} from ${gap(slots.provider)}`;
     case "launch":

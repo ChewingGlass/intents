@@ -14,6 +14,7 @@ const TOKEN_PROGRAMS = [
 export interface TokenBalance {
   mint: string;
   amount: number;
+  units: bigint;
   decimals: number;
 }
 
@@ -30,7 +31,11 @@ const TokenAccounts = z.object({
           parsed: z.object({
             info: z.object({
               mint: z.string(),
-              tokenAmount: z.object({ uiAmount: z.nullable(z.number()), decimals: z.number() }),
+              tokenAmount: z.object({
+                amount: z.string().regex(/^\d+$/),
+                uiAmount: z.nullable(z.number()),
+                decimals: z.number(),
+              }),
             }),
           }),
         }),
@@ -65,6 +70,7 @@ export async function tokenBalances(owner: string): Promise<TokenBalance[]> {
       mint,
       decimals: tokenAmount.decimals,
       amount: (known?.amount ?? 0) + amount,
+      units: (known?.units ?? 0n) + BigInt(tokenAmount.amount),
     });
   }
 

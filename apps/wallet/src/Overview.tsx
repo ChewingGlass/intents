@@ -8,7 +8,7 @@ import { short } from "./addresses";
 
 import type { Completion } from "./completions";
 import { type ActionId, actionOf, type WalletState } from "./data";
-import { earnValue, type StakePosition, type StakeStatus } from "./positions";
+import type { StakePosition, StakeStatus } from "./positions";
 import { PROVIDERS } from "./providers";
 import { balance, LIQUID_RATE } from "./tokens";
 
@@ -35,7 +35,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
       0
     );
   const stakedWith = [...native.map((s) => s.validator), ...liquid];
-  const earning = wallet.earn.map((p) => `${format(earnValue(p))} ${p.asset}`);
+  const earning = wallet.earn.map((p) => `${format(p.value)} ${p.asset}`);
 
   return (
     <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
@@ -126,7 +126,7 @@ export function Positions(props: {
             </List.Media>
             <List.Content>
               <List.Title>
-                {format(earnValue(position))} {position.asset} lent
+                {format(position.value)} {position.asset} lent
               </List.Title>
               <List.Description>With Kamino Lend</List.Description>
             </List.Content>

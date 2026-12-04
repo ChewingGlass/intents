@@ -6,13 +6,21 @@ import type { Collectible, Contact } from "@/data";
 import { collectiblesOf } from "@/devnet/collectibles";
 import { service } from "@/devnet/config";
 import { curvesOf } from "@/devnet/curves";
-import { type MintName, mintNames, solBalance, tokenBalances } from "@/devnet/holdings";
+import {
+  type MintName,
+  mintNames,
+  solBalance,
+  type TokenBalance,
+  tokenBalances,
+} from "@/devnet/holdings";
+import { reserveValue } from "@/devnet/quotes";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { stakesOf } from "@/devnet/stakes";
 import {
   type EarnPosition,
-  KAMINO_RESERVES,
+  type LendReserve,
+  reserveOfCollateral,
   type StakePosition,
   type Validator,
 } from "@/positions";
@@ -32,7 +40,7 @@ export interface VaultReading {
 /// A Pump.fun coin has 6 decimals.
 const COIN_UNITS = 1_000_000;
 
-function tokenInfo(mint: string, decimals: number, names: Map<string, MintName>): TokenInfo {
+export function tokenInfo(mint: string, decimals: number, names: Map<string, MintName>): TokenInfo {
   const named = names.get(mint);
 
   return (
@@ -46,27 +54,43 @@ function tokenInfo(mint: string, decimals: number, names: Map<string, MintName>)
   );
 }
 
+async function positionIn(reserve: LendReserve, shares: bigint): Promise<EarnPosition> {
+  const value = await reserveValue(reserve.reserve, shares);
+
+  return {
+    asset: reserve.asset,
+    shares,
+    value: Number(value) / 10 ** TOKENS[reserve.asset].decimals,
+  };
+}
+
+function earnPositions(balances: TokenBalance[]): Promise<EarnPosition[]> {
+  return Promise.all(
+    balances.flatMap((balance) => {
+      const reserve = reserveOfCollateral(balance.mint);
+      return reserve === undefined ? [] : [positionIn(reserve, balance.units)];
+    })
+  );
+}
+
 /// `validators` names the vote accounts that the vault's stakes delegate to.
 export async function readVault(vault: string, validators: Validator[]): Promise<VaultReading> {
   const [sol, balances] = await Promise.all([solBalance(vault), tokenBalances(vault)]);
-  const [stakes, collectibles, curves, book] = await Promise.all([
+  const [earn, stakes, collectibles, curves, book] = await Promise.all([
+    earnPositions(balances),
     stakesOf(vault, validators),
     collectiblesOf(vault),
     curvesOf(balances.map((balance) => balance.mint)),
     serviceCall(() => service.book(vault)),
   ]);
-  const collateral = new Map(KAMINO_RESERVES.map((reserve) => [reserve.collateralMint, reserve]));
   const unnamed = balances.filter(
-    (balance) => !collateral.has(balance.mint) && tokenOfMint(balance.mint) === undefined
+    (balance) =>
+      reserveOfCollateral(balance.mint) === undefined && tokenOfMint(balance.mint) === undefined
   );
   const names = await mintNames(unnamed.map((balance) => balance.mint));
 
-  const earn = balances.flatMap((balance) => {
-    const reserve = collateral.get(balance.mint);
-    return reserve === undefined ? [] : [{ asset: reserve.asset, collateral: balance.amount }];
-  });
   const tokens = balances
-    .filter((balance) => !collateral.has(balance.mint))
+    .filter((balance) => reserveOfCollateral(balance.mint) === undefined)
     .map((balance) => ({
       ...tokenInfo(balance.mint, balance.decimals, names),
       amount: balance.amount,

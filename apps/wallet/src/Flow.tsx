@@ -67,7 +67,7 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
   const settled = settledKey === JSON.stringify(slots) ? slots : null;
   const complete =
     settled !== null && Object.keys(problemsOf(action, settled, props.wallet)).length === 0;
-  const runs = runsOnDevnet(action, slots, props.wallet);
+  const runs = runsOnDevnet(action);
 
   const planned = useQuery({
     queryKey: ["plan", session.bunker.vault, action.id, settledKey],
@@ -76,7 +76,7 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
       if (chosen === null) return null;
 
       const planned = await plan(chosen.intent, session.payer, session.bunker.vault);
-      const guarantees = await guaranteesOf(planned.intent, props.wallet);
+      const guarantees = await guaranteesOf(planned.intent, chosen.outputs, props.wallet);
 
       return { planned, newKeys: chosen.newKeys, guarantees };
     },

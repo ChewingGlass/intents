@@ -54,8 +54,7 @@ export interface LendReserve {
   market: string;
   collateral: string;
   collateralMint: string;
-  /** Asset per collateral token, as the reserve reports it. Both devnet reserves are at 1. */
-  exchangeRate: number;
+  collateralDecimals: number;
 }
 
 export const KAMINO_RESERVES: LendReserve[] = [
@@ -68,7 +67,7 @@ export const KAMINO_RESERVES: LendReserve[] = [
     collateral: "kUSDC",
     // biome-ignore lint/security/noSecrets: a public devnet account.
     collateralMint: "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd",
-    exchangeRate: 1,
+    collateralDecimals: 6,
   },
   {
     asset: "SOL",
@@ -79,7 +78,7 @@ export const KAMINO_RESERVES: LendReserve[] = [
     collateral: "kSOL",
     // biome-ignore lint/security/noSecrets: a public devnet account.
     collateralMint: "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
-    exchangeRate: 1,
+    collateralDecimals: 6,
   },
 ];
 
@@ -99,7 +98,10 @@ export interface StakePosition {
 
 export interface EarnPosition {
   asset: LendReserve["asset"];
-  collateral: number;
+  /** The collateral the vault holds, in base units. */
+  shares: bigint;
+  /** What the shares redeem for at the reserve's current rate, in the asset. */
+  value: number;
 }
 
 /// The validators that devnet lists, then the liquid staking pools.
@@ -115,21 +117,8 @@ export function reserveFor(asset: string): LendReserve | undefined {
   return KAMINO_RESERVES.find((reserve) => reserve.asset === asset);
 }
 
-/// The collateral a deposit asks for at least, rounded down.
-export function collateralForDeposit(amount: number, asset: string): number {
-  return roundDown(amount / (reserveFor(asset)?.exchangeRate ?? 1), 4);
-}
-
-/// The collateral a withdrawal burns, rounded up so it receives the whole amount, and at most what
-/// the position holds.
-export function collateralToRedeem(amount: number, position: EarnPosition | undefined): number {
-  const needed =
-    Math.ceil((amount / (reserveFor(position?.asset ?? "")?.exchangeRate ?? 1)) * 1e4) / 1e4;
-  return Math.min(needed, position?.collateral ?? 0);
-}
-
-export function earnValue(position: EarnPosition): number {
-  return position.collateral * (reserveFor(position.asset)?.exchangeRate ?? 1);
+export function reserveOfCollateral(mint: string): LendReserve | undefined {
+  return KAMINO_RESERVES.find((reserve) => reserve.collateralMint === mint);
 }
 
 /// The liquid token a pool pays for `sol`, rounded down.

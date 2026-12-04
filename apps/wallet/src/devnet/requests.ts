@@ -18,36 +18,41 @@ import {
   curveSellMinimum,
   launchMinimum,
   marinadeMinimum,
+  reserveDepositMinimum,
+  reserveRedemption,
   stakePoolMinimum,
   units,
+  whirlpoolMinimum,
 } from "@/devnet/quotes";
 import type { NewKey } from "@/devnet/send";
-import { LIQUID_STAKE_INTERFACE, stakeTargetOf } from "@/positions";
+import { LIQUID_STAKE_INTERFACE, reserveFor, stakeTargetOf } from "@/positions";
 import { PROVIDERS, providerOf } from "@/providers";
-import { SOL_MINT } from "@/tokens";
+import { isKnown, poolFor, SOL_MINT, TOKENS } from "@/tokens";
 
 const SOL_DECIMALS = 9;
 const COIN_DECIMALS = 6;
 
-/// An intent, with the keys that the page made for the accounts it creates.
+/// An intent, with the keys that the page made for the accounts it creates, and the outputs that
+/// the page knows before the plan, which the guarantees name.
 export interface PlannedIntent {
   intent: IntentRequest;
   newKeys: NewKey[];
+  outputs: Record<string, string>;
 }
 
-/// Whether the action runs on devnet today with the slots chosen so far. The others show their
-/// sentence and sign nothing.
-export function runsOnDevnet(action: Action, slots: Slots, wallet: WalletState): boolean {
+/// Whether the action runs on devnet today. The others show their sentence and sign nothing.
+export function runsOnDevnet(action: Action): boolean {
   switch (action.id) {
     case "send":
+    case "swap":
+    case "stake":
     case "unstake":
+    case "deposit":
+    case "withdraw":
     case "launch":
     case "mint":
-    case "stake":
     case "contact":
       return true;
-    case "swap":
-      return providerOf(action, slots, wallet)?.id !== "orca";
     default:
       return false;
   }
@@ -129,7 +134,7 @@ async function launchIntent(
     },
   };
 
-  return { intent, newKeys: [mint] };
+  return { intent, newKeys: [mint], outputs: {} };
 }
 
 /// A Metaplex Core collectible that the vault owns. The asset is a key that the page makes for it.
@@ -153,7 +158,7 @@ async function mintIntent(
     },
   };
 
-  return { intent, newKeys: [asset] };
+  return { intent, newKeys: [asset], outputs: {} };
 }
 
 /// A trade on a coin's Pump.fun curve. Its minimum comes from the curve's live reserves.
@@ -199,7 +204,98 @@ async function swapIntent(
     return { interface: action.interface, implementation, inputs };
   }
 
-  return null;
+  return provider?.id === "orca" ? orcaIntent(action, slots, wallet) : null;
+}
+
+/// A swap in an Orca Whirlpool. A SOL side uses the implementation that wraps or unwraps SOL in the
+/// same transaction, so the vault needs no wrapped SOL.
+async function orcaIntent(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Promise<IntentRequest | null> {
+  const pool = poolFor(slots.token, slots.toToken);
+  const selling = wallet.holdings.find((holding) => holding.symbol === slots.token);
+  const buying = isKnown(slots.toToken) ? TOKENS[slots.toToken] : undefined;
+  if (pool === undefined || selling === undefined || buying === undefined) return null;
+
+  const variant = slots.token === "SOL" ? ".fromSol" : slots.toToken === "SOL" ? ".toSol" : "";
+  const amount = units(slots.amount, selling.decimals);
+  const minOut = await whirlpoolMinimum(pool.address, pool.pair[0] === slots.token, amount);
+  const inputs = {
+    owner: wallet.vault,
+    sell: selling.mint,
+    buy: buying.mint,
+    amount: amount.toString(),
+    minOut: minOut.toString(),
+    pool: pool.address,
+  };
+
+  return {
+    interface: action.interface,
+    implementation: `chewing.glass/orca.whirlpools.swap${variant}@^1`,
+    inputs,
+  };
+}
+
+/// A deposit into a Kamino Lend reserve. A SOL deposit uses the implementation that wraps it.
+async function depositIntent(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Promise<PlannedIntent | null> {
+  const reserve = reserveFor(slots.token);
+  const holding = wallet.holdings.find((candidate) => candidate.symbol === slots.token);
+  if (reserve === undefined || holding === undefined) return null;
+
+  const amount = units(slots.amount, holding.decimals);
+  const minShares = await reserveDepositMinimum(reserve.reserve, amount);
+  const sol = slots.token === "SOL" ? ".sol" : "";
+  const inputs = {
+    owner: wallet.vault,
+    vault: reserve.reserve,
+    asset: holding.mint,
+    amount: amount.toString(),
+    minShares: minShares.toString(),
+  };
+
+  const intent = {
+    interface: action.interface,
+    implementation: `chewing.glass/kamino.lend.vault.deposit${sol}@^1`,
+    inputs,
+  };
+
+  return { intent, newKeys: [], outputs: { shareMint: reserve.collateralMint } };
+}
+
+/// A withdrawal from a Kamino Lend reserve, burning at most the collateral the vault holds.
+async function withdrawIntent(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Promise<PlannedIntent | null> {
+  const reserve = reserveFor(slots.token);
+  const position = wallet.earn.find((candidate) => candidate.asset === slots.token);
+  if (reserve === undefined || position === undefined) return null;
+
+  const amount = units(slots.amount, TOKENS[reserve.asset].decimals);
+  const { shares, minAmount } = await reserveRedemption(reserve.reserve, amount, position.shares);
+  const sol = slots.token === "SOL" ? ".sol" : "";
+  const inputs = {
+    owner: wallet.vault,
+    vault: reserve.reserve,
+    asset: TOKENS[reserve.asset].mint,
+    shares: shares.toString(),
+    minAmount: minAmount.toString(),
+  };
+
+  const intent = {
+    interface: action.interface,
+    implementation: `chewing.glass/kamino.lend.vault.withdraw${sol}@^1`,
+    inputs,
+  };
+
+  return { intent, newKeys: [], outputs: { shareMint: reserve.collateralMint } };
 }
 
 /// A label in the vault's own book. The bunker prints only this book's labels in a text.
@@ -249,7 +345,7 @@ export async function intentFor(
   wallet: WalletState
 ): Promise<PlannedIntent | null> {
   const plain = (intent: IntentRequest | null) =>
-    intent === null ? null : { intent, newKeys: [] };
+    intent === null ? null : { intent, newKeys: [], outputs: {} };
 
   switch (action.id) {
     case "send":
@@ -258,6 +354,10 @@ export async function intentFor(
       return plain(await stakeIntent(slots, wallet, action));
     case "swap":
       return plain(await swapIntent(action, slots, wallet));
+    case "deposit":
+      return depositIntent(action, slots, wallet);
+    case "withdraw":
+      return withdrawIntent(action, slots, wallet);
     case "unstake":
       return plain(unstakeIntent(action, slots, wallet));
     case "contact":

@@ -1,6 +1,4 @@
-// The tokens the mock knows, and the Orca Whirlpools that trade them. Every price is an example.
-
-import { exampleAddress } from "./addresses";
+// The tokens the wallet names, and the Orca Whirlpools that trade them on devnet.
 
 export type TokenColor = "violet" | "emerald" | "sky" | "teal" | "cyan" | "pink" | "indigo";
 
@@ -38,6 +36,14 @@ export const TOKENS = {
     decimals: 9,
     color: "teal",
   },
+  devUSDC: {
+    // biome-ignore lint/security/noSecrets: a public devnet mint.
+    mint: "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+    symbol: "devUSDC",
+    name: "Orca devnet USDC",
+    decimals: 6,
+    color: "emerald",
+  },
   JitoSOL: {
     // biome-ignore lint/security/noSecrets: a public devnet mint.
     mint: "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
@@ -60,29 +66,17 @@ export const SOL_RESERVE = 0.01;
 /// SOL per token for the liquid staking tokens, as their pools report it.
 export const LIQUID_RATE: Record<"mSOL" | "JitoSOL", number> = { mSOL: 1.29, JitoSOL: 1.24 };
 
-const USD_PRICE: Record<KnownSymbol, number> = {
-  SOL: 140,
-  USDC: 1,
-  mSOL: 140 * LIQUID_RATE.mSOL,
-  JitoSOL: 140 * LIQUID_RATE.JitoSOL,
-};
-
+/// A devnet Whirlpool: its two tokens by symbol, as mint A and mint B.
 export interface Whirlpool {
   pair: [KnownSymbol, KnownSymbol];
   address: string;
-  fee: number;
 }
 
-export const WHIRLPOOLS: Whirlpool[] = (
-  [
-    ["SOL", "USDC", 0.0004],
-    ["mSOL", "SOL", 0.0001],
-    ["JitoSOL", "SOL", 0.0001],
-  ] as const
-).map(([a, b, fee]) => ({ pair: [a, b], address: exampleAddress(`whirlpool-${a}-${b}`), fee }));
-
-/// The worst price a swap or a bonding-curve trade accepts, below the quote.
-export const SLIPPAGE = 0.01;
+/// Orca's devnet pools that the wallet offers. Each holds its price, so the page reads it live.
+export const WHIRLPOOLS: Whirlpool[] = [
+  // biome-ignore lint/security/noSecrets: a public devnet pool.
+  { pair: ["SOL", "devUSDC"], address: "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt" },
+];
 
 export function isKnown(symbol: string): symbol is KnownSymbol {
   return symbol in TOKENS;
@@ -120,16 +114,4 @@ export function poolFor(from: string, to: string): Whirlpool | undefined {
 /// The tokens that one Whirlpool trades for `from`.
 export function swapPartners(from: string): KnownSymbol[] {
   return WHIRLPOOLS.flatMap(({ pair: [a, b] }) => (a === from ? [b] : b === from ? [a] : []));
-}
-
-/// What a swap receives at the pool's price after its fee, before slippage.
-export function quote(from: string, to: string, amount: number): number | undefined {
-  const pool = poolFor(from, to);
-  if (pool === undefined || !isKnown(from) || !isKnown(to)) return undefined;
-  return (amount * USD_PRICE[from] * (1 - pool.fee)) / USD_PRICE[to];
-}
-
-export function minimumOut(from: string, to: string, amount: number): number {
-  const out = quote(from, to, amount) ?? 0;
-  return roundDown(out * (1 - SLIPPAGE), isKnown(to) ? TOKENS[to].decimals : 6);
 }
