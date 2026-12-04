@@ -35,27 +35,40 @@ function database(): Promise<IDBDatabase> {
   });
 }
 
-/// The kept key, or a new one that the page keeps. A browser that blocks IndexedDB gets a key for
-/// this page load only.
-async function keyPair(): Promise<CryptoKeyPair> {
+/// The key kept under `name`, or `null` when there is none or the browser blocks IndexedDB.
+export async function keptKeyPair(name: string): Promise<CryptoKeyPair | null> {
   try {
     const db = await database();
     const found = await request<CryptoKeyPair | undefined>(() =>
-      db.transaction(STORE).objectStore(STORE).get(KEY)
+      db.transaction(STORE).objectStore(STORE).get(name)
     );
-    if (found !== undefined) return found;
 
-    const keys = await generateKeyPair();
-    await request(() => db.transaction(STORE, "readwrite").objectStore(STORE).put(keys, KEY));
-
-    return keys;
+    return found ?? null;
   } catch {
-    return generateKeyPair();
+    return null;
   }
 }
 
+/// The kept key under `name`, or a new one that the page keeps. A browser that blocks IndexedDB
+/// gets a key for this page load only.
+export async function keepKeyPair(name: string): Promise<CryptoKeyPair> {
+  const found = await keptKeyPair(name);
+  if (found !== null) return found;
+
+  const keys = await generateKeyPair();
+
+  try {
+    const db = await database();
+    await request(() => db.transaction(STORE, "readwrite").objectStore(STORE).put(keys, name));
+  } catch {
+    // The key then lasts for this page load only.
+  }
+
+  return keys;
+}
+
 export async function loadFeePayer(): Promise<FeePayer> {
-  return keySigner(await keyPair());
+  return keySigner(await keepKeyPair(KEY));
 }
 
 /// Asks the RPC's faucet for `amount` SOL. Public devnet closed its RPC faucet, so the answer is

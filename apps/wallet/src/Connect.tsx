@@ -1,6 +1,11 @@
-import { RiCheckLine, RiShieldKeyholeFill, RiShieldKeyholeLine } from "@remixicon/react";
-import { type StandardWallet, watchWallets } from "@sdp/intents-client/browser-wallet";
-import { createTestWallet } from "@sdp/intents-client/test-wallet";
+import {
+  RiArrowDownSLine,
+  RiCheckLine,
+  RiKey2Line,
+  RiShieldKeyholeFill,
+  RiShieldKeyholeLine,
+  RiWallet3Line,
+} from "@remixicon/react";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Avatar } from "@solana/ui/avatar";
@@ -10,13 +15,18 @@ import { Card } from "@solana/ui/card";
 import { icon } from "@solana/ui/icon";
 import { Link } from "@solana/ui/link";
 import { List } from "@solana/ui/list";
+import { Menu } from "@solana/ui/menu";
 import { Spinner } from "@solana/ui/spinner";
 import { useMutation } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import type { UiWallet } from "@wallet-standard/ui";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { describeUnknown } from "@/devnet/errors";
+import type { Owner } from "@/devnet/owner";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
+import { enableTestKey, registerKeptTestKey, TEST_KEY_NAME } from "@/devnet/test-key";
+import { ownerOf, walletClient } from "@/devnet/wallets";
 import { formatAmount } from "@/tokens";
 import { TextBox } from "./SignedText";
 
@@ -40,14 +50,30 @@ const SAMPLE_GUARANTEES = [
 
 const FAUCET = "https://faucet.solana.com";
 
-/// The wallets that the browser registers. A browser with none can still try the wallet with a key
-/// that the page makes and holds in memory.
-function useWallets(): StandardWallet[] {
-  const [wallets, setWallets] = useState<StandardWallet[]>([]);
+function useWalletState() {
+  return useSyncExternalStore(walletClient.wallet.subscribe, walletClient.wallet.getState);
+}
 
-  useEffect(() => watchWallets(setWallets), []);
+/// Connects `wallet` through the plugin, which remembers it for the next load.
+async function connectOwner(wallet: UiWallet | "test"): Promise<Owner> {
+  const chosen = wallet === "test" ? await testKeyWallet() : wallet;
+  await walletClient.wallet.connect(chosen);
 
-  return wallets.filter((wallet) => "solana:signMessage" in wallet.features);
+  const connected = walletClient.wallet.getState().connected;
+  if (connected === null) throw new Error(`${chosen.name} connected no account`);
+
+  return ownerOf(connected);
+}
+
+async function testKeyWallet(): Promise<UiWallet> {
+  await enableTestKey();
+
+  const found = walletClient.wallet
+    .getState()
+    .wallets.find((wallet) => wallet.name === TEST_KEY_NAME);
+  if (found === undefined) throw new Error("the test key did not register");
+
+  return found;
 }
 
 /// One setup run at a time. A retry, or leaving the page, aborts the run in flight.
@@ -59,14 +85,16 @@ function useSetup(onDone: (session: Session) => void) {
   useEffect(() => () => controller.current?.abort(), []);
 
   const setup = useMutation({
-    mutationFn: async (wallet: StandardWallet | "test") => {
+    mutationFn: async (wallet: UiWallet | "test" | Owner) => {
       controller.current?.abort();
       const run = new AbortController();
       controller.current = run;
       setFunding(null);
+      setStep(0);
 
-      const chosen = wallet === "test" ? await createTestWallet() : wallet;
-      return startSession(chosen, {
+      const owner =
+        typeof wallet === "object" && "signMessage" in wallet ? wallet : await connectOwner(wallet);
+      return startSession(owner, {
         onStep: (next) => {
           setStep(next);
           setFunding(null);
@@ -87,8 +115,21 @@ function useSetup(onDone: (session: Session) => void) {
 }
 
 export function Connect({ onDone }: { onDone: (session: Session) => void }) {
-  const wallets = useWallets();
+  const state = useWalletState();
+  const wallets = state.wallets.filter((wallet) => wallet.features.includes("solana:signMessage"));
   const { setup, step, funding, retry } = useSetup(onDone);
+  const warmingUp = state.status === "pending" || state.status === "reconnecting";
+
+  useEffect(() => {
+    void registerKeptTestKey();
+  }, []);
+
+  // A wallet that the plugin reconnected on load opens the session with no click.
+  useEffect(() => {
+    if (state.status === "connected" && state.connected !== null && setup.isIdle) {
+      setup.mutate(ownerOf(state.connected));
+    }
+  }, [state.status, state.connected, setup.isIdle, setup.mutate]);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-3xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] lg:max-w-(--container-lg)">
@@ -113,7 +154,11 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               words, and the chain checks that the transaction does only that.
             </p>
           </div>
-          {setup.isIdle ? (
+          {warmingUp ? (
+            <p className="flex items-center gap-xs type-body-md text-subtle">
+              <Spinner aria-hidden /> Reconnecting your wallet…
+            </p>
+          ) : setup.isIdle ? (
             <WalletChoices wallets={wallets} onChoose={setup.mutate} />
           ) : (
             <SetupProgress
@@ -147,25 +192,45 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   );
 }
 
+/// One button that lists the wallets the browser registers, as Solana dapps do. A browser with none
+/// can still try the page with a key that the page makes.
 function WalletChoices(props: {
-  wallets: StandardWallet[];
-  onChoose: (wallet: StandardWallet | "test") => void;
+  wallets: readonly UiWallet[];
+  onChoose: (wallet: UiWallet | "test") => void;
 }) {
   return (
-    <div className="flex flex-wrap gap-xs">
-      {props.wallets.map((wallet) => (
-        <Button key={wallet.name} size="lg" onClick={() => props.onChoose(wallet)}>
-          Connect {wallet.name}
-        </Button>
-      ))}
-      <Button
-        size="lg"
-        variant={props.wallets.length === 0 ? "primary" : "secondary"}
-        onClick={() => props.onChoose("test")}
-      >
-        Try it without a wallet
-      </Button>
-    </div>
+    <Menu.Root>
+      <Menu.Trigger render={<Button size="lg" className="self-start" />}>
+        <RiWallet3Line className="size-icon-md" aria-hidden />
+        Connect wallet
+        <RiArrowDownSLine className="size-icon-md" aria-hidden />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="bottom" align="start">
+          <Menu.Popup className="min-w-64">
+            {props.wallets.filter((wallet) => wallet.name !== TEST_KEY_NAME).length === 0 ? (
+              <p className="px-sm py-xs type-body-sm text-subtle">
+                No Solana wallet found in this browser
+              </p>
+            ) : (
+              props.wallets
+                .filter((wallet) => wallet.name !== TEST_KEY_NAME)
+                .map((wallet) => (
+                  <Menu.Item key={wallet.name} onClick={() => props.onChoose(wallet)}>
+                    <img src={wallet.icon} alt="" className="size-icon-lg rounded-sm" />
+                    {wallet.name}
+                  </Menu.Item>
+                ))
+            )}
+            <Menu.Separator />
+            <Menu.Item onClick={() => props.onChoose("test")}>
+              <RiKey2Line className="size-icon-lg text-subtle" aria-hidden />
+              Try it without a wallet
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

@@ -1,15 +1,28 @@
-// The owner's wallet signs a bunker's text as it is. The page checks the signature before it
-// continues, because a wallet that signs other bytes would only fail onchain.
+// The owner's wallet as the page uses it. It signs a bunker's texts as they are, and it may sign one
+// transaction that moves its own SOL. The page checks each text's signature before it continues,
+// because a wallet that signs other bytes would only fail onchain.
 
-import { type Connected, signMessageChecked } from "@sdp/intents-client/browser-wallet";
+import { verifySignature } from "@sdp/intents-client/browser-wallet";
 import { base58 } from "@sdp/intents-client/encoding";
 
-export async function signOwnerText(owner: Connected, text: string): Promise<string> {
-  const signature = await signMessageChecked(
-    owner,
-    new TextEncoder().encode(text),
-    "the text, so the page does not send it"
-  );
+export interface Owner {
+  wallet: { name: string };
+  account: { address: string; publicKey: Uint8Array };
+  signMessage: (message: Uint8Array) => Promise<Uint8Array>;
+  /// Signs a wire transaction that only the owner signs, and returns what the wallet signed. A
+  /// wallet may add instructions of its own. `null` when the wallet signs no transactions.
+  signOwnTransaction: ((transaction: Uint8Array) => Promise<Uint8Array>) | null;
+}
+
+export async function signOwnerText(owner: Owner, text: string): Promise<string> {
+  const message = new TextEncoder().encode(text);
+  const signature = await owner.signMessage(message);
+
+  if (!(await verifySignature(owner.account.publicKey, message, signature))) {
+    throw new Error(
+      `${owner.wallet.name} signed other bytes than the text, so the page does not send it`
+    );
+  }
 
   return base58(signature);
 }

@@ -20,6 +20,7 @@ import {
 import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
+import { walletClient } from "@/devnet/wallets";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import {
@@ -80,6 +81,7 @@ export function App() {
         route={route}
         onRoute={setRoute}
         onDisconnect={() => {
+          void walletClient.wallet.disconnect();
           setSession(null);
           setRoute(null);
         }}

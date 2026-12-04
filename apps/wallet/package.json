@@ -14,8 +14,13 @@
     "@remixicon/react": "4.9.0",
     "@sdp/intents-client": "workspace:*",
     "@sdp/intents-verifier": "workspace:*",
+    "@solana/kit": "8.6.0",
+    "@solana/kit-plugin-wallet": "0.23.0",
     "@solana/ui": "0.2.0",
     "@tanstack/react-query": "5.104.5",
+    "@wallet-standard/app": "1.1.1",
+    "@wallet-standard/base": "1.1.1",
+    "@wallet-standard/ui": "1.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "zod": "4.6.7"
