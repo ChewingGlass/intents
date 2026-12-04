@@ -1,0 +1,39 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/squads.v4.create",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/multisig.create@^1",
+  "message": "create the Squads multisig {outputs.multisig} at create key {inputs.createKey} with members {inputs.members}, each able to propose, vote and execute, {inputs.threshold} of whom approve a transaction, with no config authority and no time lock; {inputs.creator} pays its rent",
+  "recipe": {
+    "kind": "program",
+    "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+    "accounts": [
+      { "name": "creator", "address": "{inputs.creator}" },
+      {
+        "name": "programConfig",
+        "address": {
+          "pda": {
+            "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+            "seeds": [
+              { "value": "multisig", "encoding": "utf8" },
+              { "value": "program_config", "encoding": "utf8" }
+            ]
+          }
+        }
+      },
+      { "name": "createKey", "address": "{inputs.createKey}" }
+    ],
+    "data": [
+      { "value": "a86d19d8f871f0cf", "encoding": "hex" },
+      { "value": "{inputs.members}", "encoding": "borsh" },
+      { "value": "{inputs.threshold}", "encoding": "u16le" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  },
+  "postConditions": [
+    { "invokesOnly": ["SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"],
+      "message": "only Squads instructions run" }
+  ]
+}

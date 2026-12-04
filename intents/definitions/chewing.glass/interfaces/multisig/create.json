@@ -1,0 +1,26 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/multisig.create",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/squads.v4.create": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "creator", "type": "address", "signer": true },
+    { "name": "createKey", "type": "address", "signer": true },
+    { "name": "members", "type": { "array": "address" } },
+    { "name": "threshold", "type": "u16" }
+  ],
+  "outputs": [
+    { "name": "multisig", "type": "address" }
+  ],
+  "display": "Create the multisig {outputs.multisig} of {inputs.members}, where {inputs.threshold} of them approve a transaction",
+  "postConditions": [
+    { "noOtherOutflows": { "from": "{inputs.creator}" },
+      "message": "nothing leaves {inputs.creator} but the multisig's rent" }
+  ]
+}

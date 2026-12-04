@@ -1,6 +1,7 @@
 //! The builder of the Squads v4 implementations of `chewing.glass/multisig.*` (`DESIGN.md`, 4.7). Each
-//! returns the Squads v4 instructions of one action of `member`: a proposal of a stated intent
-//! (`instructions/build_propose_v1.rs`), or a vote on a stored transaction (`instructions/vote.rs`).
+//! returns the Squads v4 instructions of one action: a new multisig (`instructions/build_create_v1.rs`),
+//! a proposal of a stated intent (`instructions/build_propose_v1.rs`), or a vote on a stored
+//! transaction (`instructions/vote.rs`).
 //! The implementation derives the transaction and the proposal from the multisig and the index, so
 //! the builder only reads them, and it refuses an action that Squads would refuse.
 //!
@@ -37,6 +38,10 @@ declare_id!("Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr");
 #[program]
 pub mod squads_builder {
     use super::*;
+
+    pub fn build_create_v1(ctx: &mut Context<BuildCreateV1>, args: BuildCreateV1Args<'_>) -> Result<()> {
+        instructions::build_create_v1::handler(ctx, args)
+    }
 
     pub fn build_propose_v1(ctx: &mut Context<BuildProposeV1>, args: BuildProposeV1Args<'_>) -> Result<()> {
         instructions::build_propose_v1::handler(ctx, args)
