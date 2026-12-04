@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/splToken.create",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.create@^1",
+  "implements": "chewing.glass/token.create@^2",
   "annotations": {
     "release": "SPL Token InitializeMint2 and Metaplex Token Metadata CreateMetadataAccountV3, as mpl-token-metadata states it.",
-    "rent": "The creator funds the mint's rent and pays Token Metadata for the metadata account's rent and its creation fee. maxCost bounds all three. The rent payer funds the creator's token account."
+    "rent": "The creator funds the mint with mintRent lamports, the rent of 82 bytes, and pays Token Metadata for the metadata account's rent and its creation fee. maxCost bounds all three. The rent payer funds the creator's token account."
   },
-  "message": "create the SPL Token mint {inputs.mint} with {inputs.decimals} decimals and the Metaplex metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, with {inputs.creator} as its mint and update authority and no freeze authority, then mint {inputs.supply} base units of it to {inputs.creator}",
+  "message": "create the SPL Token mint {inputs.mint} with {inputs.decimals} decimals and the Metaplex metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, with {inputs.creator} as its mint and update authority and no freeze authority, then mint {inputs.supply} of it to {inputs.creator}",
   "recipe": {
     "kind": "static",
     "accounts": [
@@ -32,7 +32,7 @@
         "accounts": ["creator", "mint"],
         "data": [
           { "value": "00000000", "encoding": "hex" },
-          { "value": "604d160000000000", "encoding": "hex" },
+          { "value": "{inputs.mintRent}", "encoding": "u64le" },
           { "value": "5200000000000000", "encoding": "hex" },
           { "value": "06ddf6e1d765a193d9cbe146ceeb79ac1cb485ed5f5b37913a8cf5857eff00a9", "encoding": "hex" }
         ]
