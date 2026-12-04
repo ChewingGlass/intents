@@ -51,14 +51,29 @@ impl<C: Chain> Values<'_, '_, C> {
             Placeholder::Landed(_) | Placeholder::Event(_) => return Err(RenderError::BadTemplate),
         };
 
-        let label = match (&typed.value, typed.base) {
+        match (&typed.value, typed.base) {
+            (Value::List(items), BaseType::Address | BaseType::Mint) => {
+                let items =
+                    items.iter().map(|item| self.named_value(item, &typed, column)).collect::<Result<Vec<_>, _>>()?;
+
+                Ok(format!("[{}]", items.join(", ")))
+            }
+            (value, _) => self.named_value(value, &typed, column),
+        }
+    }
+}
+
+impl<C: Chain> Values<'_, '_, C> {
+    /// An address by its name when one holds it, and any other value as it is.
+    fn named_value(&self, value: &Value<'_>, typed: &Typed<'_>, column: Column) -> Result<String, RenderError> {
+        let label = match (value, typed.base) {
             (Value::Address(address), BaseType::Address | BaseType::Mint) => self.label(address),
             _ => None,
         };
 
         match label {
             Some(label) => Ok(label.to_owned()),
-            None => render_value(&typed.value, typed.base, typed.decimals, column),
+            None => render_value(value, typed.base, typed.decimals, column),
         }
     }
 }
