@@ -2,8 +2,9 @@
 // update authority, then its name.
 
 import { fromBase64 } from "@sdp/intents-client/encoding";
-
+import { z } from "zod";
 import type { Collectible } from "@/data";
+
 import { rpc } from "@/devnet/rpc";
 
 // biome-ignore lint/security/noSecrets: a public program id.
@@ -24,7 +25,7 @@ function nameOf(data: Uint8Array): string {
 }
 
 export async function collectiblesOf(vault: string): Promise<Collectible[]> {
-  const accounts = await rpc<{ pubkey: string; account: { data: [string, string] } }[]>(
+  const accounts = await rpc(
     "getProgramAccounts",
     [
       CORE_PROGRAM,
@@ -36,7 +37,13 @@ export async function collectiblesOf(vault: string): Promise<Collectible[]> {
           { memcmp: { offset: OWNER_OFFSET, bytes: vault } },
         ],
       },
-    ]
+    ],
+    z.array(
+      z.object({
+        pubkey: z.string(),
+        account: z.object({ data: z.tuple([z.string(), z.string()]) }),
+      })
+    )
   );
 
   return accounts.map(({ pubkey, account }) => ({

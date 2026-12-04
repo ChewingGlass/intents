@@ -1,10 +1,12 @@
 import { Address } from "@solana/ui/address";
 import { Button } from "@solana/ui/button";
 import { Timeline } from "@solana/ui/timeline";
+import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { describeUnknown } from "@/devnet/errors";
+import { useValidators, useVault, vaultKey } from "@/devnet/queries";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
-import { useVault } from "@/devnet/use-vault";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import type { Completion } from "./completions";
@@ -92,20 +94,23 @@ interface SessionWallet {
 /// The wallet as the pages show it: the vault read from devnet, and the label book, multisigs and
 /// activity that the page keeps.
 function useSessionWallet(session: Session): SessionWallet {
+  const queryClient = useQueryClient();
   const [local, setLocal] = useState(INITIAL_WALLET);
   const [activity, setActivity] = useState<Activity[]>([]);
   const [nonce, setNonce] = useState(Number(session.bunker.nonce ?? 0));
   const vault = useVault(session.bunker.vault);
+  const validators = useValidators();
+  const reading = vault.data;
 
   const wallet: WalletState = {
     ...local,
-    holdings: vault.reading?.holdings ?? [],
-    earn: vault.reading?.earn ?? [],
-    stakes: vault.reading?.stakes ?? [],
-    validators: vault.reading?.validators ?? [],
-    collectibles: vault.reading?.collectibles ?? [],
-    coins: vault.reading?.coins ?? [],
-    book: vault.reading?.book ?? [],
+    holdings: reading?.holdings ?? [],
+    earn: reading?.earn ?? [],
+    stakes: reading?.stakes ?? [],
+    validators: validators.data ?? [],
+    collectibles: reading?.collectibles ?? [],
+    coins: reading?.coins ?? [],
+    book: reading?.book ?? [],
     vault: session.bunker.vault,
     owner: session.owner.account.address,
     ownerWallet: session.owner.wallet.name,
@@ -115,7 +120,7 @@ function useSessionWallet(session: Session): SessionWallet {
   const onLanded = (landed: Landed) => {
     setActivity((current) => [landed.activity, ...current]);
     setNonce((current) => current + 1);
-    vault.refresh();
+    void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
   };
 
   const addMultisig = (multisig: MultisigAccount, created: boolean) => {
@@ -125,7 +130,10 @@ function useSessionWallet(session: Session): SessionWallet {
     setActivity((current) => [{ title, description, time: now() }, ...current]);
   };
 
-  return { wallet, activity, nonce, vaultError: vault.error, onLanded, addMultisig };
+  const failure = vault.error ?? validators.error;
+  const vaultError = failure === null ? null : describeUnknown(failure);
+
+  return { wallet, activity, nonce, vaultError, onLanded, addMultisig };
 }
 
 function ConnectedApp(props: {

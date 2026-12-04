@@ -1,5 +1,6 @@
 import "./main.css";
 
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
@@ -21,4 +22,15 @@ new MutationObserver(syncMode).observe(root, { attributes: true, attributeFilter
 root.dataset.icon = "line";
 
 const container = document.getElementById("root");
-if (container !== null) createRoot(container).render(<App />);
+/// Devnet answers change only when something lands, and each landing refetches what it changed.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false } },
+});
+
+if (container !== null) {
+  createRoot(container).render(
+    <QueryClientProvider client={queryClient}>
+      <App />
+    </QueryClientProvider>
+  );
+}

@@ -1,5 +1,7 @@
 // The vault's balances on devnet: SOL, and every token account under both token programs.
 
+import { z } from "zod";
+
 import { LAMPORTS_PER_SOL, lamports, rpc } from "@/devnet/rpc";
 
 const TOKEN_PROGRAMS = [
@@ -20,15 +22,22 @@ export interface MintName {
   symbol: string;
 }
 
-interface ParsedTokenAccount {
-  account: {
-    data: {
-      parsed: {
-        info: { mint: string; tokenAmount: { uiAmount: number | null; decimals: number } };
-      };
-    };
-  };
-}
+const TokenAccounts = z.object({
+  value: z.array(
+    z.object({
+      account: z.object({
+        data: z.object({
+          parsed: z.object({
+            info: z.object({
+              mint: z.string(),
+              tokenAmount: z.object({ uiAmount: z.nullable(z.number()), decimals: z.number() }),
+            }),
+          }),
+        }),
+      }),
+    })
+  ),
+});
 
 export async function solBalance(owner: string): Promise<number> {
   return (await lamports(owner)) / LAMPORTS_PER_SOL;
@@ -38,11 +47,11 @@ export async function solBalance(owner: string): Promise<number> {
 export async function tokenBalances(owner: string): Promise<TokenBalance[]> {
   const lists = await Promise.all(
     TOKEN_PROGRAMS.map((programId) =>
-      rpc<{ value: ParsedTokenAccount[] }>("getTokenAccountsByOwner", [
-        owner,
-        { programId },
-        { encoding: "jsonParsed", commitment: "confirmed" },
-      ])
+      rpc(
+        "getTokenAccountsByOwner",
+        [owner, { programId }, { encoding: "jsonParsed", commitment: "confirmed" }],
+        TokenAccounts
+      )
     )
   );
   const totals = new Map<string, TokenBalance>();
@@ -62,23 +71,34 @@ export async function tokenBalances(owner: string): Promise<TokenBalance[]> {
   return [...totals.values()].filter((balance) => balance.amount > 0);
 }
 
-interface ParsedMint {
-  data: {
-    parsed?: {
-      info: { extensions?: { extension: string; state: { name?: string; symbol?: string } }[] };
-    };
-  };
-}
+const Metadata = z.object({
+  extension: z.string(),
+  state: z.object({ name: z.string().optional(), symbol: z.string().optional() }),
+});
+const ParsedMints = z.object({
+  value: z.array(
+    z.nullable(
+      z.object({
+        data: z.object({
+          parsed: z
+            .object({ info: z.object({ extensions: z.array(Metadata).optional() }) })
+            .optional(),
+        }),
+      })
+    )
+  ),
+});
 
 /// The name and symbol that each Token-2022 mint's metadata extension holds. A mint with none is
 /// left out.
 export async function mintNames(mints: string[]): Promise<Map<string, MintName>> {
   if (mints.length === 0) return new Map();
 
-  const { value } = await rpc<{ value: (ParsedMint | null)[] }>("getMultipleAccounts", [
-    mints,
-    { encoding: "jsonParsed" },
-  ]);
+  const { value } = await rpc(
+    "getMultipleAccounts",
+    [mints, { encoding: "jsonParsed" }],
+    ParsedMints
+  );
   const named = mints.flatMap((mint, index) => {
     const extensions = value[index]?.data.parsed?.info.extensions ?? [];
     const metadata = extensions.find((extension) => extension.extension === "tokenMetadata")?.state;

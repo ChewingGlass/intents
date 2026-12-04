@@ -5,8 +5,10 @@
 import { type Answer, isTextStep, type TextStep } from "@sdp/intents-client/service";
 
 import { CLUSTER, service } from "@/devnet/config";
+import { fail } from "@/devnet/errors";
 import type { FeePayer } from "@/devnet/fee-payer";
 import { type NewKey, signAndSend } from "@/devnet/send";
+import { serviceCall } from "@/devnet/service-call";
 
 export interface IntentRequest {
   interface: string;
@@ -33,10 +35,12 @@ async function resolved(intent: IntentRequest, payer: FeePayer): Promise<IntentR
   if (intent.implementation !== undefined) return intent;
 
   const [id = "", version = "1.0.0"] = intent.interface.split("@");
-  const candidates = await service.matches(id, version, {
-    inputs: intent.inputs,
-    payers: { fee: payer.address },
-  });
+  const candidates = await serviceCall(() =>
+    service.matches(id, version, {
+      inputs: intent.inputs,
+      payers: { fee: payer.address },
+    })
+  );
   const chosen = candidates.find(
     (candidate) => candidate.approved && candidate.status === "applies"
   );
@@ -45,7 +49,10 @@ async function resolved(intent: IntentRequest, payer: FeePayer): Promise<IntentR
     const reasons = candidates.map(
       (candidate) => `${candidate.id}: ${candidate.reason ?? candidate.status}`
     );
-    throw new Error(`No implementation on devnet applies.\n${reasons.join("\n")}`);
+    return fail({
+      kind: "notOnDevnet",
+      reason: `No implementation on devnet applies.\n${reasons.join("\n")}`,
+    });
   }
 
   return { ...intent, implementation: caretRange(chosen.id, chosen.version) };
@@ -58,20 +65,24 @@ export async function plan(
   payer: FeePayer,
   vault: string
 ): Promise<Planned> {
-  const answer = await service.start({
-    wallet: { type: "bunker", address: vault },
-    spec: "sdp-intents@1.0",
-    kind: "plan",
-    cluster: CLUSTER,
-    payers: { fee: payer.address },
-    intents: [await resolved(intent, payer)],
-  });
+  const chosen = await resolved(intent, payer);
+  const answer = await serviceCall(() =>
+    service.start({
+      wallet: { type: "bunker", address: vault },
+      spec: "sdp-intents@1.0",
+      kind: "plan",
+      cluster: CLUSTER,
+      payers: { fee: payer.address },
+      intents: [chosen],
+    })
+  );
   const first = answer.next.kind === "sign" ? answer.next.steps[0] : undefined;
 
   if (first === undefined || !isTextStep(first)) {
-    throw new Error(
-      "The service did not ask the owner to sign a text, so the vault is not acting."
-    );
+    return fail({
+      kind: "wallet",
+      reason: "The service did not ask the owner to sign a text, so the vault is not acting.",
+    });
   }
 
   return { answer, text: first };
@@ -93,11 +104,12 @@ export async function run(
 
     if (next.kind === "done") return landed;
 
-    if (next.kind === "build") throw new Error("A private spend needs the playground's wallet.");
+    if (next.kind === "build")
+      fail({ kind: "wallet", reason: "A private spend needs the playground's wallet." });
 
     if (next.kind === "wait") {
       await new Promise((resolve) => setTimeout(resolve, WAIT_FALLBACK_MS));
-      answer = await service.resume({ progress: answer.progress });
+      answer = await serviceCall(() => service.resume({ progress: answer.progress }));
       continue;
     }
 
@@ -106,7 +118,7 @@ export async function run(
       if (isTextStep(step)) {
         signatures.push(await signText(step));
       } else if (step.transaction === undefined) {
-        throw new Error(`step ${step.name} holds no transaction`);
+        fail({ kind: "wallet", reason: `step ${step.name} holds no transaction` });
       } else {
         const signature = await signAndSend(step.transaction, payer, newKeys);
         landed.push(signature);
@@ -116,6 +128,6 @@ export async function run(
 
     if (next.then === "done") return landed;
 
-    answer = await service.resume({ progress: answer.progress, signatures });
+    answer = await serviceCall(() => service.resume({ progress: answer.progress, signatures }));
   }
 }

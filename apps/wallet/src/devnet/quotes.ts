@@ -2,9 +2,11 @@
 // less a margin, so a price that moves against it fails onchain and moves nothing.
 
 import { fromBase64 } from "@sdp/intents-client/encoding";
+import { z } from "zod";
 
 import { type Curve, curvesOf } from "@/devnet/curves";
-import { rpc } from "@/devnet/rpc";
+import { fail } from "@/devnet/errors";
+import { AccountData, rpc } from "@/devnet/rpc";
 
 /// The margin under the quote that a signed minimum allows.
 const SLIPPAGE = 0.01;
@@ -14,11 +16,13 @@ const SLIPPAGE = 0.01;
 const STAKE_POOL_TOTALS_OFFSET = 258;
 
 async function accountBytes(address: string, offset: number, length: number): Promise<Uint8Array> {
-  const { value } = await rpc<{ value: { data: [string, string] } | null }>("getAccountInfo", [
-    address,
-    { encoding: "base64", dataSlice: { offset, length }, commitment: "confirmed" },
-  ]);
-  if (value === null) throw new Error(`${address} does not exist on devnet`);
+  const { value } = await rpc(
+    "getAccountInfo",
+    [address, { encoding: "base64", dataSlice: { offset, length }, commitment: "confirmed" }],
+    z.object({ value: AccountData })
+  );
+  if (value === null)
+    return fail({ kind: "notOnDevnet", reason: `${address} does not exist on devnet` });
 
   return fromBase64(value.data[0]);
 }
@@ -29,7 +33,7 @@ export async function stakePoolMinimum(pool: string, lamports: bigint): Promise<
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const total = view.getBigUint64(0, true);
   const supply = view.getBigUint64(8, true);
-  if (total === 0n) throw new Error("the stake pool holds no SOL");
+  if (total === 0n) return fail({ kind: "notOnDevnet", reason: "the stake pool holds no SOL" });
 
   const quoted = (lamports * supply) / total;
 
@@ -77,7 +81,8 @@ function lessMargin(amount: bigint): bigint {
 
 async function openCurve(mint: string): Promise<Curve> {
   const [curve] = await curvesOf([mint]);
-  if (curve === undefined) throw new Error("the coin has no open Pump.fun curve");
+  if (curve === undefined)
+    return fail({ kind: "notOnDevnet", reason: "the coin has no open Pump.fun curve" });
 
   return curve;
 }
@@ -110,7 +115,7 @@ const MARINADE_PRICE_OFFSET = 512;
 export async function marinadeMinimum(state: string, lamports: bigint): Promise<bigint> {
   const bytes = await accountBytes(state, MARINADE_PRICE_OFFSET, 8);
   const price = new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
-  if (price === 0n) throw new Error("Marinade reports no mSOL price");
+  if (price === 0n) return fail({ kind: "notOnDevnet", reason: "Marinade reports no mSOL price" });
 
   const quoted = (lamports << 32n) / price;
 

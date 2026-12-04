@@ -8,7 +8,8 @@ import { service } from "@/devnet/config";
 import { curvesOf } from "@/devnet/curves";
 import { type MintName, mintNames, solBalance, tokenBalances } from "@/devnet/holdings";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
-import { loadValidators, stakesOf } from "@/devnet/stakes";
+import { serviceCall } from "@/devnet/service-call";
+import { stakesOf } from "@/devnet/stakes";
 import {
   type EarnPosition,
   KAMINO_RESERVES,
@@ -22,7 +23,6 @@ export interface VaultReading {
   holdings: Holding[];
   earn: EarnPosition[];
   stakes: StakePosition[];
-  validators: Validator[];
   collectibles: Collectible[];
   coins: Coin[];
   /// The vault's label book, which names addresses in the texts the owner signs.
@@ -31,18 +31,6 @@ export interface VaultReading {
 
 /// A Pump.fun coin has 6 decimals.
 const COIN_UNITS = 1_000_000;
-
-let validators: Promise<Validator[]> | null = null;
-
-/// Devnet's validators change slowly, so the page reads them once.
-function knownValidators(): Promise<Validator[]> {
-  validators ??= loadValidators().catch((error: unknown) => {
-    validators = null;
-    throw error;
-  });
-
-  return validators;
-}
 
 function tokenInfo(mint: string, decimals: number, names: Map<string, MintName>): TokenInfo {
   const named = names.get(mint);
@@ -58,17 +46,14 @@ function tokenInfo(mint: string, decimals: number, names: Map<string, MintName>)
   );
 }
 
-export async function readVault(vault: string): Promise<VaultReading> {
-  const [sol, balances, listed] = await Promise.all([
-    solBalance(vault),
-    tokenBalances(vault),
-    knownValidators(),
-  ]);
+/// `validators` names the vote accounts that the vault's stakes delegate to.
+export async function readVault(vault: string, validators: Validator[]): Promise<VaultReading> {
+  const [sol, balances] = await Promise.all([solBalance(vault), tokenBalances(vault)]);
   const [stakes, collectibles, curves, book] = await Promise.all([
-    stakesOf(vault, listed),
+    stakesOf(vault, validators),
     collectiblesOf(vault),
     curvesOf(balances.map((balance) => balance.mint)),
-    service.book(vault),
+    serviceCall(() => service.book(vault)),
   ]);
   const collateral = new Map(KAMINO_RESERVES.map((reserve) => [reserve.collateralMint, reserve]));
   const unnamed = balances.filter(
@@ -91,7 +76,6 @@ export async function readVault(vault: string): Promise<VaultReading> {
     holdings: [{ ...TOKENS.SOL, amount: sol }, ...tokens],
     earn,
     stakes,
-    validators: listed,
     collectibles,
     book: book.entries.map((entry) => ({
       name: entry.label,

@@ -11,8 +11,10 @@ import { icon } from "@solana/ui/icon";
 import { Link } from "@solana/ui/link";
 import { List } from "@solana/ui/list";
 import { Spinner } from "@solana/ui/spinner";
+import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import { describeUnknown } from "@/devnet/errors";
 import { SETUP_STEPS, type Session, startSession } from "@/devnet/session";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
@@ -28,11 +30,6 @@ const SAMPLE_GUARANTEES = ["alice receives at least 25 USDC", "No other token le
 
 const FAUCET = "https://faucet.solana.com";
 
-type Setup =
-  | { state: "idle" }
-  | { state: "running"; step: number; funding: string | null }
-  | { state: "failed"; step: number; message: string };
-
 /// The wallets that the browser registers. A browser with none can still try the wallet with a key
 /// that the page makes and holds in memory.
 function useWallets(): StandardWallet[] {
@@ -43,53 +40,45 @@ function useWallets(): StandardWallet[] {
   return wallets.filter((wallet) => "solana:signMessage" in wallet.features);
 }
 
-/// One setup run at a time. A retry, or leaving the page, cancels the run in flight.
+/// One setup run at a time. A retry, or leaving the page, aborts the run in flight.
 function useSetup(onDone: (session: Session) => void) {
-  const [setup, setSetup] = useState<Setup>({ state: "idle" });
-  const run = useRef(0);
+  const [step, setStep] = useState(0);
+  const [funding, setFunding] = useState<string | null>(null);
+  const controller = useRef<AbortController | null>(null);
 
-  useEffect(
-    () => () => {
-      run.current += 1;
-    },
-    []
-  );
+  useEffect(() => () => controller.current?.abort(), []);
 
-  const start = async (wallet: StandardWallet | "test") => {
-    const id = ++run.current;
-    let step = 0;
-    try {
+  const setup = useMutation({
+    mutationFn: async (wallet: StandardWallet | "test") => {
+      controller.current?.abort();
+      const run = new AbortController();
+      controller.current = run;
+      setFunding(null);
+
       const chosen = wallet === "test" ? await createTestWallet() : wallet;
-      const session = await startSession(chosen, {
+      return startSession(chosen, {
         onStep: (next) => {
-          step = next;
-          setSetup({ state: "running", step: next, funding: null });
+          setStep(next);
+          setFunding(null);
         },
-        onNeedsFunds: (address) => setSetup({ state: "running", step, funding: address }),
-        cancelled: () => run.current !== id,
+        onNeedsFunds: setFunding,
+        signal: run.signal,
       });
-      if (run.current === id) onDone(session);
-    } catch (error) {
-      if (run.current !== id) return;
-      setSetup({
-        state: "failed",
-        step,
-        message: error instanceof Error ? error.message : String(error),
-      });
-    }
-  };
+    },
+    onSuccess: onDone,
+  });
 
   const retry = () => {
-    run.current += 1;
-    setSetup({ state: "idle" });
+    controller.current?.abort();
+    setup.reset();
   };
 
-  return { setup, start, retry };
+  return { setup, step, funding, retry };
 }
 
 export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   const wallets = useWallets();
-  const { setup, start, retry } = useSetup(onDone);
+  const { setup, step, funding, retry } = useSetup(onDone);
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-3xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] lg:max-w-(--container-lg)">
@@ -114,10 +103,15 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               words, and the chain checks that the transaction does only that.
             </p>
           </div>
-          {setup.state === "idle" ? (
-            <WalletChoices wallets={wallets} onChoose={start} />
+          {setup.isIdle ? (
+            <WalletChoices wallets={wallets} onChoose={setup.mutate} />
           ) : (
-            <SetupProgress setup={setup} onRetry={retry} />
+            <SetupProgress
+              step={step}
+              funding={setup.isPending ? funding : null}
+              failure={setup.isError ? describeUnknown(setup.error) : null}
+              onRetry={retry}
+            />
           )}
         </section>
 
@@ -167,18 +161,21 @@ function WalletChoices(props: {
   );
 }
 
-function SetupProgress(props: { setup: Exclude<Setup, { state: "idle" }>; onRetry: () => void }) {
-  const { setup } = props;
-
+function SetupProgress(props: {
+  step: number;
+  funding: string | null;
+  failure: string | null;
+  onRetry: () => void;
+}) {
   return (
     <div className="flex flex-col gap-md">
       <List.Root aria-label="Setting up">
         {SETUP_STEPS.map((label, index) => (
           <List.Item key={label}>
             <List.Media>
-              {index < setup.step ? (
+              {index < props.step ? (
                 <RiCheckLine className="size-icon-md text-success" aria-hidden />
-              ) : index === setup.step && setup.state === "running" ? (
+              ) : index === props.step && props.failure === null ? (
                 <Spinner aria-hidden />
               ) : (
                 <span className="size-icon-md" aria-hidden />
@@ -190,14 +187,12 @@ function SetupProgress(props: { setup: Exclude<Setup, { state: "idle" }>; onRetr
           </List.Item>
         ))}
       </List.Root>
-      {setup.state === "running" && setup.funding !== null && (
-        <FundingRequest address={setup.funding} />
-      )}
-      {setup.state === "failed" && (
+      {props.funding !== null && <FundingRequest address={props.funding} />}
+      {props.failure !== null && (
         <Alert.Root tone="danger">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <Alert.Title>{SETUP_STEPS[setup.step] ?? "Setup"} failed</Alert.Title>
-            <Alert.Description>{setup.message}.</Alert.Description>
+            <Alert.Title>{SETUP_STEPS[props.step] ?? "Setup"} failed</Alert.Title>
+            <Alert.Description>{props.failure}</Alert.Description>
           </div>
           <Button size="sm" variant="secondary" onClick={props.onRetry}>
             Try again

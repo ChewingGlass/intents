@@ -3,7 +3,9 @@
 
 import { fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
 
-import { rpc } from "@/devnet/rpc";
+import { z } from "zod";
+
+import { AccountData, rpc } from "@/devnet/rpc";
 import { programAddress } from "@/devnet/verifier";
 
 // biome-ignore lint/security/noSecrets: a public program id.
@@ -29,9 +31,10 @@ export async function curvesOf(mints: string[]): Promise<Curve[]> {
   if (mints.length === 0) return [];
 
   const addresses = await Promise.all(mints.map(curveAddress));
-  const { value } = await rpc<{ value: ({ owner: string; data: [string, string] } | null)[] }>(
+  const { value } = await rpc(
     "getMultipleAccounts",
-    [addresses, { encoding: "base64", commitment: "confirmed" }]
+    [addresses, { encoding: "base64", commitment: "confirmed" }],
+    z.object({ value: z.array(AccountData) })
   );
 
   return mints.flatMap((mint, index) => {

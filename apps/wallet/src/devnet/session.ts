@@ -30,7 +30,8 @@ export interface SetupHooks {
   onStep: (step: number) => void;
   /// The fee payer's address, when the person must fund it at the web faucet.
   onNeedsFunds: (address: string) => void;
-  cancelled: () => boolean;
+  /// Aborting stops the setup, such as a wait for the faucet.
+  signal: AbortSignal;
 }
 
 const PAYER_MINIMUM_SOL = 0.3;
@@ -48,7 +49,7 @@ export async function startSession(wallet: StandardWallet, hooks: SetupHooks): P
   const payer = await loadFeePayer();
   if (!(await tryAirdrop(payer.address, PAYER_MINIMUM_SOL, AIRDROP_SOL))) {
     hooks.onNeedsFunds(payer.address);
-    await waitForFunds(payer.address, PAYER_MINIMUM_SOL, hooks.cancelled);
+    await waitForFunds(payer.address, PAYER_MINIMUM_SOL, hooks.signal);
   }
 
   hooks.onStep(2);

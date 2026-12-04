@@ -1,71 +1,107 @@
-// Devnet's JSON-RPC: the reads the wallet shows, the faucet, and the send.
+// Devnet's JSON-RPC. Each call decodes its answer with a schema, so a value of another shape fails
+// and never reaches the page as a guess. A rate-limited call retries with a growing delay.
 
 import { toBase64 } from "@sdp/intents-client/encoding";
+import { z } from "zod";
 
 import { RPC_URL } from "@/devnet/config";
-
-export class RpcError extends Error {}
+import { fail } from "@/devnet/errors";
 
 const RETRIES = 6;
 const BACKOFF_MS = 400;
+const CONFIRM_POLL_MS = 1500;
+const CONFIRM_ATTEMPTS = 40;
 
-/// Public devnet answers 429 when a page polls quickly, so a rate-limited call waits and retries.
-export async function rpc<T>(method: string, params: unknown[]): Promise<T> {
-  for (let attempt = 0; ; attempt++) {
-    const response = await fetch(RPC_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+const RpcAnswer = z.union([
+  z.object({ error: z.object({ code: z.number(), message: z.string() }) }),
+  z.object({ result: z.unknown() }),
+]);
+
+export function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      reject(signal.reason);
     });
-    const limited = response.status === 429;
-    const body = limited
-      ? null
-      : ((await response.json()) as { result?: T; error?: { code: number; message: string } });
+  });
+}
 
-    if ((limited || body?.error?.code === 429) && attempt < RETRIES) {
-      await new Promise((resolve) => setTimeout(resolve, BACKOFF_MS * 2 ** attempt));
-      continue;
-    }
+/// One request: `null` when devnet limited it, or the decoded result.
+async function once<T>(
+  method: string,
+  params: unknown[],
+  result: z.ZodType<T>
+): Promise<{ value: T } | null> {
+  const response = await fetch(RPC_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  if (response.status === 429) return null;
 
-    if (body === null) throw new RpcError(`${method}: devnet limited the page's requests`);
-    if (body.error !== undefined) throw new RpcError(`${method}: ${body.error.message}`);
-    if (!("result" in body)) throw new RpcError(`${method}: the RPC answered with no result`);
-
-    return body.result as T;
+  const answer = RpcAnswer.safeParse(await response.json());
+  if (!answer.success) return fail({ kind: "rpc", method, reason: `HTTP ${response.status}` });
+  if ("error" in answer.data) {
+    if (answer.data.error.code === 429) return null;
+    return fail({ kind: "rpc", method, reason: answer.data.error.message });
   }
+
+  const decoded = result.safeParse(answer.data.result);
+  if (!decoded.success)
+    return fail({ kind: "rpc", method, reason: `unexpected answer: ${decoded.error.message}` });
+
+  return { value: decoded.data };
+}
+
+export async function rpc<T>(method: string, params: unknown[], result: z.ZodType<T>): Promise<T> {
+  for (let attempt = 0; attempt <= RETRIES; attempt++) {
+    const answer = await once(method, params, result);
+    if (answer !== null) return answer.value;
+
+    await sleep(BACKOFF_MS * 2 ** attempt);
+  }
+
+  return fail({ kind: "rateLimited", method });
 }
 
 export const LAMPORTS_PER_SOL = 1_000_000_000;
 
 export async function lamports(address: string): Promise<number> {
-  return (await rpc<{ value: number }>("getBalance", [address, { commitment: "confirmed" }])).value;
+  return (
+    await rpc("getBalance", [address, { commitment: "confirmed" }], z.object({ value: z.number() }))
+  ).value;
 }
 
-export async function sendTransaction(wire: Uint8Array): Promise<string> {
-  return rpc<string>("sendTransaction", [
-    toBase64(wire),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]);
+/// The base64 data of an account, or `null` when it does not exist.
+export const AccountData = z.nullable(
+  z.object({ owner: z.string(), data: z.tuple([z.string(), z.string()]) })
+);
+
+export function sendTransaction(wire: Uint8Array): Promise<string> {
+  return rpc(
+    "sendTransaction",
+    [toBase64(wire), { encoding: "base64", preflightCommitment: "confirmed" }],
+    z.string()
+  );
 }
 
-const CONFIRM_POLL_MS = 1500;
-const CONFIRM_ATTEMPTS = 40;
+const Status = z.object({
+  value: z.tuple([
+    z.nullable(z.object({ confirmationStatus: z.nullable(z.string()), err: z.unknown() })),
+  ]),
+});
 
-/// Waits until `signature` is confirmed, and throws the transaction's error when it failed.
+/// Waits until `signature` is confirmed. A transaction that landed with an error fails.
 export async function confirm(signature: string): Promise<void> {
   for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
-    const statuses = await rpc<{
-      value: ({ confirmationStatus: string | null; err: unknown } | null)[];
-    }>("getSignatureStatuses", [[signature]]);
-    const status = statuses.value[0];
-
-    if (status?.err) throw new RpcError(`the transaction failed: ${JSON.stringify(status.err)}`);
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") {
+    const [found] = (await rpc("getSignatureStatuses", [[signature]], Status)).value;
+    if (found?.err) fail({ kind: "transaction", signature, reason: JSON.stringify(found.err) });
+    if (found?.confirmationStatus === "confirmed" || found?.confirmationStatus === "finalized")
       return;
-    }
 
-    await new Promise((resolve) => setTimeout(resolve, CONFIRM_POLL_MS));
+    await sleep(CONFIRM_POLL_MS);
   }
 
-  throw new RpcError(`${signature} did not confirm`);
+  fail({ kind: "transaction", signature, reason: "it did not confirm in time" });
 }

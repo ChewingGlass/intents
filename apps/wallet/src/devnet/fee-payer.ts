@@ -1,11 +1,12 @@
 // The page's own fee payer: an Ed25519 key that the browser makes and keeps in IndexedDB. Its
-// private key cannot be exported, and it holds only devnet SOL from the faucet. It pays fees and the
-// rent of new accounts. It never holds the owner's funds, which sit in the bunker's vault.
+// private key cannot be exported, and it holds only devnet SOL. It pays fees and the rent of new
+// accounts. It never holds the owner's funds, which sit in the bunker's vault.
 
 import { base58 } from "@sdp/intents-client/encoding";
+import { z } from "zod";
 
 import { PUBLIC_DEVNET, RPC_URL } from "@/devnet/config";
-import { confirm, LAMPORTS_PER_SOL, lamports, rpc } from "@/devnet/rpc";
+import { confirm, LAMPORTS_PER_SOL, lamports, rpc, sleep } from "@/devnet/rpc";
 
 export interface FeePayer {
   address: string;
@@ -15,44 +16,41 @@ export interface FeePayer {
 const DATABASE = "bunker-wallet";
 const STORE = "keys";
 const KEY = "fee-payer";
+const FUNDS_POLL_MS = 3000;
+
+function request<T>(open: () => IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const pending = open();
+    pending.onsuccess = () => resolve(pending.result);
+    pending.onerror = () => reject(pending.error);
+  });
+}
 
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DATABASE, 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(STORE);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    const opening = indexedDB.open(DATABASE, 1);
+    opening.onupgradeneeded = () => opening.result.createObjectStore(STORE);
+    opening.onsuccess = () => resolve(opening.result);
+    opening.onerror = () => reject(opening.error);
   });
 }
 
-function stored(db: IDBDatabase): Promise<CryptoKeyPair | undefined> {
-  return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE).objectStore(STORE).get(KEY);
-    request.onsuccess = () => resolve(request.result as CryptoKeyPair | undefined);
-    request.onerror = () => reject(request.error);
-  });
+function fresh(): Promise<CryptoKeyPair> {
+  return crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]) as Promise<CryptoKeyPair>;
 }
 
-function keep(db: IDBDatabase, keys: CryptoKeyPair): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const request = db.transaction(STORE, "readwrite").objectStore(STORE).put(keys, KEY);
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error);
-  });
-}
-
-/// The kept key, or a new one. A browser that blocks IndexedDB gets a key for this page load only.
+/// The kept key, or a new one that the page keeps. A browser that blocks IndexedDB gets a key for
+/// this page load only.
 async function keyPair(): Promise<CryptoKeyPair> {
-  const fresh = () =>
-    crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]) as Promise<CryptoKeyPair>;
-
   try {
     const db = await database();
-    const found = await stored(db);
+    const found = await request<CryptoKeyPair | undefined>(() =>
+      db.transaction(STORE).objectStore(STORE).get(KEY)
+    );
     if (found !== undefined) return found;
 
     const keys = await fresh();
-    await keep(db, keys);
+    await request(() => db.transaction(STORE, "readwrite").objectStore(STORE).put(keys, KEY));
 
     return keys;
   } catch {
@@ -78,32 +76,29 @@ export async function loadFeePayer(): Promise<FeePayer> {
 export async function tryAirdrop(
   address: string,
   minimum: number,
-  request: number
+  amount: number
 ): Promise<boolean> {
   if ((await lamports(address)) >= minimum * LAMPORTS_PER_SOL) return true;
   if (RPC_URL === PUBLIC_DEVNET) return false;
 
   try {
-    await confirm(await rpc<string>("requestAirdrop", [address, request * LAMPORTS_PER_SOL]));
+    await confirm(await rpc("requestAirdrop", [address, amount * LAMPORTS_PER_SOL], z.string()));
     return true;
   } catch {
     return false;
   }
 }
 
-const FUNDS_POLL_MS = 3000;
-
-/// Waits until `address` holds at least `minimum` SOL. `cancelled` stops the wait.
+/// Waits until `address` holds at least `minimum` SOL. Aborting `signal` stops the wait.
 export async function waitForFunds(
   address: string,
   minimum: number,
-  cancelled: () => boolean
+  signal: AbortSignal
 ): Promise<number> {
   for (;;) {
     const held = await lamports(address);
     if (held >= minimum * LAMPORTS_PER_SOL) return held;
-    if (cancelled()) throw new Error("Setup stopped");
 
-    await new Promise((resolve) => setTimeout(resolve, FUNDS_POLL_MS));
+    await sleep(FUNDS_POLL_MS, signal);
   }
 }
