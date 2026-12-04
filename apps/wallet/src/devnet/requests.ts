@@ -11,6 +11,7 @@ import {
   stakeOf,
   type WalletState,
 } from "@/data";
+import type { FeePayer } from "@/devnet/fee-payer";
 import type { IntentRequest } from "@/devnet/intent";
 import { addMemberIntent, proposeIntent, voteIntent } from "@/devnet/multisig-requests";
 import { newKey } from "@/devnet/new-key";
@@ -26,11 +27,13 @@ import {
   whirlpoolMinimum,
 } from "@/devnet/quotes";
 import type { NewKey } from "@/devnet/send";
+import { updateStakePoolIfStale } from "@/devnet/stake-pool-update";
 import { LIQUID_STAKE_INTERFACE, reserveFor, stakeTargetOf } from "@/positions";
 import { PROVIDERS, providerOf } from "@/providers";
 import { isKnown, poolFor, SOL_MINT, TOKENS } from "@/tokens";
 
 const SOL_DECIMALS = 9;
+const SPL_STAKE_POOL = "chewing.glass/splStakePool.liquid@1.0.0";
 const COIN_DECIMALS = 6;
 
 /// An intent, with the keys that the page made for the accounts it creates, and the outputs that
@@ -79,7 +82,8 @@ function caret(id: string): string {
 async function stakeIntent(
   slots: Slots,
   wallet: WalletState,
-  action: Action
+  action: Action,
+  payer: FeePayer
 ): Promise<IntentRequest | null> {
   const target = stakeTargetOf(wallet.validators, slots.stakeWith);
   if (target === undefined) return null;
@@ -95,6 +99,9 @@ async function stakeIntent(
       },
     };
   }
+
+  // A deposit into a pool behind the current epoch fails, and the update also moves its rate.
+  if (target.implementation === SPL_STAKE_POOL) await updateStakePoolIfStale(target.address, payer);
 
   const lamports = units(slots.amount, SOL_DECIMALS);
   const minimum =
@@ -347,7 +354,8 @@ function unstakeIntent(action: Action, slots: Slots, wallet: WalletState): Inten
 export async function intentFor(
   action: Action,
   slots: Slots,
-  wallet: WalletState
+  wallet: WalletState,
+  payer: FeePayer
 ): Promise<PlannedIntent | null> {
   const plain = (intent: IntentRequest | null) =>
     intent === null ? null : { intent, newKeys: [], outputs: {} };
@@ -356,7 +364,7 @@ export async function intentFor(
     case "send":
       return plain(sendIntent(action, slots, wallet));
     case "stake":
-      return plain(await stakeIntent(slots, wallet, action));
+      return plain(await stakeIntent(slots, wallet, action, payer));
     case "swap":
       return plain(await swapIntent(action, slots, wallet));
     case "deposit":

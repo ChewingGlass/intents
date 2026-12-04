@@ -72,7 +72,8 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
   const planned = useQuery({
     queryKey: ["plan", session.bunker.vault, action.id, settledKey],
     queryFn: async () => {
-      const chosen = settled === null ? null : await intentFor(action, settled, props.wallet);
+      const chosen =
+        settled === null ? null : await intentFor(action, settled, props.wallet, session.payer);
       if (chosen === null) return null;
 
       const planned = await plan(chosen.intent, session.payer, session.bunker.vault);
