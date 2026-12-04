@@ -15,9 +15,9 @@
 use alloc::vec::Vec;
 
 use sdp_intents_engine::token::{
-    is_token_account, wrapped_sol_owner, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM, WRAPPED_SOL,
+    closable_wrapped_sol_owner, is_token_account, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM,
 };
-use sdp_intents_engine::{associated_token_account, Condition, NamedAta, Payers};
+use sdp_intents_engine::{associated_token_account, folds_wrapped_sol, Condition, NamedAta, Payers};
 use sdp_intents_spec::Address;
 
 use crate::controlled::{authority_fields, names_authority, AuthorityField};
@@ -179,31 +179,13 @@ impl GuardInputs<'_> {
     /// Whether `account` is a wrapped SOL account whose lamports count in its owner's SOL. It then
     /// needs no token or authority guard, and the span must close it to the owner.
     fn counts_as_sol(&self, account: &GuardedAccount<'_>) -> bool {
-        wrapped_sol_owner(&account.owner, account.data).is_some_and(|owner| self.folds_wrapped_sol(&owner))
+        closable_wrapped_sol_owner(&account.owner, account.data).is_some_and(|owner| self.folds_wrapped_sol(&owner))
     }
 
-    /// Whether `owner`'s wrapped SOL counts in its SOL: the owner is guarded, a postcondition bounds
-    /// its SOL, and none names wrapped SOL of the owner as a token. An owner that the span does not
-    /// name writable has no lamport guard, so its accounts keep their token guards.
+    /// An owner that the span does not name writable has no lamport guard, so its accounts keep
+    /// their token guards.
     fn folds_wrapped_sol(&self, owner: &Address) -> bool {
-        let bounds_sol = self.conditions.iter().any(|condition| match *condition {
-            Condition::Outflow { from, mint, .. } => from == *owner && mint == SOL,
-            Condition::Inflow { to, mint, .. } => to == *owner && mint == SOL,
-            Condition::NoOtherOutflows { from } => from == *owner,
-            Condition::NoAuthorityChange { .. }
-            | Condition::InvokesOnly
-            | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. } => false,
-        });
-        let names_wrapped_sol = self.conditions.iter().any(|condition| match *condition {
-            Condition::Outflow { from: party, mint, .. }
-            | Condition::Inflow { to: party, mint, .. }
-            | Condition::Delegates { from: party, mint, .. }
-            | Condition::NoDelegate { from: party, mint } => party == *owner && mint == WRAPPED_SOL,
-            Condition::NoOtherOutflows { .. } | Condition::NoAuthorityChange { .. } | Condition::InvokesOnly => false,
-        });
-
-        self.guarded(owner) && bounds_sol && !names_wrapped_sol
+        self.guarded(owner) && folds_wrapped_sol(&self.conditions, owner)
     }
 
     /// The lamports that `owner`'s wrapped SOL accounts hold before the span, when they count in
@@ -212,7 +194,7 @@ impl GuardInputs<'_> {
         self.accounts
             .iter()
             .filter(|account| {
-                self.counts_as_sol(account) && wrapped_sol_owner(&account.owner, account.data) == Some(*owner)
+                self.counts_as_sol(account) && closable_wrapped_sol_owner(&account.owner, account.data) == Some(*owner)
             })
             .try_fold(0i128, |sum, account| sum.checked_add(i128::from(account.lamports)).ok_or(GuardError::Overflow))
     }
@@ -421,6 +403,8 @@ fn negate(value: u128) -> Result<i128, GuardError> {
 #[cfg(test)]
 mod tests {
     use alloc::vec;
+
+    use sdp_intents_engine::token::WRAPPED_SOL;
 
     use super::*;
 

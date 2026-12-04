@@ -3,7 +3,7 @@
 
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
-use sdp_intents_engine::token::{is_token_account, AMOUNT, MINT, OWNER};
+use sdp_intents_engine::token::{closable_wrapped_sol_owner, is_token_account, AMOUNT, MINT, OWNER};
 
 use crate::account::{is_uninitialized, Slot};
 use crate::layout::spec_address;
@@ -37,6 +37,12 @@ impl TokenAccount<'_> {
         let amount = self.data.get(AMOUNT).and_then(|bytes| bytes.first_chunk::<8>());
 
         amount.map(|bytes| u64::from_le_bytes(*bytes)).ok_or(BuildError::WrongAccounts)
+    }
+
+    /// A wrapped SOL account of `owner` with no delegate and no close authority, which the guards
+    /// count in the owner's SOL.
+    pub fn is_closable_wrapped_sol_of(&self, owner: &Address) -> bool {
+        closable_wrapped_sol_owner(&spec_address(&self.token_program), &self.data) == Some(spec_address(owner))
     }
 
     /// A token account of `token_program` that holds `mint` for `owner`.

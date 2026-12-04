@@ -11,10 +11,73 @@ use sdp_intents_spec::Address;
 use crate::ASSOCIATED_TOKEN_PROGRAM;
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
+const CREATE_ACCOUNT: [u8; 4] = [0, 0, 0, 0];
+const TRANSFER: [u8; 4] = [2, 0, 0, 0];
+const CREATE_ACCOUNT_WITH_SEED: [u8; 4] = [3, 0, 0, 0];
+const ALLOCATE_WITH_SEED: [u8; 4] = [9, 0, 0, 0];
 /// `CreateAccount`, `Transfer` and `CreateAccountWithSeed` take the funder first. A transfer funds
-/// an account that the build then allocates with a seed, which works when someone sent lamports to
-/// the address first. The rent cap that the signer states bounds what the payer spends in all of them.
-const SYSTEM_FUNDED: [[u8; 4]; 3] = [[0, 0, 0, 0], [2, 0, 0, 0], [3, 0, 0, 0]];
+/// an account that the next instruction allocates with a seed, which works when someone sent
+/// lamports to the address first. [`system_funding`] bounds what a payer spends in each.
+const SYSTEM_FUNDED: [[u8; 4]; 3] = [CREATE_ACCOUNT, TRANSFER, CREATE_ACCOUNT_WITH_SEED];
+
+/// A System instruction's data and the addresses of its accounts.
+#[derive(Clone, Copy)]
+pub struct SystemCall<'c> {
+    pub data: &'c [u8],
+    pub accounts: &'c [Address],
+}
+
+/// What the funder of a System funder slot spends, and the space of the account that it funds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SystemFunding {
+    pub lamports: u64,
+    pub space: u64,
+}
+
+/// The funding of a System create, or of a transfer whose recipient `next` allocates with a seed.
+/// `None` for any other call. A payer in a System funder slot of a planned span spends at most the
+/// rent-exempt minimum of the space, so it funds rent and nothing more (F33).
+pub fn system_funding(call: SystemCall<'_>, next: Option<SystemCall<'_>>) -> Option<SystemFunding> {
+    let (tag, rest) = call.data.split_first_chunk::<4>()?;
+
+    match *tag {
+        CREATE_ACCOUNT => {
+            let (lamports, rest) = read_u64(rest)?;
+            let (space, _) = read_u64(rest)?;
+
+            Some(SystemFunding { lamports, space })
+        }
+        CREATE_ACCOUNT_WITH_SEED => {
+            let (lamports, rest) = read_u64(skip_seed(rest.get(32..)?)?)?;
+            let (space, _) = read_u64(rest)?;
+
+            Some(SystemFunding { lamports, space })
+        }
+        TRANSFER => {
+            let (lamports, _) = read_u64(rest)?;
+            let next = next?;
+            let (next_tag, next_rest) = next.data.split_first_chunk::<4>()?;
+            let allocates_recipient = *next_tag == ALLOCATE_WITH_SEED && next.accounts.first() == call.accounts.get(1);
+            let (space, _) = read_u64(skip_seed(next_rest.get(32..)?)?)?;
+
+            allocates_recipient.then_some(SystemFunding { lamports, space })
+        }
+        _ => None,
+    }
+}
+
+fn read_u64(bytes: &[u8]) -> Option<(u64, &[u8])> {
+    let (value, rest) = bytes.split_first_chunk::<8>()?;
+
+    Some((u64::from_le_bytes(*value), rest))
+}
+
+/// The bytes after a seed: its `u64` length, then the seed.
+fn skip_seed(bytes: &[u8]) -> Option<&[u8]> {
+    let (len, rest) = read_u64(bytes)?;
+
+    rest.get(usize::try_from(len).ok()?..)
+}
 
 /// An instruction of a program that takes the payer as a funder: its data starts with
 /// `data_prefix`, and the payer is account `index`.
@@ -123,6 +186,42 @@ mod tests {
         assert!(is_funder_slot(&squads, &create, 3));
         assert!(!is_funder_slot(&squads, &create, 2));
         assert!(!is_program_funder_slot(&SYSTEM_PROGRAM, &[0, 0, 0, 0], 0));
+    }
+
+    #[test]
+    fn a_payer_transfer_funds_only_the_account_that_the_next_instruction_allocates() {
+        let (account, other, base) = (Address([4; 32]), Address([5; 32]), Address([6; 32]));
+        let transfer = [&TRANSFER[..], &2_282_880u64.to_le_bytes()].concat();
+        let allocate =
+            [&ALLOCATE_WITH_SEED[..], &base.0, &4u64.to_le_bytes(), b"seed", &200u64.to_le_bytes(), &[7; 32]].concat();
+        let call = SystemCall { data: &transfer, accounts: &[Address([1; 32]), account] };
+        let allocates = SystemCall { data: &allocate, accounts: &[account, base] };
+        let allocates_another = SystemCall { data: &allocate, accounts: &[other, base] };
+
+        assert_eq!(system_funding(call, Some(allocates)), Some(SystemFunding { lamports: 2_282_880, space: 200 }));
+        assert_eq!(system_funding(call, Some(allocates_another)), None);
+        assert_eq!(system_funding(call, None), None);
+    }
+
+    #[test]
+    fn reads_the_lamports_and_space_of_a_create() {
+        let owner = [7; 32];
+        let create = [&CREATE_ACCOUNT[..], &890_880u64.to_le_bytes(), &0u64.to_le_bytes(), &owner].concat();
+        let seeded = [
+            &CREATE_ACCOUNT_WITH_SEED[..],
+            &[6; 32],
+            &3u64.to_le_bytes(),
+            b"abc",
+            &1_461_600u64.to_le_bytes(),
+            &82u64.to_le_bytes(),
+            &owner,
+        ]
+        .concat();
+        let call = |data| SystemCall { data, accounts: &[] };
+
+        assert_eq!(system_funding(call(&create), None), Some(SystemFunding { lamports: 890_880, space: 0 }));
+        assert_eq!(system_funding(call(&seeded), None), Some(SystemFunding { lamports: 1_461_600, space: 82 }));
+        assert_eq!(system_funding(call(&[8, 0, 0, 0]), None), None);
     }
 
     #[test]

@@ -57,15 +57,18 @@ pub fn is_token_account(owner: &Address, data: &[u8]) -> bool {
         || extension_account_type(owner, data) == Some(ACCOUNT_TYPE_ACCOUNT)
 }
 
-/// The owner of `data`, owned by `owner`, when it is an SPL Token account of wrapped SOL. Its
-/// lamports are SOL of that owner: closing it pays them to whom the close names, so the guards count
-/// them in the owner's SOL, and a build may close an existing one (`DESIGN.md` 4.5).
-pub fn wrapped_sol_owner(owner: &Address, data: &[u8]) -> Option<Address> {
+/// The owner of `data`, owned by `owner`, when it is an SPL Token account of wrapped SOL with no
+/// delegate and no close authority, so that only its owner moves or closes it. Its lamports are SOL
+/// of that owner, so the guards count them in the owner's SOL, and a build may close an existing one
+/// (`DESIGN.md` 4.5).
+pub fn closable_wrapped_sol_owner(owner: &Address, data: &[u8]) -> Option<Address> {
     let mint = data.get(MINT)?;
     let authority = data.get(OWNER)?.try_into().ok().map(Address)?;
+    let no_delegate = data.get(DELEGATE.start..DELEGATE.start + 4)? == [0; 4];
+    let no_close_authority = data.get(CLOSE_AUTHORITY.start..CLOSE_AUTHORITY.start + 4)? == [0; 4];
     let wrapped = *owner == TOKEN_PROGRAM && data.len() == TOKEN_ACCOUNT_LEN && mint == WRAPPED_SOL.0;
 
-    wrapped.then_some(authority)
+    (wrapped && no_delegate && no_close_authority).then_some(authority)
 }
 
 /// The account type of a Token-2022 account with extensions.

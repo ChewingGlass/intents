@@ -260,6 +260,22 @@ fn a_sol_deposit_of_more_than_the_owner_holds_is_refused() {
 }
 
 #[test]
+fn a_sol_withdrawal_into_a_wrapped_account_with_a_delegate_is_refused() {
+    let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 5, collateral: SOL };
+    let Setup { mut svm, wallets } = setup(holdings).unwrap();
+    let wrapped = token_address(&wallets.owner.pubkey(), &WRAPPED_SOL).unwrap();
+    let mut account = svm.get_account(&wrapped).unwrap();
+    account.data.get_mut(72..108).unwrap().copy_from_slice(&[&[1, 0, 0, 0][..], &[9; 32]].concat());
+    svm.set_account(wrapped, account).unwrap();
+
+    let result = prepare(&svm, &documents(&wallets, &sol_withdrawal(SOL, 1)).unwrap());
+
+    let wrong_accounts = pinocchio::error::ProgramError::from(sdp_intents_builder::BuildError::WrongAccounts);
+    let error = format!("{:?}", result.err());
+    assert!(error.contains(&format!("{wrong_accounts:?}")), "{error}");
+}
+
+#[test]
 fn a_sol_withdrawal_into_a_wrapped_account_that_someone_else_funded_pays_it_all_to_the_owner() {
     let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 5, collateral: SOL };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();

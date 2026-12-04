@@ -110,6 +110,22 @@ fn refuses_an_answer_that_takes_from_the_fee_payer() {
     assert!(refused.error.contains(&format!("{payer_outside:?}")), "{}", refused.error);
 }
 
+/// The endpoint's answer also sends a new account's rent from the fee payer to a key that no
+/// instruction allocates. A payer's transfer funds only an account that the next instruction
+/// allocates, so the plan is refused (F33).
+#[test]
+fn refuses_an_answer_that_transfers_rent_from_the_fee_payer() {
+    let setup = setup().unwrap();
+    let thief = Keypair::new().pubkey();
+    let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
+    let skim = system_transfer(&setup.fee_payer.pubkey(), &thief, 890_880);
+
+    let refused = plan(&setup, SOL, RemoteAnswer::instructions(vec![transfer, skim], Vec::new())).unwrap_err();
+
+    let payer_outside = anchor_lang::Error::from(RegistryError::PayerOutsideFunderSlot);
+    assert!(refused.error.contains(&format!("{payer_outside:?}")), "{}", refused.error);
+}
+
 /// The endpoint's answer also assigns the sender to another program. The transfer meets every
 /// postcondition, so only the frame guard on the signing sender refuses it, in Lighthouse (F3).
 #[test]

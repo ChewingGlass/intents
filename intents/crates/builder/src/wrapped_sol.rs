@@ -38,12 +38,13 @@ pub struct WrappedSol {
 }
 
 impl WrappedSol {
-    /// An account that no program created, or an SPL Token account of `owner` for wrapped SOL. The
-    /// ATA program checks the address.
+    /// An account that no program created, or an SPL Token account of `owner` for wrapped SOL with
+    /// no delegate and no close authority, which the build can close to the owner. The ATA program
+    /// checks the address.
     pub fn read(account: &AccountView, owner: &Address) -> Result<Self, BuildError> {
         match token_slot(account)? {
             Slot::Uninitialized => {}
-            Slot::Initialized(token) if token.holds(owner, &WRAPPED_SOL, &TOKEN) => {}
+            Slot::Initialized(token) if token.is_closable_wrapped_sol_of(owner) => {}
             Slot::Initialized(_) | Slot::Foreign => return Err(BuildError::WrongAccounts),
         }
 
