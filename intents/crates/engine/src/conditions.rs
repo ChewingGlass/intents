@@ -42,6 +42,11 @@ pub enum Condition {
         from: Address,
         mint: Address,
     },
+    /// Each token account of `from` of `mint` closes in the span, and its lamports go to `from`.
+    Closes {
+        from: Address,
+        mint: Address,
+    },
 }
 
 /// The document whose address table a value with source `Address` indexes.
@@ -161,6 +166,7 @@ impl ConditionValues<'_, '_> {
             },
             CheckKind::NoDelegate => Condition::NoDelegate { from: address(first)?, mint: address(second)? },
             CheckKind::NoOutflow => Condition::Outflow { from: address(first)?, mint: address(second)?, max: 0 },
+            CheckKind::Closes => Condition::Closes { from: address(first)?, mint: address(second)? },
         })
     }
 

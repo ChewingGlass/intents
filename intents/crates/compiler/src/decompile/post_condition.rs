@@ -27,7 +27,8 @@ pub(super) fn post_condition(
         | CheckKind::NoAuthorityChange
         | CheckKind::Delegates
         | CheckKind::NoDelegate
-        | CheckKind::NoOutflow => arguments(condition, form, names)?,
+        | CheckKind::NoOutflow
+        | CheckKind::Closes => arguments(condition, form, names)?,
     };
 
     Ok(object([(form.key, body), ("message", Value::from(names.template(message)?))]))

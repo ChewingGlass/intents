@@ -3,6 +3,7 @@
 
 mod administration;
 mod client;
+mod closing;
 mod fixture;
 mod flows;
 mod guarded;

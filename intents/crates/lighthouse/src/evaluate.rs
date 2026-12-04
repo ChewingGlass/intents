@@ -30,8 +30,19 @@ impl Guard<'_, '_> {
 
         for guard in &guards.tokens {
             let (before, after) = before(&guard.address).zip(find(&guard.address)).ok_or(GuardError::Violated)?;
-            check(is_token(before) && is_token(after))?;
-            token_holds(guard, before.data, after.data)?;
+            check(is_token(before))?;
+
+            match is_closed(after) {
+                true => closed_holds(guard, before.data)?,
+                false => {
+                    check(is_token(after))?;
+                    token_holds(guard, before.data, after.data)?;
+                }
+            }
+        }
+
+        for guard in &guards.closed {
+            check(find(&guard.address).is_some_and(|account| account.lamports == 0))?;
         }
 
         for guard in &guards.new_accounts {
@@ -91,6 +102,20 @@ fn token_holds(guard: &TokenGuard, before: &[u8], after: &[u8]) -> Result<(), Gu
     }
 }
 
+/// A token account that the span closed holds no lamports, or no data once the runtime cleans it.
+fn is_closed(account: &GuardedAccount<'_>) -> bool {
+    account.lamports == 0 || account.data.is_empty()
+}
+
+/// A closed account holds a zero balance, so it meets an amount bound only when ending at zero
+/// does, and an inflow above zero fails. It has no authorities left to change.
+fn closed_holds(guard: &TokenGuard, before: &[u8]) -> Result<(), GuardError> {
+    match guard.min_change {
+        Some(min_change) => check(i128::from(amount(before)?).checked_neg().is_some_and(|change| change >= min_change)),
+        None => Ok(()),
+    }
+}
+
 fn is_token(account: &GuardedAccount<'_>) -> bool {
     is_token_account(&account.owner, account.data)
 }
@@ -104,5 +129,35 @@ fn check(holds: bool) -> Result<(), GuardError> {
         Ok(())
     } else {
         Err(GuardError::Violated)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn guard(min_change: Option<i128>) -> TokenGuard {
+        TokenGuard { address: Address([1; 32]), min_change, authorities_fixed: true, delegation: None }
+    }
+
+    /// A token account that held 500 before the span.
+    fn before() -> [u8; 165] {
+        let mut data = [0u8; 165];
+        data[64..72].copy_from_slice(&500u64.to_le_bytes());
+
+        data
+    }
+
+    #[test]
+    fn a_closed_account_reads_as_a_zero_balance() {
+        assert_eq!(closed_holds(&guard(Some(-500)), &before()), Ok(()));
+        assert_eq!(closed_holds(&guard(None), &before()), Ok(()));
+        assert_eq!(closed_holds(&guard(Some(-499)), &before()), Err(GuardError::Violated));
+    }
+
+    #[test]
+    fn a_closed_account_never_meets_an_inflow() {
+        assert_eq!(closed_holds(&guard(Some(1)), &before()), Err(GuardError::Violated));
+        assert_eq!(closed_holds(&guard(Some(1)), &[0u8; 165]), Err(GuardError::Violated));
     }
 }

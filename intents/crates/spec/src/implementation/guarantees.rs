@@ -79,6 +79,18 @@ pub fn check_flow_guarantees(flow: FlowDocuments<'_>, steps: &[StepDocuments<'_>
     targets.read_all()?;
     steps.iter().try_for_each(|step| Conditions::of_step(flow, *step).read_all())?;
 
+    // A flow that stops after a step has not closed the account, so it cannot promise a close.
+    let closes =
+        |checks: &[PostConditionV1]| checks.iter().position(|check| check.check == u8::from(CheckKind::Closes));
+    let interface_checks = flow.interface.post_conditions().map_err(GuaranteeError::Spec)?;
+    let flow_checks = flow.flow.post_conditions().map_err(GuaranteeError::Spec)?;
+
+    if let Some(condition) = closes(interface_checks)
+        .or_else(|| closes(flow_checks).map(|index| index.saturating_add(interface_checks.len())))
+    {
+        return Err(GuaranteeError::Unproved { condition });
+    }
+
     targets.read().enumerate().try_for_each(|(condition, target)| {
         match target.kind {
             CheckKind::Inflow => return Err(GuaranteeError::Inflow { condition }),
@@ -88,7 +100,8 @@ pub fn check_flow_guarantees(flow: FlowDocuments<'_>, steps: &[StepDocuments<'_>
             | CheckKind::NoAuthorityChange
             | CheckKind::Delegates
             | CheckKind::NoDelegate
-            | CheckKind::NoOutflow => {}
+            | CheckKind::NoOutflow
+            | CheckKind::Closes => {}
         }
 
         let tally = steps
@@ -259,10 +272,13 @@ impl<'a> Conditions<'a> {
         let [first, second, third] = check.args.map(symbol);
         let delegate = if kind == CheckKind::Delegates { symbol(check.delegate())? } else { Symbol::Opaque };
 
-        // A `NoOutflow` is an outflow bounded at zero.
+        // A `NoOutflow` is an outflow bounded at zero, and a `Closes` an outflow with no bound.
         Ok(match kind {
             CheckKind::NoOutflow => {
                 Condition { kind: CheckKind::Outflow, args: [first?, second?, Symbol::Zero, delegate] }
+            }
+            CheckKind::Closes => {
+                Condition { kind: CheckKind::Outflow, args: [first?, second?, Symbol::Opaque, delegate] }
             }
             CheckKind::Outflow
             | CheckKind::Inflow
@@ -379,6 +395,7 @@ impl Tally {
                 | CheckKind::NoOutflow,
                 _,
             ) => true,
+            (CheckKind::Closes, _) => false,
         }
     }
 }
@@ -396,7 +413,7 @@ fn share(step: Conditions<'_>, flow: &Conditions<'_>, target: &Condition<'_>) ->
         CheckKind::Delegates => delegates_share(stated, target),
         CheckKind::NoDelegate => kept(stated, CheckKind::NoDelegate, target, 2),
         CheckKind::NoAuthorityChange => kept(stated, CheckKind::NoAuthorityChange, target, 1),
-        CheckKind::Inflow | CheckKind::InvokesOnly | CheckKind::NoOutflow => Share::Unbounded,
+        CheckKind::Inflow | CheckKind::InvokesOnly | CheckKind::NoOutflow | CheckKind::Closes => Share::Unbounded,
     }
 }
 

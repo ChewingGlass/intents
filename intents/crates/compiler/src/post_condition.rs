@@ -46,7 +46,7 @@ pub(crate) struct Check {
 
 /// The keys of each check, in the order that the definitions write them. The decompiler writes the
 /// same keys.
-pub(crate) const CHECKS: [Check; 8] = [
+pub(crate) const CHECKS: [Check; 9] = [
     Check {
         key: "outflow",
         kind: CheckKind::Outflow,
@@ -78,6 +78,11 @@ pub(crate) const CHECKS: [Check; 8] = [
     Check {
         key: "noOutflow",
         kind: CheckKind::NoOutflow,
+        args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
+    },
+    Check {
+        key: "closes",
+        kind: CheckKind::Closes,
         args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
     },
 ];

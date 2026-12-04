@@ -45,6 +45,13 @@ pub(crate) struct Guards {
     pub(crate) new_accounts: Vec<NewAccountGuard>,
     pub(crate) frames: Vec<FrameGuard>,
     pub(crate) authorities: Vec<AuthorityGuard>,
+    pub(crate) closed: Vec<ClosedGuard>,
+}
+
+/// A token account that a `closes` postcondition closes. It ends with no lamports, so it holds
+/// nothing, and the lamport guard of its owner counts its lamports back.
+pub(crate) struct ClosedGuard {
+    pub(crate) address: Address,
 }
 
 /// An account that is not a token account, whose authority fields hold an owner whose authorities
@@ -112,6 +119,7 @@ pub(crate) struct GuardInputs<'g> {
 impl GuardInputs<'_> {
     pub(crate) fn guards(&self) -> Result<Guards, GuardError> {
         self.check_single_accounts()?;
+        self.check_no_inflow_to_closed()?;
 
         let lamports = self
             .accounts
@@ -125,14 +133,21 @@ impl GuardInputs<'_> {
         let tokens = self
             .accounts
             .iter()
-            .filter_map(|account| holding(account).map(|held| self.token_guard(&account.address, held)))
-            .filter_map(Result::transpose)
+            .filter_map(|account| holding(account).map(|held| (account, held)))
+            .filter(|(_, held)| !self.closes(held))
+            .filter_map(|(account, held)| self.token_guard(&account.address, held).transpose())
             .collect::<Result<Vec<_>, _>>()?;
+        let closed = self
+            .accounts
+            .iter()
+            .filter(|account| holding(account).is_some_and(|held| self.closes(&held)))
+            .map(|account| ClosedGuard { address: account.address })
+            .collect();
         let new_accounts = self.new_account_guards()?;
         let frames = self.frame_guards()?;
         let authorities = self.authority_guards();
 
-        Ok(Guards { lamports, tokens, new_accounts, frames, authorities })
+        Ok(Guards { lamports, tokens, new_accounts, frames, authorities, closed })
     }
 
     fn authority_guards(&self) -> Vec<AuthorityGuard> {
@@ -146,7 +161,8 @@ impl GuardInputs<'_> {
                 | Condition::NoOtherOutflows { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. } => None,
+                | Condition::NoDelegate { .. }
+                | Condition::Closes { .. } => None,
             })
             .collect();
 
@@ -195,7 +211,54 @@ impl GuardInputs<'_> {
         }
     }
 
+    /// The bound that the postconditions state, raised by the lamports of the token accounts of
+    /// `address` that a `closes` postcondition closes, which must come back to it.
     fn stated_lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
+        let reclaimed = self.reclaimed_lamports(address)?;
+        let bound = self.postcondition_lamport_bound(address)?;
+
+        match (bound, reclaimed) {
+            (bound, 0) => Ok(bound),
+            (bound, reclaimed) => {
+                let base = bound.unwrap_or(negate(u128::from(self.rent_allowance(address)))?);
+
+                Ok(Some(base.checked_add(i128::from(reclaimed)).ok_or(GuardError::Overflow)?))
+            }
+        }
+    }
+
+    /// The lamports before the span of the token accounts of `owner` that a `closes` postcondition
+    /// closes.
+    fn reclaimed_lamports(&self, owner: &Address) -> Result<u64, GuardError> {
+        self.accounts
+            .iter()
+            .filter(|account| holding(account).is_some_and(|held| held.authority == *owner && self.closes(&held)))
+            .try_fold(0u64, |sum, account| sum.checked_add(account.lamports).ok_or(GuardError::Overflow))
+    }
+
+    /// Whether a `closes` postcondition closes the token account that `held` describes.
+    fn closes(&self, held: &Holding) -> bool {
+        self.conditions.iter().any(
+            |condition| matches!(*condition, Condition::Closes { from, mint } if from == held.authority && mint == held.mint),
+        )
+    }
+
+    /// A closed account holds nothing, so no inflow to the owner of a closed mint can hold.
+    fn check_no_inflow_to_closed(&self) -> Result<(), GuardError> {
+        let closed = |to: &Address, mint: &Address| {
+            self.conditions.iter().any(|condition| matches!(*condition, Condition::Closes { from, mint: closed } if from == *to && closed == *mint))
+        };
+        let conflict = self.conditions.iter().any(
+            |condition| matches!(*condition, Condition::Inflow { to, mint, min } if min > 0 && closed(&to, &mint)),
+        );
+
+        match conflict {
+            true => Err(GuardError::InflowToClosed),
+            false => Ok(()),
+        }
+    }
+
+    fn postcondition_lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
         let allowance = self.rent_allowance(address);
         let sol_outflow = self.conditions.iter().any(|condition| is_outflow(condition, address, &SOL));
 
@@ -216,7 +279,8 @@ impl GuardInputs<'_> {
                 | Condition::NoAuthorityChange { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. } => None,
+                | Condition::NoDelegate { .. }
+                | Condition::Closes { .. } => None,
             };
 
             Ok(stricter(bound, next))
@@ -238,7 +302,8 @@ impl GuardInputs<'_> {
                 | Condition::NoAuthorityChange { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. } => None,
+                | Condition::NoDelegate { .. }
+                | Condition::Closes { .. } => None,
             };
 
             Ok::<_, GuardError>(stricter(bound, next))
@@ -265,7 +330,8 @@ impl GuardInputs<'_> {
                 | Condition::NoAuthorityChange { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. } => None,
+                | Condition::NoDelegate { .. }
+                | Condition::Closes { .. } => None,
             })
             .transpose()?;
 
@@ -295,7 +361,8 @@ impl GuardInputs<'_> {
                 | Condition::NoAuthorityChange { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. } => None,
+                | Condition::NoDelegate { .. }
+                | Condition::Closes { .. } => None,
             })
             .collect()
     }
@@ -337,7 +404,8 @@ impl GuardInputs<'_> {
             | Condition::NoAuthorityChange { .. }
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. } => false,
+            | Condition::NoDelegate { .. }
+            | Condition::Closes { .. } => false,
         });
 
         if several {

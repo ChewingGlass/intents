@@ -275,7 +275,8 @@ impl Interface<'_> {
             | CheckKind::NoOtherOutflows
             | CheckKind::NoAuthorityChange
             | CheckKind::NoDelegate
-            | CheckKind::NoOutflow => {}
+            | CheckKind::NoOutflow
+            | CheckKind::Closes => {}
         }
 
         condition.args.iter().try_for_each(|arg| counts.check_value((*arg).try_into()?))

@@ -14,7 +14,11 @@ use super::{recipe, Build};
 fn post_condition_subject(condition: &PostConditionV1) -> Option<u8> {
     let sender_or_receiver = matches!(
         CheckKind::try_from(condition.check),
-        Ok(CheckKind::Inflow | CheckKind::Outflow | CheckKind::NoOtherOutflows | CheckKind::NoOutflow)
+        Ok(CheckKind::Inflow
+            | CheckKind::Outflow
+            | CheckKind::NoOtherOutflows
+            | CheckKind::NoOutflow
+            | CheckKind::Closes)
     );
 
     let [subject, ..] = condition.args;

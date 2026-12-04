@@ -51,6 +51,9 @@ pub enum GuardError {
     Overflow,
     /// A guarded value changed by less than its bound allows, or an authority changed.
     Violated,
+    /// An inflow names a token account that a `closes` postcondition closes, which then holds
+    /// nothing.
+    InflowToClosed,
 }
 
 impl From<EngineError> for GuardError {
@@ -67,6 +70,7 @@ impl fmt::Display for GuardError {
             Self::NoInflowAccount => f.write_str("no account that the span changes can receive the inflow"),
             Self::Overflow => f.write_str("a bound does not fit in a Lighthouse assertion"),
             Self::Violated => f.write_str("a postcondition does not hold after the span"),
+            Self::InflowToClosed => f.write_str("an inflow names a token account that the span closes"),
         }
     }
 }

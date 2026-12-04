@@ -244,7 +244,8 @@ impl Implementation<'_> {
             | CheckKind::NoOtherOutflows
             | CheckKind::NoAuthorityChange
             | CheckKind::NoDelegate
-            | CheckKind::NoOutflow => {}
+            | CheckKind::NoOutflow
+            | CheckKind::Closes => {}
         }
 
         Ok(())

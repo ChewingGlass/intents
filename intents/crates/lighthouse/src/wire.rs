@@ -20,6 +20,7 @@ const LOG_SILENT: u8 = 0;
 const GREATER_THAN_OR_EQUAL: u8 = 4;
 const EQUAL: u8 = 0;
 
+const INFO_LAMPORTS: u8 = 0;
 const INFO_DATA_LENGTH: u8 = 1;
 const INFO_KNOWN_OWNER: u8 = 3;
 const KNOWN_PROGRAM_SYSTEM: u8 = 0;
@@ -253,6 +254,19 @@ pub(crate) fn system_frame(account: &Address, data_len: u64) -> LighthouseInstru
     instruction
 }
 
+/// Fails unless the account holds no lamports, which a closed account shows. It needs no snapshot.
+pub(crate) fn no_lamports(account: &Address) -> LighthouseInstruction {
+    let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
+    instruction
+        .bytes(&[ASSERT_ACCOUNT_INFO_MULTI, LOG_SILENT])
+        .leb128(1)
+        .bytes(&[INFO_LAMPORTS])
+        .bytes(&0u64.to_le_bytes())
+        .bytes(&[EQUAL]);
+
+    instruction
+}
+
 /// Fails unless the token account holds at least `min`. It needs no snapshot.
 pub(crate) fn amount_at_least(account: &Address, min: u64) -> LighthouseInstruction {
     let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
@@ -345,6 +359,11 @@ mod tests {
 
     /// `AssertTokenAccount` with `Owner` (1) and `CloseAuthority` (7), as Lighthouse 2.0.0 lays
     /// them out.
+    #[test]
+    fn pins_the_no_lamports_check() {
+        assert_eq!(no_lamports(&Address([2; 32])).data(), [6, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    }
+
     #[test]
     fn pins_the_owner_and_close_authority_checks() {
         let owner = token_owner_is(&Address([2; 32]), &Address([3; 32]));

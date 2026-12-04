@@ -308,7 +308,8 @@ fn signer_inputs(recipe: &Recipe<'_>) -> Result<Vec<SpecAddress>> {
             | Condition::NoOtherOutflows { .. }
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. } => Err(RegistryError::RecipeRefused.into()),
+            | Condition::NoDelegate { .. }
+            | Condition::Closes { .. } => Err(RegistryError::RecipeRefused.into()),
         })
         .collect()
 }

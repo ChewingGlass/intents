@@ -1,0 +1,103 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/token2022.close",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.close@^1",
+  "annotations": {
+    "amount": "The burn reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction."
+  },
+  "applies": [
+    {
+      "account": "{inputs.mint}",
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+    }
+  ],
+  "message": "burn whole balance of Token-2022 mint {inputs.mint} from {inputs.owner}, then close its account and return rent to {inputs.owner}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "owner",
+        "address": "{inputs.owner}",
+        "writable": true,
+        "signer": true
+      },
+      {
+        "name": "mint",
+        "address": "{inputs.mint}",
+        "writable": true
+      },
+      {
+        "name": "tokenProgram",
+        "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      },
+      {
+        "name": "source",
+        "writable": true,
+        "address": {
+          "ata": {
+            "owner": "{inputs.owner}",
+            "mint": "{inputs.mint}",
+            "tokenProgram": "{accounts.tokenProgram}"
+          }
+        }
+      }
+    ],
+    "instructions": [
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": [
+          "source",
+          "mint",
+          "owner"
+        ],
+        "data": [
+          {
+            "value": "0f",
+            "encoding": "hex"
+          },
+          {
+            "read": {
+              "account": "{accounts.source}",
+              "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+              "offset": "64",
+              "length": "8"
+            }
+          },
+          {
+            "read": {
+              "account": "{accounts.mint}",
+              "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+              "offset": "44",
+              "length": "1"
+            }
+          }
+        ]
+      },
+      {
+        "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "accounts": [
+          "source",
+          "owner",
+          "owner"
+        ],
+        "data": [
+          {
+            "value": "09",
+            "encoding": "hex"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      ],
+      "message": "only Token-2022 instructions run"
+    }
+  ]
+}

@@ -65,6 +65,11 @@ struct TokenAccount {
     close_authority: Option<Address>,
 }
 
+/// A closed account holds no lamports, or no data once the runtime cleans it.
+fn closed(account: &Account) -> bool {
+    account.lamports == 0 || account.data.is_empty()
+}
+
 fn token_account(account: &Account) -> Option<TokenAccount> {
     if !is_token_account(&account.owner, &account.data) {
         return None;
@@ -270,6 +275,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             }
             CheckKind::NoDelegate => Ok(self.delegates(&address(first)?, &address(second)?, None, 0)),
             CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?) == 0),
+            CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
         }
     }
 
@@ -299,7 +305,9 @@ impl<'v, 'a> Verification<'v, 'a> {
         let mut allowed_mints = Vec::new();
         let mut sol_allowed = u128::from(self.payer_allowance(from));
 
-        for condition in all.iter().filter(|condition| condition.check.check == u8::from(CheckKind::Outflow)) {
+        let unbounded = [u8::from(CheckKind::Outflow), u8::from(CheckKind::Closes)];
+
+        for condition in all.iter().filter(|condition| unbounded.contains(&condition.check.check)) {
             let [owner, mint, max] = condition.check.args.map(ValueRef::try_from);
 
             if self.values.address(owner?, condition.table)? != *from {
@@ -308,7 +316,7 @@ impl<'v, 'a> Verification<'v, 'a> {
 
             let mint = self.values.address(mint?, condition.table)?;
 
-            if mint == Address::default() {
+            if mint == Address::default() && condition.check.check == u8::from(CheckKind::Outflow) {
                 sol_allowed = sol_allowed.saturating_add(self.values.integer(max?)?);
             }
 
@@ -333,12 +341,33 @@ impl<'v, 'a> Verification<'v, 'a> {
             };
             let delegate_free = delegated.contains(&before.mint);
 
-            token_account(&snapshot.after).is_some_and(|after| {
-                after.authority == before.authority
-                    && (delegate_free || after.delegate == before.delegate)
-                    && after.close_authority == before.close_authority
-            })
+            // A closed account has no authorities left to change.
+            closed(&snapshot.after)
+                || token_account(&snapshot.after).is_some_and(|after| {
+                    after.authority == before.authority
+                        && (delegate_free || after.delegate == before.delegate)
+                        && after.close_authority == before.close_authority
+                })
         })
+    }
+
+    /// Each token account of `from` of `mint` before the span is closed after it, at least one
+    /// existed, and `from` gains back their lamports, less what it pays as a payer.
+    fn closes(&self, from: &Address, mint: &Address) -> bool {
+        let closing: Vec<&Snapshot> = self
+            .snapshots
+            .iter()
+            .filter(|snapshot| {
+                token_account(&snapshot.before).is_some_and(|token| token.authority == *from && token.mint == *mint)
+            })
+            .collect();
+        let reclaimed = closing.iter().fold(0u64, |sum, snapshot| sum.saturating_add(snapshot.before.lamports));
+        let gain = self.snapshot(from).map_or(0, |snapshot| {
+            i128::from(snapshot.after.lamports).saturating_sub(i128::from(snapshot.before.lamports))
+        });
+        let wanted = i128::from(reclaimed).saturating_sub(i128::from(self.payer_allowance(from)));
+
+        !closing.is_empty() && closing.iter().all(|snapshot| closed(&snapshot.after)) && gain >= wanted
     }
 
     /// Each token account of `from` of `mint` names `to` as its delegate, for at most `max`, after

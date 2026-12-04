@@ -693,6 +693,30 @@ postconditions onchain. The planner and `verify_intent` build its instructions w
 
 Lighthouse cannot sum several accounts, so a token flow is bounded on one account of its owner.
 
+**Closed accounts.** `closes { from, mint }` states that each token account of `from` of `mint`
+closes in the span. `token.close` and `token.transferAll` use it, because they move a whole
+balance that no input states.
+
+1. A closed account holds nothing. Its guard is `AssertAccountInfo` with zero lamports, with no
+   snapshot, and no amount or authority check, because the account has no fields left.
+2. The lamport guard of `from` rises by the lamports of the accounts that close, so their rent
+   must come back to `from`.
+3. `noOtherOutflows` leaves the closed accounts to their `closes` guard.
+4. An inflow above zero to an owner and a mint that a `closes` names cannot hold, so the planner
+   refuses the plan.
+5. `check_intent_after` and the planner read any token account that the span closed (no lamports,
+   or no data) as a zero balance, for every token guard. A closed account meets an outflow bound
+   when ending at zero does, and never meets an inflow above zero. Lighthouse cannot read a closed
+   account's amount, so its amount assertion fails on one that no `closes` names. That direction is
+   the safe one.
+6. A flow cannot promise `closes`, because a flow that stops after a step has not closed the
+   account. A step's `closes` counts as an outflow with no bound.
+
+A `read` segment, such as the balance at byte 64 that `token.close` burns, is read again by
+`verify_intent` when the transaction runs. A balance that changed after the plan builds other bytes,
+so `verify_intent` fails with `WrongInstruction`, and nothing moves. With `verifyIntent` off, the
+transaction carries the planned amount, so it burns or sends that amount or fails.
+
 **Rendering.** The message is restricted ASCII on one line (4.1, note 4). It names a token by mint
 address, because anyone can name a token "USDC", unless the signer's own book labels it. It renders
 an amount in decimal units. The display can use token symbols.
@@ -1406,7 +1430,7 @@ stays at 1.0.
 | Account flag | `1` writable, `2` signer, `4` stated payer |
 | Account source | `1` value, `2` static, `3` PDA, `4` ATA, `5` has one |
 | Segment source | `1` literal, `2` reference, `3` account bytes |
-| Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `noAuthorityChange`, `5` `invokesOnly`, `6` `delegates`, `7` `noDelegate`, `8` `noOutflow` (an outflow bounded at zero) |
+| Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `noAuthorityChange`, `5` `invokesOnly`, `6` `delegates`, `7` `noDelegate`, `8` `noOutflow` (an outflow bounded at zero), `9` `closes` |
 | Condition | `1` exists, `2` absent, `3` balance, `4` private balance, `5` spent, `6` event: the arguments' six bytes hold the event and a range of filters |
 | Event type | `1` scalar (a value type), `2` array (element, length), `3` option, `4` vec, `5` struct (a range of fields) |
 | Landed binding | `1` field, `2` sum, `3` count (event, paths joined by `+`), `4` increase, `5` decrease (owner, mint) |

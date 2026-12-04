@@ -17,6 +17,9 @@ wire_code! {
         NoDelegate = 7,
         /// `from` sends none of the mint: an outflow bounded at zero. `args` are `from` and `mint`.
         NoOutflow = 8,
+        /// `from`'s token accounts of the mint close in the span. Each ends with no lamports, so it
+        /// holds nothing, and its lamports go to `from`. `args` are `from` and `mint`.
+        Closes = 9,
     }
 }
 
