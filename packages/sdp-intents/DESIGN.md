@@ -138,6 +138,13 @@ that the intent creates has no decimals onchain yet, so the display can name a `
 holds them: `{ "amount": { "decimals": "{inputs.decimals}" } }` (`chewing.glass/token.create`). A
 landed output's display names a mint.
 
+An interface's `display` reads as an active command: a verb, then its inputs, joined by short
+words. An example is `Deposit {inputs.amount} {inputs.asset} into {inputs.vault}`. A wallet builds
+its typed command line from the display. The leading words are the verb, and the words between
+inputs are fillers that the wallet inserts. An input that the wallet fills itself, such as the
+signer or a computed bound, leaves the command with the words that introduce it. A display that
+does not read this way still signs correctly, but a wallet cannot offer it as a typed command.
+
 **Implementation, builder.**
 
 ```json
