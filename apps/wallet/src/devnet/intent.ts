@@ -1,0 +1,121 @@
+// One request through the service (`DESIGN.md`, 4.1). The first answer asks the owner to sign the
+// bunker's text, which the page shows before the owner's wallet does. The steps after it are the
+// transactions, which the page's fee payer signs and sends.
+
+import { type Answer, isTextStep, type TextStep } from "@sdp/intents-client/service";
+
+import { CLUSTER, service } from "@/devnet/config";
+import type { FeePayer } from "@/devnet/fee-payer";
+import { type NewKey, signAndSend } from "@/devnet/send";
+
+export interface IntentRequest {
+  interface: string;
+  implementation?: string;
+  inputs: Record<string, unknown>;
+}
+
+/// A planned request whose next step is the owner's text.
+export interface Planned {
+  answer: Answer;
+  text: TextStep;
+}
+
+const WAIT_FALLBACK_MS = 2000;
+
+/// `chewing.glass/token.transfer@^1` for version `1.2.0`.
+function caretRange(id: string, version: string): string {
+  return `${id}@^${version.split(".")[0]}`;
+}
+
+/// The first approved implementation that applies to the inputs, when the intent leaves it open.
+/// The registry decides which apply, from each implementation's `applies` checks.
+async function resolved(intent: IntentRequest, payer: FeePayer): Promise<IntentRequest> {
+  if (intent.implementation !== undefined) return intent;
+
+  const [id = "", version = "1.0.0"] = intent.interface.split("@");
+  const candidates = await service.matches(id, version, {
+    inputs: intent.inputs,
+    payers: { fee: payer.address },
+  });
+  const chosen = candidates.find(
+    (candidate) => candidate.approved && candidate.status === "applies"
+  );
+
+  if (chosen === undefined) {
+    const reasons = candidates.map(
+      (candidate) => `${candidate.id}: ${candidate.reason ?? candidate.status}`
+    );
+    throw new Error(`No implementation on devnet applies.\n${reasons.join("\n")}`);
+  }
+
+  return { ...intent, implementation: caretRange(chosen.id, chosen.version) };
+}
+
+/// `vault` names the bunker that acts. The service then plans the owner's text, not a transaction
+/// for the vault to sign.
+export async function plan(
+  intent: IntentRequest,
+  payer: FeePayer,
+  vault: string
+): Promise<Planned> {
+  const answer = await service.start({
+    wallet: { type: "bunker", address: vault },
+    spec: "sdp-intents@1.0",
+    kind: "plan",
+    cluster: CLUSTER,
+    payers: { fee: payer.address },
+    intents: [await resolved(intent, payer)],
+  });
+  const first = answer.next.kind === "sign" ? answer.next.steps[0] : undefined;
+
+  if (first === undefined || !isTextStep(first)) {
+    throw new Error(
+      "The service did not ask the owner to sign a text, so the vault is not acting."
+    );
+  }
+
+  return { answer, text: first };
+}
+
+/// The owner signs the planned text, then the page sends each transaction. Returns the signatures
+/// of the transactions that landed.
+export async function run(
+  planned: Planned,
+  signText: (step: TextStep) => Promise<string>,
+  payer: FeePayer,
+  newKeys: NewKey[] = []
+): Promise<string[]> {
+  let answer = planned.answer;
+  const landed: string[] = [];
+
+  for (;;) {
+    const { next } = answer;
+
+    if (next.kind === "done") return landed;
+
+    if (next.kind === "build") throw new Error("A private spend needs the playground's wallet.");
+
+    if (next.kind === "wait") {
+      await new Promise((resolve) => setTimeout(resolve, WAIT_FALLBACK_MS));
+      answer = await service.resume({ progress: answer.progress });
+      continue;
+    }
+
+    const signatures: string[] = [];
+    for (const step of next.steps) {
+      if (isTextStep(step)) {
+        signatures.push(await signText(step));
+      } else if (step.transaction === undefined) {
+        throw new Error(`step ${step.name} holds no transaction`);
+      } else {
+        const signature = await signAndSend(step.transaction, payer, newKeys);
+        landed.push(signature);
+        signatures.push(signature);
+      }
+    }
+
+    if (next.then === "done") return landed;
+
+    answer = await service.resume({ progress: answer.progress, signatures });
+  }
+}

@@ -1,0 +1,104 @@
+// The implementations that serve a generic action. The person picks one in the action's sentence,
+// and the registry runs it under the action's interface. Which ones apply depends on the slots, as
+// the implementations' `applies` hints do: an Orca swap needs a pool for the pair, and a Pump.fun
+// swap needs a coin on its curve.
+
+import type { Action, ActionId, Slots, WalletState } from "./data";
+import { reserveFor } from "./positions";
+import { poolFor, swapPartners } from "./tokens";
+
+export type ProviderId =
+  | "orca"
+  | "pumpFunBuy"
+  | "pumpFunSell"
+  | "pumpFunLaunch"
+  | "kaminoLendDeposit"
+  | "kaminoLendWithdraw"
+  | "metaplexCore";
+
+export interface Provider {
+  id: ProviderId;
+  /** The generic action whose interface the implementation serves. */
+  action: ActionId;
+  name: string;
+  implementation: string;
+}
+
+const provider = (
+  id: ProviderId,
+  action: ActionId,
+  name: string,
+  implementation: string
+): Provider => ({
+  id,
+  action,
+  name,
+  implementation: `chewing.glass/${implementation}@1.0.0`,
+});
+
+export const PROVIDERS: Record<ProviderId, Provider> = {
+  orca: provider("orca", "swap", "Orca", "orca.whirlpools.swap"),
+  pumpFunBuy: provider("pumpFunBuy", "swap", "Pump.fun", "pumpFun.curve.swap.buy"),
+  pumpFunSell: provider("pumpFunSell", "swap", "Pump.fun", "pumpFun.curve.swap.sell"),
+  pumpFunLaunch: provider("pumpFunLaunch", "launch", "Pump.fun", "pumpFun.curve.launch"),
+  kaminoLendDeposit: provider(
+    "kaminoLendDeposit",
+    "deposit",
+    "Kamino Lend",
+    "kamino.lend.vault.deposit"
+  ),
+  kaminoLendWithdraw: provider(
+    "kaminoLendWithdraw",
+    "withdraw",
+    "Kamino Lend",
+    "kamino.lend.vault.withdraw"
+  ),
+  metaplexCore: provider("metaplexCore", "mint", "Metaplex Core", "metaplex.core.mint"),
+};
+
+function isCoin(wallet: WalletState, symbol: string): boolean {
+  return wallet.coins.some((coin) => coin.symbol === symbol);
+}
+
+/// Every token that some venue trades for `from`: Orca's pools, and Pump.fun's curves for SOL.
+export function swapTargets(from: string, wallet: WalletState): string[] {
+  const curves =
+    from === "SOL" ? wallet.coins.map((coin) => coin.symbol) : isCoin(wallet, from) ? ["SOL"] : [];
+  return [...swapPartners(from), ...curves];
+}
+
+function swapProviders(from: string, to: string, wallet: WalletState): Provider[] {
+  return [
+    ...(poolFor(from, to) === undefined ? [] : [PROVIDERS.orca]),
+    ...(from === "SOL" && isCoin(wallet, to) ? [PROVIDERS.pumpFunBuy] : []),
+    ...(isCoin(wallet, from) && to === "SOL" ? [PROVIDERS.pumpFunSell] : []),
+  ];
+}
+
+/// The providers that can run the action with the slots so far.
+export function providersFor(action: Action, slots: Slots, wallet: WalletState): Provider[] {
+  switch (action.id) {
+    case "swap":
+      return swapProviders(slots.token, slots.toToken, wallet);
+    case "deposit":
+      return reserveFor(slots.token) === undefined ? [] : [PROVIDERS.kaminoLendDeposit];
+    case "withdraw":
+      return wallet.earn.some((position) => position.asset === slots.token)
+        ? [PROVIDERS.kaminoLendWithdraw]
+        : [];
+    case "launch":
+      return [PROVIDERS.pumpFunLaunch];
+    case "mint":
+      return [PROVIDERS.metaplexCore];
+    default:
+      return [];
+  }
+}
+
+export function providerOf(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Provider | undefined {
+  return providersFor(action, slots, wallet).find((candidate) => candidate.name === slots.provider);
+}

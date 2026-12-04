@@ -1,0 +1,177 @@
+import {
+  RiAddLine,
+  RiContactsBook3Fill,
+  RiContactsBook3Line,
+  RiLogoutBoxRLine,
+  RiShieldKeyholeFill,
+  RiShieldKeyholeLine,
+  RiTeamFill,
+  RiTeamLine,
+  RiWallet3Fill,
+  RiWallet3Line,
+} from "@remixicon/react";
+import { Avatar } from "@solana/ui/avatar";
+import { Badge } from "@solana/ui/badge";
+import { icon } from "@solana/ui/icon";
+import { Menu } from "@solana/ui/menu";
+import { Sidebar } from "@solana/ui/sidebar";
+import type { ReactNode } from "react";
+import { short } from "./addresses";
+
+import type { MultisigAccount, WalletState } from "./data";
+
+const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
+const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
+const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
+const TeamIcon = icon(RiTeamLine, RiTeamFill);
+
+export type Route =
+  | { page: "wallet" }
+  | { page: "contacts" }
+  | { page: "join" }
+  | { page: "multisig"; name: string };
+
+export function hashOf(route: Route): string {
+  return route.page === "multisig" ? `#ms-${encodeURIComponent(route.name)}` : `#${route.page}`;
+}
+
+export function routeOf(hash: string): Route | null {
+  if (hash.startsWith("#ms-")) return { page: "multisig", name: decodeURIComponent(hash.slice(4)) };
+  if (hash === "#wallet" || hash === "#contacts" || hash === "#join")
+    return { page: hash.slice(1) } as Route;
+  return null;
+}
+
+/// Proposals that wait on the person: open ones they have not approved, and ones ready to execute.
+export function waitingOnYou(multisig: MultisigAccount, vault: string): number {
+  return multisig.proposals.filter(
+    (p) => !p.executed && (!p.approvals.includes(vault) || p.approvals.length >= multisig.threshold)
+  ).length;
+}
+
+interface SidebarProps {
+  route: Route;
+  wallet: WalletState;
+  developer: boolean;
+  onDeveloper: (on: boolean) => void;
+  onDisconnect: () => void;
+}
+
+export function AppSidebar(props: SidebarProps) {
+  const is = (route: Route) => hashOf(route) === hashOf(props.route);
+
+  return (
+    <div className="sticky top-0 h-dvh shrink-0">
+      <Sidebar.Root aria-label="Main" defaultCollapsed={matchMedia("(max-width: 767px)").matches}>
+        <Sidebar.Header>
+          <Sidebar.Item render={<a href="#wallet" />}>
+            <Avatar.Root shape="square" className="bg-brand text-on-brand">
+              <BunkerIcon aria-hidden />
+            </Avatar.Root>
+            Bunker
+            <Badge size="sm" tone="warning">
+              Devnet
+            </Badge>
+          </Sidebar.Item>
+          <Sidebar.Trigger />
+        </Sidebar.Header>
+
+        <Sidebar.Group>
+          <Sidebar.Item href="#wallet" selected={is({ page: "wallet" })}>
+            <WalletIcon />
+            Wallet
+          </Sidebar.Item>
+          <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
+            <ContactsIcon />
+            Contacts
+          </Sidebar.Item>
+        </Sidebar.Group>
+
+        <Sidebar.Group>
+          <Sidebar.GroupLabel>
+            Multisigs
+            <Sidebar.GroupAction aria-label="Create or add a multisig" render={<a href="#join" />}>
+              <RiAddLine />
+            </Sidebar.GroupAction>
+          </Sidebar.GroupLabel>
+          {props.wallet.multisigs.map((multisig) => (
+            <Sidebar.Item
+              key={multisig.name}
+              href={hashOf({ page: "multisig", name: multisig.name })}
+              selected={is({ page: "multisig", name: multisig.name })}
+            >
+              <TeamIcon />
+              {multisig.name}
+              {waitingOnYou(multisig, props.wallet.vault) > 0 && (
+                <Badge size="sm">{waitingOnYou(multisig, props.wallet.vault)}</Badge>
+              )}
+            </Sidebar.Item>
+          ))}
+          {props.wallet.multisigs.length === 0 && (
+            <Sidebar.Item href="#join" selected={is({ page: "join" })}>
+              <RiAddLine />
+              Create or add one
+            </Sidebar.Item>
+          )}
+        </Sidebar.Group>
+
+        <Sidebar.Footer>
+          <Sidebar.Group>
+            <AccountMenu {...props} />
+          </Sidebar.Group>
+        </Sidebar.Footer>
+      </Sidebar.Root>
+    </div>
+  );
+}
+
+function AccountMenu(props: SidebarProps) {
+  return (
+    <Menu.Root>
+      <Sidebar.Item render={<Menu.Trigger />}>
+        <Avatar.Root color="violet">
+          <Avatar.Fallback>{props.wallet.ownerWallet.slice(0, 1)}</Avatar.Fallback>
+        </Avatar.Root>
+        {props.wallet.ownerWallet} · {short(props.wallet.owner)}
+      </Sidebar.Item>
+      <Menu.Portal>
+        <Menu.Positioner side="top" align="start">
+          <Menu.Popup>
+            <Menu.CheckboxItem checked={props.developer} onCheckedChange={props.onDeveloper}>
+              <Menu.CheckboxItemIndicator />
+              Developer mode
+            </Menu.CheckboxItem>
+            <Menu.Separator />
+            <Menu.Item onClick={props.onDisconnect}>
+              <RiLogoutBoxRLine aria-hidden />
+              Disconnect
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+/// The frame every page shares: its title, a line under it, actions at the end, then the content.
+export function Page(props: {
+  title: string;
+  description?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex w-full max-w-lg flex-col gap-(--layout-app-section-gap)">
+      <header className="flex flex-wrap items-end justify-between gap-md">
+        <div className="flex min-w-0 flex-col gap-2xs">
+          <h1 className="type-heading-xl text-strong">{props.title}</h1>
+          {props.description !== undefined && (
+            <div className="type-body-sm text-subtle">{props.description}</div>
+          )}
+        </div>
+        {props.actions}
+      </header>
+      {props.children}
+    </div>
+  );
+}

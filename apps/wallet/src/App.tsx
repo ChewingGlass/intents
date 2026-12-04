@@ -1,0 +1,270 @@
+import { Address } from "@solana/ui/address";
+import { Button } from "@solana/ui/button";
+import { Timeline } from "@solana/ui/timeline";
+import { useEffect, useState } from "react";
+import type { Session } from "@/devnet/session";
+import { SessionContext } from "@/devnet/session-context";
+import { useVault } from "@/devnet/use-vault";
+import { Connect } from "./Connect";
+import { ContactsPage } from "./Contacts";
+import type { Completion } from "./completions";
+import type { Landed } from "./data";
+import {
+  type Activity,
+  actionOf,
+  INITIAL_WALLET,
+  type MultisigAccount,
+  type WalletState,
+} from "./data";
+import { Holdings } from "./Holdings";
+import { IntentPanel } from "./Intent";
+import { MultisigPage } from "./Multisig";
+import { JoinMultisig } from "./MultisigJoin";
+import { BalanceCards, Collectibles, Positions } from "./Overview";
+import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
+
+/// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
+function useRoute(): [Route | null, (route: Route | null) => void] {
+  const [route, setRoute] = useState<Route | null>(() => routeOf(location.hash));
+
+  useEffect(() => {
+    const onHash = () => setRoute(routeOf(location.hash));
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
+
+  return [
+    route,
+    (next) => {
+      location.hash = next === null ? "" : hashOf(next);
+      setRoute(next);
+    },
+  ];
+}
+
+function now(): string {
+  return new Date().toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
+export function App() {
+  const [route, setRoute] = useRoute();
+  const [session, setSession] = useState<Session | null>(null);
+
+  if (route === null || session === null) {
+    return (
+      <Connect
+        onDone={(connected) => {
+          setSession(connected);
+          setRoute(route ?? { page: "wallet" });
+        }}
+      />
+    );
+  }
+
+  return (
+    <SessionContext.Provider value={session}>
+      <ConnectedApp
+        session={session}
+        route={route}
+        onRoute={setRoute}
+        onDisconnect={() => {
+          setSession(null);
+          setRoute(null);
+        }}
+      />
+    </SessionContext.Provider>
+  );
+}
+
+interface SessionWallet {
+  wallet: WalletState;
+  activity: Activity[];
+  nonce: number;
+  vaultError: string | null;
+  onLanded: (landed: Landed) => void;
+  addMultisig: (multisig: MultisigAccount, created: boolean) => void;
+}
+
+/// The wallet as the pages show it: the vault read from devnet, and the label book, multisigs and
+/// activity that the page keeps.
+function useSessionWallet(session: Session): SessionWallet {
+  const [local, setLocal] = useState(INITIAL_WALLET);
+  const [activity, setActivity] = useState<Activity[]>([]);
+  const [nonce, setNonce] = useState(Number(session.bunker.nonce ?? 0));
+  const vault = useVault(session.bunker.vault);
+
+  const wallet: WalletState = {
+    ...local,
+    holdings: vault.reading?.holdings ?? [],
+    earn: vault.reading?.earn ?? [],
+    stakes: vault.reading?.stakes ?? [],
+    validators: vault.reading?.validators ?? [],
+    vault: session.bunker.vault,
+    owner: session.owner.account.address,
+    ownerWallet: session.owner.wallet.name,
+    feePayer: session.payer.address,
+  };
+
+  const onLanded = (landed: Landed) => {
+    setActivity((current) => [landed.activity, ...current]);
+    setNonce((current) => current + 1);
+    vault.refresh();
+  };
+
+  const addMultisig = (multisig: MultisigAccount, created: boolean) => {
+    setLocal((current) => ({ ...current, multisigs: [...current.multisigs, multisig] }));
+    const title = created ? `Created ${multisig.name}` : `Added ${multisig.name}`;
+    const description = `${multisig.threshold} of ${multisig.members.length} multisig`;
+    setActivity((current) => [{ title, description, time: now() }, ...current]);
+  };
+
+  return { wallet, activity, nonce, vaultError: vault.error, onLanded, addMultisig };
+}
+
+function ConnectedApp(props: {
+  session: Session;
+  route: Route;
+  onRoute: (route: Route) => void;
+  onDisconnect: () => void;
+}) {
+  const { session, route } = props;
+  const [developer, setDeveloper] = useState(false);
+  const { wallet, activity, nonce, vaultError, onLanded, addMultisig } = useSessionWallet(session);
+  const shared = { developer, wallet, nonce, onLanded };
+  const multisig =
+    route.page === "multisig" ? wallet.multisigs.find((m) => m.name === route.name) : undefined;
+
+  const onAdd = (added: MultisigAccount, created: boolean) => {
+    addMultisig(added, created);
+    props.onRoute({ page: "multisig", name: added.name });
+  };
+
+  return (
+    <div className="flex min-h-dvh">
+      <AppSidebar
+        route={route}
+        wallet={wallet}
+        developer={developer}
+        onDeveloper={setDeveloper}
+        onDisconnect={props.onDisconnect}
+      />
+      <main className="flex min-w-0 flex-1 flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))]">
+        <Notices vaultError={vaultError} vaultFunding={session.vaultFunding} />
+        {route.page === "wallet" && <WalletPage {...shared} activity={activity} />}
+        {route.page === "contacts" && <ContactsPage {...shared} />}
+        {(route.page === "join" || (route.page === "multisig" && multisig === undefined)) && (
+          <JoinMultisig wallet={wallet} onAdd={onAdd} />
+        )}
+        {multisig !== undefined && (
+          <MultisigPage key={multisig.name} {...shared} multisig={multisig} />
+        )}
+        <p className="mt-auto type-body-xs text-subtle">
+          A devnet demo. Its programs are unaudited, so only use it with test tokens.
+        </p>
+      </main>
+    </div>
+  );
+}
+
+function Notices(props: { vaultError: string | null; vaultFunding: string | null }) {
+  return (
+    <>
+      {props.vaultError !== null && (
+        <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
+      )}
+      {props.vaultFunding !== null && (
+        <p className="type-body-xs text-subtle">
+          The page did not fund your vault ({props.vaultFunding}). Send it devnet SOL to act.
+        </p>
+      )}
+    </>
+  );
+}
+
+function WalletPage(props: {
+  developer: boolean;
+  wallet: WalletState;
+  nonce: number;
+  onLanded: (landed: Landed) => void;
+  activity: Activity[];
+}) {
+  const [picked, setPicked] = useState<Completion | null>(null);
+  const trade = (label: string, slots: { token: string; toToken: string }) => (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={picked !== null}
+      onClick={() =>
+        setPicked({
+          id: `swap-${label}-${slots.token}-${slots.toToken}`,
+          label,
+          action: actionOf("swap"),
+          slots,
+        })
+      }
+    >
+      {label}
+    </Button>
+  );
+  const coinActions = (symbol: string) =>
+    props.wallet.coins.some((coin) => coin.symbol === symbol) ? (
+      <>
+        {trade("Buy", { token: "SOL", toToken: symbol })}
+        {trade("Sell", { token: symbol, toToken: "SOL" })}
+      </>
+    ) : null;
+
+  return (
+    <Page
+      title="Wallet"
+      description={<Address value={props.wallet.vault} className="text-strong" />}
+    >
+      <BalanceCards wallet={props.wallet} />
+      <IntentPanel
+        {...props}
+        scope={{ kind: "wallet" }}
+        title="I want to…"
+        description="Your wallet shows you exactly what will happen onchain, and that is what you sign."
+        picked={picked}
+        onPick={setPicked}
+      />
+      <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-xl">
+          <Holdings
+            holdings={props.wallet.holdings}
+            actions={(holding) => coinActions(holding.symbol)}
+          />
+          <Positions wallet={props.wallet} busy={picked !== null} onPick={setPicked} />
+          <Collectibles wallet={props.wallet} />
+        </div>
+        <ActivityList activity={props.activity} />
+      </div>
+    </Page>
+  );
+}
+
+function ActivityList({ activity }: { activity: Activity[] }) {
+  return (
+    <section className="flex flex-col gap-xs" aria-labelledby="activity">
+      <h2 id="activity" className="type-heading-xs text-strong">
+        Activity
+      </h2>
+      <Timeline.Root line aria-label="Activity">
+        {activity.map((entry) => (
+          <Timeline.Item key={`${entry.time}-${entry.title}`}>
+            <Timeline.Indicator />
+            <Timeline.Content>
+              <Timeline.Title>{entry.title}</Timeline.Title>
+              <Timeline.Description>{entry.description}</Timeline.Description>
+            </Timeline.Content>
+            <Timeline.Time>{entry.time}</Timeline.Time>
+          </Timeline.Item>
+        ))}
+      </Timeline.Root>
+    </section>
+  );
+}

@@ -1,0 +1,605 @@
+import { RiCheckLine, RiCodeSSlashLine } from "@remixicon/react";
+import { Autocomplete } from "@solana/ui/autocomplete";
+import { Button } from "@solana/ui/button";
+import { Card } from "@solana/ui/card";
+import { Combobox } from "@solana/ui/combobox";
+import { Input } from "@solana/ui/input";
+import { NumberField } from "@solana/ui/number-field";
+import { Select } from "@solana/ui/select";
+import { Spinner } from "@solana/ui/spinner";
+import { type ReactNode, useState } from "react";
+
+import { type Completion, complete, type Scope } from "./completions";
+import {
+  type Action,
+  amountUnit,
+  earnedIn,
+  registryEntry,
+  type Slots,
+  sentence,
+  spentFrom,
+  type WalletState,
+} from "./data";
+import type { Phase, Preview } from "./Flow";
+import { reserveFor, stakeTargetOf, stakeTargets } from "./positions";
+import { providerOf, providersFor, swapTargets } from "./providers";
+import { guarantees, termsOf } from "./texts";
+import { balance, formatAmount, isKnown, TOKENS } from "./tokens";
+import { type Problems, problemsOf, tokenOptions } from "./validate";
+
+export function IntentPicker(props: {
+  wallet: WalletState;
+  scope: Scope;
+  icons: Record<Action["id"], ReactNode>;
+  onPick: (completion: Completion) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const completions = complete(query, props.wallet, props.scope);
+
+  return (
+    <Combobox.Root
+      items={completions}
+      filter={null}
+      value={null}
+      inputValue={query}
+      onInputValueChange={setQuery}
+      onValueChange={(completion: Completion | null) => {
+        if (completion === null) return;
+        setQuery("");
+        props.onPick(completion);
+      }}
+      itemToStringLabel={(completion: Completion) => completion.label}
+      itemToStringValue={(completion: Completion) => completion.id}
+      openOnInputClick
+      autoHighlight
+    >
+      <Combobox.InputGroup size="lg">
+        <Combobox.Input
+          placeholder={
+            props.scope.kind === "wallet" ? "Send, swap, stake, launch…" : "Send, add a member…"
+          }
+          aria-label="What do you want to do?"
+        />
+        <Combobox.Trigger aria-label="Show everything this vault can do" />
+      </Combobox.InputGroup>
+      <Combobox.Portal>
+        <Combobox.Positioner>
+          <Combobox.Popup>
+            <Combobox.Empty>Nothing on devnet matches. Try send, swap or stake.</Combobox.Empty>
+            <Combobox.List>
+              {(completion: Completion) => (
+                <Combobox.Item key={completion.id} value={completion}>
+                  <span className="text-subtle" aria-hidden>
+                    {props.icons[completion.action.id]}
+                  </span>
+                  <span className="cap-trim">{completion.label}</span>
+                </Combobox.Item>
+              )}
+            </Combobox.List>
+          </Combobox.Popup>
+        </Combobox.Positioner>
+      </Combobox.Portal>
+    </Combobox.Root>
+  );
+}
+
+interface BuilderProps {
+  action: Action;
+  slots: Slots;
+  wallet: WalletState;
+  nonce: number;
+  icon: ReactNode;
+  developer: boolean;
+  phase: Phase;
+  preview: Preview;
+  onSlots: (slots: Slots) => void;
+  onSign: () => void;
+  onCancel: () => void;
+  onHow: () => void;
+}
+
+const waiting = (phase: Exclude<Phase, "draft" | "done">, wallet: string) =>
+  phase === "signing" ? `Waiting for ${wallet}…` : "Landing on devnet…";
+
+export function SentenceBuilder(props: BuilderProps) {
+  const editable = props.phase === "draft";
+  const problems = problemsOf(props.action, props.slots, props.wallet);
+  const blocked = Object.values(problems).length > 0 || props.preview.kind !== "ready";
+  const shownProblems = Object.fromEntries(
+    Object.entries(problems).filter(([slot]) => props.slots[slot as keyof Slots] !== "")
+  ) as Problems;
+
+  return (
+    <Card.Root variant="elevated" size="sm">
+      <Card.Row>
+        <span className="flex items-center gap-xs">
+          <span className="text-subtle" aria-hidden>
+            {props.icon}
+          </span>
+          <Card.Title>{props.action.title}</Card.Title>
+        </span>
+        <Button variant="ghost" size="sm" trim="end" onClick={props.onHow}>
+          <RiCodeSSlashLine aria-hidden />
+          Show how this works
+        </Button>
+      </Card.Row>
+
+      {editable ? (
+        <SentenceSlots {...props} problems={shownProblems} />
+      ) : (
+        <p className="type-body-lg text-strong">
+          {sentence(props.action, props.slots, props.wallet)}
+        </p>
+      )}
+
+      {editable && <SlotNote {...props} problem={Object.values(shownProblems)[0]} />}
+
+      <SignedPreview {...props} />
+
+      {props.phase === "draft" && (
+        <div className="flex flex-wrap gap-2xs">
+          <Button disabled={blocked} onClick={props.onSign}>
+            Sign in {props.wallet.ownerWallet}
+          </Button>
+          <Button variant="tertiary" onClick={props.onCancel}>
+            Cancel
+          </Button>
+        </div>
+      )}
+
+      {(props.phase === "signing" || props.phase === "landing") && (
+        <Button disabled className="self-start">
+          <Spinner aria-hidden />
+          {waiting(props.phase, props.wallet.ownerWallet)}
+        </Button>
+      )}
+    </Card.Root>
+  );
+}
+
+/// The exact text the wallet will show, and what the transaction checks onchain.
+function SignedPreview(props: BuilderProps) {
+  const { preview } = props;
+
+  switch (preview.kind) {
+    case "incomplete":
+      return null;
+    case "unsupported":
+      return <p className="type-body-sm text-subtle">This action does not run on devnet yet.</p>;
+    case "planning":
+      return (
+        <span className="flex items-center gap-xs type-body-sm text-subtle">
+          <Spinner aria-hidden />
+          Asking the registry for the text you sign
+        </span>
+      );
+    case "failed":
+      return <p className="signed-text type-body-sm text-danger">{preview.message}</p>;
+    case "ready":
+      return (
+        <div className="flex flex-col gap-xs">
+          <span className="type-body-xs-strong text-subtle">
+            {props.phase === "draft" ? "You sign" : "You signed"}
+          </span>
+          <pre className="signed-text rounded-item bg-emphasized px-md py-sm type-mono-sm text-strong">
+            {preview.planned.text.text}
+          </pre>
+          <ul className="flex flex-col gap-xs">
+            {guarantees(props.action, props.slots, props.wallet).map((guarantee) => (
+              <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
+                <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
+                <span className="cap-trim">{guarantee}</span>
+              </li>
+            ))}
+          </ul>
+          {props.developer && (
+            <RegistryEntry {...registryEntry(props.action, props.slots, props.wallet)} />
+          )}
+        </div>
+      );
+  }
+}
+
+function RegistryEntry(entry: { interface: string; implementation: string }) {
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-md gap-y-2xs type-body-xs">
+      <dt className="text-subtle">Interface</dt>
+      <dd className="type-mono-sm text-strong">{entry.interface}</dd>
+      <dt className="text-subtle">Implementation</dt>
+      <dd className="type-mono-sm text-strong">{entry.implementation}</dd>
+    </dl>
+  );
+}
+
+/// A problem with a value the person entered, or else the balance the amount spends from. An empty
+/// slot keeps Review off without showing an error.
+function SlotNote(props: BuilderProps & { problem: string | undefined }) {
+  if (props.problem !== undefined)
+    return <p className="type-body-xs text-danger">{props.problem}</p>;
+
+  const note = balanceNote(props.action, props.slots, props.wallet);
+  return note === null ? null : <p className="type-body-xs text-subtle">{note}</p>;
+}
+
+/// What the amount spends from, once the slots say which asset that is, and what it gets back.
+function balanceNote(action: Action, slots: Slots, wallet: WalletState): string | null {
+  const unit = amountUnit(action, slots);
+  const source = spentFrom(action, wallet, slots);
+  const held = `${formatAmount(balance(source.holdings, unit))} ${unit} in ${source.owner}`;
+  const provider = providerOf(action, slots, wallet);
+
+  switch (action.id) {
+    case "withdraw":
+      if (wallet.earn.length === 0) return "Nothing lent yet";
+      return slots.token === ""
+        ? null
+        : `${formatAmount(earnedIn(wallet, slots.token))} ${slots.token} lent`;
+    case "swap": {
+      const received = termsOf(action, slots, wallet)?.receive;
+      if (unit === "") return null;
+      return provider === undefined || slots.amount === "" || received === undefined
+        ? held
+        : `${held}. At least ${received} back`;
+    }
+    case "deposit":
+      return unit === ""
+        ? null
+        : provider === undefined
+          ? held
+          : `${held}. About ${reserveFor(unit)?.apy ?? 0}% a year`;
+    case "send":
+    case "propose":
+    case "stake":
+    case "launch":
+      return unit === "" ? null : held;
+    default:
+      return null;
+  }
+}
+
+/// What the provider slot is called in each generic action's sentence.
+const PROVIDER_LABEL: Partial<Record<Action["id"], string>> = {
+  swap: "Venue",
+  deposit: "Vault",
+  withdraw: "Vault",
+  launch: "Launchpad",
+  mint: "Standard",
+};
+
+type SlotProps = BuilderProps & { problems: Problems };
+
+function setter(props: SlotProps) {
+  return <K extends keyof Slots>(key: K, value: Slots[K]) =>
+    props.onSlots({ ...props.slots, [key]: value });
+}
+
+/// The token a swap, send, lend or withdraw spends. A new token clears a receive token and a venue
+/// that no longer fit.
+function TokenSlot(props: SlotProps) {
+  const { slots, wallet } = props;
+
+  return (
+    <InlineSelect
+      label="Token"
+      value={slots.token}
+      options={tokenOptions(props.action, slots, wallet)}
+      onChange={(value) => {
+        const toToken = swapTargets(value, wallet).includes(slots.toToken) ? slots.toToken : "";
+        props.onSlots({ ...slots, token: value, toToken, provider: "" });
+      }}
+    />
+  );
+}
+
+function ToTokenSlot(props: SlotProps) {
+  const { slots } = props;
+
+  return (
+    <InlineSelect
+      label="Token to receive"
+      placeholder="token"
+      value={slots.toToken}
+      options={swapTargets(slots.token, props.wallet)}
+      disabled={slots.token === ""}
+      onChange={(v) => props.onSlots({ ...slots, toToken: v, provider: "" })}
+    />
+  );
+}
+
+/// The implementations that can run the action with the slots so far.
+function ProviderSlot(props: SlotProps) {
+  const providers = providersFor(props.action, props.slots, props.wallet);
+
+  return (
+    <InlineSelect
+      label={PROVIDER_LABEL[props.action.id] ?? "Provider"}
+      value={props.slots.provider}
+      options={[...new Set(providers.map((p) => p.name))]}
+      disabled={providers.length === 0}
+      onChange={(v) => setter(props)("provider", v)}
+    />
+  );
+}
+
+function StakeWithSlot(props: SlotProps) {
+  const { validators } = props.wallet;
+
+  return (
+    <InlineSelect
+      label="Validator or pool"
+      value={props.slots.stakeWith}
+      options={stakeTargets(validators).map((target) => target.name)}
+      group={(name) =>
+        stakeTargetOf(validators, name)?.kind === "pool" ? "Liquid staking" : "Validators"
+      }
+      format={(name) => {
+        const target = stakeTargetOf(validators, name);
+        return target?.kind === "pool" ? `${name} for ${target.token}` : name;
+      }}
+      onChange={(v) => setter(props)("stakeWith", v)}
+    />
+  );
+}
+
+function StakePositionSlot(props: SlotProps) {
+  const { stakes } = props.wallet;
+
+  return (
+    <InlineSelect
+      label="Stake"
+      value={props.slots.position}
+      options={stakes.filter((s) => s.status !== "deactivating").map((s) => s.id)}
+      format={(id) => {
+        const stake = stakes.find((s) => s.id === id);
+        return stake === undefined ? id : `${stake.amount} SOL with ${stake.validator}`;
+      }}
+      onChange={(v) => setter(props)("position", v)}
+    />
+  );
+}
+
+function RecipientSlot(props: SlotProps) {
+  return (
+    <NameOrAddressSlot
+      label="Recipient"
+      placeholder="Contact or address"
+      empty="No contact has that name. Paste an address."
+      value={props.slots.recipient}
+      names={props.wallet.book.map((entry) => entry.name)}
+      invalid={props.problems.recipient !== undefined}
+      onChange={(v) => setter(props)("recipient", v)}
+    />
+  );
+}
+
+function TextSlot(
+  props: SlotProps & {
+    slot: "label" | "name" | "symbol";
+    label: string;
+    width: string;
+    upper?: boolean;
+  }
+) {
+  const value = props.slots[props.slot];
+
+  return (
+    <Input
+      size="sm"
+      className={props.width}
+      aria-label={props.label}
+      placeholder={props.label.toLowerCase()}
+      value={value}
+      data-invalid={props.problems[props.slot] !== undefined && value !== "" ? "" : undefined}
+      onChange={(e) =>
+        setter(props)(
+          props.slot,
+          props.upper ? e.target.value.toUpperCase().trim() : e.target.value
+        )
+      }
+    />
+  );
+}
+
+function AddressSlot(props: SlotProps) {
+  return (
+    <Input
+      size="sm"
+      className="w-72"
+      aria-label="Address"
+      placeholder="Paste an address"
+      value={props.slots.recipient}
+      data-invalid={props.problems.recipient !== undefined ? "" : undefined}
+      onChange={(e) => setter(props)("recipient", e.target.value.trim())}
+    />
+  );
+}
+
+/// The action's sentence, with each slot as an inline control that accepts only its own type.
+function SentenceSlots(props: SlotProps) {
+  const multisig = (
+    <strong key="multisig" className="type-body-lg-strong">
+      {props.slots.multisig}
+    </strong>
+  );
+  const amount = (
+    <AmountSlot key="amount" {...props} onAmount={(value) => setter(props)("amount", value)} />
+  );
+  const token = <TokenSlot key="token" {...props} />;
+  const provider = <ProviderSlot key="provider" {...props} />;
+  const recipient = <RecipientSlot key="recipient" {...props} />;
+  const said = sentence(props.action, props.slots, props.wallet);
+
+  const parts: Record<Action["id"], ReactNode[]> = {
+    send: ["Send", amount, token, "to", recipient],
+    swap: ["Swap", amount, token, "for", <ToTokenSlot key="toToken" {...props} />, "on", provider],
+    stake: ["Stake", amount, "SOL with", <StakeWithSlot key="stakeWith" {...props} />],
+    unstake: ["Unstake", <StakePositionSlot key="position" {...props} />],
+    deposit: ["Earn on", amount, token, "with", provider],
+    withdraw: ["Withdraw", amount, token, "from", provider],
+    launch: [
+      "Launch",
+      <TextSlot key="name" {...props} slot="name" label="Name" width="w-40" />,
+      "as",
+      <TextSlot key="symbol" {...props} slot="symbol" label="Symbol" width="w-28" upper />,
+      "on",
+      provider,
+      "and buy",
+      amount,
+      "SOL of it",
+    ],
+    mint: [
+      "Mint a collectible named",
+      <TextSlot key="name" {...props} slot="name" label="Name" width="w-48" />,
+      "with",
+      provider,
+    ],
+    propose: ["Propose that", multisig, "sends", amount, token, "to", recipient],
+    approve: [said],
+    execute: [said],
+    addMember: ["Propose that", multisig, "adds", recipient, "as a member"],
+    contact: [
+      "Name",
+      <AddressSlot key="address" {...props} />,
+      "as",
+      <TextSlot key="label" {...props} slot="label" label="Name" width="w-40" />,
+    ],
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-x-xs gap-y-2xs type-body-lg text-strong">
+      {parts[props.action.id].map((part, index) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: an action's sentence parts never reorder.
+        <span key={index}>{part}</span>
+      ))}
+    </div>
+  );
+}
+
+function AmountSlot(
+  props: BuilderProps & { problems: Problems; onAmount: (value: string) => void }
+) {
+  const unit = amountUnit(props.action, props.slots);
+  const decimals = isKnown(unit) ? Math.min(TOKENS[unit].decimals, 6) : 6;
+  const value = props.slots.amount === "" ? null : Number.parseFloat(props.slots.amount);
+
+  return (
+    <NumberField.Root
+      value={value}
+      min={0}
+      format={{ maximumFractionDigits: decimals }}
+      onValueChange={(next) => props.onAmount(next === null ? "" : String(next))}
+      className="w-32"
+    >
+      <NumberField.Group
+        size="sm"
+        variant="outlined"
+        data-invalid={props.problems.amount !== undefined ? "" : undefined}
+      >
+        <NumberField.Input aria-label="Amount" placeholder="0" className="text-start" />
+      </NumberField.Group>
+    </NumberField.Root>
+  );
+}
+
+/// An empty value shows the slot's name in place of a pick, so nothing is chosen for the person.
+function InlineSelect(props: {
+  label: string;
+  placeholder?: string;
+  value: string;
+  options: string[];
+  disabled?: boolean;
+  format?: (option: string) => string;
+  /** Splits the options under headings, in the order the options first name them. */
+  group?: (option: string) => string;
+  onChange: (value: string) => void;
+}) {
+  const items = props.options.map((option) => ({
+    value: option,
+    label: props.format?.(option) ?? option,
+    group: props.group?.(option) ?? "",
+  }));
+  const groups = [...new Set(items.map((item) => item.group))];
+  const itemsOf = (group: string) =>
+    items
+      .filter((item) => item.group === group)
+      .map((item) => (
+        <Select.Item key={item.value} value={item.value}>
+          <Select.ItemIndicator />
+          <Select.ItemText>{item.label}</Select.ItemText>
+        </Select.Item>
+      ));
+
+  return (
+    <Select.Root
+      items={items}
+      value={props.value === "" ? null : props.value}
+      disabled={props.disabled}
+      onValueChange={(value) => value && props.onChange(value)}
+    >
+      <Select.Trigger variant="ghost" size="sm" aria-label={props.label}>
+        <Select.Value placeholder={props.placeholder ?? props.label.toLowerCase()} />
+        <Select.Icon />
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Positioner>
+          <Select.Popup>
+            <Select.List>
+              {props.group === undefined
+                ? itemsOf("")
+                : groups.map((group) => (
+                    <Select.Group key={group}>
+                      <Select.GroupLabel>{group}</Select.GroupLabel>
+                      {itemsOf(group)}
+                    </Select.Group>
+                  ))}
+            </Select.List>
+          </Select.Popup>
+        </Select.Positioner>
+      </Select.Portal>
+    </Select.Root>
+  );
+}
+
+/// Names the vault knows first, and any pasted address. The address is checked, not trusted.
+function NameOrAddressSlot(props: {
+  label: string;
+  placeholder: string;
+  empty: string;
+  value: string;
+  names: string[];
+  invalid: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <Autocomplete.Root
+      items={props.names}
+      value={props.value}
+      onValueChange={(value) => props.onChange(value.trim())}
+      openOnInputClick
+    >
+      <Autocomplete.InputGroup
+        size="sm"
+        variant="outlined"
+        className="w-52"
+        data-invalid={props.invalid ? "" : undefined}
+      >
+        <Autocomplete.Input aria-label={props.label} placeholder={props.placeholder} />
+        <Autocomplete.Clear aria-label={`Clear ${props.label.toLowerCase()}`} />
+      </Autocomplete.InputGroup>
+      <Autocomplete.Portal>
+        <Autocomplete.Positioner>
+          <Autocomplete.Popup>
+            <Autocomplete.Empty>{props.empty}</Autocomplete.Empty>
+            <Autocomplete.List>
+              {(name: string) => (
+                <Autocomplete.Item key={name} value={name}>
+                  {name}
+                </Autocomplete.Item>
+              )}
+            </Autocomplete.List>
+          </Autocomplete.Popup>
+        </Autocomplete.Positioner>
+      </Autocomplete.Portal>
+    </Autocomplete.Root>
+  );
+}

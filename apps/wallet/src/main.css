@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@import "../generated/tailwind.css";
+@import "../generated/tokens.css";
+@import "@solana/ui/styles.css";
+
+body {
+  background: var(--base-page);
+}
+
+[data-mode="dark"] {
+  color-scheme: dark;
+}
+
+.signed-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

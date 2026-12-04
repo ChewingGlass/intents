@@ -1,0 +1,24 @@
+import "./main.css";
+
+import { createRoot } from "react-dom/client";
+
+import { App } from "./App";
+
+// The viewer sets `data-theme` on the root for an explicit choice, and nothing for "system". The
+// design system reads `data-mode`, so the page keeps the two in step.
+const root = document.documentElement;
+const darkQuery = matchMedia("(prefers-color-scheme: dark)");
+
+function syncMode() {
+  const chosen = root.getAttribute("data-theme");
+  root.dataset.mode =
+    chosen === "dark" || chosen === "light" ? chosen : darkQuery.matches ? "dark" : "light";
+}
+
+syncMode();
+darkQuery.addEventListener("change", syncMode);
+new MutationObserver(syncMode).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+root.dataset.icon = "line";
+
+const container = document.getElementById("root");
+if (container !== null) createRoot(container).render(<App />);
