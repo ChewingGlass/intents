@@ -847,6 +847,7 @@ dependencies = [
  "sdp-intents-inner-intent",
  "sdp-intents-render",
  "sdp-intents-spec",
+ "solana-account",
  "solana-clock 4.0.0",
 ]
 

@@ -112,20 +112,22 @@ impl CachedRpc {
     }
 
     /// Every account that the transaction names, the lookup tables of a fixed message, the observed
-    /// accounts, and the clock, then the program data of each upgradeable program among them. An
+    /// accounts, and every sysvar, then the program data of each upgradeable program among them. A
+    /// builder reads a sysvar such as Rent without naming it, so each simulation takes the cluster's,
+    /// and a staged build and its hashed rebuild read the same values. An
     /// account that `known` holds is taken from it, and the others from the cache. Each program and
     /// program data account joins the follower's program set, so a later simulation reads it from
     /// the cache.
     async fn load(&self, simulation: &Simulation, known: &AccountMap) -> Result<Loaded, ChainError> {
         let tables = simulation.fixed.iter().flat_map(|fixed| fixed.lookup_tables.iter().copied());
-        let clock = Address(sysvar::clock::ID.to_bytes());
+        let sysvars = SYSVARS.iter().map(|id| Address(id.to_bytes()));
         let mut addresses: Vec<Address> = simulation
             .transaction
             .accounts()
             .into_iter()
             .chain(tables)
             .chain(simulation.observe.iter().copied())
-            .chain([clock])
+            .chain(sysvars)
             .collect();
         addresses.sort_unstable_by_key(|address| address.0);
         addresses.dedup();
@@ -416,8 +418,10 @@ mod tests {
         assert!(accounts.iter().all(|address| state.svm.get_account(&rpc::solana_address(*address)).is_none()));
     }
 
-    /// The simulator fetches the System program, the payer, the recipient, and the clock, sorted by
-    /// address, in one call, and runs the transfer in LiteSVM with no `simulateTransaction`.
+    /// The simulator fetches the System program, the payer, the recipient, and every sysvar, sorted
+    /// by address, in one call, and runs the transfer in LiteSVM with no `simulateTransaction`. The
+    /// clock sorts first of the sysvars, and a sysvar that the answer leaves out stays as LiteSVM
+    /// holds it.
     #[tokio::test]
     async fn simulates_a_sol_transfer_in_process() {
         let payer = Address([1; 32]);
@@ -427,6 +431,12 @@ mod tests {
             account(&solana_sdk_ids::system_program::ID, 10 * SOL, &[], false),
             Value::Null,
             account(&sysvar::ID, 1_169_280, &clock(), false),
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
+            Value::Null,
         ] });
         let mocks: MocksMap = [(RpcRequest::GetMultipleAccounts, answer)].into_iter().collect();
         let rpc = CachedRpc::with_client(

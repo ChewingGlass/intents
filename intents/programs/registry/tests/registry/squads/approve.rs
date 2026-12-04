@@ -85,7 +85,8 @@ fn a_bunker_approves_a_transaction_that_its_owner_read() {
         setup.multisig, setup.voter, setup.to
     );
     assert!(call.text.contains(&read), "{}", call.text);
-    assert!(call.text.contains("\nNetwork: Mainnet\n\nNonce: 0-"), "{}", call.text);
+    let bunker = format!("\nNetwork: Mainnet\nBunker: {}\n\nNonce: 0-", setup.voter);
+    assert!(call.text.contains(&bunker), "{}", call.text);
     assert!(call.text.contains("\nValid from: "), "{}", call.text);
 
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();

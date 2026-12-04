@@ -13,7 +13,7 @@ pub use nonce::{
 };
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,
-    WalletPolicy, CLOCK_SKEW_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,
+    WalletPolicy, CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,
 };
 
 use alloc::format;

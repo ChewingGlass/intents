@@ -136,9 +136,10 @@ pub struct BunkerNonces {
 
 impl BunkerNonces {
     /// The nonces of a bunker that `open` writes. The epoch names the bunker's account, so no two
-    /// bunkers share a nonce.
-    pub fn opened(bunker: &Address) -> Self {
-        Self { epoch: hash(&[NEXT_EPOCH_TAG, &bunker.0]), lanes: [[0; 32]; LANES] }
+    /// bunkers share a nonce, and the newest slot hash when it opens, so a bunker at the same
+    /// address on another chain or a local fork does not share one either.
+    pub fn opened(bunker: &Address, slot_hash: &[u8; 32]) -> Self {
+        Self { epoch: hash(&[NEXT_EPOCH_TAG, &bunker.0, slot_hash]), lanes: [[0; 32]; LANES] }
     }
 
     pub fn lane_nonce(&self, lane: Lane) -> LaneNonce {
@@ -172,7 +173,7 @@ mod tests {
 
     #[test]
     fn running_a_text_moves_only_its_lane() {
-        let mut nonces = BunkerNonces::opened(&BUNKER);
+        let mut nonces = BunkerNonces::opened(&BUNKER, &[1; 32]);
         let [zero, one] = [0, 1].map(|lane| Lane::try_from(lane).unwrap());
         let before = [nonces.lane_nonce(zero), nonces.lane_nonce(one)];
 
@@ -184,7 +185,7 @@ mod tests {
 
     #[test]
     fn moving_the_epoch_moves_every_lane() {
-        let mut nonces = BunkerNonces::opened(&BUNKER);
+        let mut nonces = BunkerNonces::opened(&BUNKER, &[1; 32]);
         let lanes = Lane::ALL;
         let before: Vec<LaneNonce> = lanes.iter().map(|lane| nonces.lane_nonce(*lane)).collect();
 
@@ -198,8 +199,18 @@ mod tests {
         let lane = Lane::try_from(0).unwrap();
 
         assert_ne!(
-            BunkerNonces::opened(&BUNKER).lane_nonce(lane),
-            BunkerNonces::opened(&Address([6; 32])).lane_nonce(lane)
+            BunkerNonces::opened(&BUNKER, &[1; 32]).lane_nonce(lane),
+            BunkerNonces::opened(&Address([6; 32]), &[1; 32]).lane_nonce(lane)
+        );
+    }
+
+    #[test]
+    fn the_same_bunker_opened_after_another_slot_has_other_nonces() {
+        let lane = Lane::L0;
+
+        assert_ne!(
+            BunkerNonces::opened(&BUNKER, &[1; 32]).lane_nonce(lane),
+            BunkerNonces::opened(&BUNKER, &[2; 32]).lane_nonce(lane)
         );
     }
 

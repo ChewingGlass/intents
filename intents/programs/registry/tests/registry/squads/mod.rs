@@ -13,6 +13,7 @@ mod labels;
 mod lookup;
 mod new_account;
 mod propose;
+mod relay_fee;
 mod release;
 
 use anchor_lang::Address;
@@ -432,18 +433,23 @@ fn proposal_status(setup: &Setup, index: u64) -> Option<u8> {
 }
 
 /// A multisig whose voter is the vault of `owner`'s bunker, with `permissions`, and a relayer that
-/// pays for the bunker's calls.
+/// pays for the bunker's calls. The relayer opens the bunker and registers its wallet, as the
+/// service's setup does, because a bunker opens before its first text.
 fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
-    let bunker = bunker_call::addresses(&spec_address(&owner.pubkey())).map_err(failure)?;
+    let owner_address = spec_address(&owner.pubkey());
+    let bunker = bunker_call::addresses(&owner_address).map_err(failure)?;
     let mut setup = setup(&solana(&bunker.vault), permissions)?;
     setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
     let relayer = funded(&mut setup.svm, SOL)?;
 
+    let opening =
+        bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner_address, false).map_err(failure)?;
+    send(&mut setup.svm, &relayer, &opening, &[&relayer])?;
+
     Ok((setup, relayer))
 }
 
-/// The bunker's call for `plan` on lane 0, with the nonces that the bunker's account holds, or none
-/// before it has an account.
+/// The bunker's call for `plan` on lane 0, with the nonces that the bunker's account holds.
 fn bunker_call(setup: &mut Setup, plan: &Plan, owner: &Keypair) -> Result<BunkerCall, Failure> {
     let owner = spec_address(&owner.pubkey());
     let bunker = bunker_call::addresses(&owner).map_err(failure)?.bunker;

@@ -28,6 +28,11 @@ use sdp_intents_spec::{AccountRole, Address};
 
 pub use sdp_intents_bunker_text::BUNKER_PROGRAM;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
+/// `SysvarS1otHashes111111111111111111111111111`, which `open` reads to seed the bunker's epoch.
+const SLOT_HASHES: Address = Address([
+    6, 167, 213, 23, 25, 47, 10, 175, 198, 242, 101, 227, 251, 119, 204, 122, 218, 130, 197, 41, 208, 190, 59, 19, 110,
+    45, 0, 85, 32, 0, 0, 0,
+]);
 
 /// A bunker's account holds an 8-byte discriminator before `BunkerV1`.
 const EPOCH_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_EPOCH_OFFSET;
@@ -86,7 +91,8 @@ pub struct BunkerCall {
 /// The state of the owner's bunker that the call depends on.
 pub struct BunkerState<'a> {
     pub owner: &'a Address,
-    /// The nonces, or `None` when the bunker has no account yet.
+    /// The nonces, or `None` when the bunker has no account yet. A bunker opens in its own
+    /// transaction, because its epoch takes the newest slot hash when it opens.
     pub nonces: Option<BunkerNonces>,
     /// The lane that the text names. The caller picks one that no other unsent text names.
     pub lane: Lane,
@@ -155,16 +161,16 @@ impl BunkerCall {
         let issued_at = start_within(state.issued_at, check.expires_at, state.maximum);
         let window = MessageWindow::new(issued_at, check.expires_at, issued_at, state.maximum)
             .map_err(|_| "the message exceeds the wallet's maximum message lifetime")?;
-        let nonce = state.nonces.unwrap_or_else(|| BunkerNonces::opened(&addresses.bunker)).lane_nonce(state.lane);
+        let nonce =
+            state.nonces.ok_or("the bunker is not open: send its open transaction first")?.lane_nonce(state.lane);
         let text = format!(
             "{}{}{}{}",
             intent.text,
             rent,
             fee.map(sdp_intents_bunker_text::relay_fee_text).unwrap_or_default(),
-            sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window)
+            sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &addresses.vault, &nonce, window)
         );
 
-        let open = open_instruction(&plan.transaction.fee_payer, state.owner, &addresses.bunker);
         let expires_at = check.expires_at;
         let new_signers = check.new_signers.clone();
         let signed = SignedArgs { issued_at: window.issued_at(), nonce };
@@ -173,10 +179,7 @@ impl BunkerCall {
 
         Ok(Self {
             text,
-            instructions: match state.nonces {
-                Some(_) => vec![execute],
-                None => vec![open, execute],
-            },
+            instructions: vec![execute],
             expires_at,
             compute_unit_limit: budget.compute_unit_limit.saturating_add(EXECUTE_UNITS),
             loaded_accounts_data_size_limit: budget.loaded_accounts_data_size_limit.saturating_mul(2),
@@ -192,6 +195,7 @@ fn open_instruction(payer: &Address, owner: &Address, bunker: &Address) -> Instr
             meta(*payer, AccountRole::WritableSigner),
             meta(*bunker, AccountRole::Writable),
             meta(SYSTEM_PROGRAM, AccountRole::Readonly),
+            meta(SLOT_HASHES, AccountRole::Readonly),
         ],
         data: [&instruction_discriminator("open")[..], &owner.0].concat(),
     }
@@ -323,6 +327,13 @@ pub(crate) fn vec_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_slot_hashes_address_is_the_sysvar() {
+        let sysvar = solana_address::Address::from_str_const("SysvarS1otHashes111111111111111111111111111");
+
+        assert_eq!(SLOT_HASHES.0, sysvar.to_bytes());
+    }
 
     #[test]
     fn a_text_starts_early_only_within_the_wallets_maximum() {

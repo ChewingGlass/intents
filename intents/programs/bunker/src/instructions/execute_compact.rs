@@ -36,6 +36,7 @@ impl ExecuteCompact {
         let mut execution = Execution {
             bunker: &mut accounts.bunker,
             wallet_lookup: &accounts.wallet_lookup,
+            vault: *accounts.vault.address(),
             vault_bump: ctx.bumps.vault,
         };
 

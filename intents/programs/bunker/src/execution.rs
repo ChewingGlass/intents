@@ -12,6 +12,7 @@ use crate::{BunkerError, CLUSTER};
 pub(crate) struct Execution<'a> {
     pub bunker: &'a mut Account<BunkerV1>,
     pub wallet_lookup: &'a UncheckedAccount,
+    pub vault: Address,
     pub vault_bump: u8,
 }
 
@@ -45,7 +46,7 @@ impl Execution<'_> {
             "{}{}{}",
             rent,
             fee.map(relay_fee_text).unwrap_or_default(),
-            bunker_message_suffix(CLUSTER, &nonce, window)
+            bunker_message_suffix(CLUSTER, &sdp_intents_spec::Address(self.vault.to_bytes()), &nonce, window)
         );
         let checked = inner.authorized(&owner, &args.signature, suffix.as_bytes())?;
         self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));

@@ -11,9 +11,10 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
     let now = crate::bunker::now(service).await?;
     let (authorization, signature) = match body {
         SettingsRequest::Prepare { max_message_age_seconds, execution, payers } => {
-            let issued_at = now;
-            let duration = identity.maximum.seconds().min(MessageAge::DEFAULT.seconds());
-            let expires_at = issued_at.checked_add(u64::from(duration)).ok_or_else(|| invalid("invalid expiry"))?;
+            // The text starts early, as an intent's does, and lives `duration` from its start.
+            let duration = u64::from(identity.maximum.seconds().min(MessageAge::DEFAULT.seconds()));
+            let issued_at = now.saturating_sub(bunker::CLOCK_SKEW_SECONDS.min(duration / 2));
+            let expires_at = issued_at.checked_add(duration).ok_or_else(|| invalid("invalid expiry"))?;
 
             (
                 SettingsAuthorization {

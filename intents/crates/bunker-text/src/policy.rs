@@ -27,11 +27,18 @@ impl MessageAge {
     }
 }
 
+/// A maximum shorter than this leaves no time for a text that starts `CLOCK_SKEW_SECONDS` early
+/// to land, and the owner could not sign the settings change that raises it.
+pub const SHORTEST_MAXIMUM_SECONDS: u32 = 120;
+pub const LONGEST_MAXIMUM_SECONDS: u32 = 30 * 24 * 60 * 60;
+
 impl TryFrom<u32> for MessageAge {
     type Error = SpecError;
 
     fn try_from(value: u32) -> Result<Self, Self::Error> {
-        NonZeroU32::new(value).map(Self).ok_or(SpecError::OutOfBounds)
+        let bounded = (SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS).contains(&value);
+
+        NonZeroU32::new(value).filter(|_| bounded).map(Self).ok_or(SpecError::OutOfBounds)
     }
 }
 
@@ -64,8 +71,15 @@ impl MessageWindow {
     }
 }
 
-pub fn bunker_message_suffix(cluster: &str, nonce: &LaneNonce, window: MessageWindow) -> String {
-    format!("\nNetwork: {}\n\nNonce: {}{}", network_name(cluster), nonce.text(), window.text())
+/// `vault` is the bunker's vault, which acts for the owner.
+pub fn bunker_message_suffix(cluster: &str, vault: &Address, nonce: &LaneNonce, window: MessageWindow) -> String {
+    format!(
+        "\nNetwork: {}\nBunker: {}\n\nNonce: {}{}",
+        network_name(cluster),
+        base58(vault),
+        nonce.text(),
+        window.text()
+    )
 }
 
 /// A settings change moves the epoch, so it cancels every text that has not run.
@@ -170,6 +184,8 @@ mod tests {
     fn default_and_configured_windows_have_exact_bounds() {
         assert_eq!(MessageAge::DEFAULT.seconds(), 300);
         assert!(MessageAge::try_from(0).is_err());
+        assert!(MessageAge::try_from(SHORTEST_MAXIMUM_SECONDS - 1).is_err());
+        assert!(MessageAge::try_from(LONGEST_MAXIMUM_SECONDS + 1).is_err());
         assert!(MessageWindow::new(100, 400, 100, MessageAge::DEFAULT).is_ok());
         assert!(MessageWindow::new(100, 401, 100, MessageAge::DEFAULT).is_err());
         assert!(MessageWindow::new(100, 400, 99, MessageAge::DEFAULT).is_err());

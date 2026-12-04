@@ -46,6 +46,7 @@ impl ExecuteCompactWithFee {
         let mut execution = Execution {
             bunker: &mut accounts.bunker,
             wallet_lookup: &accounts.wallet_lookup,
+            vault: *accounts.vault.address(),
             vault_bump: ctx.bumps.vault,
         };
         execution.run_compact(&args.execute, payment.intent_accounts(), Some(&payment.terms()))?;

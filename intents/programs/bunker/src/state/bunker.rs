@@ -51,8 +51,8 @@ impl BunkerV1 {
     }
 
     /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes.
-    pub fn opened(owner: Address, bunker: &Address, bump: u8, vault_bump: u8) -> Self {
-        let nonces = BunkerNonces::opened(&sdp_intents_spec::Address(bunker.to_bytes()));
+    pub fn opened(owner: Address, bunker: &Address, slot_hash: &[u8; 32], bump: u8, vault_bump: u8) -> Self {
+        let nonces = BunkerNonces::opened(&sdp_intents_spec::Address(bunker.to_bytes()), slot_hash);
 
         Self {
             owner,

@@ -17,8 +17,8 @@ use crate::error::ServiceError;
 use crate::intents::progress::TextStep;
 use crate::Service;
 
-/// The owner's bunker: its account, its vault, and each lane's nonce. Before `open` the nonces are
-/// the ones that `open` writes.
+/// The owner's bunker: its account, its vault, and each lane's nonce. Before `open` it has no
+/// lanes, because `open` seeds the epoch with the newest slot hash.
 pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
     let owner = address(Some(&json!(owner)), "owner")?;
     let addresses = bunker::addresses(&owner).map_err(refused)?;
@@ -27,15 +27,17 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
     let [account, lookup] = found.as_slice() else {
         return Err(refused("the RPC returned another account count"));
     };
-    let nonces = match account {
-        Some(account) => {
-            bunker::nonces(&account.data).ok_or_else(|| refused("the bunker's account is not a bunker"))?
-        }
-        None => bunker::BunkerNonces::opened(&addresses.bunker),
-    };
-    let lanes: Vec<Value> = bunker::Lane::ALL
-        .into_iter()
-        .map(|lane| json!({ "lane": lane.get(), "nonce": nonces.lane_nonce(lane).text() }))
+    let nonces = account
+        .as_ref()
+        .map(|account| bunker::nonces(&account.data).ok_or_else(|| refused("the bunker's account is not a bunker")))
+        .transpose()?;
+    let lanes: Vec<Value> = nonces
+        .iter()
+        .flat_map(|nonces| {
+            bunker::Lane::ALL
+                .into_iter()
+                .map(|lane| json!({ "lane": lane.get(), "nonce": nonces.lane_nonce(lane).text() }))
+        })
         .collect();
 
     Ok(json!({
@@ -46,7 +48,7 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
         "maxMessageAgeSeconds": lookup.as_ref().map(|lookup| bunker::wallet_maximum(&lookup.data).ok_or_else(|| refused("the wallet policy is invalid"))).transpose()?.unwrap_or(bunker::MessageAge::DEFAULT).seconds(),
         "opened": account.is_some(),
         "lanes": lanes,
-        "epochNonce": nonces.epoch_nonce().text(),
+        "epochNonce": nonces.map(|nonces| nonces.epoch_nonce().text()),
         "walletRegistered": lookup.as_ref().is_some_and(|lookup| lookup.owner == bunker::BUNKER_PROGRAM
             && bunker::wallet_lookup_owner(&lookup.data) == Some(owner)),
         "relay": service.bunker_relay.as_ref().map(|relay| relay.quote()),

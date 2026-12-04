@@ -344,8 +344,8 @@ export interface BunkerLane {
   nonce: string;
 }
 
-/// Before the bunker's first intent opens it, `opened` is false and the nonces are those that
-/// `open` writes.
+/// Before `open`, `opened` is false and the bunker has no lanes: `open` seeds the epoch with the
+/// newest slot hash.
 export interface Bunker {
   maxMessageAgeSeconds: number;
   walletRegistered: boolean;
@@ -356,8 +356,8 @@ export interface Bunker {
   book: string;
   opened: boolean;
   lanes: BunkerLane[];
-  /// The nonce that a settings change or a cancel of every text names.
-  epochNonce: string;
+  /// The nonce that a settings change or a cancel of every text names, or `null` before `open`.
+  epochNonce: string | null;
   relay?: { feePayer: string; recipient: string; mint: string; amount: string } | null;
 }
 

@@ -35,6 +35,7 @@ brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fa
 [dev-dependencies]
 solana-clock = { version = "=4.0.0", features = ["wincode"] }
 anchor-v2-testing.workspace = true
+solana-account = "=4.7.0"
 
 [lints]
 workspace = true

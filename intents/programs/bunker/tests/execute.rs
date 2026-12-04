@@ -9,6 +9,7 @@ use sdp_intents_bunker_text::{bunker_cancel_text, BunkerNonces, CancelScope, Lan
 
 const PROGRAM: &[u8] = include_bytes!("../../target/deploy/bunker.so");
 const SOL: u64 = 1_000_000_000;
+const SLOT_HASHES: Address = Address::from_str_const("SysvarS1otHashes111111111111111111111111111");
 
 type Tested<T = ()> = Result<T, String>;
 
@@ -33,8 +34,14 @@ impl Bunker {
     }
 
     fn open() -> Tested<Self> {
+        Self::open_with(|_| Ok(()))
+    }
+
+    /// `prepare` runs on the chain before `open`, such as to set the SlotHashes sysvar.
+    fn open_with(prepare: impl FnOnce(&mut LiteSVM) -> Tested) -> Tested<Self> {
         let mut svm = LiteSVM::new();
         svm.add_program(bunker::ID, PROGRAM).map_err(debug)?;
+        prepare(&mut svm)?;
         let relayer = Keypair::new();
         svm.airdrop(&relayer.pubkey(), 10 * SOL).map_err(debug)?;
         let mut bunker = Self { svm, relayer, owner: Keypair::new() };
@@ -43,6 +50,7 @@ impl Bunker {
             AccountMeta::new(bunker.relayer.pubkey(), true),
             AccountMeta::new(bunker.pda(BUNKER_SEED), false),
             AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
+            AccountMeta::new_readonly(SLOT_HASHES, false),
         ];
         let data = [&discriminator("open")[..], bunker.owner.pubkey().as_ref()].concat();
         bunker.send(Instruction { program_id: bunker::ID, accounts, data }).map_err(|code| format!("{code:?}"))?;
@@ -162,6 +170,57 @@ fn only_the_owner_can_cancel() -> Tested {
     Ok(())
 }
 
+/// The order of the Ed25519 group, little-endian.
+const GROUP_ORDER: [u8; 32] = [
+    0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0x10,
+];
+
+/// A signature's S plus the group order verifies loosely as the same signature. The bunker
+/// verifies strictly, so a relayer cannot send a second signature and fork the lane chain.
+#[test]
+fn a_malleated_signature_is_refused() -> Tested {
+    let mut bunker = Bunker::open()?;
+    let signed = bunker.cancel(None, &bunker.owner)?;
+    let mut malleated = signed.clone();
+    let s = malleated.data.get_mut(41..73).ok_or("no signature")?;
+    let carry = s.iter_mut().zip(GROUP_ORDER).fold(0u16, |carry, (byte, order)| {
+        let sum = u16::from(*byte) + u16::from(order) + carry;
+        *byte = sum.to_le_bytes()[0];
+        sum >> 8
+    });
+    assert_eq!(carry, 0);
+
+    assert_eq!(bunker.send(malleated), Err(Some(6002)));
+    bunker.send(signed).map_err(debug)?;
+
+    Ok(())
+}
+
+/// `open` seeds the epoch with the newest slot hash, so the same bunker on another chain or a
+/// local fork starts at other nonces, and a text signed there does not run here.
+#[test]
+fn open_seeds_the_epoch_with_the_newest_slot_hash() -> Tested {
+    let newest = [7; 32];
+    let slot_hashes = [&1u64.to_le_bytes()[..], &42u64.to_le_bytes(), &newest].concat();
+    let bunker = Bunker::open_with(|svm| {
+        let account = solana_account::Account {
+            lamports: svm.minimum_balance_for_rent_exemption(slot_hashes.len()),
+            data: slot_hashes,
+            owner: Address::from_str_const("Sysvar1111111111111111111111111111111111111"),
+            executable: false,
+            rent_epoch: 0,
+        };
+        svm.set_account(SLOT_HASHES, account).map_err(debug)
+    })?;
+
+    let address = sdp_intents_spec::Address(bunker.pda(BUNKER_SEED).to_bytes());
+    assert_eq!(bunker.nonces()?, BunkerNonces::opened(&address, &newest));
+    assert_ne!(bunker.nonces()?, BunkerNonces::opened(&address, &[8; 32]));
+
+    Ok(())
+}
+
 fn discriminator(name: &str) -> [u8; 8] {
     let digest = anchor_lang::sha256(format!("global:{name}").as_bytes());
     let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
@@ -235,6 +294,19 @@ fn the_signature_binds_the_new_lifetime() -> Tested {
     let mut instruction = bunker.configuration(86400, &bunker.owner)?;
     instruction.data.get_mut(8..12).ok_or("no lifetime")?.copy_from_slice(&300u32.to_le_bytes());
     assert_eq!(bunker.send(instruction), Err(Some(6002)));
+
+    Ok(())
+}
+
+/// A maximum under two minutes would refuse every text that starts early, and the settings change
+/// that raises it. The bunker refuses it before it checks the signature.
+#[test]
+fn a_lifetime_under_the_floor_is_refused() -> Tested {
+    let mut bunker = Bunker::open()?;
+    bunker.register_wallet(bunker.pda(VAULT_SEED)).map_err(debug)?;
+    let mut instruction = bunker.configuration(86400, &bunker.owner)?;
+    instruction.data.get_mut(8..12).ok_or("no lifetime")?.copy_from_slice(&60u32.to_le_bytes());
+    assert_eq!(bunker.send(instruction), Err(Some(6003)));
 
     Ok(())
 }
