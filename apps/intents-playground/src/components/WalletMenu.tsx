@@ -148,7 +148,7 @@ function WalletChoices(props: { onConnect: (load: () => Promise<StandardWallet>)
       ))}
       {wallets.length === 0 && (
         <div className="section-sub">
-          No wallet extension registered. Phantom or Solflare shows the text of each intent as it
+          No wallet extension registered. A wallet extension shows the text of each intent as it
           signs.
         </div>
       )}
@@ -173,7 +173,7 @@ function ConnectedWallet({ connected, vault }: { connected: Connected; vault: st
     <>
       {isTestWallet(connected.wallet) && (
         <div className="callout callout-amber">
-          Test key: the page holds this key and signs with no prompt. Install Phantom or Solflare
+          Test key: the page holds this key and signs with no prompt. Install a wallet extension
           and reload to see the text in a real wallet.
         </div>
       )}

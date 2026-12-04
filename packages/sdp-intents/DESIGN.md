@@ -793,7 +793,7 @@ caller reads each guarded account, runs the instructions, and passes what it rea
 input, or an account that the builder creates.
 
 **Bunker.** A bunker (`programs/bunker`) is the simplest such wallet. Its one owner signs text in
-place of transactions, and a wallet such as Solflare shows the text as it signs. The vault, a PDA
+place of transactions, and a browser wallet shows the text as it signs. The vault, a PDA
 with no data, holds the funds, and anyone sends and pays.
 
 ```

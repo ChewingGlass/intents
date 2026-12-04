@@ -117,7 +117,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
         </section>
 
         <Card.Root variant="elevated" size="sm" aria-label="An example of what you sign">
-          <Card.Description>Phantom shows you</Card.Description>
+          <Card.Description>Wallet shows you</Card.Description>
           <TextBox text={SAMPLE} />
           <ul className="flex flex-col gap-1">
             {SAMPLE_GUARANTEES.map((guarantee) => (

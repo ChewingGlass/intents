@@ -43,7 +43,7 @@ const CALLS = [
   },
   {
     title: "Sign",
-    description: "Phantom signs the text with signMessage. It never sees a transaction.",
+    description: "The wallet signs the text with signMessage. It never sees a transaction.",
   },
   {
     title: "Transaction",

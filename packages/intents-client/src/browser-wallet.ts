@@ -1,4 +1,4 @@
-// A browser wallet, such as Solflare, through the Wallet Standard. The page finds each wallet that
+// A browser wallet through the Wallet Standard. The page finds each wallet that
 // registers, connects one account, and asks it to sign. The wallet sees the transaction bytes, not
 // the intent's message, so the page shows the message and the chain checks it.
 

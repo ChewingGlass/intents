@@ -82,8 +82,8 @@ nothing on a real cluster.
   adds a wallet `build` for each private spend and a `continue` call after each step, and shows
   its steps as a bar. "Run every call" makes every call without a click. A run lives in memory: a
   change to the request starts a new run, and the Interface and Implementation tabs keep it.
-- Browser wallet: the header's wallet menu lists each Wallet Standard wallet that registers, such
-  as Phantom or Solflare, and a test key. Its Bunker mode switch stays across reloads. In bunker
+- Browser wallet: the header's wallet menu lists each Wallet Standard wallet that registers, and
+  a test key. Its Bunker mode switch stays across reloads. In bunker
   mode the wallet's bunker vault (`programs/bunker`) holds the funds and shows as a wallet, the
   wallet signs the text of each intent. The local wallet or optional Kora relay pays the network fee.
   `POST /v1/intents` returns the text. The owner signs it with `signMessage`, then
@@ -92,7 +92,7 @@ nothing on a real cluster.
   With bunker mode off, the wallet signs transactions from its own account. The
   surfnet funds whichever spends when the wallet connects.
 
-  To use Phantom or Solflare, install the extension, open the playground, and pick it in the
+  To use a browser wallet, install its extension, open the playground, and pick it in the
   wallet menu. The wallet signs text only, so its network setting does not matter, and its key
   holds nothing on mainnet. The test key is an Ed25519 key in the page. It signs with no prompt and
   signs no transaction, so it acts only through a bunker.
