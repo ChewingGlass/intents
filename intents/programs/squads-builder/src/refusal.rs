@@ -31,7 +31,6 @@ pub enum Refusal {
     UnusedTable,
     BadTable,
     NotEphemeralSigner,
-    NewAccountExists,
     BadMembers,
     CreationFee,
 }
@@ -67,7 +66,6 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::UnusedTable => "unusedTable",
             Self::BadTable => "badTable",
             Self::NotEphemeralSigner => "notEphemeralSigner",
-            Self::NewAccountExists => "newAccountExists",
             Self::BadMembers => "badMembers",
             Self::CreationFee => "creationFee",
         }
@@ -107,7 +105,6 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NotEphemeralSigner => {
                 "a signer input of the stated intent is neither the vault nor the transaction's ephemeral signer at its position"
             }
-            Self::NewAccountExists => "a new account of the stated intent already holds lamports or data",
             Self::BadMembers => "the members are empty or repeat, or the threshold is outside 1 to the member count",
             Self::CreationFee => "the Squads program config charges a fee to create a multisig",
         }

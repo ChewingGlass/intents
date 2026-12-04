@@ -1164,12 +1164,12 @@ app, keeps the caller's witness, and the text says that nothing checks it when i
 it executes that transaction. Signer 0 binds the checks. The stated intents' signer inputs other
 than the vault are new accounts, once each, in the interfaces' order, and take signers 1, 2, and so
 on. The propose builder requires each to equal `ephemeral_signer_address(transaction, i)`
-(`notEphemeralSigner`) and to hold no lamports and no data (`newAccountExists`). It creates the
+(`notEphemeralSigner`). It creates the
 transaction with that many ephemeral signers, and the compact message accepts them as signers. The
 proposer, the service or `sdp-intents prepare`, sets each new account that the request leaves out,
 so the person never names one (`sdp_intents_squads::set_new_accounts`). Anyone who knows the next
-index can fund an ephemeral signer before the execution. The creation then fails, and the multisig
-proposes again.
+index can fund an ephemeral signer. The first stored check moves those lamports to the vault while
+Squads signs for the ephemeral signers, so a program that creates the account there still runs.
 
 **Stable builds.** Each check builds its intent again when the transaction runs. A static recipe
 always builds the same instructions. A program recipe states `"stableBuild": true` (spec 1.5) when

@@ -213,14 +213,26 @@ fn the_builder_refuses_a_new_account_that_is_no_ephemeral_signer() {
     assert!(refused.to_string().contains("notEphemeralSigner"), "{refused}");
 }
 
-/// Someone funds the ephemeral signer before the proposal, so the account is no new account.
+/// Someone funds the ephemeral signer before the proposal and again before the execution. The first
+/// stored check moves those lamports to the vault, so the creation still runs.
 #[test]
-fn the_builder_refuses_a_new_account_that_exists() {
+fn a_new_account_that_someone_funded_is_created_and_the_vault_keeps_the_lamports() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     publish_account_create(&mut setup).unwrap();
     let account = proposed_account(&setup).unwrap();
     setup.svm.airdrop(&account, SOL).unwrap();
 
-    let refused = propose_create(&setup, &member.pubkey(), &account).unwrap_err();
-    assert!(refused.to_string().contains("newAccountExists"), "{refused}");
+    let plan = propose_create(&setup, &member.pubkey(), &account).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+    let approve = create_vote(&setup, Vote::Approve, &member.pubkey(), &account).unwrap();
+    send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
+    setup.svm.airdrop(&account, SOL).unwrap();
+    let vault_before = setup.svm.get_balance(&setup.vault).unwrap();
+
+    let execute = create_vote(&setup, Vote::Execute, &member.pubkey(), &account).unwrap();
+    send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
+
+    let created = setup.svm.get_account(&account).unwrap();
+    assert_eq!((created.lamports, created.owner), (LAMPORTS, OWNER));
+    assert_eq!(setup.svm.get_balance(&setup.vault), Some(vault_before + 2 * SOL - LAMPORTS));
 }

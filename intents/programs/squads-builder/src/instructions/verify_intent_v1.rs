@@ -7,6 +7,10 @@
 //! transaction. So the binding signer proves that the account that the check reads is the
 //! transaction that runs, and a check stored in another transaction of the vault cannot point here.
 //!
+//! Anyone can send lamports to a new account's address before the transaction runs, and a program
+//! that creates an account there then fails. So the first check moves those lamports to the vault.
+//! Squads signs for each new account while it executes the transaction, and only the vault gains.
+//!
 //! The accounts are the transaction, the binding signer, the registry, the stored message's lookup
 //! tables, a stated flow's implementation version, then the accounts of `check_intent`: the vault as
 //! both payers, the two indexes, the two versions, the chain, the guarded accounts, and every other
@@ -17,6 +21,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
+use sdp_intents_builder::account::is_uninitialized;
 use sdp_intents_engine::{ExpandedCheck, StoredCheck};
 use sdp_intents_render::stated_step_intent;
 use sdp_intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, StepIntent};
@@ -29,6 +34,9 @@ use crate::segments::{coverage, Coverage};
 use crate::squads::{VaultTransaction, SQUADS};
 
 const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
+const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
+const SYSTEM_SPEC: SpecAddress = SpecAddress([0; 32]);
+const TRANSFER: u32 = 2;
 /// The vault as the fee payer and the rent payer, then the two indexes and the two versions.
 const CHECK_FIXED_ACCOUNTS: usize = 6;
 /// The Anchor discriminator of the registry's `check_intent`.
@@ -69,6 +77,7 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     require!(ctx.accounts.binding.address().as_array() == &binding.0, VerifyError::NotBound);
 
     let vault = stored.vault().map_err(|_| VerifyError::NotTheVault)?;
+    let new_accounts = stored.new_accounts(&address).map_err(|_| VerifyError::WrongTransaction)?;
     let message = StoredMessage::read(stored.message)
         .and_then(|message| message.load(tables))
         .map_err(|_| VerifyError::WrongTransaction)?;
@@ -88,11 +97,43 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     let payers = checked.accounts.get(..2).ok_or(VerifyError::WrongAccount)?;
     require!(payers.iter().all(|payer| payer.address().as_array() == &vault.0), VerifyError::NotTheVault);
 
+    if step == Some(0) {
+        sweep(&new_accounts, &vault, &remaining)?;
+    }
+
     let built = instructions.get(segment.span.clone()).ok_or(VerifyError::Uncovered)?;
     let passed = checked.accounts.get(CHECK_FIXED_ACCOUNTS..).ok_or(VerifyError::WrongAccount)?;
     let indexed = Segment { built, roles: args.roles, vault: &vault }.indexed(passed)?;
 
     call_check(checked.accounts, &check_data(&args, &checked.intent, &indexed)?)
+}
+
+/// Moves the lamports of each new account that someone funded to the vault. A new account that the
+/// message names without a signature, or a message without the System program, keeps them.
+#[allow(clippy::disallowed_methods, reason = "the sweep moves the lamports themselves, not a test of existence")]
+fn sweep(new_accounts: &[SpecAddress], vault: &SpecAddress, accounts: &[AccountView]) -> Result<()> {
+    let find = |address: &SpecAddress| accounts.iter().find(|view| view.address().as_array() == &address.0);
+    let (Some(vault), Some(system)) = (find(vault).filter(|view| view.is_writable()), find(&SYSTEM_SPEC)) else {
+        return Ok(());
+    };
+
+    for account in new_accounts.iter().filter_map(find) {
+        let funded = account.lamports() > 0 && is_uninitialized(account);
+
+        if funded && account.is_signer() && account.is_writable() {
+            transfer(account, vault, system, account.lamports())?;
+        }
+    }
+
+    Ok(())
+}
+
+fn transfer(from: &AccountView, to: &AccountView, system: &AccountView, lamports: u64) -> Result<()> {
+    let data = [&TRANSFER.to_le_bytes()[..], &lamports.to_le_bytes()].concat();
+    let metas = [InstructionAccount::writable_signer(from.address()), InstructionAccount::writable(to.address())];
+    let instruction = InstructionView { program_id: &SYSTEM_PROGRAM, accounts: &metas, data: &data };
+
+    invoke_with_slice(&instruction, &[from, to, system])
 }
 
 /// The intent that the registry checks, and the accounts of `check_intent`.

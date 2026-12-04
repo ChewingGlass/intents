@@ -197,8 +197,19 @@ impl<'d> VaultTransaction<'d> {
 
     /// The ephemeral signer that binds a stored check to the transaction at `address`.
     pub fn binding_signer(&self, address: &SpecAddress) -> Result<SpecAddress, Refusal> {
-        let bump = *self.ephemeral_signer_bumps.get(usize::from(BINDING_SIGNER)).ok_or(Refusal::NotBindable)?;
-        let seeds: [&[u8]; 4] = [SEED_PREFIX, &address.0, SEED_EPHEMERAL_SIGNER, &[BINDING_SIGNER]];
+        self.ephemeral_signer(address, BINDING_SIGNER)
+    }
+
+    /// The transaction's ephemeral signers after the binding signer: the new accounts.
+    pub fn new_accounts(&self, address: &SpecAddress) -> Result<Vec<SpecAddress>, Refusal> {
+        let count = u8::try_from(self.ephemeral_signer_bumps.len()).map_err(|_| Refusal::BadAccount)?;
+
+        (BINDING_SIGNER.saturating_add(1)..count).map(|index| self.ephemeral_signer(address, index)).collect()
+    }
+
+    fn ephemeral_signer(&self, address: &SpecAddress, index: u8) -> Result<SpecAddress, Refusal> {
+        let bump = *self.ephemeral_signer_bumps.get(usize::from(index)).ok_or(Refusal::NotBindable)?;
+        let seeds: [&[u8]; 4] = [SEED_PREFIX, &address.0, SEED_EPHEMERAL_SIGNER, &[index]];
 
         program_address(&seeds, bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
     }

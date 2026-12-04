@@ -7,7 +7,7 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::payer::{payer_for, SquadsV4};
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, BuildError, Meta};
-use sdp_intents_engine::{Chain, LookupTable, NO_EXPIRY};
+use sdp_intents_engine::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::compile::{compile, CheckedSegment, StoredAccounts, StoredFlow, StoredProposal};
@@ -226,8 +226,6 @@ impl Proposed<'_> {
                     return Ok(None);
                 }
 
-                refuse_existing(&chain, &new_accounts)?;
-
                 Ok(Some(StatedSegments { segments, flow, new_accounts }))
             }
             Resolved::MoreAccounts(addresses) => {
@@ -308,19 +306,4 @@ fn ephemeral_signer(
     let seeds: [&[u8]; 4] = [SEED_PREFIX, transaction.as_ref(), SEED_EPHEMERAL_SIGNER, &[index]];
 
     build.program_address(&seeds, &SQUADS)
-}
-
-/// A new account holds no lamports and no data when the proposal is made.
-fn refuse_existing(
-    chain: &ViewChain<'_>,
-    new_accounts: &[sdp_intents_spec::Address],
-) -> core::result::Result<(), Stop> {
-    let exists = |address: &sdp_intents_spec::Address| {
-        chain.account(address).is_some_and(|account| account.holds_lamports_or_data())
-    };
-
-    match new_accounts.iter().any(exists) {
-        true => Err(Refusal::NewAccountExists.into()),
-        false => Ok(()),
-    }
 }
