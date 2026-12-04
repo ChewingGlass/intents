@@ -273,20 +273,27 @@ mod tests {
 
         let built = assertions(&accounts, &Address(PAYER)).unwrap();
 
-        assert_eq!(built.snapshots.len(), 2);
-        // The outflow, three checks of rule 3 on the owner, the delegate, and the close authority,
-        // the inflow to the recipient's token account, the payer's lamports, and the payer's frame.
-        assert_eq!(built.checks.len(), 7);
+        assert_eq!(built.snapshots.len(), 3);
+        // The payer's lamports, the outflow, three checks of rule 3 on the owner, the delegate, and
+        // the close authority, the inflow to the recipient's token account, the payer's frame, and
+        // the close of the memory.
+        assert_eq!(built.checks.len(), 8);
+        let payer_spends_the_rent_cap = |check: &LighthouseInstruction| {
+            check.accounts().iter().any(|meta| meta.address == Address(PAYER))
+                && check.data().windows(16).any(|bytes| bytes == (-2_039_280i128).to_le_bytes())
+        };
+        assert!(built.checks.iter().any(payer_spends_the_rent_cap), "the payer loses at most the rent cap");
         let frame = [&[6u8, 0, 2, 3, 0, 0, 1][..], &0u64.to_le_bytes(), &[0]].concat();
         assert!(built
             .checks
             .iter()
             .any(|check| check.data() == frame && check.accounts()[0].address == Address(PAYER)));
-        // The source's snapshot reads the owner through the close authority, bytes 32 to 165.
-        assert!(built.snapshots.iter().any(|snapshot| snapshot.data() == [0, 0, 255, 0, 0, 32, 0, 133, 0]));
+        // The source's snapshot reads the owner through the close authority, bytes 32 to 165, into
+        // the slot after the payer's 8 bytes of lamports.
+        assert!(built.snapshots.iter().any(|snapshot| snapshot.data() == [0, 0, 255, 8, 0, 32, 0, 133, 0]));
         assert_eq!(
-            built.checks[0].data(),
-            [&[4u8, 0, 1, 32, 64, 6][..], &(-100_000_000i128).to_le_bytes(), &[4]].concat()
+            built.checks[1].data(),
+            [&[4u8, 0, 1, 40, 64, 6][..], &(-100_000_000i128).to_le_bytes(), &[4]].concat()
         );
         assert!(built.checks.iter().any(|check| check.data() == [1, 0, 255]));
         let gains_the_amount = |check: &LighthouseInstruction| {

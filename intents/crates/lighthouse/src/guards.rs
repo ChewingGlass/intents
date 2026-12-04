@@ -4,7 +4,9 @@
 //! The span can change an account only when a built instruction names it writable, or when it is
 //! the fee payer, which the runtime makes a writable signer everywhere. Those are the guarded
 //! accounts. The rent payer may also spend up to the rent cap on new accounts, so its lamport bound
-//! allows the cap.
+//! allows the cap. A payer that no postcondition bounds still has a lamport bound: the rent payer
+//! loses at most the rent cap, and another fee payer loses nothing, because the runtime takes the fee
+//! before the span.
 //!
 //! A frame guard needs no postcondition. A System account that exists before the span and signs in
 //! it keeps the System program as its owner and keeps its data length, so the span cannot use the
@@ -173,9 +175,28 @@ impl GuardInputs<'_> {
             .collect()
     }
 
-    /// The least lamport change of `address`: the strictest bound of every SOL postcondition on it.
+    /// The least lamport change of `address`: the strictest bound of every SOL postcondition on it,
+    /// or the payer's own bound when no postcondition bounds a payer.
     fn lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
-        let allowance = if address == self.payers.rent { self.rent_cap } else { 0 };
+        let stated = self.stated_lamport_bound(address)?;
+        let payer = address == self.payers.rent || address == self.payers.fee;
+
+        match (stated, payer) {
+            (None, true) => Ok(Some(negate(u128::from(self.rent_allowance(address)))?)),
+            (stated, _) => Ok(stated),
+        }
+    }
+
+    fn rent_allowance(&self, address: &Address) -> u64 {
+        if address == self.payers.rent {
+            self.rent_cap
+        } else {
+            0
+        }
+    }
+
+    fn stated_lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
+        let allowance = self.rent_allowance(address);
         let sol_outflow = self.conditions.iter().any(|condition| is_outflow(condition, address, &SOL));
 
         self.conditions.iter().try_fold(None, |bound, condition| {

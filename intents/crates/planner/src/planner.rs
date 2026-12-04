@@ -575,10 +575,11 @@ mod tests {
         );
     }
 
-    /// The segment snapshots the sender's token account and asserts the outflow around the two
-    /// built instructions, in its one simulation. Rule 3 adds three assertions on its authorities,
-    /// the implementation's inflow adds four on the recipient's new token account (its amount, its
-    /// owner, no delegate, and no close authority), and the signing fee payer adds its frame.
+    /// The segment snapshots the fee payer's lamports and the sender's token account, and asserts
+    /// around the two built instructions, in its one simulation. The payer loses at most the rent cap.
+    /// The outflow adds one assertion, and rule 3 adds three on the sender's authorities. The
+    /// implementation's inflow adds four on the recipient's new token account (its amount, its owner,
+    /// no delegate, and no close authority), and the signing fee payer adds its frame.
     #[test]
     fn assertions_guard_the_segment() {
         let documents = Compiled::compile(
@@ -590,30 +591,15 @@ mod tests {
 
         let guarded = spl_final_simulation(&mut planner, &mut accounts);
         let programs: Vec<_> = guarded.transaction.instructions.iter().map(|instruction| instruction.program).collect();
-        assert_eq!(
-            programs,
-            [
-                LIGHTHOUSE_PROGRAM,
-                account(ASSOCIATED_TOKEN),
-                account(TOKEN_PROGRAM),
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM,
-                LIGHTHOUSE_PROGRAM
-            ]
-        );
+        let lighthouse = |count| vec![LIGHTHOUSE_PROGRAM; count];
+        let built = vec![account(ASSOCIATED_TOKEN), account(TOKEN_PROGRAM)];
+        assert_eq!(programs, [lighthouse(2), built, lighthouse(11)].concat());
 
         planner.simulated(spl_result(400_000_000, SOL - 15_000 - ATA_RENT)).unwrap();
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
 
-        assert_eq!(plan.intents[0].span, 1..3);
-        assert_eq!(plan.transaction.instructions.len(), 13);
+        assert_eq!(plan.intents[0].span, 2..4);
+        assert_eq!(plan.transaction.instructions.len(), 15);
         assert!(plan.message.contains("Checked: guarantees\nRent: up to 0.00203928 SOL"));
     }
 
