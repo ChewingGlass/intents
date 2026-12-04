@@ -23,7 +23,7 @@
   },
   "recipe": {
     "kind": "program",
-    "program": "LNuhpDaM2bKkoaGPMDJ4aALq8CGKNz2Xq336bo6Tafy",
+    "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
     "accounts": [
       { "name": "vault", "address": "{inputs.vault}" },
       { "name": "owner", "address": "{inputs.owner}" },

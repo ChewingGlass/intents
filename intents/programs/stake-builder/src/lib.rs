@@ -17,7 +17,7 @@ use anchor_lang::prelude::*;
 
 pub use instructions::*;
 
-declare_id!("C6TAmSL4zYFv3JK476SRa4gAd2NCuUPG8kxXhZcyYL56");
+declare_id!("StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA");
 
 pub const STAKE_PROGRAM: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
 pub const VOTE_PROGRAM: Address = Address::from_str_const("Vote111111111111111111111111111111111111111");

@@ -14,7 +14,7 @@
   "message": "stake {inputs.amount} SOL from {inputs.owner} in the new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",
   "recipe": {
     "kind": "program",
-    "program": "C6TAmSL4zYFv3JK476SRa4gAd2NCuUPG8kxXhZcyYL56",
+    "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
     "accounts": [
       { "name": "owner", "address": "{inputs.owner}" },
       { "name": "validator", "address": "{inputs.validator}" }

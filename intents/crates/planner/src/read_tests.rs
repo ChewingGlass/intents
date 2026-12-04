@@ -62,7 +62,7 @@ impl ReadDocuments {
         Self::compile(
             include_str!("../../../definitions/chewing.glass/interfaces/vault/position.json"),
             &implementation
-                .replace("LNuhpDaM2bKkoaGPMDJ4aALq8CGKNz2Xq336bo6Tafy", &bs58::encode(BUILDER.0).into_string()),
+                .replace("Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu", &bs58::encode(BUILDER.0).into_string()),
             json!({ "owner": OWNER, "vault": VAULT }),
         )
     }

@@ -29,7 +29,7 @@ mod vault;
 pub use instructions::*;
 pub use refusal::Refusal;
 
-declare_id!("LNuhpDaM2bKkoaGPMDJ4aALq8CGKNz2Xq336bo6Tafy");
+declare_id!("Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu");
 
 #[program]
 pub mod kamino_builder {

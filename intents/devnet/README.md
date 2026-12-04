@@ -10,6 +10,9 @@ upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 | squads-builder | `Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr` |
 | token-2022-builder | `Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp` |
 | program-builder | `ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc` |
+| stake-builder | `StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA` |
+| orca-builder | `WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U` |
+| kamino-builder | `Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu` |
 
 ## Programs
 
@@ -20,7 +23,7 @@ texts that say `Network: Mainnet`.
 cd programs
 cargo build-sbf --manifest-path registry/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
 cargo build-sbf --manifest-path bunker/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
-cp target/deploy/{squads_builder,token_2022_builder,program_builder}.so target/deploy/devnet/
+cp target/deploy/{squads_builder,token_2022_builder,program_builder,stake_builder,orca_builder,kamino_builder}.so target/deploy/devnet/
 solana program deploy target/deploy/devnet/registry.so --program-id target/deploy/registry-keypair.json -u devnet
 ```
 
