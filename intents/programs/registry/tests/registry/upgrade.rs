@@ -9,7 +9,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_program_testing::{prepare, Documents};
 
-use crate::fixture::{DocumentTarget, Organization};
+use crate::fixture::{Named, Organization};
 use crate::intents::{catalog, intent_text, read, report};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 
@@ -98,12 +98,9 @@ pub(crate) fn publish_program_documents(svm: &mut LiteSVM, organization: &Organi
         };
         let interface = bytes(interface_name)?;
         let implementation = bytes(implementation_name)?;
-        let interface_index = organization.create_interface(svm, interface_name)?;
-        organization.publish(svm, interface_name, &interface, None)?;
-        let implementation_index = organization.create_implementation(svm, implementation_name, &interface_index)?;
-        organization.publish(svm, implementation_name, &implementation, Some(interface_index))?;
-        let version = DocumentTarget::of(&implementation)?.version;
-        organization.approve(svm, &organization.approval(&interface_index, &implementation_index), &version)?;
+        let interface = Named { name: interface_name, document: &interface };
+        let implementation = Named { name: implementation_name, document: &implementation };
+        organization.publish_approved(svm, &interface, &implementation)?;
     }
 
     Ok(())

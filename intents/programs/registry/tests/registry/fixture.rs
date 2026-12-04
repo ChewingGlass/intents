@@ -12,6 +12,12 @@ use crate::svm::{failure, funded, registry_admin, send, Failure, SOL};
 /// A transaction holds at most 1,232 bytes, so a buffer takes a document in parts.
 const BUFFER_PART: usize = 800;
 
+/// A compiled document and the name that its index takes.
+pub struct Named<'d> {
+    pub name: &'d str,
+    pub document: &'d [u8],
+}
+
 pub struct Organization {
     pub name: String,
     pub address: Address,
@@ -107,6 +113,23 @@ impl Organization {
         send(svm, &[client::publish(&publication, anchor_lang::sha256(document))], &[authority])?;
 
         Ok(publication.version)
+    }
+
+    /// Publishes the interface and the implementation of the compiled documents under their names, and
+    /// approves the implementation's version.
+    pub fn publish_approved(
+        &self,
+        svm: &mut LiteSVM,
+        interface: &Named<'_>,
+        implementation: &Named<'_>,
+    ) -> Result<(), Failure> {
+        let interface_index = self.create_interface(svm, interface.name)?;
+        self.publish(svm, interface.name, interface.document, None)?;
+        let implementation_index = self.create_implementation(svm, implementation.name, &interface_index)?;
+        self.publish(svm, implementation.name, implementation.document, Some(interface_index))?;
+        let version = DocumentTarget::of(implementation.document)?.version;
+
+        self.approve(svm, &self.approval(&interface_index, &implementation_index), &version)
     }
 
     /// Adds the implementation to the interface's list, and approves one of its versions.

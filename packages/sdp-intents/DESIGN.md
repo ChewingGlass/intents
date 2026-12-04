@@ -460,13 +460,19 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    and `Ready` returns the bumps in order. In hashed mode each takes the next stated bump, with the
    canonical check of 4.6. A missing, non-canonical, or left-over bump fails the builder. The search
    is in the `offchain` module, which does not compile for Solana.
-4. A funder slot is the payer of a library create (`create_account_funded_by_payer`, its seeded
+4. `stated(chosen)` records a choice that the build makes from live state in the same bytes as the
+   bumps, and returns the planner's bytes in hashed mode, so the hashed build makes the same choice.
+   The planner states the bytes, so a builder checks them against live state and uses them only for
+   a choice that another program checks. The Orca builder states the tick array that holds the price
+   when the plan is made. It names five arrays around it, and refuses once the price is more than one
+   array away (`priceLeftTickWindow`). Whirlpool checks that each array is the pool's.
+5. A funder slot is the payer of a library create (`create_account_funded_by_payer`, its seeded
    form, and the ATA creates), or a slot that a reviewed program states (`payer::PayerProgram`,
    sealed: Squads v4, ORE Stake, and the registry). `payer_for::<P>()` names the rent payer for
    `P`. `Build::instruction` fails with `PayerOutsideFunderSlot` for the placeholder in any other
    slot, or in a role other than a writable signer. A System create funds the rent-exempt minimum
    of its space, from the rent sysvar.
-5. `account::slot` and `token::token_slot` read an account as `Uninitialized`, `Initialized`, or
+6. `account::slot` and `token::token_slot` read an account as `Uninitialized`, `Initialized`, or
    `Foreign`. An account that the System program owns with no data is `Uninitialized`, whatever its
    lamports: anyone can send lamports to an address, and an ATA, Anchor, or steel create allocates
    and assigns over them. A builder never asks an account's lamports whether it exists. A System

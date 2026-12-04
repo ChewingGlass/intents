@@ -15,7 +15,7 @@ use sdp_intents_program_testing::{prepare, Documents};
 use sdp_intents_spec::wire::{DocumentKind, SemverV1};
 
 use crate::client::{self, IndexChange};
-use crate::fixture::{write_buffer, Organization};
+use crate::fixture::{write_buffer, Named, Organization};
 use crate::intents::{catalog, intent_text, read, report};
 use crate::svm::{failure, funded, send, send_plan, svm, Failure, SOL};
 use crate::upgrade::publish_program_documents;
@@ -59,12 +59,9 @@ pub(crate) fn publish_administration(svm: &mut LiteSVM, organization: &Organizat
             .map_err(report)?
             .bytes
             .clone();
-        let interface_index = organization.create_interface(svm, interface_name)?;
-        organization.publish(svm, interface_name, &interface, None)?;
-        let implementation_index = organization.create_implementation(svm, implementation_name, &interface_index)?;
-        organization.publish(svm, implementation_name, &implementation, Some(interface_index))?;
-        let approval = organization.approval(&interface_index, &implementation_index);
-        organization.approve(svm, &approval, &semver(1, 0, 0))?;
+        let interface = Named { name: interface_name, document: &interface };
+        let implementation = Named { name: implementation_name, document: &implementation };
+        organization.publish_approved(svm, &interface, &implementation)?;
     }
 
     Ok(())

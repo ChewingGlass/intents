@@ -11,6 +11,7 @@ pub enum Refusal {
     InsufficientBalance,
     NoWrappedSolSide,
     NoSolForWrappedRent,
+    PriceLeftTickWindow,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -24,6 +25,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::InsufficientBalance => "insufficientBalance",
             Self::NoWrappedSolSide => "noWrappedSolSide",
             Self::NoSolForWrappedRent => "noSolForWrappedRent",
+            Self::PriceLeftTickWindow => "priceLeftTickWindow",
         }
     }
 
@@ -39,6 +41,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NoSolForWrappedRent => {
                 "the owner holds too little SOL for the rent of a wrapped SOL account, which the transaction returns"
             }
+            Self::PriceLeftTickWindow => "the pool's price moved more than one tick array since the plan",
         }
     }
 }

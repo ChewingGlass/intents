@@ -23,7 +23,7 @@ mod whirlpool;
 
 pub use instructions::*;
 pub use refusal::Refusal;
-pub use ticks::tick_array_starts;
+pub use ticks::{array_start, tick_array_window, window_holds};
 
 declare_id!("WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U");
 

@@ -25,7 +25,7 @@ use sdp_intents_planner::{Instruction, Plan};
 use sdp_intents_program_testing::{definitions, send_instructions, Documents};
 use sdp_intents_squads::{self as squads, Member, VaultTransaction, ALL_PERMISSIONS};
 
-use crate::fixture::{DocumentTarget, Organization};
+use crate::fixture::{DocumentTarget, Named, Organization};
 use crate::intents::{catalog, read, report, spec_address, system_transfer};
 use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
 

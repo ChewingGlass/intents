@@ -18,12 +18,16 @@ use sdp_intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use sdp_intents_builder::{Build, BuildError, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::ticks::tick_array_starts;
+use crate::ticks::{array_start, tick_array_window, window_holds};
 use crate::whirlpool::{Direction, WhirlpoolHeadV1};
 use crate::WHIRLPOOL_PROGRAM;
 
 /// `sha256("global:swap_v2")[..8]`.
 const SWAP_V2: [u8; 8] = [43, 4, 237, 11, 26, 201, 30, 98];
+/// `swap_v2` names three tick arrays, and takes more as remaining accounts.
+const MAIN_TICK_ARRAYS: usize = 3;
+/// `AccountsType::SupplementalTickArrays` of `orca_whirlpools_client`.
+const SUPPLEMENTAL_TICK_ARRAYS: u8 = 6;
 /// The price limits of `tick_math.rs`. A swap with the limit of its direction stops only at the minimum output.
 const MIN_SQRT_PRICE_X64: u128 = 4_295_048_016;
 const MAX_SQRT_PRICE_X64: u128 = 79_226_673_515_401_279_992_447_579_055;
@@ -121,8 +125,12 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
     }
 
     let swap = Swap { pool: &pool_address, head: &pool, owner, direction, input, output };
-    let metas = swap.metas(build)?;
-    build.instruction(&WHIRLPOOL_PROGRAM, &metas, &swap_data(request.amount, request.min_output, direction))?;
+    let tick_arrays = swap.tick_arrays(build)?;
+    let supplemental =
+        u8::try_from(tick_arrays.len().saturating_sub(MAIN_TICK_ARRAYS)).map_err(|_| BuildError::TooLarge)?;
+    let data = swap_data(request.amount, request.min_output, direction, supplemental);
+    let metas = swap.metas(build, &tick_arrays)?;
+    build.instruction(&WHIRLPOOL_PROGRAM, &metas, &data)?;
 
     for holding in [&input_holding, &output_holding] {
         if let Holding::Sol(wrapped) = holding {
@@ -229,16 +237,19 @@ struct Swap<'a> {
 }
 
 impl Swap<'_> {
-    /// The accounts of `swap_v2`, in the order of `orca_whirlpools_client::instructions::SwapV2`.
-    fn metas(&self, build: &mut Build<'_>) -> core::result::Result<[Meta; 15], Stop> {
-        let [tick_array_0, tick_array_1, tick_array_2] = self.tick_arrays(build)?;
+    /// The accounts of `swap_v2`, in the order of `orca_whirlpools_client::instructions::SwapV2`,
+    /// then the tick arrays after the first three as supplemental tick arrays. A window at the edge
+    /// of the range repeats its last array to fill the three.
+    fn metas(&self, build: &mut Build<'_>, tick_arrays: &[Address]) -> core::result::Result<Vec<Meta>, Stop> {
+        let last = tick_arrays.last().ok_or(ProgramError::InvalidAccountData)?;
+        let main = |index: usize| tick_arrays.get(index).unwrap_or(last);
         let oracle = build.program_address(&[b"oracle", self.pool.as_ref()], &WHIRLPOOL_PROGRAM)?;
         let (a, b) = match self.direction {
             Direction::AToB => (&self.input, &self.output),
             Direction::BToA => (&self.output, &self.input),
         };
 
-        Ok([
+        let fixed = [
             Meta::readonly(&a.token_program),
             Meta::readonly(&b.token_program),
             Meta::readonly(&MEMO),
@@ -250,42 +261,66 @@ impl Swap<'_> {
             Meta::writable(&self.head.vault_a()),
             Meta::writable(&b.owner_account),
             Meta::writable(&self.head.vault_b()),
-            Meta::writable(&tick_array_0),
-            Meta::writable(&tick_array_1),
-            Meta::writable(&tick_array_2),
+            Meta::writable(main(0)),
+            Meta::writable(main(1)),
+            Meta::writable(main(2)),
             Meta::writable(&oracle),
-        ])
+        ];
+        let supplemental = tick_arrays.iter().skip(MAIN_TICK_ARRAYS).map(Meta::writable);
+
+        Ok(fixed.into_iter().chain(supplemental).collect())
     }
 
-    /// The tick array of each start, at the program address of `["tick_array", pool, start]`,
-    /// with the start in decimal text.
-    fn tick_arrays(&self, build: &mut Build<'_>) -> core::result::Result<[Address; 3], Stop> {
+    /// The tick arrays of the window around the anchor, at the program address of
+    /// `["tick_array", pool, start]` with the start in decimal text. The anchor is the array that
+    /// holds the price when the plan is made, which the build states, so `verify_intent` names the
+    /// same arrays while the price stays within one array of it.
+    fn tick_arrays(&self, build: &mut Build<'_>) -> core::result::Result<Vec<Address>, Stop> {
         let spacing = NonZeroU16::new(self.head.tick_spacing()).ok_or(ProgramError::InvalidAccountData)?;
-        let starts = tick_array_starts(self.head.tick_current_index(), spacing, self.direction)
-            .ok_or(ProgramError::InvalidAccountData)?;
-        let addresses = starts
+        let tick = self.head.tick_current_index();
+        let live_anchor = array_start(tick, spacing).ok_or(ProgramError::InvalidAccountData)?;
+        let anchor = i32::from_le_bytes(build.stated(live_anchor.to_le_bytes())?);
+
+        if !window_holds(anchor, tick, spacing) {
+            return Err(Refusal::PriceLeftTickWindow.into());
+        }
+
+        let starts = tick_array_window(anchor, spacing, self.direction).ok_or(ProgramError::InvalidAccountData)?;
+
+        starts
             .iter()
             .map(|start| {
-                build.program_address(
-                    &[b"tick_array", self.pool.as_ref(), start.to_string().as_bytes()],
-                    &WHIRLPOOL_PROGRAM,
-                )
-            })
-            .collect::<core::result::Result<Vec<_>, _>>()?;
+                let start = start.to_string();
+                let seeds: [&[u8]; 3] = [b"tick_array", self.pool.as_ref(), start.as_bytes()];
 
-        <[Address; 3]>::try_from(addresses).map_err(|_| ProgramError::InvalidAccountData.into())
+                build.program_address(&seeds, &WHIRLPOOL_PROGRAM).map_err(Stop::from)
+            })
+            .collect()
     }
 }
 
-/// An exact input of `amount`, with `min_output` as the program's minimum, and no remaining accounts.
-fn swap_data(amount: u64, min_output: u64, direction: Direction) -> Vec<u8> {
+/// An exact input of `amount`, with `min_output` as the program's minimum. The remaining accounts
+/// are `supplemental` tick arrays: `Some` of one `RemainingAccountsSlice` of `SupplementalTickArrays`.
+fn swap_data(amount: u64, min_output: u64, direction: Direction, supplemental: u8) -> Vec<u8> {
     let (sqrt_price_limit, a_to_b) = match direction {
         Direction::AToB => (MIN_SQRT_PRICE_X64, true),
         Direction::BToA => (MAX_SQRT_PRICE_X64, false),
     };
-    let flags = [u8::from(true), u8::from(a_to_b), 0];
+    let flags = [u8::from(true), u8::from(a_to_b)];
+    let remaining: Vec<u8> = match supplemental {
+        0 => alloc::vec![0],
+        count => [&[1u8][..], &1u32.to_le_bytes(), &[SUPPLEMENTAL_TICK_ARRAYS, count]].concat(),
+    };
 
-    [&SWAP_V2[..], &amount.to_le_bytes(), &min_output.to_le_bytes(), &sqrt_price_limit.to_le_bytes(), &flags].concat()
+    [
+        &SWAP_V2[..],
+        &amount.to_le_bytes(),
+        &min_output.to_le_bytes(),
+        &sqrt_price_limit.to_le_bytes(),
+        &flags,
+        &remaining,
+    ]
+    .concat()
 }
 
 #[cfg(test)]
@@ -330,11 +365,12 @@ mod tests {
 
     #[test]
     fn the_data_is_the_borsh_layout_of_swap_v2() {
-        let data = swap_data(1_000, 990, Direction::BToA);
+        let data = swap_data(1_000, 990, Direction::BToA, 2);
 
-        assert_eq!(data.len(), 8 + 8 + 8 + 16 + 3);
+        assert_eq!(data.len(), 8 + 8 + 8 + 16 + 2 + 7);
         assert_eq!(data[16..24], 990u64.to_le_bytes());
         assert_eq!(data[24..40], MAX_SQRT_PRICE_X64.to_le_bytes());
-        assert_eq!(data[40..], [1, 0, 0]);
+        assert_eq!(data[40..], [1, 0, 1, 1, 0, 0, 0, SUPPLEMENTAL_TICK_ARRAYS, 2]);
+        assert_eq!(swap_data(1_000, 990, Direction::AToB, 0)[40..], [1, 1, 0]);
     }
 }

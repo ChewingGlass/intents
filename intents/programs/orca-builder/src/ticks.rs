@@ -1,10 +1,12 @@
 //! The tick arrays of a swap, as `get_start_tick_indexes` in the Whirlpool program's
 //! `util/sparse_swap.rs` finds them. A tick array holds 88 ticks, so it spans 88 tick spacings.
 //!
-//! A swap from A to B lowers the price, so it crosses the current array, then the two below it. A
-//! swap from B to A crosses the current array, then the two above it. It starts one array higher
-//! when the next tick up is in the next array.
+//! The build names a window of five arrays around an anchor array: one behind it, the anchor, and
+//! three ahead in the swap's direction. Whirlpool's sparse swap reads the arrays that the live price
+//! needs from all the arrays that the swap names. So the swap runs, and builds the same accounts,
+//! while the price stays within one array of the anchor.
 
+use alloc::vec::Vec;
 use core::num::NonZeroU16;
 
 use crate::whirlpool::Direction;
@@ -12,32 +14,50 @@ use crate::whirlpool::Direction;
 const TICK_ARRAY_SIZE: i32 = 88;
 const MIN_TICK_INDEX: i32 = -443_636;
 const MAX_TICK_INDEX: i32 = 443_636;
+/// The arrays of a window, relative to the anchor, in swap order when the price falls.
+const WINDOW_DOWN: [i32; 5] = [1, 0, -1, -2, -3];
 
-/// The start ticks of the three tick arrays, in swap order. The program skips a start that is out
-/// of range, so the last valid start fills its place, and the program reads each address once.
-pub fn tick_array_starts(tick_current: i32, tick_spacing: NonZeroU16, direction: Direction) -> Option<[i32; 3]> {
-    let spacing = i32::from(tick_spacing.get());
-    let span = spacing.checked_mul(TICK_ARRAY_SIZE)?;
-    let base = tick_current.checked_div_euclid(span)?.checked_mul(span)?;
-    let next_array = base.checked_add(span)?;
+/// The start of the tick array that holds `tick`.
+pub fn array_start(tick: i32, tick_spacing: NonZeroU16) -> Option<i32> {
+    let span = array_span(tick_spacing)?;
 
-    let offsets: [i32; 3] = match direction {
-        Direction::AToB => [0, -1, -2],
-        Direction::BToA if tick_current.checked_add(spacing)? >= next_array => [1, 2, 3],
-        Direction::BToA => [0, 1, 2],
+    tick.checked_div_euclid(span)?.checked_mul(span)
+}
+
+/// The valid starts of the window around the array that starts at `anchor`, each once, in swap
+/// order. A swap up mirrors a swap down.
+pub fn tick_array_window(anchor: i32, tick_spacing: NonZeroU16, direction: Direction) -> Option<Vec<i32>> {
+    let span = array_span(tick_spacing)?;
+    let sign = match direction {
+        Direction::AToB => 1,
+        Direction::BToA => -1,
     };
-    let [first, second, third] =
-        offsets.map(|offset| offset.checked_mul(span).and_then(|ticks| base.checked_add(ticks)));
-    let (first, second, third) = (first?, second?, third?);
+    let starts = WINDOW_DOWN
+        .iter()
+        .map(|offset| offset.checked_mul(sign)?.checked_mul(span)?.checked_add(anchor))
+        .collect::<Option<Vec<i32>>>()?;
 
-    if !is_valid_start(first, span) {
-        return None;
-    }
+    Some(starts.into_iter().filter(|start| is_valid_start(*start, span)).fold(Vec::new(), |mut window, start| {
+        if !window.contains(&start) {
+            window.push(start);
+        }
 
-    let second = if is_valid_start(second, span) { second } else { first };
-    let third = if is_valid_start(third, span) { third } else { second };
+        window
+    }))
+}
 
-    Some([first, second, third])
+/// Whether `anchor` starts an array, and the live tick is in it or in an array next to it.
+pub fn window_holds(anchor: i32, tick_current: i32, tick_spacing: NonZeroU16) -> bool {
+    let (Some(span), Some(live)) = (array_span(tick_spacing), array_start(tick_current, tick_spacing)) else {
+        return false;
+    };
+
+    array_start(anchor, tick_spacing) == Some(anchor)
+        && live.checked_sub(anchor).and_then(i32::checked_abs).is_some_and(|distance| distance <= span)
+}
+
+fn array_span(tick_spacing: NonZeroU16) -> Option<i32> {
+    i32::from(tick_spacing.get()).checked_mul(TICK_ARRAY_SIZE)
 }
 
 /// `Tick::check_is_valid_start_tick` for a multiple of `span`. The array that holds the minimum
@@ -56,6 +76,8 @@ fn is_valid_start(start: i32, span: i32) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
+
     use super::*;
 
     fn spacing(value: u16) -> NonZeroU16 {
@@ -63,29 +85,36 @@ mod tests {
     }
 
     #[test]
-    fn a_swap_down_takes_the_current_array_and_the_two_below() {
-        assert_eq!(tick_array_starts(-1, spacing(1), Direction::AToB), Some([-88, -176, -264]));
-        assert_eq!(tick_array_starts(5_632, spacing(64), Direction::AToB), Some([5_632, 0, -5_632]));
+    fn the_anchor_is_the_array_that_holds_the_tick() {
+        assert_eq!(array_start(-1, spacing(1)), Some(-88));
+        assert_eq!(array_start(5_632, spacing(64)), Some(5_632));
+        assert_eq!(array_start(-115_097, spacing(64)), Some(-118_272));
     }
 
     #[test]
-    fn a_swap_up_takes_the_current_array_and_the_two_above() {
-        assert_eq!(tick_array_starts(-115_097, spacing(64), Direction::BToA), Some([-118_272, -112_640, -107_008]));
+    fn a_swap_down_names_one_array_above_and_three_below() {
+        assert_eq!(tick_array_window(0, spacing(1), Direction::AToB), Some(vec![88, 0, -88, -176, -264]));
     }
 
     #[test]
-    fn a_swap_up_from_the_last_tick_of_an_array_starts_at_the_next_array() {
-        assert_eq!(tick_array_starts(-1, spacing(1), Direction::BToA), Some([0, 88, 176]));
-        assert_eq!(tick_array_starts(-2, spacing(1), Direction::BToA), Some([-88, 0, 88]));
+    fn a_swap_up_names_one_array_below_and_three_above() {
+        assert_eq!(tick_array_window(0, spacing(1), Direction::BToA), Some(vec![-88, 0, 88, 176, 264]));
     }
 
     #[test]
-    fn a_start_out_of_range_repeats_the_last_valid_start() {
-        let top = tick_array_starts(MAX_TICK_INDEX, spacing(1), Direction::BToA).unwrap();
-        assert_eq!(top, [443_608, 443_608, 443_608]);
+    fn a_window_at_the_edge_names_only_valid_starts() {
+        assert_eq!(tick_array_window(443_608, spacing(1), Direction::BToA), Some(vec![443_520, 443_608]));
+        assert_eq!(tick_array_window(-443_696, spacing(1), Direction::AToB), Some(vec![-443_608, -443_696]));
+    }
 
-        let bottom = tick_array_starts(MIN_TICK_INDEX, spacing(1), Direction::AToB).unwrap();
-        assert_eq!(bottom, [-443_696, -443_696, -443_696]);
+    #[test]
+    fn the_window_holds_while_the_tick_stays_within_one_array() {
+        assert!(window_holds(0, 87, spacing(1)));
+        assert!(window_holds(0, 175, spacing(1)));
+        assert!(window_holds(0, -88, spacing(1)));
+        assert!(!window_holds(0, 176, spacing(1)));
+        assert!(!window_holds(0, -89, spacing(1)));
+        assert!(!window_holds(5, 5, spacing(1)), "an anchor that starts no array");
     }
 
     #[test]

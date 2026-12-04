@@ -1,0 +1,124 @@
+//! The Orca builder's swap through `verify_intent`, over the mainnet USDC/USDT pool fixture of
+//! `orca-builder`. The build states the tick array that holds the price when the plan is made, so
+//! the plan lands after the price moves one array, and the builder refuses it after two.
+
+use anchor_lang::Address;
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::{Keypair, Signer};
+use sdp_intents_builder::BuildError;
+use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, prepare, Documents};
+
+use crate::fixture::{Named, Organization};
+use crate::intents::{catalog, intent_text, read, report};
+use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
+use crate::token::{associated_token_account, set_token_account, token_amount};
+
+const ORCA_BUILDER: &[u8] = include_bytes!("../../../target/deploy/orca_builder.so");
+const ORCA_BUILDER_PROGRAM: Address = Address::from_str_const("WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U");
+const ORCA_FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../orca-builder");
+const POOL_ACCOUNTS: &str = include_str!("../../../orca-builder/fixtures/accounts.json");
+const WHIRLPOOL: Address = Address::from_str_const("whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc");
+const POOL: Address = Address::from_str_const("4fuUiYxTQ6QCrdSq9ouBYcTM7bqSwYTSyLueGZLTy4T4");
+const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
+const USDT: Address = Address::from_str_const("Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB");
+const UNIT: u64 = 1_000_000;
+
+/// The pool's price and its current tick in the `Whirlpool` account. The fixture's tick is 12, in
+/// the array of ticks 0 to 87, with a tick spacing of 1.
+const SQRT_PRICE: core::ops::Range<usize> = 65..81;
+const TICK_CURRENT_INDEX: core::ops::Range<usize> = 81..85;
+/// A price in the next array up and one two arrays up: the Q64.64 square root of 1.0001 to the
+/// power of 130.5 and of 200.5.
+const ONE_ARRAY_UP: Price = Price { tick: 130, sqrt_price: 18_567_496_567_874_280_737 };
+const TWO_ARRAYS_UP: Price = Price { tick: 200, sqrt_price: 18_632_593_404_087_964_326 };
+
+struct Price {
+    tick: i32,
+    sqrt_price: u128,
+}
+
+struct Setup {
+    svm: LiteSVM,
+    organization: Organization,
+    fee_payer: Keypair,
+    owner: Keypair,
+}
+
+fn setup() -> Result<Setup, Failure> {
+    let mut svm = svm()?;
+    let debug = |error: &dyn core::fmt::Debug| failure(format!("{error:?}"));
+    svm.add_program(ORCA_BUILDER_PROGRAM, ORCA_BUILDER).map_err(|error| debug(&error))?;
+    svm.add_program(WHIRLPOOL, &fixture_program(ORCA_FIXTURES, "whirlpool.so").map_err(failure)?)
+        .map_err(|error| debug(&error))?;
+    load_fixture_accounts(&mut svm, POOL_ACCOUNTS).map_err(failure)?;
+
+    let organization = Organization::create(&mut svm, "chewing.glass")?;
+    let mut catalog = catalog(&organization);
+    let interface = catalog.compile_interface(&read("interfaces/token/swap")?).map_err(report)?.bytes.clone();
+    let implementation =
+        catalog.compile_implementation(&read("implementations/orca/whirlpools/swap")?).map_err(report)?.bytes.clone();
+    let interface = Named { name: "token.swap", document: &interface };
+    let implementation = Named { name: "orca.whirlpools.swap", document: &implementation };
+    organization.publish_approved(&mut svm, &interface, &implementation)?;
+
+    let fee_payer = funded(&mut svm, SOL)?;
+    let owner = funded(&mut svm, SOL)?;
+    let source = associated_token_account(&owner.pubkey(), &USDC);
+    set_token_account(&mut svm, &source, &USDC, &owner.pubkey(), 1_000 * UNIT)?;
+
+    Ok(Setup { svm, organization, fee_payer, owner })
+}
+
+/// A swap of 100 USDC for at least 1 USDT, checked by `verify_intent`.
+fn swap_documents(setup: &Setup) -> Result<Documents, Failure> {
+    let inputs = format!(
+        r#"{{ "owner": "{}", "sell": "{USDC}", "buy": "{USDT}", "amount": "{}", "minOut": "1", "pool": "{POOL}" }}"#,
+        setup.owner.pubkey(),
+        100 * UNIT,
+    );
+    let mut catalog = catalog(&setup.organization);
+    catalog.compile_interface(&read("interfaces/token/swap")?).map_err(report)?;
+    catalog.compile_implementation(&read("implementations/orca/whirlpools/swap")?).map_err(report)?;
+    let intent = catalog.compile_intent(&intent_text("token.swap", "orca.whirlpools.swap", &inputs)).map_err(report)?;
+
+    Ok(Documents::from_compiled(intent, &setup.fee_payer.pubkey()))
+}
+
+fn move_price(svm: &mut LiteSVM, price: &Price) -> Result<(), Failure> {
+    let mut pool = svm.get_account(&POOL).ok_or_else(|| failure("no pool".into()))?;
+    let fields = [
+        (SQRT_PRICE, price.sqrt_price.to_le_bytes().to_vec()),
+        (TICK_CURRENT_INDEX, price.tick.to_le_bytes().to_vec()),
+    ];
+
+    for (range, bytes) in fields {
+        pool.data.get_mut(range).ok_or_else(|| failure("short pool".into()))?.copy_from_slice(&bytes);
+    }
+
+    svm.set_account(POOL, pool).map_err(|error| failure(format!("{error:?}")))
+}
+
+#[test]
+fn a_swap_lands_after_the_price_moves_one_tick_array() {
+    let mut setup = setup().unwrap();
+    let plan = prepare(&setup.svm, &swap_documents(&setup).unwrap()).unwrap();
+
+    move_price(&mut setup.svm, &ONE_ARRAY_UP).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.owner]).unwrap();
+
+    let output = associated_token_account(&setup.owner.pubkey(), &USDT);
+    assert!(token_amount(&setup.svm, &output).unwrap() > 0);
+}
+
+#[test]
+fn the_builder_refuses_a_swap_after_the_price_moves_two_tick_arrays() {
+    let mut setup = setup().unwrap();
+    let plan = prepare(&setup.svm, &swap_documents(&setup).unwrap()).unwrap();
+
+    move_price(&mut setup.svm, &TWO_ARRAYS_UP).unwrap();
+    let refused = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.owner]).unwrap_err();
+
+    let pinocchio::error::ProgramError::Custom(code) = BuildError::Refused.into() else { panic!("a custom error") };
+    let builder_refused = format!("{ORCA_BUILDER_PROGRAM} failed: custom program error: {code:#x}");
+    assert!(refused.logs.iter().any(|log| log.ends_with(&builder_refused)), "{refused:?}");
+}

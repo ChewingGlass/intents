@@ -65,19 +65,13 @@ const OWNER: Address = Address::new_from_array([7; 32]);
 
 /// Publishes `account.create` with its System implementation, approved.
 fn publish_account_create(setup: &mut Setup) -> Result<(), Failure> {
-    let organization = &setup.organization;
-    let mut catalog = catalog(organization);
+    let mut catalog = catalog(&setup.organization);
     let interface = catalog.compile_interface(ACCOUNT_CREATE).map_err(report)?.bytes.clone();
-    let interface_index = organization.create_interface(&mut setup.svm, "account.create")?;
-    organization.publish(&mut setup.svm, "account.create", &interface, None)?;
-
     let implementation = catalog.compile_implementation(SYSTEM_ACCOUNT_CREATE).map_err(report)?.bytes.clone();
-    let name = "system.account.create";
-    let implementation_index = organization.create_implementation(&mut setup.svm, name, &interface_index)?;
-    organization.publish(&mut setup.svm, name, &implementation, Some(interface_index))?;
-    let version = DocumentTarget::of(&implementation)?.version;
+    let interface = Named { name: "account.create", document: &interface };
+    let implementation = Named { name: "system.account.create", document: &implementation };
 
-    organization.approve(&mut setup.svm, &organization.approval(&interface_index, &implementation_index), &version)
+    setup.organization.publish_approved(&mut setup.svm, &interface, &implementation)
 }
 
 fn account_inputs(payer: &Address, account: &Address, owner: &Address) -> String {

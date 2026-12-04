@@ -8,6 +8,7 @@ mod flows;
 mod guarded;
 mod intents;
 mod labels;
+mod orca;
 mod plans;
 mod registry_client;
 mod squads;

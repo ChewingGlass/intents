@@ -23,15 +23,17 @@ pub struct Build<'a> {
     requested: Vec<Address>,
     section: Section,
     outputs: Vec<u8>,
-    bumps: Bumps<'a>,
+    bumps: StatedBytes<'a>,
 }
 
 /// The bumps of the builder's program addresses. A simulation finds each canonical bump and
 /// returns it in the result. `verify_intent` states the bumps back, so each address derives with
 /// one hash, and a bump that is missing, not canonical, or not used fails the builder.
-enum Bumps<'a> {
+/// The bytes that a simulation records and that `verify_intent` states back, in the order that the
+/// build reads them: each program address's bump, and each value of [`Build::stated`].
+enum StatedBytes<'a> {
     Found(Vec<u8>),
-    Stated { bumps: &'a [u8], used: usize },
+    Stated { bytes: &'a [u8], used: usize },
 }
 
 enum Mode {
@@ -74,8 +76,8 @@ impl<'a> Build<'a> {
 
         let bumps = match mode {
             Mode::Staged { .. } if !bumps.is_empty() => return Err(BuildError::WrongBumps),
-            Mode::Staged { .. } => Bumps::Found(Vec::new()),
-            Mode::Hashed { .. } => Bumps::Stated { bumps, used: 0 },
+            Mode::Staged { .. } => StatedBytes::Found(Vec::new()),
+            Mode::Hashed { .. } => StatedBytes::Stated { bytes: bumps, used: 0 },
         };
 
         Ok(Self {
@@ -94,21 +96,42 @@ impl<'a> Build<'a> {
     /// it is canonical.
     pub fn program_address(&mut self, seeds: &[&[u8]], program: &Address) -> Result<Address, BuildError> {
         match &mut self.bumps {
-            Bumps::Found(found) => {
+            StatedBytes::Found(found) => {
                 let (address, bump) =
                     Address::try_find_program_address(seeds, program).ok_or(BuildError::WrongAccounts)?;
                 found.push(bump);
 
                 Ok(address)
             }
-            Bumps::Stated { bumps, used } => {
-                let bump = *bumps.get(*used).ok_or(BuildError::WrongBumps)?;
+            StatedBytes::Stated { bytes, used } => {
+                let bump = *bytes.get(*used).ok_or(BuildError::WrongBumps)?;
                 let program = sdp_intents_spec::Address(program.to_bytes());
                 let address =
                     sdp_intents_engine::program_address(seeds, bump, &program).ok_or(BuildError::WrongBumps)?;
                 *used = used.saturating_add(1);
 
                 Ok(Address::new_from_array(address.0))
+            }
+        }
+    }
+
+    /// A choice that the build made from live state, such as which accounts of a range to name. A
+    /// simulation records `chosen` with the bumps. Under `verify_intent` it returns the stated bytes
+    /// instead, so the hashed build makes the same choice. The planner states them, so the builder
+    /// checks them against live state, and uses them only for a choice that another program checks.
+    pub fn stated<const N: usize>(&mut self, chosen: [u8; N]) -> Result<[u8; N], BuildError> {
+        match &mut self.bumps {
+            StatedBytes::Found(found) => {
+                found.extend_from_slice(&chosen);
+
+                Ok(chosen)
+            }
+            StatedBytes::Stated { bytes, used } => {
+                let end = used.checked_add(N).ok_or(BuildError::WrongBumps)?;
+                let stated = bytes.get(*used..end).and_then(|stated| stated.try_into().ok());
+                *used = end;
+
+                stated.ok_or(BuildError::WrongBumps)
             }
         }
     }
@@ -173,9 +196,9 @@ impl<'a> Build<'a> {
     /// Writes `MoreAccounts` when the builder asked for accounts, and the instructions otherwise.
     pub fn finish(self) -> Result<(), BuildError> {
         let found = match &self.bumps {
-            Bumps::Found(found) => found.as_slice(),
-            Bumps::Stated { bumps, used } if *used == bumps.len() => &[],
-            Bumps::Stated { .. } => return Err(BuildError::WrongBumps),
+            StatedBytes::Found(found) => found.as_slice(),
+            StatedBytes::Stated { bytes, used } if *used == bytes.len() => &[],
+            StatedBytes::Stated { .. } => return Err(BuildError::WrongBumps),
         };
 
         match self.mode {
