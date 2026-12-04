@@ -7,9 +7,14 @@ import { z } from "zod";
 import { type Curve, curvesOf } from "@/devnet/curves";
 import { fail } from "@/devnet/errors";
 import { AccountData, rpc } from "@/devnet/rpc";
+import type { StakePool } from "@/positions";
 
 /// The margin under the quote that a signed minimum allows.
 const SLIPPAGE = 0.01;
+
+function lessSlippage(amount: bigint): bigint {
+  return (amount * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
+}
 
 /// An SPL stake pool's `total_lamports` and `pool_token_supply`, which follow its account type,
 /// six addresses, a bump, and four more addresses.
@@ -27,17 +32,28 @@ async function accountBytes(address: string, offset: number, length: number): Pr
   return fromBase64(value.data[0]);
 }
 
-/// The pool tokens that depositing `lamports` mints at least, less the margin.
-export async function stakePoolMinimum(pool: string, lamports: bigint): Promise<bigint> {
+/// SOL per pool token, as a ratio of lamports to the pool token's base units.
+interface PoolRate {
+  lamports: bigint;
+  tokens: bigint;
+}
+
+async function stakePoolRate(pool: string): Promise<PoolRate> {
   const bytes = await accountBytes(pool, STAKE_POOL_TOTALS_OFFSET, 16);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const total = view.getBigUint64(0, true);
-  const supply = view.getBigUint64(8, true);
-  if (total === 0n) return fail({ kind: "notOnDevnet", reason: "the stake pool holds no SOL" });
+  const lamports = view.getBigUint64(0, true);
+  const tokens = view.getBigUint64(8, true);
+  if (lamports === 0n || tokens === 0n)
+    return fail({ kind: "notOnDevnet", reason: "the stake pool holds no SOL" });
 
-  const quoted = (lamports * supply) / total;
+  return { lamports, tokens };
+}
 
-  return (quoted * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
+/// The pool tokens that depositing `lamports` mints at least, less the margin.
+export async function stakePoolMinimum(pool: string, lamports: bigint): Promise<bigint> {
+  const rate = await stakePoolRate(pool);
+
+  return lessSlippage((lamports * rate.tokens) / rate.lamports);
 }
 
 // biome-ignore lint/security/noSecrets: Pump.fun's public Global account.
@@ -111,15 +127,29 @@ export async function curveSellMinimum(mint: string, tokens: bigint): Promise<bi
 /// Marinade's `msol_price`: SOL per mSOL in 32-bit fixed point, after the state's liquidity pool.
 const MARINADE_PRICE_OFFSET = 512;
 
-/// The mSOL that depositing `lamports` into Marinade mints at least, less the margin.
-export async function marinadeMinimum(state: string, lamports: bigint): Promise<bigint> {
+/// Marinade states the mSOL price in lamports, as a 2^32 fixed-point number.
+async function marinadeRate(state: string): Promise<PoolRate> {
   const bytes = await accountBytes(state, MARINADE_PRICE_OFFSET, 8);
   const price = new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
   if (price === 0n) return fail({ kind: "notOnDevnet", reason: "Marinade reports no mSOL price" });
 
-  const quoted = (lamports << 32n) / price;
+  return { lamports: price, tokens: 1n << 32n };
+}
 
-  return (quoted * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
+/// The mSOL that depositing `lamports` into Marinade mints at least, less the margin.
+export async function marinadeMinimum(state: string, lamports: bigint): Promise<bigint> {
+  const rate = await marinadeRate(state);
+
+  return lessSlippage((lamports * rate.tokens) / rate.lamports);
+}
+
+/// The lamports that `tokens` of the pool's liquid token are worth now.
+export async function liquidStakeValue(pool: StakePool, tokens: bigint): Promise<bigint> {
+  const rate = await (pool.token === "mSOL"
+    ? marinadeRate(pool.address)
+    : stakePoolRate(pool.address));
+
+  return (tokens * rate.lamports) / rate.tokens;
 }
 
 /// A Whirlpool's fee rate in millionths, then its liquidity, then its square-root price in Q64.64.
@@ -175,10 +205,6 @@ async function reserveTotals(reserve: string): Promise<ReserveTotals> {
     return fail({ kind: "notOnDevnet", reason: "the reserve has no collateral supply" });
 
   return { liquidity: view.getBigUint64(0, true) + (borrowedScaled >> 60n), supply };
-}
-
-function lessSlippage(amount: bigint): bigint {
-  return (amount * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
 }
 
 /// The collateral that depositing `amount` mints at least, less the margin.

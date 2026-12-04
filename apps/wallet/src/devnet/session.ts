@@ -34,7 +34,8 @@ export interface SetupHooks {
   signal: AbortSignal;
 }
 
-const PAYER_MINIMUM_SOL = 0.3;
+/// Below the float, so a fee payer that kept its float from an earlier session needs no faucet.
+const PAYER_MINIMUM_SOL = 0.1;
 const AIRDROP_SOL = 1;
 /// SOL that the fee payer keeps for fees and the rent it fronts, such as the 0.07 SOL that a stake
 /// delegation's plan moves from it. It moves the rest into the vault.

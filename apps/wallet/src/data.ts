@@ -2,7 +2,7 @@
 // book and the multisigs live in the page until they are read from the chain.
 
 import { short } from "./addresses";
-import type { EarnPosition, StakePosition, Validator } from "./positions";
+import type { EarnPosition, LiquidStake, StakePosition, Validator } from "./positions";
 import type { Coin } from "./pump";
 import { type Holding, TOKENS } from "./tokens";
 
@@ -62,6 +62,7 @@ export interface WalletState {
   holdings: Holding[];
   stakes: StakePosition[];
   earn: EarnPosition[];
+  liquid: LiquidStake[];
   /** The Pump.fun coins the vault has launched or traded, with their curves. */
   coins: Coin[];
   collectibles: Collectible[];
@@ -79,6 +80,7 @@ export const INITIAL_WALLET: Omit<WalletState, "vault" | "owner" | "ownerWallet"
   ],
   stakes: [],
   earn: [],
+  liquid: [],
   coins: [],
   collectibles: [],
   multisigs: [],

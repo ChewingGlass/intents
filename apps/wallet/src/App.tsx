@@ -106,6 +106,7 @@ function useSessionWallet(session: Session): SessionWallet {
     ...local,
     holdings: reading?.holdings ?? [],
     earn: reading?.earn ?? [],
+    liquid: reading?.liquid ?? [],
     stakes: reading?.stakes ?? [],
     validators: validators.data ?? [],
     collectibles: reading?.collectibles ?? [],

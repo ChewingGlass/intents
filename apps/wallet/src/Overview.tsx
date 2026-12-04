@@ -10,7 +10,7 @@ import type { Completion } from "./completions";
 import { type ActionId, actionOf, type WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { PROVIDERS } from "./providers";
-import { balance, LIQUID_RATE } from "./tokens";
+import { balance } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
   activating: { label: "Activating", tone: "info" },
@@ -25,16 +25,13 @@ function format(value: number): string {
 /// The three balances a person checks first: what they can spend, what is staked, what is earning.
 export function BalanceCards({ wallet }: { wallet: WalletState }) {
   const native = wallet.stakes.filter((s) => s.status !== "deactivating");
-  const liquid = (["mSOL", "JitoSOL"] as const).filter(
-    (symbol) => balance(wallet.holdings, symbol) > 0
-  );
   const staked =
     native.reduce((total, s) => total + s.amount, 0) +
-    liquid.reduce(
-      (total, symbol) => total + balance(wallet.holdings, symbol) * LIQUID_RATE[symbol],
-      0
-    );
-  const stakedWith = [...native.map((s) => s.validator), ...liquid];
+    wallet.liquid.reduce((total, stake) => total + stake.sol, 0);
+  const stakedWith = [
+    ...native.map((s) => s.validator),
+    ...wallet.liquid.map((stake) => stake.pool.name),
+  ];
   const earning = wallet.earn.map((p) => `${format(p.value)} ${p.asset}`);
 
   return (

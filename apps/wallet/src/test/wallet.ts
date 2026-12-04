@@ -33,6 +33,7 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
     ],
     stakes: [],
     earn: [],
+    liquid: [],
     coins: [
       {
         symbol: "GLAS",

@@ -13,14 +13,16 @@ import {
   type TokenBalance,
   tokenBalances,
 } from "@/devnet/holdings";
-import { reserveValue } from "@/devnet/quotes";
+import { liquidStakeValue, reserveValue } from "@/devnet/quotes";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { stakesOf } from "@/devnet/stakes";
 import {
   type EarnPosition,
   type LendReserve,
+  type LiquidStake,
   reserveOfCollateral,
+  STAKE_POOLS,
   type StakePosition,
   type Validator,
 } from "@/positions";
@@ -31,6 +33,7 @@ export interface VaultReading {
   holdings: Holding[];
   earn: EarnPosition[];
   stakes: StakePosition[];
+  liquid: LiquidStake[];
   collectibles: Collectible[];
   coins: Coin[];
   /// The vault's label book, which names addresses in the texts the owner signs.
@@ -73,11 +76,30 @@ function earnPositions(balances: TokenBalance[]): Promise<EarnPosition[]> {
   );
 }
 
+/// Each pool's liquid token that the vault holds. A pool is read only when the vault holds its token.
+function liquidStakes(balances: TokenBalance[]): Promise<LiquidStake[]> {
+  return Promise.all(
+    STAKE_POOLS.flatMap((pool) => {
+      const held = balances.find((balance) => balance.mint === pool.mint);
+      if (held === undefined) return [];
+
+      return [
+        liquidStakeValue(pool, held.units).then((lamports) => ({
+          pool,
+          amount: held.amount,
+          sol: Number(lamports) / LAMPORTS_PER_SOL,
+        })),
+      ];
+    })
+  );
+}
+
 /// `validators` names the vote accounts that the vault's stakes delegate to.
 export async function readVault(vault: string, validators: Validator[]): Promise<VaultReading> {
   const [sol, balances] = await Promise.all([solBalance(vault), tokenBalances(vault)]);
-  const [earn, stakes, collectibles, curves, book] = await Promise.all([
+  const [earn, liquid, stakes, collectibles, curves, book] = await Promise.all([
     earnPositions(balances),
+    liquidStakes(balances),
     stakesOf(vault, validators),
     collectiblesOf(vault),
     curvesOf(balances.map((balance) => balance.mint)),
@@ -99,6 +121,7 @@ export async function readVault(vault: string, validators: Validator[]): Promise
   return {
     holdings: [{ ...TOKENS.SOL, amount: sol }, ...tokens],
     earn,
+    liquid,
     stakes,
     collectibles,
     book: book.entries.map((entry) => ({

@@ -26,19 +26,3 @@ export function isAddress(text: string): boolean {
 export function short(address: string): string {
   return `${address.slice(0, 4)}…${address.slice(-4)}`;
 }
-
-/// A made-up address that is the same for the same seed. Pump.fun mints end in "pump".
-export function exampleAddress(seed: string, suffix = ""): string {
-  let state = [...seed].reduce(
-    (hash, character) => Math.imul(hash ^ character.charCodeAt(0), 16777619) >>> 0,
-    2166136261
-  );
-  const next = () => {
-    state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
-    return state;
-  };
-
-  return (
-    Array.from({ length: 43 - suffix.length }, () => BASE58.charAt(next() % 58)).join("") + suffix
-  );
-}

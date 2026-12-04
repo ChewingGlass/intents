@@ -1,8 +1,6 @@
 // Where the vault's tokens can work: validators and liquid staking pools to stake with, and Kamino
 // Lend reserves that pay interest. The Kamino reserves, Marinade and the Jito pool are real devnet
-// accounts. The validators are the ones devnet lists when the wallet loads. Rates are examples.
-
-import { LIQUID_RATE, roundDown } from "./tokens";
+// accounts. The validators are the ones devnet lists when the wallet loads.
 
 export interface Validator {
   kind: "validator";
@@ -22,6 +20,13 @@ export interface StakePool {
 }
 
 export type StakeTarget = Validator | StakePool;
+
+/// A pool's liquid token that the vault holds, and the SOL it is worth at the pool's current rate.
+export interface LiquidStake {
+  pool: StakePool;
+  amount: number;
+  sol: number;
+}
 
 export const LIQUID_STAKE_INTERFACE = "chewing.glass/stake.liquid@1.0.0";
 
@@ -119,9 +124,4 @@ export function reserveFor(asset: string): LendReserve | undefined {
 
 export function reserveOfCollateral(mint: string): LendReserve | undefined {
   return KAMINO_RESERVES.find((reserve) => reserve.collateralMint === mint);
-}
-
-/// The liquid token a pool pays for `sol`, rounded down.
-export function liquidFor(pool: StakePool, sol: number): number {
-  return roundDown(sol / LIQUID_RATE[pool.token], 6);
 }

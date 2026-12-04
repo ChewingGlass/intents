@@ -63,9 +63,6 @@ export type KnownSymbol = keyof typeof TOKENS;
 /// SOL that the vault keeps back from any action that spends SOL, for rent and fees.
 export const SOL_RESERVE = 0.01;
 
-/// SOL per token for the liquid staking tokens, as their pools report it.
-export const LIQUID_RATE: Record<"mSOL" | "JitoSOL", number> = { mSOL: 1.29, JitoSOL: 1.24 };
-
 /// A devnet Whirlpool: its two tokens by symbol, as mint A and mint B.
 export interface Whirlpool {
   pair: [KnownSymbol, KnownSymbol];
