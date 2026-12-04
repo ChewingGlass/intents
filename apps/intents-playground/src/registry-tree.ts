@@ -1,7 +1,12 @@
 // The registry as a tree. Each organization is a root, and each `.` in a document's name opens a
 // group: `chewing.glass/multisig.propose` is `chewing.glass` › `multisig` › `propose`.
 
-import type { ListedImplementation, ListedIndex, ListedInterface, Registry } from "@/api";
+import type {
+  ListedImplementation,
+  ListedIndex,
+  ListedInterface,
+  Registry,
+} from "@sdp/intents-client/service";
 
 /// The organization whose section is open when the page loads.
 export const HOME_ORGANIZATION = "chewing.glass";

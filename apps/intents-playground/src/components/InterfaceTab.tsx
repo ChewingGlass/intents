@@ -1,4 +1,4 @@
-import type { ListedInterface, Registry } from "@/api";
+import type { ListedInterface, Registry } from "@sdp/intents-client/service";
 import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
 import { AddressRow, Row } from "@/components/Plan";
 import { useInterfaceVersion } from "@/queries";

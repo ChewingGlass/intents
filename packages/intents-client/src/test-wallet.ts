@@ -2,8 +2,8 @@
 // Ed25519 key that the page makes and holds in memory, shaped as a Wallet Standard wallet. It
 // signs with no prompt, so it shows nothing to an owner, and a reload makes a new key.
 
-import type { StandardWallet } from "@/browser-wallet";
-import { base58 } from "@/encoding";
+import type { StandardWallet } from "#/browser-wallet";
+import { base58 } from "#/encoding";
 
 export const TEST_WALLET_NAME = "Test key";
 

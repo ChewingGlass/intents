@@ -1,6 +1,10 @@
+import {
+  deprecationText,
+  type ListedImplementation,
+  type ListedIndex,
+  type Registry,
+} from "@sdp/intents-client/service";
 import { useState } from "react";
-
-import { deprecationText, type ListedImplementation, type ListedIndex, type Registry } from "@/api";
 import { LabelsSection } from "@/components/LabelsSection";
 import { describe } from "@/errors";
 import { useBunkerMode, useCircuitVersion } from "@/queries";

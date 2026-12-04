@@ -1,0 +1,25 @@
+{
+  "name": "@sdp/intents-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*.ts"
+  },
+  "exports": {
+    "./service": "./src/service.ts",
+    "./browser-wallet": "./src/browser-wallet.ts",
+    "./encoding": "./src/encoding.ts",
+    "./new-keys": "./src/new-keys.ts",
+    "./store": "./src/store.ts",
+    "./test-wallet": "./src/test-wallet.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src/"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.3",
+    "typescript": "6.0.3"
+  }
+}

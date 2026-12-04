@@ -1,6 +1,6 @@
+import type { ListedImplementation, ListedInterface } from "@sdp/intents-client/service";
 import { useState } from "react";
-
-import type { ListedImplementation, ListedInterface, Wallet } from "@/api";
+import type { Wallet } from "@/api";
 import { InterfacePage } from "@/components/InterfacePage";
 import { LabelRunDialog } from "@/components/LabelRunDialog";
 import { RegistryTree } from "@/components/RegistryTree";

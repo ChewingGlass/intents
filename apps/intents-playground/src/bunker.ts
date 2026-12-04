@@ -2,10 +2,11 @@
 // in the bunker's vault, a PDA. A local wallet or Kora pays the network fees. The request
 // names the vault as its wallet. The service resolves the signing authority from chain state.
 
-import { api, type Bunker } from "@/api";
-import { type Connected, signMessageChecked } from "@/browser-wallet";
-import { base58 } from "@/encoding";
-import { createStore } from "@/store";
+import { type Connected, signMessageChecked } from "@sdp/intents-client/browser-wallet";
+import { base58 } from "@sdp/intents-client/encoding";
+import type { Bunker } from "@sdp/intents-client/service";
+import { createStore } from "@sdp/intents-client/store";
+import { api } from "@/api";
 import { bunkerAddresses } from "@/verifier";
 
 const BUNKER_MODE_KEY = "intents-playground.bunkerMode";

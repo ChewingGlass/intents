@@ -2,8 +2,8 @@
 // registers, connects one account, and asks it to sign. The wallet sees the transaction bytes, not
 // the intent's message, so the page shows the message and the chain checks it.
 
-import { base58 } from "@/encoding";
-import { createStore } from "@/store";
+import { base58 } from "#/encoding";
+import { createStore } from "#/store";
 
 const CHAIN = "solana:mainnet";
 

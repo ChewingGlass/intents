@@ -3,7 +3,7 @@
 // name a worthless mint USDC. The page adds a book's labels with `labels.add`, through the same loop
 // of `POST /v1/intents` as any intent.
 
-import type { Bunker, Input, LabelEntry } from "@/api";
+import type { Bunker, Input, LabelEntry } from "@sdp/intents-client/service";
 import { MINTS, VAULTS } from "@/known";
 
 /// An organization list's entry, with the organization that publishes the list.

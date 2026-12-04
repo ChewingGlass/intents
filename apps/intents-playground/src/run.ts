@@ -5,10 +5,10 @@ import {
   type Answer,
   type ContinueBody,
   isTextStep,
-  type Prover,
   type SignStep,
   type TextStep,
-} from "@/api";
+} from "@sdp/intents-client/service";
+import type { Prover } from "@/api";
 import type { BalanceChange } from "@/landed";
 
 export interface CallError {

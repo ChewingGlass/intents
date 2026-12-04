@@ -1,7 +1,7 @@
 // The console preserves the canonical message sections and lines.
 
+import { ADDRESS_IN_TEXT } from "@sdp/intents-client/encoding";
 import type { Wallet } from "@/api";
-import { ADDRESS_IN_TEXT } from "@/encoding";
 import { MINTS, VAULTS } from "@/known";
 
 export type Token = { text: string } | { address: string; name: string | null };

@@ -1,10 +1,10 @@
 // Verifies a plan's transaction in the browser with `@sdp/intents-verifier`. It reads the surfnet
 // through the dev server's `/rpc`, so the service that planned the transaction takes no part.
 
-import { type VerifiedTransaction, Verifier } from "@sdp/intents-verifier";
+import { fromBase64 } from "@sdp/intents-client/encoding";
 
-import { knownIntents, type Plan } from "@/api";
-import { fromBase64 } from "@/encoding";
+import { knownIntents, type Plan } from "@sdp/intents-client/service";
+import { type VerifiedTransaction, Verifier } from "@sdp/intents-verifier";
 import { SURFNET_RPC } from "@/rpc";
 
 /// What the verifier compares: the message that the service says the transaction proves, and the

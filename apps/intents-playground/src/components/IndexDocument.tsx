@@ -1,7 +1,7 @@
 // What the Interface and Implementation tabs show of an index: its authority, and its published
 // document.
 
-import type { Published, Registry } from "@/api";
+import type { Published, Registry } from "@sdp/intents-client/service";
 import { Code, hexDump } from "@/components/Code";
 import { describe } from "@/errors";
 

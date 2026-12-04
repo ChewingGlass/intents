@@ -1,16 +1,15 @@
 // What the workspace shows: the interface and implementation that the person chose, and the intent
 // and plan request that the form writes. `App` renders them.
 
-import { useMemo, useState } from "react";
-
 import type {
   Input,
   InterfaceDocument,
   ListedImplementation,
   ListedInterface,
   Registry,
-  Wallet,
-} from "@/api";
+} from "@sdp/intents-client/service";
+import { useMemo, useState } from "react";
+import type { Wallet } from "@/api";
 import { spendsFrom } from "@/bunker";
 import {
   type FormValues,

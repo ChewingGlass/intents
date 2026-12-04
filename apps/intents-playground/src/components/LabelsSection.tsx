@@ -1,4 +1,4 @@
-import type { LabelEntry } from "@/api";
+import type { LabelEntry } from "@sdp/intents-client/service";
 import { describe } from "@/errors";
 import { shortAddress } from "@/known";
 import { labelRuns } from "@/label-runs";

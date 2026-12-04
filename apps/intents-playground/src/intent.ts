@@ -1,6 +1,7 @@
 // The intent form's state, and the intent and plan request that it writes (`DESIGN.md`, 4.1).
 
-import type { InterfaceDocument, ListedInterface, Wallet } from "@/api";
+import type { InterfaceDocument, ListedInterface } from "@sdp/intents-client/service";
+import type { Wallet } from "@/api";
 import { shortAddress } from "@/known";
 import { nameOf } from "@/message";
 

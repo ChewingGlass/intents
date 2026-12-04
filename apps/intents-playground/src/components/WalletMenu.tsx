@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import {
   type Connected,
   connect,
@@ -8,7 +7,8 @@ import {
   signMessage,
   verifySignature,
   watchWallets,
-} from "@/browser-wallet";
+} from "@sdp/intents-client/browser-wallet";
+import { useEffect, useRef, useState } from "react";
 import { bunkerMode } from "@/bunker";
 import { BunkerSettings } from "@/components/BunkerSettings";
 import { Switch } from "@/components/Switch";
@@ -16,7 +16,7 @@ import { errorMessage } from "@/errors";
 import { shortAddress } from "@/known";
 import { useBunker, useBunkerMode, useConnectedWallet } from "@/queries";
 import { fundWallet, useFunded } from "@/surfnet-funding";
-import { createTestWallet, isTestWallet } from "@/test-wallet";
+import { createTestWallet, isTestWallet } from "@sdp/intents-client/test-wallet";
 
 type Derivation =
   | { state: "idle" | "signing" }

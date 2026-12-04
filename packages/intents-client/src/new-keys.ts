@@ -2,8 +2,8 @@
 // asset of a mint. A bunker's vault signs by seeds, so the caller co-signs for such an account. The
 // page holds each key in memory with a private key that it cannot export, and a reload forgets it.
 
-import { signerAddresses } from "@/browser-wallet";
-import { base58 } from "@/encoding";
+import { signerAddresses } from "#/browser-wallet";
+import { base58 } from "#/encoding";
 
 const generated = new Map<string, CryptoKey>();
 

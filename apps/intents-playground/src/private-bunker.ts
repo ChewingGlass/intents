@@ -2,17 +2,17 @@
 // message once, then the text of each spend. The service builds the pool's spend, the page proves in
 // a worker, and a local wallet pays. The proof binds every note to the owner.
 
-import {
-  api,
-  type BunkerTransaction,
-  type PrivateAction,
-  type PrivateCall,
-  type PrivatePrepared,
-} from "@/api";
-import { type Connected, signMessageChecked } from "@/browser-wallet";
-import { base58, fromBase64, toBase64 } from "@/encoding";
+import { type Connected, signMessageChecked } from "@sdp/intents-client/browser-wallet";
+import { base58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
+import type {
+  BunkerTransaction,
+  PrivateAction,
+  PrivateCall,
+  PrivatePrepared,
+} from "@sdp/intents-client/service";
+import { createStore } from "@sdp/intents-client/store";
+import { api } from "@/api";
 import { type Proved, prove } from "@/prover";
-import { createStore } from "@/store";
 import { ownerMessages } from "@/verifier";
 
 export type Step = "preparing" | "signing" | "proving" | "sending";

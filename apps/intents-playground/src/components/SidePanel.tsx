@@ -1,5 +1,11 @@
-import type { ListedImplementation, ListedInterface, Recipe, Registry, Wallet } from "@/api";
-import { recipeOf } from "@/api";
+import type {
+  ListedImplementation,
+  ListedInterface,
+  Recipe,
+  Registry,
+} from "@sdp/intents-client/service";
+import { recipeOf } from "@sdp/intents-client/service";
+import type { Wallet } from "@/api";
 import { Console } from "@/components/Console";
 import { indexAuthority, PublishedDocument } from "@/components/IndexDocument";
 import { InterfaceTab } from "@/components/InterfaceTab";

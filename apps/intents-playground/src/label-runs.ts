@@ -1,8 +1,8 @@
 // The labels that the page adds to the bunker's book. A run holds one `labels.add` for each batch of
 // entries, and the Try it panel runs them one after the other.
 
-import type { LabelEntry } from "@/api";
-import { createStore } from "@/store";
+import type { LabelEntry } from "@sdp/intents-client/service";
+import { createStore } from "@sdp/intents-client/store";
 
 export interface LabelRun {
   /// A new run starts a new console, even for the same entries.

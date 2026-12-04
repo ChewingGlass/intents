@@ -2,37 +2,39 @@
 // A request of one transaction is two calls: `POST /v1/intents`, then the wallet's `POST /send`. A
 // flow adds a `continue` call after each step.
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
-
-import {
-  type Answer,
-  api,
-  knownIntents,
-  type Prover,
-  type Recipe,
-  ServiceError,
-  type SignStep,
-  type TextStep,
-  type Wallet,
-} from "@/api";
 import {
   connectedWallet,
   signedTransaction,
   signerAddresses,
   signTransaction,
-} from "@/browser-wallet";
+} from "@sdp/intents-client/browser-wallet";
+import { base58, fromBase58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
+import {
+  approveText,
+  type BunkerText,
+  latestApprovedText,
+  newKeySignatures,
+} from "@sdp/intents-client/new-keys";
+import {
+  type Answer,
+  knownIntents,
+  type Recipe,
+  ServiceError,
+  type SignStep,
+  type TextStep,
+} from "@sdp/intents-client/service";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+import { api, type Prover, type Wallet } from "@/api";
 import { signText } from "@/bunker";
 import { LabelForm } from "@/components/AddLabel";
 import { Snippets } from "@/components/Code";
 import { JsonView } from "@/components/JsonView";
 import { Instructions, ProposedAs, StepRows } from "@/components/Plan";
-import { base58, fromBase58, fromBase64, toBase64 } from "@/encoding";
 import { errorMessage } from "@/errors";
 import { explorerUrl, programError, shortAddress } from "@/known";
 import { addressKind } from "@/labels";
 import { balanceChanges } from "@/landed";
 import { nameOf, sections, tokens } from "@/message";
-import { approveText, type BunkerText, latestApprovedText, newKeySignatures } from "@/new-keys";
 import { useBook, useBunker } from "@/queries";
 import { surfnetRpc } from "@/rpc";
 import {

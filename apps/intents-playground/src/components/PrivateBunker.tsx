@@ -2,10 +2,11 @@
 // the text of each spend, and this browser proves each signature in a worker. A local wallet pays,
 // and the shared PDA owns the notes, so no transaction names the owner.
 
-import { useState, useSyncExternalStore } from "react";
+import type { Connected } from "@sdp/intents-client/browser-wallet";
 
-import type { PrivateAction, Wallet } from "@/api";
-import type { Connected } from "@/browser-wallet";
+import type { PrivateAction } from "@sdp/intents-client/service";
+import { useState, useSyncExternalStore } from "react";
+import type { Wallet } from "@/api";
 import { TextField, WalletSelect } from "@/components/Field";
 import { describe } from "@/errors";
 import { explorerUrl, MINTS, tokenAmount } from "@/known";

@@ -1,6 +1,14 @@
 // What the playground reads from the service and the local wallet, as react-query queries. Each
 // query's key names what it reads, so a component asks for data and never fetches it by hand.
 
+import { type Connected, connectedWallet } from "@sdp/intents-client/browser-wallet";
+import {
+  type Bunker,
+  type InterfaceDefinition,
+  interfaceForm,
+  type Published,
+  ServiceError,
+} from "@sdp/intents-client/service";
 import {
   keepPreviousData,
   QueryClient,
@@ -13,17 +21,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
-
-import {
-  api,
-  type Bunker,
-  type InterfaceDefinition,
-  interfaceForm,
-  type Published,
-  ServiceError,
-  type Wallet,
-} from "@/api";
-import { type Connected, connectedWallet } from "@/browser-wallet";
+import { api, type Wallet } from "@/api";
 import { bunkerMode, bunkerOf } from "@/bunker";
 import { type LabelRun, labelRuns } from "@/label-runs";
 import { type Suggestion, suggestionsOf } from "@/labels";

@@ -1,12 +1,11 @@
 // The surfnet's cheatcodes fund the account that a browser wallet spends from, with SOL and the
 // tokens that the first intents use. A key that a real wallet holds then needs nothing on mainnet.
 
+import { createStore } from "@sdp/intents-client/store";
 import { useSyncExternalStore } from "react";
-
 import { bunkerOf } from "@/bunker";
 import { MINTS } from "@/known";
 import { surfnetRpc } from "@/rpc";
-import { createStore } from "@/store";
 
 const FUNDED_LAMPORTS = 10_000_000_000;
 const FUNDED_TOKEN_UNITS = 1_000_000_000;

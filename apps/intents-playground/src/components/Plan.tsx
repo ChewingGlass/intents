@@ -1,4 +1,4 @@
-import type { Recipe, SignStep } from "@/api";
+import type { Recipe, SignStep } from "@sdp/intents-client/service";
 import { JsonView } from "@/components/JsonView";
 import { explorerUrl, PROGRAMS, shortAddress } from "@/known";
 import type { Verified } from "@/verifier";

@@ -1,7 +1,7 @@
+import type { Connected } from "@sdp/intents-client/browser-wallet";
+import type { Bunker } from "@sdp/intents-client/service";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import type { Bunker } from "@/api";
-import type { Connected } from "@/browser-wallet";
 import { saveBunkerPolicy } from "@/bunker";
 import { errorMessage } from "@/errors";
 import { queryClient } from "@/queries";

@@ -1,4 +1,4 @@
-import { ServiceError } from "@/api";
+import { ServiceError } from "@sdp/intents-client/service";
 
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

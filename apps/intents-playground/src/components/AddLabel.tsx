@@ -1,6 +1,5 @@
+import { isAddress } from "@sdp/intents-client/encoding";
 import { useId, useState } from "react";
-
-import { isAddress } from "@/encoding";
 import { shortAddress } from "@/known";
 import { labelRuns } from "@/label-runs";
 import { bookProblem, holds, kindProblem, labelProblem } from "@/labels";

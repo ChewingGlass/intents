@@ -1,11 +1,12 @@
-import { useState } from "react";
+import { generateNewKey } from "@sdp/intents-client/new-keys";
 
-import type { Input, Wallet } from "@/api";
+import type { Input } from "@sdp/intents-client/service";
+import { useState } from "react";
+import type { Wallet } from "@/api";
 import { AddLabel } from "@/components/AddLabel";
 import type { FormValues } from "@/intent";
 import { MINTS, VAULTS } from "@/known";
 import { inputKind, type Suggestion } from "@/labels";
-import { generateNewKey } from "@/new-keys";
 
 interface Props {
   input: Input;
