@@ -3,6 +3,8 @@
 
 import {
   type Action,
+  CORE_MAX_FEE,
+  coinOf,
   contact,
   NATIVE_STAKE_IMPLEMENTATION,
   type Slots,
@@ -10,10 +12,27 @@ import {
   type WalletState,
 } from "@/data";
 import type { IntentRequest } from "@/devnet/intent";
-import { stakePoolMinimum, units } from "@/devnet/quotes";
+import { newKey } from "@/devnet/new-key";
+import {
+  curveBuyMinimum,
+  curveSellMinimum,
+  launchMinimum,
+  stakePoolMinimum,
+  units,
+} from "@/devnet/quotes";
+import type { NewKey } from "@/devnet/send";
 import { LIQUID_STAKE_INTERFACE, stakeTargetOf } from "@/positions";
+import { PROVIDERS, providerOf } from "@/providers";
+import { SOL_MINT } from "@/tokens";
 
 const SOL_DECIMALS = 9;
+const COIN_DECIMALS = 6;
+
+/// An intent, with the keys that the page made for the accounts it creates.
+export interface PlannedIntent {
+  intent: IntentRequest;
+  newKeys: NewKey[];
+}
 
 /// Whether the action runs on devnet today with the slots chosen so far. The others show their
 /// sentence and sign nothing.
@@ -21,9 +40,13 @@ export function runsOnDevnet(action: Action, slots: Slots, wallet: WalletState):
   switch (action.id) {
     case "send":
     case "unstake":
+    case "launch":
+    case "mint":
       return true;
     case "stake":
       return stakeTargetOf(wallet.validators, slots.stakeWith)?.name !== "Marinade";
+    case "swap":
+      return providerOf(action, slots, wallet)?.id !== "orca";
     default:
       return false;
   }
@@ -76,39 +99,152 @@ async function stakeIntent(
   };
 }
 
+/// Pump.fun's first buy of a new coin. The coin's mint is a key that the page makes for it.
+async function launchIntent(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Promise<PlannedIntent | null> {
+  if (providerOf(action, slots, wallet)?.id !== "pumpFunLaunch") return null;
+
+  const mint = await newKey();
+  const lamports = units(slots.amount, SOL_DECIMALS);
+  const intent = {
+    interface: action.interface,
+    implementation: caret(PROVIDERS.pumpFunLaunch.implementation),
+    inputs: {
+      creator: wallet.vault,
+      mint: mint.address,
+      name: slots.name.trim(),
+      symbol: slots.symbol,
+      uri: `${location.origin}/metadata/token.json`,
+      quote: SOL_MINT,
+      amount: lamports.toString(),
+      minTokens: (await launchMinimum(lamports)).toString(),
+    },
+  };
+
+  return { intent, newKeys: [mint] };
+}
+
+/// A Metaplex Core collectible that the vault owns. The asset is a key that the page makes for it.
+async function mintIntent(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Promise<PlannedIntent | null> {
+  if (providerOf(action, slots, wallet)?.id !== "metaplexCore") return null;
+
+  const asset = await newKey();
+  const intent = {
+    interface: action.interface,
+    implementation: caret(PROVIDERS.metaplexCore.implementation),
+    inputs: {
+      owner: wallet.vault,
+      asset: asset.address,
+      name: slots.name.trim(),
+      uri: `${location.origin}/metadata/collectible.json`,
+      maxPrice: units(String(CORE_MAX_FEE), SOL_DECIMALS).toString(),
+    },
+  };
+
+  return { intent, newKeys: [asset] };
+}
+
+/// A trade on a coin's Pump.fun curve. Its minimum comes from the curve's live reserves.
+async function swapIntent(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Promise<IntentRequest | null> {
+  const provider = providerOf(action, slots, wallet);
+  const implementation = provider === undefined ? "" : caret(provider.implementation);
+
+  if (provider?.id === "pumpFunBuy") {
+    const coin = coinOf(wallet, slots.toToken);
+    if (coin === undefined) return null;
+
+    const lamports = units(slots.amount, SOL_DECIMALS);
+    const minOut = await curveBuyMinimum(coin.mint, lamports);
+    const inputs = {
+      owner: wallet.vault,
+      sell: SOL_MINT,
+      buy: coin.mint,
+      amount: lamports.toString(),
+      minOut: minOut.toString(),
+    };
+
+    return { interface: action.interface, implementation, inputs };
+  }
+
+  if (provider?.id === "pumpFunSell") {
+    const coin = coinOf(wallet, slots.token);
+    if (coin === undefined) return null;
+
+    const tokens = units(slots.amount, COIN_DECIMALS);
+    const minOut = await curveSellMinimum(coin.mint, tokens);
+    const inputs = {
+      owner: wallet.vault,
+      sell: coin.mint,
+      buy: SOL_MINT,
+      amount: tokens.toString(),
+      minOut: minOut.toString(),
+    };
+
+    return { interface: action.interface, implementation, inputs };
+  }
+
+  return null;
+}
+
+function sendIntent(action: Action, slots: Slots, wallet: WalletState): IntentRequest | null {
+  const holding = wallet.holdings.find((candidate) => candidate.symbol === slots.token);
+  if (holding === undefined) return null;
+
+  return {
+    interface: action.interface,
+    inputs: {
+      from: wallet.vault,
+      to: contact(slots.recipient, wallet)?.address ?? slots.recipient,
+      mint: holding.mint,
+      amount: baseUnits(slots.amount, holding.decimals),
+    },
+  };
+}
+
+function unstakeIntent(action: Action, slots: Slots, wallet: WalletState): IntentRequest | null {
+  const stake = stakeOf(wallet, slots);
+  if (stake === undefined) return null;
+
+  return {
+    interface: action.interface,
+    implementation: "chewing.glass/stakeProgram.deactivate@^1",
+    inputs: { owner: wallet.vault, stakeAccount: stake.account },
+  };
+}
+
 /// The intent for complete slots, or `null` when the action does not run on devnet yet.
 export async function intentFor(
   action: Action,
   slots: Slots,
   wallet: WalletState
-): Promise<IntentRequest | null> {
+): Promise<PlannedIntent | null> {
+  const plain = (intent: IntentRequest | null) =>
+    intent === null ? null : { intent, newKeys: [] };
+
   switch (action.id) {
-    case "send": {
-      const holding = wallet.holdings.find((candidate) => candidate.symbol === slots.token);
-      if (holding === undefined) return null;
-
-      return {
-        interface: action.interface,
-        inputs: {
-          from: wallet.vault,
-          to: contact(slots.recipient, wallet)?.address ?? slots.recipient,
-          mint: holding.mint,
-          amount: baseUnits(slots.amount, holding.decimals),
-        },
-      };
-    }
+    case "send":
+      return plain(sendIntent(action, slots, wallet));
     case "stake":
-      return stakeIntent(slots, wallet, action);
-    case "unstake": {
-      const stake = stakeOf(wallet, slots);
-      if (stake === undefined) return null;
-
-      return {
-        interface: action.interface,
-        implementation: "chewing.glass/stakeProgram.deactivate@^1",
-        inputs: { owner: wallet.vault, stakeAccount: stake.account },
-      };
-    }
+      return plain(await stakeIntent(slots, wallet, action));
+    case "swap":
+      return plain(await swapIntent(action, slots, wallet));
+    case "unstake":
+      return plain(unstakeIntent(action, slots, wallet));
+    case "launch":
+      return launchIntent(action, slots, wallet);
+    case "mint":
+      return mintIntent(action, slots, wallet);
     default:
       return null;
   }

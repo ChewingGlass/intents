@@ -2,7 +2,11 @@
 // not a holding.
 
 import { short } from "@/addresses";
+import type { Collectible } from "@/data";
+import { collectiblesOf } from "@/devnet/collectibles";
+import { curvesOf } from "@/devnet/curves";
 import { type MintName, mintNames, solBalance, tokenBalances } from "@/devnet/holdings";
+import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { loadValidators, stakesOf } from "@/devnet/stakes";
 import {
   type EarnPosition,
@@ -10,6 +14,7 @@ import {
   type StakePosition,
   type Validator,
 } from "@/positions";
+import type { Coin } from "@/pump";
 import { type Holding, TOKENS, type TokenInfo, tokenOfMint } from "@/tokens";
 
 export interface VaultReading {
@@ -17,7 +22,12 @@ export interface VaultReading {
   earn: EarnPosition[];
   stakes: StakePosition[];
   validators: Validator[];
+  collectibles: Collectible[];
+  coins: Coin[];
 }
+
+/// A Pump.fun coin has 6 decimals.
+const COIN_UNITS = 1_000_000;
 
 let validators: Promise<Validator[]> | null = null;
 
@@ -51,7 +61,11 @@ export async function readVault(vault: string): Promise<VaultReading> {
     tokenBalances(vault),
     knownValidators(),
   ]);
-  const stakes = await stakesOf(vault, listed);
+  const [stakes, collectibles, curves] = await Promise.all([
+    stakesOf(vault, listed),
+    collectiblesOf(vault),
+    curvesOf(balances.map((balance) => balance.mint)),
+  ]);
   const collateral = new Map(KAMINO_RESERVES.map((reserve) => [reserve.collateralMint, reserve]));
   const unnamed = balances.filter(
     (balance) => !collateral.has(balance.mint) && tokenOfMint(balance.mint) === undefined
@@ -74,5 +88,20 @@ export async function readVault(vault: string): Promise<VaultReading> {
     earn,
     stakes,
     validators: listed,
+    collectibles,
+    coins: curves.flatMap((curve) => {
+      const holding = tokens.find((token) => token.mint === curve.mint);
+      if (holding === undefined) return [];
+
+      return [
+        {
+          symbol: holding.symbol,
+          name: holding.name,
+          mint: curve.mint,
+          virtualSol: Number(curve.virtualLamports) / LAMPORTS_PER_SOL,
+          virtualTokens: Number(curve.virtualTokens) / COIN_UNITS,
+        },
+      ];
+    }),
   };
 }

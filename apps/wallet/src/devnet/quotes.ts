@@ -3,6 +3,7 @@
 
 import { fromBase64 } from "@sdp/intents-client/encoding";
 
+import { type Curve, curvesOf } from "@/devnet/curves";
 import { rpc } from "@/devnet/rpc";
 
 /// The margin under the quote that a signed minimum allows.
@@ -33,6 +34,73 @@ export async function stakePoolMinimum(pool: string, lamports: bigint): Promise<
   const quoted = (lamports * supply) / total;
 
   return (quoted * BigInt(Math.round((1 - SLIPPAGE) * 10_000))) / 10_000n;
+}
+
+// biome-ignore lint/security/noSecrets: Pump.fun's public Global account.
+const PUMP_GLOBAL = "4wTV1YmiEkRvAtNtsSGPtUrqRYQMe5SKy2uB4Jjaxnjf";
+/// Global's initial virtual token and SOL reserves, then its fee in basis points, after its
+/// discriminator, a flag and two addresses.
+const PUMP_RESERVES_OFFSET = 73;
+const PUMP_FEE_OFFSET = 105;
+/// Pump.fun adds creator and protocol fees on top of Global's fee. The margin covers them and a
+/// price that moves before the trade lands.
+const LAUNCH_MARGIN = 0.05;
+
+/// The base units of a new coin that a first buy of `lamports` receives at least, from Global's
+/// starting curve.
+export async function launchMinimum(lamports: bigint): Promise<bigint> {
+  const bytes = await accountBytes(
+    PUMP_GLOBAL,
+    PUMP_RESERVES_OFFSET,
+    PUMP_FEE_OFFSET + 8 - PUMP_RESERVES_OFFSET
+  );
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const virtualTokens = view.getBigUint64(0, true);
+  const virtualSol = view.getBigUint64(8, true);
+  const feeBps = view.getBigUint64(PUMP_FEE_OFFSET - PUMP_RESERVES_OFFSET, true);
+
+  const spent = (lamports * (10_000n - feeBps)) / 10_000n;
+  const quoted = virtualTokens - (virtualSol * virtualTokens) / (virtualSol + spent);
+
+  return (quoted * BigInt(Math.round((1 - LAUNCH_MARGIN) * 10_000))) / 10_000n;
+}
+
+async function pumpFeeBps(): Promise<bigint> {
+  const bytes = await accountBytes(PUMP_GLOBAL, PUMP_FEE_OFFSET, 8);
+
+  return new DataView(bytes.buffer, bytes.byteOffset, 8).getBigUint64(0, true);
+}
+
+function lessMargin(amount: bigint): bigint {
+  return (amount * BigInt(Math.round((1 - LAUNCH_MARGIN) * 10_000))) / 10_000n;
+}
+
+async function openCurve(mint: string): Promise<Curve> {
+  const [curve] = await curvesOf([mint]);
+  if (curve === undefined) throw new Error("the coin has no open Pump.fun curve");
+
+  return curve;
+}
+
+/// The coin's base units that spending `lamports` on its curve receives at least.
+export async function curveBuyMinimum(mint: string, lamports: bigint): Promise<bigint> {
+  const [curve, feeBps] = await Promise.all([openCurve(mint), pumpFeeBps()]);
+  const spent = (lamports * (10_000n - feeBps)) / 10_000n;
+  const quoted =
+    curve.virtualTokens -
+    (curve.virtualLamports * curve.virtualTokens) / (curve.virtualLamports + spent);
+
+  return lessMargin(quoted);
+}
+
+/// The lamports that selling `tokens` base units to the coin's curve receives at least.
+export async function curveSellMinimum(mint: string, tokens: bigint): Promise<bigint> {
+  const [curve, feeBps] = await Promise.all([openCurve(mint), pumpFeeBps()]);
+  const gross =
+    curve.virtualLamports -
+    (curve.virtualLamports * curve.virtualTokens) / (curve.virtualTokens + tokens);
+
+  return lessMargin((gross * (10_000n - feeBps)) / 10_000n);
 }
 
 /// A decimal as base units, rounded down.

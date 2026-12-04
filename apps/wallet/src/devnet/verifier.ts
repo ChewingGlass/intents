@@ -20,3 +20,11 @@ function verifier(): Promise<Verifier> {
 export async function bunkerAddresses(owner: string): Promise<{ bunker: string; vault: string }> {
   return (await verifier()).bunker(owner);
 }
+
+/// The program address of `seeds` under `program`, derived in the page.
+export async function programAddress(
+  program: string,
+  seeds: readonly Uint8Array[]
+): Promise<string> {
+  return (await verifier()).programAddress(program, seeds);
+}

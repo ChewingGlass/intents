@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { type Planned, plan, run } from "@/devnet/intent";
 import { signOwnerText } from "@/devnet/owner";
 import { intentFor, runsOnDevnet } from "@/devnet/requests";
+import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
 import { short } from "./addresses";
 import { SentenceBuilder } from "./Composer";
@@ -30,7 +31,7 @@ export type Preview =
   | { kind: "incomplete" }
   | { kind: "unsupported" }
   | { kind: "planning" }
-  | { kind: "ready"; planned: Planned }
+  | { kind: "ready"; planned: Planned; newKeys: NewKey[] }
   | { kind: "failed"; message: string };
 
 export interface FlowProps {
@@ -101,12 +102,12 @@ function usePreview(
     setPreview({ kind: "planning" });
     const timer = setTimeout(async () => {
       try {
-        const intent = await intentFor(action, slots, props.wallet);
+        const chosen = await intentFor(action, slots, props.wallet);
         if (!live) return;
-        if (intent === null) return setPreview({ kind: "unsupported" });
+        if (chosen === null) return setPreview({ kind: "unsupported" });
 
-        const planned = await plan(intent, session.payer, session.bunker.vault);
-        if (live) setPreview({ kind: "ready", planned });
+        const planned = await plan(chosen.intent, session.payer, session.bunker.vault);
+        if (live) setPreview({ kind: "ready", planned, newKeys: chosen.newKeys });
       } catch (error) {
         if (live) setPreview({ kind: "failed", message: message(error) });
       }
@@ -144,7 +145,8 @@ export function ActionFlow(props: FlowProps) {
           setPhase("landing");
           return signature;
         },
-        session.payer
+        session.payer,
+        preview.newKeys
       );
       const signature = signatures.at(-1) ?? "";
       const said = sentence(action, slots, props.wallet);

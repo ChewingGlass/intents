@@ -103,6 +103,8 @@ function useSessionWallet(session: Session): SessionWallet {
     earn: vault.reading?.earn ?? [],
     stakes: vault.reading?.stakes ?? [],
     validators: vault.reading?.validators ?? [],
+    collectibles: vault.reading?.collectibles ?? [],
+    coins: vault.reading?.coins ?? [],
     vault: session.bunker.vault,
     owner: session.owner.account.address,
     ownerWallet: session.owner.wallet.name,
