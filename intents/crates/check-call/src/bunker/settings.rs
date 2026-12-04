@@ -2,11 +2,13 @@ use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
 
-use super::{addresses, meta, wallet_lookup_address, BunkerCall, MessageAge, MessageWindow, BUNKER_PROGRAM};
+use super::{
+    addresses, meta, wallet_lookup_address, BunkerCall, EpochNonce, MessageAge, MessageWindow, BUNKER_PROGRAM,
+};
 
 pub struct Settings<'a> {
     pub owner: &'a Address,
-    pub nonce: u64,
+    pub nonce: EpochNonce,
     pub cluster: &'a str,
     pub window: MessageWindow,
     pub maximum: MessageAge,
@@ -17,7 +19,7 @@ pub fn settings_call(settings: &Settings<'_>) -> Result<BunkerCall, String> {
     let text = sdp_intents_bunker_text::bunker_settings_text(
         &addresses.vault,
         settings.cluster,
-        settings.nonce,
+        &settings.nonce,
         settings.maximum,
         settings.window,
     );

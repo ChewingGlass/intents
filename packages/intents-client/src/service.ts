@@ -238,7 +238,8 @@ export interface TextStep {
   signs: "text";
   signer: string;
   text: string;
-  bunker: { account: string; vault: string; nonce: string };
+  /// The lane that the text names, and the lane's nonce in base58.
+  bunker: { account: string; vault: string; lane: number; nonce: string };
   display: string[];
 }
 
@@ -337,7 +338,14 @@ interface ErrorBody {
 }
 
 /// An owner's bunker (`programs/bunker`): its account, and its vault, which holds the funds. The
-/// nonce is `null` before the bunker's first intent opens it.
+/// A lane of a bunker and the nonce that a text on it names.
+export interface BunkerLane {
+  lane: number;
+  nonce: string;
+}
+
+/// Before the bunker's first intent opens it, `opened` is false and the nonces are those that
+/// `open` writes.
 export interface Bunker {
   maxMessageAgeSeconds: number;
   walletRegistered: boolean;
@@ -346,7 +354,10 @@ export interface Bunker {
   vault: string;
   /// The vault's book, whose labels the bunker's text prints.
   book: string;
-  nonce: string | null;
+  opened: boolean;
+  lanes: BunkerLane[];
+  /// The nonce that a settings change or a cancel of every text names.
+  epochNonce: string;
   relay?: { feePayer: string; recipient: string; mint: string; amount: string } | null;
 }
 
@@ -522,6 +533,19 @@ export function serviceClient(base: string) {
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
       }>(`/v1/wallets/${vault}/settings`, { kind: "submit", authorization, signature }),
+    /// `lane` is `null` to cancel every text that has not run.
+    prepareCancel: (vault: string, lane: number | null, feePayer: string) =>
+      send<{
+        kind: "sign";
+        text: string;
+        authorization: { lane: number | null; nonce: string; payers: { fee: string } };
+      }>(`/v1/wallets/${vault}/cancel`, { kind: "prepare", lane, payers: { fee: feePayer } }),
+    submitCancel: (vault: string, authorization: unknown, signature: string) =>
+      send<{
+        kind: "done";
+        signature: null;
+        transaction: NonNullable<Plan["transaction"]>;
+      }>(`/v1/wallets/${vault}/cancel`, { kind: "submit", authorization, signature }),
     createBunkerWallet: (owner: string, feePayer: string | null) =>
       send<{
         wallet: { address: string; type: "bunker" };

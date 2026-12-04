@@ -13,7 +13,7 @@ export interface Contact {
 }
 
 // biome-ignore lint/security/noSecrets: a public program id.
-export const BUNKER_PROGRAM = "Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9";
+export const BUNKER_PROGRAM = "BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC";
 // biome-ignore lint/security/noSecrets: a public program id.
 export const REGISTRY_PROGRAM = "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g";
 

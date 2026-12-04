@@ -18,4 +18,6 @@ pub struct Service {
     pub registry: RegistryListing,
     /// Every remote recipe's call goes through it.
     pub remote: RemoteTransport,
+    /// The cluster that the bunker program's and the ring program's texts name, as their builds name it.
+    pub cluster: String,
 }

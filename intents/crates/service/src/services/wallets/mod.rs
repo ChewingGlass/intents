@@ -1,4 +1,5 @@
 mod bunker;
+pub(crate) mod cancel;
 pub(crate) mod settings;
 
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,9 @@ pub(crate) use bunker::create;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum Wallet {
-    Bunker { address: String },
+    /// `lane` is the bunker lane that the text names, 0 when the request names none. A caller
+    /// with texts in flight gives each its own lane.
+    Bunker { address: String, lane: Option<u8> },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -34,7 +37,8 @@ pub(crate) enum Relay {
 pub(crate) struct Signer {
     owner: sdp_intents_spec::Address,
     execution: Execution,
-    nonce: u64,
+    nonces: sdp_intents_client::bunker::BunkerNonces,
+    lane: sdp_intents_client::bunker::Lane,
     maximum: sdp_intents_client::bunker::MessageAge,
 }
 
@@ -51,8 +55,12 @@ impl Signer {
         self.maximum
     }
 
-    pub(crate) fn nonce(&self) -> u64 {
-        self.nonce
+    pub(crate) fn nonces(&self) -> sdp_intents_client::bunker::BunkerNonces {
+        self.nonces
+    }
+
+    pub(crate) fn lane(&self) -> sdp_intents_client::bunker::Lane {
+        self.lane
     }
 }
 
@@ -62,7 +70,7 @@ pub(crate) async fn resolve(
     execution: Execution,
     request: &mut crate::requests::plan::PlanRequest,
 ) -> Result<Option<Signer>, ServiceError> {
-    let Some(Wallet::Bunker { address }) = wallet else {
+    let Some(Wallet::Bunker { address, lane }) = wallet else {
         return match execution {
             Execution::Wallet => Ok(None),
             Execution::Relay { .. } => {
@@ -70,6 +78,8 @@ pub(crate) async fn resolve(
             }
         };
     };
+    let lane = sdp_intents_client::bunker::Lane::try_from(lane.unwrap_or(0))
+        .map_err(|_| ServiceError::invalid_request("wallet.lane is 0 to 7"))?;
     let identity = bunker::identity(service, address).await?;
     crate::bunker::configure_request(request, &identity.owner, identity.maximum)?;
 
@@ -87,5 +97,5 @@ pub(crate) async fn resolve(
         payers.fee = Some(fee);
     }
 
-    Ok(Some(Signer { owner: identity.owner, execution, nonce: identity.nonce, maximum: identity.maximum }))
+    Ok(Some(Signer { owner: identity.owner, execution, nonces: identity.nonces, lane, maximum: identity.maximum }))
 }

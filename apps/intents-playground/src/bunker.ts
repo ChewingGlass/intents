@@ -103,7 +103,7 @@ export async function saveBunkerPolicy(
   const authorization = prepared.authorization;
   const utc = (seconds: number) => new Date(seconds * 1000).toISOString().replace(".000Z", "Z");
   const expected =
-    `set maximum message lifetime to ${seconds} seconds for bunker vault ${bunker.vault}` +
+    `set maximum message lifetime to ${seconds} seconds for bunker vault ${bunker.vault} and cancel every unexecuted text` +
     `\n\nNetwork: Mainnet\n\nNonce: ${authorization.nonce}` +
     `\nValid from: ${utc(authorization.issuedAt)}\nExpires: ${utc(authorization.expiresAt)}`;
   if (

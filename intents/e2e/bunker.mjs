@@ -28,7 +28,7 @@ if (setup.transaction) {
 }
 await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (wallet) => wallet.walletRegistered, { attempts: 40, intervalMs: 100 });
 
-console.log(`owner ${owner}, vault ${bunker.vault}, nonce ${bunker.nonce}`);
+console.log(`owner ${owner}, vault ${bunker.vault}, lane 0 nonce ${bunker.lanes[0].nonce}`);
 
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
@@ -67,16 +67,19 @@ async function send({ request = transfer, edit = (call) => call, signer = ownerK
   return { started, text: step.text, sent };
 }
 
-/// Waits until the service reads the nonce after the one that `text` names. The service caches the
-/// bunker's account for a moment, and a text planned with the old nonce fails as WrongAuthorization.
+/// Waits until the service reads that the lane which `text` names moved past the text's nonce. The
+/// service caches the bunker's account for a moment, and a text planned with the old nonce fails as
+/// StaleNonce.
 async function nextNonce(text) {
-  const used = Number(/\nNonce: (\d+)\n/.exec(text)?.[1]);
+  const [, lane, used] = /\nNonce: (\d)-(\w+)\n/.exec(text) ?? [];
 
-  await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (bunker) => Number(bunker.nonce) > used, { attempts: 20, intervalMs: 250 });
+  await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (bunker) => bunker.lanes[Number(lane)].nonce !== used, { attempts: 20, intervalMs: 250 });
 }
 
 /// The registry rejects a signature that does not match the canonical message.
 const WRONG_AUTHORIZATION = "0x17af";
+/// The bunker refuses a text whose lane already moved past its nonce.
+const STALE_NONCE = "0x1774";
 
 console.log("the owner signs the text, and the payer sends it");
 const bobBefore = await tokenAmount(rpc, bob, USDC);
@@ -85,7 +88,7 @@ console.log(`  text: ${first.text}`);
 console.log(`  landed: ${first.sent.signature}`);
 expect((await tokenAmount(rpc, bob, USDC)) - bobBefore === 1_000_000n, "bob holds 1 USDC more");
 expect((await tokenAmount(rpc, bunker.vault, USDC)) === 9_000_000n, "the vault holds 9 USDC");
-expect((await call(SERVICE, `/v1/bunker/${owner}`)).nonce === "1", "the nonce counts up");
+expect(!first.text.includes((await call(SERVICE, `/v1/bunker/${owner}`)).lanes[0].nonce), "the text moves its lane");
 
 console.log("the bunker refuses other text");
 const other = await send({ edit: (call) => ({ ...call, text: call.text.replace("transfer 1 of", "transfer 2 of") }) }).then(
@@ -99,7 +102,7 @@ const replayed = await send({ started: first.started, edit: (call) => ({ ...call
   () => "",
   (error) => error.message,
 );
-expect(replayed.includes(WRONG_AUTHORIZATION), "the first text, sent again, names a used nonce");
+expect(replayed.includes(STALE_NONCE), "the first text, sent again, names a nonce that its lane left");
 expect((await tokenAmount(rpc, bunker.vault, USDC)) === 9_000_000n, "the vault still holds 9 USDC");
 
 console.log("the vault sends SOL, as a system account");

@@ -6,7 +6,7 @@ use axum::{
 use serde_json::{json, Value};
 
 use crate::http::{middleware::Endpoint, Body};
-use crate::requests::wallets::{CreateWallet, RelayRequest, SettingsRequest};
+use crate::requests::wallets::{CancelRequest, CreateWallet, RelayRequest, SettingsRequest};
 use crate::{bunker, kora, wallets, ServiceError, Shared};
 
 type Answer = Result<Json<Value>, ServiceError>;
@@ -16,6 +16,7 @@ pub(super) fn routes() -> Vec<Endpoint> {
         Endpoint::lookup("/v1/bunker/{owner}", "bunker", get(bunker_of)),
         Endpoint::plan("/v1/wallets", "create_wallet", post(create)),
         Endpoint::plan("/v1/wallets/{address}/settings", "wallet_settings", post(settings)),
+        Endpoint::plan("/v1/wallets/{address}/cancel", "wallet_cancel", post(cancel)),
         Endpoint::lookup("/v1/bunker/relay", "bunker_relay", post(relay)),
     ]
 }
@@ -30,6 +31,10 @@ async fn create(State(service): Shared, Body(body): Body<CreateWallet>) -> Answe
 
 async fn settings(State(service): Shared, Path(address): Path<String>, Body(body): Body<SettingsRequest>) -> Answer {
     wallets::settings::handle(&service, &address, body).await.map(Json)
+}
+
+async fn cancel(State(service): Shared, Path(address): Path<String>, Body(body): Body<CancelRequest>) -> Answer {
+    wallets::cancel::handle(&service, &address, body).await.map(Json)
 }
 
 async fn relay(State(service): Shared, Body(body): Body<RelayRequest>) -> Answer {

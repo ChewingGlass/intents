@@ -4,6 +4,12 @@ use core::num::NonZeroU32;
 use sdp_intents_render::{base58, network_name, utc_time};
 use sdp_intents_spec::{Address, SpecError};
 
+use crate::nonce::{EpochNonce, LaneNonce};
+
+/// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
+/// can lag one another, and a node behind the one that the planner read still accepts the text.
+pub const CLOCK_SKEW_SECONDS: u64 = 30;
+
 pub const WALLET_LOOKUP_DISCRIMINATOR: [u8; 8] = [125, 129, 197, 58, 215, 43, 36, 153];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,23 +64,46 @@ impl MessageWindow {
     }
 }
 
-pub fn bunker_message_suffix(cluster: &str, nonce: u64, window: MessageWindow) -> String {
-    format!("\nNetwork: {}\n\nNonce: {nonce}{}", network_name(cluster), window.text())
+pub fn bunker_message_suffix(cluster: &str, nonce: &LaneNonce, window: MessageWindow) -> String {
+    format!("\nNetwork: {}\n\nNonce: {}{}", network_name(cluster), nonce.text(), window.text())
 }
 
+/// A settings change moves the epoch, so it cancels every text that has not run.
 pub fn bunker_settings_text(
     vault: &Address,
     cluster: &str,
-    nonce: u64,
+    nonce: &EpochNonce,
     maximum: MessageAge,
     window: MessageWindow,
 ) -> String {
     format!(
-        "set maximum message lifetime to {} seconds for bunker vault {}\n\nNetwork: {}\n\nNonce: {nonce}{}",
+        "set maximum message lifetime to {} seconds for bunker vault {} and cancel every unexecuted text\n\nNetwork: {}\n\nNonce: {}{}",
         maximum.seconds(),
         base58(vault),
         network_name(cluster),
+        nonce.text(),
         window.text()
+    )
+}
+
+/// What a cancel stops: every text that has not run, or the texts of one lane.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CancelScope {
+    All(EpochNonce),
+    Lane(LaneNonce),
+}
+
+/// A cancel has no window. It stays valid until the nonce that it names moves.
+pub fn bunker_cancel_text(vault: &Address, cluster: &str, scope: &CancelScope) -> String {
+    let (what, nonce) = match scope {
+        CancelScope::All(nonce) => (String::new(), nonce.text()),
+        CancelScope::Lane(nonce) => (format!(" in lane {}", nonce.lane.get()), nonce.text()),
+    };
+
+    format!(
+        "cancel every unexecuted text{what} of bunker vault {}\n\nNetwork: {}\n\nNonce: {nonce}",
+        base58(vault),
+        network_name(cluster)
     )
 }
 

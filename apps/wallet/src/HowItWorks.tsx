@@ -13,7 +13,6 @@ interface Props {
   onOpenChange: (open: boolean) => void;
   action: Action;
   wallet: WalletState;
-  nonce: number;
   preview: Preview;
 }
 
@@ -22,7 +21,7 @@ type Ready = Extract<Preview, { kind: "ready" }>;
 /// The request that the page sent for the preview, as the service received it.
 function requestOf(ready: Ready, wallet: WalletState) {
   return {
-    wallet: { type: "bunker", address: wallet.vault },
+    wallet: { type: "bunker", address: wallet.vault, lane: ready.planned.text.bunker.lane },
     spec: "sdp-intents@1.0",
     kind: "plan",
     cluster: CLUSTER,
@@ -98,7 +97,7 @@ export function HowItWorks(props: Props) {
                   {ready === null ? (
                     <p className="type-body-sm text-subtle">{unplanned}</p>
                   ) : (
-                    <Onchain ready={ready} nonce={props.nonce} />
+                    <Onchain ready={ready} />
                   )}
                 </Tabs.Panel>
                 <Tabs.Panel value="request" className="pt-md">
@@ -125,9 +124,9 @@ export function HowItWorks(props: Props) {
   );
 }
 
-function Onchain(props: { ready: Ready; nonce: number }) {
+function Onchain(props: { ready: Ready }) {
   const checks = [
-    `The bunker ${short(BUNKER_PROGRAM)} checks the owner's signature over the text, and nonce ${props.nonce}.`,
+    `The bunker ${short(BUNKER_PROGRAM)} checks the owner's signature over the text, and that lane ${props.ready.planned.text.bunker.lane} is still at the text's nonce.`,
     `The registry ${short(REGISTRY_PROGRAM)} rebuilds ${props.ready.planned.intent.implementation} from its document and matches it to the text.`,
     "Your vault signs the instructions. No key signs for it.",
     "Lighthouse assertions check what changed, after the instructions run.",

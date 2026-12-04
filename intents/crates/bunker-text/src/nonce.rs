@@ -1,0 +1,161 @@
+//! A bunker's nonces (`programs/bunker`). The bunker keeps an epoch and eight lanes. A text names
+//! one lane's nonce, which hashes the lane and the epoch, so texts on different lanes land in any
+//! order. A text that runs moves its lane, and a cancel of every text moves the epoch, which moves
+//! every lane's nonce at once. Each next value hashes the nonce with the owner's signature, so a
+//! moved nonce never comes back.
+
+use sdp_intents_render::base58;
+use sdp_intents_spec::Address;
+
+/// The lanes of a bunker, and so the texts that can wait to run at one time.
+pub const LANES: usize = 8;
+
+const LANE_NONCE_TAG: &[u8] = b"sdp-bunker/nonce";
+const EPOCH_NONCE_TAG: &[u8] = b"sdp-bunker/epoch-nonce";
+const NEXT_LANE_TAG: &[u8] = b"sdp-bunker/lane";
+const NEXT_EPOCH_TAG: &[u8] = b"sdp-bunker/epoch";
+
+/// A lane of a bunker, 0 to 7.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lane(u8);
+
+impl TryFrom<u8> for Lane {
+    type Error = BadLane;
+
+    fn try_from(lane: u8) -> Result<Self, BadLane> {
+        match usize::from(lane) < LANES {
+            true => Ok(Self(lane)),
+            false => Err(BadLane),
+        }
+    }
+}
+
+impl Lane {
+    pub fn get(self) -> u8 {
+        self.0
+    }
+
+    pub fn index(self) -> usize {
+        usize::from(self.0)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BadLane;
+
+/// The nonce that a text on `lane` names: `Nonce: <lane>-<value>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LaneNonce {
+    pub lane: Lane,
+    pub value: [u8; 32],
+}
+
+impl LaneNonce {
+    pub fn text(&self) -> alloc::string::String {
+        alloc::format!("{}-{}", self.lane.get(), base58(&Address(self.value)))
+    }
+
+    /// The lane's value after the text that names this nonce runs, or after a cancel of the lane.
+    pub fn next(&self, signature: &[u8; 64]) -> [u8; 32] {
+        hash(&[NEXT_LANE_TAG, &self.value, signature])
+    }
+}
+
+/// The nonce that a settings change or a cancel of every text names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EpochNonce(pub [u8; 32]);
+
+impl EpochNonce {
+    pub fn text(&self) -> alloc::string::String {
+        base58(&Address(self.0))
+    }
+
+    /// The epoch after the settings change or the cancel that names this nonce.
+    pub fn next(&self, signature: &[u8; 64]) -> [u8; 32] {
+        hash(&[NEXT_EPOCH_TAG, &self.0, signature])
+    }
+}
+
+/// The epoch and the lanes that a bunker's account holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BunkerNonces {
+    pub epoch: [u8; 32],
+    pub lanes: [[u8; 32]; LANES],
+}
+
+impl BunkerNonces {
+    /// The nonces of a bunker that `open` or `migrate` writes. The epoch names the bunker's
+    /// account, so no two bunkers share a nonce.
+    pub fn opened(bunker: &Address) -> Self {
+        Self { epoch: hash(&[NEXT_EPOCH_TAG, &bunker.0]), lanes: [[0; 32]; LANES] }
+    }
+
+    pub fn lane_nonce(&self, lane: Lane) -> LaneNonce {
+        let value = self.lanes.get(lane.index()).copied().unwrap_or_default();
+
+        LaneNonce { lane, value: hash(&[LANE_NONCE_TAG, &[lane.get()], &value, &self.epoch]) }
+    }
+
+    pub fn epoch_nonce(&self) -> EpochNonce {
+        EpochNonce(hash(&[EPOCH_NONCE_TAG, &self.epoch]))
+    }
+}
+
+fn hash(parts: &[&[u8]]) -> [u8; 32] {
+    solana_sha256_hasher::hashv(parts).to_bytes()
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::vec::Vec;
+
+    use super::*;
+
+    const BUNKER: Address = Address([5; 32]);
+
+    #[test]
+    fn a_lane_is_0_to_7() {
+        assert_eq!(Lane::try_from(7).map(Lane::get), Ok(7));
+        assert_eq!(Lane::try_from(8), Err(BadLane));
+    }
+
+    #[test]
+    fn running_a_text_moves_only_its_lane() {
+        let mut nonces = BunkerNonces::opened(&BUNKER);
+        let [zero, one] = [0, 1].map(|lane| Lane::try_from(lane).unwrap());
+        let before = [nonces.lane_nonce(zero), nonces.lane_nonce(one)];
+
+        nonces.lanes[0] = before[0].next(&[9; 64]);
+
+        assert_ne!(nonces.lane_nonce(zero), before[0]);
+        assert_eq!(nonces.lane_nonce(one), before[1]);
+    }
+
+    #[test]
+    fn moving_the_epoch_moves_every_lane() {
+        let mut nonces = BunkerNonces::opened(&BUNKER);
+        let lanes: Vec<Lane> = (0..8).map(|lane| Lane::try_from(lane).unwrap()).collect();
+        let before: Vec<LaneNonce> = lanes.iter().map(|lane| nonces.lane_nonce(*lane)).collect();
+
+        nonces.epoch = nonces.epoch_nonce().next(&[9; 64]);
+
+        assert!(lanes.iter().zip(&before).all(|(lane, old)| nonces.lane_nonce(*lane) != *old));
+    }
+
+    #[test]
+    fn two_bunkers_never_share_a_nonce() {
+        let lane = Lane::try_from(0).unwrap();
+
+        assert_ne!(
+            BunkerNonces::opened(&BUNKER).lane_nonce(lane),
+            BunkerNonces::opened(&Address([6; 32])).lane_nonce(lane)
+        );
+    }
+
+    #[test]
+    fn a_lane_nonce_reads_lane_dash_base58() {
+        let nonce = LaneNonce { lane: Lane::try_from(3).unwrap(), value: [0; 32] };
+
+        assert_eq!(nonce.text(), "3-11111111111111111111111111111111");
+    }
+}

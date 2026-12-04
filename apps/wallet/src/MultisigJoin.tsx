@@ -11,8 +11,9 @@ import { Select } from "@solana/ui/select";
 import { Tabs } from "@solana/ui/tabs";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { describeUnknown } from "@/devnet/errors";
+import { describeUnknown, fail } from "@/devnet/errors";
 import { run } from "@/devnet/intent";
+import { useLane } from "@/devnet/lanes";
 import { type MultisigDraft, type PlannedCreate, planCreate } from "@/devnet/multisig-create";
 import { readMultisig, readNewMultisig } from "@/devnet/multisig-reading";
 import { signOwnerText } from "@/devnet/owner";
@@ -78,8 +79,15 @@ function resolveMember(text: string, wallet: WalletState): string | null {
 /// the multisig from devnet.
 function useCreate(props: Props, name: string) {
   const session = useSession();
+  const lane = useLane();
   const review = useMutation({
-    mutationFn: (draft: MultisigDraft) => planCreate(draft, props.wallet, session.payer),
+    mutationFn: (draft: MultisigDraft) =>
+      planCreate(
+        draft,
+        props.wallet,
+        session.payer,
+        lane ?? fail({ kind: "wallet", reason: "No lane is free yet." })
+      ),
   });
   const sign = useMutation({
     mutationFn: async (created: PlannedCreate) => {

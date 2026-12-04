@@ -26,7 +26,8 @@ export interface PlannedCreate {
 export async function planCreate(
   draft: MultisigDraft,
   wallet: WalletState,
-  payer: FeePayer
+  payer: FeePayer,
+  lane: number
 ): Promise<PlannedCreate> {
   const createKey = await newKey();
   const multisig = await multisigAddress(createKey.address);
@@ -40,7 +41,7 @@ export async function planCreate(
       threshold: draft.threshold,
     },
   };
-  const planned = await plan(intent, payer, wallet.vault);
+  const planned = await plan(intent, payer, { vault: wallet.vault, lane });
   const guarantees = await guaranteesOf(planned.intent, { multisig }, wallet);
 
   return { planned, guarantees, createKey, multisig };

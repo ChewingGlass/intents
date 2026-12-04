@@ -1,6 +1,7 @@
 //! The owner signs readable intent text. The vault PDA holds the funds.
 //! Compact execution asks the registry to reconstruct that text and verify the signature.
-//! The signed suffix binds the nonce, validity window, rent cap, and optional relay payment.
+//! The signed suffix binds a lane's nonce, validity window, rent cap, and optional relay payment.
+//! Texts on different lanes land in any order. A signed cancel stops one lane's texts or all of them.
 //! The vault executes the checked instructions. The registry checks the postconditions.
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
@@ -24,7 +25,7 @@ pub use instructions::*;
 pub use sdp_intents_inner_intent::InnerError;
 pub use state::{BunkerV1, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 
-declare_id!("Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9");
+declare_id!("BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC");
 
 #[cfg(feature = "devnet")]
 pub const CLUSTER: &str = "devnet";
@@ -39,6 +40,10 @@ pub mod bunker {
 
     pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs) -> Result<()> {
         Configure::handler(ctx, &args)
+    }
+
+    pub fn cancel(ctx: &mut Context<Cancel>, args: CancelArgs) -> Result<()> {
+        Cancel::handler(ctx, &args)
     }
 
     pub fn open(ctx: &mut Context<Open>, owner: Address) -> Result<()> {

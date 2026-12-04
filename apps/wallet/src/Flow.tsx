@@ -9,6 +9,7 @@ import { useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
 import { guaranteesOf } from "@/devnet/guarantees";
 import { type Planned, plan, run } from "@/devnet/intent";
+import { useLane } from "@/devnet/lanes";
 import { signOwnerText } from "@/devnet/owner";
 import { useDebounced } from "@/devnet/queries";
 import { intentFor, runsOnDevnet } from "@/devnet/requests";
@@ -42,7 +43,6 @@ export type Preview =
 export interface FlowProps {
   completion: Completion;
   wallet: WalletState;
-  nonce: number;
   developer: boolean;
   onLanded: (landed: Landed) => void;
   onClose: () => void;
@@ -62,6 +62,7 @@ const EXPLORER = (signature: string) =>
 /// The service's plan for complete slots, asked for again once the slots hold still.
 function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
   const session = useSession();
+  const lane = useLane();
   const action = props.completion.action;
   const settledKey = useDebounced(JSON.stringify(slots), PLAN_DEBOUNCE_MS);
   const settled = settledKey === JSON.stringify(slots) ? slots : null;
@@ -70,18 +71,23 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
   const runs = runsOnDevnet(action);
 
   const planned = useQuery({
-    queryKey: ["plan", session.bunker.vault, action.id, settledKey],
+    queryKey: ["plan", session.bunker.vault, lane, action.id, settledKey],
     queryFn: async () => {
       const chosen =
         settled === null ? null : await intentFor(action, settled, props.wallet, session.payer);
       if (chosen === null) return null;
 
-      const planned = await plan(chosen.intent, session.payer, session.bunker.vault);
+      if (lane === null) return null;
+
+      const planned = await plan(chosen.intent, session.payer, {
+        vault: session.bunker.vault,
+        lane,
+      });
       const guarantees = await guaranteesOf(planned.intent, chosen.outputs, props.wallet);
 
       return { planned, newKeys: chosen.newKeys, guarantees };
     },
-    enabled: draft && runs && complete,
+    enabled: draft && runs && complete && lane !== null,
     staleTime: PLAN_FRESH_MS,
     gcTime: 0,
     retry: false,
@@ -157,7 +163,6 @@ export function ActionFlow(props: FlowProps) {
         action={action}
         slots={slots}
         wallet={props.wallet}
-        nonce={props.nonce}
         icon={ACTION_ICONS[action.id]}
         developer={props.developer}
         phase={phase}
@@ -193,7 +198,6 @@ export function ActionFlow(props: FlowProps) {
         onOpenChange={setHowOpen}
         action={action}
         wallet={props.wallet}
-        nonce={props.nonce}
         preview={preview}
       />
     </div>

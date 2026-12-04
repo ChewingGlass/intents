@@ -15,8 +15,9 @@ pub struct CompactPaidArgs<'a> {
 
 #[derive(Accounts)]
 pub struct ExecuteCompactWithFee {
-    // allow-unsigned-write: the registry checks the owner's signature before the nonce changes.
-    #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump)]
+    // allow-unsigned-write: the registry checks the owner's signature before the lane moves.
+    #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
+        constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Account<BunkerV1>,
     #[account(mut, seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,

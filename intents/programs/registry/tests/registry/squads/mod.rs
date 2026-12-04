@@ -442,16 +442,23 @@ fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Fa
     Ok((setup, relayer))
 }
 
-/// The bunker's call for `plan`, with the nonce that the bunker's account holds, or none before it
-/// has one. Its text names a slot that the SlotHashes sysvar holds.
+/// The bunker's call for `plan` on lane 0, with the nonces that the bunker's account holds, or none
+/// before it has an account.
 fn bunker_call(setup: &mut Setup, plan: &Plan, owner: &Keypair) -> Result<BunkerCall, Failure> {
     let owner = spec_address(&owner.pubkey());
     let bunker = bunker_call::addresses(&owner).map_err(failure)?.bunker;
-    let nonce = setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonce(&account.data));
+    let nonces = setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data));
     let issued_at = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
         .map_err(|error| failure(error.to_string()))?;
-    let state =
-        BunkerState { owner: &owner, nonce, cluster: "mainnet", issued_at, maximum: bunker_call::MessageAge::DEFAULT };
+    let lane = bunker_call::Lane::try_from(0).map_err(|_| failure("no lane 0".to_owned()))?;
+    let state = BunkerState {
+        owner: &owner,
+        nonces,
+        lane,
+        cluster: "mainnet",
+        issued_at,
+        maximum: bunker_call::MessageAge::DEFAULT,
+    };
 
     BunkerCall::from_plan(plan, &state).map_err(failure)
 }

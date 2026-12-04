@@ -1,10 +1,11 @@
-//! Wallet settings require the owner's signature and consume the current nonce.
+//! Wallet settings and cancels require the owner's signature and move the bunker's nonces.
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{Address, Id};
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
 use bunker::{BUNKER_SEED, VAULT_SEED};
+use sdp_intents_bunker_text::{bunker_cancel_text, BunkerNonces, CancelScope, Lane};
 
 const PROGRAM: &[u8] = include_bytes!("../../target/deploy/bunker.so");
 const SOL: u64 = 1_000_000_000;
@@ -84,6 +85,83 @@ fn the_lookup_records_only_the_canonical_vault_owner() -> Tested {
     Ok(())
 }
 
+/// The epoch and the lanes follow the discriminator, the owner, the version and the owner's kind.
+const EPOCH: core::ops::Range<usize> = 42..74;
+const LANES: core::ops::Range<usize> = 74..330;
+
+impl Bunker {
+    fn nonces(&self) -> Tested<BunkerNonces> {
+        let account = self.svm.get_account(&self.pda(BUNKER_SEED)).ok_or("no bunker")?;
+        let epoch = *account.data.get(EPOCH).and_then(|bytes| bytes.first_chunk::<32>()).ok_or("no epoch")?;
+        let lanes = account.data.get(LANES).ok_or("no lanes")?;
+        let (chunks, _) = lanes.as_chunks::<32>();
+        let lanes = <[[u8; 32]; 8]>::try_from(chunks).map_err(debug)?;
+
+        Ok(BunkerNonces { epoch, lanes })
+    }
+
+    fn cancel(&self, lane: Option<u8>, signer: &Keypair) -> Tested<Instruction> {
+        use anchor_lang::InstructionData;
+        let nonces = self.nonces()?;
+        let scope = match lane {
+            None => CancelScope::All(nonces.epoch_nonce()),
+            Some(lane) => CancelScope::Lane(nonces.lane_nonce(Lane::try_from(lane).map_err(debug)?)),
+        };
+        let vault = self.pda(VAULT_SEED);
+        let text = bunker_cancel_text(&sdp_intents_spec::Address(vault.to_bytes()), "mainnet", &scope);
+        let args = bunker::CancelArgs { lane, signature: signer.sign_message(text.as_bytes()).into() };
+
+        Ok(Instruction {
+            program_id: bunker::ID,
+            data: bunker::instruction::Cancel { args }.data(),
+            accounts: vec![AccountMeta::new(self.pda(BUNKER_SEED), false), AccountMeta::new_readonly(vault, false)],
+        })
+    }
+}
+
+#[test]
+fn a_cancel_of_every_text_moves_every_lane_and_cannot_replay() -> Tested {
+    let mut bunker = Bunker::open()?;
+    let lanes =
+        |nonces: &BunkerNonces| (0..8).map(|lane| nonces.lane_nonce(Lane::try_from(lane).unwrap())).collect::<Vec<_>>();
+    let before = lanes(&bunker.nonces()?);
+    let instruction = bunker.cancel(None, &bunker.owner)?;
+    bunker.send(instruction.clone()).map_err(debug)?;
+
+    let after = lanes(&bunker.nonces()?);
+    assert!(before.iter().zip(&after).all(|(old, new)| old != new));
+    assert_eq!(bunker.send(instruction), Err(Some(6002)));
+
+    Ok(())
+}
+
+#[test]
+fn a_lane_cancel_moves_only_that_lane() -> Tested {
+    let mut bunker = Bunker::open()?;
+    let before = bunker.nonces()?;
+    bunker.send(bunker.cancel(Some(3), &bunker.owner)?).map_err(debug)?;
+
+    let after = bunker.nonces()?;
+    assert_eq!(after.epoch, before.epoch);
+    assert_ne!(after.lanes[3], before.lanes[3]);
+    assert!((0..8).filter(|lane| *lane != 3).all(|lane| after.lanes[lane] == before.lanes[lane]));
+    let mut past_the_lanes = bunker.cancel(Some(3), &bunker.owner)?;
+    let lane_byte = past_the_lanes.data.get_mut(9).ok_or("no lane")?;
+    *lane_byte = 8;
+    assert_eq!(bunker.send(past_the_lanes), Err(Some(6005)));
+
+    Ok(())
+}
+
+#[test]
+fn only_the_owner_can_cancel() -> Tested {
+    let mut bunker = Bunker::open()?;
+
+    assert_eq!(bunker.send(bunker.cancel(None, &Keypair::new())?), Err(Some(6002)));
+
+    Ok(())
+}
+
 fn discriminator(name: &str) -> [u8; 8] {
     let digest = anchor_lang::sha256(format!("global:{name}").as_bytes());
     let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
@@ -108,16 +186,14 @@ impl Bunker {
         use sdp_intents_bunker_text::{bunker_settings_text, MessageAge, MessageWindow};
         let clock = self.svm.get_sysvar::<solana_clock::Clock>();
         let now = u64::try_from(clock.unix_timestamp).map_err(debug)?;
-        let account = self.svm.get_account(&self.pda(BUNKER_SEED)).ok_or("no bunker")?;
-        let nonce =
-            u64::from_le_bytes(*account.data.get(40..48).and_then(|bytes| bytes.first_chunk::<8>()).ok_or("no nonce")?);
+        let nonce = self.nonces()?.epoch_nonce();
         let window = MessageWindow::new(now, now.checked_add(60).ok_or("time overflow")?, now, MessageAge::DEFAULT)
             .map_err(debug)?;
         let vault = self.pda(VAULT_SEED);
         let text = bunker_settings_text(
             &sdp_intents_spec::Address(vault.to_bytes()),
             "mainnet",
-            nonce,
+            &nonce,
             MessageAge::try_from(maximum).map_err(debug)?,
             window,
         );

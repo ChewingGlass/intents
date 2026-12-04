@@ -178,13 +178,13 @@ async function koraDirect(prepared) {
 }
 
 async function nextNonce(text) {
-  const used = BigInt(/\nNonce: (\d+)\n/.exec(text)[1]);
+  const [, lane, used] = /\nNonce: (\d)-(\w+)\n/.exec(text);
   const found = await poll(
     () => call(SERVICE, `/v1/bunker/${owner.address}`),
-    (value) => value.nonce !== null && BigInt(value.nonce) > used,
+    (value) => value.lanes[Number(lane)].nonce !== used,
     { attempts: 40, intervalMs: 100 }
   );
-  expect(found !== undefined, "the nonce advances after the relay sends");
+  expect(found !== undefined, "the lane moves after the relay sends");
 }
 
 async function refused(label, run, expectedCode = null) {

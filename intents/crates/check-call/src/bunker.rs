@@ -1,9 +1,14 @@
 //! The owner signs [`BunkerCall::text`]. A relayer sends its signature and compact invocation.
 //! The registry reconstructs the canonical text and verifies the signature before the vault acts.
 
+mod cancel;
 mod compact;
 mod settings;
-pub use sdp_intents_bunker_text::{MessageAge, MessageWindow, RecentSlot};
+pub use cancel::cancel_call;
+pub use sdp_intents_bunker_text::{
+    BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
+    LANES,
+};
 pub use settings::{settings_call, Settings};
 mod wallet;
 
@@ -24,8 +29,10 @@ use sdp_intents_spec::{AccountRole, Address};
 pub use sdp_intents_bunker_text::BUNKER_PROGRAM;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
-/// The nonce follows the discriminator and the owner in a bunker's account.
-const NONCE_OFFSET: usize = 8 + 32;
+/// The epoch, then the lanes, follow the discriminator, the owner, the version and the owner's kind
+/// in a bunker's account.
+const EPOCH_OFFSET: usize = 8 + 32 + 2;
+const LANES_OFFSET: usize = EPOCH_OFFSET + 32;
 /// Canonical rendering, signature verification, and CPI add to the measured top-level plan cost.
 const EXECUTE_UNITS: u32 = 350_000;
 const HEAP_SIZE: u32 = 64 * 1024;
@@ -51,11 +58,17 @@ pub fn addresses(owner: &Address) -> Result<BunkerAddresses, String> {
     })
 }
 
-/// The nonce that a bunker's account holds, or `None` when the bytes are not a bunker's.
-pub fn nonce(account_data: &[u8]) -> Option<u64> {
-    let bytes = account_data.get(NONCE_OFFSET..)?.first_chunk::<8>()?;
+/// The nonces that a bunker's account holds, or `None` when the bytes are not a bunker's.
+pub fn nonces(account_data: &[u8]) -> Option<BunkerNonces> {
+    if account_data.get(..8)? != account_discriminator("BunkerV1") {
+        return None;
+    }
 
-    (account_data.get(..8)? == account_discriminator("BunkerV1")).then(|| u64::from_le_bytes(*bytes))
+    let epoch = *account_data.get(EPOCH_OFFSET..)?.first_chunk::<32>()?;
+    let (lanes, _) = account_data.get(LANES_OFFSET..)?.as_chunks::<32>();
+    let lanes = <[[u8; 32]; LANES]>::try_from(lanes.get(..LANES)?).ok()?;
+
+    Some(BunkerNonces { epoch, lanes })
 }
 
 /// The bunker's call for a plan: the text that the owner signs, and the instructions that run it.
@@ -74,8 +87,10 @@ pub struct BunkerCall {
 /// The state of the owner's bunker that the call depends on.
 pub struct BunkerState<'a> {
     pub owner: &'a Address,
-    /// The nonce, or `None` when the bunker has no account yet.
-    pub nonce: Option<u64>,
+    /// The nonces, or `None` when the bunker has no account yet.
+    pub nonces: Option<BunkerNonces>,
+    /// The lane that the text names. The caller picks one that no other unsent text names.
+    pub lane: Lane,
     /// The cluster that the bunker program names, such as `mainnet`.
     pub cluster: &'a str,
     pub issued_at: u64,
@@ -138,23 +153,25 @@ impl BunkerCall {
 
         let window = MessageWindow::new(state.issued_at, check.expires_at, state.issued_at, state.maximum)
             .map_err(|_| "the message exceeds the wallet's maximum message lifetime")?;
+        let nonce = state.nonces.unwrap_or_else(|| BunkerNonces::opened(&addresses.bunker)).lane_nonce(state.lane);
         let text = format!(
             "{}{}{}{}",
             intent.text,
             rent,
             fee.map(sdp_intents_bunker_text::relay_fee_text).unwrap_or_default(),
-            sdp_intents_bunker_text::bunker_message_suffix(state.cluster, state.nonce.unwrap_or(0), window)
+            sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window)
         );
 
         let open = open_instruction(&plan.transaction.fee_payer, state.owner, &addresses.bunker);
         let expires_at = check.expires_at;
         let new_signers = check.new_signers.clone();
-        let execute = execute_instruction(check, &addresses, state.issued_at, fee, tokens)?;
+        let signed = SignedArgs { issued_at: state.issued_at, nonce };
+        let execute = execute_instruction(check, &addresses, &signed, fee, tokens)?;
         let budget = plan.transaction.budget;
 
         Ok(Self {
             text,
-            instructions: match state.nonce {
+            instructions: match state.nonces {
                 Some(_) => vec![execute],
                 None => vec![open, execute],
             },
@@ -178,10 +195,16 @@ fn open_instruction(payer: &Address, owner: &Address, bunker: &Address) -> Instr
     }
 }
 
+/// The arguments of `execute_compact` that the text states, before the owner's signature.
+struct SignedArgs {
+    issued_at: u64,
+    nonce: LaneNonce,
+}
+
 fn execute_instruction(
     check: CheckCall,
     addresses: &BunkerAddresses,
-    issued_at: u64,
+    signed: &SignedArgs,
     fee: Option<&RelayFee>,
     tokens: Option<&RelayTokenAccounts>,
 ) -> Result<Instruction, String> {
@@ -204,7 +227,14 @@ fn execute_instruction(
     Ok(Instruction {
         program: BUNKER_PROGRAM,
         accounts: fixed.into_iter().chain(payment).chain(check.accounts).collect(),
-        data: [&prefix[..], &vec_bytes(&invocation)?, &issued_at.to_le_bytes()].concat(),
+        data: [
+            &prefix[..],
+            &vec_bytes(&invocation)?,
+            &signed.issued_at.to_le_bytes(),
+            &[signed.nonce.lane.get()],
+            &signed.nonce.value,
+        ]
+        .concat(),
     })
 }
 

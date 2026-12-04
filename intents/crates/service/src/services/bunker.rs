@@ -19,7 +19,8 @@ use crate::Service;
 
 const DEFAULT_CLUSTER: &str = "mainnet";
 
-/// The owner's bunker: its account, its vault, and its nonce, which is `null` before `open`.
+/// The owner's bunker: its account, its vault, and each lane's nonce. Before `open` the nonces are
+/// the ones that `open` writes.
 pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
     let owner = address(Some(&json!(owner)), "owner")?;
     let addresses = bunker::addresses(&owner).map_err(refused)?;
@@ -28,10 +29,16 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
     let [account, lookup] = found.as_slice() else {
         return Err(refused("the RPC returned another account count"));
     };
-    let nonce = account
-        .as_ref()
-        .map(|account| bunker::nonce(&account.data).ok_or_else(|| refused("the bunker's account is not a bunker")))
-        .transpose()?;
+    let nonces = match account {
+        Some(account) => {
+            bunker::nonces(&account.data).ok_or_else(|| refused("the bunker's account is not a bunker"))?
+        }
+        None => bunker::BunkerNonces::opened(&addresses.bunker),
+    };
+    let lanes: Vec<Value> = (0..bunker::LANES)
+        .filter_map(|lane| u8::try_from(lane).ok().and_then(|lane| bunker::Lane::try_from(lane).ok()))
+        .map(|lane| json!({ "lane": lane.get(), "nonce": nonces.lane_nonce(lane).text() }))
+        .collect();
 
     Ok(json!({
         "owner": base58(&owner),
@@ -39,7 +46,9 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
         "vault": base58(&addresses.vault),
         "book": base58(&sdp_intents_registry_client::labels_address(&addresses.vault, "").map_err(|error| refused(error.to_string()))?),
         "maxMessageAgeSeconds": lookup.as_ref().map(|lookup| bunker::wallet_maximum(&lookup.data).ok_or_else(|| refused("the wallet policy is invalid"))).transpose()?.unwrap_or(bunker::MessageAge::DEFAULT).seconds(),
-        "nonce": nonce.map(|nonce| nonce.to_string()),
+        "opened": account.is_some(),
+        "lanes": lanes,
+        "epochNonce": nonces.epoch_nonce().text(),
         "walletRegistered": lookup.as_ref().is_some_and(|lookup| lookup.owner == bunker::BUNKER_PROGRAM
             && bunker::wallet_lookup_owner(&lookup.data) == Some(owner)),
         "relay": service.bunker_relay.as_ref().map(|relay| relay.quote()),
@@ -55,11 +64,13 @@ pub(crate) fn configure_request(
     let vault = bunker::addresses(owner).map_err(refused)?.vault;
     let book = sdp_intents_registry_client::labels_address(&vault, "").map_err(|error| refused(error.to_string()))?;
     let options = request.options.get_or_insert_default();
-    let age = options
-        .valid_for_seconds
-        .get_or_insert(crate::requests::plan::JsonInteger::Number(u64::from(maximum.seconds())));
-    if age.number()? > u64::from(maximum.seconds()) {
-        return Err(refused("validForSeconds exceeds the wallet's maximum message lifetime"));
+    // A text's `Valid from` starts `CLOCK_SKEW_SECONDS` early, and its lifetime counts from there.
+    let longest = u64::from(maximum.seconds()).saturating_sub(bunker::CLOCK_SKEW_SECONDS);
+    let age = options.valid_for_seconds.get_or_insert(crate::requests::plan::JsonInteger::Number(longest));
+    if age.number()? > longest {
+        return Err(refused(
+            "validForSeconds exceeds the wallet's maximum message lifetime, less 30 seconds of clock skew",
+        ));
     }
 
     request.labels.get_or_insert_with(|| base58(&book));
@@ -78,10 +89,17 @@ pub(crate) async fn text_step(
 ) -> Result<TextStep, ServiceError> {
     let owner = signer.owner();
     let addresses = bunker::addresses(owner).map_err(refused)?;
-    let issued_at = now(service).await?;
-    let nonce = signer.nonce();
+    let issued_at = now(service).await?.saturating_sub(bunker::CLOCK_SKEW_SECONDS);
+    let nonce = signer.nonces().lane_nonce(signer.lane());
     let cluster = request.cluster.as_deref().unwrap_or(DEFAULT_CLUSTER);
-    let state = BunkerState { owner, nonce: Some(nonce), cluster, issued_at, maximum: signer.maximum() };
+    let state = BunkerState {
+        owner,
+        nonces: Some(signer.nonces()),
+        lane: signer.lane(),
+        cluster,
+        issued_at,
+        maximum: signer.maximum(),
+    };
     let relay = match signer.execution() {
         crate::wallets::Execution::Wallet => None,
         crate::wallets::Execution::Relay { .. } => {
@@ -128,7 +146,7 @@ pub(crate) async fn text_step(
         step: json!({
             "signer": base58(owner),
             "text": call.text,
-            "bunker": { "account": base58(&addresses.bunker), "vault": base58(&addresses.vault), "nonce": nonce.to_string() },
+            "bunker": { "account": base58(&addresses.bunker), "vault": base58(&addresses.vault), "lane": nonce.lane.get(), "nonce": nonce.text() },
             "display": plan.intents.iter().map(|intent| intent.display.clone()).collect::<Vec<_>>(),
         }),
         call: call_json(&call),

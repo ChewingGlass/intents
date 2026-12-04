@@ -43,7 +43,7 @@ export const PROGRAMS: Record<string, string> = {
   KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd: "Kamino Vault",
   KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD: "Kamino Lend",
   MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr: "Memo",
-  Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9: "Bunker",
+  BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC: "Bunker",
 };
 
 /// The custom errors that the playground's attacks end in, by program name, then by code.
@@ -57,7 +57,10 @@ const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
   Lighthouse: { "0x1771": "an assertion failed, so a guarantee does not hold" },
   Bunker: {
     "0x1772": "WrongSignature: the signature is not the owner's signature of the text",
-    "0x1773": "WrongText: the signed text is not the intent's, with this nonce and expiry",
+    "0x1773":
+      "InvalidWindow: the text has expired, starts in the future, or outlives the wallet's maximum",
+    "0x1774": "StaleNonce: the text's lane already ran a text, or a cancel moved it",
+    "0x1775": "BadLane: a bunker has lanes 0 to 7",
   },
 };
 

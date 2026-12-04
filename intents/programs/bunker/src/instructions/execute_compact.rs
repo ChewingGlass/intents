@@ -7,8 +7,9 @@ use crate::BunkerError;
 
 #[derive(Accounts)]
 pub struct ExecuteCompact {
-    // allow-unsigned-write: the registry checks the owner's signature before the nonce changes.
-    #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump)]
+    // allow-unsigned-write: the registry checks the owner's signature before the lane moves.
+    #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
+        constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Account<BunkerV1>,
     #[account(mut, seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,
@@ -22,6 +23,9 @@ pub struct ExecuteCompact {
 pub struct CompactExecuteArgs<'a> {
     pub invocation: &'a [u8],
     pub issued_at: u64,
+    pub lane: u8,
+    /// The lane's nonce that the text names. A moved lane refuses before the registry renders.
+    pub nonce: [u8; 32],
     pub signature: [u8; 64],
 }
 

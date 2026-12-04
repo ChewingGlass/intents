@@ -1,4 +1,6 @@
+mod cancel;
 mod configure;
+pub use cancel::*;
 pub use configure::*;
 pub mod execute_compact;
 pub mod execute_compact_with_fee;

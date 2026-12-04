@@ -21,7 +21,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
                     max_message_age_seconds,
                     issued_at,
                     expires_at,
-                    nonce: identity.nonce.to_string(),
+                    nonce: identity.nonces.epoch_nonce().text(),
                     execution,
                     payers,
                 },
@@ -31,7 +31,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
         SettingsRequest::Submit { authorization, signature } => (authorization, Some(signature)),
     };
 
-    if authorization.nonce != identity.nonce.to_string() {
+    if authorization.nonce != identity.nonces.epoch_nonce().text() {
         return Err(invalid("the wallet nonce changed; prepare the settings change again"));
     }
 
@@ -39,7 +39,13 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
         .map_err(|_| invalid("the settings authorization is outside the wallet's message lifetime"))?;
     let maximum = MessageAge::try_from(authorization.max_message_age_seconds)
         .map_err(|_| invalid("maxMessageAgeSeconds must be positive"))?;
-    let settings = Settings { owner: &identity.owner, nonce: identity.nonce, cluster: "mainnet", window, maximum };
+    let settings = Settings {
+        owner: &identity.owner,
+        nonce: identity.nonces.epoch_nonce(),
+        cluster: &service.cluster,
+        window,
+        maximum,
+    };
     let call = bunker::settings_call(&settings).map_err(invalid)?;
     let payer = payer(service, &authorization)?;
     let Some(signature) = signature else {

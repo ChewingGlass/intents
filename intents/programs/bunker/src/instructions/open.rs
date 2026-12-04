@@ -19,11 +19,8 @@ impl Open {
     pub fn handler(ctx: &mut Context<Self>, owner: Address) -> Result<()> {
         let (_, vault_bump) = anchor_lang::find_program_address(&[VAULT_SEED, owner.as_ref()], &crate::ID);
 
-        let bunker = &mut *ctx.accounts.bunker;
-        bunker.owner = owner;
-        bunker.nonce = [0; 8];
-        bunker.bump = ctx.bumps.bunker;
-        bunker.vault_bump = vault_bump;
+        let address = *ctx.accounts.bunker.address();
+        *ctx.accounts.bunker = BunkerV1::opened(owner, &address, ctx.bumps.bunker, vault_bump);
 
         Ok(())
     }

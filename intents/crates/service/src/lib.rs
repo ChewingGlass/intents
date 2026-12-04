@@ -24,6 +24,7 @@
 //! | `GET /v1/multisigs/{multisig}/transactions/{index}/intent` | | The intent that a Squads vault transaction's stored check holds |
 //! | `GET /v1/bunker/{owner}` | | The owner's bunker, its vault, its book, and its nonce |
 //! | `POST /v1/wallets/{vault}/settings` | `kind: prepare` or `submit` | Owner-signed maximum message lifetime |
+//! | `POST /v1/wallets/{vault}/cancel` | `kind: prepare` or `submit` | Owner-signed cancel of every unsent text, or of one lane's |
 //! | `POST /v1/wallets` | `{ type: "bunker", owner, execution?, payers? }` | The wallet and its setup transaction or submission signature |
 //! | `/v1/bunker/private/*` | A bunker owner's private spends | See [`private_bunker`] |
 //!

@@ -2,6 +2,7 @@ import {
   RiAddLine,
   RiContactsBook3Fill,
   RiContactsBook3Line,
+  RiForbidLine,
   RiLogoutBoxRLine,
   RiShieldKeyholeFill,
   RiShieldKeyholeLine,
@@ -54,6 +55,8 @@ interface SidebarProps {
   wallet: WalletState;
   developer: boolean;
   onDeveloper: (on: boolean) => void;
+  /// Cancels every text that the owner signed and that has not run.
+  onCancelTexts: () => void;
   onDisconnect: () => void;
 }
 
@@ -141,6 +144,10 @@ function AccountMenu(props: SidebarProps) {
               <Menu.CheckboxItemIndicator />
               Developer mode
             </Menu.CheckboxItem>
+            <Menu.Item onClick={props.onCancelTexts}>
+              <RiForbidLine aria-hidden />
+              Cancel unsent texts
+            </Menu.Item>
             <Menu.Separator />
             <Menu.Item onClick={props.onDisconnect}>
               <RiLogoutBoxRLine aria-hidden />

@@ -45,6 +45,23 @@ pub(crate) struct SettingsAuthorization {
     pub payers: Option<WalletPayers>,
 }
 
+/// `lane` is `null` to cancel every text that has not run, or the lane whose texts stop. The fee
+/// payer pays and signs the cancel's transaction.
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) enum CancelRequest {
+    Prepare { lane: Option<u8>, payers: WalletPayers },
+    Submit { authorization: CancelAuthorization, signature: String },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CancelAuthorization {
+    pub lane: Option<u8>,
+    pub nonce: String,
+    pub payers: WalletPayers,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RelayRequest {

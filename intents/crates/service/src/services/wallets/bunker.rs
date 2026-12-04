@@ -13,7 +13,7 @@ use crate::{Service, ServiceError};
 
 pub(super) struct Identity {
     pub owner: Address,
-    pub nonce: u64,
+    pub nonces: bunker::BunkerNonces,
     pub maximum: bunker::MessageAge,
 }
 
@@ -45,12 +45,12 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
         return Err(refused("the bunker state names another owner"));
     }
 
-    let nonce = bunker::nonce(&control.data).ok_or_else(|| refused("the bunker nonce is invalid"))?;
+    let nonces = bunker::nonces(&control.data).ok_or_else(|| refused("the bunker's nonces are invalid"))?;
 
     let maximum = sdp_intents_client::bunker::wallet_maximum(&lookup.data)
         .ok_or_else(|| refused("the wallet policy is invalid"))?;
 
-    Ok(Identity { owner, nonce, maximum })
+    Ok(Identity { owner, nonces, maximum })
 }
 
 pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Value, ServiceError> {

@@ -63,17 +63,22 @@ export async function resolved(
   return { ...intent, implementation: caretRange(chosen.id, chosen.version) };
 }
 
-/// `vault` names the bunker that acts. The service then plans the owner's text, not a transaction
-/// for the vault to sign.
+/// The bunker that acts, and the lane whose nonce its text names (`@/devnet/lanes`).
+export interface Acting {
+  vault: string;
+  lane: number;
+}
+
+/// The service plans the owner's text, not a transaction for the vault to sign.
 export async function plan(
   intent: IntentRequest,
   payer: FeePayer,
-  vault: string
+  acting: Acting
 ): Promise<Planned> {
   const chosen = await resolved(intent, payer);
   const answer = await serviceCall(() =>
     service.start({
-      wallet: { type: "bunker", address: vault },
+      wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
       spec: "sdp-intents@1.0",
       kind: "plan",
       cluster: CLUSTER,

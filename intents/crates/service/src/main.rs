@@ -67,7 +67,7 @@ struct Args {
     #[arg(long, default_value = "777pvSGe5LaBd9nCczvE2FXEauiwtfGJ5XRpjKyniGor")]
     ring_tree: String,
 
-    /// The cluster that the ring program's texts name, as its build names it.
+    /// The cluster that the bunker program's and the ring program's texts name, as their builds name it.
     #[arg(long, default_value = "mainnet")]
     cluster: String,
 
@@ -144,6 +144,7 @@ async fn run(args: Args) -> Result<(), String> {
         found_witnesses: FoundWitnesses::default(),
         registry: RegistryListing::default(),
         remote: RemoteTransport::new(endpoints).map_err(|error| error.to_string())?,
+        cluster: args.cluster.clone(),
     };
 
     let service = Arc::new(service);

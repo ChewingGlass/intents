@@ -39,6 +39,7 @@ pub(crate) fn service_with(mocks: MocksMap) -> Arc<Service> {
         found_witnesses: FoundWitnesses::default(),
         registry: RegistryListing::default(),
         remote: RemoteTransport::new(EndpointPolicy::Public).unwrap(),
+        cluster: "mainnet".to_owned(),
     })
 }
 

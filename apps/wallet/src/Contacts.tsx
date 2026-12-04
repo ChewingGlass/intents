@@ -13,7 +13,6 @@ import { Page } from "./Shell";
 interface Props {
   developer: boolean;
   wallet: WalletState;
-  nonce: number;
   onLanded: (landed: Landed) => void;
 }
 

@@ -86,7 +86,6 @@ interface BuilderProps {
   action: Action;
   slots: Slots;
   wallet: WalletState;
-  nonce: number;
   icon: ReactNode;
   developer: boolean;
   phase: Phase;

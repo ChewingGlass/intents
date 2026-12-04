@@ -7,7 +7,7 @@ import type { Plan } from "@sdp/intents-client/service";
 
 import { DevnetError, fail } from "@/devnet/errors";
 import type { FeePayer } from "@/devnet/fee-payer";
-import { confirm, sendTransaction, sleep } from "@/devnet/rpc";
+import { confirm, sendTransaction } from "@/devnet/rpc";
 
 export type ServiceTransaction = NonNullable<Plan["transaction"]>;
 
@@ -39,29 +39,22 @@ export async function signAndSend(
   if (wire === null)
     fail({ kind: "wallet", reason: "the transaction needs a signer that this page does not hold" });
 
-  const signature = await sendUntilValid(wire);
+  const signature = await sendText(wire);
   await confirm(signature);
 
   return signature;
 }
 
-/// The bunker's `InvalidWindow` (6003), which a node a few slots behind the service's returns for a
-/// text whose start it has not reached yet.
-const NOT_YET_VALID = "custom program error: 0x1773";
-const NOT_YET_VALID_RETRIES = 5;
-const NOT_YET_VALID_WAIT_MS = 2000;
+/// The bunker's `StaleNonce` (6004): another text on the lane ran first.
+const STALE_NONCE = "custom program error: 0x1774";
 
-/// Public devnet balances requests across nodes at different slots. A signed text stays valid until
-/// it expires, so the page sends it again while a lagging node has not reached its start.
-async function sendUntilValid(wire: Uint8Array): Promise<string> {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return await sendTransaction(wire);
-    } catch (error) {
-      const early = error instanceof DevnetError && error.message.includes(NOT_YET_VALID);
-      if (!early || attempt === NOT_YET_VALID_RETRIES) throw error;
+async function sendText(wire: Uint8Array): Promise<string> {
+  try {
+    return await sendTransaction(wire);
+  } catch (error) {
+    if (error instanceof DevnetError && error.message.includes(STALE_NONCE))
+      fail({ kind: "staleNonce" });
 
-      await sleep(NOT_YET_VALID_WAIT_MS);
-    }
+    throw error;
   }
 }

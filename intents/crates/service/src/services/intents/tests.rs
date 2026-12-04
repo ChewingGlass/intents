@@ -135,7 +135,7 @@ async fn the_request_names_a_wallet_by_its_vault() {
     let body = json!({ "spec": "sdp-intents@1.0", "kind": "plan", "intents": [],
             "wallet": { "type": "bunker", "address": "vault" } });
     let request: StartRequest = serde_json::from_value(body.clone()).unwrap();
-    assert_eq!(request.wallet, Some(crate::wallets::Wallet::Bunker { address: "vault".to_owned() }));
+    assert_eq!(request.wallet, Some(crate::wallets::Wallet::Bunker { address: "vault".to_owned(), lane: None }));
     assert_eq!(request.plan.value().unwrap(), json!({ "spec": "sdp-intents@1.0", "kind": "plan", "intents": [] }));
     let unknown = json!({ "spec": "sdp-intents@1.0", "kind": "plan", "intents": [], "wallet": { "type": "unknown", "address": "vault" } });
     assert!(serde_json::from_value::<StartRequest>(unknown).is_err());

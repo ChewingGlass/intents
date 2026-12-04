@@ -6,9 +6,12 @@
 
 extern crate alloc;
 
+mod nonce;
 mod policy;
+pub use nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, LANES};
 pub use policy::{
-    bunker_message_suffix, bunker_settings_text, MessageAge, MessageWindow, WalletPolicy, WALLET_LOOKUP_DISCRIMINATOR,
+    bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,
+    WalletPolicy, CLOCK_SKEW_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,
 };
 
 use alloc::format;
@@ -18,10 +21,10 @@ use core::num::NonZeroU64;
 use sdp_intents_render::{base58, network_name, utc_time, with_decimals};
 use sdp_intents_spec::Address;
 
-/// `Bunk8tgD9xEGsBLgUvHbdVrZDyZbTcD3vPSP1htGTbU9`, the bunker program (`programs/bunker`).
+/// `BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC`, the bunker program (`programs/bunker`).
 pub const BUNKER_PROGRAM: Address = Address([
-    162, 26, 203, 63, 2, 115, 221, 180, 177, 246, 13, 238, 182, 77, 86, 27, 9, 10, 62, 162, 229, 178, 5, 226, 39, 101,
-    188, 204, 119, 167, 121, 206,
+    162, 26, 203, 192, 46, 213, 222, 169, 184, 21, 183, 38, 38, 11, 26, 135, 203, 50, 150, 14, 129, 75, 96, 185, 176, 190,
+    170, 108, 128, 247, 142, 225,
 ]);
 /// `7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t`, the ring program with a bunker's private
 /// instructions (`programs/private-earn`).

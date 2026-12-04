@@ -23,7 +23,6 @@ interface Props {
   description: string;
   developer: boolean;
   wallet: WalletState;
-  nonce: number;
   onLanded: (landed: Landed) => void;
   /** The action in progress. The page owns it, so a position or a proposal can start one here. */
   picked: Completion | null;

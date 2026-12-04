@@ -1,5 +1,7 @@
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{bunker_message_suffix, bunker_rent_text, relay_fee_text, BunkerRent, RelayFee};
+use sdp_intents_bunker_text::{
+    bunker_message_suffix, bunker_rent_text, relay_fee_text, BunkerRent, Lane, LaneNonce, RelayFee,
+};
 use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy};
 
 use crate::policy;
@@ -20,6 +22,7 @@ impl Execution<'_> {
         remaining: &[AccountView],
         fee: Option<&RelayFee>,
     ) -> Result<()> {
+        let nonce = self.current_nonce(args)?;
         let check = crate::compact::expand(args.invocation, remaining)?;
         let owner = self.bunker.owner;
         let bump = [self.vault_bump];
@@ -42,11 +45,21 @@ impl Execution<'_> {
             "{}{}{}",
             rent,
             fee.map(relay_fee_text).unwrap_or_default(),
-            bunker_message_suffix(CLUSTER, self.bunker.nonce(), window)
+            bunker_message_suffix(CLUSTER, &nonce, window)
         );
         let checked = inner.authorized(&owner, &args.signature, suffix.as_bytes())?;
-        self.bunker.nonce = self.bunker.nonce().checked_add(1).ok_or(BunkerError::BadData)?.to_le_bytes();
+        self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));
 
         checked.run()
+    }
+
+    /// The nonce of the text's lane, when it is the one that the text names. A text whose lane
+    /// moved refuses here, before the registry renders it.
+    fn current_nonce(&self, args: &CompactExecuteArgs<'_>) -> Result<LaneNonce> {
+        let lane = Lane::try_from(args.lane).map_err(|_| BunkerError::BadLane)?;
+        let nonce = self.bunker.nonces().lane_nonce(lane);
+        require!(nonce.value == args.nonce, BunkerError::StaleNonce);
+
+        Ok(nonce)
     }
 }

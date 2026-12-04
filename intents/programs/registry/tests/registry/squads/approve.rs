@@ -85,10 +85,25 @@ fn a_bunker_approves_a_transaction_that_its_owner_read() {
         setup.multisig, setup.voter, setup.to
     );
     assert!(call.text.contains(&read), "{}", call.text);
-    assert!(call.text.contains("\nNetwork: Mainnet\n\nNonce: 0\nValid from: "), "{}", call.text);
+    assert!(call.text.contains("\nNetwork: Mainnet\n\nNonce: 0-"), "{}", call.text);
+    assert!(call.text.contains("\nValid from: "), "{}", call.text);
 
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
+}
+
+/// A text runs once: it moves its lane, so the same text names a nonce that the lane left.
+#[test]
+fn a_bunker_refuses_a_text_that_already_ran() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+
+    let execute = BunkerCall { instructions: call.instructions.last().cloned().into_iter().collect(), ..call.clone() };
+    let replayed = send_signed(&mut setup, &owner, &relayer, &execute, &call.text.clone()).unwrap_err();
+    assert!(replayed.is(bunker::BunkerError::StaleNonce), "{replayed}");
 }
 
 /// A message fails at its expiry, regardless of its signature.

@@ -1,8 +1,9 @@
 import { Address } from "@solana/ui/address";
 import { Button } from "@solana/ui/button";
 import { Timeline } from "@solana/ui/timeline";
-import { useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import {
   MULTISIGS_KEY,
@@ -15,6 +16,7 @@ import {
 import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
+import { short } from "./addresses";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import type { Completion } from "./completions";
@@ -93,7 +95,6 @@ export function App() {
 interface SessionWallet {
   wallet: WalletState;
   activity: Activity[];
-  nonce: number;
   vaultError: string | null;
   /** The names of added multisigs that devnet has not answered for yet. */
   readingMultisigs: string[];
@@ -107,7 +108,6 @@ function useSessionWallet(session: Session): SessionWallet {
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(() => savedMultisigs(session.bunker.vault));
   const [activity, setActivity] = useState<Activity[]>([]);
-  const [nonce, setNonce] = useState(Number(session.bunker.nonce ?? 0));
   const vault = useVault(session.bunker.vault);
   const validators = useValidators();
   const multisigReads = useMultisigs(
@@ -140,7 +140,6 @@ function useSessionWallet(session: Session): SessionWallet {
 
   const onLanded = (landed: Landed) => {
     setActivity((current) => [landed.activity, ...current]);
-    setNonce((current) => current + 1);
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
   };
@@ -167,7 +166,7 @@ function useSessionWallet(session: Session): SessionWallet {
     .filter((_, at) => multisigReads[at]?.isPending ?? false)
     .map((entry) => entry.name);
 
-  return { wallet, activity, nonce, vaultError, readingMultisigs, onLanded, addMultisig };
+  return { wallet, activity, vaultError, readingMultisigs, onLanded, addMultisig };
 }
 
 function ConnectedApp(props: {
@@ -178,9 +177,10 @@ function ConnectedApp(props: {
 }) {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
-  const { wallet, activity, nonce, vaultError, readingMultisigs, onLanded, addMultisig } =
+  const { wallet, activity, vaultError, readingMultisigs, onLanded, addMultisig } =
     useSessionWallet(session);
-  const shared = { developer, wallet, nonce, onLanded };
+  const shared = { developer, wallet, onLanded };
+  const cancelling = useCancel(session, onLanded);
   const multisig =
     route.page === "multisig" ? wallet.multisigs.find((m) => m.name === route.name) : undefined;
   const reading = route.page === "multisig" && readingMultisigs.includes(route.name);
@@ -197,10 +197,20 @@ function ConnectedApp(props: {
         wallet={wallet}
         developer={developer}
         onDeveloper={setDeveloper}
+        onCancelTexts={() => cancelling.mutate()}
         onDisconnect={props.onDisconnect}
       />
       <main className="flex min-w-0 flex-1 flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))]">
-        <Notices vaultError={vaultError} />
+        <Notices
+          vaultError={vaultError}
+          cancel={
+            cancelling.isPending
+              ? "Cancelling every unsent text…"
+              : cancelling.isError
+                ? `The cancel failed: ${describeUnknown(cancelling.error)}`
+                : null
+          }
+        />
         {route.page === "wallet" && <WalletPage {...shared} activity={activity} />}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {reading && route.page === "multisig" && (
@@ -223,20 +233,37 @@ function ConnectedApp(props: {
   );
 }
 
-function Notices(props: { vaultError: string | null }) {
+function Notices(props: { vaultError: string | null; cancel: string | null }) {
   return (
     <>
       {props.vaultError !== null && (
         <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
       )}
+      {props.cancel !== null && <p className="type-body-xs text-subtle">{props.cancel}</p>}
     </>
   );
+}
+
+/// The owner's cancel of every unsent text. It moves every lane, so each open preview plans again.
+function useCancel(session: Session, onLanded: (landed: Landed) => void) {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => cancelUnsentTexts(session),
+    onSuccess: (signature) => {
+      const title = "Cancelled every unsent text";
+      onLanded({
+        activity: { title, description: `Landed in ${short(signature)}`, time: now() },
+        event: `${title}: landed on devnet`,
+      });
+      void queryClient.invalidateQueries({ queryKey: ["plan"] });
+    },
+  });
 }
 
 function WalletPage(props: {
   developer: boolean;
   wallet: WalletState;
-  nonce: number;
   onLanded: (landed: Landed) => void;
   activity: Activity[];
 }) {
