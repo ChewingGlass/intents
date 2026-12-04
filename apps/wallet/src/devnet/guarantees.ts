@@ -5,7 +5,6 @@
 
 import type { ImplementationDefinition, InterfaceDefinition } from "@sdp/intents-client/service";
 
-import { short } from "@/addresses";
 import { contact, type WalletState } from "@/data";
 import { service } from "@/devnet/config";
 import type { IntentRequest } from "@/devnet/intent";
@@ -55,21 +54,28 @@ interface KnownToken {
   decimals: number;
 }
 
-/// A mint as the owner knows it: SOL, a Kamino Lend share, a holding, or a listed token.
+/// A mint as the owner knows it. Only SOL, a Kamino Lend share and a listed token have a symbol: a
+/// token's own metadata names it as its minter chose, so any other mint shows in full, with the
+/// decimals that the vault's holding reads from the chain.
 function tokenNamed(mint: string, wallet: Naming): KnownToken | undefined {
   if (mint === SOL_MINT) return { symbol: "SOL", decimals: 9 };
 
   const share = reserveOfCollateral(mint);
   if (share !== undefined) return { symbol: share.collateral, decimals: share.collateralDecimals };
 
-  return wallet.holdings.find((holding) => holding.mint === mint) ?? tokenOfMint(mint);
+  const listed = tokenOfMint(mint);
+  if (listed !== undefined) return listed;
+
+  const held = wallet.holdings.find((holding) => holding.mint === mint);
+  return held === undefined ? undefined : { symbol: mint, decimals: held.decimals };
 }
 
-/// An address as the owner knows it: the vault, a contact, a token's symbol, or a short address.
+/// An address as the owner knows it: the vault, a contact, a listed token, or the whole address. A
+/// shortened address can match another one that someone ground to look the same.
 function nameOf(address: string, wallet: Naming): string {
   if (address === wallet.vault) return "your vault";
 
-  return contact(address, wallet)?.name ?? tokenNamed(address, wallet)?.symbol ?? short(address);
+  return contact(address, wallet)?.name ?? tokenNamed(address, wallet)?.symbol ?? address;
 }
 
 /// The values a template names. `outputs` holds the outputs that the page knows before the plan,

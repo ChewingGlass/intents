@@ -5,7 +5,6 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useState } from "react";
-import { short } from "./addresses";
 
 import type { Completion } from "./completions";
 import type { Landed } from "./data";
@@ -212,7 +211,7 @@ function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: Wall
               <List.Content>
                 <List.Title>{name}</List.Title>
                 <List.Description>
-                  {name === short(address) ? "Not in your contacts" : <Address value={address} />}
+                  {name === address ? "Not in your contacts" : <Address value={address} />}
                 </List.Description>
               </List.Content>
             </List.Item>

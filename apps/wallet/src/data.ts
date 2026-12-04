@@ -1,7 +1,6 @@
 // The wallet's state and actions. The holdings, stakes, positions, label book and multisigs come
 // from devnet. The page keeps only which multisigs the person added, and the names they gave them.
 
-import { short } from "./addresses";
 import type { EarnPosition, LiquidStake, StakePosition, Validator } from "./positions";
 import type { Coin } from "./pump";
 import { type Holding, TOKENS } from "./tokens";
@@ -244,16 +243,16 @@ export function contact(
 }
 
 export function named(name: string, wallet: WalletState): string {
-  if (name === wallet.vault) return `your bunker vault (${short(wallet.vault)})`;
+  if (name === wallet.vault) return `your bunker vault (${wallet.vault})`;
   const entry = contact(name, wallet);
-  return entry === undefined ? short(name) : `${entry.name} (${short(entry.address)})`;
+  return entry === undefined ? name : `${entry.name} (${entry.address})`;
 }
 
-/// A member, as the page shows them.
+/// A member, as the page shows them: you, a contact's name, or the whole address.
 export function memberName(address: string, wallet: WalletState): string {
   return address === wallet.vault
     ? "You"
-    : (wallet.book.find((entry) => entry.address === address)?.name ?? short(address));
+    : (wallet.book.find((entry) => entry.address === address)?.name ?? address);
 }
 
 export function multisigOf(wallet: WalletState, slots: Slots): MultisigAccount | undefined {
@@ -318,10 +317,11 @@ export function summary(proposal: Proposal, wallet: WalletState): string {
   }
 }
 
-/// A recipient as a sentence shows it: a contact's name, or a pasted address in short.
+/// A recipient as a sentence shows it: a contact's name, or the whole address. The person decides
+/// from this sentence, so it never shortens an address that someone could grind to look the same.
 export function shown(recipient: string, wallet: WalletState): string {
   if (recipient === "") return recipient;
-  return contact(recipient, wallet)?.name ?? (recipient.length > 30 ? short(recipient) : recipient);
+  return contact(recipient, wallet)?.name ?? recipient;
 }
 
 /// The sentence the action reads as, filled with the slots.
@@ -360,6 +360,6 @@ export function sentence(action: Action, slots: Slots, wallet: WalletState): str
     case "addMember":
       return `Propose that ${gap(slots.multisig)} adds ${gap(shown(slots.recipient, wallet))} as a member`;
     case "contact":
-      return `Name ${slots.recipient === "" ? "…" : short(slots.recipient)} as ${gap(slots.label)}`;
+      return `Name ${gap(slots.recipient)} as ${gap(slots.label)}`;
   }
 }

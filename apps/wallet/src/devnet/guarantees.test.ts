@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { renderConditions } from "@/devnet/guarantees";
 import { reserveFor } from "@/positions";
-import { BOB, testWallet, VAULT } from "@/test/wallet";
+import { BOB, COIN_MINT, testWallet, VAULT } from "@/test/wallet";
 import { SOL_MINT, TOKENS } from "@/tokens";
 
 const TRANSFER: InterfaceDefinition = {
@@ -74,5 +74,26 @@ describe("renderConditions", () => {
         testWallet()
       )
     ).toEqual(["your vault sends at most 100 kSOL"]);
+  });
+
+  it("shows an unlisted token by its whole mint, not by the symbol that its minter chose", () => {
+    const inputs = { from: VAULT, to: BOB, mint: COIN_MINT, amount: "2500000" };
+
+    expect(
+      renderConditions(TRANSFER, TRANSFER.postConditions, { inputs, outputs: {} }, testWallet())
+    ).toEqual([`your vault sends at most 2.5 ${COIN_MINT}`]);
+  });
+
+  it("shows an address that is not a contact in full", () => {
+    // biome-ignore lint/security/noSecrets: an address that differs from a contact in its last character.
+    const stranger = "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkF";
+    const conditions = [
+      { message: "{inputs.to} receives at least {inputs.amount} of {inputs.mint}" },
+    ];
+    const inputs = { from: VAULT, to: stranger, mint: SOL_MINT, amount: "10000000" };
+
+    expect(renderConditions(TRANSFER, conditions, { inputs, outputs: {} }, testWallet())).toEqual([
+      `${stranger} receives at least 0.01 SOL`,
+    ]);
   });
 });

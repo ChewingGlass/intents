@@ -1,7 +1,6 @@
 // Staking on devnet: the validators to offer, and the vault's stake accounts.
 
 import { z } from "zod";
-import { short } from "@/addresses";
 
 import { LAMPORTS_PER_SOL, rpc } from "@/devnet/rpc";
 import type { StakePosition, StakeStatus, Validator } from "@/positions";
@@ -28,7 +27,7 @@ export async function loadValidators(): Promise<Validator[]> {
     .slice(0, VALIDATORS_SHOWN)
     .map((vote) => ({
       kind: "validator" as const,
-      name: `Validator ${short(vote.votePubkey)}`,
+      name: `Validator ${vote.votePubkey}`,
       vote: vote.votePubkey,
       commission: vote.commission,
     }));
@@ -86,7 +85,7 @@ export async function stakesOf(vault: string, validators: Validator[]): Promise<
       {
         id: pubkey,
         account: pubkey,
-        validator: named ?? `Validator ${short(delegation.voter)}`,
+        validator: named ?? `Validator ${delegation.voter}`,
         amount: Number(delegation.stake) / LAMPORTS_PER_SOL,
         status: status(
           BigInt(delegation.activationEpoch),

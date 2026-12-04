@@ -1,7 +1,6 @@
 // The vault as the wallet shows it, read from devnet. A Kamino Lend collateral token is a position,
 // not a holding.
 
-import { short } from "@/addresses";
 import type { Collectible, Contact } from "@/data";
 import { collectiblesOf } from "@/devnet/collectibles";
 import { service } from "@/devnet/config";
@@ -43,18 +42,36 @@ export interface VaultReading {
 /// A Pump.fun coin has 6 decimals.
 const COIN_UNITS = 1_000_000;
 
-export function tokenInfo(mint: string, decimals: number, names: Map<string, MintName>): TokenInfo {
+/// A listed token, or a token by its own metadata. Its minter chose that symbol, and the page picks
+/// a token by its symbol, so a symbol that a listed token or another holding also uses becomes the
+/// whole mint address.
+export function tokenInfo(
+  mint: string,
+  decimals: number,
+  names: Map<string, MintName>,
+  takenSymbols: ReadonlySet<string> = new Set()
+): TokenInfo {
   const named = names.get(mint);
+  const symbol = named?.symbol;
+  const unique = symbol !== undefined && symbol !== "" && !takenSymbols.has(symbol);
 
   return (
     tokenOfMint(mint) ?? {
       mint,
-      symbol: named?.symbol ?? short(mint),
+      symbol: unique ? symbol : mint,
       name: named?.name ?? "Token",
       decimals,
       color: "indigo",
     }
   );
+}
+
+/// The symbols that more than one unlisted mint claims, and every listed token's symbol.
+function takenSymbols(names: Map<string, MintName>): Set<string> {
+  const claims = [...names.values()].map((name) => name.symbol);
+  const repeated = claims.filter((symbol, at) => claims.indexOf(symbol) !== at);
+
+  return new Set([...Object.values(TOKENS).map((token) => token.symbol), ...repeated]);
 }
 
 async function positionIn(reserve: LendReserve, shares: bigint): Promise<EarnPosition> {
@@ -114,7 +131,7 @@ export async function readVault(vault: string, validators: Validator[]): Promise
   const tokens = balances
     .filter((balance) => reserveOfCollateral(balance.mint) === undefined)
     .map((balance) => ({
-      ...tokenInfo(balance.mint, balance.decimals, names),
+      ...tokenInfo(balance.mint, balance.decimals, names, takenSymbols(names)),
       amount: balance.amount,
     }));
 
