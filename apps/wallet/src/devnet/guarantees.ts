@@ -108,15 +108,25 @@ export async function guaranteesOf(intent: IntentRequest, wallet: WalletState): 
       )
     ),
   ]);
+  const conditions = [...definition.postConditions, ...(implementation.postConditions ?? [])];
+
+  return renderConditions(definition, conditions, intent.inputs, wallet);
+}
+
+/// Each condition's template, filled with `inputs`. An amount input shows with its mint's decimals.
+export function renderConditions(
+  definition: InterfaceDefinition,
+  conditions: readonly { message: string }[],
+  inputs: Record<string, unknown>,
+  wallet: WalletState
+): string[] {
   const amountMints = new Map(
     definition.inputs.flatMap((input) => {
       const mint = /^\{inputs\.(\w+)\}$/.exec(input.display?.amount?.mint ?? "")?.[1];
       return mint === undefined ? [] : [[input.name, mint] as const];
     })
   );
-  const filling = { inputs: intent.inputs, amountMints, wallet };
+  const filling = { inputs, amountMints, wallet };
 
-  return [...definition.postConditions, ...(implementation.postConditions ?? [])].map((condition) =>
-    render(condition.message, filling)
-  );
+  return conditions.map((condition) => render(condition.message, filling));
 }
