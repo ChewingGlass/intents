@@ -44,7 +44,7 @@ pub fn wallet_registration(payer: &Address, owner: &Address, opened: bool) -> Re
 }
 
 pub fn bunker_owner(data: &[u8]) -> Option<Address> {
-    if data.len() != 336 || data.get(..8)? != account_discriminator("BunkerV1") {
+    if data.len() != 8 + sdp_intents_bunker_text::BUNKER_V1_LEN || data.get(..8)? != account_discriminator("BunkerV1") {
         return None;
     }
 

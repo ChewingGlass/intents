@@ -29,10 +29,9 @@ use sdp_intents_spec::{AccountRole, Address};
 pub use sdp_intents_bunker_text::BUNKER_PROGRAM;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
-/// The epoch, then the lanes, follow the discriminator, the owner, the version and the owner's kind
-/// in a bunker's account.
-const EPOCH_OFFSET: usize = 8 + 32 + 2;
-const LANES_OFFSET: usize = EPOCH_OFFSET + 32;
+/// A bunker's account holds an 8-byte discriminator before `BunkerV1`.
+const EPOCH_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_EPOCH_OFFSET;
+const LANES_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_LANES_OFFSET;
 /// Canonical rendering, signature verification, and CPI add to the measured top-level plan cost.
 const EXECUTE_UNITS: u32 = 350_000;
 const HEAP_SIZE: u32 = 64 * 1024;

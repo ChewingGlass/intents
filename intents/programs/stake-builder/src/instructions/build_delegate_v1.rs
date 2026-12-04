@@ -13,15 +13,14 @@ use core::ops::Range;
 use anchor_lang::prelude::*;
 use pinocchio::account::AccountView;
 use sdp_intents_builder::account::is_uninitialized;
-use sdp_intents_builder::programs::SYSTEM;
+use sdp_intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR, SYSTEM};
 use sdp_intents_builder::{Build, CreateAccountWithSeed, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::{CLOCK, RENT, STAKE_CONFIG, STAKE_HISTORY, STAKE_PROGRAM, VOTE_PROGRAM};
+use crate::{STAKE_CONFIG, STAKE_HISTORY, STAKE_PROGRAM, VOTE_PROGRAM};
 
 /// `StakeStateV2::size_of()`.
 pub const STAKE_ACCOUNT_LEN: u64 = 200;
-const SYSTEM_TRANSFER: u32 = 2;
 const STAKE_INITIALIZE: u32 = 0;
 const STAKE_DELEGATE: u32 = 2;
 /// The seed indexes that each `MoreAccounts` round asks for. A new owner needs only the first.
@@ -70,11 +69,10 @@ fn build_delegate(
     };
 
     let stake = build.create_account_with_seed_funded_by_payer(&stake_account_at(owner, &seed))?;
-    let transfer = [Meta::writable_signer(owner), Meta::writable(&stake)];
-    let initialize = [Meta::writable(&stake), Meta::readonly(&RENT)];
+    let initialize = [Meta::writable(&stake), Meta::readonly(&RENT_SYSVAR)];
     let delegate = delegate_metas(&stake, validator.address(), owner);
 
-    build.instruction(&SYSTEM, &transfer, &transfer_data(amount))?;
+    build.transfer_lamports(owner, &stake, amount)?;
     build.instruction(&STAKE_PROGRAM, &initialize, &initialize_data(owner))?;
     build.instruction(&STAKE_PROGRAM, &delegate, &STAKE_DELEGATE.to_le_bytes())?;
 
@@ -123,10 +121,6 @@ pub fn stake_account_at<'a>(owner: &'a Address, seed: &'a str) -> CreateAccountW
     CreateAccountWithSeed { base: owner, seed, space: STAKE_ACCOUNT_LEN, owner: &STAKE_PROGRAM }
 }
 
-fn transfer_data(lamports: u64) -> Vec<u8> {
-    [&SYSTEM_TRANSFER.to_le_bytes()[..], &lamports.to_le_bytes()].concat()
-}
-
 /// `Initialize` with the owner as the staker and the withdrawer.
 fn initialize_data(owner: &Address) -> Vec<u8> {
     [&STAKE_INITIALIZE.to_le_bytes()[..], owner.as_ref(), owner.as_ref(), &NO_LOCKUP].concat()
@@ -136,7 +130,7 @@ fn delegate_metas(stake: &Address, vote: &Address, owner: &Address) -> [Meta; 6]
     [
         Meta::writable(stake),
         Meta::readonly(vote),
-        Meta::readonly(&CLOCK),
+        Meta::readonly(&CLOCK_SYSVAR),
         Meta::readonly(&STAKE_HISTORY),
         Meta::readonly(&STAKE_CONFIG),
         Meta::signer(owner),

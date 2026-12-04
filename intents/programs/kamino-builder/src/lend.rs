@@ -11,7 +11,7 @@ use klend_interface::instructions::withdraw::{redeem_reserve_collateral, RedeemR
 use klend_interface::state::Reserve;
 use pinocchio::address::Address;
 use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
+use sdp_intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use solana_instruction_2::Instruction;
 use solana_pubkey::Pubkey;
 
@@ -41,15 +41,10 @@ pub(crate) fn flags(reserve: &Reserve) -> ReserveFlags {
 
 /// Where the owner's liquidity moves: its token account of the asset, or its SOL through its
 /// wrapped SOL account.
-pub(crate) enum OwnerLiquidity {
-    Token,
-    Sol(WrappedSol),
-}
-
-pub(crate) fn owner_liquidity(reserve: &Reserve, accounts: &VaultAccounts<'_>) -> Result<OwnerLiquidity, Stop> {
+pub(crate) fn owner_liquidity(reserve: &Reserve, accounts: &VaultAccounts<'_>) -> Result<Holding, Stop> {
     match is_sol(accounts.asset, &address(&reserve.liquidity.mint_pubkey))? {
-        false => Ok(OwnerLiquidity::Token),
-        true => Ok(OwnerLiquidity::Sol(WrappedSol::read(accounts.owner_asset_account, accounts.owner)?)),
+        false => Ok(Holding::Token),
+        true => Ok(Holding::Sol(WrappedSol::read(accounts.owner_asset_account, accounts.owner)?)),
     }
 }
 

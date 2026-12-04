@@ -10,6 +10,7 @@ use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_planner::{Plan, PlanError};
 use sdp_intents_program_testing::{
     built, fixture_program, load_fixture_accounts, prepare, send, spl_token_account, wrapped_sol_account, Documents,
+    WRAPPED_SOL,
 };
 use solana_address::Address;
 
@@ -19,8 +20,6 @@ use sdp_intents_builder::refusal::Refusal as _;
 
 const RESERVE: Address = Address::from_str_const("d4A2prbA2whesmvHaL88BH6Ewn5N4bTSU2Ze8P6Bc4Q");
 const COLLATERAL_MINT: Address = Address::from_str_const("2UywZrUdyqs5vDchy7fKQJKau2RVyuzBev2XKGPDSiX1");
-const WRAPPED_SOL_TEXT: &str = "So11111111111111111111111111111111111111112";
-const WRAPPED_SOL: Address = Address::from_str_const(WRAPPED_SOL_TEXT);
 const SYSTEM_PROGRAM: &str = "11111111111111111111111111111111";
 const KLEND: Address = Address::from_str_const("KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD");
 const ASSOCIATED_TOKEN: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
@@ -38,7 +37,6 @@ const SOL_WITHDRAW_IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw/sol.json");
 
 const SOL: u64 = 1_000_000_000;
-const TOKEN_ACCOUNT_LEN: usize = 165;
 /// Lamports that the owner holds besides its SOL to deposit, for the rent of a wrapped SOL account.
 const OWNER_FLOAT: u64 = SOL / 100;
 
@@ -70,8 +68,7 @@ fn setup(holdings: Holdings) -> Result<Setup, String> {
     }
 
     if holdings.wrapped_sol > 0 {
-        let rent = svm.minimum_balance_for_rent_exemption(TOKEN_ACCOUNT_LEN);
-        let account = wrapped_sol_account(&owner, holdings.wrapped_sol, rent);
+        let account = wrapped_sol_account(&svm, &owner, holdings.wrapped_sol);
         svm.set_account(token_address(&owner, &WRAPPED_SOL)?, account).map_err(|error| debug(&error))?;
     }
 
@@ -198,11 +195,12 @@ fn deposits_and_withdraws_wrapped_sol_as_before() {
     let holdings = Holdings { lamports: 0, wrapped_sol: 2 * SOL, collateral: 0 };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
+    let wrapped_sol = WRAPPED_SOL.to_string();
     let deposit = Request {
         interface: DEPOSIT_INTERFACE,
         implementation: DEPOSIT_IMPLEMENTATION,
         id: "kamino.lend.vault.deposit",
-        asset: WRAPPED_SOL_TEXT,
+        asset: &wrapped_sol,
         amounts: format!(r#""amount": "{SOL}", "minShares": "1""#),
     };
     let plan = prepare(&svm, &documents(&wallets, &deposit).unwrap()).unwrap();
@@ -217,7 +215,7 @@ fn deposits_and_withdraws_wrapped_sol_as_before() {
         interface: WITHDRAW_INTERFACE,
         implementation: WITHDRAW_IMPLEMENTATION,
         id: "kamino.lend.vault.withdraw",
-        asset: WRAPPED_SOL_TEXT,
+        asset: &wrapped_sol,
         amounts: format!(r#""shares": "{collateral}", "minAmount": "1""#),
     };
     let plan = prepare(&svm, &documents(&wallets, &withdrawal).unwrap()).unwrap();

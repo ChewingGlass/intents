@@ -10,11 +10,12 @@ use klend_interface::state::Reserve;
 use pinocchio::error::ProgramError;
 use sdp_intents_builder::programs::TOKEN;
 use sdp_intents_builder::token::token_account_amount;
+use sdp_intents_builder::wrapped_sol::Holding;
 use sdp_intents_builder::Build;
 
 use crate::instructions::BuildReserveV1;
 use crate::kamino::{self, address, pubkey};
-use crate::lend::{self, OwnerLiquidity};
+use crate::lend;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
 use crate::vault::VaultAccounts;
@@ -65,7 +66,7 @@ fn build_deposit(
         &TOKEN,
     )?;
 
-    if let OwnerLiquidity::Sol(wrapped) = &liquidity {
+    if let Holding::Sol(wrapped) = &liquidity {
         build.open_wrapped_sol(wrapped)?;
         build.wrap_sol(wrapped, deposit.amount)?;
     }
@@ -73,7 +74,7 @@ fn build_deposit(
     kamino::push(build, &lend::refresh(pubkey(accounts.vault.address()), &reserve))?;
     kamino::push(build, &lend::deposit(accounts, &reserve, deposit.amount))?;
 
-    if let OwnerLiquidity::Sol(wrapped) = &liquidity {
+    if let Holding::Sol(wrapped) = &liquidity {
         build.close_wrapped_sol(wrapped)?;
     }
 
@@ -87,12 +88,12 @@ fn build_deposit(
 fn precondition(
     reserve: &Reserve,
     accounts: &VaultAccounts<'_>,
-    liquidity: &OwnerLiquidity,
+    liquidity: &Holding,
     deposit: &Deposit,
 ) -> Result<Option<Refusal>> {
     let (balance, needed) = match liquidity {
-        OwnerLiquidity::Token => (token_account_amount(accounts.owner_asset_account)?.unwrap_or(0), deposit.amount),
-        OwnerLiquidity::Sol(wrapped) => (deposit.owner_lamports, wrapped.lamports_needed(deposit.amount)?),
+        Holding::Token => (token_account_amount(accounts.owner_asset_account)?.unwrap_or(0), deposit.amount),
+        Holding::Sol(wrapped) => (deposit.owner_lamports, wrapped.lamports_needed(deposit.amount)?),
     };
     let total_after = reserve::total_liquidity(reserve).and_then(|total| total.checked_add(u128::from(deposit.amount)));
     let collateral = lend::collateral_for(reserve, deposit.amount);

@@ -9,24 +9,26 @@
 
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
+use sdp_intents_engine::token::{self, TOKEN_ACCOUNT_LEN};
 
 use crate::account::Slot;
-use crate::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
+use crate::programs::TOKEN;
 use crate::system::rent_exempt_minimum;
 use crate::token::token_slot;
 use crate::{Build, BuildError, Meta};
 
 /// `So11111111111111111111111111111111111111112`, the native mint of SPL Token.
-pub const WRAPPED_SOL: Address = Address::new_from_array([
-    6, 155, 136, 87, 254, 171, 129, 132, 251, 104, 127, 99, 70, 24, 192, 53, 218, 196, 57, 220, 26, 235, 59, 85, 152,
-    160, 240, 0, 0, 0, 0, 1,
-]);
+pub const WRAPPED_SOL: Address = Address::new_from_array(token::WRAPPED_SOL.0);
 
-const TOKEN_ACCOUNT_LEN: u64 = 165;
-const CREATE_IDEMPOTENT: u8 = 1;
-const SYSTEM_TRANSFER: u32 = 2;
 const CLOSE_ACCOUNT: u8 = 9;
 const SYNC_NATIVE: u8 = 17;
+
+/// How the owner holds a token that the build moves: in its token account of the mint, or as SOL
+/// through its wrapped SOL account.
+pub enum Holding {
+    Token,
+    Sol(WrappedSol),
+}
 
 /// The owner's wrapped SOL account, as the build found it.
 pub struct WrappedSol {
@@ -59,7 +61,8 @@ impl WrappedSol {
     /// What the owner must hold to wrap `lamports`: those, and the rent of a new account until the
     /// close returns it.
     pub fn lamports_needed(&self, lamports: u64) -> Result<u64, BuildError> {
-        let rent = if self.is_new { rent_exempt_minimum(TOKEN_ACCOUNT_LEN)? } else { 0 };
+        let space = u64::try_from(TOKEN_ACCOUNT_LEN).map_err(|_| BuildError::TooLarge)?;
+        let rent = if self.is_new { rent_exempt_minimum(space)? } else { 0 };
 
         lamports.checked_add(rent).ok_or(BuildError::TooLarge)
     }
@@ -72,24 +75,14 @@ impl Build<'_> {
             return Ok(());
         }
 
-        let accounts = [
-            Meta::writable_signer(&wrapped.owner),
-            Meta::writable(&wrapped.account),
-            Meta::readonly(&wrapped.owner),
-            Meta::readonly(&WRAPPED_SOL),
-            Meta::readonly(&SYSTEM),
-            Meta::readonly(&TOKEN),
-        ];
+        let funder = Meta::writable_signer(&wrapped.owner);
 
-        self.instruction(&ASSOCIATED_TOKEN, &accounts, &[CREATE_IDEMPOTENT])
+        self.create_associated_token_account_funded_by(funder, &wrapped.account, &wrapped.owner, &WRAPPED_SOL, &TOKEN)
     }
 
     /// Moves `lamports` from the owner into the account, then syncs its amount.
     pub fn wrap_sol(&mut self, wrapped: &WrappedSol, lamports: u64) -> Result<(), BuildError> {
-        let transfer = [&SYSTEM_TRANSFER.to_le_bytes()[..], &lamports.to_le_bytes()].concat();
-        let transfer_accounts = [Meta::writable_signer(&wrapped.owner), Meta::writable(&wrapped.account)];
-
-        self.instruction(&SYSTEM, &transfer_accounts, &transfer)?;
+        self.transfer_lamports(&wrapped.owner, &wrapped.account, lamports)?;
         self.instruction(&TOKEN, &[Meta::writable(&wrapped.account)], &[SYNC_NATIVE])
     }
 

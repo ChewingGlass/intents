@@ -9,11 +9,12 @@ use anchor_lang::prelude::*;
 use klend_interface::state::Reserve;
 use pinocchio::error::ProgramError;
 use sdp_intents_builder::token::token_account_amount;
+use sdp_intents_builder::wrapped_sol::Holding;
 use sdp_intents_builder::Build;
 
 use crate::instructions::BuildReserveV1;
 use crate::kamino::{self, address, pubkey};
-use crate::lend::{self, OwnerLiquidity};
+use crate::lend;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::reserve;
 use crate::vault::VaultAccounts;
@@ -57,19 +58,19 @@ fn build_withdrawal(
     }
 
     match &liquidity {
-        OwnerLiquidity::Token => build.create_associated_token_account_if_missing(
+        Holding::Token => build.create_associated_token_account_if_missing(
             accounts.owner_asset_account,
             accounts.owner,
             &address(&reserve.liquidity.mint_pubkey),
             &address(&reserve.liquidity.token_program),
         )?,
-        OwnerLiquidity::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
+        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
     }
 
     kamino::push(build, &lend::refresh(pubkey(accounts.vault.address()), &reserve))?;
     kamino::push(build, &lend::redeem(accounts, &reserve, withdrawal.shares))?;
 
-    if let OwnerLiquidity::Sol(wrapped) = &liquidity {
+    if let Holding::Sol(wrapped) = &liquidity {
         build.close_wrapped_sol(wrapped)?;
     }
 
@@ -84,14 +85,14 @@ fn build_withdrawal(
 fn precondition(
     reserve: &Reserve,
     accounts: &VaultAccounts<'_>,
-    liquidity: &OwnerLiquidity,
+    liquidity: &Holding,
     withdrawal: &Withdrawal,
 ) -> Result<Option<Refusal>> {
     let balance = token_account_amount(accounts.owner_share_account)?.unwrap_or(0);
     let liquidity_out = lend::liquidity_for(reserve, withdrawal.shares).ok_or(ProgramError::ArithmeticOverflow)?;
     let (wrapped_exists, rent_needed) = match liquidity {
-        OwnerLiquidity::Token => (false, 0),
-        OwnerLiquidity::Sol(wrapped) => (!wrapped.is_new(), wrapped.lamports_needed(0)?),
+        Holding::Token => (false, 0),
+        Holding::Sol(wrapped) => (!wrapped.is_new(), wrapped.lamports_needed(0)?),
     };
     let checks = [
         (withdrawal.shares == 0, Refusal::ZeroShares),

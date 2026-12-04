@@ -1,5 +1,6 @@
 //! The System program's creates, funded by the rent payer with the rent-exempt minimum of the new
-//! account. They are the only System instructions that name the rent payer.
+//! account. They are the only System instructions that name the rent payer. A transfer moves an
+//! account's own lamports.
 
 use alloc::vec::Vec;
 
@@ -11,6 +12,7 @@ use crate::programs::SYSTEM;
 use crate::{Build, BuildError, Meta};
 
 const CREATE_ACCOUNT: u32 = 0;
+const TRANSFER: u32 = 2;
 const CREATE_ACCOUNT_WITH_SEED: u32 = 3;
 /// A seed of `CreateAccountWithSeed` is at most 32 bytes.
 const MAX_SEED_LEN: usize = 32;
@@ -80,6 +82,13 @@ impl Build<'_> {
         self.instruction(&SYSTEM, &accounts, &data)?;
 
         Ok(account)
+    }
+
+    /// Moves `lamports` from `from`, which signs, to `to`.
+    pub fn transfer_lamports(&mut self, from: &Address, to: &Address, lamports: u64) -> Result<(), BuildError> {
+        let data = [&TRANSFER.to_le_bytes()[..], &lamports.to_le_bytes()].concat();
+
+        self.instruction(&SYSTEM, &[Meta::writable_signer(from), Meta::writable(to)], &data)
     }
 }
 

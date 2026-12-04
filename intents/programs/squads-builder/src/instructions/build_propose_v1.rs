@@ -6,7 +6,7 @@ use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
 use sdp_intents_builder::payer::{payer_for, SquadsV4};
 use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::{Build, Meta};
+use sdp_intents_builder::{Build, BuildError, Meta};
 use sdp_intents_engine::{Chain, LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
@@ -117,8 +117,7 @@ impl Proposed<'_> {
             })
             .collect::<core::result::Result<Vec<_>, Refusal>>()?;
         let transaction = accounts.transaction.address();
-        let binding_seeds: [&[u8]; 4] = [SEED_PREFIX, transaction.as_ref(), SEED_EPHEMERAL_SIGNER, &[BINDING_SIGNER]];
-        let binding = build.program_address(&binding_seeds, &SQUADS)?;
+        let binding = ephemeral_signer(build, transaction, BINDING_SIGNER)?;
         let ephemeral_signers = u8::try_from(stated.new_accounts.len())
             .ok()
             .and_then(|count| count.checked_add(1))
@@ -292,14 +291,23 @@ fn ephemeral_new_accounts(
     new_accounts: &[sdp_intents_spec::Address],
 ) -> core::result::Result<(), Stop> {
     for (index, new_account) in (BINDING_SIGNER.saturating_add(1)..).zip(new_accounts) {
-        let seeds: [&[u8]; 4] = [SEED_PREFIX, transaction.as_ref(), SEED_EPHEMERAL_SIGNER, &[index]];
-
-        if build.program_address(&seeds, &SQUADS)?.to_bytes() != new_account.0 {
+        if ephemeral_signer(build, transaction, index)?.to_bytes() != new_account.0 {
             return Err(Refusal::NotEphemeralSigner.into());
         }
     }
 
     Ok(())
+}
+
+/// The transaction's ephemeral signer at `index`, derived with the next bump.
+fn ephemeral_signer(
+    build: &mut Build<'_>,
+    transaction: &Address,
+    index: u8,
+) -> core::result::Result<Address, BuildError> {
+    let seeds: [&[u8]; 4] = [SEED_PREFIX, transaction.as_ref(), SEED_EPHEMERAL_SIGNER, &[index]];
+
+    build.program_address(&seeds, &SQUADS)
 }
 
 /// A new account holds no lamports and no data when the proposal is made.
@@ -308,7 +316,7 @@ fn refuse_existing(
     new_accounts: &[sdp_intents_spec::Address],
 ) -> core::result::Result<(), Stop> {
     let exists = |address: &sdp_intents_spec::Address| {
-        chain.account(address).is_some_and(|account| account.lamports > 0 || !account.data.is_empty())
+        chain.account(address).is_some_and(|account| account.holds_lamports_or_data())
     };
 
     match new_accounts.iter().any(exists) {

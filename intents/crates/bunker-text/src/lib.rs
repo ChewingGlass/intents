@@ -8,7 +8,9 @@ extern crate alloc;
 
 mod nonce;
 mod policy;
-pub use nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, LANES};
+pub use nonce::{
+    BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, BUNKER_EPOCH_OFFSET, BUNKER_LANES_OFFSET, BUNKER_V1_LEN, LANES,
+};
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,
     WalletPolicy, CLOCK_SKEW_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,

@@ -4,7 +4,7 @@ use core::num::NonZeroU32;
 use sdp_intents_render::{base58, network_name, utc_time};
 use sdp_intents_spec::{Address, SpecError};
 
-use crate::nonce::{EpochNonce, LaneNonce};
+use crate::nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce};
 
 /// How far before the Clock that it reads a text's `Valid from` starts. A load-balanced RPC's nodes
 /// can lag one another, and a node behind the one that the planner read still accepts the text.
@@ -93,17 +93,36 @@ pub enum CancelScope {
     Lane(LaneNonce),
 }
 
+impl CancelScope {
+    /// The cancel of every text when `lane` is `None`, or of the texts of `lane`.
+    pub fn of(nonces: &BunkerNonces, lane: Option<u8>) -> Result<Self, BadLane> {
+        Ok(match lane {
+            None => Self::All(nonces.epoch_nonce()),
+            Some(lane) => Self::Lane(nonces.lane_nonce(Lane::try_from(lane)?)),
+        })
+    }
+
+    /// The nonce that the cancel names, as its text states it.
+    pub fn nonce_text(&self) -> String {
+        match self {
+            Self::All(nonce) => nonce.text(),
+            Self::Lane(nonce) => nonce.text(),
+        }
+    }
+}
+
 /// A cancel has no window. It stays valid until the nonce that it names moves.
 pub fn bunker_cancel_text(vault: &Address, cluster: &str, scope: &CancelScope) -> String {
-    let (what, nonce) = match scope {
-        CancelScope::All(nonce) => (String::new(), nonce.text()),
-        CancelScope::Lane(nonce) => (format!(" in lane {}", nonce.lane.get()), nonce.text()),
+    let what = match scope {
+        CancelScope::All(_) => String::new(),
+        CancelScope::Lane(nonce) => format!(" in lane {}", nonce.lane.get()),
     };
 
     format!(
-        "cancel every unexecuted text{what} of bunker vault {}\n\nNetwork: {}\n\nNonce: {nonce}",
+        "cancel every unexecuted text{what} of bunker vault {}\n\nNetwork: {}\n\nNonce: {}",
         base58(vault),
-        network_name(cluster)
+        network_name(cluster),
+        scope.nonce_text()
     )
 }
 

@@ -9,6 +9,13 @@ pub struct AccountData<'a> {
     pub lamports: u64,
 }
 
+impl AccountData<'_> {
+    /// Anyone can send lamports to an address, so an account with lamports and no data is not new.
+    pub fn holds_lamports_or_data(&self) -> bool {
+        self.lamports > 0 || !self.data.is_empty()
+    }
+}
+
 /// A chain that holds no account, for reads that need only addresses.
 pub struct NoAccounts;
 

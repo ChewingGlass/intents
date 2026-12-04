@@ -3091,7 +3091,6 @@ dependencies = [
 name = "sdp-intents-squads"
 version = "0.1.0"
 dependencies = [
- "bs58",
  "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-planner",

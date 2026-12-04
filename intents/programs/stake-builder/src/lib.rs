@@ -22,8 +22,6 @@ declare_id!("StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA");
 pub const STAKE_PROGRAM: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
 pub const VOTE_PROGRAM: Address = Address::from_str_const("Vote111111111111111111111111111111111111111");
 pub const STAKE_CONFIG: Address = Address::from_str_const("StakeConfig11111111111111111111111111111111");
-pub const CLOCK: Address = Address::from_str_const("SysvarC1ock11111111111111111111111111111111");
-pub const RENT: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
 pub const STAKE_HISTORY: Address = Address::from_str_const("SysvarStakeHistory1111111111111111111111111");
 
 #[program]

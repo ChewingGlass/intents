@@ -16,6 +16,11 @@ pub const TOKEN_2022_PROGRAM: Address = Address([
     6, 221, 246, 225, 238, 117, 143, 222, 24, 66, 93, 188, 228, 108, 205, 218, 182, 26, 252, 77, 131, 185, 13, 39, 254,
     189, 249, 40, 216, 161, 139, 252,
 ]);
+/// `So11111111111111111111111111111111111111112`, the native mint of SPL Token.
+pub const WRAPPED_SOL: Address = Address([
+    6, 155, 136, 87, 254, 171, 129, 132, 251, 104, 127, 99, 70, 24, 192, 53, 218, 196, 57, 220, 26, 235, 59, 85, 152,
+    160, 240, 0, 0, 0, 0, 1,
+]);
 
 /// The length of an SPL Token mint, and of a Token-2022 mint before its extensions.
 pub const MINT_LEN: usize = 82;

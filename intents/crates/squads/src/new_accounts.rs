@@ -7,6 +7,7 @@
 use serde_json::Value;
 
 use sdp_intents_compiler::{Catalog, IdRange};
+use sdp_intents_planner::json::{base58, from_base58};
 use sdp_intents_spec::{Address, Implementation, Interface, RecipeKind};
 
 use crate::{ephemeral_signer_address, transaction_address, vault_address};
@@ -42,7 +43,7 @@ struct Proposal {
 impl Proposal {
     /// `None` when the request names no multisig or index yet: the compile then reports it.
     fn of(intent: &Value) -> Result<Option<Self>, String> {
-        let multisig = intent.pointer("/inputs/multisig").and_then(Value::as_str).and_then(base58_address);
+        let multisig = intent.pointer("/inputs/multisig").and_then(Value::as_str).and_then(from_base58);
         let index = intent.pointer("/inputs/transactionIndex").and_then(|index| match index {
             Value::String(text) => text.parse().ok(),
             other @ (Value::Null | Value::Bool(_) | Value::Number(_) | Value::Array(_) | Value::Object(_)) => {
@@ -123,16 +124,6 @@ fn signer_inputs(interface: &[u8]) -> Result<Vec<SignerInput>, String> {
             Ok(SignerInput { name: String::from_utf8_lossy(name).into_owned(), optional: input.optional() })
         })
         .collect()
-}
-
-fn base58(address: &Address) -> String {
-    bs58::encode(address.0).into_string()
-}
-
-fn base58_address(text: &str) -> Option<Address> {
-    let bytes = bs58::decode(text).into_vec().ok()?;
-
-    bytes.try_into().ok().map(Address)
 }
 
 fn text(error: impl std::fmt::Display) -> String {

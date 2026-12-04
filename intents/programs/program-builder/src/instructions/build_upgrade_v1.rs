@@ -14,13 +14,12 @@
 use anchor_lang::prelude::*;
 use pinocchio::account::AccountView;
 use sdp_intents_builder::loader::{buffer_authority, program_data_authority, state, BUFFER_HEADER, LOADER, PROGRAM};
+use sdp_intents_builder::programs::{CLOCK_SYSVAR, RENT_SYSVAR};
 use sdp_intents_builder::{Build, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
 
 const VERIFY_PROGRAM: Address = Address::from_str_const("verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC");
-const RENT_SYSVAR: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
-const CLOCK_SYSVAR: Address = Address::from_str_const("SysvarC1ock11111111111111111111111111111111");
 /// The loader's `Upgrade`, a `u32` variant.
 const UPGRADE: [u8; 4] = [3, 0, 0, 0];
 /// `BuildParams` of the verify program.

@@ -222,7 +222,7 @@ pub(crate) fn signer_inputs<C: Chain>(values: &Values<'_, '_, C>) -> Result<Vec<
             let signer = signer?;
             let input = inputs.get(usize::from(signer.index)).ok_or(PlanError::Unresolved)?;
             let account = values.chain.account(&signer.address);
-            let existed = account.is_some_and(|account| account.lamports > 0 || !account.data.is_empty());
+            let existed = account.is_some_and(|account| account.holds_lamports_or_data());
             let name = String::from_utf8_lossy(interface.text(input.name)?).into_owned();
 
             Ok(SignerInput { name, address: signer.address, existed })

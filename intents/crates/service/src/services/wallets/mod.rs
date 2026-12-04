@@ -1,6 +1,7 @@
 mod bunker;
 pub(crate) mod cancel;
 pub(crate) mod settings;
+mod signed;
 
 use serde::{Deserialize, Serialize};
 

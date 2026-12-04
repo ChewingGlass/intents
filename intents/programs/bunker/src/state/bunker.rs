@@ -1,5 +1,5 @@
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{BunkerNonces, Lane, LANES};
+use sdp_intents_bunker_text::{BunkerNonces, Lane, BUNKER_EPOCH_OFFSET, BUNKER_LANES_OFFSET, BUNKER_V1_LEN, LANES};
 
 pub const BUNKER_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_SEED;
 pub const VAULT_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_VAULT_SEED;
@@ -24,13 +24,13 @@ pub struct BunkerV1 {
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<BunkerV1>() == 328);
+    assert!(core::mem::size_of::<BunkerV1>() == BUNKER_V1_LEN);
     assert!(core::mem::align_of::<BunkerV1>() == 1);
     assert!(core::mem::offset_of!(BunkerV1, owner) == 0);
     assert!(core::mem::offset_of!(BunkerV1, version) == 32);
     assert!(core::mem::offset_of!(BunkerV1, owner_kind) == 33);
-    assert!(core::mem::offset_of!(BunkerV1, epoch) == 34);
-    assert!(core::mem::offset_of!(BunkerV1, lanes) == 66);
+    assert!(core::mem::offset_of!(BunkerV1, epoch) == BUNKER_EPOCH_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, lanes) == BUNKER_LANES_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, bump) == 322);
     assert!(core::mem::offset_of!(BunkerV1, vault_bump) == 323);
     assert!(core::mem::offset_of!(BunkerV1, reserved) == 324);

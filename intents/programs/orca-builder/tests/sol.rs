@@ -9,7 +9,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_planner::{Plan, PlanError};
 use sdp_intents_program_testing::{
-    built, fixture_program, load_fixture_accounts, send, spl_token_account, wrapped_sol_account, Documents,
+    built, fixture_program, load_fixture_accounts, send, spl_token_account, wrapped_sol_account, Documents, WRAPPED_SOL,
 };
 use solana_address::Address;
 
@@ -18,7 +18,6 @@ use orca_builder::Refusal;
 use sdp_intents_builder::refusal::Refusal as _;
 
 const SOL_USDC_POOL: Address = Address::from_str_const("Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE");
-const WRAPPED_SOL: Address = Address::from_str_const("So11111111111111111111111111111111111111112");
 const SYSTEM_PROGRAM: Address = Address::from_str_const("11111111111111111111111111111111");
 const ASSOCIATED_TOKEN: &str = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -37,7 +36,6 @@ const SOL: u64 = 1_000_000_000;
 const USDC_UNIT: u64 = 1_000_000;
 /// Lamports that the owner holds for the rent of a wrapped SOL account.
 const OWNER_FLOAT: u64 = SOL / 100;
-const TOKEN_ACCOUNT_LEN: usize = 165;
 
 /// The Whirlpool error `AmountOutBelowMinimum`.
 const AMOUNT_OUT_BELOW_MINIMUM: u32 = 6036;
@@ -72,8 +70,7 @@ fn setup(holdings: Holdings) -> Result<Setup, String> {
     }
 
     if holdings.wrapped_sol > 0 {
-        let rent = svm.minimum_balance_for_rent_exemption(TOKEN_ACCOUNT_LEN);
-        let account = wrapped_sol_account(&owner, holdings.wrapped_sol, rent);
+        let account = wrapped_sol_account(&svm, &owner, holdings.wrapped_sol);
         svm.set_account(token_address(&owner, &WRAPPED_SOL)?, account).map_err(|error| debug(&error))?;
     }
 

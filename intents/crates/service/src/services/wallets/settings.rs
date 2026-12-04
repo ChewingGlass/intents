@@ -1,8 +1,7 @@
 use sdp_intents_client::bunker::{self, MessageAge, MessageWindow, Settings};
-use sdp_intents_client::json::base64;
-use sdp_intents_client::message::{MessageVersion, WireMessage};
 use serde_json::{json, Value};
 
+use super::signed::{invalid, owner_signature, SignedCall};
 use super::{bunker::identity, Execution};
 use crate::requests::wallets::{SettingsAuthorization, SettingsRequest};
 use crate::{Service, ServiceError};
@@ -63,27 +62,15 @@ async fn submit(
     payer: sdp_intents_spec::Address,
     signature: &str,
 ) -> Result<Value, ServiceError> {
-    let signature = bs58::decode(signature)
-        .into_vec()
-        .ok()
-        .and_then(|bytes| <[u8; 64]>::try_from(bytes).ok())
-        .ok_or_else(|| invalid("signature must be a base58 Ed25519 signature"))?;
-    if !solana_signature::Signature::from(signature).verify(&settings.owner.0, call.text.as_bytes()) {
-        return Err(invalid("the signature does not authorize this settings change"));
-    }
-
-    let transaction = bunker::signed_transaction(call, &signature, &payer).map_err(invalid)?;
-    let recent = service.chain.latest_blockhash().await?;
-    let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[]).map_err(invalid)?;
+    let signature = owner_signature(call, settings.owner, signature, "settings change")?;
+    let signed = SignedCall::compile(service, call, &signature, &payer).await?;
     match execution {
         Execution::Relay { .. } => {
-            let signature = crate::kora::configure_wallet(service, &message, settings, &signature).await?;
+            let signature = crate::kora::configure_wallet(service, &signed.message, settings, &signature).await?;
 
             Ok(json!({ "kind": "done", "signature": signature, "transaction": null }))
         }
-        Execution::Wallet => Ok(json!({ "kind": "done", "signature": null, "transaction": {
-            "version": 1, "messageBytes": base64(message.bytes()), "presigned": [],
-            "lastValidBlockHeight": recent.last_valid_block_height.to_string() } })),
+        Execution::Wallet => Ok(signed.for_wallet()),
     }
 }
 
@@ -108,8 +95,4 @@ fn payer(service: &Service, authorization: &SettingsAuthorization) -> Result<sdp
             Ok(payer)
         }
     }
-}
-
-fn invalid(error: impl core::fmt::Display) -> ServiceError {
-    ServiceError::invalid_request(error.to_string())
 }

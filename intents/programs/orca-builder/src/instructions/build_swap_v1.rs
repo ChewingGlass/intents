@@ -14,7 +14,7 @@ use pinocchio::error::ProgramError;
 use sdp_intents_builder::account::read;
 use sdp_intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
 use sdp_intents_builder::token::token_account_amount;
-use sdp_intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
+use sdp_intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use sdp_intents_builder::{Build, BuildError, Meta};
 
 use crate::refusal::{finish, Refusal, Stop};
@@ -53,12 +53,6 @@ struct Side {
     token_program: Address,
     owner_account: Address,
     is_sol: bool,
-}
-
-/// How the owner holds one side during the swap.
-enum Holding {
-    Token,
-    Sol(WrappedSol),
 }
 
 pub(crate) fn handler(ctx: &mut Context<BuildSwapV1>, args: BuildSwapV1Args<'_>) -> Result<()> {

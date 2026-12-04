@@ -110,8 +110,21 @@ impl Build<'_> {
         mint: &Address,
         token_program: &Address,
     ) -> Result<(), BuildError> {
+        self.create_associated_token_account_funded_by(Meta::create_funder(), account, owner, mint, token_program)
+    }
+
+    /// The same instruction with `funder` paying the rent, such as an owner that funds its own
+    /// wrapped SOL account.
+    pub(crate) fn create_associated_token_account_funded_by(
+        &mut self,
+        funder: Meta,
+        account: &Address,
+        owner: &Address,
+        mint: &Address,
+        token_program: &Address,
+    ) -> Result<(), BuildError> {
         let accounts = [
-            Meta::create_funder(),
+            funder,
             Meta::writable(account),
             Meta::readonly(owner),
             Meta::readonly(mint),
