@@ -78,6 +78,30 @@ pub struct Found {
     pub complete: bool,
 }
 
+/// One entry of `getSignaturesForAddress`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SignedEntry {
+    pub signature: Signature,
+    pub slot: u64,
+    pub block_time: Option<i64>,
+    /// The transaction's error, as RPC states it, when it failed.
+    pub error: Option<Value>,
+}
+
+impl SignedEntry {
+    fn read(entry: &Value) -> Result<Self, ChainError> {
+        let decode = |what: &str| ChainError::Decode(format!("a signature entry has no {what}"));
+        let signature = entry.get("signature").and_then(Value::as_str).ok_or_else(|| decode("signature"))?;
+
+        Ok(Self {
+            signature: signature.parse().map_err(|_| decode("valid signature"))?,
+            slot: entry.get("slot").and_then(Value::as_u64).ok_or_else(|| decode("slot"))?,
+            block_time: entry.get("blockTime").and_then(Value::as_i64),
+            error: entry.get("err").filter(|error| !error.is_null()).cloned(),
+        })
+    }
+}
+
 impl CachedRpc {
     /// For each signature, the cluster's record of it at `confirmed`, or `None` when the cluster does
     /// not hold it. The lookup searches the cluster's history, so an old transaction is not mistaken
@@ -106,7 +130,7 @@ impl CachedRpc {
         let mut before: Option<String> = None;
 
         for _ in 0..limit.pages {
-            let page = self.signature_page(address, before.as_deref()).await?;
+            let page = self.signature_page(address, before.as_deref(), SIGNATURES_PAGE).await?;
             let signature = |entry: &Value| entry.get("signature").and_then(Value::as_str).map(str::to_owned);
 
             before = page.last().and_then(signature);
@@ -137,7 +161,7 @@ impl CachedRpc {
         let mut reached = false;
 
         for _ in 0..limit.pages {
-            let page = self.signature_page(address, before.as_deref()).await?;
+            let page = self.signature_page(address, before.as_deref(), SIGNATURES_PAGE).await?;
 
             for entry in &page {
                 let signature = entry.get("signature").and_then(Value::as_str).unwrap_or_default();
@@ -167,8 +191,27 @@ impl CachedRpc {
         Ok(Found { signatures, complete })
     }
 
-    async fn signature_page(&self, address: &Address, before: Option<&str>) -> Result<Vec<Value>, ChainError> {
-        let config = json!({ "limit": SIGNATURES_PAGE, "before": before, "commitment": "confirmed" });
+    /// The newest `limit` transactions that name `address` before the transaction `before`, at
+    /// `confirmed`, newest first, failed ones included. One `getSignaturesForAddress`.
+    pub async fn recent_signatures(
+        &self,
+        address: &Address,
+        before: Option<&Signature>,
+        limit: usize,
+    ) -> Result<Vec<SignedEntry>, ChainError> {
+        let before = before.map(Signature::to_string);
+        let page = self.signature_page(address, before.as_deref(), limit.min(SIGNATURES_PAGE)).await?;
+
+        page.iter().map(SignedEntry::read).collect()
+    }
+
+    async fn signature_page(
+        &self,
+        address: &Address,
+        before: Option<&str>,
+        limit: usize,
+    ) -> Result<Vec<Value>, ChainError> {
+        let config = json!({ "limit": limit, "before": before, "commitment": "confirmed" });
         let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetSignaturesForAddress, 1)?);
 
         Ok(client

@@ -150,11 +150,19 @@ pub(super) fn account(verify: &DecodedVerify<'_>, index: usize) -> Result<Addres
     verify.instruction.accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(verify.position))
 }
 
-/// Reads borsh `Vec<u8>` arguments from the front of the data.
-struct Reader<'d>(&'d [u8]);
+/// Reads borsh arguments from the front of the data.
+pub(super) struct Reader<'d>(pub(super) &'d [u8]);
 
 impl<'d> Reader<'d> {
-    fn bytes(&mut self) -> Option<&'d [u8]> {
+    pub(super) fn array<const N: usize>(&mut self) -> Option<&'d [u8; N]> {
+        let (array, rest) = self.0.split_first_chunk::<N>()?;
+        self.0 = rest;
+
+        Some(array)
+    }
+
+    /// A borsh `Vec<u8>`.
+    pub(super) fn bytes(&mut self) -> Option<&'d [u8]> {
         let (len, rest) = self.0.split_first_chunk::<4>()?;
         let (bytes, rest) = rest.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)?;
         self.0 = rest;

@@ -18,6 +18,21 @@ use super::{DecodedVerify, Part, Rendered, ShieldedPart, VerifyError, IMPLEMENTA
 pub(super) struct Labeled<'l> {
     pub(super) book: Option<&'l Address>,
     pub(super) signers: &'l [Address],
+    /// The entries of the book that a registry check names. A registry check prints only these.
+    pub(super) hints: Option<&'l [u16]>,
+}
+
+impl Labeled<'_> {
+    /// The book's names first, so that a signer's label wins over a derived name.
+    pub(super) fn names<C: Chain>(&self, chain: &C, recipe: &Recipe<'_>) -> Result<Vec<Name>, VerifyError> {
+        let book = book_names(chain, self.book, self.signers)?;
+        let entries = match self.hints {
+            None => book.entries,
+            Some(hints) => hints.iter().filter_map(|hint| book.entries.get(usize::from(*hint)).cloned()).collect(),
+        };
+
+        Ok(book.owner.into_iter().chain(entries).chain(own_names(recipe, chain)?).collect())
+    }
 }
 
 /// The intent's part of the message, rendered from the documents in the version accounts and the
@@ -58,7 +73,7 @@ pub(super) fn part<C: Chain>(
         return Ok(Part::Missing(vec![*book]));
     }
 
-    let names: Vec<Name> = book_names(chain, book, labeled.signers)?.all().chain(own_names(&recipe, chain)?).collect();
+    let names = labeled.names(chain, &recipe)?;
     let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadVerifyIntent(verify.position))?;
     let intents = match witness_messages(verify, &nested, chain, &names)? {
         Witnessed::Missing(addresses) => return Ok(Part::Missing(addresses)),

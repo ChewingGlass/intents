@@ -1,7 +1,7 @@
 // The page's reads of devnet and the service, as queries. A landed action invalidates the vault's
 // query, so the page reads what the action changed.
 
-import { useQueries, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import type { Contact } from "@/data";
@@ -20,6 +20,8 @@ const VAULT_REFRESH_MS = 60_000;
 export const vaultKey = (vault: string) => ["vault", vault] as const;
 
 export const bookKey = (vault: string) => ["book", vault] as const;
+
+export const historyKey = (vault: string) => ["history", vault] as const;
 
 export const MULTISIGS_KEY = ["multisig"] as const;
 
@@ -67,6 +69,21 @@ export function useBook(vault: string) {
         kind: "person",
       })),
     staleTime: Number.POSITIVE_INFINITY,
+  });
+}
+
+const HISTORY_PAGE = 10;
+
+/// The vault's landed transactions, newest first, a page at a time. A landed transaction never
+/// changes, so the page reads again only after an action lands and when the person comes back.
+export function useHistory(vault: string) {
+  return useInfiniteQuery({
+    queryKey: historyKey(vault),
+    queryFn: ({ pageParam }) =>
+      serviceCall(() => service.walletHistory(vault, pageParam, HISTORY_PAGE)),
+    initialPageParam: null as string | null,
+    getNextPageParam: (page) => page.next ?? undefined,
+    refetchOnWindowFocus: true,
   });
 }
 

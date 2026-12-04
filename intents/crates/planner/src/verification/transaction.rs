@@ -71,7 +71,7 @@ impl<'t> TransactionReview<'t> {
             .map(|(verify, intent)| {
                 let whole = intent.as_ref().map(|whole| whole.bytes.as_slice());
 
-                part(verify, whole, payers, chain, Labeled { book, signers: &signers })
+                part(verify, whole, payers, chain, Labeled { book, signers: &signers, hints: None })
             })
             .collect::<Result<Vec<_>, _>>()?;
 

@@ -23,6 +23,7 @@
 //! | `GET /v1/labels/book/{owner}` | | A user's book, whose labels the user's messages print (`DESIGN.md`, 4.5) |
 //! | `GET /v1/multisigs/{multisig}/transactions/{index}/intent` | | The intent that a Squads vault transaction's stored check holds |
 //! | `GET /v1/bunker/{owner}` | | The owner's bunker, its vault, its book, and its nonce |
+//! | `GET /v1/wallets/{vault}/history?before=&limit=` | | The vault's landed transactions, newest first, each intent with the text that its owner signed |
 //! | `POST /v1/wallets/{vault}/settings` | `kind: prepare` or `submit` | Owner-signed maximum message lifetime |
 //! | `POST /v1/wallets/{vault}/cancel` | `kind: prepare` or `submit` | Owner-signed cancel of every unsent text, or of one lane's |
 //! | `POST /v1/wallets` | `{ type: "bunker", owner, execution?, payers? }` | The wallet and its setup transaction or submission signature |
@@ -50,6 +51,7 @@ mod state;
 mod tests;
 
 pub use error::ServiceError;
+pub use history::LandedHistory;
 pub use http::{router, MAX_CONCURRENT_REQUESTS, REQUEST_TIMEOUT};
 pub use listing::RegistryListing;
 pub use metrics::Metrics;
@@ -67,4 +69,4 @@ use services::{
     amounts, bunker, describe, implementations, intents, labels, landed, nested, planning, proposals, read, registry,
     resources, shielded, wallets,
 };
-pub use services::{kora, listing, private_bunker, prover, warm};
+pub use services::{history, kora, listing, private_bunker, prover, warm};

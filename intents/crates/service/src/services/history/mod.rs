@@ -1,0 +1,243 @@
+//! `GET /v1/wallets/{address}/history`: the wallet's landed transactions, newest first, with the
+//! text that the owner signed for each intent. A transaction carries its intents in its registry
+//! calls: a top-level `verify_intent`, or a bunker's `authorize_intent` by CPI, which RPC lists
+//! among the inner instructions. The registry keeps every published version, so each intent renders
+//! from the exact documents that it names. A transaction with no registry call is `other`.
+//!
+//! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the
+//! service has not read, at most [`READS_AT_ONCE`] at a time, and at most
+//! [`render::MAX_RENDER_ROUNDS`] reads of accounts through the cache. A landed transaction never
+//! changes, so the service keeps each entry that rendered whole and reads it once.
+
+mod landed;
+mod render;
+#[cfg(test)]
+mod tests;
+
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+use futures_util::{stream, StreamExt as _};
+use serde_json::{json, Value};
+use solana_signature::Signature;
+
+use sdp_intents_chain::SignedEntry;
+use sdp_intents_client::json::from_base58;
+use sdp_intents_planner::LandedCall;
+use sdp_intents_spec::Address;
+
+use crate::{Service, ServiceError};
+use landed::LandedRead;
+
+pub const MAX_PAGE: usize = 25;
+const DEFAULT_PAGE: usize = 10;
+const READS_AT_ONCE: usize = 4;
+/// The entries that the service keeps. It forgets them all when it holds more.
+const MAX_KEPT: usize = 4096;
+
+/// The rendered entries, by wallet and signature. An entry names the wallet's change of lamports,
+/// so another wallet that the same transaction names has its own entry.
+#[derive(Default)]
+pub struct LandedHistory {
+    kept: Mutex<HashMap<HistoryKey, Value>>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct HistoryKey {
+    wallet: Address,
+    signature: Signature,
+}
+
+impl LandedHistory {
+    fn get(&self, key: &HistoryKey) -> Option<Value> {
+        self.kept.lock().ok()?.get(key).cloned()
+    }
+
+    fn keep(&self, key: HistoryKey, entry: &Value) {
+        let Ok(mut kept) = self.kept.lock() else { return };
+
+        if kept.len() >= MAX_KEPT {
+            kept.clear();
+        }
+
+        kept.insert(key, entry.clone());
+    }
+}
+
+/// `?before=<signature>&limit=<n>`, with `limit` at most [`MAX_PAGE`].
+struct PageQuery {
+    before: Option<Signature>,
+    limit: usize,
+}
+
+impl PageQuery {
+    fn parse(query: Option<&str>) -> Result<Self, ServiceError> {
+        let mut page = Self { before: None, limit: DEFAULT_PAGE };
+
+        for pair in query.unwrap_or_default().split('&').filter(|pair| !pair.is_empty()) {
+            match pair.split_once('=') {
+                Some(("before", text)) => {
+                    let signature =
+                        text.parse().map_err(|_| ServiceError::invalid_request("`before` is a signature"))?;
+                    page.before = Some(signature);
+                }
+                Some(("limit", text)) => {
+                    let limit = text.parse().ok().filter(|limit| (1..=MAX_PAGE).contains(limit));
+                    page.limit = limit
+                        .ok_or_else(|| ServiceError::invalid_request(format!("`limit` is from 1 to {MAX_PAGE}")))?;
+                }
+                _ => return Err(ServiceError::invalid_request("the query takes `before` and `limit`")),
+            }
+        }
+
+        Ok(page)
+    }
+}
+
+/// `{ transactions, next }`. `next` is the `before` of the following page, when this page is full.
+pub async fn history(service: &Service, address: &str, query: Option<&str>) -> Result<Value, ServiceError> {
+    let wallet = from_base58(address).ok_or_else(|| ServiceError::invalid_request("the wallet is a base58 address"))?;
+    let page = PageQuery::parse(query)?;
+    let signed = service.chain.recent_signatures(&wallet, page.before.as_ref(), page.limit).await?;
+    let key = |entry: &SignedEntry| HistoryKey { wallet, signature: entry.signature };
+
+    let unread: Vec<&SignedEntry> = signed.iter().filter(|entry| service.history.get(&key(entry)).is_none()).collect();
+    let read = read_entries(service, &wallet, &unread).await?;
+
+    read.iter().filter(|read| complete(&read.json)).for_each(|read| service.history.keep(key(read.signed), &read.json));
+
+    let transactions: Vec<Value> = signed
+        .iter()
+        .filter_map(|entry| {
+            let fresh = read.iter().find(|read| read.signed.signature == entry.signature);
+
+            fresh.map(|read| read.json.clone()).or_else(|| service.history.get(&key(entry)))
+        })
+        .collect();
+    let next = (signed.len() == page.limit).then(|| signed.last().map(|entry| entry.signature.to_string())).flatten();
+
+    Ok(json!({ "transactions": transactions, "next": next }))
+}
+
+/// A transaction that this request read, and its entry.
+struct ReadEntry<'e> {
+    signed: &'e SignedEntry,
+    json: Value,
+}
+
+/// The entry of each signature that RPC still holds, rendered.
+async fn read_entries<'e>(
+    service: &Service,
+    wallet: &Address,
+    unread: &[&'e SignedEntry],
+) -> Result<Vec<ReadEntry<'e>>, ServiceError> {
+    let chain = &service.chain;
+    let signatures: Vec<String> = unread.iter().map(|entry| entry.signature.to_string()).collect();
+    let answers: Vec<_> = stream::iter(signatures)
+        .map(|signature| async move { chain.landed_with_meta(&signature).await })
+        .buffered(READS_AT_ONCE)
+        .collect()
+        .await;
+    let landed = unread
+        .iter()
+        .zip(answers)
+        .filter_map(|(signed, answer)| match answer {
+            Ok(Some(answer)) => Some(Ok(Landed { signed, read: LandedRead::read(&answer, wallet) })),
+            Ok(None) => None,
+            Err(error) => Some(Err(error)),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let calls: Vec<Vec<Result<LandedCall<'_>, String>>> = landed.iter().map(Landed::intent_calls).collect();
+    let decoded: Vec<&LandedCall<'_>> = calls.iter().flatten().filter_map(|call| call.as_ref().ok()).collect();
+    let mut rendered = render::render_page(&service.chain, &decoded).await?.into_iter();
+
+    Ok(landed
+        .iter()
+        .zip(&calls)
+        .map(|(landed, calls)| {
+            let intents: Vec<Value> = calls
+                .iter()
+                .map(|call| match call {
+                    Ok(_) => rendered.next().unwrap_or(Value::Null),
+                    Err(reason) => json!({ "decodeError": reason }),
+                })
+                .collect();
+
+            ReadEntry { signed: landed.signed, json: entry_json(landed.signed, &landed.read, intents) }
+        })
+        .collect())
+}
+
+/// A transaction that RPC answered, and what the service read of it.
+struct Landed<'e> {
+    signed: &'e SignedEntry,
+    read: Result<LandedRead, String>,
+}
+
+impl Landed<'_> {
+    /// Each registry call that holds an intent, or why one does not decode.
+    fn intent_calls(&self) -> Vec<Result<LandedCall<'_>, String>> {
+        let calls = self.read.as_ref().map(|read| read.calls.as_slice()).unwrap_or_default();
+
+        calls
+            .iter()
+            .filter_map(|call| {
+                LandedCall::parse(&call.data, &call.accounts).map_err(|error| error.to_string()).transpose()
+            })
+            .collect()
+    }
+}
+
+/// A transaction that the service cannot read shows as `other`, with `readError`.
+fn entry_json(entry: &SignedEntry, read: &Result<LandedRead, String>, intents: Vec<Value>) -> Value {
+    let lamports_change = read.as_ref().ok().and_then(|read| read.lamports_change);
+    let mut json = json!({
+        "signature": entry.signature.to_string(),
+        "slot": entry.slot.to_string(),
+        "blockTime": entry.block_time,
+        "status": if entry.error.is_some() { "failed" } else { "succeeded" },
+        "lamportsChange": lamports_change.map(|change| change.to_string()),
+    });
+    let Some(fields) = json.as_object_mut() else { return json };
+
+    if let Some(error) = &entry.error {
+        fields.insert("error".to_owned(), Value::from(failure_reason(error)));
+    }
+
+    if let Err(reason) = read {
+        fields.insert("readError".to_owned(), Value::from(reason.as_str()));
+    }
+
+    match intents.is_empty() {
+        true => fields.insert("kind".to_owned(), Value::from("other")),
+        false => {
+            fields.insert("intents".to_owned(), Value::from(intents));
+            fields.insert("kind".to_owned(), Value::from("intents"))
+        }
+    };
+
+    json
+}
+
+/// An entry is complete when the service read it and rendered every intent. Another read can
+/// render one that did not.
+fn complete(entry: &Value) -> bool {
+    let intents = entry.get("intents").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+
+    entry.get("readError").is_none() && intents.iter().all(|intent| intent.get("message").is_some())
+}
+
+/// A short reason for RPC's error of a failed transaction, such as `instruction 1: custom error 6001`.
+fn failure_reason(error: &Value) -> String {
+    let Some([position, reason]) = error.get("InstructionError").and_then(Value::as_array).map(Vec::as_slice) else {
+        return error.as_str().map_or_else(|| error.to_string(), str::to_owned);
+    };
+    let number = position.as_u64().map_or(0, |position| position.saturating_add(1));
+    let reason = match reason.get("Custom").and_then(Value::as_u64) {
+        Some(code) => format!("custom error {code}"),
+        None => reason.as_str().map_or_else(|| reason.to_string(), str::to_owned),
+    };
+
+    format!("instruction {number}: {reason}")
+}

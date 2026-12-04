@@ -3,6 +3,7 @@
 pub(crate) mod amounts;
 pub(crate) mod bunker;
 pub(crate) mod describe;
+pub mod history;
 pub(crate) mod implementations;
 pub(crate) mod intents;
 pub mod kora;

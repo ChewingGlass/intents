@@ -1,6 +1,5 @@
 import { Address } from "@solana/ui/address";
 import { Button } from "@solana/ui/button";
-import { Timeline } from "@solana/ui/timeline";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { StartedAction } from "@/command/grammar";
@@ -9,6 +8,7 @@ import { describeUnknown } from "@/devnet/errors";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
 import {
   bookKey,
+  historyKey,
   MULTISIGS_KEY,
   multisigKey,
   useBook,
@@ -22,6 +22,7 @@ import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { walletClient } from "@/devnet/wallets";
+import { ActivityList } from "./Activity";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import {
@@ -145,6 +146,7 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
     setActivity((current) => [landed.activity, ...current]);
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
+    void queryClient.invalidateQueries({ queryKey: historyKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
   };
 
@@ -323,33 +325,8 @@ function WalletPage(props: {
           <Positions wallet={props.wallet} busy={picked !== null} onPick={setPicked} />
           <Collectibles wallet={props.wallet} />
         </div>
-        <ActivityList activity={props.activity} />
+        <ActivityList activity={props.activity} wallet={props.wallet} />
       </div>
     </Page>
-  );
-}
-
-function ActivityList({ activity }: { activity: Activity[] }) {
-  return (
-    <section className="flex flex-col gap-xs" aria-labelledby="activity">
-      <h2 id="activity" className="type-heading-xs text-strong">
-        Activity
-      </h2>
-      {activity.length === 0 && (
-        <p className="type-body-sm text-subtle">What you do in this session shows here.</p>
-      )}
-      <Timeline.Root line aria-label="Activity">
-        {activity.map((entry) => (
-          <Timeline.Item key={`${entry.time}-${entry.title}`}>
-            <Timeline.Indicator />
-            <Timeline.Content>
-              <Timeline.Title>{entry.title}</Timeline.Title>
-              <Timeline.Description>{entry.description}</Timeline.Description>
-            </Timeline.Content>
-            <Timeline.Time>{entry.time}</Timeline.Time>
-          </Timeline.Item>
-        ))}
-      </Timeline.Root>
-    </section>
   );
 }

@@ -1,0 +1,253 @@
+//! A registry call of a landed transaction, read back into the intent's part of the message and the
+//! interface's display. A top-level `verify_intent` holds its accounts as the verifier reads them. A
+//! program that runs an intent by CPI calls `check_intent`, `check_intent_message`,
+//! `check_intent_digest`, or `authorize_intent`, whose accounts start at the fee payer.
+//!
+//! The text renders from the accounts as the chain holds them now, not as the call read them. An
+//! authorization holds the owner's signature over the text, so its caller can tell whether the two
+//! agree.
+
+use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
+use sdp_intents_registry_client::instruction_discriminator;
+use sdp_intents_render::{Column, Values};
+use sdp_intents_spec::verify_args::VerifyArgsView;
+use sdp_intents_spec::wire::DocumentKind;
+use sdp_intents_spec::{AccountRole, Address, Intent};
+
+use crate::registry::{INSTRUCTIONS_SYSVAR, REGISTRY_PROGRAM};
+use crate::{AccountMeta, Instruction, PlanError};
+
+use super::decode::{account, document, full_intent, Reader};
+use super::message::{part, Labeled};
+use super::{DecodedVerify, Part, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER};
+
+/// A call of the registry that holds an intent, decoded from its data and its accounts.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct LandedCall<'d> {
+    intent: &'d [u8],
+    outputs: &'d [u8],
+    bumps: &'d [u8],
+    rent_cap: u64,
+    expires_at: u64,
+    nested: &'d [u8],
+    book: Option<Address>,
+    hints: Option<Vec<u16>>,
+    /// The instructions sysvar, then the accounts of a check, as `verify_intent` orders them.
+    accounts: Vec<AccountMeta>,
+    pub authorization: Option<CallAuthorization<'d>>,
+}
+
+/// What `authorize_intent` adds to a check: the owner signs the intent's part, then the suffix.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CallAuthorization<'d> {
+    pub owner: Address,
+    pub signature: [u8; 64],
+    pub suffix: &'d [u8],
+}
+
+/// The intent's part of the message, as the registry renders it, and the interface's display.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenderedCall {
+    pub text: String,
+    pub display: String,
+}
+
+#[derive(Debug)]
+pub enum LandedCallStep {
+    /// Fetch these accounts, then call [`render_landed_call`] again.
+    Fetch(Vec<Address>),
+    Done(Box<RenderedCall>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CallKind {
+    Verify,
+    Check,
+    Authorize,
+}
+
+const CALLS: [(&str, CallKind); 5] = [
+    ("verify_intent", CallKind::Verify),
+    ("check_intent", CallKind::Check),
+    ("check_intent_message", CallKind::Check),
+    ("check_intent_digest", CallKind::Check),
+    ("authorize_intent", CallKind::Authorize),
+];
+
+impl<'d> LandedCall<'d> {
+    /// `None` for a call that holds no intent, such as `check_intent_after`. `accounts` are the
+    /// call's accounts in order.
+    pub fn parse(data: &'d [u8], accounts: &[Address]) -> Result<Option<Self>, VerifyError> {
+        let kind =
+            CALLS.iter().find(|(name, _)| data.starts_with(&instruction_discriminator(name))).map(|(_, kind)| *kind);
+        let meta = |address: &Address| AccountMeta { address: *address, role: AccountRole::Readonly };
+
+        match kind {
+            None => Ok(None),
+            Some(CallKind::Verify) => Self::verify(data, accounts.iter().map(meta).collect()).map(Some),
+            Some(kind @ (CallKind::Check | CallKind::Authorize)) => {
+                let sysvar = meta(&INSTRUCTIONS_SYSVAR);
+                let accounts = core::iter::once(sysvar).chain(accounts.iter().map(meta)).collect();
+
+                Self::check(data, accounts, kind == CallKind::Authorize).map(Some)
+            }
+        }
+    }
+
+    /// The intent as the call holds it. A private intent holds its private inputs blanked.
+    pub fn intent(&self) -> &'d [u8] {
+        self.intent
+    }
+
+    fn verify(data: &'d [u8], accounts: Vec<AccountMeta>) -> Result<Self, VerifyError> {
+        let arguments = VerifyArgsView::parse(data).map_err(|_| VerifyError::BadVerifyIntent(0))?;
+
+        Ok(Self {
+            intent: arguments.intent,
+            outputs: arguments.outputs,
+            bumps: arguments.bumps,
+            rent_cap: arguments.layout.rent_cap_lamports(),
+            expires_at: arguments.layout.expires_at(),
+            nested: arguments.nested,
+            book: None,
+            hints: None,
+            accounts,
+            authorization: None,
+        })
+    }
+
+    /// The registry's `CheckArgs`, then for an authorization the owner, the signature, and the
+    /// suffix. A check states no rent cap in its text: a bunker's suffix states it.
+    fn check(data: &'d [u8], accounts: Vec<AccountMeta>, authorizes: bool) -> Result<Self, VerifyError> {
+        let bad = || VerifyError::BadVerifyIntent(0);
+        let mut reader = Reader(data.get(8..).ok_or_else(bad)?);
+        let intent = reader.bytes().ok_or_else(bad)?;
+        let outputs = reader.bytes().ok_or_else(bad)?;
+        let bumps = reader.bytes().ok_or_else(bad)?;
+        let _builder_bumps = reader.bytes().ok_or_else(bad)?;
+        let layout = reader.array::<20>().ok_or_else(bad)?;
+        let _chain_len = reader.array::<1>().ok_or_else(bad)?;
+        let _instructions = reader.bytes().ok_or_else(bad)?;
+        let nested = reader.bytes().ok_or_else(bad)?;
+        let labels = match reader.array::<1>().ok_or_else(bad)? {
+            [0] => CheckLabels::default(),
+            [1] => CheckLabels::read(reader.bytes().ok_or_else(bad)?).ok_or_else(bad)?,
+            _ => return Err(bad()),
+        };
+        let authorization = match authorizes {
+            true => Some(authorization(&mut reader).ok_or_else(bad)?),
+            false => None,
+        };
+
+        if !reader.0.is_empty() {
+            return Err(bad());
+        }
+
+        Ok(Self {
+            intent,
+            outputs,
+            bumps,
+            rent_cap: 0,
+            expires_at: layout.last_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes)).ok_or_else(bad)?,
+            nested,
+            book: labels.book,
+            hints: labels.hints,
+            accounts,
+            authorization,
+        })
+    }
+}
+
+/// A check's `labels`: the book, then the index of each entry that the message prints.
+#[derive(Default)]
+struct CheckLabels {
+    book: Option<Address>,
+    hints: Option<Vec<u16>>,
+}
+
+impl CheckLabels {
+    fn read(bytes: &[u8]) -> Option<Self> {
+        let (book, hints) = bytes.split_first_chunk::<32>()?;
+        let (hints, rest) = hints.as_chunks::<2>();
+
+        rest.is_empty().then(|| Self {
+            book: Some(Address(*book)),
+            hints: Some(hints.iter().map(|hint| u16::from_le_bytes(*hint)).collect()),
+        })
+    }
+}
+
+fn authorization<'d>(reader: &mut Reader<'d>) -> Option<CallAuthorization<'d>> {
+    let owner = Address(*reader.array::<32>()?);
+    let signature = *reader.array::<64>()?;
+    let suffix = reader.bytes()?;
+
+    Some(CallAuthorization { owner, signature, suffix })
+}
+
+/// Renders `call` from `chain`, or names the accounts that it still needs. A signer's book names
+/// its owner "your vault": the registry checked, when the call ran, that the book is a signer's.
+pub fn render_landed_call<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<LandedCallStep, VerifyError> {
+    let instruction = Instruction { program: REGISTRY_PROGRAM, accounts: call.accounts.clone(), data: Vec::new() };
+    let verify = DecodedVerify {
+        position: 0,
+        instruction: &instruction,
+        intent: call.intent,
+        outputs: call.outputs,
+        bumps: call.bumps,
+        rent_cap: call.rent_cap,
+        expires_at: call.expires_at,
+        flow: &[],
+        nested: call.nested,
+        segment: 0..1,
+        built: 1..1,
+    };
+    let [fee, rent] = [FEE_PAYER, RENT_PAYER].map(|index| account(&verify, index));
+    let (fee, rent) = (fee?, rent?);
+    let payers = Payers { fee: &fee, rent: &rent };
+    let signers: Vec<Address> = call.accounts.iter().map(|meta| meta.address).collect();
+    let labeled = Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref() };
+    let whole = full_intent(&verify, chain, &[])?;
+    let whole = whole.as_ref().map(|whole| whole.bytes.as_slice());
+
+    match (part(&verify, whole, payers, chain, labeled)?, whole) {
+        (Part::Missing(addresses), _) => Ok(LandedCallStep::Fetch(addresses)),
+        (Part::Rendered(rendered), Some(whole)) => {
+            let display = display(&verify, whole, payers, chain, labeled)?;
+
+            Ok(LandedCallStep::Done(Box::new(RenderedCall { text: rendered.part.text(), display })))
+        }
+        (Part::Rendered(_), None) => Err(VerifyError::BadVerifyIntent(0)),
+    }
+}
+
+/// The interface's display, after [`part`] resolved the recipe from the same accounts.
+fn display<C: Chain>(
+    verify: &DecodedVerify<'_>,
+    whole: &[u8],
+    payers: Payers<'_>,
+    chain: &C,
+    labeled: Labeled<'_>,
+) -> Result<String, VerifyError> {
+    let bad = || VerifyError::BadVerifyIntent(0);
+    let intent = Intent::parse(whole).map_err(|_| bad())?;
+    let document_of = |index, kind, id| {
+        let address = account(verify, index)?;
+        let account = chain.account(&address).ok_or_else(bad)?;
+
+        document(&address, &account, kind, id)
+    };
+    let interface = document_of(INTERFACE_VERSION, DocumentKind::Interface, intent.interface())?;
+    let implementation = document_of(IMPLEMENTATION_VERSION, DocumentKind::Implementation, intent.implementation())?;
+    let mut recipe = Recipe::parse(interface, implementation, whole, payers).map_err(PlanError::from)?;
+
+    if let Resolution::Missing(_) = recipe.resolve(chain).map_err(PlanError::from)? {
+        return Err(bad());
+    }
+
+    let names = labeled.names(chain, &recipe)?;
+    let values = Values { outputs: verify.outputs, names: &names, ..Values::new(&recipe, chain) };
+    let template = recipe.interface().display().map_err(PlanError::from)?;
+
+    Ok(values.render(template, Column::Display).map_err(PlanError::from)?)
+}

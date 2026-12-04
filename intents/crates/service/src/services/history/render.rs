@@ -1,0 +1,154 @@
+//! The intents of a page of landed transactions, rendered together. Each round reads every account
+//! that any call still needs in one `getMultipleAccounts`, through the cache, so a page costs at
+//! most [`MAX_RENDER_ROUNDS`] reads however many intents it holds.
+
+use serde_json::{json, Value};
+
+use sdp_intents_chain::{CachedRpc, Freshness};
+use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
+use sdp_intents_planner::{
+    render_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, RenderedCall,
+};
+use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
+use sdp_intents_spec::{Address, Intent};
+
+use crate::registry::VersionChoice;
+use crate::ServiceError;
+
+/// A call reads its versions first, then the accounts that its recipe resolves, its mints, and
+/// the signer's book. Nested witnesses take a round each.
+pub const MAX_RENDER_ROUNDS: usize = 6;
+
+/// Each call's intent as JSON, its text, and its display, in the order of `calls`.
+pub async fn render_page(chain: &CachedRpc, calls: &[&LandedCall<'_>]) -> Result<Vec<Value>, ServiceError> {
+    let mut accounts = AccountMap::default();
+    let mut results: Vec<Option<Result<RenderedCall, String>>> = vec![None; calls.len()];
+    let mut missing = documents_and_publishers(calls);
+
+    for _ in 0..MAX_RENDER_ROUNDS {
+        if !missing.is_empty() {
+            let fetched = chain.accounts(&missing, Freshness::Published).await?;
+            accounts.insert_fetched(&missing, fetched);
+        }
+
+        missing = Vec::new();
+
+        for (call, result) in calls.iter().zip(results.iter_mut()).filter(|(_, result)| result.is_none()) {
+            match render_landed_call(call, &accounts) {
+                Ok(LandedCallStep::Fetch(addresses)) => missing.extend(addresses),
+                Ok(LandedCallStep::Done(rendered)) => *result = Some(Ok(*rendered)),
+                Err(error) => *result = Some(Err(error.to_string())),
+            }
+        }
+
+        missing.sort_unstable_by_key(|address| address.0);
+        missing.dedup();
+
+        if missing.is_empty() {
+            break;
+        }
+    }
+
+    Ok(calls
+        .iter()
+        .zip(results)
+        .map(|(call, result)| {
+            let rendered = result.unwrap_or_else(|| Err("the text needs more reads than a page allows".to_owned()));
+
+            intent_json(call, rendered, &accounts)
+        })
+        .collect())
+}
+
+/// The version accounts and the publishers of every call, which every render and every intent's
+/// JSON reads.
+fn documents_and_publishers(calls: &[&LandedCall<'_>]) -> Vec<Address> {
+    let mut addresses: Vec<Address> = calls
+        .iter()
+        .filter_map(|call| Intent::parse(call.intent()).ok())
+        .flat_map(|intent| {
+            let ids = [
+                (DocumentKind::Interface, *intent.interface()),
+                (DocumentKind::Implementation, *intent.implementation()),
+            ];
+
+            ids.into_iter().flat_map(|(kind, id)| [version(kind, &id).address().ok(), Some(id.publisher)])
+        })
+        .flatten()
+        .collect();
+
+    addresses.sort_unstable_by_key(|address| address.0);
+    addresses.dedup();
+    addresses
+}
+
+fn version(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
+    VersionChoice { kind, organization: id.publisher, name_hash: id.name_hash, version: id.version }
+}
+
+/// `{ interface, implementation, inputs, options, message, display, signed }`. `message` is the
+/// text that the owner signed. `signed` tells whether the owner's signature covers it, for a call
+/// that holds one. An intent that does not render holds `error`.
+fn intent_json(call: &LandedCall<'_>, rendered: Result<RenderedCall, String>, accounts: &AccountMap) -> Value {
+    let mut intent = decompiled(call, accounts).unwrap_or_else(|error| json!({ "decodeError": error }));
+    let Some(fields) = intent.as_object_mut() else { return intent };
+
+    match rendered {
+        Ok(rendered) => {
+            let signed = SignedText::of(&rendered.text, call.authorization.as_ref());
+
+            fields.insert("message".to_owned(), Value::from(signed.text));
+            fields.insert("display".to_owned(), Value::from(rendered.display));
+            fields.insert("signed".to_owned(), signed.verified.map_or(Value::Null, Value::from));
+        }
+        Err(error) => {
+            fields.insert("error".to_owned(), Value::from(error));
+        }
+    }
+
+    intent
+}
+
+/// The intent with its interface and implementation by name and version, and its inputs by name.
+fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, String> {
+    let intent = Intent::parse(call.intent()).map_err(|error| error.to_string())?;
+    let document = |kind, id: &DocumentIdV1| {
+        let version = version(kind, id);
+        let account = version.address().ok().and_then(|address| accounts.get(&address).cloned());
+
+        version.document(account).map_err(|error| error.message)
+    };
+    let interface = document(DocumentKind::Interface, intent.interface())?;
+    let implementation = document(DocumentKind::Implementation, intent.implementation())?;
+    let organizations: Organizations = [intent.interface().publisher, intent.implementation().publisher]
+        .into_iter()
+        .filter_map(|publisher| {
+            let name = crate::resources::organization_name(&accounts.get(&publisher)?.data)?;
+
+            Some((publisher, name))
+        })
+        .collect();
+    let documents = IntentDocumentBytes { interface: &interface, implementation: &implementation };
+
+    decompile_intent(call.intent(), documents, &organizations).map_err(|error| error.to_string())
+}
+
+/// The text that the owner signed: the intent's part, then an authorization's suffix.
+pub(super) struct SignedText {
+    pub(super) text: String,
+    /// Whether the owner's signature covers the text, for a call that holds one.
+    pub(super) verified: Option<bool>,
+}
+
+impl SignedText {
+    pub(super) fn of(part: &str, authorization: Option<&CallAuthorization<'_>>) -> Self {
+        let Some(authorization) = authorization else { return Self { text: part.to_owned(), verified: None } };
+        let bytes = [part.as_bytes(), authorization.suffix].concat();
+        let signature = solana_signature::Signature::from(authorization.signature);
+
+        Self {
+            verified: Some(signature.verify(&authorization.owner.0, &bytes)),
+            text: String::from_utf8_lossy(&bytes).into_owned(),
+        }
+    }
+}

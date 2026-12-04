@@ -142,6 +142,7 @@ async fn run(args: Args) -> Result<(), String> {
         private_bunker: private_bunker(&args)?,
         bunker_relay,
         found_witnesses: FoundWitnesses::default(),
+        history: sdp_intents_service::LandedHistory::default(),
         bunker_owners: BunkerOwners::default(),
         registry: RegistryListing::default(),
         remote: RemoteTransport::new(endpoints).map_err(|error| error.to_string())?,

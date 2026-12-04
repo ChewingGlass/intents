@@ -37,6 +37,7 @@ pub(crate) fn service_with(mocks: MocksMap) -> Arc<Service> {
         private_bunker: None,
         bunker_relay: None,
         found_witnesses: FoundWitnesses::default(),
+        history: crate::LandedHistory::default(),
         bunker_owners: BunkerOwners::default(),
         registry: RegistryListing::default(),
         remote: RemoteTransport::new(EndpointPolicy::Public).unwrap(),

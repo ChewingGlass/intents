@@ -13,7 +13,7 @@ use crate::{AccountMeta, Instruction, Limit, PlanError};
 pub use sdp_intents_registry_client::REGISTRY_PROGRAM;
 pub(crate) use sdp_intents_spec::VERSION_HEADER_LEN;
 /// `Sysvar1nstructions1111111111111111111111111`.
-const INSTRUCTIONS_SYSVAR: Address = Address([
+pub(crate) const INSTRUCTIONS_SYSVAR: Address = Address([
     6, 167, 213, 23, 24, 123, 209, 102, 53, 218, 212, 4, 85, 253, 194, 192, 193, 36, 198, 143, 33, 86, 117, 165, 219,
     186, 203, 95, 8, 0, 0, 0,
 ]);

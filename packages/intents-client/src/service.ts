@@ -379,6 +379,45 @@ export interface LabelList {
   entries: LabelEntry[];
 }
 
+/// One intent of a landed transaction, as the wallet's history shows it. `message` is the text that
+/// the owner signed, rendered from the chain as it is now. `signed` tells whether the owner's
+/// signature covers that text, for a bunker's intent. A label that changed since makes it `false`.
+/// An intent that does not render holds `error`, and one that does not decode `decodeError`.
+export interface HistoryIntent {
+  interface?: string;
+  implementation?: string;
+  inputs?: Record<string, unknown>;
+  message?: string;
+  display?: string;
+  signed?: boolean | null;
+  error?: string;
+  decodeError?: string;
+}
+
+interface HistoryTransaction {
+  signature: string;
+  slot: string;
+  blockTime: number | null;
+  status: "succeeded" | "failed";
+  /// Why the transaction failed, in short.
+  error?: string;
+  /// The change of the wallet's lamports, as a decimal integer.
+  lamportsChange: string | null;
+  /// Why the service cannot read the transaction, which then shows as `other`.
+  readError?: string;
+}
+
+/// A transaction with no registry call is `other`, such as a plain transfer in.
+export type HistoryEntry =
+  | (HistoryTransaction & { kind: "intents"; intents: HistoryIntent[] })
+  | (HistoryTransaction & { kind: "other" });
+
+/// A page of a wallet's history, newest first. `next` is the `before` of the following page.
+export interface WalletHistory {
+  transactions: HistoryEntry[];
+  next: string | null;
+}
+
 export interface BunkerTransaction {
   transaction: NonNullable<Plan["transaction"]>;
   instructions: number;
@@ -563,6 +602,10 @@ export function serviceClient(base: string) {
     /// An organization's list by its id, such as `chewing.glass/assets`.
     labelList: (id: string) => get<LabelList>(`/v1/labels/${idPath(id)}`),
     book: (owner: string) => get<LabelList>(`/v1/labels/book/${owner}`),
+    walletHistory: (wallet: string, before: string | null, limit: number) =>
+      get<WalletHistory>(
+        `/v1/wallets/${wallet}/history?limit=${limit}${before === null ? "" : `&before=${before}`}`
+      ),
     privateBunker: (owner: string) => get<PrivateBunker>(`/v1/bunker/private/${owner}`),
     privateNotes: (owner: string, derivation: string) =>
       send<PrivateNotes>("/v1/bunker/private/notes", { owner, derivation }),

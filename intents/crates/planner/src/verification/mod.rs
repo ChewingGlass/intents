@@ -20,10 +20,12 @@ use sdp_intents_render::MessagePart;
 mod decode;
 mod error;
 mod flow;
+mod landed_call;
 mod message;
 mod transaction;
 
 pub use error::VerifyError;
+pub use landed_call::{render_landed_call, CallAuthorization, LandedCall, LandedCallStep, RenderedCall};
 pub use transaction::{verify_transaction, verify_transaction_labeled};
 /// A version account holds the 8-byte discriminator, the version, and the publish slot, then the
 /// document.

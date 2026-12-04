@@ -118,6 +118,8 @@ export interface Activity {
   title: string;
   description: string;
   time: string;
+  /** The transaction, which the vault's history lists once devnet holds it. */
+  signature?: string;
 }
 
 /// The time of day of an activity, such as `14:05`.
@@ -132,7 +134,7 @@ export function now(): string {
 /// What `title` adds to the page once its transaction `signature` lands.
 export function landedOnDevnet(title: string, signature: string): Landed {
   return {
-    activity: { title, description: `Landed in ${short(signature)}`, time: now() },
+    activity: { title, description: `Landed in ${short(signature)}`, time: now(), signature },
     event: `${title}: landed on devnet`,
   };
 }
