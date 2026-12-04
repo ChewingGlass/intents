@@ -200,7 +200,7 @@ function ConnectedApp(props: {
         onDisconnect={props.onDisconnect}
       />
       <main className="flex min-w-0 flex-1 flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))]">
-        <Notices vaultError={vaultError} vaultFunding={session.vaultFunding} />
+        <Notices vaultError={vaultError} />
         {route.page === "wallet" && <WalletPage {...shared} activity={activity} />}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {reading && route.page === "multisig" && (
@@ -223,16 +223,11 @@ function ConnectedApp(props: {
   );
 }
 
-function Notices(props: { vaultError: string | null; vaultFunding: string | null }) {
+function Notices(props: { vaultError: string | null }) {
   return (
     <>
       {props.vaultError !== null && (
         <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
-      )}
-      {props.vaultFunding !== null && (
-        <p className="type-body-xs text-subtle">
-          The page did not fund your vault ({props.vaultFunding}). Send it devnet SOL to act.
-        </p>
       )}
     </>
   );
