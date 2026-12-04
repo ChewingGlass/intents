@@ -96,6 +96,17 @@ impl Build<'_> {
         let account = create.address()?;
         let rent = rent_exempt_minimum(create.space)?;
         let fund = [&TRANSFER.to_le_bytes()[..], &rent.to_le_bytes()].concat();
+
+        self.instruction(&SYSTEM, &[Meta::create_funder(), Meta::writable(&account)], &fund)?;
+        self.allocate_with_seed(create)?;
+
+        Ok(account)
+    }
+
+    /// Allocates and assigns the account of `create`, which holds lamports already. `create.base`
+    /// signs, so nobody else can allocate the address.
+    pub fn allocate_with_seed(&mut self, create: &CreateAccountWithSeed<'_>) -> Result<(), BuildError> {
+        let account = create.address()?;
         let seed_len = u64::try_from(create.seed.len()).map_err(|_| BuildError::TooLarge)?;
         let allocate: Vec<u8> = [
             &ALLOCATE_WITH_SEED.to_le_bytes()[..],
@@ -107,10 +118,7 @@ impl Build<'_> {
         ]
         .concat();
 
-        self.instruction(&SYSTEM, &[Meta::create_funder(), Meta::writable(&account)], &fund)?;
-        self.instruction(&SYSTEM, &[Meta::writable(&account), Meta::signer(create.base)], &allocate)?;
-
-        Ok(account)
+        self.instruction(&SYSTEM, &[Meta::writable(&account), Meta::signer(create.base)], &allocate)
     }
 
     /// Moves `lamports` from `from`, which signs, to `to`.

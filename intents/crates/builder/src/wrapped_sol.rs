@@ -1,54 +1,54 @@
 //! Native SOL around a token instruction. Programs such as klend and Whirlpool take wrapped SOL, so a
-//! build wraps the owner's lamports in the owner's wrapped SOL account before the instruction, and
-//! unwraps them after it.
+//! build wraps the owner's lamports in a temporary wrapped SOL account before the instruction, and
+//! closes it to the owner after it.
 //!
-//! The build creates the owner's wrapped SOL account idempotently, funded by the owner, and always
-//! closes it to the owner, so the build is the same whether or not the account exists. The guards
-//! count a wrapped SOL account's lamports in its owner's SOL (`DESIGN.md` 4.5), so closing one that
-//! someone created first, or that already held wrapped SOL, pays all of it to the owner. The rent
-//! payer funds nothing.
+//! The account is at a seed of the owner and exists only inside the transaction. So the build is the
+//! same whatever the owner's other accounts hold, and the guards see only the owner's SOL. Only the
+//! owner can allocate the address. Lamports that someone sent to it first go to the owner with the
+//! close. The owner funds the account, and the rent payer funds nothing.
 
-use pinocchio::account::AccountView;
 use pinocchio::address::Address;
 use sdp_intents_engine::token::{self, TOKEN_ACCOUNT_LEN};
 
-use crate::account::Slot;
 use crate::programs::TOKEN;
-use crate::system::rent_exempt_minimum;
-use crate::token::token_slot;
+use crate::system::{rent_exempt_minimum, CreateAccountWithSeed};
 use crate::{Build, BuildError, Meta};
 
 /// `So11111111111111111111111111111111111111112`, the native mint of SPL Token.
 pub const WRAPPED_SOL: Address = Address::new_from_array(token::WRAPPED_SOL.0);
 
+const SEED: &str = "sdp-wrapped-sol";
+const INITIALIZE_ACCOUNT_3: u8 = 18;
 const CLOSE_ACCOUNT: u8 = 9;
-const SYNC_NATIVE: u8 = 17;
 
 /// How the owner holds a token that the build moves: in its token account of the mint, or as SOL
-/// through its wrapped SOL account.
+/// through a temporary wrapped SOL account.
 pub enum Holding {
     Token,
     Sol(WrappedSol),
 }
 
-/// The owner's wrapped SOL account.
+impl Holding {
+    /// The account that the token instruction takes: `token_account`, or the wrapped SOL account.
+    pub fn account<'a>(&'a self, token_account: &'a Address) -> &'a Address {
+        match self {
+            Self::Token => token_account,
+            Self::Sol(wrapped) => &wrapped.account,
+        }
+    }
+}
+
+/// The owner's temporary wrapped SOL account.
 pub struct WrappedSol {
     account: Address,
     owner: Address,
 }
 
 impl WrappedSol {
-    /// An account that no program created, or an SPL Token account of `owner` for wrapped SOL with
-    /// no delegate and no close authority, which the build can close to the owner. The ATA program
-    /// checks the address.
-    pub fn read(account: &AccountView, owner: &Address) -> Result<Self, BuildError> {
-        match token_slot(account)? {
-            Slot::Uninitialized => {}
-            Slot::Initialized(token) if token.is_closable_wrapped_sol_of(owner) => {}
-            Slot::Initialized(_) | Slot::Foreign => return Err(BuildError::WrongAccounts),
-        }
+    pub fn of(owner: &Address) -> Result<Self, BuildError> {
+        let account = seeded(owner)?.address()?;
 
-        Ok(Self { account: *account.address(), owner: *owner })
+        Ok(Self { account, owner: *owner })
     }
 
     pub fn address(&self) -> &Address {
@@ -56,27 +56,30 @@ impl WrappedSol {
     }
 
     /// What the owner must hold to wrap `lamports`: those, and the rent of the account until the
-    /// close returns it. It counts the rent whether or not the account exists, so the refusal is
-    /// the same for a plan and its transaction.
+    /// close returns it.
     pub fn lamports_needed(&self, lamports: u64) -> Result<u64, BuildError> {
-        let space = u64::try_from(TOKEN_ACCOUNT_LEN).map_err(|_| BuildError::TooLarge)?;
-
-        lamports.checked_add(rent_exempt_minimum(space)?).ok_or(BuildError::TooLarge)
+        lamports.checked_add(rent_exempt_minimum(token_account_space()?)?).ok_or(BuildError::TooLarge)
     }
 }
 
+fn token_account_space() -> Result<u64, BuildError> {
+    u64::try_from(TOKEN_ACCOUNT_LEN).map_err(|_| BuildError::TooLarge)
+}
+
+fn seeded(owner: &Address) -> Result<CreateAccountWithSeed<'_>, BuildError> {
+    Ok(CreateAccountWithSeed { base: owner, seed: SEED, space: token_account_space()?, owner: &TOKEN })
+}
+
 impl Build<'_> {
-    /// Creates the wrapped SOL account idempotently, funded by its owner.
-    pub fn open_wrapped_sol(&mut self, wrapped: &WrappedSol) -> Result<(), BuildError> {
-        let funder = Meta::writable_signer(&wrapped.owner);
+    /// Moves `lamports` and the rent from the owner to the account, allocates it, and makes it the
+    /// owner's wrapped SOL account. It holds `lamports` and whatever the address held before.
+    pub fn open_wrapped_sol(&mut self, wrapped: &WrappedSol, lamports: u64) -> Result<(), BuildError> {
+        self.transfer_lamports(&wrapped.owner, &wrapped.account, wrapped.lamports_needed(lamports)?)?;
+        self.allocate_with_seed(&seeded(&wrapped.owner)?)?;
 
-        self.create_associated_token_account_funded_by(funder, &wrapped.account, &wrapped.owner, &WRAPPED_SOL, &TOKEN)
-    }
+        let initialize = [&[INITIALIZE_ACCOUNT_3][..], wrapped.owner.as_ref()].concat();
 
-    /// Moves `lamports` from the owner into the account, then syncs its amount.
-    pub fn wrap_sol(&mut self, wrapped: &WrappedSol, lamports: u64) -> Result<(), BuildError> {
-        self.transfer_lamports(&wrapped.owner, &wrapped.account, lamports)?;
-        self.instruction(&TOKEN, &[Meta::writable(&wrapped.account)], &[SYNC_NATIVE])
+        self.instruction(&TOKEN, &[Meta::writable(&wrapped.account), Meta::readonly(&WRAPPED_SOL)], &initialize)
     }
 
     /// Closes the account to its owner, which gets all its wrapped SOL and its rent as lamports.

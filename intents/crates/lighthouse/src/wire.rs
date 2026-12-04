@@ -20,7 +20,6 @@ const LOG_SILENT: u8 = 0;
 const GREATER_THAN_OR_EQUAL: u8 = 4;
 const EQUAL: u8 = 0;
 
-const INFO_LAMPORTS: u8 = 0;
 const INFO_DATA_LENGTH: u8 = 1;
 const INFO_KNOWN_OWNER: u8 = 3;
 const KNOWN_PROGRAM_SYSTEM: u8 = 0;
@@ -33,9 +32,11 @@ const DELTA_DATA: u8 = 1;
 const DELTA_LAMPORTS: u8 = 0;
 const DELTA_U64: u8 = 6;
 const DELTA_BYTES: u8 = 8;
+const TOKEN_OWNER: u8 = 1;
 const TOKEN_AMOUNT: u8 = 2;
 const TOKEN_DELEGATE: u8 = 3;
 const TOKEN_DELEGATED_AMOUNT: u8 = 6;
+const TOKEN_CLOSE_AUTHORITY: u8 = 7;
 const LESS_THAN_OR_EQUAL: u8 = 5;
 /// The borsh tags of `None` and `Some`.
 const NONE: u8 = 0;
@@ -252,20 +253,6 @@ pub(crate) fn system_frame(account: &Address, data_len: u64) -> LighthouseInstru
     instruction
 }
 
-/// Fails unless `account` holds no lamports, so the runtime deletes it after the transaction. It
-/// needs no snapshot.
-pub(crate) fn no_lamports(account: &Address) -> LighthouseInstruction {
-    let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
-    instruction
-        .bytes(&[ASSERT_ACCOUNT_INFO_MULTI, LOG_SILENT])
-        .leb128(1)
-        .bytes(&[INFO_LAMPORTS])
-        .bytes(&0u64.to_le_bytes())
-        .bytes(&[EQUAL]);
-
-    instruction
-}
-
 /// Fails unless the token account holds at least `min`. It needs no snapshot.
 pub(crate) fn amount_at_least(account: &Address, min: u64) -> LighthouseInstruction {
     let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
@@ -273,6 +260,22 @@ pub(crate) fn amount_at_least(account: &Address, min: u64) -> LighthouseInstruct
         .bytes(&[ASSERT_TOKEN_ACCOUNT, LOG_SILENT, TOKEN_AMOUNT])
         .bytes(&min.to_le_bytes())
         .bytes(&[GREATER_THAN_OR_EQUAL]);
+
+    instruction
+}
+
+/// Fails unless the token account's owner is `owner`.
+pub(crate) fn token_owner_is(account: &Address, owner: &Address) -> LighthouseInstruction {
+    let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
+    instruction.bytes(&[ASSERT_TOKEN_ACCOUNT, LOG_SILENT, TOKEN_OWNER]).bytes(&owner.0).bytes(&[EQUAL]);
+
+    instruction
+}
+
+/// Fails unless the token account has no close authority.
+pub(crate) fn no_close_authority(account: &Address) -> LighthouseInstruction {
+    let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
+    instruction.bytes(&[ASSERT_TOKEN_ACCOUNT, LOG_SILENT, TOKEN_CLOSE_AUTHORITY, NONE, EQUAL]);
 
     instruction
 }
@@ -338,6 +341,16 @@ mod tests {
         overflowed.bytes(&[0; MAX_DATA]).bytes(&[0]);
 
         assert!(overflowed.data().is_empty());
+    }
+
+    /// `AssertTokenAccount` with `Owner` (1) and `CloseAuthority` (7), as Lighthouse 2.0.0 lays
+    /// them out.
+    #[test]
+    fn pins_the_owner_and_close_authority_checks() {
+        let owner = token_owner_is(&Address([2; 32]), &Address([3; 32]));
+
+        assert_eq!(owner.data(), [&[9u8, 0, 1][..], &[3; 32], &[0]].concat());
+        assert_eq!(no_close_authority(&Address([2; 32])).data(), [9, 0, 7, 0, 0]);
     }
 
     #[test]

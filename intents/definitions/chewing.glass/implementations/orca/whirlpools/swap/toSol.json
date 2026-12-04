@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap.toSol",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.swap@^1",
   "annotations": {
-    "rent": "The owner funds a new wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
+    "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
   },
   "applies": [
     { "value": "{inputs.buy}", "equals": "11111111111111111111111111111111" },
@@ -32,9 +32,9 @@
   "postConditions": [
     { "invokesOnly": [
         "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
-        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "11111111111111111111111111111111",
         "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
       ],
-      "message": "only Orca Whirlpool, ATA, and SPL Token instructions run" }
+      "message": "only Orca Whirlpool, System, and SPL Token instructions run" }
   ]
 }

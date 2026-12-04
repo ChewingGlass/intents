@@ -2,7 +2,9 @@
 //! run under CPI, so the registry's `check_intent_after` evaluates the same guards against the
 //! guarded accounts before and after the span, with the bounds that the assertions encode.
 
-use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, OWNER};
+use sdp_intents_engine::token::{
+    is_token_account, AMOUNT, CLOSE_AUTHORITY, CLOSE_AUTHORITY_TAG, DELEGATE, DELEGATED_AMOUNT, DELEGATE_TAG, OWNER,
+};
 use sdp_intents_spec::Address;
 
 use crate::assertions::Guard;
@@ -34,7 +36,10 @@ impl Guard<'_, '_> {
 
         for guard in &guards.new_accounts {
             let account = find(&guard.address).ok_or(GuardError::Violated)?;
+            let none = |tag: core::ops::Range<usize>| account.data.get(tag) == Some(&[0; 4][..]);
+            let owned = account.data.get(OWNER) == Some(&guard.owner.0[..]);
             check(is_token(account) && amount(account.data)? >= guard.min)?;
+            check(owned && none(DELEGATE_TAG) && none(CLOSE_AUTHORITY_TAG))?;
         }
 
         for guard in &guards.authorities {
@@ -44,10 +49,6 @@ impl Guard<'_, '_> {
                 before.data.get(range.clone()).is_some() && before.data.get(range.clone()) == after.data.get(range)
             });
             check(unchanged)?;
-        }
-
-        for address in &guards.closed {
-            check(find(address).is_some_and(|account| account.lamports == 0))?;
         }
 
         for guard in &guards.frames {

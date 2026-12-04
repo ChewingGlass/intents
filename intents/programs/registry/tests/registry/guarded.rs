@@ -101,8 +101,9 @@ fn verifies_a_token_transfer_that_its_sender_pays_for() {
 
     let rent = setup.svm.minimum_balance_for_rent_exemption(165);
     // Rule 3 adds the sender's token account: its owner, delegate, and close authority. The inflow
-    // adds an assertion on the recipient's new token account, and the signing sender a frame.
-    assert_eq!(lighthouse_count(&plan), 10);
+    // adds four assertions on the recipient's new token account (its amount, its owner, no delegate,
+    // and no close authority), and the signing sender a frame.
+    assert_eq!(lighthouse_count(&plan), 13);
     let rent_sol = format!("0.{rent:09}");
     let rent_sol = rent_sol.trim_end_matches('0');
     assert!(plan.message.contains(&format!("\nRent: up to {rent_sol} SOL\n")), "{}", plan.message);
@@ -113,6 +114,24 @@ fn verifies_a_token_transfer_that_its_sender_pays_for() {
     println!("verify_intent with assertions, splToken.transfer: {units} CU, the plan {} CU", plan.units_consumed);
 
     let destination = associated_token_account(&setup.to.pubkey(), &mint);
+    assert_eq!(token_amount(&setup.svm, &destination), Some(100_000_000));
+}
+
+/// Someone creates the recipient's token account, empty, after the plan. An empty account that only
+/// its owner controls gets the guards of a missing one, so the plan still lands.
+#[test]
+fn a_recipient_token_account_created_after_the_plan_keeps_the_plan() {
+    let mut setup = setup(definitions::SPL_TOKEN_TRANSFER).unwrap();
+    let mint = Keypair::new().pubkey();
+    let source = associated_token_account(&setup.from.pubkey(), &mint);
+    let destination = associated_token_account(&setup.to.pubkey(), &mint);
+    set_mint(&mut setup.svm, &mint, 6).unwrap();
+    set_token_account(&mut setup.svm, &source, &mint, &setup.from.pubkey(), 500_000_000).unwrap();
+    let plan = plan(&setup, "splToken.transfer", &mint, 100_000_000, &setup.from.pubkey()).unwrap();
+
+    set_token_account(&mut setup.svm, &destination, &mint, &setup.to.pubkey(), 0).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
+
     assert_eq!(token_amount(&setup.svm, &destination), Some(100_000_000));
 }
 

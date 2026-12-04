@@ -12,10 +12,10 @@ use sdp_intents_engine::Recipe;
 use sdp_intents_spec::Address;
 
 use crate::controlled::AuthorityField;
-use crate::guards::{GuardInputs, GuardedAccount, Guards, TokenGuard};
+use crate::guards::{GuardInputs, GuardedAccount, Guards, NewAccountGuard, TokenGuard};
 use crate::wire::{
-    amount_at_least, delegate_is, delegated_at_most, no_lamports, system_frame, LighthouseInstruction, Memory, Source,
-    TOKEN_AMOUNT_OFFSET,
+    amount_at_least, delegate_is, delegated_at_most, no_close_authority, system_frame, token_owner_is,
+    LighthouseInstruction, Memory, Source, TOKEN_AMOUNT_OFFSET,
 };
 use crate::GuardError;
 
@@ -84,9 +84,8 @@ impl Guard<'_, '_> {
             .iter()
             .zip(slots.iter().skip(guards.lamports.len()))
             .flat_map(|(guard, slot)| self.token_checks(guard, slot.offset));
-        let new_account_checks = guards.new_accounts.iter().map(|guard| amount_at_least(&guard.address, guard.min));
+        let new_account_checks = guards.new_accounts.iter().flat_map(new_account_checks);
         let frame_checks = guards.frames.iter().map(|guard| system_frame(&guard.address, guard.data_len));
-        let closed_checks = guards.closed.iter().map(no_lamports);
         let authority_slots = slots.iter().skip(guards.lamports.len().saturating_add(guards.tokens.len()));
         let authority_checks = authority_fields(&guards).zip(authority_slots).map(|((address, field), slot)| {
             self.memory.bytes_unchanged(address, slot.offset, field.bytes.start, field_len(field))
@@ -98,7 +97,6 @@ impl Guard<'_, '_> {
             .chain(authority_checks)
             .chain(new_account_checks)
             .chain(frame_checks)
-            .chain(closed_checks)
             .chain(close)
             .collect();
 
@@ -142,6 +140,17 @@ impl Guard<'_, '_> {
 
         amount.into_iter().chain(authorities).chain(delegation).collect()
     }
+}
+
+/// The checks of an account that the span creates for an inflow. They go on the heap, because four
+/// instructions on the stack overflow an SBF frame.
+fn new_account_checks(guard: &NewAccountGuard) -> Vec<LighthouseInstruction> {
+    alloc::vec![
+        amount_at_least(&guard.address, guard.min),
+        token_owner_is(&guard.address, &guard.owner),
+        delegate_is(&guard.address, None),
+        no_close_authority(&guard.address),
+    ]
 }
 
 /// Each authority field of each authority guard, in order.

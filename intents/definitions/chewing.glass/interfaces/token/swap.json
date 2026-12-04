@@ -11,7 +11,7 @@
       "chewing.glass/pumpFun.curve.swap.sell": ["1.0.0"],
       "chewing.glass/orca.whirlpools.swap": ["1.0.0"],
       "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.0"],
-      "chewing.glass/orca.whirlpools.swap.toSol": ["1.0.0"]
+      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.0"]
     }
   },
   "inputs": [

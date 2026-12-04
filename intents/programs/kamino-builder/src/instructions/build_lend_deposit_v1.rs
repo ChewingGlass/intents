@@ -62,12 +62,12 @@ fn build_deposit(
     build.ensure_associated_token_account(accounts.owner_share_account, accounts.owner, &share_mint, &TOKEN)?;
 
     if let Holding::Sol(wrapped) = &liquidity {
-        build.open_wrapped_sol(wrapped)?;
-        build.wrap_sol(wrapped, deposit.amount)?;
+        build.open_wrapped_sol(wrapped, deposit.amount)?;
     }
 
+    let source = liquidity.account(accounts.owner_asset_account.address());
     kamino::push(build, &lend::refresh(pubkey(accounts.vault.address()), &reserve))?;
-    kamino::push(build, &lend::deposit(accounts, &reserve, deposit.amount))?;
+    kamino::push(build, &lend::deposit(accounts, source, &reserve, deposit.amount))?;
 
     if let Holding::Sol(wrapped) = &liquidity {
         build.close_wrapped_sol(wrapped)?;

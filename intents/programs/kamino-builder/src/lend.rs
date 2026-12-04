@@ -39,12 +39,12 @@ pub(crate) fn flags(reserve: &Reserve) -> ReserveFlags {
     }
 }
 
-/// Where the owner's liquidity moves: its token account of the asset, or its SOL through its
-/// wrapped SOL account.
+/// Where the owner's liquidity moves: its token account of the asset, or its SOL through a
+/// temporary wrapped SOL account.
 pub(crate) fn owner_liquidity(reserve: &Reserve, accounts: &VaultAccounts<'_>) -> Result<Holding, Stop> {
     match is_sol(accounts.asset, &address(&reserve.liquidity.mint_pubkey))? {
         false => Ok(Holding::Token),
-        true => Ok(Holding::Sol(WrappedSol::read(accounts.owner_asset_account, accounts.owner)?)),
+        true => Ok(Holding::Sol(WrappedSol::of(accounts.owner)?)),
     }
 }
 
@@ -74,7 +74,13 @@ pub(crate) fn refresh(address: Pubkey, reserve: &Reserve) -> Instruction {
     })
 }
 
-pub(crate) fn deposit(accounts: &VaultAccounts<'_>, reserve: &Reserve, amount: u64) -> Instruction {
+/// `liquidity` is the account that the owner's liquidity leaves from.
+pub(crate) fn deposit(
+    accounts: &VaultAccounts<'_>,
+    liquidity: &Address,
+    reserve: &Reserve,
+    amount: u64,
+) -> Instruction {
     let deposit_accounts = DepositReserveLiquidityAccounts {
         owner: pubkey(accounts.owner),
         reserve: pubkey(accounts.vault.address()),
@@ -83,7 +89,7 @@ pub(crate) fn deposit(accounts: &VaultAccounts<'_>, reserve: &Reserve, amount: u
         reserve_liquidity_mint: reserve.liquidity.mint_pubkey,
         reserve_liquidity_supply: reserve.liquidity.supply_vault,
         reserve_collateral_mint: reserve.collateral.mint_pubkey,
-        user_source_liquidity: pubkey(accounts.owner_asset_account.address()),
+        user_source_liquidity: pubkey(liquidity),
         user_destination_collateral: pubkey(accounts.owner_share_account.address()),
         liquidity_token_program: reserve.liquidity.token_program,
     };
@@ -91,7 +97,13 @@ pub(crate) fn deposit(accounts: &VaultAccounts<'_>, reserve: &Reserve, amount: u
     deposit_reserve_liquidity(deposit_accounts, amount)
 }
 
-pub(crate) fn redeem(accounts: &VaultAccounts<'_>, reserve: &Reserve, collateral: u64) -> Instruction {
+/// `liquidity` is the account that the owner's liquidity goes to.
+pub(crate) fn redeem(
+    accounts: &VaultAccounts<'_>,
+    liquidity: &Address,
+    reserve: &Reserve,
+    collateral: u64,
+) -> Instruction {
     let redeem_accounts = RedeemReserveCollateralAccounts {
         owner: pubkey(accounts.owner),
         lending_market: reserve.lending_market,
@@ -101,7 +113,7 @@ pub(crate) fn redeem(accounts: &VaultAccounts<'_>, reserve: &Reserve, collateral
         reserve_collateral_mint: reserve.collateral.mint_pubkey,
         reserve_liquidity_supply: reserve.liquidity.supply_vault,
         user_source_collateral: pubkey(accounts.owner_share_account.address()),
-        user_destination_liquidity: pubkey(accounts.owner_asset_account.address()),
+        user_destination_liquidity: pubkey(liquidity),
         liquidity_token_program: reserve.liquidity.token_program,
     };
 

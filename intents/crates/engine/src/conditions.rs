@@ -57,32 +57,6 @@ pub(crate) struct ConditionValues<'r, 'a> {
     pub(crate) outputs: &'r [u8],
 }
 
-/// The System program's address names SOL as a mint.
-const SOL: Address = Address([0; 32]);
-
-/// Whether `owner`'s wrapped SOL counts in its SOL: a condition bounds its SOL, and none names
-/// wrapped SOL of the owner as a token. The guards and the planner both fold by this rule.
-pub fn folds_wrapped_sol(conditions: &[Condition], owner: &Address) -> bool {
-    let bounds_sol = conditions.iter().any(|condition| match *condition {
-        Condition::Outflow { from, mint, .. } => from == *owner && mint == SOL,
-        Condition::Inflow { to, mint, .. } => to == *owner && mint == SOL,
-        Condition::NoOtherOutflows { from } => from == *owner,
-        Condition::NoAuthorityChange { .. }
-        | Condition::InvokesOnly
-        | Condition::Delegates { .. }
-        | Condition::NoDelegate { .. } => false,
-    });
-    let names_wrapped_sol = conditions.iter().any(|condition| match *condition {
-        Condition::Outflow { from: party, mint, .. }
-        | Condition::Inflow { to: party, mint, .. }
-        | Condition::Delegates { from: party, mint, .. }
-        | Condition::NoDelegate { from: party, mint } => party == *owner && mint == crate::token::WRAPPED_SOL,
-        Condition::NoOtherOutflows { .. } | Condition::NoAuthorityChange { .. } | Condition::InvokesOnly => false,
-    });
-
-    bounds_sol && !names_wrapped_sol
-}
-
 impl<'a> Recipe<'a> {
     /// `outputs` holds the interface's outputs in borsh, as a builder returns them.
     pub fn conditions<'r>(

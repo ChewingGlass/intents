@@ -37,9 +37,13 @@ pub const OWNER: Range<usize> = 32..64;
 pub const AMOUNT: Range<usize> = 64..72;
 /// The delegate's `COption`: a 4-byte tag, then the address.
 pub const DELEGATE: Range<usize> = 72..108;
+/// The tag of the delegate's `COption`, which is zero for none.
+pub const DELEGATE_TAG: Range<usize> = 72..76;
 pub const DELEGATED_AMOUNT: Range<usize> = 121..129;
 /// The close authority's `COption`: a 4-byte tag, then the address.
 pub const CLOSE_AUTHORITY: Range<usize> = 129..165;
+/// The tag of the close authority's `COption`, which is zero for none.
+pub const CLOSE_AUTHORITY_TAG: Range<usize> = 129..133;
 
 pub fn is_token_program(owner: &Address) -> bool {
     *owner == TOKEN_PROGRAM || *owner == TOKEN_2022_PROGRAM
@@ -57,18 +61,13 @@ pub fn is_token_account(owner: &Address, data: &[u8]) -> bool {
         || extension_account_type(owner, data) == Some(ACCOUNT_TYPE_ACCOUNT)
 }
 
-/// The owner of `data`, owned by `owner`, when it is an SPL Token account of wrapped SOL with no
-/// delegate and no close authority, so that only its owner moves or closes it. Its lamports are SOL
-/// of that owner, so the guards count them in the owner's SOL, and a build may close an existing one
-/// (`DESIGN.md` 4.5).
-pub fn closable_wrapped_sol_owner(owner: &Address, data: &[u8]) -> Option<Address> {
-    let mint = data.get(MINT)?;
-    let authority = data.get(OWNER)?.try_into().ok().map(Address)?;
-    let no_delegate = data.get(DELEGATE.start..DELEGATE.start + 4)? == [0; 4];
-    let no_close_authority = data.get(CLOSE_AUTHORITY.start..CLOSE_AUTHORITY.start + 4)? == [0; 4];
-    let wrapped = *owner == TOKEN_PROGRAM && data.len() == TOKEN_ACCOUNT_LEN && mint == WRAPPED_SOL.0;
+/// Whether `data`, owned by `owner`, is a token account that holds nothing and that only its owner
+/// controls: no amount, no delegate, and no close authority. Anyone can create an associated token
+/// account in this state, so the guards treat it as one that does not exist.
+pub fn is_blank_token_account(owner: &Address, data: &[u8]) -> bool {
+    let empty = |range: Range<usize>| data.get(range).is_some_and(|bytes| bytes.iter().all(|byte| *byte == 0));
 
-    (wrapped && no_delegate && no_close_authority).then_some(authority)
+    is_token_account(owner, data) && empty(AMOUNT) && empty(DELEGATE_TAG) && empty(CLOSE_AUTHORITY_TAG)
 }
 
 /// The account type of a Token-2022 account with extensions.

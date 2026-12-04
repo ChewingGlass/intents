@@ -26,7 +26,7 @@ unit-test:
 
 # The onchain programs are a separate workspace, with its own Cargo.lock.
 build-programs:
-    cd programs && for manifest in */Cargo.toml; do if grep -q cdylib "$manifest"; then cargo build-sbf --manifest-path "$manifest"; fi; done
+    programs/build-sbf.sh
 
 # The IDL of each Anchor program, in `programs/target/idl`. `deploy-surfnet.mjs` places each one
 # beside its program, so that Solana Explorer decodes the instructions.

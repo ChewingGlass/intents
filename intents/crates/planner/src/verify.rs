@@ -8,12 +8,8 @@ use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef};
 
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
-use sdp_intents_engine::folds_wrapped_sol;
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
-use sdp_intents_engine::token::{
-    closable_wrapped_sol_owner, is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER,
-    WRAPPED_SOL,
-};
+use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER};
 use sdp_intents_render::{Table, Values};
 
 /// The rent-exempt minimum is 6,960 lamports for each byte of data and for the 128 bytes that the
@@ -127,7 +123,6 @@ impl<'v, 'a> Verification<'v, 'a> {
     pub(crate) fn check(&self, guarantees: &[String]) -> Result<(), PlanError> {
         self.check_payers()?;
         self.check_signer_authorities()?;
-        self.check_folded_accounts_closed()?;
 
         let conditions = self.conditions()?;
 
@@ -281,7 +276,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     /// What `from` loses of `mint`. A SOL outflow leaves out what `from` pays as a payer.
     fn outflow(&self, from: &Address, mint: &Address) -> u128 {
         if *mint == Address::default() {
-            return u128::from(self.sol_loss(from).saturating_sub(self.payer_allowance(from)));
+            return u128::from(self.lamport_loss(from).saturating_sub(self.payer_allowance(from)));
         }
 
         u128::try_from(self.token_change(from, mint).saturating_neg()).unwrap_or(0)
@@ -289,10 +284,9 @@ impl<'v, 'a> Verification<'v, 'a> {
 
     fn inflow(&self, to: &Address, mint: &Address) -> u128 {
         if *mint == Address::default() {
-            let gain = self.snapshot(to).map_or(0, |snapshot| {
-                let before = snapshot.before.lamports.saturating_add(self.folded_wrapped_sol(to));
-                snapshot.after.lamports.saturating_sub(before)
-            });
+            let gain = self
+                .snapshot(to)
+                .map_or(0, |snapshot| snapshot.after.lamports.saturating_sub(snapshot.before.lamports));
 
             return u128::from(gain);
         }
@@ -321,11 +315,10 @@ impl<'v, 'a> Verification<'v, 'a> {
             allowed_mints.push(mint);
         }
 
-        let folded = self.folds_wrapped_sol(from);
-        let lamports_hold = u128::from(self.sol_loss(from)) <= sol_allowed;
+        let lamports_hold = u128::from(self.lamport_loss(from)) <= sol_allowed;
         let tokens_hold = self
             .token_accounts_of(from)
-            .filter(|mint| !allowed_mints.contains(mint) && !(folded && *mint == WRAPPED_SOL))
+            .filter(|mint| !allowed_mints.contains(mint))
             .all(|mint| self.token_change(from, &mint) >= 0);
 
         Ok(lamports_hold && tokens_hold)
@@ -334,15 +327,10 @@ impl<'v, 'a> Verification<'v, 'a> {
     /// The owner, the delegate, and the close authority of each token account of `owner` stay. A
     /// `delegates` postcondition judges the delegate of an account of a mint in `delegated`.
     fn no_authority_change(&self, owner: &Address, delegated: &[Address]) -> bool {
-        let folded = self.folds_wrapped_sol(owner);
-
         self.snapshots.iter().all(|snapshot| {
             let Some(before) = token_account(&snapshot.before).filter(|account| account.authority == *owner) else {
                 return true;
             };
-            if folded && closable_wrapped_sol_owner(&snapshot.before.owner, &snapshot.before.data) == Some(*owner) {
-                return true;
-            }
             let delegate_free = delegated.contains(&before.mint);
 
             token_account(&snapshot.after).is_some_and(|after| {
@@ -466,61 +454,6 @@ impl<'v, 'a> Verification<'v, 'a> {
         let rent_payer_spend = self.lamport_loss(rent_payer).saturating_sub(fee);
 
         self.funded_rent().min(rent_payer_spend)
-    }
-
-    /// Whether `owner`'s wrapped SOL accounts count in its SOL, by the rule and the onchain
-    /// conditions that the lamport guard reads (`sdp_intents_lighthouse`), for an owner that the
-    /// transaction changes.
-    fn folds_wrapped_sol(&self, owner: &Address) -> bool {
-        let onchain = self.values.recipe.onchain_conditions(self.values.outputs);
-        let Ok(conditions) = onchain.and_then(|all| all.collect::<Result<Vec<_>, _>>()) else {
-            return false;
-        };
-
-        self.snapshot(owner).is_some() && folds_wrapped_sol(&conditions, owner)
-    }
-
-    /// Each wrapped SOL account that counts in its owner's SOL ends with no lamports, as the guards
-    /// require, so none survives without its authority guards.
-    fn check_folded_accounts_closed(&self) -> Result<(), PlanError> {
-        let open = self.snapshots.iter().find(|snapshot| {
-            closable_wrapped_sol_owner(&snapshot.before.owner, &snapshot.before.data)
-                .is_some_and(|owner| self.folds_wrapped_sol(&owner) && snapshot.after.lamports > 0)
-        });
-
-        match open {
-            Some(snapshot) => Err(PlanError::CheckFailed(format!(
-                "the wrapped SOL account {} stays open",
-                sdp_intents_render::base58(&snapshot.address)
-            ))),
-            None => Ok(()),
-        }
-    }
-
-    /// The lamports that `owner`'s wrapped SOL accounts held before, when they count in its SOL.
-    fn folded_wrapped_sol(&self, owner: &Address) -> u64 {
-        if !self.folds_wrapped_sol(owner) {
-            return 0;
-        }
-
-        self.snapshots
-            .iter()
-            .filter(|snapshot| {
-                closable_wrapped_sol_owner(&snapshot.before.owner, &snapshot.before.data) == Some(*owner)
-            })
-            .map(|snapshot| snapshot.before.lamports)
-            .fold(0u64, u64::saturating_add)
-    }
-
-    /// What `address` loses of SOL, counting what its wrapped SOL accounts held as its own.
-    fn sol_loss(&self, address: &Address) -> u64 {
-        self.snapshot(address).map_or(0, |snapshot| {
-            snapshot
-                .before
-                .lamports
-                .saturating_add(self.folded_wrapped_sol(address))
-                .saturating_sub(snapshot.after.lamports)
-        })
     }
 
     fn lamport_loss(&self, address: &Address) -> u64 {

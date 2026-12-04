@@ -106,18 +106,15 @@ fn build_swap(build: &mut Build<'_>, accounts: &BuildSwapV1, request: &SwapReque
     };
 
     let input_holding = input_holding(owner_input, &input, owner, request)?;
-    let output_holding = output_holding(owner_output, &output, owner, request)?;
+    let output_holding = output_holding(&output, owner, request)?;
 
     match &input_holding {
-        Holding::Sol(wrapped) => {
-            build.open_wrapped_sol(wrapped)?;
-            build.wrap_sol(wrapped, request.amount)?;
-        }
+        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped, request.amount)?,
         Holding::Token => {}
     }
 
     match &output_holding {
-        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
+        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped, 0)?,
         Holding::Token => {
             build.ensure_associated_token_account(owner_output, owner, &output.mint, &output.token_program)?
         }
@@ -156,8 +153,8 @@ fn direction(pool: &WhirlpoolHeadV1, input: &Address, output: &Address) -> core:
     }
 }
 
-/// The token program that owns `mint`, and the owner's associated token account for it. SOL is the
-/// owner's wrapped SOL account.
+/// The token program that owns `mint`, and the owner's associated token account for it. SOL is a
+/// temporary wrapped SOL account.
 fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> core::result::Result<Side, Stop> {
     let (traded, token_program, is_sol) = match *mint.address() == SYSTEM {
         true => (WRAPPED_SOL, TOKEN, true),
@@ -170,12 +167,15 @@ fn side(build: &mut Build<'_>, owner: &Address, mint: &AccountView) -> core::res
             (*mint.address(), program, false)
         }
     };
-    let owner_account = build.associated_token_address(owner, &traded, &token_program)?;
+    let owner_account = match is_sol {
+        true => *WrappedSol::of(owner)?.address(),
+        false => build.associated_token_address(owner, &traded, &token_program)?,
+    };
 
     Ok(Side { mint: traded, token_program, owner_account, is_sol })
 }
 
-/// SOL in draws on the owner's lamports, and on the rent of a new wrapped SOL account until the close.
+/// SOL in draws on the owner's lamports, and on the rent of the wrapped SOL account until the close.
 fn input_holding(
     account: &AccountView,
     input: &Side,
@@ -190,7 +190,7 @@ fn input_holding(
         return Ok(Holding::Token);
     }
 
-    let wrapped = WrappedSol::read(account, owner)?;
+    let wrapped = WrappedSol::of(owner)?;
 
     if request.owner_lamports < request.amount {
         return Err(Refusal::InsufficientBalance.into());
@@ -203,18 +203,13 @@ fn input_holding(
     Ok(Holding::Sol(wrapped))
 }
 
-/// SOL out goes to the owner's wrapped SOL account, which the build then closes to the owner.
-fn output_holding(
-    account: &AccountView,
-    output: &Side,
-    owner: &Address,
-    request: &SwapRequest,
-) -> core::result::Result<Holding, Stop> {
+/// SOL out goes to a temporary wrapped SOL account, which the build then closes to the owner.
+fn output_holding(output: &Side, owner: &Address, request: &SwapRequest) -> core::result::Result<Holding, Stop> {
     if !output.is_sol {
         return Ok(Holding::Token);
     }
 
-    let wrapped = WrappedSol::read(account, owner)?;
+    let wrapped = WrappedSol::of(owner)?;
 
     if request.owner_lamports < wrapped.lamports_needed(0)? {
         return Err(Refusal::NoSolForWrappedRent.into());

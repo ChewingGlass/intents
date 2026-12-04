@@ -148,10 +148,14 @@ fn lamports(svm: &LiteSVM, address: &Address) -> u64 {
     svm.get_account(address).map_or(0, |account| account.lamports)
 }
 
-fn wrapped_sol_is_closed(svm: &LiteSVM, owner: &Address) -> bool {
-    let account = token_address(owner, &WRAPPED_SOL).ok().and_then(|address| svm.get_account(&address));
+fn temporary_wrapped_sol(owner: &Address) -> Result<Address, String> {
+    let wrapped = sdp_intents_builder::wrapped_sol::WrappedSol::of(owner).map_err(|error| format!("{error:?}"))?;
 
-    account.is_none_or(|account| account.lamports == 0)
+    Ok(*wrapped.address())
+}
+
+fn wrapped_sol_is_closed(svm: &LiteSVM, owner: &Address) -> bool {
+    temporary_wrapped_sol(owner).is_ok_and(|address| lamports(svm, &address) == 0)
 }
 
 #[test]
@@ -162,10 +166,7 @@ fn swaps_sol_for_usdc_through_a_new_wrapped_account_that_it_closes() {
 
     let whirlpool = WHIRLPOOL.to_string();
     let system = SYSTEM_PROGRAM.to_string();
-    assert_eq!(
-        programs(&plan),
-        [ASSOCIATED_TOKEN, &system, TOKEN_PROGRAM, ASSOCIATED_TOKEN, &whirlpool, TOKEN_PROGRAM]
-    );
+    assert_eq!(programs(&plan), [&system, &system, TOKEN_PROGRAM, ASSOCIATED_TOKEN, &whirlpool, TOKEN_PROGRAM]);
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
@@ -181,7 +182,8 @@ fn swaps_usdc_for_sol_through_a_new_wrapped_account_that_it_closes() {
     let owner = wallets.owner.pubkey();
     let plan = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, SOL / 1_000)).unwrap()).unwrap().plan;
 
-    assert_eq!(programs(&plan), [ASSOCIATED_TOKEN, &WHIRLPOOL.to_string(), TOKEN_PROGRAM]);
+    let system = SYSTEM_PROGRAM.to_string();
+    assert_eq!(programs(&plan), [&system, &system, TOKEN_PROGRAM, &WHIRLPOOL.to_string(), TOKEN_PROGRAM]);
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
@@ -242,29 +244,28 @@ fn a_sol_swap_of_more_than_the_owner_holds_is_refused() {
 }
 
 #[test]
-fn a_swap_for_sol_into_a_wrapped_account_that_someone_else_funded_pays_it_all_to_the_owner() {
-    let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 5, usdc: 100 * USDC_UNIT };
+fn lamports_that_someone_sent_to_the_wrapped_sol_address_go_to_the_owner() {
+    let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 0, usdc: 100 * USDC_UNIT };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
-    let wrapped_lamports = lamports(&svm, &token_address(&owner, &WRAPPED_SOL).unwrap());
+    svm.airdrop(&temporary_wrapped_sol(&owner).unwrap(), 1_000_000).unwrap();
     let plan = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, SOL / 1_000)).unwrap()).unwrap().plan;
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert!(lamports(&svm, &owner) >= OWNER_FLOAT + SOL / 1_000 + wrapped_lamports);
+    assert!(lamports(&svm, &owner) >= OWNER_FLOAT + SOL / 1_000 + 1_000_000);
     assert!(wrapped_sol_is_closed(&svm, &owner));
 }
 
 #[test]
-fn swaps_sol_through_an_existing_wrapped_account_and_closes_it_to_the_owner() {
+fn a_sol_swap_leaves_the_owners_wrapped_sol_account_alone() {
     let holdings = Holdings { lamports: 2 * SOL, wrapped_sol: 5, usdc: 0 };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
-    let wrapped_lamports = lamports(&svm, &token_address(&owner, &WRAPPED_SOL).unwrap());
     let plan = prepare(&svm, &documents(&wallets, &sol_for_usdc(SOL, USDC_UNIT)).unwrap()).unwrap().plan;
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert_eq!(lamports(&svm, &owner), SOL + wrapped_lamports);
-    assert!(wrapped_sol_is_closed(&svm, &owner));
+    assert_eq!(lamports(&svm, &owner), SOL);
+    assert_eq!(balance(&svm, &owner, &WRAPPED_SOL).unwrap(), 5);
 }

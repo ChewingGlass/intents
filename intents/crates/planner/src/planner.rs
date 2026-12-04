@@ -577,8 +577,8 @@ mod tests {
 
     /// The segment snapshots the sender's token account and asserts the outflow around the two
     /// built instructions, in its one simulation. Rule 3 adds three assertions on its authorities,
-    /// the implementation's inflow adds one on the recipient's new token account, and the signing
-    /// fee payer adds its frame.
+    /// the implementation's inflow adds four on the recipient's new token account (its amount, its
+    /// owner, no delegate, and no close authority), and the signing fee payer adds its frame.
     #[test]
     fn assertions_guard_the_segment() {
         let documents = Compiled::compile(
@@ -602,6 +602,9 @@ mod tests {
                 LIGHTHOUSE_PROGRAM,
                 LIGHTHOUSE_PROGRAM,
                 LIGHTHOUSE_PROGRAM,
+                LIGHTHOUSE_PROGRAM,
+                LIGHTHOUSE_PROGRAM,
+                LIGHTHOUSE_PROGRAM,
                 LIGHTHOUSE_PROGRAM
             ]
         );
@@ -610,7 +613,7 @@ mod tests {
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
 
         assert_eq!(plan.intents[0].span, 1..3);
-        assert_eq!(plan.transaction.instructions.len(), 10);
+        assert_eq!(plan.transaction.instructions.len(), 13);
         assert!(plan.message.contains("Checked: guarantees\nRent: up to 0.00203928 SOL"));
     }
 

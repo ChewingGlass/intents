@@ -97,10 +97,8 @@ jobs:
       # The tests load each program's build and the mainnet programs, checked against pinned hashes.
       - name: Build the programs
         run: |
+          programs/build-sbf.sh
           cd programs
-          for manifest in */Cargo.toml; do
-            if grep -q cdylib "$manifest"; then cargo build-sbf --manifest-path "$manifest"; fi
-          done
           cargo build-sbf --manifest-path private-earn/Cargo.toml --features private --sbf-out-dir target/deploy/private
 
       - name: Fetch the mainnet programs

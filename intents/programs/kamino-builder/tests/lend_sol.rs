@@ -138,6 +138,12 @@ fn lamports(svm: &anchor_v2_testing::litesvm::LiteSVM, address: &Address) -> u64
     svm.get_account(address).map_or(0, |account| account.lamports)
 }
 
+fn temporary_wrapped_sol(owner: &Address) -> Result<Address, String> {
+    let wrapped = sdp_intents_builder::wrapped_sol::WrappedSol::of(owner).map_err(|error| format!("{error:?}"))?;
+
+    Ok(*wrapped.address())
+}
+
 #[test]
 fn deposits_sol_through_a_new_wrapped_account_that_it_closes() {
     let Setup { mut svm, wallets } = setup(Holdings { lamports: 2 * SOL, wrapped_sol: 0, collateral: 0 }).unwrap();
@@ -147,35 +153,27 @@ fn deposits_sol_through_a_new_wrapped_account_that_it_closes() {
     let klend = KLEND.to_string();
     assert_eq!(
         programs(&plan),
-        [ASSOCIATED_TOKEN, ASSOCIATED_TOKEN, SYSTEM_PROGRAM, TOKEN_PROGRAM, &klend, &klend, TOKEN_PROGRAM]
+        [ASSOCIATED_TOKEN, SYSTEM_PROGRAM, SYSTEM_PROGRAM, TOKEN_PROGRAM, &klend, &klend, TOKEN_PROGRAM]
     );
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
     assert_eq!(lamports(&svm, &owner), SOL);
-    assert!(svm.get_account(&token_address(&owner, &WRAPPED_SOL).unwrap()).is_none_or(|account| account.lamports == 0));
+    assert_eq!(lamports(&svm, &temporary_wrapped_sol(&owner).unwrap()), 0);
     assert!(balance(&svm, &owner, &COLLATERAL_MINT).unwrap() > 0);
 }
 
 #[test]
-fn deposits_sol_through_an_existing_wrapped_account_and_closes_it_to_the_owner() {
+fn a_sol_deposit_leaves_the_owners_wrapped_sol_account_alone() {
     let holdings = Holdings { lamports: 2 * SOL, wrapped_sol: 5, collateral: 0 };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
-    let wrapped = token_address(&owner, &WRAPPED_SOL).unwrap();
-    let wrapped_lamports = lamports(&svm, &wrapped);
     let plan = prepare(&svm, &documents(&wallets, &sol_deposit(SOL, 1)).unwrap()).unwrap();
-
-    let klend = KLEND.to_string();
-    assert_eq!(
-        programs(&plan),
-        [ASSOCIATED_TOKEN, ASSOCIATED_TOKEN, SYSTEM_PROGRAM, TOKEN_PROGRAM, &klend, &klend, TOKEN_PROGRAM]
-    );
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert_eq!(lamports(&svm, &owner), SOL + wrapped_lamports);
-    assert_eq!(lamports(&svm, &wrapped), 0);
+    assert_eq!(lamports(&svm, &owner), SOL);
+    assert_eq!(balance(&svm, &owner, &WRAPPED_SOL).unwrap(), 5);
 }
 
 #[test]
@@ -186,13 +184,13 @@ fn withdraws_sol_through_a_new_wrapped_account_that_it_closes() {
     let plan = prepare(&svm, &documents(&wallets, &sol_withdrawal(SOL, SOL)).unwrap()).unwrap();
 
     let klend = KLEND.to_string();
-    assert_eq!(programs(&plan), [ASSOCIATED_TOKEN, &klend, &klend, TOKEN_PROGRAM]);
+    assert_eq!(programs(&plan), [SYSTEM_PROGRAM, SYSTEM_PROGRAM, TOKEN_PROGRAM, &klend, &klend, TOKEN_PROGRAM]);
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
     assert!(lamports(&svm, &owner) > OWNER_FLOAT + SOL);
     assert_eq!(balance(&svm, &owner, &COLLATERAL_MINT).unwrap(), 0);
-    assert!(svm.get_account(&token_address(&owner, &WRAPPED_SOL).unwrap()).is_none_or(|account| account.lamports == 0));
+    assert_eq!(lamports(&svm, &temporary_wrapped_sol(&owner).unwrap()), 0);
 }
 
 #[test]
@@ -260,32 +258,16 @@ fn a_sol_deposit_of_more_than_the_owner_holds_is_refused() {
 }
 
 #[test]
-fn a_sol_withdrawal_into_a_wrapped_account_with_a_delegate_is_refused() {
-    let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 5, collateral: SOL };
-    let Setup { mut svm, wallets } = setup(holdings).unwrap();
-    let wrapped = token_address(&wallets.owner.pubkey(), &WRAPPED_SOL).unwrap();
-    let mut account = svm.get_account(&wrapped).unwrap();
-    account.data.get_mut(72..108).unwrap().copy_from_slice(&[&[1, 0, 0, 0][..], &[9; 32]].concat());
-    svm.set_account(wrapped, account).unwrap();
-
-    let result = prepare(&svm, &documents(&wallets, &sol_withdrawal(SOL, 1)).unwrap());
-
-    let wrong_accounts = pinocchio::error::ProgramError::from(sdp_intents_builder::BuildError::WrongAccounts);
-    let error = format!("{:?}", result.err());
-    assert!(error.contains(&format!("{wrong_accounts:?}")), "{error}");
-}
-
-#[test]
-fn a_sol_withdrawal_into_a_wrapped_account_that_someone_else_funded_pays_it_all_to_the_owner() {
-    let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 5, collateral: SOL };
+fn lamports_that_someone_sent_to_the_wrapped_sol_address_go_to_the_owner() {
+    let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 0, collateral: SOL };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
-    let wrapped = token_address(&owner, &WRAPPED_SOL).unwrap();
-    let wrapped_lamports = lamports(&svm, &wrapped);
+    let temporary = temporary_wrapped_sol(&owner).unwrap();
+    svm.airdrop(&temporary, 1_000_000).unwrap();
     let plan = prepare(&svm, &documents(&wallets, &sol_withdrawal(SOL, SOL)).unwrap()).unwrap();
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert!(lamports(&svm, &owner) > OWNER_FLOAT + SOL + wrapped_lamports);
-    assert_eq!(lamports(&svm, &wrapped), 0);
+    assert!(lamports(&svm, &owner) > OWNER_FLOAT + SOL + 1_000_000);
+    assert_eq!(lamports(&svm, &temporary), 0);
 }

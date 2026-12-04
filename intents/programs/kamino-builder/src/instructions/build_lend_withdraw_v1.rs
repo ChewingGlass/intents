@@ -64,11 +64,12 @@ fn build_withdrawal(
             &address(&reserve.liquidity.mint_pubkey),
             &address(&reserve.liquidity.token_program),
         )?,
-        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped)?,
+        Holding::Sol(wrapped) => build.open_wrapped_sol(wrapped, 0)?,
     }
 
+    let destination = liquidity.account(accounts.owner_asset_account.address());
     kamino::push(build, &lend::refresh(pubkey(accounts.vault.address()), &reserve))?;
-    kamino::push(build, &lend::redeem(accounts, &reserve, withdrawal.shares))?;
+    kamino::push(build, &lend::redeem(accounts, destination, &reserve, withdrawal.shares))?;
 
     if let Holding::Sol(wrapped) = &liquidity {
         build.close_wrapped_sol(wrapped)?;
