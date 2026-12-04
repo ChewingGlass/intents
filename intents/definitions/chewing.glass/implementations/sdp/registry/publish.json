@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/sdp.registry.publish",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.publish@^1.1",
   "message": "publish {outputs.kind} {outputs.document} from buffer {inputs.buffer} as {inputs.authority}; its SHA-256 is {outputs.documentHash}; {outputs.effects}",
