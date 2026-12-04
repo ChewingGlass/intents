@@ -20,6 +20,14 @@ export const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 // biome-ignore lint/security/noSecrets: a public program id.
 export const TOKEN_2022_PROGRAM = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+// biome-ignore lint/security/noSecrets: a public program id.
+export const TOKEN_METADATA_PROGRAM = "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s";
+
+/// A mint that the vault can mint more of, and the token program that owns it.
+export interface MintableToken {
+  mint: string;
+  program: string;
+}
 
 export const SOL_MINT = SYSTEM_PROGRAM;
 

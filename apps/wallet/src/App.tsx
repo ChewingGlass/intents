@@ -128,6 +128,7 @@ function useSessionWallet(session: Session): SessionWallet {
     stakes: reading?.stakes ?? [],
     validators: validators.data ?? [],
     collectibles: reading?.collectibles ?? [],
+    mintable: reading?.mintable ?? [],
     coins: reading?.coins ?? [],
     book: book.data ?? [],
     offered: offered.data ?? null,

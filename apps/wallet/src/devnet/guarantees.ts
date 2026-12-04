@@ -2,7 +2,7 @@
 // filled with the request's own inputs. The chain checks these, so the page renders them from the
 // registry and not from its own estimate.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import type { AmountDisplay, InterfaceDefinition } from "@sdp/intents-client/service";
 
 import { contact, type WalletState } from "@/data";
 import { implementationDocument, interfaceDocument, registryListing } from "@/devnet/documents";
@@ -74,10 +74,13 @@ export interface KnownValues {
 
 interface Filling {
   values: KnownValues;
-  /// Each amount input's mint, as the reference that its display names, such as `{inputs.mint}`.
-  amountMints: Map<string, string>;
+  /// Each amount input's display, such as `{ mint: "{inputs.mint}" }`.
+  amounts: Map<string, AmountDisplay>;
   wallet: Naming;
 }
+
+const mintOf = (display: AmountDisplay | undefined) =>
+  display !== undefined && "mint" in display ? display.mint : undefined;
 
 const AMOUNT_OF_MINT = /\{inputs\.(\w+)\} of (\{(?:inputs|outputs)\.\w+\})/g;
 
@@ -109,9 +112,16 @@ function show(name: string, filling: Filling): string {
   }
 
   if (typeof value !== "string") return JSON.stringify(value);
-  if (!filling.amountMints.has(name)) return shownText(value, filling);
 
-  const token = mintToken(filling.amountMints.get(name), filling);
+  const display = filling.amounts.get(name);
+  if (display === undefined) return shownText(value, filling);
+
+  if ("decimals" in display) {
+    const decimals = Number(referencedValue(display.decimals, filling.values));
+    return Number.isInteger(decimals) ? decimal(value, decimals) : `${value} base units`;
+  }
+
+  const token = mintToken(display.mint, filling);
   return token === undefined ? `${value} base units` : decimal(value, token.decimals);
 }
 
@@ -124,7 +134,8 @@ function showOutput(name: string, filling: Filling): string {
 /// "{inputs.amount} of {inputs.mint}" reads as "0.5 SOL" when the page knows the mint.
 function render(template: string, filling: Filling): string {
   const amountsNamed = template.replace(AMOUNT_OF_MINT, (whole, amount: string, mint: string) => {
-    const token = filling.amountMints.get(amount) === mint ? mintToken(mint, filling) : undefined;
+    const token =
+      mintOf(filling.amounts.get(amount)) === mint ? mintToken(mint, filling) : undefined;
     const value = filling.values.inputs[amount];
     if (token === undefined || typeof value !== "string") return whole;
 
@@ -181,13 +192,13 @@ export function renderConditions(
   values: KnownValues,
   wallet: Naming
 ): string[] {
-  const amountMints = new Map(
+  const amounts = new Map(
     definition.inputs.flatMap((input) => {
-      const mint = input.display?.amount?.mint;
-      return mint === undefined ? [] : [[input.name, mint] as const];
+      const display = input.display?.amount;
+      return display === undefined ? [] : [[input.name, display] as const];
     })
   );
-  const filling = { values, amountMints, wallet };
+  const filling = { values, amounts, wallet };
 
   return conditions.map((condition) => render(condition.message, filling));
 }

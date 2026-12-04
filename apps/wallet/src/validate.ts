@@ -41,7 +41,7 @@ function amountLimit(
   wallet: WalletState
 ): { max: number; owner: string } | null {
   const unit = amountUnit(action, slots);
-  if (unit === "") return null;
+  if (unit === "" || action.id === "createToken" || action.id === "mintToken") return null;
   if (action.id === "withdraw") return { max: earnedIn(wallet, slots.token), owner: "Kamino" };
 
   const source = spentFrom(action, wallet, slots);
@@ -82,6 +82,10 @@ export function tokenOptions(action: Action, slots: Slots, wallet: WalletState):
       return held.filter((symbol) => reserveFor(symbol) !== undefined);
     case "withdraw":
       return wallet.earn.map((position) => position.asset);
+    case "mintToken":
+      return wallet.holdings
+        .filter((holding) => wallet.mintable.some((token) => token.mint === holding.mint))
+        .map((holding) => holding.symbol);
     default:
       return held;
   }

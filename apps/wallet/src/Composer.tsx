@@ -340,6 +340,7 @@ const PROVIDER_LABEL: Partial<Record<Action["id"], string>> = {
   withdraw: "Vault",
   launch: "Launchpad",
   mint: "Standard",
+  createToken: "Token program",
 };
 
 type SlotProps = BuilderProps & { problems: Problems };
@@ -574,6 +575,18 @@ function SentenceSlots(props: SlotProps) {
       amount,
       "SOL of it",
     ],
+    createToken: [
+      "Create",
+      <TextSlot key="name" {...props} slot="name" label="Name" width="w-40" />,
+      "as",
+      <TextSlot key="symbol" {...props} slot="symbol" label="Symbol" width="w-28" upper />,
+      "with",
+      provider,
+      "and mint",
+      amount,
+      "of it",
+    ],
+    mintToken: ["Mint", amount, token, "to", recipient],
     mint: [
       "Mint a collectible named",
       <TextSlot key="name" {...props} slot="name" label="Name" width="w-48" />,

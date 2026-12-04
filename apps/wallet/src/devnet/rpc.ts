@@ -67,6 +67,12 @@ export async function rpc<T>(method: string, params: unknown[], result: z.ZodTyp
 
 export const LAMPORTS_PER_SOL = 1_000_000_000;
 
+/// The lamports that keep an account of `bytes` bytes rent-exempt.
+export async function rentExemption(bytes: number): Promise<bigint> {
+  // biome-ignore lint/security/noSecrets: an RPC method name.
+  return BigInt(await rpc("getMinimumBalanceForRentExemption", [bytes], z.number()));
+}
+
 export async function lamports(address: string): Promise<number> {
   return (
     await rpc("getBalance", [address, { commitment: "confirmed" }], z.object({ value: z.number() }))

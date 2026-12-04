@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { complete, predict } from "@/completions";
-import { BOB, testWallet } from "@/test/wallet";
+import { BOB, COIN_MINT, testWallet } from "@/test/wallet";
+import { TOKEN_2022_PROGRAM } from "@/tokens";
 
 const WALLET = { kind: "wallet" } as const;
 
@@ -116,5 +117,20 @@ describe("predict", () => {
   it("completes a word without a verb", () => {
     expect(text("jit")).toBe("osol");
     expect(text("sol to us")).toBe("dc");
+  });
+
+  it("reads `create token` as a new token, not a launch", () => {
+    const ids = complete("create token", testWallet(), WALLET).map(
+      (completion) => completion.action.id
+    );
+    expect(ids).toEqual(["createToken"]);
+  });
+
+  it("mints more of a token whose mint authority is the vault", () => {
+    const wallet = testWallet({ mintable: [{ mint: COIN_MINT, program: TOKEN_2022_PROGRAM }] });
+    const mint = complete("mint 5 glas to bob", wallet, WALLET).find(
+      (completion) => completion.action.id === "mintToken"
+    );
+    expect(mint?.slots).toMatchObject({ amount: "5", token: "GLAS", recipient: "bob" });
   });
 });

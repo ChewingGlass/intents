@@ -12,6 +12,7 @@ import {
   stakeOf,
   type WalletState,
 } from "@/data";
+import { utf8 } from "@/devnet/bytes";
 import type { FeePayer } from "@/devnet/fee-payer";
 import { genericIntent } from "@/devnet/generic-request";
 import { caretRange, type IntentRequest } from "@/devnet/intent";
@@ -28,12 +29,13 @@ import {
   units,
   whirlpoolMinimum,
 } from "@/devnet/quotes";
+import { rentExemption } from "@/devnet/rpc";
 import type { NewKey } from "@/devnet/send";
 import { updateStakePoolIfStale } from "@/devnet/stake-pool-update";
 import { LIQUID_STAKE_INTERFACE, reserveFor } from "@/positions";
 import { PROVIDERS, providerOf } from "@/providers";
 import { COIN_DECIMALS } from "@/pump";
-import { isKnown, poolFor, SOL_MINT, TOKENS } from "@/tokens";
+import { isKnown, poolFor, SOL_MINT, TOKEN_PROGRAM, TOKENS } from "@/tokens";
 
 const SOL_DECIMALS = TOKENS.SOL.decimals;
 const SPL_STAKE_POOL = "chewing.glass/splStakePool.liquid@1.0.0";
@@ -129,6 +131,76 @@ async function launchIntent(
   return { intent, newKeys: [mint], outputs: {} };
 }
 
+/// The decimals of a token that the vault creates.
+const CREATED_DECIMALS = 6;
+const CLASSIC_MINT_BYTES = 82;
+/// A Token-2022 mint with a metadata pointer and its metadata, before the name, symbol and uri.
+const TOKEN_2022_MINT_BYTES = 319;
+/// Token Metadata's largest metadata account, and its fee for a new one, as of December 2026.
+const TOKEN_METADATA_BYTES = 679;
+const TOKEN_METADATA_FEE = 10_000_000n;
+
+/// A token that the vault creates, with its first supply minted to the vault. The mint is a key
+/// that the page makes for it. A Token-2022 mint holds its own metadata, so its rent grows with the
+/// name, the symbol and the uri. A classic mint's metadata is a Token Metadata account.
+async function createTokenIntent(
+  action: Action,
+  slots: Slots,
+  wallet: WalletState
+): Promise<PlannedIntent | null> {
+  const provider = providerOf(action, slots, wallet);
+  if (provider === undefined) return null;
+
+  const mint = await newKey();
+  const name = slots.name.trim();
+  const uri = `${location.origin}/metadata/token.json`;
+  const classic = provider.id === "splTokenCreate";
+  const metadataBytes = [name, slots.symbol, uri].reduce((sum, text) => sum + utf8(text).length, 0);
+  const [mintRent, metadataRent] = await Promise.all([
+    rentExemption(classic ? CLASSIC_MINT_BYTES : TOKEN_2022_MINT_BYTES + metadataBytes),
+    classic ? rentExemption(TOKEN_METADATA_BYTES) : Promise.resolve(0n),
+  ]);
+  const maxCost = classic ? mintRent + metadataRent + TOKEN_METADATA_FEE : mintRent;
+  const intent = {
+    interface: caret(action.interface),
+    implementation: caret(provider.implementation),
+    inputs: {
+      creator: wallet.vault,
+      mint: mint.address,
+      name,
+      symbol: slots.symbol,
+      uri,
+      decimals: String(CREATED_DECIMALS),
+      supply: baseUnits(slots.amount, CREATED_DECIMALS),
+      mintRent: mintRent.toString(),
+      maxCost: maxCost.toString(),
+    },
+  };
+
+  return { intent, newKeys: [mint], outputs: { sol: SOL_MINT } };
+}
+
+/// More of a token whose mint authority is the vault, under the mint's own token program.
+function mintTokenIntent(action: Action, slots: Slots, wallet: WalletState): IntentRequest | null {
+  const holding = wallet.holdings.find((candidate) => candidate.symbol === slots.token);
+  const token = wallet.mintable.find((candidate) => candidate.mint === holding?.mint);
+  if (holding === undefined || token === undefined) return null;
+
+  return {
+    interface: action.interface,
+    implementation:
+      token.program === TOKEN_PROGRAM
+        ? "chewing.glass/splToken.mint@^1"
+        : "chewing.glass/token2022.mint@^1",
+    inputs: {
+      authority: wallet.vault,
+      mint: token.mint,
+      to: contact(slots.recipient, wallet)?.address ?? slots.recipient,
+      amount: baseUnits(slots.amount, holding.decimals),
+    },
+  };
+}
+
 /// A Metaplex Core collectible that the vault owns. The asset is a key that the page makes for it.
 async function mintIntent(
   action: Action,
@@ -150,7 +222,7 @@ async function mintIntent(
     },
   };
 
-  return { intent, newKeys: [asset], outputs: {} };
+  return { intent, newKeys: [asset], outputs: { sol: SOL_MINT } };
 }
 
 /// A trade on a coin's Pump.fun curve. Its minimum comes from the curve's live reserves.
@@ -363,6 +435,10 @@ export async function intentFor(
       return launchIntent(action, slots, wallet);
     case "mint":
       return mintIntent(action, slots, wallet);
+    case "createToken":
+      return createTokenIntent(action, slots, wallet);
+    case "mintToken":
+      return plain(mintTokenIntent(action, slots, wallet));
     case "propose":
       return plain(await proposeIntent(action, slots, wallet));
     case "addMember":

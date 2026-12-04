@@ -32,7 +32,17 @@ export interface Completion {
 
 /// The actions each scope offers, in the order the picker and the action cards list them.
 export const SCOPE_ACTIONS: Record<Scope["kind"], ActionId[]> = {
-  wallet: ["send", "swap", "stake", "deposit", "withdraw", "launch", "mint"],
+  wallet: [
+    "send",
+    "swap",
+    "stake",
+    "deposit",
+    "withdraw",
+    "createToken",
+    "mintToken",
+    "launch",
+    "mint",
+  ],
   multisig: ["propose", "addMember"],
 };
 
@@ -43,7 +53,9 @@ const VERBS: Partial<Record<ActionId, string[]>> = {
   stake: ["stake", "delegate"],
   deposit: ["deposit", "earn", "lend", "save"],
   withdraw: ["withdraw", "redeem"],
-  launch: ["launch", "create", "pump"],
+  launch: ["launch", "pump"],
+  createToken: ["create", "new", "issue", "token"],
+  mintToken: ["mint", "issue"],
   mint: ["mint", "collectible", "nft"],
   propose: ["send", "pay", "transfer", "propose"],
   addMember: ["add", "invite", "member"],
@@ -60,7 +72,7 @@ const verbsOf = (action: Action) =>
   action.id === "generic" ? titleWords(action) : (VERBS[action.id] ?? []);
 
 const MIN_PREFIX = 2;
-/// Shorter words, such as "to", start too many title words.
+/// Shorter words, such as "to", start too many title words and provider names.
 const MIN_TITLE_PREFIX = 3;
 
 /// The names that the typed words start, ignoring case, in the order typed. One-letter words match nothing.
@@ -132,7 +144,10 @@ function fill(typed: string[], skip: number, wallet: WalletState, scope: Scope):
     ],
     [
       "provider",
-      named(rest, [...new Set(Object.values(PROVIDERS).map((provider) => provider.name))]),
+      named(
+        rest.filter((word) => word.length >= MIN_TITLE_PREFIX),
+        [...new Set(Object.values(PROVIDERS).map((provider) => provider.name))]
+      ),
     ],
     ["multisig", multisig?.name],
   ];
@@ -192,10 +207,13 @@ function byNouns(actions: Action[], words: string[], slots: Partial<Slots>, scop
     }));
 }
 
+/// The curated actions that the registry offers. Minting more needs a token whose mint authority is
+/// the vault.
 const curatedActions = (wallet: WalletState, scope: Scope) =>
   SCOPE_ACTIONS[scope.kind]
     .map(actionOf)
-    .filter((action) => isOffered(wallet, action.interface, "interface"));
+    .filter((action) => isOffered(wallet, action.interface, "interface"))
+    .filter((action) => action.id !== "mintToken" || wallet.mintable.length > 0);
 
 /// A query that starts with a verb names an action and then its slots. Any other query, such as
 /// "usdc", "jito", "bob" or "registry", lists each action that takes every slot it names, or whose
@@ -272,6 +290,7 @@ const GRAMMAR: Partial<Record<ActionId, Step[]>> = {
   deposit: [slot("amount"), slot("token"), word("with", "on"), slot("provider")],
   withdraw: [slot("amount"), slot("token"), word("from"), slot("provider")],
   addMember: [slot("recipient")],
+  mintToken: PAYMENT,
 };
 
 const SLOT_HINTS: Record<TypedSlot, string> = {

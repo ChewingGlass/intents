@@ -29,6 +29,7 @@ const CARDS: Record<Scope["kind"], { id: ActionId; line: string }[]> = {
     { id: "swap", line: "Trade one token for another" },
     { id: "stake", line: "Earn staking rewards on SOL" },
     { id: "deposit", line: "Lend tokens for interest" },
+    { id: "createToken", line: "Your own token, minted to your vault" },
     { id: "launch", line: "A new token anyone can trade" },
     { id: "mint", line: "A collectible that your vault owns" },
   ],

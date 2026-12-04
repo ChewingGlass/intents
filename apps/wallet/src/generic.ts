@@ -3,7 +3,7 @@
 // multisig the multisig and its next index. The person types the rest and reads the text that the
 // registry renders before signing.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import { amountMintOf, type InterfaceDefinition } from "@sdp/intents-client/service";
 
 export type ScopeKind = "wallet" | "multisig";
 
@@ -77,7 +77,7 @@ function fieldKind(input: Input): FieldKind | null {
   if (input.type === "bool") return "flag";
   if (!INTEGER.test(input.type)) return null;
 
-  return input.display?.amount?.mint === undefined ? "integer" : "amount";
+  return amountMintOf(input.display?.amount) === null ? "integer" : "amount";
 }
 
 /// What the page fills for `input`, or `null` when the person types it.
@@ -110,7 +110,7 @@ export function genericAction(definition: InterfaceDefinition): GenericAction | 
     const kind = fieldKind(input);
     if (kind === null || input.name === "transactionIndex") return null;
 
-    const mint = MINT_REFERENCE.exec(input.display?.amount?.mint ?? "")?.[1] ?? null;
+    const mint = MINT_REFERENCE.exec(amountMintOf(input.display?.amount) ?? "")?.[1] ?? null;
     fields.push({
       name: input.name,
       label: capitalized(words(input.name)),

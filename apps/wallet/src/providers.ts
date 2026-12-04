@@ -14,7 +14,9 @@ export type ProviderId =
   | "pumpFunLaunch"
   | "kaminoLendDeposit"
   | "kaminoLendWithdraw"
-  | "metaplexCore";
+  | "metaplexCore"
+  | "token2022Create"
+  | "splTokenCreate";
 
 export interface Provider {
   id: ProviderId;
@@ -28,12 +30,13 @@ const provider = (
   id: ProviderId,
   action: ActionId,
   name: string,
-  implementation: string
+  implementation: string,
+  version = "1.0.0"
 ): Provider => ({
   id,
   action,
   name,
-  implementation: `chewing.glass/${implementation}@1.0.0`,
+  implementation: `chewing.glass/${implementation}@${version}`,
 });
 
 export const PROVIDERS: Record<ProviderId, Provider> = {
@@ -54,6 +57,20 @@ export const PROVIDERS: Record<ProviderId, Provider> = {
     "kamino.lend.vault.withdraw"
   ),
   metaplexCore: provider("metaplexCore", "mint", "Metaplex Core", "metaplex.core.mint"),
+  token2022Create: provider(
+    "token2022Create",
+    "createToken",
+    "Token-2022",
+    "token2022.create",
+    "2.0.0"
+  ),
+  splTokenCreate: provider(
+    "splTokenCreate",
+    "createToken",
+    "SPL Token",
+    "splToken.create",
+    "2.0.0"
+  ),
 };
 
 function isCoin(wallet: WalletState, symbol: string): boolean {
@@ -96,6 +113,8 @@ function candidates(action: Action, slots: Slots, wallet: WalletState): Provider
       return [PROVIDERS.pumpFunLaunch];
     case "mint":
       return [PROVIDERS.metaplexCore];
+    case "createToken":
+      return [PROVIDERS.token2022Create, PROVIDERS.splTokenCreate];
     default:
       return [];
   }

@@ -7,7 +7,7 @@ import type { Collectible } from "@/data";
 import { collectibleAt } from "@/devnet/collectibles";
 import { createdAccounts } from "@/devnet/created";
 import { curvesOf } from "@/devnet/curves";
-import { type MintName, mintNames, type TokenBalance, tokenBalances } from "@/devnet/holdings";
+import { type MintName, mintFacts, type TokenBalance, tokenBalances } from "@/devnet/holdings";
 import { liquidStakeValue, reserveValue } from "@/devnet/quotes";
 import { LAMPORTS_PER_SOL, multipleAccounts, type RawAccount } from "@/devnet/rpc";
 import { stakeAddresses, stakeAt } from "@/devnet/stakes";
@@ -21,7 +21,7 @@ import {
   type Validator,
 } from "@/positions";
 import { COIN_DECIMALS, type Coin } from "@/pump";
-import { type Holding, TOKENS, type TokenInfo, tokenOfMint } from "@/tokens";
+import { type Holding, type MintableToken, TOKENS, type TokenInfo, tokenOfMint } from "@/tokens";
 
 export interface VaultReading {
   holdings: Holding[];
@@ -30,6 +30,8 @@ export interface VaultReading {
   liquid: LiquidStake[];
   collectibles: Collectible[];
   coins: Coin[];
+  /** The held mints whose mint authority is the vault. */
+  mintable: MintableToken[];
 }
 
 /// A listed token, or a token by its own metadata. Its minter chose that symbol, and the page picks
@@ -154,7 +156,10 @@ export async function readVault(vault: string, validators: Validator[]): Promise
     (balance) =>
       reserveOfCollateral(balance.mint) === undefined && tokenOfMint(balance.mint) === undefined
   );
-  const names = await mintNames(unnamed.map((balance) => balance.mint));
+  const { names, mintable } = await mintFacts(
+    unnamed.map((balance) => balance.mint),
+    vault
+  );
 
   const tokens = balances
     .filter((balance) => reserveOfCollateral(balance.mint) === undefined)
@@ -169,6 +174,7 @@ export async function readVault(vault: string, validators: Validator[]): Promise
     liquid,
     stakes,
     collectibles,
+    mintable,
     coins: curves.flatMap((curve) => {
       const holding = tokens.find((token) => token.mint === curve.mint);
       if (holding === undefined) return [];

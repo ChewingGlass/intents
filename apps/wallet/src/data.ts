@@ -12,7 +12,7 @@ import {
   type Validator,
 } from "./positions";
 import type { Coin } from "./pump";
-import { type Holding, TOKENS } from "./tokens";
+import { type Holding, type MintableToken, TOKENS } from "./tokens";
 
 export interface Contact {
   name: string;
@@ -75,6 +75,8 @@ export interface WalletState {
   /** The Pump.fun coins the vault has launched or traded, with their curves. */
   coins: Coin[];
   collectibles: Collectible[];
+  /** The held tokens whose mint authority is the vault, so it can mint more of them. */
+  mintable: MintableToken[];
   multisigs: MultisigAccount[];
   /** The validators that devnet lists, which staking offers. */
   validators: Validator[];
@@ -94,6 +96,7 @@ export const INITIAL_WALLET: Omit<WalletState, "vault" | "owner" | "ownerWallet"
   liquid: [],
   coins: [],
   collectibles: [],
+  mintable: [],
   multisigs: [],
   validators: [],
   book: INITIAL_BOOK,
@@ -177,6 +180,8 @@ export type ActionId =
   | "withdraw"
   | "launch"
   | "mint"
+  | "createToken"
+  | "mintToken"
   | "propose"
   | "approve"
   | "execute"
@@ -200,11 +205,12 @@ const action = (
   id: ActionId,
   title: string,
   ids: [string, string | null],
-  slots: (keyof Slots)[]
+  slots: (keyof Slots)[],
+  version = "1.0.0"
 ): CuratedAction => ({
   id,
   title,
-  interface: `chewing.glass/${ids[0]}@1.0.0`,
+  interface: `chewing.glass/${ids[0]}@${version}`,
   implementation: ids[1] === null ? null : `chewing.glass/${ids[1]}@1.0.0`,
   slots,
 });
@@ -228,6 +234,14 @@ export const ACTIONS: CuratedAction[] = [
     ["name", "symbol", "provider", "amount"]
   ),
   action("mint", "Mint a collectible", ["collectible.mint", null], ["name", "provider"]),
+  action(
+    "createToken",
+    "Create a token",
+    ["token.create", null],
+    ["name", "symbol", "provider", "amount"],
+    "2.0.0"
+  ),
+  action("mintToken", "Mint more tokens", ["token.mint", null], ["amount", "token", "recipient"]),
   action(
     "propose",
     "Propose a payment",
@@ -364,6 +378,8 @@ export function amountUnit(action: Action, slots: Slots): string {
     case "stake":
     case "launch":
       return "SOL";
+    case "createToken":
+      return slots.symbol;
     default:
       return slots.token;
   }
@@ -441,6 +457,10 @@ export function sentence(action: Action, slots: Slots, wallet: WalletState): str
       return `Launch ${gap(slots.name)} (${gap(slots.symbol)}) on ${gap(slots.provider)} and buy ${gap(slots.amount)} SOL of it`;
     case "mint":
       return `Mint a collectible named ${gap(slots.name)} with ${gap(slots.provider)}`;
+    case "createToken":
+      return `Create ${gap(slots.name)} (${gap(slots.symbol)}) with ${gap(slots.provider)} and mint ${gap(slots.amount)} of it`;
+    case "mintToken":
+      return `Mint ${gap(slots.amount)} ${gap(slots.token)} to ${gap(shown(slots.recipient, wallet))}`;
     case "propose":
       return `Propose that ${gap(slots.multisig)} sends ${gap(slots.amount)} ${gap(slots.token)} to ${gap(shown(slots.recipient, wallet))}`;
     case "approve":

@@ -1,10 +1,14 @@
 import {
+  RiAddCircleFill,
+  RiAddCircleLine,
   RiArrowGoBackFill,
   RiArrowGoBackLine,
   RiArrowLeftRightFill,
   RiArrowLeftRightLine,
   RiCheckDoubleFill,
   RiCheckDoubleLine,
+  RiCoinFill,
+  RiCoinLine,
   RiContactsBookFill,
   RiContactsBookLine,
   RiFileList3Fill,
@@ -46,6 +50,8 @@ const WithdrawIcon = icon(RiInboxUnarchiveLine, RiInboxUnarchiveFill);
 const SwapIcon = icon(RiArrowLeftRightLine, RiArrowLeftRightFill);
 const LaunchIcon = icon(RiRocket2Line, RiRocket2Fill);
 const MintIcon = icon(RiImageAddLine, RiImageAddFill);
+const CreateTokenIcon = icon(RiCoinLine, RiCoinFill);
+const MintTokenIcon = icon(RiAddCircleLine, RiAddCircleFill);
 const GenericIcon = icon(RiFileList3Line, RiFileList3Fill);
 
 export const ACTION_ICONS: Record<ActionId | "generic", ReactNode> = {
@@ -54,6 +60,8 @@ export const ACTION_ICONS: Record<ActionId | "generic", ReactNode> = {
   swap: <SwapIcon />,
   launch: <LaunchIcon />,
   mint: <MintIcon />,
+  createToken: <CreateTokenIcon />,
+  mintToken: <MintTokenIcon />,
   stake: <StakeIcon />,
   unstake: <UnstakeIcon />,
   deposit: <DepositIcon />,

@@ -37,6 +37,10 @@ export interface InterfaceDocument {
   suggestions: string | null;
 }
 
+/// What places an amount's decimal point: a mint's decimals, or a `u8` input that holds them, for a
+/// mint that the intent creates.
+export type AmountDisplay = { mint: string } | { decimals: string };
+
 /// An interface as `intents/definitions` writes it. The service decompiles it from the registry.
 export interface InterfaceDefinition {
   id: string;
@@ -49,7 +53,7 @@ export interface InterfaceDefinition {
     type: string | { array: string };
     signer?: boolean;
     optional?: boolean;
-    display?: { amount?: { mint: string } };
+    display?: { amount?: AmountDisplay };
     labelKind?: string;
   }[];
   outputs: { name: string; type: string | { array: string } }[];
@@ -577,6 +581,11 @@ export function serviceClient(base: string) {
   };
 }
 
+/// The mint that an amount display names, or `null` when it names none.
+export function amountMintOf(display: AmountDisplay | undefined): string | null {
+  return display !== undefined && "mint" in display ? display.mint : null;
+}
+
 /// The form's view of an interface definition.
 export function interfaceForm(definition: InterfaceDefinition): InterfaceDocument {
   return {
@@ -588,7 +597,7 @@ export function interfaceForm(definition: InterfaceDefinition): InterfaceDocumen
       type: typeName(input.type),
       signer: input.signer ?? false,
       optional: input.optional ?? false,
-      amountMint: input.display?.amount?.mint ?? null,
+      amountMint: amountMintOf(input.display?.amount),
       labelKind: input.labelKind ?? null,
     })),
     outputs: definition.outputs.map((output) => ({
