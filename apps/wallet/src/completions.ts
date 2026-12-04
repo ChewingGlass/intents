@@ -44,18 +44,19 @@ const VERBS: Partial<Record<ActionId, string[]>> = {
   addMember: ["add", "invite", "member"],
 };
 
-/// A generic action starts with any word of its title.
-function verbsOf(action: Action): string[] {
-  if (action.id === "generic")
-    return action.title
-      .toLowerCase()
-      .split(/[\s()]+/)
-      .filter((word) => word !== "");
+const titleWords = (action: Action) =>
+  action.title
+    .toLowerCase()
+    .split(/[\s()]+/)
+    .filter((word) => word !== "");
 
-  return VERBS[action.id] ?? [];
-}
+/// A generic action starts with any word of its title.
+const verbsOf = (action: Action) =>
+  action.id === "generic" ? titleWords(action) : (VERBS[action.id] ?? []);
 
 const MIN_PREFIX = 2;
+/// Shorter words, such as "to", start too many title words.
+const MIN_TITLE_PREFIX = 3;
 
 /// The names that the typed words start, ignoring case, in the order typed. One-letter words match nothing.
 function namedInOrder(words: string[], names: string[]): string[] {
@@ -77,13 +78,13 @@ function named(words: string[], names: string[]): string | undefined {
   return namedInOrder(words, names)[0];
 }
 
-/// The slots that the typed words name. Every other slot stays empty. "swap 1 sol for usdc" names
-/// two tokens, and the second is what the swap receives. After "buy", the first is what it receives.
-function fill(words: string[], wallet: WalletState, scope: Scope): Partial<Slots> {
+/// The slots that `rest`, the words after any verb, name. Every other slot stays empty. "swap 1 sol
+/// for usdc" names two tokens, and the second is what the swap receives. After "buy", the first is
+/// what it receives.
+function fill(words: string[], rest: string[], wallet: WalletState, scope: Scope): Partial<Slots> {
   const multisig =
     scope.kind === "multisig" ? wallet.multisigs.find((m) => m.name === scope.name) : undefined;
   const holdings = multisig?.holdings ?? wallet.holdings;
-  const rest = words.slice(1);
   const symbols = [
     ...new Set([
       ...holdings.map((h) => h.symbol),
@@ -122,6 +123,61 @@ function fill(words: string[], wallet: WalletState, scope: Scope): Partial<Slots
   return Object.fromEntries(pairs.filter(([, value]) => value !== undefined));
 }
 
+/// Completions are keyed by interface, since every generic action has the id "generic".
+const keyOf = (action: Action) => `${action.id}:${action.interface}`;
+
+const startsVerb = (action: Action, word: string) =>
+  verbsOf(action).some((verb) => verb.startsWith(word));
+
+/// The named slots that the action takes. A provider counts only when it serves this action.
+function takenSlots(action: Action, slots: Partial<Slots>): (keyof Slots)[] {
+  const takes: readonly (keyof Slots)[] = action.slots;
+  const servesProvider = Object.values(PROVIDERS).some(
+    (provider) => provider.name === slots.provider && provider.action === action.id
+  );
+
+  return (Object.keys(slots) as (keyof Slots)[]).filter(
+    (slot) => slot !== "multisig" && takes.includes(slot) && (slot !== "provider" || servesProvider)
+  );
+}
+
+const namedCount = (slots: Partial<Slots>) =>
+  Object.keys(slots).filter((slot) => slot !== "multisig").length;
+
+const titleHolds = (action: Action, words: string[]) =>
+  words.some(
+    (word) =>
+      word.length >= MIN_TITLE_PREFIX &&
+      titleWords(action).some((titleWord) => titleWord.startsWith(word))
+  );
+
+/// The actions for a query without a verb: those that take every slot it names, or else those that
+/// take any of them, and those whose title holds one of its words. "jito" names both a pool and
+/// the JitoSOL token, and no action takes both.
+function byNouns(actions: Action[], words: string[], slots: Partial<Slots>, scope: Scope) {
+  const multisigSlot = scope.kind === "multisig" ? { multisig: scope.name } : {};
+  const takesAll = actions.filter(
+    (action) => namedCount(slots) > 0 && takenSlots(action, slots).length === namedCount(slots)
+  );
+  const takers =
+    takesAll.length > 0
+      ? takesAll
+      : actions.filter((action) => takenSlots(action, slots).length > 0);
+
+  return actions
+    .filter((action) => takers.includes(action) || titleHolds(action, words))
+    .map((action) => ({
+      action,
+      slots: {
+        ...multisigSlot,
+        ...Object.fromEntries(takenSlots(action, slots).map((slot) => [slot, slots[slot]])),
+      },
+    }));
+}
+
+/// A query that starts with a verb names an action and then its slots. Any other query, such as
+/// "usdc", "jito", "bob" or "registry", lists each action that takes every slot it names, or whose
+/// title holds one of its words.
 export function complete(query: string, wallet: WalletState, scope: Scope): Completion[] {
   const words = query
     .toLowerCase()
@@ -137,22 +193,24 @@ export function complete(query: string, wallet: WalletState, scope: Scope): Comp
 
   if (words.length === 0) {
     return actions.map((action) => ({
-      id: `action-${action.id}`,
+      id: `action-${keyOf(action)}`,
       label: action.title,
       action,
       slots: multisigSlot,
     }));
   }
 
-  return actions
-    .filter((action) => verbsOf(action).some((verb) => verb.startsWith(words[0] ?? "")))
-    .map((action) => {
-      const slots = fill(words, wallet, scope);
-      return {
-        id: `${action.id}-${query}`,
-        label: sentence(action, { ...EMPTY_SLOTS, ...slots }, wallet),
-        action,
-        slots,
-      };
-    });
+  const first = words[0] ?? "";
+  const byVerb = actions.filter((action) => startsVerb(action, first));
+  const matches =
+    byVerb.length > 0
+      ? byVerb.map((action) => ({ action, slots: fill(words, words.slice(1), wallet, scope) }))
+      : byNouns(actions, words, fill(words, words, wallet, scope), scope);
+
+  return matches.map(({ action, slots }) => ({
+    id: `${keyOf(action)}-${query}`,
+    label: sentence(action, { ...EMPTY_SLOTS, ...slots }, wallet),
+    action,
+    slots,
+  }));
 }
