@@ -5,6 +5,7 @@ import { short } from "./addresses";
 import { type GenericAction, type Offered, REFERENCE, words } from "./generic";
 import {
   type EarnPosition,
+  LIQUID_STAKE_INTERFACE,
   type LiquidStake,
   type StakePosition,
   type StakeTarget,
@@ -268,6 +269,19 @@ export const ACTIONS: CuratedAction[] = [
   ),
   action("contact", "Name an address", ["labels.add", "sdp.labels.add"], ["recipient", "label"]),
 ];
+
+/// The interfaces of the curated actions, without versions.
+export const CURATED = new Set(ACTIONS.map((action) => withoutVersion(action.interface)));
+
+/// The interfaces that a curated action or form covers, and the votes, which name a stored
+/// proposal that a form cannot pick.
+export const COVERED: ReadonlySet<string> = new Set([
+  ...CURATED,
+  withoutVersion(LIQUID_STAKE_INTERFACE),
+  "chewing.glass/multisig.create",
+  "chewing.glass/multisig.approveConfig",
+  "chewing.glass/multisig.executeConfig",
+]);
 
 export function actionOf(id: ActionId): CuratedAction {
   const found = ACTIONS.find((candidate) => candidate.id === id);

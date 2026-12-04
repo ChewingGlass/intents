@@ -7,11 +7,13 @@ import { amountMintOf, type InterfaceDefinition } from "@sdp/intents-client/serv
 
 export type ScopeKind = "wallet" | "multisig";
 
-/// What the registry offers: interface and implementation ids without versions, and the generic
-/// actions for the interfaces that no curated action covers.
+/// What the registry offers: interface and implementation ids without versions, the definition of
+/// each interface the page acts on, and the generic actions for the interfaces that no curated
+/// action covers.
 export interface Offered {
   interfaces: ReadonlySet<string>;
   implementations: ReadonlySet<string>;
+  definitions: ReadonlyMap<string, InterfaceDefinition>;
   generic: GenericAction[];
 }
 
@@ -55,14 +57,14 @@ const INTEGER = /^[ui](8|16|32|64|128)$/;
 export const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
 const MINT_REFERENCE = /^\{inputs\.(\w+)\}$/;
 
-type Input = InterfaceDefinition["inputs"][number];
+export type Input = InterfaceDefinition["inputs"][number];
 
 /// "proposeRemoveMember" as "propose remove member".
 export function words(name: string): string {
   return name.replace(/([A-Z])/g, " $1").toLowerCase();
 }
 
-function capitalized(text: string): string {
+export function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
@@ -80,7 +82,14 @@ function fieldKind(input: Input): FieldKind | null {
   return amountMintOf(input.display?.amount) === null ? "integer" : "amount";
 }
 
-/// What the page fills for `input`, or `null` when the person types it.
+/// What the page fills for `input` of `definition`, or `null` when the person types it.
+export function pageFillOf(input: Input, definition: InterfaceDefinition): AutoFill | null {
+  const parts = (definition.id.split("/")[1] ?? "").split(".");
+  const proposes = parts[0] === "multisig" && (parts.at(-1) ?? "").startsWith("propose");
+  const signers = definition.inputs.filter((candidate) => candidate.signer === true);
+  return autoFill(input, signers, proposes);
+}
+
 function autoFill(input: Input, signers: Input[], proposes: boolean): AutoFill | null {
   if (input.signer === true) return signers.indexOf(input) === 0 ? "vault" : "newKey";
   if (input.name === "multisig" && input.type === "address") return "multisig";

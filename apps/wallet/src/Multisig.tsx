@@ -6,7 +6,7 @@ import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useState } from "react";
 
-import type { Completion } from "./completions";
+import type { StartedAction } from "@/command/grammar";
 import type { Landed } from "./data";
 import {
   type ActionId,
@@ -29,7 +29,7 @@ interface Props {
   multisig: MultisigAccount;
 }
 
-function completionFor(id: ActionId, multisig: MultisigAccount, proposal: Proposal): Completion {
+function startedFor(id: ActionId, multisig: MultisigAccount, proposal: Proposal): StartedAction {
   const action = actionOf(id);
   const slots = { multisig: multisig.name, proposal: String(proposal.index) };
   return { id: `${id}-${multisig.name}-${proposal.index}`, label: action.title, action, slots };
@@ -38,7 +38,7 @@ function completionFor(id: ActionId, multisig: MultisigAccount, proposal: Propos
 /// The wallet page's layout, where every action becomes a proposal. Votes and execution start from
 /// the proposals list, and other members vote from their own wallets.
 export function MultisigPage(props: Props) {
-  const [picked, setPicked] = useState<Completion | null>(null);
+  const [picked, setPicked] = useState<StartedAction | null>(null);
   const { multisig } = props;
 
   return (
@@ -91,7 +91,7 @@ export function MultisigPage(props: Props) {
         <Proposals
           {...props}
           busy={picked !== null}
-          onAct={(id, p) => setPicked(completionFor(id, multisig, p))}
+          onAct={(id, p) => setPicked(startedFor(id, multisig, p))}
         />
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={multisig.holdings} title="Vault 0" />

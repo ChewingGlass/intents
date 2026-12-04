@@ -3,6 +3,7 @@ import { Button } from "@solana/ui/button";
 import { Timeline } from "@solana/ui/timeline";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import type { StartedAction } from "@/command/grammar";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import {
@@ -21,7 +22,6 @@ import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
-import type { Completion } from "./completions";
 import {
   type Activity,
   actionOf,
@@ -264,7 +264,7 @@ function WalletPage(props: {
   onLanded: (landed: Landed) => void;
   activity: Activity[];
 }) {
-  const [picked, setPicked] = useState<Completion | null>(null);
+  const [picked, setPicked] = useState<StartedAction | null>(null);
   const trade = (label: string, slots: { token: string; toToken: string }) => (
     <Button
       size="sm"

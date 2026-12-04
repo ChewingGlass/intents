@@ -127,3 +127,17 @@ export function providerOf(
 ): Provider | undefined {
   return providersFor(action, slots, wallet).find((candidate) => candidate.name === slots.provider);
 }
+
+/// What the provider slot is called in each action's sentence.
+const PROVIDER_LABEL: Partial<Record<Action["id"], string>> = {
+  swap: "Venue",
+  deposit: "Vault",
+  withdraw: "Vault",
+  launch: "Launchpad",
+  mint: "Standard",
+  createToken: "Token program",
+};
+
+export function providerLabel(action: Action): string {
+  return PROVIDER_LABEL[action.id] ?? "Provider";
+}

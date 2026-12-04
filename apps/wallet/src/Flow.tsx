@@ -17,9 +17,8 @@ import { intentFor } from "@/devnet/requests";
 import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
 import { SentenceBuilder } from "./Composer";
-import type { Completion } from "./completions";
 import {
-  EMPTY_SLOTS,
+  type Action,
   type Landed,
   landedOnDevnet,
   type Slots,
@@ -47,41 +46,53 @@ export type Preview =
   | { kind: "ready"; planned: Planned; newKeys: NewKey[]; guarantees: string[] }
   | { kind: "failed"; message: string };
 
-export interface FlowProps {
-  completion: Completion;
+/// One action's signing: the preview of the text the owner signs, and the signing itself.
+export interface Flow {
+  phase: Phase;
+  preview: Preview;
+  signature: string | undefined;
+  /** Signs once the preview is ready. Returns whether signing started. */
+  sign: () => boolean;
+  /** Forgets a failed or landed signing, so the slots can change. */
+  reset: () => void;
+}
+
+interface FlowArgs {
+  action: Action | null;
+  slots: Slots;
   wallet: WalletState;
-  developer: boolean;
   onLanded: (landed: Landed) => void;
-  onClose: () => void;
 }
 
 const EXPLORER = (signature: string) =>
   `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
 
+const hasProblems = (action: Action, slots: Slots, wallet: WalletState) =>
+  Object.keys(problemsOf(action, slots, wallet)).length > 0;
+
 /// The service's plan for complete slots, asked for again once the slots hold still.
-function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
+function usePreview(args: FlowArgs, draft: boolean): Preview {
   const session = useSession();
   const lane = useLane();
-  const action = props.completion.action;
+  const { action, slots, wallet } = args;
   const settledKey = useDebounced(JSON.stringify(slots), PLAN_DEBOUNCE_MS);
   const settled = settledKey === JSON.stringify(slots) ? slots : null;
-  const complete =
-    settled !== null && Object.keys(problemsOf(action, settled, props.wallet)).length === 0;
+  const complete = action !== null && settled !== null && !hasProblems(action, settled, wallet);
 
   const planned = useQuery({
-    queryKey: ["plan", session.bunker.vault, lane, action.id, settledKey],
+    queryKey: ["plan", session.bunker.vault, lane, action?.interface, settledKey],
     queryFn: async () => {
       const chosen =
-        settled === null ? null : await intentFor(action, settled, props.wallet, session.payer);
-      if (chosen === null) return null;
-
-      if (lane === null) return null;
+        settled === null || action === null
+          ? null
+          : await intentFor(action, settled, wallet, session.payer);
+      if (chosen === null || lane === null) return null;
 
       const planned = await plan(chosen.intent, session.payer, {
         vault: session.bunker.vault,
         lane,
       });
-      const guarantees = await guaranteesOf(planned.intent, chosen.outputs, props.wallet);
+      const guarantees = await guaranteesOf(planned.intent, chosen.outputs, wallet);
 
       return { planned, newKeys: chosen.newKeys, guarantees };
     },
@@ -92,9 +103,9 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
   });
 
   if (!complete)
-    return Object.keys(problemsOf(action, slots, props.wallet)).length === 0
-      ? { kind: "planning" }
-      : { kind: "incomplete" };
+    return action === null || hasProblems(action, slots, wallet)
+      ? { kind: "incomplete" }
+      : { kind: "planning" };
   if (planned.isError) return { kind: "failed", message: describeUnknown(planned.error) };
   if (planned.data === undefined) return { kind: "planning" };
   if (planned.data === null) return { kind: "unsupported" };
@@ -103,30 +114,29 @@ function usePreview(props: FlowProps, slots: Slots, draft: boolean): Preview {
 }
 
 /// Signing one planned request: the owner signs its text, then the page sends its transactions.
-/// `phase` follows the mutation, and the owner's signature moves it from signing to landing.
-function useSigning(props: FlowProps, slots: Slots) {
+/// `phase` follows the mutation, and the owner's signature moves it from signing to landing. The
+/// sentence is read when signing starts, so a later change to the wallet cannot change it.
+function useSigning(onLanded: (landed: Landed) => void) {
   const session = useSession();
   const [textSigned, setTextSigned] = useState(false);
-  const action = props.completion.action;
 
   const signing = useMutation({
-    mutationFn: async (ready: Extract<Preview, { kind: "ready" }>) => {
+    mutationFn: async (args: { ready: Extract<Preview, { kind: "ready" }>; said: string }) => {
       setTextSigned(false);
       const signText = async (step: TextStep) => {
         const signature = await signOwnerText(session.owner, step.text);
         setTextSigned(true);
         return signature;
       };
-      const signatures = await run(ready.planned, signText, session.payer, ready.newKeys);
+      const signatures = await run(args.ready.planned, signText, session.payer, args.ready.newKeys);
       rememberCreated(
         session.bunker.vault,
-        ready.newKeys.map((key) => key.address)
+        args.ready.newKeys.map((key) => key.address)
       );
 
       return signatures.at(-1) ?? "";
     },
-    onSuccess: (signature) =>
-      props.onLanded(landedOnDevnet(sentence(action, slots, props.wallet), signature)),
+    onSuccess: (signature, args) => onLanded(landedOnDevnet(args.said, signature)),
   });
 
   const phase: Phase = signing.isSuccess
@@ -140,18 +150,43 @@ function useSigning(props: FlowProps, slots: Slots) {
   return { signing, phase };
 }
 
-/// One action, from its sentence to what landed. The slots are fixed once the owner signs, so a
-/// later change to the wallet cannot change what the page says was signed.
+export function useFlow(args: FlowArgs): Flow {
+  const { signing, phase } = useSigning(args.onLanded);
+  const planned = usePreview(args, phase === "draft");
+  const { action } = args;
+
+  return {
+    phase,
+    preview: signing.isError
+      ? { kind: "failed", message: describeUnknown(signing.error) }
+      : planned,
+    signature: signing.data,
+    sign: () => {
+      if (planned.kind !== "ready" || action === null || phase !== "draft") return false;
+
+      signing.mutate({ ready: planned, said: sentence(action, args.slots, args.wallet) });
+      return true;
+    },
+    reset: () => {
+      if (signing.isError || signing.isSuccess) signing.reset();
+    },
+  };
+}
+
+export interface FlowProps {
+  action: Action;
+  slots: Slots;
+  flow: Flow;
+  wallet: WalletState;
+  developer: boolean;
+  onSlots: (slots: Slots) => void;
+  onClose: () => void;
+}
+
+/// One action, from its sentence to what landed. The slots are fixed once the owner signs.
 export function ActionFlow(props: FlowProps) {
-  const [slots, setSlots] = useState<Slots>({ ...EMPTY_SLOTS, ...props.completion.slots });
   const [howOpen, setHowOpen] = useState(false);
-  const action = props.completion.action;
-  const { signing, phase } = useSigning(props, slots);
-  const planned = usePreview(props, slots, phase === "draft");
-  const preview: Preview = signing.isError
-    ? { kind: "failed", message: describeUnknown(signing.error) }
-    : planned;
-  const signature = signing.data;
+  const { action, slots, flow } = props;
 
   return (
     <div className="flex flex-col gap-lg">
@@ -160,29 +195,26 @@ export function ActionFlow(props: FlowProps) {
         slots={slots}
         wallet={props.wallet}
         icon={ACTION_ICONS[action.id]}
-        focusSign={props.completion.focusSign === true}
         developer={props.developer}
-        phase={phase}
-        preview={preview}
+        phase={flow.phase}
+        preview={flow.preview}
         onSlots={(next) => {
-          signing.reset();
-          setSlots(next);
+          flow.reset();
+          props.onSlots(next);
         }}
-        onSign={() => {
-          if (planned.kind === "ready") signing.mutate(planned);
-        }}
+        onSign={flow.sign}
         onCancel={props.onClose}
         onHow={() => setHowOpen(true)}
       />
 
-      {signature !== undefined && (
+      {flow.signature !== undefined && (
         <div className="flex flex-col gap-md">
           <ChatEvent.Root>
             <CoinsIcon aria-hidden />
             <ChatEvent.Text className="wrap-anywhere">
               {sentence(action, slots, props.wallet)}: landed on devnet
             </ChatEvent.Text>
-            <Link href={EXPLORER(signature)}>View on explorer</Link>
+            <Link href={EXPLORER(flow.signature)}>View on explorer</Link>
           </ChatEvent.Root>
           <Button variant="secondary" size="sm" className="self-start" onClick={props.onClose}>
             Done
@@ -195,7 +227,7 @@ export function ActionFlow(props: FlowProps) {
         onOpenChange={setHowOpen}
         action={action}
         wallet={props.wallet}
-        preview={preview}
+        preview={flow.preview}
       />
     </div>
   );

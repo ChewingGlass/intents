@@ -3,11 +3,21 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { useEffect, useRef, useState } from "react";
 
-import { IntentPicker } from "./Composer";
-import type { Completion, Scope } from "./completions";
+import type { Scope, StartedAction } from "@/command/grammar";
+import { loadHistory, saveHistory, withCommand } from "@/command/history";
+import { baseSlots, commandText, parse } from "@/command/parse";
+import { wordsOf } from "@/command/words";
+import { CommandLine } from "./CommandLine";
 import type { Landed } from "./data";
-import { type Action, type ActionId, actionOf, isOffered, type WalletState } from "./data";
-import { ActionFlow } from "./Flow";
+import {
+  type Action,
+  type ActionId,
+  actionOf,
+  isOffered,
+  type Slots,
+  type WalletState,
+} from "./data";
+import { ActionFlow, useFlow } from "./Flow";
 import { ACTION_ICONS } from "./icons";
 
 interface Props {
@@ -17,9 +27,9 @@ interface Props {
   developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
-  /** The action in progress. The page owns it, so a position or a proposal can start one here. */
-  picked: Completion | null;
-  onPick: (completion: Completion | null) => void;
+  /** An action that a position or a proposal starts. The box takes it as a command. */
+  picked: StartedAction | null;
+  onPick: (started: StartedAction | null) => void;
 }
 
 /// The big buttons. Withdraw, unstake, buy and sell start from what the vault holds, or from the picker.
@@ -39,13 +49,64 @@ const CARDS: Record<Scope["kind"], { id: ActionId; line: string }[]> = {
   ],
 };
 
-export function IntentPanel(props: Props) {
-  const flowRef = useRef<HTMLDivElement>(null);
+/// The command's text, the flow it drives, and the history of commands that landed. The text is
+/// the one source of the slots: a card, a pick from the page or a form edit writes the command.
+function useCommand(props: Props) {
+  const [text, setText] = useState("");
+  const [seen, setSeen] = useState<StartedAction | null>(null);
+  const [history, setHistory] = useState(loadHistory);
+  const input = useRef<HTMLInputElement>(null);
+  const parsed = parse(wordsOf(text), props.wallet, props.scope);
+  const flow = useFlow({
+    action: parsed.action,
+    slots: parsed.slots,
+    wallet: props.wallet,
+    onLanded: (landed) => {
+      const next = withCommand(history, text);
+      setHistory(next);
+      saveHistory(next);
+      props.onLanded(landed);
+    },
+  });
+
+  const write = (next: string) => {
+    flow.reset();
+    setText(next);
+  };
+  const commandFor = (action: Action, slots: Partial<Slots>) =>
+    commandText(action, { ...baseSlots(props.scope), ...slots }, props.wallet, props.scope);
+
+  if (props.picked !== seen) {
+    setSeen(props.picked);
+    if (props.picked !== null) write(commandFor(props.picked.action, props.picked.slots));
+  }
 
   useEffect(() => {
-    if (props.picked !== null)
-      flowRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }, [props.picked?.id]);
+    if (props.picked !== null) input.current?.focus();
+  }, [props.picked]);
+
+  return {
+    text,
+    parsed,
+    flow,
+    history,
+    input,
+    write,
+    start: (action: Action) => {
+      write(commandFor(action, {}));
+      input.current?.focus();
+    },
+    clear: () => {
+      write("");
+      props.onPick(null);
+      input.current?.focus();
+    },
+  };
+}
+
+/// The command line and the action it names.
+export function IntentPanel(props: Props) {
+  const { text, parsed, flow, history, input, write, start, clear } = useCommand(props);
 
   return (
     <section className="flex min-w-0 flex-col gap-lg" aria-labelledby="intent-title">
@@ -56,35 +117,48 @@ export function IntentPanel(props: Props) {
         <p className="type-body-sm text-subtle">{props.description}</p>
       </div>
 
-      <IntentPicker
+      <CommandLine
+        inputRef={input}
+        text={text}
+        parsed={parsed}
         wallet={props.wallet}
         scope={props.scope}
-        icons={ACTION_ICONS}
-        onPick={props.onPick}
+        flow={flow}
+        history={history}
+        placeholder={
+          props.scope.kind === "wallet"
+            ? "Type a command, such as send 5 usdc to bob"
+            : "Type a command, such as approve #1"
+        }
+        onText={write}
+        onClear={clear}
       />
 
-      {props.picked === null ? (
-        <ActionCards {...props} />
+      {parsed.action === null ? (
+        <ActionCards {...props} onStart={start} />
       ) : (
-        <div ref={flowRef}>
-          <ActionFlow
-            key={props.picked.id}
-            completion={props.picked}
-            {...props}
-            onClose={() => props.onPick(null)}
-          />
-        </div>
+        <ActionFlow
+          action={parsed.action}
+          slots={parsed.slots}
+          flow={flow}
+          wallet={props.wallet}
+          developer={props.developer}
+          onSlots={(slots) =>
+            parsed.action !== null &&
+            write(commandText(parsed.action, slots, props.wallet, props.scope))
+          }
+          onClose={clear}
+        />
       )}
 
-      {props.developer && props.picked === null && <RegistryList wallet={props.wallet} />}
+      {props.developer && parsed.action === null && <RegistryList wallet={props.wallet} />}
     </section>
   );
 }
 
 /// One card per common action, for people who would rather click than type, then one per action
 /// that the registry offers and no curated card covers.
-function ActionCards(props: Props) {
-  const multisigSlot = props.scope.kind === "multisig" ? { multisig: props.scope.name } : {};
+function ActionCards(props: Props & { onStart: (action: Action) => void }) {
   const curated = CARDS[props.scope.kind].flatMap(({ id, line }) => {
     const action = actionOf(id);
     return isOffered(props.wallet, action.interface, "interface") ? [{ action, line }] : [];
@@ -92,13 +166,7 @@ function ActionCards(props: Props) {
   const generic = (props.wallet.offered?.generic ?? [])
     .filter((action) => action.scope === props.scope.kind)
     .map((action) => ({ action, line: action.description }));
-  const pick = (action: Action) =>
-    props.onPick({
-      id: `card-${action.interface}-${Date.now()}`,
-      label: action.title,
-      action,
-      slots: multisigSlot,
-    });
+  const pick = props.onStart;
 
   return (
     <div className="flex flex-col gap-lg">

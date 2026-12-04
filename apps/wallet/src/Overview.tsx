@@ -4,9 +4,8 @@ import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
+import type { StartedAction } from "@/command/grammar";
 import { short } from "./addresses";
-
-import type { Completion } from "./completions";
 import { type ActionId, actionOf, type WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { PROVIDERS } from "./providers";
@@ -75,11 +74,11 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
 export function Positions(props: {
   wallet: WalletState;
   busy: boolean;
-  onPick: (completion: Completion) => void;
+  onPick: (started: StartedAction) => void;
 }) {
   if (props.wallet.stakes.length === 0 && props.wallet.earn.length === 0) return null;
 
-  const start = (id: ActionId, key: string, slots: Completion["slots"]) =>
+  const start = (id: ActionId, key: string, slots: StartedAction["slots"]) =>
     props.onPick({ id: `${id}-${key}`, label: actionOf(id).title, action: actionOf(id), slots });
 
   return (
