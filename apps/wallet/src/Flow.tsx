@@ -6,6 +6,7 @@ import { icon } from "@solana/ui/icon";
 import { Link } from "@solana/ui/link";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { rememberCreated } from "@/devnet/created";
 import { describeUnknown } from "@/devnet/errors";
 import { guaranteesOf } from "@/devnet/guarantees";
 import { type Planned, plan, run } from "@/devnet/intent";
@@ -117,6 +118,10 @@ function useSigning(props: FlowProps, slots: Slots) {
         return signature;
       };
       const signatures = await run(ready.planned, signText, session.payer, ready.newKeys);
+      rememberCreated(
+        session.bunker.vault,
+        ready.newKeys.map((key) => key.address)
+      );
 
       return signatures.at(-1) ?? "";
     },

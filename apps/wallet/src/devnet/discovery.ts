@@ -1,12 +1,9 @@
 // What the registry offers this vault: each interface that has an approved implementation, each
 // approved implementation, and a generic action for each interface that no curated action covers.
-// A published version never changes, so the page reads each definition once.
-
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+// A published version never changes, so the page reads each definition once (`documents`).
 
 import { ACTIONS, withoutVersion } from "@/data";
-import { service } from "@/devnet/config";
-import { serviceCall } from "@/devnet/service-call";
+import { interfaceDocument, registryListing } from "@/devnet/documents";
 import { type GenericAction, genericAction, type Offered } from "@/generic";
 import { LIQUID_STAKE_INTERFACE } from "@/positions";
 
@@ -21,7 +18,7 @@ const COVERED = new Set([
 ]);
 
 export async function discover(): Promise<Offered> {
-  const registry = await serviceCall(() => service.registry());
+  const registry = await registryListing();
   const approved = registry.implementations.filter(
     (implementation) => implementation.approved && implementation.deprecation === null
   );
@@ -34,11 +31,7 @@ export async function discover(): Promise<Offered> {
     (listed) => interfaces.has(listed.id) && !COVERED.has(listed.id) && listed.shown !== null
   );
   const definitions = await Promise.all(
-    uncovered.map((listed) =>
-      serviceCall(() => service.interfaceVersion(listed.id, listed.shown ?? "")).then(
-        (published): InterfaceDefinition => published.document
-      )
-    )
+    uncovered.map((listed) => interfaceDocument(listed.id, listed.shown ?? ""))
   );
   const generic = definitions
     .filter((definition) => definition.read !== true)

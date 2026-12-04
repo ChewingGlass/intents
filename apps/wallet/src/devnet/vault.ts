@@ -1,21 +1,16 @@
 // The vault as the wallet shows it, read from devnet. A Kamino Lend collateral token is a position,
 // not a holding.
 
-import type { Collectible, Contact } from "@/data";
-import { collectiblesOf } from "@/devnet/collectibles";
-import { service } from "@/devnet/config";
+import { fromBase64 } from "@sdp/intents-client/encoding";
+import type { Collectible } from "@/data";
+
+import { collectibleAt } from "@/devnet/collectibles";
+import { createdAccounts } from "@/devnet/created";
 import { curvesOf } from "@/devnet/curves";
-import {
-  type MintName,
-  mintNames,
-  solBalance,
-  type TokenBalance,
-  tokenBalances,
-} from "@/devnet/holdings";
+import { type MintName, mintNames, type TokenBalance, tokenBalances } from "@/devnet/holdings";
 import { liquidStakeValue, reserveValue } from "@/devnet/quotes";
-import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
-import { serviceCall } from "@/devnet/service-call";
-import { stakesOf } from "@/devnet/stakes";
+import { LAMPORTS_PER_SOL, multipleAccounts, type RawAccount } from "@/devnet/rpc";
+import { stakeAddresses, stakeAt } from "@/devnet/stakes";
 import {
   type EarnPosition,
   type LendReserve,
@@ -35,8 +30,6 @@ export interface VaultReading {
   liquid: LiquidStake[];
   collectibles: Collectible[];
   coins: Coin[];
-  /// The vault's label book, which names addresses in the texts the owner signs.
-  book: Contact[];
 }
 
 /// A listed token, or a token by its own metadata. Its minter chose that symbol, and the page picks
@@ -108,16 +101,54 @@ function liquidStakes(balances: TokenBalance[]): Promise<LiquidStake[]> {
   );
 }
 
+const CLOCK = "SysvarC1ock11111111111111111111111111111111";
+/// The epoch in the Clock sysvar, after the slot and the epoch's start time.
+const CLOCK_EPOCH = 16;
+
+/// The vault's own accounts in one read: the vault, the clock, its stake addresses, and the
+/// accounts that this page created for it.
+async function ownAccounts(vault: string, validators: Validator[]) {
+  const stakes = await stakeAddresses(vault);
+  const created = createdAccounts(vault);
+  const [own = null, clock = null, ...rest] = await multipleAccounts([
+    vault,
+    CLOCK,
+    ...stakes,
+    ...created,
+  ]);
+  const at = (addresses: string[], from: number) =>
+    addresses.map((address, index) => ({ address, account: rest[from + index] ?? null }));
+  const epoch = epochOf(clock);
+
+  return {
+    sol: (own?.lamports ?? 0) / LAMPORTS_PER_SOL,
+    stakes: at(stakes, 0).flatMap(
+      ({ address, account }) => stakeAt(address, account, epoch, validators) ?? []
+    ),
+    collectibles: at(created, stakes.length).flatMap(
+      ({ address, account }) => collectibleAt(address, account, vault) ?? []
+    ),
+  };
+}
+
+function epochOf(clock: RawAccount | null): bigint {
+  const data = clock === null ? new Uint8Array() : fromBase64(clock.data[0]);
+
+  return data.length < CLOCK_EPOCH + 8
+    ? 0n
+    : new DataView(data.buffer, data.byteOffset).getBigUint64(CLOCK_EPOCH, true);
+}
+
 /// `validators` names the vote accounts that the vault's stakes delegate to.
 export async function readVault(vault: string, validators: Validator[]): Promise<VaultReading> {
-  const [sol, balances] = await Promise.all([solBalance(vault), tokenBalances(vault)]);
-  const [earn, liquid, stakes, collectibles, curves, book] = await Promise.all([
+  const [{ sol, stakes, collectibles }, balances] = await Promise.all([
+    ownAccounts(vault, validators),
+    tokenBalances(vault),
+  ]);
+  const [earn, liquid, curves] = await Promise.all([
     earnPositions(balances),
     liquidStakes(balances),
-    stakesOf(vault, validators),
-    collectiblesOf(vault),
     curvesOf(balances.map((balance) => balance.mint)),
-    serviceCall(() => service.book(vault)),
   ]);
   const unnamed = balances.filter(
     (balance) =>
@@ -138,11 +169,6 @@ export async function readVault(vault: string, validators: Validator[]): Promise
     liquid,
     stakes,
     collectibles,
-    book: book.entries.map((entry) => ({
-      name: entry.label,
-      address: entry.address,
-      kind: "person",
-    })),
     coins: curves.flatMap((curve) => {
       const holding = tokens.find((token) => token.mint === curve.mint);
       if (holding === undefined) return [];

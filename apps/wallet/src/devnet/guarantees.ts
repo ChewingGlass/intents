@@ -1,34 +1,22 @@
 // The guarantees of a planned intent: the interface's and the implementation's postconditions,
 // filled with the request's own inputs. The chain checks these, so the page renders them from the
-// registry and not from its own estimate. A published version never changes, so each document is
-// fetched once.
+// registry and not from its own estimate.
 
-import type { ImplementationDefinition, InterfaceDefinition } from "@sdp/intents-client/service";
+import type { InterfaceDefinition } from "@sdp/intents-client/service";
 
 import { contact, type WalletState } from "@/data";
-import { service } from "@/devnet/config";
+import { implementationDocument, interfaceDocument, registryListing } from "@/devnet/documents";
 import type { IntentRequest } from "@/devnet/intent";
-import { serviceCall } from "@/devnet/service-call";
 import { REFERENCE, words } from "@/generic";
 import { reserveOfCollateral } from "@/positions";
 import { tokenOfMint } from "@/tokens";
-
-const interfaces = new Map<string, Promise<InterfaceDefinition>>();
-const implementations = new Map<string, Promise<ImplementationDefinition>>();
-
-function once<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
-  const found = cache.get(key) ?? load();
-  cache.set(key, found);
-
-  return found;
-}
 
 /// The id and the version of `id@1.0.0`, or of `id@^1` resolved to the registry's shown version.
 async function versionOf(reference: string): Promise<{ id: string; version: string }> {
   const [id = "", wanted = ""] = reference.split("@");
   if (!wanted.startsWith("^")) return { id, version: wanted };
 
-  const registry = await serviceCall(() => service.registry());
+  const registry = await registryListing();
   const listed = [...registry.interfaces, ...registry.implementations].find(
     (index) => index.id === id
   );
@@ -156,11 +144,7 @@ export async function guaranteesOf(
   const recipe = await versionOf(intent.implementation ?? "");
   const [definition, implementation] = await Promise.all([
     interfaceOf(intent.interface),
-    once(implementations, `${recipe.id}@${recipe.version}`, () =>
-      serviceCall(() => service.implementationVersion(recipe.id, recipe.version)).then(
-        (published) => published.document
-      )
-    ),
+    implementationDocument(recipe.id, recipe.version),
   ]);
   const conditions = [...definition.postConditions, ...(implementation.postConditions ?? [])];
 
@@ -187,11 +171,7 @@ export async function displayOf(
 async function interfaceOf(reference: string): Promise<InterfaceDefinition> {
   const face = await versionOf(reference);
 
-  return once(interfaces, `${face.id}@${face.version}`, () =>
-    serviceCall(() => service.interfaceVersion(face.id, face.version)).then(
-      (published) => published.document
-    )
-  );
+  return interfaceDocument(face.id, face.version);
 }
 
 /// Each condition's template, filled with `values`. An amount shows with its mint's decimals.

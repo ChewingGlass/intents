@@ -77,7 +77,9 @@ export async function lamports(address: string): Promise<number> {
 export const Base64Data = z.tuple([z.string(), z.string()]);
 
 /// The base64 data of an account, or `null` when it does not exist.
-export const AccountData = z.nullable(z.object({ owner: z.string(), data: Base64Data }));
+export const AccountData = z.nullable(
+  z.object({ owner: z.string(), lamports: z.number(), data: Base64Data })
+);
 
 export type RawAccount = NonNullable<z.infer<typeof AccountData>>;
 

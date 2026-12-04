@@ -4,15 +4,22 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
+import type { Contact } from "@/data";
+import { service } from "@/devnet/config";
 import { discover } from "@/devnet/discovery";
 import { fail } from "@/devnet/errors";
 import { readMultisig } from "@/devnet/multisig-reading";
+import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
 
-const VAULT_REFRESH_MS = 20_000;
+/// Only the owner's actions, which refresh the reads when they land, and incoming transfers change
+/// the vault. So the page reads it again each minute, and when the person comes back to the tab.
+const VAULT_REFRESH_MS = 60_000;
 
 export const vaultKey = (vault: string) => ["vault", vault] as const;
+
+export const bookKey = (vault: string) => ["book", vault] as const;
 
 export const MULTISIGS_KEY = ["multisig"] as const;
 
@@ -40,6 +47,22 @@ export function useVault(vault: string) {
     queryFn: () => readVault(vault, validators.data ?? []),
     enabled: validators.data !== undefined,
     refetchInterval: VAULT_REFRESH_MS,
+    refetchOnWindowFocus: true,
+  });
+}
+
+/// The vault's label book. Only the owner's own label actions change it, so the page reads it once,
+/// and again after each landed action.
+export function useBook(vault: string) {
+  return useQuery({
+    queryKey: bookKey(vault),
+    queryFn: async (): Promise<Contact[]> =>
+      (await serviceCall(() => service.book(vault))).entries.map((entry) => ({
+        name: entry.label,
+        address: entry.address,
+        kind: "person",
+      })),
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

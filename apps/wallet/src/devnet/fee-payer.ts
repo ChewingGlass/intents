@@ -58,14 +58,9 @@ export async function loadFeePayer(): Promise<FeePayer> {
   return keySigner(await keyPair());
 }
 
-/// Asks the RPC's faucet for SOL when `address` holds less than `minimum`. Public devnet closed its
-/// RPC faucet, so the answer is `false` there, and the person funds the address at the web faucet.
-export async function tryAirdrop(
-  address: string,
-  minimum: number,
-  amount: number
-): Promise<boolean> {
-  if ((await lamports(address)) >= minimum * LAMPORTS_PER_SOL) return true;
+/// Asks the RPC's faucet for `amount` SOL. Public devnet closed its RPC faucet, so the answer is
+/// `false` there, and the person funds the address at the web faucet.
+export async function tryAirdrop(address: string, amount: number): Promise<boolean> {
   if (RPC_URL === PUBLIC_DEVNET) return false;
 
   try {

@@ -10,10 +10,10 @@ import {
 import type { Bunker } from "@sdp/intents-client/service";
 
 import { openBunker } from "@/devnet/bunker";
+import { describeUnknown } from "@/devnet/errors";
 import { type FeePayer, loadFeePayer, tryAirdrop, waitForFunds } from "@/devnet/fee-payer";
 import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { transferFromWallet, transferSol } from "@/devnet/transfer";
-import { describeUnknown } from "@/devnet/errors";
 import { bunkerAddresses } from "@/devnet/verifier";
 
 export interface Session {
@@ -92,11 +92,11 @@ async function fundPayer(
   if (held >= target) return;
 
   const targetSol = Number(target) / LAMPORTS_PER_SOL;
-  if (await tryAirdrop(payer.address, targetSol, AIRDROP_SOL)) return;
+  if (await tryAirdrop(payer.address, AIRDROP_SOL)) return;
 
   const fromWallet = await fundFromWallet(owner, payer.address, target - held, hooks);
-  const arrived = BigInt(await lamports(payer.address)) >= target;
-  if (fromWallet === FUNDED && arrived) return;
+  const arrived = fromWallet === FUNDED && BigInt(await lamports(payer.address)) >= target;
+  if (arrived) return;
 
   const walletFailure =
     fromWallet === FUNDED ? "the transfer landed short of what the page needs" : fromWallet;

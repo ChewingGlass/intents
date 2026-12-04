@@ -1,16 +1,15 @@
 // The vault's Metaplex Core assets. An asset account starts with its key byte, its owner, and its
 // update authority, then its name.
 
-import { fromBase64 } from "@sdp/intents-client/encoding";
-import { z } from "zod";
-import type { Collectible } from "@/data";
+import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 
-import { Base64Data, rpc } from "@/devnet/rpc";
+import type { Collectible } from "@/data";
+import type { RawAccount } from "@/devnet/rpc";
 
 // biome-ignore lint/security/noSecrets: a public program id.
 const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
-/// `Key::AssetV1`, which `getProgramAccounts` takes in base58.
-const ASSET_KEY = "2";
+/// `Key::AssetV1`, the first byte of an asset account.
+const ASSET_V1 = 1;
 const OWNER_OFFSET = 1;
 const AUTHORITY_OFFSET = 33;
 /// An update authority that names an address or a collection holds 32 more bytes.
@@ -24,30 +23,17 @@ function nameOf(data: Uint8Array): string {
   return new TextDecoder().decode(data.subarray(nameAt + 4, nameAt + 4 + length));
 }
 
-export async function collectiblesOf(vault: string): Promise<Collectible[]> {
-  const accounts = await rpc(
-    "getProgramAccounts",
-    [
-      CORE_PROGRAM,
-      {
-        encoding: "base64",
-        commitment: "confirmed",
-        filters: [
-          { memcmp: { offset: 0, bytes: ASSET_KEY } },
-          { memcmp: { offset: OWNER_OFFSET, bytes: vault } },
-        ],
-      },
-    ],
-    z.array(
-      z.object({
-        pubkey: z.string(),
-        account: z.object({ data: Base64Data }),
-      })
-    )
-  );
+/// The Core asset in `account` that the vault owns, or `null`.
+export function collectibleAt(
+  address: string,
+  account: RawAccount | null,
+  vault: string
+): Collectible | null {
+  if (account === null || account.owner !== CORE_PROGRAM) return null;
 
-  return accounts.map(({ pubkey, account }) => ({
-    name: nameOf(fromBase64(account.data[0])),
-    asset: pubkey,
-  }));
+  const data = fromBase64(account.data[0]);
+  const owner = data.subarray(OWNER_OFFSET, OWNER_OFFSET + 32);
+  if (data[0] !== ASSET_V1 || owner.length !== 32 || base58(owner) !== vault) return null;
+
+  return { name: nameOf(data), asset: address };
 }

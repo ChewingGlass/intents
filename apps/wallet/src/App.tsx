@@ -6,8 +6,10 @@ import { useEffect, useState } from "react";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import {
+  bookKey,
   MULTISIGS_KEY,
   multisigKey,
+  useBook,
   useMultisigs,
   useOffered,
   useValidators,
@@ -103,6 +105,7 @@ function useSessionWallet(session: Session): SessionWallet {
   const [saved, setSaved] = useState(() => savedMultisigs(session.bunker.vault));
   const [activity, setActivity] = useState<Activity[]>([]);
   const vault = useVault(session.bunker.vault);
+  const book = useBook(session.bunker.vault);
   const validators = useValidators();
   const offered = useOffered();
   const multisigReads = useMultisigs(
@@ -126,7 +129,7 @@ function useSessionWallet(session: Session): SessionWallet {
     validators: validators.data ?? [],
     collectibles: reading?.collectibles ?? [],
     coins: reading?.coins ?? [],
-    book: reading?.book ?? [],
+    book: book.data ?? [],
     offered: offered.data ?? null,
     vault: session.bunker.vault,
     owner: session.owner.account.address,
@@ -137,6 +140,7 @@ function useSessionWallet(session: Session): SessionWallet {
   const onLanded = (landed: Landed) => {
     setActivity((current) => [landed.activity, ...current]);
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
+    void queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
   };
 
