@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hintAt } from "@/command/suggest";
 import { testContext } from "@/test/definitions";
+import { BOB, VOTE } from "@/test/wallet";
 
 const at = (text: string, matches: ReadonlyMap<string, readonly string[]> = new Map()) =>
   hintAt(text, text.length, testContext({}, { kind: "wallet" }, matches));
@@ -21,14 +22,27 @@ describe("suggest", () => {
     );
   });
 
-  it("offers the live entries of an address's kind, then the label book", () => {
+  it("offers the whole book for an address with no label kind", () => {
     expect(labels("send 1 sol to ")).toEqual(["bob"]);
-    expect(labels("stake 1 with ")).toEqual(["Validator vgcD…nWjG", "bob"]);
   });
 
-  it("offers the organization's entries of an input's label kind", () => {
-    expect(labels("deposit 1 sol into ")).toEqual(["Kamino Lend USDC", "Kamino Lend SOL", "bob"]);
-    expect(labels("liquid stake 1 in ")).toEqual(["Jito", "Marinade", "bob"]);
+  it("offers only the entries of an input's label kind", () => {
+    expect(labels("stake 1 with ")).toEqual(["Validator vgcD…nWjG"]);
+    expect(labels("deposit 1 sol into ")).toEqual(["Kamino Lend USDC", "Kamino Lend SOL"]);
+    expect(labels("liquid stake 1 in ")).toEqual(["Jito", "Marinade"]);
+  });
+
+  it("offers a book entry for an input whose label kind it has", () => {
+    const book = [
+      { name: "bob", address: BOB, kind: "wallet" },
+      { name: "my vault", address: VOTE, kind: "vault" },
+    ];
+    const hint = hintAt("deposit 1 sol into ", 19, testContext({ book }));
+    expect(hint.items.map((item) => item.label)).toEqual([
+      "Kamino Lend USDC",
+      "Kamino Lend SOL",
+      "my vault",
+    ]);
   });
 
   it("names the slot at the caret, and an option's value after its words", () => {

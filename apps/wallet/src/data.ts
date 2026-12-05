@@ -9,7 +9,8 @@ import type { Holding } from "./tokens";
 export interface Contact {
   name: string;
   address: string;
-  kind: "person" | "multisig";
+  /** The label's kind in the book, such as `wallet` or `vault`. */
+  kind: string;
 }
 
 // biome-ignore lint/security/noSecrets: a public program id.

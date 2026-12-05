@@ -66,7 +66,7 @@ export function useBook(vault: string) {
       (await serviceCall(() => service.book(vault))).entries.map((entry) => ({
         name: entry.label,
         address: entry.address,
-        kind: "person",
+        kind: entry.kind,
       })),
     staleTime: Number.POSITIVE_INFINITY,
   });

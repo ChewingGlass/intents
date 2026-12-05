@@ -1,6 +1,7 @@
 // The values a slot accepts, from its type and label kind only. A mint takes the acting holdings and
-// the organization's mints. An address takes the label book, the organization's entries of its
-// kind, and the live entries of its kind. An amount takes `all` of a held mint.
+// the organization's mints. An address takes the live entries, the organization's entries and the
+// book's entries of its label kind, or the whole book when it has none. An amount takes `all` of a
+// held mint.
 
 import type { LabelEntry } from "@sdp/intents-client/service";
 
@@ -80,13 +81,19 @@ function mintChoices(slot: SlotContext, kind: string | null): Choice[] {
 
 function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
   const { wallet } = slot.context;
-  const book = [...wallet.book, ...wallet.multisigs].map((entry) => ({
-    key: entry.name,
-    names: [entry.address],
-    label: entry.name,
-    detail: short(entry.address),
-    value: entry.address,
-  }));
+  const labeled = [
+    ...wallet.book,
+    ...wallet.multisigs.map((multisig) => ({ ...multisig, kind: "multisig" })),
+  ];
+  const book = labeled
+    .filter((entry) => kind === null || entry.kind === kind)
+    .map((entry) => ({
+      key: entry.name,
+      names: [entry.address],
+      label: entry.name,
+      detail: short(entry.address),
+      value: entry.address,
+    }));
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
 
   return unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
