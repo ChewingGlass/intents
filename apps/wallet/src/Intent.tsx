@@ -3,6 +3,8 @@ import {
   RiArrowLeftRightLine,
   RiCoinFill,
   RiCoinLine,
+  RiCoinsFill,
+  RiCoinsLine,
   RiDropFill,
   RiDropLine,
   RiGroupFill,
@@ -25,7 +27,9 @@ import {
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
+import { ChatEvent } from "@solana/ui/chat-event";
 import { icon } from "@solana/ui/icon";
+import { Link } from "@solana/ui/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import type { CommandContext, Scope } from "@/command/context";
@@ -45,6 +49,7 @@ import { CommandPreview } from "./Preview";
 const RiArrowLeftRightIcon = icon(RiArrowLeftRightLine, RiArrowLeftRightFill);
 const RiCoinIcon = icon(RiCoinLine, RiCoinFill);
 const RiDropIcon = icon(RiDropLine, RiDropFill);
+const CoinsIcon = icon(RiCoinsLine, RiCoinsFill);
 const RiGroupIcon = icon(RiGroupLine, RiGroupFill);
 const RiHandCoinIcon = icon(RiHandCoinLine, RiHandCoinFill);
 const RiImageAddIcon = icon(RiImageAddLine, RiImageAddFill);
@@ -92,6 +97,7 @@ function useCommand(props: Props) {
   const [seen, setSeen] = useState<Placement | null>(null);
   const [history, setHistory] = useState(loadHistory);
   const [matches, setMatches] = useState<Matches>(new Map());
+  const [landed, setLanded] = useState<LandedEntry | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const context: CommandContext = {
     wallet: props.wallet,
@@ -104,10 +110,17 @@ function useCommand(props: Props) {
     const next = withCommand(history, text);
     setHistory(next);
     saveHistory(next);
+    setLanded({ title: landed.activity.title, signature: landed.activity.signature ?? "" });
     props.onLanded(landed);
   });
 
   useEffect(() => setMatches(flow.matches), [flow.matches]);
+
+  // A landed command clears the box for the next one. The landed line stays under the box.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per landing.
+  useEffect(() => {
+    if (flow.phase === "done") place({ text: "", caret: 0 });
+  }, [flow.phase]);
 
   const place = (next: Placement) => {
     flow.reset();
@@ -127,7 +140,7 @@ function useCommand(props: Props) {
     setText(next);
   };
 
-  return { text, parsed, context, flow, history, input, placement, place, write };
+  return { text, parsed, context, flow, history, input, placement, place, write, landed };
 }
 
 /// The command line and the preview of the command it holds.
@@ -162,6 +175,8 @@ export function IntentPanel(props: Props) {
         onClear={clear}
       />
 
+      {command.landed !== null && command.text === "" && <LandedLine landed={command.landed} />}
+
       {parsed.action === null ? (
         <ActionCards
           actions={actionsIn(context.offered, context.scope.kind)}
@@ -190,6 +205,25 @@ export function IntentPanel(props: Props) {
 function hasPreview(flow: Flow): boolean {
   return (
     flow.phase !== "draft" || flow.preview.kind === "planning" || flow.preview.kind === "ready"
+  );
+}
+
+interface LandedEntry {
+  title: string;
+  signature: string;
+}
+
+const EXPLORER = (signature: string) =>
+  `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+
+/// The last command that landed, until the person starts the next one.
+function LandedLine({ landed }: { landed: LandedEntry }) {
+  return (
+    <ChatEvent.Root>
+      <CoinsIcon aria-hidden />
+      <ChatEvent.Text className="wrap-anywhere">{landed.title}: landed on devnet</ChatEvent.Text>
+      <Link href={EXPLORER(landed.signature)}>View on explorer</Link>
+    </ChatEvent.Root>
   );
 }
 
