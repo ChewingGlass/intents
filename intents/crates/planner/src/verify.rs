@@ -10,19 +10,13 @@ use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
 use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER};
-use sdp_intents_engine::DeclaredKind;
+use sdp_intents_engine::{DeclaredKind, Rent};
 use sdp_intents_lighthouse::{declared_authorities_hold, GuardedAccount, KeptAuthorities};
 use sdp_intents_render::{Table, Values};
 
-/// The rent-exempt minimum is 6,960 lamports for each byte of data and for the 128 bytes that the
-/// runtime adds: 3,480 lamports a byte-year, for two years.
-const RENT_LAMPORTS_PER_BYTE: u64 = 6_960;
-const ACCOUNT_STORAGE_OVERHEAD: u64 = 128;
-
-fn rent_exempt_minimum(len: usize) -> u64 {
-    let len = u64::try_from(len).unwrap_or(u64::MAX);
-
-    len.saturating_add(ACCOUNT_STORAGE_OVERHEAD).saturating_mul(RENT_LAMPORTS_PER_BYTE)
+/// The rent-exempt minimum of `len` bytes at the cluster's rent. A length past `u64` is no account.
+fn exempt_minimum(rent: &Rent, len: usize) -> u64 {
+    u64::try_from(len).ok().and_then(|len| rent.exempt_minimum(len)).unwrap_or(u64::MAX)
 }
 
 /// An account of the transaction before and after it. An account that does not exist has no
@@ -39,16 +33,17 @@ impl Snapshot {
     /// before, such as an address that someone funded, and that the transaction allocates, is new:
     /// its old lamports are no rent of any data. An account that ends a System account with no data
     /// took no rent.
-    fn funded_rent(&self) -> u64 {
+    fn funded_rent(&self, rent: &Rent) -> u64 {
+        let minimum_of = |len: usize| exempt_minimum(rent, len);
         let gained = self.after.lamports.saturating_sub(self.before.lamports);
         let allocated = self.before.data.is_empty() && !self.after.data.is_empty();
         let plain_system = self.after.owner == Address::default() && self.after.data.is_empty();
         let minimum = match self.before.lamports {
             _ if plain_system => 0,
-            0 => rent_exempt_minimum(self.after.data.len()),
-            _ if allocated => rent_exempt_minimum(self.after.data.len()),
+            0 => minimum_of(self.after.data.len()),
+            _ if allocated => minimum_of(self.after.data.len()),
             _ if self.after.data.len() > self.before.data.len() => {
-                rent_exempt_minimum(self.after.data.len()).saturating_sub(rent_exempt_minimum(self.before.data.len()))
+                minimum_of(self.after.data.len()).saturating_sub(minimum_of(self.before.data.len()))
             }
             _ => 0,
         };
@@ -106,6 +101,7 @@ pub(crate) struct Verification<'v, 'a> {
     signer_inputs: Vec<Address>,
     funder_slots: Vec<FunderSlot<'a>>,
     account_kinds: Vec<DeclaredKind<'a>>,
+    rent: Rent,
 }
 
 /// One postcondition, with the document whose addresses and text it names.
@@ -121,6 +117,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         snapshots: &'v [Snapshot],
         instructions: &'v [Instruction],
         fee: u64,
+        rent: Rent,
     ) -> Result<Self, PlanError> {
         let values = Values { outputs, ..Values::new(recipe, &NoAccounts) };
         let funder_slots = recipe.funder_slots().collect::<Result<_, _>>()?;
@@ -134,6 +131,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             signer_inputs: signer_inputs(recipe)?,
             funder_slots,
             account_kinds,
+            rent,
         })
     }
 
@@ -220,7 +218,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         let next_call = next.map(|next| SystemCall { data: &next.data, accounts: &next_accounts });
 
         system_funding(call, next_call).is_some_and(|funding| {
-            usize::try_from(funding.space).is_ok_and(|space| funding.lamports <= rent_exempt_minimum(space))
+            usize::try_from(funding.space).is_ok_and(|space| funding.lamports <= exempt_minimum(&self.rent, space))
         })
     }
 
@@ -520,7 +518,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         self.snapshots
             .iter()
             .filter(|snapshot| funded_by_payer(&snapshot.address))
-            .map(Snapshot::funded_rent)
+            .map(|snapshot| snapshot.funded_rent(&self.rent))
             .fold(0u64, u64::saturating_add)
     }
 
@@ -641,7 +639,7 @@ mod tests {
         let payer = account(PAYER);
         let check = |compiled: &Compiled| {
             let recipe = recipe(compiled, &payer);
-            Verification::new(&recipe, &[], &[], &instructions, 5_000).unwrap().check_payers()
+            Verification::new(&recipe, &[], &[], &instructions, 5_000, Rent::HIGHEST).unwrap().check_payers()
         };
 
         assert_eq!(check(&declared(&slot, "")), Ok(()));
@@ -667,7 +665,7 @@ mod tests {
         let recipe = recipe(&compiled, &payer);
         let check = |snapshot: Snapshot| {
             let snapshots = [snapshot];
-            Verification::new(&recipe, &[], &snapshots, &[], 5_000).unwrap().check_signer_authorities()
+            Verification::new(&recipe, &[], &snapshots, &[], 5_000, Rent::HIGHEST).unwrap().check_signer_authorities()
         };
 
         assert_eq!(check(kind_snapshot(TO, FROM, FROM)), Ok(()));
@@ -684,7 +682,7 @@ mod tests {
         let recipe = recipe(&compiled, &payer);
         let check = |snapshot: Snapshot| {
             let snapshots = [snapshot];
-            let verification = Verification::new(&recipe, &[], &snapshots, &[], 5_000).unwrap();
+            let verification = Verification::new(&recipe, &[], &snapshots, &[], 5_000, Rent::HIGHEST).unwrap();
             let conditions = verification.conditions().unwrap();
             let sets = conditions.first().unwrap();
 

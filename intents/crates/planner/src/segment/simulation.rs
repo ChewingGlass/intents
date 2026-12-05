@@ -1,4 +1,4 @@
-use sdp_intents_engine::Chain;
+use sdp_intents_engine::{Chain, Rent, RENT_SYSVAR};
 use sdp_intents_spec::Address;
 
 use crate::labels::{book_names, planned_labels};
@@ -97,7 +97,7 @@ impl<'a> SegmentPlanner<'a> {
 
         let message_accounts = values.message_accounts()?;
         let signer_addresses = remote::signer_inputs(&self.recipe)?;
-        let read = observe.iter().chain(&message_accounts).chain(&signer_addresses);
+        let read = observe.iter().chain(&message_accounts).chain(&signer_addresses).chain([&RENT_SYSVAR]);
         let missing = read.fold(Vec::new(), |mut missing, address| {
             if earlier.chain.account(address).is_none() && !missing.contains(address) {
                 missing.push(*address);
@@ -147,7 +147,9 @@ impl<'a> SegmentPlanner<'a> {
 
         let labels = planned_labels(self.labels.as_ref(), &book, &message.text());
         let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
+        let rent = earlier.chain.account(&RENT_SYSVAR).ok_or(PlanError::Unresolved)?;
         let checking = Checking {
+            rent: Rent::from_sysvar(rent.data)?,
             estimated_fee: transaction.fee(),
             earlier_fee: earlier.fee,
             built,

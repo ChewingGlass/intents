@@ -8,22 +8,12 @@ use sdp_intents_spec::wire::ComputeNodeV1;
 use sdp_intents_spec::{Address, BaseType, BinaryOp, ComputeNode, SpecError, ValueRef, ValueSource, ValueType};
 
 use crate::borsh::LENGTH_PREFIX;
+use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};
 use crate::value::Context;
 use crate::{Chain, EngineError};
 
 /// `sdp_intents_spec::limits::COMPUTE_NODES`.
 const MAX_NODES: usize = 64;
-/// Solana's rent sysvar, `SysvarRent111111111111111111111111111111111`.
-pub(crate) const RENT_SYSVAR: Address = Address([
-    6, 167, 213, 23, 25, 44, 92, 81, 33, 140, 201, 76, 61, 74, 241, 127, 88, 218, 238, 8, 155, 161, 253, 68, 227, 219,
-    217, 138, 0, 0, 0, 0,
-]);
-/// Each account pays rent for 128 bytes more than it holds.
-const ACCOUNT_STORAGE_OVERHEAD: u128 = 128;
-/// The Rent sysvar's `exemption_threshold` as `f64::to_le_bytes`: 2.0, and 1.0 after SIMD-0194.
-const THRESHOLD_TWO: [u8; 8] = [0, 0, 0, 0, 0, 0, 0, 64];
-const THRESHOLD_ONE: [u8; 8] = [0, 0, 0, 0, 0, 0, 240, 63];
-
 /// A node's value: an unsigned integer, or a key to compare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Computed {
@@ -165,8 +155,6 @@ impl<'r, C: Chain> Context<'r, C> {
         Ok(Computed::Integer(u128::try_from(len).map_err(|_| EngineError::Compute)?))
     }
 
-    /// `Rent::try_minimum_balance` of `solana-rent` 4.5: the bytes and the overhead, at the rate,
-    /// doubled while the threshold is the old 2.0.
     fn rent(&self, bytes: u128, sysvar: u8) -> Result<u128, EngineError> {
         let address = self.addresses.get(sysvar).ok_or(EngineError::Unresolved { account: sysvar })?;
         let account = self.chain.account(address).ok_or(EngineError::MissingData { account: sysvar })?;
@@ -175,21 +163,9 @@ impl<'r, C: Chain> Context<'r, C> {
             return Err(EngineError::Compute);
         }
 
-        let data = account.data;
-        let rate = data.get(..8).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);
-        let threshold: Option<[u8; 8]> = data.get(8..16).and_then(|bytes| bytes.try_into().ok());
-        let factor = match threshold {
-            Some(THRESHOLD_TWO) => 2,
-            Some(THRESHOLD_ONE) => 1,
-            _ => return Err(EngineError::Compute),
-        };
-        let rate = u128::from(rate.ok_or(EngineError::ShortData { account: sysvar })?);
+        let len = u64::try_from(bytes).map_err(|_| EngineError::Compute)?;
 
-        bytes
-            .checked_add(ACCOUNT_STORAGE_OVERHEAD)
-            .and_then(|total| total.checked_mul(rate))
-            .and_then(|total| total.checked_mul(factor))
-            .ok_or(EngineError::Compute)
+        Ok(u128::from(rent_exempt_minimum(account.data, len)?))
     }
 }
 

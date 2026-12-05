@@ -1,14 +1,11 @@
 //! The simulations that the planner asks for, and the answers it reads.
 
-use sdp_intents_engine::{BuiltInstruction, Chain, EngineError};
+use sdp_intents_engine::{BuiltInstruction, Chain, EngineError, Rent};
 use sdp_intents_spec::builder::{Ready, StagedResult};
 use sdp_intents_spec::{AccountRole, Address};
 
 use crate::{Account, AccountMeta, Instruction, PlanError, Transaction};
 
-/// The rent-exempt minimum for scratch: (10,240 + 128) bytes at 6,960 lamports a byte. A simulation
-/// lands nothing, so this amount only has to be in the funder's balance.
-const SCRATCH_RENT_LAMPORTS: u64 = 72_161_280;
 const SCRATCH_LEN: u64 = 10_240;
 const SYSTEM_CREATE_ACCOUNT: [u8; 4] = [0, 0, 0, 0];
 
@@ -173,19 +170,17 @@ impl Simulation {
         scratch: Address,
     ) -> Result<Self, EngineError> {
         let builder = *call.program;
+        // A simulation reads no Rent sysvar, and lands nothing. The highest rate covers any cluster's
+        // minimum, and only has to be in the funder's balance.
+        let scratch_rent = Rent::HIGHEST.exempt_minimum(SCRATCH_LEN).ok_or(EngineError::Compute)?;
         let create_scratch = Instruction {
             program: Address::default(),
             accounts: vec![
                 AccountMeta { address: funder, role: AccountRole::WritableSigner },
                 AccountMeta { address: scratch, role: AccountRole::WritableSigner },
             ],
-            data: [
-                &SYSTEM_CREATE_ACCOUNT[..],
-                &SCRATCH_RENT_LAMPORTS.to_le_bytes(),
-                &SCRATCH_LEN.to_le_bytes(),
-                &builder.0,
-            ]
-            .concat(),
+            data: [&SYSTEM_CREATE_ACCOUNT[..], &scratch_rent.to_le_bytes(), &SCRATCH_LEN.to_le_bytes(), &builder.0]
+                .concat(),
         };
 
         let mut call = Instruction::built(call)?;

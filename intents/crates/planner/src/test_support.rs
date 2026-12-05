@@ -38,7 +38,9 @@ pub(crate) fn chain() -> AccountMap {
     .concat();
     let account = Account { owner: sdp_intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data };
     let mut chain = AccountMap::default();
-    chain.insert_fetched(&[organization_address(), crate::programs::CLOCK_SYSVAR], vec![Some(account), Some(clock())]);
+    let sysvars = [crate::programs::CLOCK_SYSVAR, sdp_intents_engine::RENT_SYSVAR];
+    chain.insert_fetched(&[organization_address()], vec![Some(account)]);
+    chain.insert_fetched(&sysvars, vec![Some(clock()), Some(rent())]);
 
     chain
 }
@@ -50,6 +52,13 @@ pub(crate) const NOW: u64 = 1_794_686_400;
 fn clock() -> Account {
     let unix_timestamp = i64::try_from(NOW).unwrap().to_le_bytes();
     let data = [&1_000u64.to_le_bytes()[..], &[0; 24], &unix_timestamp].concat();
+
+    Account { owner: Address([0; 32]), lamports: 1, data }
+}
+
+/// The Rent sysvar of mainnet: 3,480 lamports a byte-year, exempt at 2 years.
+pub(crate) fn rent() -> Account {
+    let data = [&3_480u64.to_le_bytes()[..], &2.0f64.to_le_bytes(), &[50]].concat();
 
     Account { owner: Address([0; 32]), lamports: 1, data }
 }

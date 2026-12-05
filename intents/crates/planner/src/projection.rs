@@ -8,14 +8,13 @@
 //! the transaction and cannot change what it runs.
 
 use sdp_intents_engine::token::{is_token_account, AMOUNT, MINT, OWNER, TOKEN_ACCOUNT_LEN, TOKEN_PROGRAM};
-use sdp_intents_engine::{associated_token_account, Chain};
+use sdp_intents_engine::{associated_token_account, rent_exempt_minimum, Chain, RENT_SYSVAR};
 use sdp_intents_spec::token::is_mint;
 use sdp_intents_spec::Address;
 
 use crate::{Account, PlanError, ShieldedLeg};
 
 const SOL: Address = Address([0; 32]);
-const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
 const INITIALIZED: u8 = 1;
 const STATE: usize = 108;
 
@@ -163,7 +162,11 @@ fn new_token_account<C: Chain>(leg: &Move, chain: &C) -> Result<Account, PlanErr
     data.get_mut(OWNER).ok_or(PlanError::CannotProject("token layout"))?.copy_from_slice(&leg.account.0);
     *data.get_mut(STATE).ok_or(PlanError::CannotProject("token layout"))? = INITIALIZED;
 
-    Ok(Account { owner: TOKEN_PROGRAM, lamports: TOKEN_ACCOUNT_RENT, data })
+    let rent = chain.account(&RENT_SYSVAR).ok_or(PlanError::CannotProject("the Rent sysvar is not read"))?;
+    let len = u64::try_from(TOKEN_ACCOUNT_LEN).map_err(|_| PlanError::CannotProject("token layout"))?;
+    let lamports = rent_exempt_minimum(rent.data, len)?;
+
+    Ok(Account { owner: TOKEN_PROGRAM, lamports, data })
 }
 
 fn shift(value: u64, leg: &Move) -> Result<u64, PlanError> {
@@ -206,7 +209,7 @@ mod tests {
     #[test]
     fn a_withdrawal_asks_for_the_mint_then_its_account_then_credits_a_new_account() {
         let mut projection = Projection::new(&[ShieldedLeg { account: OWNER, asset: MINT, amount: 7 }], &[]);
-        let mut chain = Accounts(HashMap::new());
+        let mut chain = Accounts(HashMap::from([(RENT_SYSVAR, crate::test_support::rent())]));
 
         let Ok(Projected::Missing(first)) = projection.resolve(&chain) else { panic!("asks for the mint") };
         assert_eq!(first, [MINT]);
@@ -222,6 +225,7 @@ mod tests {
         assert_eq!(*address, ata);
         assert_eq!(account.data[AMOUNT], 7u64.to_le_bytes());
         assert_eq!(account.data[32..64], OWNER.0);
+        assert_eq!(account.lamports, 2_039_280);
     }
 
     #[test]

@@ -8,7 +8,7 @@
 //! landed transaction differs from the simulated one only in that number, and a smaller cap that
 //! the rent fits passes the same way.
 
-use sdp_intents_engine::Recipe;
+use sdp_intents_engine::{Recipe, Rent};
 use sdp_intents_spec::Address;
 
 use crate::labels::PlannedLabels;
@@ -131,6 +131,8 @@ struct Witnessing<'a> {
 /// passes.
 struct Checking {
     built: Built,
+    /// The cluster's rent, which bounds what a payer funds.
+    rent: Rent,
     earlier_fee: u64,
     /// The fee of the transaction up to this segment, for a simulation that reports none.
     estimated_fee: u64,

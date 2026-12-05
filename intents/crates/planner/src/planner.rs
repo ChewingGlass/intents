@@ -2,7 +2,7 @@
 //! order, so each segment's simulations run the earlier segments first. The last simulation is the
 //! whole transaction, and its compute units set the budget.
 
-use sdp_intents_engine::{Chain, Payers};
+use sdp_intents_engine::{Chain, Payers, RENT_SYSVAR};
 use sdp_intents_spec::Address;
 
 use crate::accounts::Overlay;
@@ -262,10 +262,11 @@ impl<'a> Planner<'a> {
 
     pub fn next<C: Chain>(&mut self, chain: &C) -> Result<Step, PlanError> {
         // Every `verify_intent` of the plan names one expiry, so the clock is read once, before any
-        // segment plans, in the same call as the first segment's accounts.
+        // segment plans, in the same call as the first segment's accounts. The payer rules read the
+        // cluster's rent, so the Rent sysvar comes in the same call.
         if self.expires_at.is_none() {
             let Some(clock) = chain.account(&CLOCK_SYSVAR) else {
-                return Ok(Step::Fetch(self.with_first_accounts(chain, CLOCK_SYSVAR)?));
+                return Ok(Step::Fetch(self.with_first_accounts(chain, &[CLOCK_SYSVAR, RENT_SYSVAR])?));
             };
             let expires_at =
                 clock_unix_seconds(clock.data)?.checked_add(self.valid_for_seconds).ok_or(PlanError::BadClock)?;
@@ -324,13 +325,13 @@ impl<'a> Planner<'a> {
 
     /// `address` and, when nothing comes before the first segment, the accounts that its recipe
     /// fetches first.
-    fn with_first_accounts<C: Chain>(&mut self, chain: &C, address: Address) -> Result<Vec<Address>, PlanError> {
+    fn with_first_accounts<C: Chain>(&mut self, chain: &C, sysvars: &[Address]) -> Result<Vec<Address>, PlanError> {
         let first = match (self.flow, &self.projection, self.segments.first_mut()) {
             (None, None, Some(segment)) => segment.accounts_to_fetch(chain)?.addresses,
             _ => Vec::new(),
         };
 
-        Ok(std::iter::once(address).chain(first.into_iter().filter(|first| *first != address)).collect())
+        Ok(sysvars.iter().copied().chain(first.into_iter().filter(|first| !sysvars.contains(first))).collect())
     }
 
     /// Reads the answer of the remote endpoint that `next` asked for.

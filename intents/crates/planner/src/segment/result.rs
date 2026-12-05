@@ -21,6 +21,7 @@ impl<'a> SegmentPlanner<'a> {
             &snapshots,
             &checking.built.instructions,
             fee.saturating_sub(checking.earlier_fee),
+            checking.rent,
         )?;
 
         verification.check(&checking.guarantees)?;
