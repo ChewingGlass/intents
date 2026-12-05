@@ -50,6 +50,7 @@ impl Build {
             .and_then(|display| compile_template(&display, &names, &mut self.sink));
         let inputs: Vec<InputV1> = drafts.iter().map(|draft| self.encode_input(draft, &names)).collect();
         let sources = self.sources(reads, &drafts, &output_drafts, &names, catalog);
+        let intent_checks = self.intent_checks(&output_drafts, read);
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
         self.check_landed_units(&landed_drafts);
@@ -82,6 +83,7 @@ impl Build {
         let nested = !sources.witness_sources.is_empty() || states_intent;
         let guarantees = guarantees || nested;
         let parts = Parts {
+            checked: !intent_checks.is_empty(),
             nested,
             guarantees,
             displays_outputs: output_mints.iter().any(|mint| *mint != ValueRefV1::default()),
@@ -113,6 +115,7 @@ impl Build {
             sources: &sources,
             guarantees,
             nested,
+            intent_checks: &intent_checks,
             keywords: &keywords,
         };
 
@@ -464,13 +467,17 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let value_type = object.required("type", sink).and_then(|value_type| read_value_type(&value_type, sink));
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
-    let witness = super::sources::read_witness(object.field("from"), object.field("rentPayer"), node, sink);
+    let rent_payer = object.field("rentPayer");
+    let (witness, check) = match object.field("builds") {
+        Some(builds) => (None, super::intent_checks::read_check(builds, rent_payer, sink)),
+        None => (super::sources::read_witness(object.field("from"), rent_payer, node, sink), None),
+    };
     object.finish(sink);
 
     let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
     let field = Field { name: name?, shape: Shape { value_type: value_type?, optional: false } };
 
-    Some(OutputDraft { field, witness, display, label_kind })
+    Some(OutputDraft { field, witness, check, display, label_kind })
 }
 
 /// A read's `intent` output holds a stated intent's document, which a client takes as a witness.

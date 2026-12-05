@@ -14,8 +14,9 @@ pub const SPEC_MAJOR: u8 = 1;
 /// implementation's read bindings (4.21). 8 renders each guarantee from its check, so a postcondition
 /// holds no message, and adds `applies` bounds and messages and output label kinds (4.1). 9 adds an
 /// implementation's funder slots and account kinds (4.5). 10 adds an interface's witness sources, a
-/// read's `intent` outputs, and an implementation's stated signers (4.21).
-pub const SPEC_MINOR: u8 = 10;
+/// read's `intent` outputs, and an implementation's stated signers (4.21). 11 adds what a read's
+/// `intent` output builds (4.20).
+pub const SPEC_MINOR: u8 = 11;
 
 /// The minor version that adds each part of the extension area. A writer states the lowest one
 /// that holds its fields, and a reader reads a part only from its version.
@@ -30,6 +31,7 @@ pub const READ_BINDINGS_MINOR: u8 = 7;
 pub const GUARANTEES_MINOR: u8 = 8;
 pub const DECLARATIONS_MINOR: u8 = 9;
 pub const NESTED_MINOR: u8 = 10;
+pub const CHECKS_MINOR: u8 = 11;
 
 wire_code! {
     pub enum DocumentKind {

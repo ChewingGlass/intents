@@ -118,8 +118,8 @@ fn refuses_the_intent_of_a_transaction_with_no_stored_check() {
     send(&mut squad.svm, &member, &create, &[&member]).unwrap();
 
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^1",
-             "implementation": "chewing.glass/squads.v4.storedIntent@^1",
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
+             "implementation": "chewing.glass/squads.v4.storedIntent@^2",
              "inputs": {{ "multisig": "{}", "transactionIndex": "1" }} }}"#,
         solana(&squad.multisig),
     );

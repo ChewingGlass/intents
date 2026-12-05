@@ -111,7 +111,8 @@ impl Interface<'_> {
             .saturating_add(part_len(
                 crate::NESTED_MINOR,
                 core::mem::size_of::<super::witnesses::InterfaceWitnessesV1>(),
-            ));
+            ))
+            .saturating_add(part_len(crate::CHECKS_MINOR, core::mem::size_of::<super::InterfaceIntentChecksV1>()));
         let extension_len = usize::from(self.fixed().header.extension_len.get());
 
         if minor >= LANDED_MINOR && extension_len != expected_len {
@@ -122,6 +123,7 @@ impl Interface<'_> {
         self.check_keywords()?;
         self.check_sources(counts)?;
         self.check_witness_sources()?;
+        self.check_intent_checks()?;
         self.check_display_coverage()?;
 
         let landed = self.landed_outputs()?;

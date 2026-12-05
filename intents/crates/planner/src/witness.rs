@@ -125,6 +125,19 @@ impl<'a> WitnessPlanner<'a> {
         funder: Address,
         scratch: Address,
     ) -> Result<WitnessStep, PlanError> {
+        match self.build(earlier, funder, scratch)? {
+            Some(step) => Ok(step),
+            None => self.planned(earlier),
+        }
+    }
+
+    /// The next fetch or builder simulation of a part, or `None` once every part is built.
+    pub(crate) fn build<C: Chain>(
+        &mut self,
+        earlier: &Earlier<'_, C>,
+        funder: Address,
+        scratch: Address,
+    ) -> Result<Option<WitnessStep>, PlanError> {
         if self.awaiting.is_some() {
             return Err(PlanError::OutOfOrder);
         }
@@ -138,7 +151,7 @@ impl<'a> WitnessPlanner<'a> {
             .collect();
 
         if !missing.is_empty() {
-            return Ok(WitnessStep::Fetch(missing));
+            return Ok(Some(WitnessStep::Fetch(missing)));
         }
 
         for part in self.parts.iter_mut() {
@@ -150,7 +163,7 @@ impl<'a> WitnessPlanner<'a> {
 
         match self.parts.iter().position(|part| part.built.is_none()) {
             Some(position) => self.build_part(position, earlier, funder, scratch),
-            None => self.planned(earlier),
+            None => Ok(None),
         }
     }
 
@@ -174,13 +187,13 @@ impl<'a> WitnessPlanner<'a> {
         earlier: &Earlier<'_, C>,
         funder: Address,
         scratch: Address,
-    ) -> Result<WitnessStep, PlanError> {
+    ) -> Result<Option<WitnessStep>, PlanError> {
         let rent_payer = self.witness.rent_payer;
         let part = self.parts.get_mut(position).ok_or(PlanError::OutOfOrder)?;
         let mut recipe = part.recipe(&rent_payer)?;
 
         if let Resolution::Missing(missing) = recipe.resolve(earlier.chain)? {
-            return Ok(WitnessStep::Fetch(missing.addresses().copied().collect()));
+            return Ok(Some(WitnessStep::Fetch(missing.addresses().copied().collect())));
         }
 
         match recipe.implementation().recipe()? {
@@ -188,7 +201,7 @@ impl<'a> WitnessPlanner<'a> {
                 let built = Built::from_static(&recipe, earlier.chain)?;
                 part.built = Some(built);
 
-                self.next(earlier, funder, scratch)
+                self.build(earlier, funder, scratch)
             }
             RecipeKind::Program if part.builder_simulations == MAX_BUILDER_SIMULATIONS => Err(PlanError::TooManyRounds),
             RecipeKind::Program => {
@@ -201,7 +214,7 @@ impl<'a> WitnessPlanner<'a> {
                 part.builder_simulations = part.builder_simulations.saturating_add(1);
                 self.awaiting = Some((position, builder));
 
-                Ok(WitnessStep::Simulate(simulation))
+                Ok(Some(WitnessStep::Simulate(simulation)))
             }
             RecipeKind::Remote
             | RecipeKind::RemoteTransaction
@@ -212,10 +225,10 @@ impl<'a> WitnessPlanner<'a> {
         }
     }
 
-    /// Fetches the accounts that the witness's message reads, then compares and encodes it.
-    fn planned<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<WitnessStep, PlanError> {
+    /// Whether the built parts are a witness whose instructions hash to the output. A part that
+    /// holds an intent output or names a signer cannot be a witness.
+    pub(crate) fn builds_expected(&self) -> Result<bool, PlanError> {
         let rent_payer = self.witness.rent_payer;
-        let chain = earlier.chain;
         let stored = self.parts.iter().map(PartPlan::stored).collect::<Result<Vec<_>, _>>()?;
 
         for part in &self.parts {
@@ -230,7 +243,16 @@ impl<'a> WitnessPlanner<'a> {
             }
         }
 
-        if message_form_hash(&stored.concat())? != self.expected {
+        Ok(message_form_hash(&stored.concat())? == self.expected)
+    }
+
+    /// Fetches the accounts that the witness's message reads, then compares and encodes it.
+    fn planned<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<WitnessStep, PlanError> {
+        let rent_payer = self.witness.rent_payer;
+        let chain = earlier.chain;
+        let stored = self.parts.iter().map(PartPlan::stored).collect::<Result<Vec<_>, _>>()?;
+
+        if !self.builds_expected()? {
             return Err(PlanError::WitnessDiffers);
         }
 

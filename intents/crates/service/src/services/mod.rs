@@ -5,6 +5,7 @@ pub(crate) mod bunker;
 pub(crate) mod describe;
 pub mod history;
 pub(crate) mod implementations;
+pub(crate) mod intent_checks;
 pub(crate) mod intents;
 pub mod kora;
 pub(crate) mod labels;

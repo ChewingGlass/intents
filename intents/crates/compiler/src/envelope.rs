@@ -33,6 +33,8 @@ pub const SPEC_1_9: &str = "sdp-intents@1.9";
 /// Spec 1.10 adds an interface's witness sources, a read's `intent` outputs, and an implementation's
 /// stated signers (4.21).
 pub const SPEC_1_10: &str = "sdp-intents@1.10";
+/// Spec 1.11 adds what a read's `intent` output builds (4.20).
+pub const SPEC_1_11: &str = "sdp-intents@1.11";
 
 /// The `spec` of a document whose fields need minor version `minor`.
 pub fn spec_of_minor(minor: u8) -> &'static str {
@@ -47,7 +49,8 @@ pub fn spec_of_minor(minor: u8) -> &'static str {
         7 => SPEC_1_7,
         8 => SPEC_1_8,
         9 => SPEC_1_9,
-        _ => SPEC_1_10,
+        10 => SPEC_1_10,
+        _ => SPEC_1_11,
     }
 }
 
@@ -122,7 +125,7 @@ pub fn read_kind(object: &mut Object<'_>, kind: &str, sink: &mut Sink) -> Option
         let text = spec.str(sink)?;
 
         let known =
-            [SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7, SPEC_1_8, SPEC_1_9, SPEC_1_10];
+            [SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7, SPEC_1_8, SPEC_1_9, SPEC_1_10, SPEC_1_11];
 
         if !known.contains(&text) {
             sink.push(

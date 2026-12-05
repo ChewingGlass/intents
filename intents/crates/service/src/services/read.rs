@@ -1,6 +1,7 @@
 //! `POST /v1/read`: the outputs of a read interface (`DESIGN.md`, 4.20). A read lands nothing, so
 //! its outputs prove nothing onchain. A write that uses them bounds its amounts with its own
-//! postconditions. An `intent` output returns as the stated intent's JSON (`stated_intents.rs`).
+//! postconditions. An `intent` output returns as the stated intent's JSON (`stated_intents.rs`), with
+//! whether it builds what the read says it builds (`intent_checks.rs`).
 
 use serde_json::{json, Map, Value};
 
@@ -13,10 +14,11 @@ use sdp_intents_engine::value_len;
 use sdp_intents_planner::{
     outputs_with_amounts_json, AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall,
 };
-use sdp_intents_spec::{BaseType, Implementation, Interface};
+use sdp_intents_spec::{Address, BaseType, Implementation, Interface};
 
 use crate::describe::recipe_name;
 use crate::error::ServiceError;
+use crate::intent_checks::Claim;
 use crate::registry::{catalog, IntentReference, Registry};
 use crate::Service;
 
@@ -47,11 +49,12 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
     let text = crate::amounts::in_base_units(&service.chain, &catalog, &intent, None).await?.to_string();
     let compiled = catalog.compile_intent(&text).map_err(|report| ServiceError::compile(&report, &text))?;
 
+    let funder = funder(&service.chain, body)?;
     let request = ReadRequest {
         interface: &documents.interface.bytes,
         implementation: &documents.implementation.bytes,
         intent: &compiled.bytes,
-        funder: funder(&service.chain, body)?,
+        funder,
     };
     let result = run(service, request).await?;
 
@@ -59,8 +62,16 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
     let implementation = Implementation::parse(&documents.implementation.bytes).map_err(PlanError::from)?;
     let mut outputs = outputs_with_amounts_json(&interface, &result.outputs, &result.amounts)?;
 
-    for stated in stated_outputs(&interface, &result.outputs)? {
-        outputs.insert(stated.name, crate::stated_intents::stated_intent_json(&service.chain, stated.intent).await?);
+    let values = output_values(&interface, &result.outputs)?;
+
+    for stated in stated_outputs(&interface, &values)? {
+        let mut json = crate::stated_intents::stated_intent_json(&service.chain, stated.intent).await?;
+
+        if let Some(claim) = stated.claim {
+            crate::intent_checks::add_match(service, &mut json, &claim, funder).await?;
+        }
+
+        outputs.insert(stated.name, json);
     }
 
     let interface_name = interface.name().map_err(PlanError::from)?;
@@ -80,28 +91,54 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
     }))
 }
 
-/// An `intent` output by name, with the stated intent's document.
+/// An `intent` output by name, with the stated intent's document, and what the read says it builds.
 struct StatedOutput<'o> {
     name: String,
     intent: &'o [u8],
+    claim: Option<Claim>,
 }
 
-/// Each `intent` output of the borsh outputs, which the reader checked.
-fn stated_outputs<'o>(interface: &Interface<'_>, outputs: &'o [u8]) -> Result<Vec<StatedOutput<'o>>, PlanError> {
+/// The value of each output in the borsh outputs, which the reader checked, in order.
+fn output_values<'o>(interface: &Interface<'_>, outputs: &'o [u8]) -> Result<Vec<&'o [u8]>, PlanError> {
     let mut rest = outputs;
+
+    (0u8..)
+        .zip(interface.outputs()?)
+        .map(|(index, output)| {
+            let len = value_len(output.value_type()?, rest).ok_or(PlanError::ReadOutput(index))?;
+            let (value, after) = rest.split_at_checked(len).ok_or(PlanError::ReadOutput(index))?;
+            rest = after;
+
+            Ok(value)
+        })
+        .collect()
+}
+
+/// Each `intent` output, with the claim of the hash and the rent payer that its check names.
+fn stated_outputs<'o>(interface: &Interface<'_>, values: &[&'o [u8]]) -> Result<Vec<StatedOutput<'o>>, PlanError> {
+    let value = |index: u8| values.get(usize::from(index)).copied().ok_or(PlanError::ReadOutput(index));
     let mut stated = Vec::new();
 
     for (output, index) in interface.outputs()?.iter().zip(0u8..) {
-        let value_type = output.value_type()?;
-        let len = value_len(value_type, rest).ok_or(PlanError::ReadOutput(index))?;
-        let (value, after) = rest.split_at_checked(len).ok_or(PlanError::ReadOutput(index))?;
-        rest = after;
-
-        if value_type.base == BaseType::StatedIntent {
-            let name = String::from_utf8_lossy(interface.text(output.name)?).into_owned();
-            let intent = value.get(LENGTH_PREFIX..).ok_or(PlanError::ReadOutput(index))?;
-            stated.push(StatedOutput { name, intent });
+        if output.value_type()?.base != BaseType::StatedIntent {
+            continue;
         }
+
+        let claim = match interface.intent_check(index)? {
+            Some(check) => {
+                let hash = value(check.builds)?.get(LENGTH_PREFIX..).and_then(|bytes| <[u8; 32]>::try_from(bytes).ok());
+                let rent_payer = <[u8; 32]>::try_from(value(check.rent_payer)?).ok();
+                let (Some(instructions_hash), Some(rent_payer)) = (hash, rent_payer) else {
+                    return Err(PlanError::ReadOutput(check.builds));
+                };
+
+                Some(Claim { instructions_hash, rent_payer: Address(rent_payer) })
+            }
+            None => None,
+        };
+        let name = String::from_utf8_lossy(interface.text(output.name)?).into_owned();
+        let intent = value(index)?.get(LENGTH_PREFIX..).ok_or(PlanError::ReadOutput(index))?;
+        stated.push(StatedOutput { name, intent, claim });
     }
 
     Ok(stated)

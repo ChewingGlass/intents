@@ -1,6 +1,7 @@
 //! The interface: inputs, outputs, a display, and post conditions.
 
 mod compat;
+mod intent_checks;
 mod keywords;
 mod sources;
 mod validate;
@@ -9,6 +10,7 @@ mod wire;
 mod witnesses;
 
 pub use compat::{check_minor_successor, CompatError};
+pub use intent_checks::{IntentCheckV1, InterfaceIntentChecksV1};
 pub use keywords::{check_keywords, display_verb, InterfaceKeywordsV1, KeywordError, MAX_KEYWORDS, MAX_KEYWORD_LEN};
 pub use sources::{InputSource, InputSourceKind, InputSourceV1, InterfaceReadV1, InterfaceSourcesV1, ReadInputV1};
 pub use view::{AmountUnit, Interface};

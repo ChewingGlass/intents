@@ -1,5 +1,6 @@
 //! Compiles an interface: its inputs and outputs, its display, and its post conditions.
 
+mod intent_checks;
 mod read;
 mod sources;
 #[cfg(test)]
@@ -7,14 +8,14 @@ mod tests;
 mod write;
 
 use sdp_intents_spec::wire::{
-    DocumentIdV1, InputKindV1, InputV1, InterfaceSuggestionsV1, PostConditionV1, SemverV1, ValueRefV1,
+    DocumentIdV1, InputKindV1, InputV1, IntentCheckV1, InterfaceSuggestionsV1, PostConditionV1, SemverV1, ValueRefV1,
 };
 
 use sdp_intents_spec::{BaseType, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic, Report};
-use crate::envelope::{parse_json, SPEC, SPEC_1_1, SPEC_1_10, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8};
+use crate::envelope::{parse_json, SPEC, SPEC_1_1, SPEC_1_10, SPEC_1_11, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8};
 use crate::id::Id;
 use crate::reader::{Node, Sink};
 use crate::scope::{Field, Schema};
@@ -61,6 +62,8 @@ struct OutputDraft<'v> {
     field: Field,
     /// `"from"` and `"rentPayer"`: the read outputs that fill the output's witness.
     witness: Option<sources::WitnessDraft<'v>>,
+    /// `"builds"` and `"rentPayer"`: what a read's `intent` output builds.
+    check: Option<intent_checks::CheckDraft<'v>>,
     display: Option<AmountDisplay<'v>>,
     /// The kind of label that a client keeps for the output's address, such as `multisig`.
     label_kind: Option<String>,
@@ -124,11 +127,13 @@ struct Document<'d> {
     guarantees: bool,
     /// The document holds a field of spec 1.10.
     nested: bool,
+    intent_checks: &'d [IntentCheckV1],
     keywords: &'d [String],
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Parts {
+    pub(crate) checked: bool,
     pub(crate) nested: bool,
     pub(crate) guarantees: bool,
     pub(crate) displays_outputs: bool,
@@ -138,13 +143,15 @@ pub(crate) struct Parts {
 }
 
 impl Parts {
-    /// An interface with a witness source or a read's `intent` output states spec 1.10. One with a
+    /// A read whose `intent` output states what it builds states spec 1.11. An interface with a
+    /// witness source or a read's `intent` output states spec 1.10. One with a
     /// postcondition and no message, or an output kind, states spec 1.8. One with
     /// input sources states spec 1.5, one with suggestions spec 1.4, and one with landed outputs spec
     /// 1.3, which add them. One with an output display states spec 1.1, which adds the extension, and
     /// every other interface states 1.0.
     pub(crate) fn spec(self) -> &'static str {
         match self {
+            Parts { checked: true, .. } => SPEC_1_11,
             Parts { nested: true, .. } => SPEC_1_10,
             Parts { guarantees: true, .. } => SPEC_1_8,
             Parts { sources: true, .. } => SPEC_1_5,

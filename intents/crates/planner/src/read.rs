@@ -42,13 +42,13 @@ pub enum Funder {
 }
 
 impl Funder {
-    fn address(self) -> Address {
+    pub(crate) fn address(self) -> Address {
         match self {
             Self::Account(address) | Self::Simulated(address) => address,
         }
     }
 
-    fn state(self) -> Vec<(Address, Account)> {
+    pub(crate) fn state(self) -> Vec<(Address, Account)> {
         match self {
             Self::Account(_) => Vec::new(),
             Self::Simulated(address) => {

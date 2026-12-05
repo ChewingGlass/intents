@@ -60,6 +60,7 @@ mod shielded;
 mod simulation;
 mod stated;
 mod stated_build;
+mod stated_check;
 mod transaction;
 mod verification;
 use verification as verifier;
@@ -84,6 +85,7 @@ pub use landed::{
     LandedOutput, LandedTransaction,
 };
 pub use stated::{stored_display, StoredDisplay};
+pub use stated_check::{CheckStep, StatedCheck};
 
 pub use plan::{Digests, KeptOutput, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};

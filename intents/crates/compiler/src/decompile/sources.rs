@@ -74,8 +74,11 @@ pub(super) fn input_source(
     }))
 }
 
-/// The read outputs that fill an output's witness, as `{reads.<read>.outputs.<output>}`.
-pub(super) struct WitnessReferences {
+/// The outputs that an `intent` output names: the read outputs that fill its witness, as
+/// `{reads.<read>.outputs.<output>}` under `from`, or a read's own outputs that state what it builds,
+/// as `{outputs.<output>}` under `builds`.
+pub(super) struct OutputReferences {
+    pub(super) key: &'static str,
     pub(super) intent: String,
     pub(super) rent_payer: String,
 }
@@ -83,14 +86,34 @@ pub(super) struct WitnessReferences {
 pub(super) fn witness_source(
     interface: &Interface<'_>,
     output: u8,
-) -> Result<Option<WitnessReferences>, DecompileError> {
+) -> Result<Option<OutputReferences>, DecompileError> {
     let Some(source) = interface.witness_source(output)? else { return Ok(None) };
     let read = interface.reads()?.get(usize::from(source.read)).ok_or(SpecError::BadIndex)?;
     let read_name = utf8(interface.text(read.name)?)?;
     let reference =
         |name| Ok::<_, DecompileError>(format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(name)?)?));
 
-    Ok(Some(WitnessReferences { intent: reference(source.intent)?, rent_payer: reference(source.rent_payer)? }))
+    Ok(Some(OutputReferences {
+        key: "from",
+        intent: reference(source.intent)?,
+        rent_payer: reference(source.rent_payer)?,
+    }))
+}
+
+pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Option<OutputReferences>, DecompileError> {
+    let Some(check) = interface.intent_check(output)? else { return Ok(None) };
+    let outputs = interface.outputs()?;
+    let reference = |index: u8| {
+        let output = outputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+
+        Ok::<_, DecompileError>(format!("{{outputs.{}}}", utf8(interface.text(output.name)?)?))
+    };
+
+    Ok(Some(OutputReferences {
+        key: "builds",
+        intent: reference(check.builds)?,
+        rent_payer: reference(check.rent_payer)?,
+    }))
 }
 
 /// An input's reference, or a literal as JSON writes it.

@@ -1,5 +1,6 @@
 use litesvm::LiteSVM;
-use sdp_intents_planner::{AccountMap, Funder, ReadRequest, ReadResult, ReadStep, Reader};
+use sdp_intents_planner::{AccountMap, CheckStep, Funder, ReadRequest, ReadResult, ReadStep, Reader, StatedCheck, Witness};
+use sdp_intents_spec::Address;
 
 use crate::{fetch, simulate, Documents, SCRATCH};
 
@@ -34,6 +35,32 @@ pub fn read(svm: &LiteSVM, documents: &Documents) -> Result<ReadRun, String> {
             }
             ReadStep::Call(_) => return Err("a program read calls no endpoint".into()),
             ReadStep::Done(result) => return Ok(ReadRun { simulations, result: *result }),
+        }
+    }
+}
+
+/// Whether `stated` builds instructions that hash to `instructions_hash`, as the service checks a
+/// read's `intent` output (spec 1.11). `funder` pays a builder's simulation.
+pub fn check_stated(
+    svm: &LiteSVM,
+    stated: &Witness<'_>,
+    instructions_hash: [u8; 32],
+    funder: Address,
+) -> Result<bool, String> {
+    let mut check = StatedCheck::new(stated, instructions_hash, Funder::Account(funder), SCRATCH)
+        .map_err(|error| error.to_string())?;
+    let mut accounts = AccountMap::default();
+
+    loop {
+        match check.next(&accounts).map_err(|error| error.to_string())? {
+            CheckStep::Fetch(addresses) => {
+                let fetched = addresses.iter().map(|address| fetch(svm, address)).collect();
+                accounts.insert_fetched(&addresses, fetched);
+            }
+            CheckStep::Simulate(simulation) => {
+                check.simulated(simulate(svm, &simulation)).map_err(|error| error.to_string())?;
+            }
+            CheckStep::Done(matches) => return Ok(matches),
         }
     }
 }

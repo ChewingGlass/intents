@@ -44,14 +44,20 @@ fn execute_directly(setup: &mut Setup, index: u64, message: &Compact, member: &K
     send(&mut setup.svm, member, &[execute], &[member])
 }
 
-/// The intent that the stored transaction at `index` holds for a vote's witness, by the
-/// `multisig.storedIntent` read, which loads the keys of each lookup table that the message names.
-pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
+/// The outputs of the `multisig.storedIntent` read of the transaction at `index`, which loads the
+/// keys of each lookup table that the message names.
+pub(super) struct StoredRead {
+    pub(super) intent: Vec<u8>,
+    pub(super) rent_payer: SpecAddress,
+    pub(super) instructions_hash: [u8; 32],
+}
+
+pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<StoredRead, Failure> {
     let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
     let definition = |path: &str| std::fs::read_to_string(format!("{definitions}/{path}.json")).map_err(failure_of);
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^1",
-             "implementation": "chewing.glass/squads.v4.storedIntent@^1",
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
+             "implementation": "chewing.glass/squads.v4.storedIntent@^2",
              "inputs": {{ "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.multisig,
     );
@@ -65,10 +71,26 @@ pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failur
     )
     .map_err(failure)?;
     let outputs = sdp_intents_program_testing::read(&setup.svm, &documents).map_err(failure)?.result.outputs;
-    let (len, rest) = outputs.split_first_chunk::<4>().ok_or_else(|| failure("no intent".to_owned()))?;
-    let len = usize::try_from(u32::from_le_bytes(*len)).map_err(failure_of)?;
+    let short = || failure("the read's outputs end too soon".to_owned());
+    let (intent, rest) = borsh_vec(&outputs).ok_or_else(short)?;
+    let (rent_payer, rest) = rest.split_first_chunk::<32>().ok_or_else(short)?;
+    let (hash, _) = borsh_vec(rest).ok_or_else(short)?;
+    let instructions_hash = <[u8; 32]>::try_from(hash).map_err(|_| short())?;
+    let (intent, rent_payer) = (intent.to_vec(), *rent_payer);
 
-    rest.get(..len).map(<[u8]>::to_vec).ok_or_else(|| failure("a short intent".to_owned()))
+    Ok(StoredRead { intent, rent_payer: SpecAddress(rent_payer), instructions_hash })
+}
+
+/// A borsh `Vec<u8>` from the front of `bytes`, and the bytes after it.
+fn borsh_vec(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (len, rest) = bytes.split_first_chunk::<4>()?;
+
+    rest.split_at_checked(usize::try_from(u32::from_le_bytes(*len)).ok()?)
+}
+
+/// The intent that the stored transaction at `index` holds for a vote's witness.
+pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
+    Ok(stored_read(setup, index)?.intent)
 }
 
 fn failure_of(error: impl std::fmt::Display) -> Failure {
@@ -92,6 +114,33 @@ fn a_vote_says_that_the_registry_checks_a_proposed_transaction_when_it_runs() {
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
     let expected = format!("transfer 1 SOL from {VAULT_LABEL} to {}; {CHECKED}", setup.to);
     assert!(vote.message.contains(&expected), "{}", vote.message);
+}
+
+/// The read names the hash of the stored instructions, so a reader that builds the stated intent
+/// finds a transfer of 2 SOL under the stated intent of 1 SOL.
+#[test]
+fn the_read_tells_whether_the_stated_intent_builds_the_stored_instructions() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let mut message = proposed(&mut setup, &member).unwrap();
+    let transfer = |lamports: u64| [&2u32.to_le_bytes()[..], &lamports.to_le_bytes()].concat();
+    let changed = message.instructions.iter_mut().filter(|instruction| instruction.data == transfer(SOL));
+    changed.for_each(|instruction| instruction.data = transfer(2 * SOL));
+    let message = message.at_index(NEXT_INDEX + 1, &setup).unwrap();
+    store_and_approve(&mut setup, NEXT_INDEX + 1, &message).unwrap();
+
+    let witness = witness_documents(&setup, Transfer::Static, SOL).unwrap();
+    let builds = |index: u64| {
+        let read = stored_read(&setup, index).unwrap();
+        assert_eq!(read.intent, witness.intent);
+        assert_eq!(read.rent_payer, spec_address(&setup.vault));
+        let stated = witness.as_witness(read.rent_payer);
+
+        sdp_intents_program_testing::check_stated(&setup.svm, &stated, read.instructions_hash, spec_address(&setup.proposer.pubkey()))
+            .unwrap()
+    };
+
+    assert!(builds(NEXT_INDEX));
+    assert!(!builds(NEXT_INDEX + 1));
 }
 
 /// Squads runs the check when a member executes from any client.

@@ -44,8 +44,9 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
             let unit = interface.amount_unit(interface.output_amount_mint(index)?)?;
             let described = Described { kind: interface.output_kind(index)?, unit, source: None };
             let witness = super::sources::witness_source(&interface, index)?;
+            let references = witness.map_or_else(|| super::sources::intent_check(&interface, index), |found| Ok(Some(found)))?;
 
-            output_entry(output, name, described, witness, &names)
+            output_entry(output, name, described, references, &names)
         })
         .collect::<Result<_, _>>()?;
     let landed: Vec<Value> = interface
@@ -104,6 +105,7 @@ fn parts(interface: &Interface<'_>) -> Result<Parts, DecompileError> {
         || interface.inputs()?.iter().any(|input| !input.affects());
 
     Ok(Parts {
+        checked: !interface.intent_checks()?.is_empty(),
         nested: interface.spec_minor() >= sdp_intents_spec::wire::NESTED_MINOR,
         guarantees: interface.spec_minor() >= GUARANTEES_MINOR,
         displays_outputs,
@@ -152,20 +154,21 @@ fn output_entry(
     output: &OutputV1,
     name: &str,
     described: Described<'_>,
-    witness: Option<super::sources::WitnessReferences>,
+    references: Option<super::sources::OutputReferences>,
     names: &Names<'_>,
 ) -> Result<Value, DecompileError> {
-    let (from, rent_payer) = match witness {
-        Some(witness) => (Some(Value::from(witness.intent)), Some(Value::from(witness.rent_payer))),
-        None => (None, None),
+    let named = |key: &str| {
+        references.as_ref().filter(|references| references.key == key).map(|references| Value::from(references.intent.as_str()))
     };
+    let rent_payer = references.as_ref().map(|references| Value::from(references.rent_payer.as_str()));
 
     Ok(sparse_object([
         ("name", Some(Value::from(name))),
         ("type", Some(value_type(output.value_type()?))),
         ("display", amount_display(described.unit, names)?),
         ("labelKind", described.kind.map(Value::from)),
-        ("from", from),
+        ("from", named("from")),
+        ("builds", named("builds")),
         ("rentPayer", rent_payer),
     ]))
 }

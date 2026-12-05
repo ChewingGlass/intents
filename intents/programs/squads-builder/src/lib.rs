@@ -78,4 +78,11 @@ pub mod squads_builder {
     ) -> Result<()> {
         instructions::read_stored_intent_v1::handler(ctx, args)
     }
+
+    pub fn read_stored_intent_v2(
+        ctx: &mut Context<ReadStoredIntentV1>,
+        args: ReadStoredIntentV1Args<'_>,
+    ) -> Result<()> {
+        instructions::read_stored_intent_v1::handler_v2(ctx, args)
+    }
 }
