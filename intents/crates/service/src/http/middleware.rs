@@ -46,10 +46,12 @@ impl Endpoint {
         Self::new(path, method, Policy { name, budget: RpcBudget::calls(60) })
     }
 
+    #[cfg(any(test, feature = "private-bunker"))]
     pub fn local(path: &'static str, name: &'static str, method: MethodRouter<Arc<Service>>) -> Self {
         Self::new(path, method, Policy { name, budget: RpcBudget::calls(0) })
     }
 
+    #[cfg(feature = "private-bunker")]
     pub fn file(path: &'static str, method: MethodRouter<Arc<Service>>) -> Self {
         Self { path, method, policy: None }
     }

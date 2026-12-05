@@ -10,6 +10,7 @@ use clap::Parser;
 
 use sdp_intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
+#[cfg(feature = "private-bunker")]
 use sdp_intents_service::private_bunker::PrivateBunker;
 use sdp_intents_service::{router, BunkerOwners, Metrics, RegistryListing, Service};
 
@@ -91,6 +92,17 @@ fn endpoint_policy(text: &str) -> Result<EndpointPolicy, String> {
     }
 }
 
+/// A build without the `private-bunker` feature refuses `--ring-indexer`, so a playground that runs
+/// such a build stops at start, not at its first private spend.
+#[cfg(not(feature = "private-bunker"))]
+fn refuse_private_bunker(args: &Args) -> Result<(), String> {
+    match args.ring_indexer {
+        Some(_) => Err("`--ring-indexer` needs the service built with `--features private-bunker`".to_owned()),
+        None => Ok(()),
+    }
+}
+
+#[cfg(feature = "private-bunker")]
 fn private_bunker(args: &Args) -> Result<Option<PrivateBunker>, String> {
     let (Some(indexer), Some(prover)) = (&args.ring_indexer, &args.prover) else { return Ok(None) };
     let tree = args.ring_tree.parse().map_err(|_| format!("`{}` is not an address", args.ring_tree))?;
@@ -133,6 +145,9 @@ async fn bunker_relay(args: &Args) -> Result<Option<sdp_intents_service::kora::K
 }
 
 async fn run(args: Args) -> Result<(), String> {
+    #[cfg(not(feature = "private-bunker"))]
+    refuse_private_bunker(&args)?;
+
     let bunker_relay = bunker_relay(&args).await?;
     let ws = args.ws.clone().map_or_else(|| websocket_url(&args.rpc), Ok)?;
     let simulate_in = if args.simulate_on_rpc { SimulateIn::Rpc } else { SimulateIn::Process };
@@ -145,6 +160,7 @@ async fn run(args: Args) -> Result<(), String> {
         allow_tamper: args.allow_tamper,
         metrics: Metrics::default(),
         prover: args.prover.as_deref().map(sdp_intents_service::prover::Prover::new).transpose()?,
+        #[cfg(feature = "private-bunker")]
         private_bunker: private_bunker(&args)?,
         bunker_relay,
         history: sdp_intents_service::LandedHistory::default(),

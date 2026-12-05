@@ -13,6 +13,7 @@ pub(crate) mod landed;
 pub mod listing;
 pub(crate) mod nested;
 pub(crate) mod planning;
+#[cfg(feature = "private-bunker")]
 pub mod private_bunker;
 pub mod prover;
 pub(crate) mod read;

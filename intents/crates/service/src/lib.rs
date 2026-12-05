@@ -26,7 +26,7 @@
 //! | `POST /v1/wallets/{vault}/settings` | `kind: prepare` or `submit` | Owner-signed maximum message lifetime |
 //! | `POST /v1/wallets/{vault}/cancel` | `kind: prepare` or `submit` | Owner-signed cancel of every unsent text, or of one lane's |
 //! | `POST /v1/wallets` | `{ type: "bunker", owner, execution?, payers? }` | The wallet and its setup transaction or submission signature |
-//! | `/v1/bunker/private/*` | A bunker owner's private spends | See [`private_bunker`] |
+//! | `/v1/bunker/private/*` | A bunker owner's private spends, with the `private-bunker` feature | See `private_bunker` |
 //!
 //! The service holds no signing key. Relay execution asks the configured relay to sign and submits the transaction.
 //! A shielded step answers `build`, and the caller's wallet builds the spend. With `--allow-tamper`, `start`, `continue`, and
@@ -63,9 +63,10 @@ type Shared = axum::extract::State<Arc<Service>>;
 #[cfg(test)]
 use http::with_limits;
 
+#[cfg(feature = "private-bunker")]
+pub use services::private_bunker;
 use services::{
-    amounts, bunker, describe, implementations, intent_checks, intents, labels, landed, nested, planning, read, registry,
-    resources,
-    shielded, stated_intents, wallets, witnesses,
+    amounts, bunker, describe, implementations, intent_checks, intents, labels, landed, nested, planning, read,
+    registry, resources, shielded, stated_intents, wallets, witnesses,
 };
-pub use services::{history, kora, listing, private_bunker, prover, warm};
+pub use services::{history, kora, listing, prover, warm};

@@ -34,6 +34,7 @@ pub(crate) fn service_with(mocks: MocksMap) -> Arc<Service> {
         allow_tamper: false,
         metrics: Metrics::default(),
         prover: None,
+        #[cfg(feature = "private-bunker")]
         private_bunker: None,
         bunker_relay: None,
         history: crate::LandedHistory::default(),
@@ -98,6 +99,7 @@ async fn the_list_routes_make_no_program_account_call() {
 }
 
 /// The circuit route serves nothing without `--ring-indexer`.
+#[cfg(feature = "private-bunker")]
 #[tokio::test]
 async fn the_circuit_route_needs_the_private_bunker() {
     let (status, body) = get_json(&service(), "/v1/bunker/private/circuits/bunker-register/pk.bin").await;
