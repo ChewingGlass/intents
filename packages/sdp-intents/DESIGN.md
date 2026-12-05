@@ -1373,7 +1373,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
-| Minor | An optional input added, a postcondition tightened, or input sources, witness sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
+| Minor | An optional input added, a postcondition tightened, or input sources, witness sources, intent checks, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
@@ -1535,10 +1535,13 @@ versions add these parts:
 #[repr(C)] pub struct StatedSignersDocV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
 #[repr(C)] pub struct InterfaceWitnessesV1 { pub witness_sources: TableRefV1 }
 #[repr(C)] pub struct WitnessSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1, pub rent_payer: PoolRefV1 }
+#[repr(C)] pub struct InterfaceIntentChecksV1 { pub intent_checks: TableRefV1 }
+#[repr(C)] pub struct IntentCheckV1 { pub output: u8, pub builds: u8, pub rent_payer: u8 }
 ```
 
 Spec 1.10 adds `StatedSignersDocV1` after an implementation's declarations, and
-`InterfaceWitnessesV1` after an interface's keywords.
+`InterfaceWitnessesV1` after an interface's keywords. Spec 1.11 adds `InterfaceIntentChecksV1` after
+the witness sources. Each `IntentCheckV1` holds three indexes into the read's own outputs.
 
 A document states the lowest minor version that holds its fields, so a document with no extension
 stays at 1.0.
@@ -1684,8 +1687,11 @@ versions after the change, or the head or the authority that it replaces.
    authorities.
 3. A span can hold the registry's administration instructions, but no instruction that checks
    intents, such as `verify_intent`.
-4. Not intents: the config's instructions and `create_organization`, which the registry admin's
-   key signs.
+4. The config and the organizations are intents too, so a multisig can hold every registry
+   authority. `registry.setOrganizationsGated` and `registry.setAdmin` are static recipes on the
+   config. `registry.createOrganization`, `registry.addLabels`, and `registry.removeLabels` run
+   registry builders, because each derives an account from the SHA-256 of a name. Only
+   `initialize_config` stays outside, because the upgrade authority runs it once.
 
 ### 4.11 Token transfers
 
@@ -1748,12 +1754,12 @@ follows the repository.
 
 | Command | Effect |
 | :-- | :-- |
-| `sdp-intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals |
+| `sdp-intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals. The tree must deploy to an empty registry: the lower bound of each `implements` range and of each read binding is the version that the tree holds. |
 | `sdp-intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
-| `sdp-intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A step that no registry interface covers, such as a labels list, needs the authority's key. |
+| `sdp-intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A gated organization's creation, an authority move, a deprecation, and a labels change are registry intents too. Only a buffer write needs the writer's key. |
 | `sdp-intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
 | `sdp-intents init-registry --admin <key>` | Creates the config, signed by the upgrade authority, once |
-| `sdp-intents set-organizations-gated on\|off`, `set-registry-admin <key>` | Changes the config as the admin |
+| `sdp-intents set-organizations-gated on\|off`, `set-registry-admin <key>` `[--multisig <multisig>]` | Changes the config as the admin, or proposes `registry.setOrganizationsGated` or `registry.setAdmin` to the admin vault's multisig |
 | `sdp-intents prepare <request> --rpc <url>` | Plans a one-step request over RPC, with no service |
 | `sdp-intents verify <plan>`, `send <plan>` | Renders the plan's message as the signer does, and lists unverified instructions. `send` signs and sends a plan that verifies, compiled as `--version legacy\|0\|1` and `--lookup-table` say. |
 | `sdp-intents start <request>`, `continue <progress>`, `recover <owner>` (design only) | Runs the loop with no service, and lists an owner's stopping points (4.19) |
@@ -2155,7 +2161,9 @@ learns which owner tags a wallet asks for, and which notes it is about to spend.
 **The prototype.** It runs the Privacy Rings release `cli-v0.10.0` on the surfnet, with the programs
 that `programs/tools/zolana-artifacts.json` pins, and the `spr-*` 0.10.0 crates. The service's
 `/v1/bunker/private/*` builds a bunker's spends for the playground, which proves in a browser worker
-with xark-wasm.
+with xark-wasm. The spike builds only with the service's `private-bunker` feature and the
+`private-earn` feature of `sdp-intents-private-earn-spike`, so the default build and the workspace's
+tests compile none of it.
 
 1. The `shielded` recipe (kind 5, spec 1.1) stores its notes, deposits, and withdrawals as pool
    instructions, in that order, so a static recipe's account sources and segments apply to them.
@@ -2504,8 +2512,21 @@ one more for the accounts and the input mints, so a cold `token.balance` is 2 ca
 adds the accounts of each builder round and the output mints: 6 calls for `kamino.vault.position`.
 With the version indexes cached, `multisig.state`, `multisig.proposals`, `stake.list`,
 `vault.position` of a Kamino Lend reserve, and `stake.liquid.value` each take 2 calls.
-`multisig.storedIntent` takes 2 calls with the stated intent's documents cached, and 1 more for
-them and their organizations when they are not.
+`multisig.storedIntent` takes 1 call with the stated intent's documents cached, and its check adds
+none for a static recipe. Cold, the documents and their organizations take 1 more call, and the
+check's indexes 1 more. A program recipe's check adds 1 call for each builder round.
+
+**What an `intent` output builds.** From spec 1.11 a read's `intent` output can name a `bytes`
+output of the same read that holds the SHA-256 of the instructions in message form, and an address
+output that pays the intent's rent. `POST /v1/read` then builds the stated intent with that payer,
+as a vote builds its witness, and adds `matches` to the intent's JSON: `true`, `false`, or `null`
+with `unchecked`, the reason that the build failed. A client names a stored transaction by its
+intent only when `matches` is `true`. The check is advisory as the read is, and a vote still builds
+its witness.
+
+```json
+{ "name": "intent", "type": "intent", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}" }
+```
 
 **Positions.** A wallet values a held token through a read, and names no protocol. The organization's
 list names each place, such as a vault or a stake pool, by the label kind of the read's place input.
@@ -2819,6 +2840,8 @@ Production is a separate project with its own design document.
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. Lighthouse refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
 | Witness sources, `intent` read outputs, and stated signers (spec 1.10, 4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
+| What a read's `intent` output builds (spec 1.11, 4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
+| Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its positions, stake accounts, and multisigs only through `POST /v1/read`, and each read takes 2 calls. |
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |

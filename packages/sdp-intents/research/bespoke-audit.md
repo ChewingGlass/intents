@@ -83,6 +83,26 @@ Steps 1 to 4 are done. Step 4 removed Squads from the service, the planner, and 
   `squads-builder-layout`, which `squads-builder` owns. The engine allocates nothing.
 - F11: `apply --multisig` proposes each change as a registry intent nested in `multisig.propose`, and
   `multisig-create` creates a multisig through `multisig.create`. The CLI sends no raw Squads
-  instruction. The registry config has no interface, so only the admin's key changes it.
+  instruction. Every registry authority action has an interface: the config, an organization's
+  creation, its labels lists, and each authority move. So a multisig can hold any registry authority.
+
+Spec 1.11 lets a read state what its `intent` output builds. `POST /v1/read` builds the stated intent
+and answers `matches`, so a proposal list names a stored transaction by its intent only when the
+intent builds it.
+
+Step 6 is done:
+
+- F9: `sdp_intents_engine::rent_exempt_minimum(sysvar, len)` reads the cluster's Rent sysvar. The
+  planner reads the sysvar in the call that reads the clock, and its payer rules and the shielded
+  projection use it. A builder simulation funds its scratch account at `Rent::HIGHEST`, because it
+  reads no sysvar. The wallet's `session.ts` keeps its own copy, which the wallet work owns.
+- F14: `RelayedCall::parse` in `sdp-intents-check-call` reads a relayed bunker transaction for both
+  the Kora gateway and a relayer's wallet.
+- F19: `programs/Cargo.toml` takes every `*-builder` folder as a member.
+- F13: the private Earn spike builds only with the `private-earn` feature of its crate and the
+  `private-bunker` feature of the service. The shielded protocol enum stays in spec.
+
+`sdp-intents lint` refuses a tree that does not deploy to an empty registry: the lower bound of each
+`implements` range and read binding is the version that the tree holds.
 
 Left: the tests of the planner and the compiler use the Squads definitions as fixtures.
