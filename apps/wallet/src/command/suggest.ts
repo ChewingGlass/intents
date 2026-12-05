@@ -7,7 +7,7 @@ import { type OptionStep, type SlotStep, type Step, VIA } from "@/model/grammar"
 import { formatAmount } from "@/tokens";
 import { amountHolding, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
-import { optionAt, type Parsed, parseIn, type Role } from "./parse";
+import { optionAt, type Parsed, parseIn, type Role, typedKey } from "./parse";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
@@ -269,11 +269,12 @@ function optionValueHint(
     option.fallback === "none"
       ? [{ key: "none", names: [], label: "none", detail: "leave it out", value: "" }]
       : [];
-  const items = [...none, ...choicesFor(option.slot, slot)]
+  const choices = choicesFor(option.slot, slot);
+  const items = [...none, ...choices]
     .filter((choice) => offers(caret.typed, choice.key, choice.label, ...choice.names))
     .map((choice) => ({
       id: `${option.slot.key}-${choice.key}`,
-      insert: `${quoted(choice.key)} `,
+      insert: `${typedKey(choice.key, choices) ?? quoted(choice.key)} `,
       word: choice.key,
       label: choice.label,
       detail: choice.detail,

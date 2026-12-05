@@ -82,6 +82,12 @@ describe("acceptedPlacement", () => {
     expect(click(bought, "half")).toEqual({ text: "swap 0.75 sol for usdc ", caret: 23 });
   });
 
+  it("gives Tab the same pool word that a click writes", () => {
+    const text = "swap 0.75 sol for usdc pool ";
+    const hint = hintAt(text, text.length, context, null);
+    expect(hint.items.find((row) => row.label === "Orca SOL/devUSDC")?.insert).toBe("orca ");
+  });
+
   it("writes a pool chosen by a click as the word a person types", () => {
     const bought = click(click(click(jump(swap, "sell"), "SOL"), "USDC"), "half");
     const pool = click(bought, "pool");
