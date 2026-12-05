@@ -80,6 +80,7 @@ pub use chain::{AccountData, Chain, NoAccounts};
 #[cfg(not(target_os = "solana"))]
 pub use compute::Computed;
 pub use conditions::{Condition, PresentSigner};
+pub use documents::Checked;
 pub use error::EngineError;
 pub use instructions::{BuiltAccount, BuiltInstruction, Instructions};
 pub use landed::{decode_event, Absence, DecodedEvent, Emitted, EventField, Landed, Landing, Scalar, TokenBalance};

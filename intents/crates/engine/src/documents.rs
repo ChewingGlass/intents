@@ -6,6 +6,17 @@ use sdp_intents_spec::{
 use crate::borsh::{is_value, unsigned};
 use crate::{EngineError, Payers};
 
+/// Which input checks of `applies` a bind runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Checked {
+    All,
+    /// The registry's intent has its private inputs blanked, so no hint on one holds anything.
+    Public,
+    /// The amounts are placeholders, as when a client finds the mint of an amount before it knows
+    /// its decimals, so no `atLeast` or `atMost` runs.
+    Unbounded,
+}
+
 /// The documents of one intent, after the checks that need no account data.
 #[derive(Clone, Copy)]
 pub(crate) struct Documents<'a> {
@@ -24,7 +35,7 @@ impl<'a> Documents<'a> {
         implementation: Implementation<'a>,
         intent: Intent<'a>,
         payers: Payers<'a>,
-        blanked: bool,
+        checked: Checked,
     ) -> Result<Self, EngineError> {
         let documents = Self { interface, implementation, intent, payers };
 
@@ -36,16 +47,18 @@ impl<'a> Documents<'a> {
         documents.check_read()?;
         documents.check_inputs()?;
 
-        let private = match blanked {
-            true => implementation.private_inputs()?,
-            false => 0,
+        let private = match checked {
+            Checked::Public => implementation.private_inputs()?,
+            Checked::All | Checked::Unbounded => 0,
         };
+        let bounded = |applies: &AppliesV1| AppliesKind::try_from(applies.kind).is_ok_and(AppliesKind::is_bound);
         documents
             .implementation
             .applies()?
             .iter()
             .zip(0u8..)
             .filter(|(applies, _)| !reads_private(applies, private))
+            .filter(|(applies, _)| checked != Checked::Unbounded || !bounded(applies))
             .try_for_each(|(applies, index)| documents.check_applies(applies, index))?;
 
         Ok(documents)
@@ -345,7 +358,7 @@ mod tests {
             Implementation::parse(&system.implementation).unwrap(),
             Intent::parse(&spl.intent).unwrap(),
             Payers { fee: &Address([1; 32]), rent: &Address([1; 32]) },
-            false,
+            Checked::All,
         );
 
         assert_eq!(bound.err(), Some(EngineError::WrongDocument));

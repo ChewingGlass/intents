@@ -5,7 +5,7 @@ use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use sdp_intents_spec::{Address, Implementation, Intent, Interface, RecipeKind};
 
 use crate::borsh::value_len;
-use crate::documents::Documents;
+use crate::documents::{Checked, Documents};
 use crate::hints::HintAccounts;
 use crate::instructions::build;
 use crate::resolve::{AccountSet, Addresses};
@@ -92,16 +92,15 @@ impl<'a> Recipe<'a> {
     /// interface at its version, that each input holds a value of its type, and that the input
     /// checks of `applies` hold. An optional input that the recipe does not read must be absent,
     /// because a recipe that does not read an input cannot fail on it. The owner hints of
-    /// `applies` need account data, so `resolve` checks them. `blanked` is an intent whose private
-    /// inputs are blanked, as the registry gets it, so no hint on one is checked.
+    /// `applies` need account data, so `resolve` checks them. `checked` says which input checks run.
     pub fn bind(
         interface: Interface<'a>,
         implementation: Implementation<'a>,
         intent: Intent<'a>,
         payers: Payers<'a>,
-        blanked: bool,
+        checked: Checked,
     ) -> Result<Self, EngineError> {
-        let documents = Documents::bind(interface, implementation, intent, payers, blanked)?;
+        let documents = Documents::bind(interface, implementation, intent, payers, checked)?;
         let mut addresses = Addresses::default();
         addresses.stated_intent = crate::stated::stated_versions(&documents)?;
 
@@ -133,7 +132,7 @@ impl<'a> Recipe<'a> {
             Implementation::parse_published(implementation)?,
             Intent::parse(intent)?,
             payers,
-            true,
+            Checked::Public,
         )
     }
 
@@ -149,7 +148,24 @@ impl<'a> Recipe<'a> {
             Implementation::parse(implementation)?,
             Intent::parse(intent)?,
             payers,
-            false,
+            Checked::All,
+        )
+    }
+
+    /// [`Recipe::parse`] for an intent whose amounts are placeholders, which no amount bound checks.
+    /// Only a client that finds an output before it knows the amounts uses it.
+    pub fn parse_unbounded(
+        interface: &'a [u8],
+        implementation: &'a [u8],
+        intent: &'a [u8],
+        payers: Payers<'a>,
+    ) -> Result<Self, EngineError> {
+        Self::bind(
+            Interface::parse(interface)?,
+            Implementation::parse(implementation)?,
+            Intent::parse(intent)?,
+            payers,
+            Checked::Unbounded,
         )
     }
 

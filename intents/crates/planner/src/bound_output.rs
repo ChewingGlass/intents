@@ -25,7 +25,7 @@ impl<'d> BoundOutputSearch<'d> {
     /// `documents` are the interface, the implementation, and the intent.
     pub fn new(documents: [&'d [u8]; 3], payers: Payers<'d>, output: u8) -> Result<Self, PlanError> {
         let [interface, implementation, intent] = documents;
-        let recipe = Recipe::parse(interface, implementation, intent, payers)?;
+        let recipe = Recipe::parse_unbounded(interface, implementation, intent, payers)?;
 
         Ok(Self { recipe, output, accounts: AccountMap::default() })
     }
