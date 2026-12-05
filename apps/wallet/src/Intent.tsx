@@ -3,8 +3,8 @@ import {
   RiArrowLeftRightLine,
   RiCoinFill,
   RiCoinLine,
-  RiEraserFill,
-  RiEraserLine,
+  RiDropFill,
+  RiDropLine,
   RiGroupFill,
   RiGroupLine,
   RiHandCoinFill,
@@ -44,7 +44,7 @@ import { CommandPreview } from "./Preview";
 
 const RiArrowLeftRightIcon = icon(RiArrowLeftRightLine, RiArrowLeftRightFill);
 const RiCoinIcon = icon(RiCoinLine, RiCoinFill);
-const RiEraserIcon = icon(RiEraserLine, RiEraserFill);
+const RiDropIcon = icon(RiDropLine, RiDropFill);
 const RiGroupIcon = icon(RiGroupLine, RiGroupFill);
 const RiHandCoinIcon = icon(RiHandCoinLine, RiHandCoinFill);
 const RiImageAddIcon = icon(RiImageAddLine, RiImageAddFill);
@@ -71,7 +71,7 @@ const FEATURED: Record<Scope["kind"], { id: string; icon: ReactNode }[]> = {
   wallet: [
     { id: "chewing.glass/token.transfer", icon: <RiSendPlaneIcon /> },
     { id: "chewing.glass/labels.add", icon: <RiPriceTag3Icon /> },
-    { id: "chewing.glass/labels.remove", icon: <RiEraserIcon /> },
+    { id: "chewing.glass/stake.liquid", icon: <RiDropIcon /> },
     { id: "chewing.glass/token.swap", icon: <RiArrowLeftRightIcon /> },
     { id: "chewing.glass/stake.delegate", icon: <RiStackIcon /> },
     { id: "chewing.glass/vault.deposit", icon: <RiHandCoinIcon /> },
