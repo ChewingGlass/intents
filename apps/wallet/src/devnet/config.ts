@@ -5,6 +5,10 @@ import { serviceClient } from "@sdp/intents-client/service";
 
 export const CLUSTER = "devnet";
 
+export function explorerTransaction(signature: string): string {
+  return `https://explorer.solana.com/tx/${signature}?cluster=${CLUSTER}`;
+}
+
 export const SERVICE_URL: string = import.meta.env.VITE_SERVICE_URL ?? "/api";
 
 export const PUBLIC_DEVNET = "https://api.devnet.solana.com";

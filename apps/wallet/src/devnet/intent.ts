@@ -24,6 +24,8 @@ export interface IntentRequest {
 
 /// A planned request whose next step is the owner's text.
 export interface Planned {
+  /// The body of `POST /v1/intents`, as the page sent it.
+  request: Record<string, unknown>;
   answer: Answer;
   text: TextStep;
   /// The intent as the page sent it, with its implementation resolved.
@@ -41,16 +43,15 @@ export interface Acting {
 /// The service plans the owner's text, not a transaction for the vault to sign. The display names
 /// only what the owner's book labels, so the page names the other addresses itself (`@/names`).
 export async function plan(intent: IntentRequest, acting: Acting): Promise<Planned> {
-  const answer = await serviceCall(() =>
-    service.start({
-      wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
-      spec: "sdp-intents@1.0",
-      kind: "plan",
-      cluster: CLUSTER,
-      execution: RELAY_EXECUTION,
-      intents: [intent],
-    })
-  );
+  const request = {
+    wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
+    spec: "sdp-intents@1.0",
+    kind: "plan",
+    cluster: CLUSTER,
+    execution: RELAY_EXECUTION,
+    intents: [intent],
+  };
+  const answer = await serviceCall(() => service.start(request));
   const first = answer.next.kind === "sign" ? answer.next.steps[0] : undefined;
 
   if (first === undefined || !isTextStep(first)) {
@@ -60,7 +61,7 @@ export async function plan(intent: IntentRequest, acting: Acting): Promise<Plann
     });
   }
 
-  return { answer, text: first, intent };
+  return { request, answer, text: first, intent };
 }
 
 /// What a request did once every transaction landed: their signatures, and the outputs of its one
@@ -68,6 +69,8 @@ export async function plan(intent: IntentRequest, acting: Acting): Promise<Plann
 export interface Ran {
   signatures: string[];
   outputs: LandedOutputs["outputs"] | null;
+  /// The service's last answer, which names each landed transaction.
+  answer: Answer;
 }
 
 /// The landed outputs of a request of one intent in one step. The service reads them with the
@@ -92,6 +95,7 @@ export async function run(
   const landed = (): Ran => ({
     signatures: [...new Set([...answer.transactions.map((sent) => sent.signature), ...coSigned])],
     outputs: landedOutputs(answer),
+    answer,
   });
 
   for (;;) {

@@ -32,6 +32,18 @@ export interface Prepared {
   newKeys: NewKey[];
   /// The decimals of each mint that a read's amount reported, such as a swap's minimum.
   decimals: Map<string, number>;
+  /// The service's matches of the command's own action, which chose its implementation.
+  matched: MatchesCall;
+}
+
+/// One `matches` call: the interface version, the body that the page sent, the candidates, and the
+/// one that the intent names.
+export interface MatchesCall {
+  interfaceId: string;
+  version: string;
+  body: { inputs: Record<string, unknown>; payers: { fee: string } };
+  candidates: Candidate[];
+  chosen: Candidate;
 }
 
 /// The implementations that apply, by the interface's id, which the box offers after `via`.
@@ -58,6 +70,7 @@ const isApplied = (candidate: Candidate) => candidate.approved && candidate.stat
 /// One command's preparation: the context it reads, and what it gathers on the way.
 class Preparer {
   readonly matches: Matches = new Map();
+  readonly calls = new Map<string, MatchesCall>();
   readonly newKeys: NewKey[] = [];
   readonly decimals = new Map<string, number>();
 
@@ -159,11 +172,24 @@ class Preparer {
     return Object.fromEntries(entries);
   }
 
-  /// The implementation that `via` names, or the one that applies.
+  /// Asks the service which implementations apply, and keeps the call with the one chosen.
   private async implementation(action: Action, inputs: Inputs, via: string): Promise<Candidate> {
-    const candidates = await serviceCall(() =>
-      service.matches(action.id, action.version, { inputs, payers: { fee: this.feePayer } })
-    );
+    const body = { inputs, payers: { fee: this.feePayer } };
+    const candidates = await serviceCall(() => service.matches(action.id, action.version, body));
+    const chosen = this.chosen(action, candidates, via);
+    this.calls.set(action.id, {
+      interfaceId: action.id,
+      version: action.version,
+      body,
+      candidates,
+      chosen,
+    });
+
+    return chosen;
+  }
+
+  /// The implementation that `via` names, or the one that applies.
+  private chosen(action: Action, candidates: Candidate[], via: string): Candidate {
     const applied = candidates.filter(isApplied);
     this.matches.set(
       action.id,
@@ -322,9 +348,13 @@ export async function prepare(
 
   try {
     const intent = await preparer.intentOf(parsed);
+    const matched = preparer.calls.get(parsed.action?.id ?? "");
+    if (matched === undefined) throw new Problem(VIA, "the command names no action");
+
+    const { newKeys, decimals } = preparer;
     return {
       kind: "ready",
-      prepared: { intent, newKeys: preparer.newKeys, decimals: preparer.decimals },
+      prepared: { intent, newKeys, decimals, matched },
       matches: preparer.matches,
     };
   } catch (error) {

@@ -1,7 +1,7 @@
 // One command's signing: the preview of the text the owner signs, and the signing itself. The
 // service plans the text and renders the guarantees, so the page renders nothing of its own.
 
-import type { InterfaceDefinition, TextStep } from "@sdp/intents-client/service";
+import type { Answer, InterfaceDefinition, TextStep } from "@sdp/intents-client/service";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -10,13 +10,13 @@ import type { Parsed } from "@/command/parse";
 import { checked, isComplete } from "@/command/problems";
 import { rememberCreated } from "@/devnet/created";
 import { describeUnknown } from "@/devnet/errors";
-import { type Planned, plan, run } from "@/devnet/intent";
+import { type Planned, plan, type Ran, run } from "@/devnet/intent";
 import { useLane } from "@/devnet/lanes";
 import { signOwnerText } from "@/devnet/owner";
 import { useDebounced } from "@/devnet/queries";
 import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
-import { type Matches, prepare } from "@/fill/prepare";
+import { type Matches, type MatchesCall, prepare } from "@/fill/prepare";
 import { type LandedAmount, landedAmount, type Movement, movementsOf } from "@/model/movements";
 import { inputAddresses } from "@/names";
 import type { Holding } from "@/tokens";
@@ -42,8 +42,19 @@ export type Preview =
       /// What the acting address gives and gets, by the interface's flow checks.
       movements: Movement[];
       decimals: Map<string, number>;
+      matched: MatchesCall;
     }
   | { kind: "failed"; message: string };
+
+export type ReadyPreview = Extract<Preview, { kind: "ready" }>;
+
+/// What the X-ray of a landed command reads besides its preview.
+export interface LandedRun {
+  /// The owner's signature of the text, which `continue` sent.
+  textSignature: string;
+  /// The service's last answer.
+  answer: Answer;
+}
 
 /// A command that landed, as the card under the box shows it.
 export interface LandedCommand {
@@ -57,6 +68,10 @@ export interface LandedCommand {
   decimals: Map<string, number>;
   /// The addresses among the intent's inputs, which the display writes short.
   addresses: string[];
+  /// The preview that the owner signed, its interface, and the run, for the X-ray.
+  signed: ReadyPreview;
+  definition: InterfaceDefinition | null;
+  run: LandedRun;
 }
 
 export interface Flow {
@@ -86,6 +101,7 @@ type Planning =
       planned: Planned;
       newKeys: NewKey[];
       decimals: Map<string, number>;
+      matched: MatchesCall;
       matches: Matches;
     };
 
@@ -106,8 +122,9 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
 
       const acting = { vault: session.bunker.vault, lane };
       const answer = await plan(prepared.prepared.intent, acting);
-      const { newKeys, decimals } = prepared.prepared;
-      return { kind: "ready", planned: answer, newKeys, decimals, matches: prepared.matches };
+      const { newKeys, decimals, matched } = prepared.prepared;
+      const { matches } = prepared;
+      return { kind: "ready", planned: answer, newKeys, decimals, matched, matches };
     },
     enabled: draft && complete && settled && lane !== null,
     staleTime: PLAN_FRESH_MS,
@@ -132,24 +149,27 @@ function previewOf(planning: ReturnType<typeof usePlanning>, parsed: Parsed): Pr
     parsed.action === null
       ? []
       : movementsOf(parsed.action.definition, data.planned.intent.inputs, parsed.acting.address);
-  const { newKeys, decimals } = data;
-  return { kind: "ready", planned: data.planned, newKeys, guarantees, movements, decimals };
+  const { newKeys, decimals, matched } = data;
+  return {
+    kind: "ready",
+    planned: data.planned,
+    newKeys,
+    guarantees,
+    movements,
+    decimals,
+    matched,
+  };
 }
 
-type Ready = Extract<Preview, { kind: "ready" }>;
-
 interface Signing {
-  ready: Ready;
+  ready: ReadyPreview;
   before: Holding[];
   definition: InterfaceDefinition | null;
 }
 
-function landedCommand(
-  signing: Signing,
-  signature: string,
-  outputs: Record<string, unknown> | null
-): LandedCommand {
+function landedCommand(signing: Signing, ran: Ran, textSignature: string): LandedCommand {
   const { ready, definition } = signing;
+  const { outputs, answer } = ran;
   const received = ready.movements.flatMap((movement) => {
     const amount =
       definition === null || outputs === null || movement.direction !== "gets"
@@ -160,12 +180,15 @@ function landedCommand(
 
   return {
     display: ready.planned.text.display.join("; "),
-    signature,
+    signature: ran.signatures.at(-1) ?? "",
     promises: ready.guarantees.length,
     before: signing.before,
     received,
     decimals: ready.decimals,
     addresses: inputAddresses(ready.planned.intent.inputs),
+    signed: ready,
+    definition,
+    run: { textSignature, answer },
   };
 }
 
@@ -179,16 +202,17 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
     mutationFn: async (signed: Signing) => {
       const { ready } = signed;
       setTextSigned(false);
+      let textSignature = "";
       const signText = async (step: TextStep) => {
-        const signature = await signOwnerText(session.owner, step.text);
+        textSignature = await signOwnerText(session.owner, step.text);
         setTextSigned(true);
-        return signature;
+        return textSignature;
       };
       const ran = await run(ready.planned, signText, ready.newKeys);
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.bunker.vault, created);
 
-      return landedCommand(signed, ran.signatures.at(-1) ?? "", ran.outputs);
+      return landedCommand(signed, ran, textSignature);
     },
     onSuccess: (command, signed) => {
       const kept = signed.ready.planned.text.keptOutputs ?? [];

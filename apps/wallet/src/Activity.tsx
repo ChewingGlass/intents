@@ -15,6 +15,7 @@ import { type ReactNode, useState } from "react";
 
 import { short } from "@/addresses";
 import type { Activity, WalletState } from "@/data";
+import { explorerTransaction } from "@/devnet/config";
 import { describeUnknown } from "@/devnet/errors";
 import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
@@ -24,9 +25,6 @@ import { withoutVersion } from "@/model/offered";
 import { inputAddresses, namedText } from "@/names";
 import { TextBox } from "@/SignedText";
 import { formatAmount } from "@/tokens";
-
-const EXPLORER = (signature: string) =>
-  `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
 
 type Icon = RemixiconComponentType;
 
@@ -70,7 +68,7 @@ export function ActivityList(props: { activity: Activity[]; wallet: WalletState 
               {entry.signature !== undefined && (
                 <>
                   {" · "}
-                  <a href={EXPLORER(entry.signature)}>{short(entry.signature)}</a>
+                  <a href={explorerTransaction(entry.signature)}>{short(entry.signature)}</a>
                 </>
               )}
             </p>
@@ -153,7 +151,7 @@ function HistoryRow(props: { entry: HistoryEntry; wallet: WalletState }) {
     >
       <p className="text-[13px] text-bk-subtle">
         {failed ? `Failed: ${entry.error ?? "devnet refused it"}` : "Landed"} in{" "}
-        <a href={EXPLORER(entry.signature)}>{short(entry.signature)}</a>
+        <a href={explorerTransaction(entry.signature)}>{short(entry.signature)}</a>
       </p>
       {intents.map((intent) => (
         <SignedTextOf key={textKey(intent)} intent={intent} />

@@ -53,6 +53,6 @@ export function implementationName(implementation: string, interfaceId: string):
   return left.map((part) => part.replace(/([A-Z])/g, " $1").toLowerCase()).join(" ");
 }
 
-function withoutOrganization(id: string): string {
+export function withoutOrganization(id: string): string {
   return id.split("/")[1] ?? id;
 }

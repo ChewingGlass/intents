@@ -38,7 +38,8 @@ interface Props {
   placeholder: string;
   onText: (text: string) => void;
   onPlace: (placement: Placement) => void;
-  onClear: () => void;
+  /** Esc in the bar: it closes what the page shows over the command, or clears the command. */
+  onEscape: () => void;
   /** The card of the command that landed last, shown under the bar until the next one starts. */
   landed: ReactNode;
 }
@@ -254,7 +255,7 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
       return;
     case "Escape":
       event.preventDefault();
-      props.onClear();
+      props.onEscape();
       return;
     case "ArrowRight":
       if (!box.atEnd || box.hint.completion === "" || box.hint.tab === null) return;

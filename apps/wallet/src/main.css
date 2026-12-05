@@ -33,6 +33,17 @@
   --bk-violet-tint: #f1eeff;
   --bk-violet: #5b47c7;
   --bk-danger: #b42318;
+
+  /* The X-ray is dark in both modes. */
+  --bk-xray-page: #0b0d0c;
+  --bk-xray-card: #111614;
+  --bk-xray-well: #0b0d0c;
+  --bk-xray-line: #1f2925;
+  --bk-xray-text: #e8ecea;
+  --bk-xray-code: #c9d2ce;
+  --bk-xray-subtle: #8a9690;
+  --bk-xray-chosen: #13201b;
+  --bk-xray-chosen-line: #1e4a3b;
 }
 
 [data-mode="dark"] {
@@ -81,6 +92,15 @@
   --color-bk-violet-tint: var(--bk-violet-tint);
   --color-bk-violet: var(--bk-violet);
   --color-bk-danger: var(--bk-danger);
+  --color-bk-xray-page: var(--bk-xray-page);
+  --color-bk-xray-card: var(--bk-xray-card);
+  --color-bk-xray-well: var(--bk-xray-well);
+  --color-bk-xray-line: var(--bk-xray-line);
+  --color-bk-xray-text: var(--bk-xray-text);
+  --color-bk-xray-code: var(--bk-xray-code);
+  --color-bk-xray-subtle: var(--bk-xray-subtle);
+  --color-bk-xray-chosen: var(--bk-xray-chosen);
+  --color-bk-xray-chosen-line: var(--bk-xray-chosen-line);
   --font-bk-display: var(--font-family-display);
   --font-bk-mono: var(--font-family-mono);
 }

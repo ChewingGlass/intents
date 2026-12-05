@@ -23,12 +23,14 @@ describe("movementsOf", () => {
     expect(movementsOf(swap, inputs, VAULT)).toEqual([
       {
         direction: "gives",
+        condition: 0,
         mintReference: "{inputs.sell}",
         mint: SOL_MINT,
         bound: { kind: "decimal", text: "0.001" },
       },
       {
         direction: "gets",
+        condition: 1,
         mintReference: "{inputs.buy}",
         mint: USDC,
         bound: { kind: "units", units: 22297n },

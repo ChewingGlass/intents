@@ -107,11 +107,26 @@ export interface InterfaceDefinition {
   landedOutputs?: InterfaceOutput[];
 }
 
+/// A check of `applies`, as the service decompiles it. `message` is what a client shows when it
+/// fails. An amount bound is in base units.
+export type AppliesCheck = { message?: string } & (
+  | { value: string; present: boolean }
+  | { value: string; equals: string }
+  | { value: string; notEquals: string }
+  | { value: string; atLeast: string }
+  | { value: string; atMost: string }
+  | { account: string; owner: string; discriminator?: string }
+);
+
 /// An implementation as `intents/definitions` writes it, with the fields that the playground reads.
 export interface ImplementationDefinition {
   id: string;
   version: string;
   cluster: string;
+  /// The interface and the caret range of its versions, such as `chewing.glass/token.swap@^1.3`.
+  implements: string;
+  /// The checks that must all hold for the implementation to apply to an intent's inputs.
+  applies?: AppliesCheck[];
   recipe: {
     kind: "static" | "program" | "remote" | "shielded" | "flow" | "read";
     returns?: "instructions" | "transaction" | "outputs";

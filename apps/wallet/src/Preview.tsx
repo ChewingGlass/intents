@@ -2,7 +2,7 @@
 // checks, the guarantees that the chain enforces, and the exact text that the owner signs. The
 // command is edited in the bar, so the preview holds no form.
 
-import { RiCheckLine, RiCodeSSlashLine, RiShieldCheckLine } from "@remixicon/react";
+import { RiCheckLine, RiCodeSSlashLine, RiScan2Line, RiShieldCheckLine } from "@remixicon/react";
 import { useState } from "react";
 
 import type { CommandContext } from "@/command/context";
@@ -110,6 +110,8 @@ export function CommandPreview(props: {
   flow: Flow;
   context: CommandContext;
   developer: boolean;
+  xray: boolean;
+  onXRay: () => void;
 }) {
   const [textShown, setTextShown] = useState(false);
   const { preview, phase } = props.flow;
@@ -157,12 +159,29 @@ export function CommandPreview(props: {
           <RiCodeSSlashLine aria-hidden className="size-4" />
           {toggle}
         </button>
+        <XRayToggle open={props.xray} onToggle={props.onXRay} />
         <span className="text-[13px] text-bk-subtle">{metaLine(preview)}</span>
         <span className="ms-auto text-[13px] text-bk-subtle max-[600px]:hidden">
-          <Key>Enter</Key> signs · <Key>Esc</Key> clears
+          <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
         </span>
       </div>
     </section>
+  );
+}
+
+/// Opens the X-ray of the command, or closes it. It keeps the focus in the command bar.
+export function XRayToggle(props: { open: boolean; onToggle: () => void; tone?: string }) {
+  return (
+    <button
+      type="button"
+      aria-expanded={props.open}
+      className={`bk-focus inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-[14px] font-medium ${props.tone ?? "text-bk-ink"}`}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={props.onToggle}
+    >
+      <RiScan2Line aria-hidden className="size-4" />
+      {props.open ? "Hide how this works" : "Show how this works"}
+    </button>
   );
 }
 

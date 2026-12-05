@@ -6,13 +6,12 @@ import { RiCheckLine } from "@remixicon/react";
 
 import { short } from "@/addresses";
 import { type CommandContext, topActing } from "@/command/context";
+import { explorerTransaction } from "@/devnet/config";
 import { namedText, nameText, shownName } from "@/names";
+import { XRayToggle } from "@/Preview";
 import { formatAmount, holdingChanges } from "@/tokens";
 import type { LandedCommand } from "./Flow";
 import { unitsQuantity } from "./TokenMark";
-
-const EXPLORER = (signature: string) =>
-  `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
 
 /// What each inflow received above its minimum, when the landed outputs report the amount.
 function aboveMinimum(landed: LandedCommand, context: CommandContext): string[] {
@@ -26,7 +25,12 @@ function aboveMinimum(landed: LandedCommand, context: CommandContext): string[] 
   });
 }
 
-export function LandedCard(props: { landed: LandedCommand; context: CommandContext }) {
+export function LandedCard(props: {
+  landed: LandedCommand;
+  context: CommandContext;
+  xray: boolean;
+  onXRay: (() => void) | null;
+}) {
   const { landed, context } = props;
   const changes = holdingChanges(landed.before, topActing(context).holdings);
   const promises = `${landed.promises} of ${landed.promises} ${landed.promises === 1 ? "promise" : "promises"} held onchain`;
@@ -59,9 +63,15 @@ export function LandedCard(props: { landed: LandedCommand; context: CommandConte
         </div>
       )}
       {landed.signature !== "" && (
-        <a href={EXPLORER(landed.signature)} className="bk-focus text-[13px] text-bk-mint">
+        <a
+          href={explorerTransaction(landed.signature)}
+          className="bk-focus text-[13px] text-bk-mint"
+        >
           {short(landed.signature)}
         </a>
+      )}
+      {props.onXRay !== null && (
+        <XRayToggle open={props.xray} onToggle={props.onXRay} tone="text-bk-mint" />
       )}
     </div>
   );

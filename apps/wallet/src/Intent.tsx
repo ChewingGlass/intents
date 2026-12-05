@@ -13,11 +13,11 @@ import {
   RiStackLine,
   RiUserAddLine,
 } from "@remixicon/react";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { CommandContext, Scope } from "@/command/context";
 import { loadHistory, saveHistory, withCommand } from "@/command/history";
-import { commandAt, type Placement, parse } from "@/command/parse";
+import { commandAt, type Parsed, type Placement, parse } from "@/command/parse";
 import { wordsOf } from "@/command/words";
 import type { Matches } from "@/fill/prepare";
 import { type Action, actionsIn } from "@/model/actions";
@@ -26,9 +26,10 @@ import { NOTHING_OFFERED } from "@/model/offered";
 import { namedText } from "@/names";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
-import { type LandedCommand, useFlow } from "./Flow";
+import { type Flow, type LandedCommand, useFlow } from "./Flow";
 import { LandedCard } from "./LandedCard";
 import { CommandPreview } from "./Preview";
+import { XRay, type XRaySource } from "./XRay";
 
 interface Props {
   scope: Scope;
@@ -125,11 +126,37 @@ function useCommand(props: Props) {
   return { text, parsed, context, flow, history, input, placement, place, write, landed };
 }
 
+/// What the X-ray shows: the command in the bar once it is planned, else the one that landed last.
+function xraySource(
+  command: ReturnType<typeof useCommand>,
+  flow: Flow,
+  parsed: Parsed
+): XRaySource | null {
+  const { landed } = command;
+  if (flow.preview.kind === "ready" && parsed.action !== null) {
+    const { definition } = parsed.action;
+    return { ready: flow.preview, definition, holdings: parsed.acting.holdings, landed: null };
+  }
+
+  if (landed === null || landed.definition === null || command.text !== "") return null;
+
+  return {
+    ready: landed.signed,
+    definition: landed.definition,
+    holdings: landed.before,
+    landed: { ...landed.run, signature: landed.signature, received: landed.received },
+  };
+}
+
 /// The command bar, what it holds, and the actions that start a command.
 export function IntentPanel(props: Props) {
   const command = useCommand(props);
   const { parsed, context, flow } = command;
-  const clear = () => command.place({ text: "", caret: 0 });
+  const [xray, setXray] = useState(false);
+  const source = xray ? xraySource(command, flow, parsed) : null;
+  const closeXRay = useCallback(() => setXray(false), []);
+  const toggleXRay = () => setXray(source === null);
+  const onEscape = () => (source !== null ? closeXRay() : command.place({ text: "", caret: 0 }));
   const shown = flow.phase !== "draft" || flow.preview.kind === "ready";
 
   return (
@@ -145,17 +172,31 @@ export function IntentPanel(props: Props) {
         placeholder="What do you want to do?"
         onText={command.write}
         onPlace={command.place}
-        onClear={clear}
+        onEscape={onEscape}
         landed={
           command.landed !== null && command.text === "" ? (
-            <LandedCard landed={command.landed} context={context} />
+            <LandedCard
+              landed={command.landed}
+              context={context}
+              xray={source !== null}
+              onXRay={command.landed.definition === null ? null : toggleXRay}
+            />
           ) : null
         }
       />
 
       {parsed.action !== null && shown && (
-        <CommandPreview parsed={parsed} flow={flow} context={context} developer={props.developer} />
+        <CommandPreview
+          parsed={parsed}
+          flow={flow}
+          context={context}
+          developer={props.developer}
+          xray={source !== null}
+          onXRay={toggleXRay}
+        />
       )}
+
+      {source !== null && <XRay source={source} wallet={props.wallet} onClose={closeXRay} />}
 
       {parsed.action === null && (
         <ActionChips

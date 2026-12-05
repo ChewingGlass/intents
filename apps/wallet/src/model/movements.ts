@@ -12,6 +12,8 @@ export type Bound = { kind: "decimal"; text: string } | { kind: "units"; units: 
 
 export interface Movement {
   direction: "gives" | "gets";
+  /// The index of its postcondition in the interface, which is also its guarantee's index.
+  condition: number;
   /// The mint's reference in the interface, such as `{outputs.shareMint}`, and its value, if an input
   /// holds it.
   mintReference: string;
@@ -58,7 +60,7 @@ export function movementsOf(
   inputs: Readonly<Record<string, unknown>>,
   actor: string
 ): Movement[] {
-  return definition.postConditions.flatMap((condition): Movement[] => {
+  return definition.postConditions.flatMap((condition, index): Movement[] => {
     const outflow = Outflow.safeParse(condition);
     const inflow = Inflow.safeParse(condition);
     const check = outflow.success
@@ -72,6 +74,7 @@ export function movementsOf(
     return [
       {
         direction: check.direction,
+        condition: index,
         mintReference: check.mint,
         mint: asText(resolved(check.mint, inputs)),
         bound: boundOf(resolved(amount, inputs)),
