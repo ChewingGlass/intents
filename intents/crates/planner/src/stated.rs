@@ -4,7 +4,10 @@
 //! (`programs/registry/src/verify/nested.rs`).
 
 use sdp_intents_engine::{Chain, Payers, Recipe};
-use sdp_intents_render::{stated_flow_message, stated_intent_message, stated_step_intent, Name, StatedIntent, Values};
+use sdp_intents_render::{
+    stated_flow_message, stated_intent_display, stated_intent_message, stated_step_intent, Column, Name, StatedIntent,
+    Values,
+};
 use sdp_intents_spec::builder::{StatedBuild, StatedSteps};
 use sdp_intents_spec::{Address, Intent, RecipeKind};
 
@@ -19,12 +22,14 @@ pub(crate) enum StatedMessage {
 }
 
 /// `stated_build` is the build that the recipe's builder takes, as a borsh `Vec<u8>`, or `None`
-/// when the recipe takes none. `names` are the outer message's.
+/// when the recipe takes none. `names` are the outer message's. `column` picks the stated intent's
+/// message, or its display for a title.
 pub(crate) fn stated_message<C: Chain>(
     recipe: &Recipe<'_>,
     stated_build: Option<&[u8]>,
     chain: &C,
     names: &[Name],
+    column: Column,
 ) -> Result<StatedMessage, PlanError> {
     let Some(stated) = recipe.stated_intent()? else { return Ok(StatedMessage::Rendered(None)) };
     let versions = [stated.versions.interface, stated.versions.implementation];
@@ -78,9 +83,10 @@ pub(crate) fn stated_message<C: Chain>(
         return Ok(StatedMessage::Missing(mints));
     }
 
-    let message = match flow {
-        true => stated_flow_message(&own, &stated_steps, chain, names)?,
-        false => stated_intent_message(&own, chain, names)?,
+    let message = match (column, flow) {
+        (Column::Display, _) => stated_intent_display(&own, chain, names)?,
+        (Column::Message, true) => stated_flow_message(&own, &stated_steps, chain, names)?,
+        (Column::Message, false) => stated_intent_message(&own, chain, names)?,
     };
 
     Ok(StatedMessage::Rendered(Some(message)))
@@ -110,4 +116,35 @@ fn input_mints<C: Chain>(intent: &StatedIntent<'_>, chain: &C) -> Result<Vec<Add
     let values = Values::new(&recipe, chain);
 
     Ok(values.input_mints()?.into_iter().filter(|mint| chain.account(mint).is_none()).collect())
+}
+
+/// What a stored intent's display still needs.
+pub enum StoredDisplay {
+    /// The mints whose decimals its amounts take.
+    Fetch(Vec<Address>),
+    Rendered(String),
+}
+
+/// The interface display of an intent that a Squads transaction stores, for a title that people
+/// read. It renders with no names, and with no outputs, because the stored check holds none.
+pub fn stored_display<C: Chain>(
+    interface: &[u8],
+    implementation: &[u8],
+    intent: &[u8],
+    chain: &C,
+) -> Result<StoredDisplay, PlanError> {
+    let nobody = Address::default();
+    let payers = Payers { fee: &nobody, rent: &nobody };
+    let recipe = Recipe::parse_published(interface, implementation, intent, payers)?;
+    let values = Values::new(&recipe, chain);
+    let missing: Vec<Address> =
+        values.amount_mints()?.into_iter().filter(|mint| chain.account(mint).is_none()).collect();
+
+    if !missing.is_empty() {
+        return Ok(StoredDisplay::Fetch(missing));
+    }
+
+    let own = StatedIntent { interface, implementation, intent, outputs: &[] };
+
+    Ok(StoredDisplay::Rendered(stated_intent_display(&own, chain, &[])?))
 }

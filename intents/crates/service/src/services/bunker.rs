@@ -150,6 +150,12 @@ pub(crate) async fn text_step(
             "bunker": { "account": base58(&addresses.bunker), "vault": base58(&addresses.vault), "lane": nonce.lane.get(), "nonce": nonce.text() },
             "display": plan.intents.iter().map(|intent| intent.display.clone()).collect::<Vec<_>>(),
             "guarantees": plan.intents.iter().map(|intent| intent.guarantees.clone()).collect::<Vec<_>>(),
+            "keptOutputs": plan
+                .intents
+                .iter()
+                .flat_map(|intent| &intent.kept_outputs)
+                .map(|kept| json!({ "name": kept.name, "kind": kept.kind, "value": kept.value }))
+                .collect::<Vec<_>>(),
         }),
         call: call_json(&call),
         expires_at: call.expires_at,

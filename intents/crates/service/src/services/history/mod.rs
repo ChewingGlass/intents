@@ -23,7 +23,7 @@ use solana_signature::Signature;
 
 use sdp_intents_chain::SignedEntry;
 use sdp_intents_client::json::from_base58;
-use sdp_intents_planner::LandedCall;
+use sdp_intents_planner::{LandedCall, Name};
 use sdp_intents_spec::Address;
 
 use crate::{Service, ServiceError};
@@ -42,10 +42,12 @@ pub struct LandedHistory {
     kept: Mutex<HashMap<HistoryKey, Value>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+/// The lists name addresses in an entry's displays, so an entry keeps the lists that it rendered with.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 struct HistoryKey {
     wallet: Address,
     signature: Signature,
+    lists: Vec<String>,
 }
 
 impl LandedHistory {
@@ -64,15 +66,17 @@ impl LandedHistory {
     }
 }
 
-/// `?before=<signature>&limit=<n>`, with `limit` at most [`MAX_PAGE`].
+/// `?before=<signature>&limit=<n>&lists=<list>,<list>`, with `limit` at most [`MAX_PAGE`]. Each list,
+/// such as `chewing.glass/assets`, names addresses in the displays, and in no signed text.
 struct PageQuery {
     before: Option<Signature>,
     limit: usize,
+    lists: Vec<String>,
 }
 
 impl PageQuery {
     fn parse(query: Option<&str>) -> Result<Self, ServiceError> {
-        let mut page = Self { before: None, limit: DEFAULT_PAGE };
+        let mut page = Self { before: None, limit: DEFAULT_PAGE, lists: Vec::new() };
 
         for pair in query.unwrap_or_default().split('&').filter(|pair| !pair.is_empty()) {
             match pair.split_once('=') {
@@ -86,7 +90,11 @@ impl PageQuery {
                     page.limit = limit
                         .ok_or_else(|| ServiceError::invalid_request(format!("`limit` is from 1 to {MAX_PAGE}")))?;
                 }
-                _ => return Err(ServiceError::invalid_request("the query takes `before` and `limit`")),
+                Some(("lists", text)) => {
+                    let decoded = text.replace("%2F", "/").replace("%2f", "/").replace("%2C", ",").replace("%2c", ",");
+                    page.lists = decoded.split(',').filter(|list| !list.is_empty()).map(str::to_owned).collect();
+                }
+                _ => return Err(ServiceError::invalid_request("the query takes `before`, `limit` and `lists`")),
             }
         }
 
@@ -99,10 +107,11 @@ pub async fn history(service: &Service, address: &str, query: Option<&str>) -> R
     let wallet = from_base58(address).ok_or_else(|| ServiceError::invalid_request("the wallet is a base58 address"))?;
     let page = PageQuery::parse(query)?;
     let signed = service.chain.recent_signatures(&wallet, page.before.as_ref(), page.limit).await?;
-    let key = |entry: &SignedEntry| HistoryKey { wallet, signature: entry.signature };
+    let key = |entry: &SignedEntry| HistoryKey { wallet, signature: entry.signature, lists: page.lists.clone() };
 
     let unread: Vec<&SignedEntry> = signed.iter().filter(|entry| service.history.get(&key(entry)).is_none()).collect();
-    let read = read_entries(service, &wallet, &unread).await?;
+    let display_names = crate::labels::display_names(service, &page.lists).await?;
+    let read = read_entries(service, &wallet, &unread, &display_names).await?;
 
     read.iter().filter(|read| complete(&read.json)).for_each(|read| service.history.keep(key(read.signed), &read.json));
 
@@ -130,6 +139,7 @@ async fn read_entries<'e>(
     service: &Service,
     wallet: &Address,
     unread: &[&'e SignedEntry],
+    display_names: &[Name],
 ) -> Result<Vec<ReadEntry<'e>>, ServiceError> {
     let chain = &service.chain;
     let signatures: Vec<String> = unread.iter().map(|entry| entry.signature.to_string()).collect();
@@ -150,7 +160,7 @@ async fn read_entries<'e>(
 
     let calls: Vec<Vec<Result<LandedCall<'_>, String>>> = landed.iter().map(Landed::intent_calls).collect();
     let decoded: Vec<&LandedCall<'_>> = calls.iter().flatten().filter_map(|call| call.as_ref().ok()).collect();
-    let mut rendered = render::render_page(&service.chain, &decoded).await?.into_iter();
+    let mut rendered = render::render_page(&service.chain, &decoded, display_names).await?.into_iter();
 
     Ok(landed
         .iter()

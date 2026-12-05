@@ -1,3 +1,4 @@
+import type { KeptOutput } from "@sdp/intents-client/service";
 import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -20,7 +21,9 @@ import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { walletClient } from "@/devnet/wallets";
+import { SCOPE_LABEL_KIND } from "@/model/live";
 import { ActivityList } from "./Activity";
+import { short } from "./addresses";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import {
@@ -133,15 +136,31 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
 
   const onLanded = (landed: Landed) => {
     setActivity((current) => [landed.activity, ...current]);
+    keepCreated(landed.kept);
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: historyKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
   };
 
+  /// A new account of a kind that the page keeps joins its list, such as a multisig that a
+  /// `multisig.create` output names. The kinds come from the interfaces' outputs, not the actions.
+  const keepCreated = (kept: KeptOutput[]) => {
+    const multisigs = kept
+      .filter((output) => output.kind === SCOPE_LABEL_KIND)
+      .filter((output) => !saved.some((entry) => entry.address === output.value))
+      .map((output) => ({ name: `multisig ${short(output.value)}`, address: output.value }));
+    if (multisigs.length === 0) return;
+
+    const next = [...saved, ...multisigs];
+    setSaved(next);
+    saveMultisigs(session.bunker.vault, next);
+  };
+
   const addMultisig = (multisig: MultisigAccount, created: boolean) => {
     const { name, ...read } = multisig;
-    const next = [...saved, { name, address: multisig.address }];
+    const others = saved.filter((entry) => entry.address !== multisig.address);
+    const next = [...others, { name, address: multisig.address }];
     queryClient.setQueryData(multisigKey(multisig.address), read);
     setSaved(next);
     saveMultisigs(session.bunker.vault, next);

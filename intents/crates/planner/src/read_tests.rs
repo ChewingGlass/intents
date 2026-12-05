@@ -265,6 +265,7 @@ fn a_plan_refuses_a_read_interface() {
         valid_for_seconds: 60,
         flow: None,
         labels: None,
+        display_names: &[],
     };
 
     assert!(matches!(Planner::new(&request, SCRATCH), Err(PlanError::ReadInterface)));

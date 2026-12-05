@@ -2,7 +2,7 @@
 // for it, the ghost text after the caret, and what Tab writes. An accepted value carries the filler
 // words after it, and the ghost shows them in the template.
 
-import { actionsIn } from "@/model/actions";
+import { type Action, actionsIn, implementationName } from "@/model/actions";
 import { type OptionStep, type SlotStep, type Step, VIA } from "@/model/grammar";
 import { formatAmount } from "@/tokens";
 import { amountHolding, choicesFor, type SlotContext } from "./choices";
@@ -280,19 +280,79 @@ function sharedStart(values: string[]): string {
   return length === -1 ? first : first.slice(0, length);
 }
 
-/// The verb: every action whose verb starts with what precedes the caret. A verb is written whole,
-/// so "create t" becomes "create token".
-function verbHint(typed: string, context: CommandContext, acting: Acting): Hinted {
-  const actions = actionsIn(context.offered, acting.scope).filter((action) =>
-    startsWith(action.phrase.verb, typed)
+/// The verb phrase with each slot as an ellipsis, such as "deposit … into …".
+const phraseText = (action: Action) =>
+  [
+    action.phrase.verb,
+    ...action.phrase.steps.map((step) => (step.kind === "word" ? (step.words[0] ?? "") : "…")),
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+
+const verbRow = (action: Action) => ({
+  id: `verb-${action.id}`,
+  insert: joined(action.phrase.verb, ...fillersFrom(action.phrase.steps, 0)),
+  word: action.phrase.verb,
+  label: action.phrase.verb,
+  detail: templateOf(action.phrase.steps).join(" "),
+});
+
+/// An action that a keyword of its interface finds, such as "earn" for deposit. The row writes the
+/// verb, so the command stays in the verb's words.
+function keywordRows(typed: string, actions: Action[]): Suggestion[] {
+  return actions.flatMap((action) => {
+    const keyword = (action.definition.keywords ?? []).find((word) => offers(typed, word));
+    if (keyword === undefined) return [];
+
+    return [
+      {
+        ...verbRow(action),
+        id: `keyword-${action.id}`,
+        label: phraseText(action),
+        detail: keyword,
+      },
+    ];
+  });
+}
+
+/// An action that an approved implementation serves, by the implementation's name, such as
+/// "kamino lend" for deposit. The row writes the verb and picks the implementation with `via`.
+function implementationRows(
+  typed: string,
+  actions: Action[],
+  context: CommandContext
+): Suggestion[] {
+  return actions.flatMap((action) =>
+    (context.offered.implementations.get(action.id) ?? []).flatMap((implementation) => {
+      const name = implementationName(implementation.id, action.id);
+      if (name === "" || !offers(typed, name)) return [];
+
+      const via = ["via", name.replaceAll(" ", "-")];
+      return [
+        {
+          id: `implementation-${implementation.id}`,
+          insert: joined(action.phrase.verb, ...via, ...fillersFrom(action.phrase.steps, 0)),
+          word: action.phrase.verb,
+          label: phraseText(action),
+          detail: name,
+        },
+      ];
+    })
   );
-  const items = actions.map((action) => ({
-    id: `verb-${action.id}`,
-    insert: joined(action.phrase.verb, ...fillersFrom(action.phrase.steps, 0)),
-    word: action.phrase.verb,
-    label: action.phrase.verb,
-    detail: templateOf(action.phrase.steps).join(" "),
-  }));
+}
+
+/// The verb: every action whose verb starts with what precedes the caret, then each action that a
+/// keyword finds, then each that an implementation's name finds. A verb is written whole, so
+/// "create t" becomes "create token".
+function verbHint(typed: string, context: CommandContext, acting: Acting): Hinted {
+  const all = actionsIn(context.offered, acting.scope);
+  const actions = all.filter((action) => startsWith(action.phrase.verb, typed));
+  const others = all.filter((action) => !actions.includes(action));
+  const searched =
+    typed.trim() === ""
+      ? []
+      : [...keywordRows(typed.trim(), others), ...implementationRows(typed.trim(), all, context)];
+  const items = [...actions.map(verbRow), ...searched];
   const shared = sharedStart(items.map((item) => item.word));
   const tab =
     items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;

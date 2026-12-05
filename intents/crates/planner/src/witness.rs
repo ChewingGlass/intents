@@ -28,6 +28,8 @@ pub(crate) struct PlannedWitness {
     pub(crate) accounts: Vec<Address>,
     /// The witness's outcome, which the outer message shows in place of its output.
     pub(crate) message: String,
+    /// The witness's interface display, which the outer display shows in place of its output.
+    pub(crate) display: String,
 }
 
 pub(crate) enum WitnessStep {
@@ -234,6 +236,7 @@ impl<'a> WitnessPlanner<'a> {
 
         let mut message_accounts = Vec::new();
         let mut messages = Vec::new();
+        let mut displays = Vec::new();
 
         for part in &self.parts {
             let recipe = part.resolved(&rent_payer, chain)?;
@@ -248,6 +251,7 @@ impl<'a> WitnessPlanner<'a> {
             }
 
             messages.push(values.render(recipe.implementation().message()?, Column::Message)?);
+            displays.push(values.render(recipe.interface().display()?, Column::Display)?);
             message_accounts.extend(accounts);
         }
 
@@ -255,12 +259,17 @@ impl<'a> WitnessPlanner<'a> {
             false => messages.concat(),
             true => sdp_intents_render::flow_text(&self.flow_outcome(earlier)?, &messages),
         };
+        let display = match self.flow {
+            false => displays.concat(),
+            true => displays.join(", then "),
+        };
         let encoded = Encoded::new(self, &stored, &message_accounts, chain)?;
 
         Ok(WitnessStep::Planned(PlannedWitness {
             bytes: encoded.bytes(self, chain)?,
             accounts: encoded.accounts,
             message,
+            display,
         }))
     }
 

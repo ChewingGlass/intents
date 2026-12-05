@@ -33,11 +33,13 @@ export interface Acting {
   lane: number;
 }
 
-/// The service plans the owner's text, not a transaction for the vault to sign.
+/// The service plans the owner's text, not a transaction for the vault to sign. `lists` are the
+/// chosen organizations' lists, whose labels name addresses in the display and never in the text.
 export async function plan(
   intent: IntentRequest,
   payer: FeePayer,
-  acting: Acting
+  acting: Acting,
+  lists: readonly string[] = []
 ): Promise<Planned> {
   const answer = await serviceCall(() =>
     service.start({
@@ -46,6 +48,7 @@ export async function plan(
       kind: "plan",
       cluster: CLUSTER,
       payers: { fee: payer.address },
+      displayLists: [...lists],
       intents: [intent],
     })
   );

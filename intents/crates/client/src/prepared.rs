@@ -68,5 +68,6 @@ pub fn plan_request<'a>(request: &'a CompiledPlan<'_>) -> PlanRequest<'a> {
         valid_for_seconds: request.valid_for_seconds,
         flow: None,
         labels: request.labels,
+        display_names: &[],
     }
 }

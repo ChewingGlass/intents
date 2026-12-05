@@ -777,7 +777,9 @@ relabel a worthless mint `USDC`. So the two uses stay apart:
    reads `transfer 1 SOL from treasury to Bob`, where `treasury` replaces "multisig vault 0".
 2. An organization's list only suggests values to UIs. An interface names one in `suggestions`, and
    an input names a kind of entry in `labelKind`, such as `"labelKind": "vault"`. No message prints a
-   list's labels.
+   list's labels. A plan request's `displayLists`, and a history page's `lists`, name the lists of
+   the organizations that the person chose. The service then prints their labels in each display,
+   after the signer's own, so a title reads `Send 1 USDC to bob`.
 
 A book and a list are the registry's `LabelsV1` account, at `"labels"`, the owner, and the SHA-256 of
 the name. A user's book has the empty name. A book holds each address once and each label once. A
@@ -1742,6 +1744,8 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 | `POST /v1/read` | `{ interface, implementation, inputs, allowUnapproved?, funder? }` | A read's outputs, rendered and in borsh, and the RPC calls (4.20) |
 | `POST /v1/landed` | `{ signature, plan }` | Each intent's landed outputs, or `notFoundYet` (4.1) |
 | `GET /v1/labels/{organization}/{name}`, `GET /v1/labels/book/{owner}` | | A list's or a book's entries (4.5) |
+| `GET /v1/wallets/{address}/history` | `?before, limit, lists` | The wallet's landed transactions, each intent with its signed text and its display. A vote's display renders its stored intent's display. |
+| `GET /v1/multisigs/{multisig}/transactions/{index}/intent` | | The intent that the stored transaction's first check holds, as a witness, and its `display` (4.7.1) |
 | `/v1/intents/prover/*` | The Privacy Rings prover's API | The service's prover's answer (4.17) |
 | `GET /metrics` | | Requests, RPC calls, and cache reads |
 

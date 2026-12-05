@@ -1,6 +1,7 @@
-// What a stored vault transaction does, named by the interface of the intent that its first check
-// holds (`DESIGN.md`, 4.7.1). A vote's own text renders the whole intent. A transaction never
-// changes after Squads stores it, so the page keeps each answer it reads.
+// What a stored vault transaction does: the display of the intent that its first check holds, such as
+// "Send 1 SOL to bob", or its interface's name when the display does not render (`DESIGN.md`,
+// 4.7.1). A vote's own text renders the whole intent. A transaction never changes after Squads
+// stores it, so the page keeps each answer it reads.
 
 import { service } from "@/devnet/config";
 import { DevnetError } from "@/devnet/errors";
@@ -20,7 +21,7 @@ function interfaceWords(reference: string): string {
 async function described(multisig: string, index: bigint): Promise<string> {
   try {
     const stored = await serviceCall(() => service.storedIntent(multisig, index));
-    return interfaceWords(stored.interface);
+    return stored.display ?? interfaceWords(stored.interface);
   } catch (error) {
     const unchecked =
       error instanceof DevnetError &&

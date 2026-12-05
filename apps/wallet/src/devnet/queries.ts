@@ -76,11 +76,12 @@ const HISTORY_PAGE = 10;
 
 /// The vault's landed transactions, newest first, a page at a time. A landed transaction never
 /// changes, so the page reads again only after an action lands and when the person comes back.
-export function useHistory(vault: string) {
+/// `lists` are the chosen organizations' lists, whose labels name addresses in the titles.
+export function useHistory(vault: string, lists: readonly string[]) {
   return useInfiniteQuery({
-    queryKey: historyKey(vault),
+    queryKey: [...historyKey(vault), ...lists],
     queryFn: ({ pageParam }) =>
-      serviceCall(() => service.walletHistory(vault, pageParam, HISTORY_PAGE)),
+      serviceCall(() => service.walletHistory(vault, pageParam, HISTORY_PAGE, lists)),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next ?? undefined,
     refetchOnWindowFocus: true,

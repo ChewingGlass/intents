@@ -75,12 +75,13 @@ pub(super) fn part<C: Chain>(
 
     let names = labeled.names(chain, &recipe)?;
     let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadVerifyIntent(verify.position))?;
-    let intents = match witness_messages(verify, &nested, chain, &names)? {
+    let rendering = Rendering { names: &names, column: Column::Message };
+    let intents = match witness_messages(verify, &nested, chain, rendering)? {
         Witnessed::Missing(addresses) => return Ok(Part::Missing(addresses)),
         Witnessed::Rendered(messages) => messages,
     };
 
-    let stated_intent = match stated_message(&recipe, nested.stated_build, chain, &names)? {
+    let stated_intent = match stated_message(&recipe, nested.stated_build, chain, &names, Column::Message)? {
         StatedMessage::Missing(addresses) => return Ok(Part::Missing(addresses)),
         StatedMessage::Rendered(message) => message,
     };
@@ -118,19 +119,27 @@ fn own_names<C: Chain>(recipe: &Recipe<'_>, chain: &C) -> Result<Vec<Name>, Veri
 }
 
 /// The accounts that the witnesses' messages still need, or the messages in order.
-enum Witnessed {
+pub(super) enum Witnessed {
     Missing(Vec<Address>),
     Rendered(Vec<String>),
 }
 
-/// Each witness's message, with the outer message's `names`. `verify_intent` checks each witness
-/// against its intent output, so the verifier only renders it, from the witness's documents and
-/// accounts.
-fn witness_messages<C: Chain>(
+/// The outer message's names, and the column that a witness renders in: its implementation's
+/// message, or its interface's display for a history title.
+#[derive(Clone, Copy)]
+pub(super) struct Rendering<'n> {
+    pub(super) names: &'n [Name],
+    pub(super) column: Column,
+}
+
+/// Each witness's message, or its display, with the outer message's names. `verify_intent` checks
+/// each witness against its intent output, so the verifier only renders it, from the witness's
+/// documents and accounts.
+pub(super) fn witness_messages<C: Chain>(
     verify: &DecodedVerify<'_>,
     nested: &crate::witness::DecodedNested<'_>,
     chain: &C,
-    names: &[Name],
+    rendering: Rendering<'_>,
 ) -> Result<Witnessed, VerifyError> {
     let bad = || VerifyError::BadVerifyIntent(verify.position);
     let witnesses = &nested.witnesses;
@@ -146,7 +155,7 @@ fn witness_messages<C: Chain>(
         let (own, tail) = rest.split_at_checked(witness.accounts_len).ok_or_else(bad)?;
         rest = tail;
 
-        match witness_message(witness, own, chain, verify.position, names)? {
+        match witness_message(witness, own, chain, verify.position, rendering)? {
             Witnessed::Missing(addresses) => missing.extend(addresses),
             Witnessed::Rendered(rendered) => messages.extend(rendered),
         }
@@ -165,7 +174,7 @@ fn witness_message<C: Chain>(
     accounts: &[crate::AccountMeta],
     chain: &C,
     position: usize,
-    names: &[Name],
+    rendering: Rendering<'_>,
 ) -> Result<Witnessed, VerifyError> {
     let address =
         |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(position));
@@ -174,7 +183,7 @@ fn witness_message<C: Chain>(
     let own = WitnessedIntent { intent: witness.intent, outputs: witness.outputs, fixed: 0 };
 
     if witness.steps.is_empty() {
-        return Ok(match witness_part(&own, accounts, payers, chain, position, names)? {
+        return Ok(match witness_part(&own, accounts, payers, chain, position, rendering)? {
             PartText::Missing(addresses) => Witnessed::Missing(addresses),
             PartText::Rendered(text) => Witnessed::Rendered(vec![text]),
         });
@@ -210,9 +219,9 @@ fn witness_message<C: Chain>(
                 fixed: WITNESS_FIXED_ACCOUNTS.saturating_add(step.fixed),
             };
 
-            witness_part(&step, accounts, payers, chain, position, names)
+            witness_part(&step, accounts, payers, chain, position, rendering)
         })
-        .chain([witness_part(&WitnessedIntent { outputs: &[], ..own }, accounts, payers, chain, position, names)])
+        .chain([witness_part(&WitnessedIntent { outputs: &[], ..own }, accounts, payers, chain, position, rendering)])
         .collect::<Result<Vec<_>, _>>()?;
 
     let missing: Vec<Address> = parts.iter().filter_map(PartText::missing).flatten().copied().collect();
@@ -258,14 +267,14 @@ struct WitnessedIntent<'d> {
     fixed: usize,
 }
 
-/// The intent's outcome, with the outer message's `names`.
+/// The intent's outcome, or its display, with the outer message's names.
 fn witness_part<C: Chain>(
     witnessed: &WitnessedIntent<'_>,
     accounts: &[crate::AccountMeta],
     payers: Payers<'_>,
     chain: &C,
     position: usize,
-    names: &[Name],
+    rendering: Rendering<'_>,
 ) -> Result<PartText, VerifyError> {
     let address =
         |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(position));
@@ -291,7 +300,7 @@ fn witness_part<C: Chain>(
         }
     }
 
-    let values = Values { outputs: witnessed.outputs, names, ..Values::new(&recipe, chain) };
+    let values = Values { outputs: witnessed.outputs, names: rendering.names, ..Values::new(&recipe, chain) };
     let missing: Vec<Address> = values
         .message_accounts()
         .map_err(PlanError::from)?
@@ -303,9 +312,14 @@ fn witness_part<C: Chain>(
         return Ok(PartText::Missing(missing));
     }
 
-    let template = recipe.implementation().message().map_err(PlanError::from)?;
+    let template = match rendering.column {
+        Column::Message => recipe.implementation().message(),
+        Column::Display => recipe.interface().display(),
+    };
 
-    Ok(PartText::Rendered(values.render(template, Column::Message).map_err(PlanError::from)?))
+    Ok(PartText::Rendered(
+        values.render(template.map_err(PlanError::from)?, rendering.column).map_err(PlanError::from)?,
+    ))
 }
 
 fn recipe_part<C: Chain>(

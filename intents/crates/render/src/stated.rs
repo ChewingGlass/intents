@@ -43,6 +43,21 @@ pub fn stated_intent_message<C: Chain>(
     render(&values, recipe.implementation().message()?)
 }
 
+/// The stated intent's interface display, for a title that people read. A flow's display names
+/// the flow alone.
+pub fn stated_intent_display<C: Chain>(
+    stated: &StatedIntent<'_>,
+    chain: &C,
+    names: &[Name],
+) -> Result<String, RenderError> {
+    let nobody = Address::default();
+    let payers = sdp_intents_engine::Payers { fee: &nobody, rent: &nobody };
+    let recipe = Recipe::parse_published(stated.interface, stated.implementation, stated.intent, payers)?;
+    let values = Values { outputs: stated.outputs, names, ..Values::new(&recipe, chain) };
+
+    values.render(recipe.interface().display()?, Column::Display)
+}
+
 /// The flow's outcome, then each step's, as [`crate::flow_text`] writes them. One transaction holds
 /// every step.
 pub fn stated_flow_message<C: Chain>(

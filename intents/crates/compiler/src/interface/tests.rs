@@ -219,7 +219,9 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
     let words: Vec<&[u8]> = interface.keywords().unwrap().map(Result::unwrap).collect();
     assert_eq!(words, [&b"pay"[..], b"transfer"]);
 
-    for refused in [r#"["send"]"#, r#"["Pay"]"#, r#"["pay", "pay"]"#, r#"["a", "b", "c", "d", "e", "f", "g", "h", "i"]"#] {
+    for refused in
+        [r#"["send"]"#, r#"["Pay"]"#, r#"["pay", "pay"]"#, r#"["a", "b", "c", "d", "e", "f", "g", "h", "i"]"#]
+    {
         let report = publishers().compile_interface(&keywords(refused)).map(|_| ()).unwrap_err();
         assert_eq!(report.codes(), [Code::InvalidValue], "{refused}");
     }

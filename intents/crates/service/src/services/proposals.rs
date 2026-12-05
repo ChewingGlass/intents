@@ -18,6 +18,7 @@ use sdp_intents_chain::{CachedRpc, Freshness};
 use sdp_intents_client::json::{base58, from_base58};
 use sdp_intents_compiler::{decompile_intent, IdRange, IntentDocumentBytes, Organizations};
 use sdp_intents_engine::LookupTable;
+use sdp_intents_planner::{stored_display, AccountMap, StoredDisplay};
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{Address, Intent};
 use sdp_intents_squads::NoStoredIntent;
@@ -114,9 +115,10 @@ impl StoredTransaction {
 }
 
 /// `GET /v1/multisigs/{multisig}/transactions/{index}/intent`: the intent that the transaction's
-/// first check holds, as a witness. The checks run when Squads executes the transaction, and they
-/// refuse any instruction outside the intent's segments, so the transaction runs this intent or
-/// fails. A transaction with no check answers `needsWitness`.
+/// first check holds, as a witness, and its interface's `display`. The checks run when Squads
+/// executes the transaction, and they refuse any instruction outside the intent's segments, so the
+/// transaction runs this intent or fails. A transaction with no check answers the witness that a
+/// plan accepted, with no display, or `needsWitness`.
 pub async fn stored_intent(service: &Service, multisig: &str, index: &str) -> Result<Value, ServiceError> {
     let multisig =
         from_base58(multisig).ok_or_else(|| ServiceError::invalid_request("the multisig is a base58 address"))?;
@@ -124,10 +126,17 @@ pub async fn stored_intent(service: &Service, multisig: &str, index: &str) -> Re
     let stored = StoredTransaction::at(multisig, index)
         .ok_or_else(|| ServiceError::invalid_request("the multisig has no transaction address at the index"))?;
 
-    match service.found_witnesses.get(&stored.account) {
-        Some(witness) => Ok(witness),
-        None => proposed_witness(&service.chain, &stored).await,
+    let proposed = match proposed_intent(&service.chain, &stored).await {
+        Ok(proposed) => proposed,
+        Err(error) => return service.found_witnesses.get(&stored.account).ok_or(error),
+    };
+    let mut witness = proposed.witness;
+
+    if let Some(fields) = witness.as_object_mut() {
+        fields.insert("display".to_owned(), proposed.display.map_or(Value::Null, Value::from));
     }
+
+    Ok(witness)
 }
 
 /// Puts a found witness in each Squads vote of `request` that has no `witnesses`. Answers the
@@ -165,6 +174,16 @@ pub async fn add_found_witnesses(
 /// The intent that the stored transaction's first check holds. Squads never changes a vault
 /// transaction after it creates it, so any cached copy of the account serves.
 async fn proposed_witness(chain: &CachedRpc, stored: &StoredTransaction) -> Result<Value, ServiceError> {
+    proposed_intent(chain, stored).await.map(|proposed| proposed.witness)
+}
+
+/// A stored intent as a witness, and its interface's display when it renders.
+struct ProposedIntent {
+    witness: Value,
+    display: Option<String>,
+}
+
+async fn proposed_intent(chain: &CachedRpc, stored: &StoredTransaction) -> Result<ProposedIntent, ServiceError> {
     let account = chain.accounts(&[stored.account], Freshness::Published).await?.into_iter().next().flatten();
     let account = account.ok_or_else(|| stored.needs_witness("the cluster holds no such transaction"))?;
     let no_intent = |reason| {
@@ -184,8 +203,26 @@ async fn proposed_witness(chain: &CachedRpc, stored: &StoredTransaction) -> Resu
     witness_json(chain, &stated, &stored.vault).await
 }
 
+/// The stated intent's interface display, with the decimals of its mints read in one call. A display
+/// that names an output does not render, because the stored check holds no outputs.
+async fn stored_title(chain: &CachedRpc, documents: IntentDocumentBytes<'_>, stated: &[u8]) -> Option<String> {
+    let mut accounts = AccountMap::default();
+
+    for _ in 0..2 {
+        match stored_display(documents.interface, documents.implementation, stated, &accounts).ok()? {
+            StoredDisplay::Rendered(display) => return Some(display),
+            StoredDisplay::Fetch(mints) => {
+                let fetched = chain.accounts(&mints, Freshness::Published).await.ok()?;
+                accounts.insert_fetched(&mints, fetched);
+            }
+        }
+    }
+
+    None
+}
+
 /// The stated intent as a witness, with its documents and organizations read in one call.
-async fn witness_json(chain: &CachedRpc, stated: &[u8], rent_payer: &Address) -> Result<Value, ServiceError> {
+async fn witness_json(chain: &CachedRpc, stated: &[u8], rent_payer: &Address) -> Result<ProposedIntent, ServiceError> {
     let intent = Intent::parse(stated).map_err(ServiceError::bad_document)?;
     let interface = version_choice(DocumentKind::Interface, intent.interface());
     let implementation = version_choice(DocumentKind::Implementation, intent.implementation());
@@ -215,7 +252,9 @@ async fn witness_json(chain: &CachedRpc, stated: &[u8], rent_payer: &Address) ->
         witness.insert("rentPayer".to_owned(), Value::from(base58(rent_payer)));
     }
 
-    Ok(witness)
+    let display = stored_title(chain, documents, stated).await;
+
+    Ok(ProposedIntent { witness, display })
 }
 
 fn version_choice(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {

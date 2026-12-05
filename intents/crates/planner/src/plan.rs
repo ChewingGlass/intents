@@ -60,6 +60,35 @@ pub struct PlannedIntent {
     pub labels: Option<crate::labels::PlannedLabels>,
     /// Each present signer input of the interface, in the interface's order.
     pub signer_inputs: Vec<SignerInput>,
+    /// Each output that names a label kind, with its value, so a client can keep the account.
+    pub kept_outputs: Vec<KeptOutput>,
+}
+
+/// An output that the interface gives a label kind, such as a new multisig, and its value as text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptOutput {
+    pub name: String,
+    pub kind: String,
+    pub value: String,
+}
+
+/// The outputs that name a label kind, read from the outputs that the recipe returned. An output
+/// that does not read as JSON is left out, because nothing checks a kept output.
+pub(crate) fn kept_outputs(interface: &sdp_intents_spec::Interface<'_>, outputs: &[u8]) -> Vec<KeptOutput> {
+    let Ok(values) = crate::read_json::outputs_json(interface, outputs) else { return Vec::new() };
+    let Ok(declared) = interface.outputs() else { return Vec::new() };
+
+    declared
+        .iter()
+        .zip(0u8..)
+        .filter_map(|(output, index)| {
+            let kind = interface.output_kind(index).ok()??;
+            let name = String::from_utf8_lossy(interface.text(output.name).ok()?).into_owned();
+            let value = values.get(&name)?.as_str()?.to_owned();
+
+            Some(KeptOutput { name, kind: kind.to_owned(), value })
+        })
+        .collect()
 }
 
 /// A signer input of an intent, by name. A program that signs for its PDA by seeds needs every

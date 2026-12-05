@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 
 use sdp_intents_chain::Freshness;
 use sdp_intents_client::json::{base58, from_base58};
+use sdp_intents_planner::Name;
 use sdp_intents_registry_client::{labels_address, organization_address};
 use sdp_intents_spec::labels::Labels;
 use sdp_intents_spec::Address;
@@ -46,6 +47,42 @@ async fn entries(service: &Service, address: &Address) -> Result<Value, ServiceE
         .collect::<Result<Vec<_>, ServiceError>>()?;
 
     Ok(json!({ "address": base58(address), "entries": entries }))
+}
+
+/// The labels of organization lists, such as `chewing.glass/assets`, for a display that people read.
+/// No message prints them (`DESIGN.md`, 4.5). A list that the registry does not hold names nothing.
+/// The lists cost one `getMultipleAccounts`.
+pub async fn display_names(service: &Service, lists: &[String]) -> Result<Vec<Name>, ServiceError> {
+    if lists.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let addresses = lists
+        .iter()
+        .map(|list| {
+            let (organization, name) = list
+                .split_once('/')
+                .ok_or_else(|| ServiceError::invalid_request("a list is `<organization>/<name>`"))?;
+
+            labels_address(&organization_address(organization).map_err(refused)?, name).map_err(refused)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let accounts = service.chain.accounts(&addresses, Freshness::Published).await?;
+
+    Ok(accounts
+        .into_iter()
+        .flatten()
+        .filter_map(|account| Labels::parse(&account.data).ok().map(|labels| labels_names(&labels)))
+        .flatten()
+        .collect())
+}
+
+fn labels_names(labels: &Labels<'_>) -> Vec<Name> {
+    labels
+        .entries
+        .iter()
+        .filter_map(|entry| Some(Name { address: entry.address, label: entry.label().ok()?.to_owned() }))
+        .collect()
 }
 
 fn refused(error: impl ToString) -> ServiceError {

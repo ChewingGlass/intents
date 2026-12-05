@@ -74,7 +74,8 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
         return { kind: "problem", key: "", message: "No lane is free.", matches: prepared.matches };
 
       const acting = { vault: session.bunker.vault, lane };
-      const answer = await plan(prepared.prepared.intent, session.payer, acting);
+      const lists = [...context.offered.lists.keys()];
+      const answer = await plan(prepared.prepared.intent, session.payer, acting, lists);
       const { newKeys } = prepared.prepared;
       return { kind: "ready", planned: answer, newKeys, matches: prepared.matches };
     },
@@ -118,9 +119,13 @@ function useSigning(onLanded: (landed: Landed) => void) {
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.bunker.vault, created);
 
-      return { signature: signatures.at(-1) ?? "", title: ready.planned.text.display.join("; ") };
+      return {
+        signature: signatures.at(-1) ?? "",
+        title: ready.planned.text.display.join("; "),
+        kept: ready.planned.text.keptOutputs ?? [],
+      };
     },
-    onSuccess: (landed) => onLanded(landedOnDevnet(landed.title, landed.signature)),
+    onSuccess: (landed) => onLanded(landedOnDevnet(landed.title, landed.signature, landed.kept)),
   });
 
   const phase: Phase = signing.isSuccess

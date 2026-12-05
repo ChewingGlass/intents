@@ -1,6 +1,7 @@
 import {
   type Candidate,
   type CandidateStatus,
+  checkText,
   deprecationText,
   type InterfaceDocument,
   type ListedImplementation,
@@ -136,7 +137,7 @@ function ReadNote() {
 /// implementation adds. An implementation can add guarantees and never remove one.
 function Guarantees({ document, values, wallets, implementation }: Props) {
   const read = useImplementationVersion(implementation?.id ?? null, implementation?.shown ?? null);
-  const added = (read.data?.document.postConditions ?? []).map((condition) => condition.message);
+  const added = (read.data?.document.postConditions ?? []).map(checkText);
   const message = read.data?.document.message;
 
   return (

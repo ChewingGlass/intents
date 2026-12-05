@@ -83,8 +83,9 @@ pub use landed::{
     absence_text, landed_json, landed_mints, landed_outputs, LandedEvent, LandedIntent, LandedMessage, LandedMint,
     LandedOutput, LandedTransaction,
 };
+pub use stated::{stored_display, StoredDisplay};
 
-pub use plan::{Digests, Plan, PlannedIntent, SignerInput};
+pub use plan::{Digests, KeptOutput, Plan, PlannedIntent, SignerInput};
 pub use planner::{PlanRequest, Planner, Step};
 pub use programs::{ASSOCIATED_TOKEN_PROGRAM, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 pub use read::{Funder, ReadAmount, ReadRequest, ReadResult, ReadStep, Reader};
@@ -96,7 +97,7 @@ pub use remote::{
 };
 
 pub use sdp_intents_engine::{Absence, Landed, Payers, Scalar, TokenBalance};
-pub use sdp_intents_render::{utc_time, with_decimals};
+pub use sdp_intents_render::{utc_time, with_decimals, Name};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};

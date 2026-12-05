@@ -58,7 +58,7 @@ fn rendered(call: &LandedCall<'_>) -> RenderedCall {
     let mut accounts = AccountMap::default();
 
     for _ in 0..MAX_RENDER_ROUNDS {
-        match render_landed_call(call, &accounts).unwrap() {
+        match render_landed_call(call, &accounts, &[]).unwrap() {
             LandedCallStep::Done(rendered) => return *rendered,
             LandedCallStep::Fetch(addresses) => {
                 let unrecorded: Vec<String> =

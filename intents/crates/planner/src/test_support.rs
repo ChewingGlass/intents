@@ -158,6 +158,7 @@ pub(crate) fn request<'a>(intents: &[&'a Compiled], priority_fee_lamports: u64) 
         valid_for_seconds: sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS,
         flow: None,
         labels: None,
+        display_names: &[],
     }
 }
 

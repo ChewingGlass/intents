@@ -28,6 +28,9 @@ pub struct PlanRequest<'a> {
     pub flow: Option<FlowStep<'a>>,
     /// The signer's book (`labels::book_labels`), whose labels each intent's message prints.
     pub labels: Option<Address>,
+    /// Labels that only the display prints, such as the entries of the organization lists that the
+    /// person chose. No message prints them (`DESIGN.md`, 4.5).
+    pub display_names: &'a [sdp_intents_render::Name],
 }
 use crate::{FrozenTransaction, RemoteAnswer, RemoteCall, ShieldedCall, SimulationResult, Transaction};
 
@@ -118,7 +121,8 @@ impl<'a> Planner<'a> {
             .iter()
             .zip(0u8..)
             .map(|(documents, memory_id)| {
-                let place = SegmentPlace { memory_id, scratch, labels: request.labels };
+                let place =
+                    SegmentPlace { memory_id, scratch, labels: request.labels, display_names: request.display_names };
 
                 SegmentPlanner::new(*documents, request.payers, request.priority_fee_lamports, place)
             })

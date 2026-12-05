@@ -43,6 +43,7 @@ pub(super) struct PlannerInputs<'a, 'c> {
     pub witnesses: &'a [Vec<Witness<'a>>],
     pub stated: &'a [Vec<Vec<u8>>],
     pub flow: Option<FlowStep<'a>>,
+    pub display_names: &'a [sdp_intents_planner::Name],
 }
 
 impl<'a> PlannerInputs<'a, '_> {
@@ -68,6 +69,7 @@ impl<'a> PlannerInputs<'a, '_> {
             valid_for_seconds: self.compiled.valid_for_seconds,
             flow: self.flow,
             labels: self.compiled.labels,
+            display_names: self.display_names,
         }
     }
 }

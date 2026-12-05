@@ -164,6 +164,12 @@ class Preparer {
     if (named !== undefined) return named;
 
     const [only, second] = applied;
+    const stated = candidates.find(
+      (candidate) =>
+        candidate.approved && candidate.failed?.input != null && candidate.failed.message != null
+    )?.failed;
+    if (only === undefined && stated?.input != null && stated.message != null)
+      throw new Problem(stated.input, stated.message);
     if (only === undefined) {
       const reasons = candidates.map(
         (candidate) =>

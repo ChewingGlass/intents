@@ -23,6 +23,12 @@ const TEAM: MultisigAccount = {
 };
 
 describe("parse", () => {
+  it("reads an implementation that via names before the template", () => {
+    const parsed = read("deposit via kamino-lend 1 sol into");
+    expect(parsed.values["@via"]).toBe("kamino-lend");
+    expect(parsed.values.amount).toBe("1");
+  });
+
   it("reads a send into its inputs", () => {
     const parsed = read("send 5 usdc to bob");
     expect(parsed.action?.id).toBe("chewing.glass/token.transfer");

@@ -20,7 +20,7 @@ mod values;
 pub use error::RenderError;
 pub use intent::{checks_text, flow_text, network_name, printable, sol, MessagePart};
 pub use names::{Name, OWN_VAULT_NAME};
-pub use stated::{stated_flow_message, stated_intent_message, stated_step_intent, StatedIntent};
+pub use stated::{stated_flow_message, stated_intent_display, stated_intent_message, stated_step_intent, StatedIntent};
 pub use template::{base58, with_decimals, Column};
 pub use time::utc_time;
 pub use values::{intent_outputs, Reader, Table, Typed, Value, Values, UNBOUND};

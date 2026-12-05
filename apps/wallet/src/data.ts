@@ -1,6 +1,8 @@
 // The wallet's state. The holdings, stakes, positions, label book and multisigs come from devnet.
 // The page keeps only which multisigs the person added, and the names they gave them.
 
+import type { KeptOutput } from "@sdp/intents-client/service";
+
 import { short } from "./addresses";
 import type { Offered } from "./model/offered";
 import type { EarnPosition, LiquidStake, StakePosition, Validator } from "./positions";
@@ -77,6 +79,8 @@ export interface WalletState {
 export interface Landed {
   activity: Activity;
   event: string;
+  /// The outputs that the interfaces give a label kind, such as a new multisig.
+  kept: KeptOutput[];
 }
 
 export interface Activity {
@@ -97,10 +101,11 @@ export function now(): string {
 }
 
 /// What `title` adds to the page once its transaction `signature` lands.
-export function landedOnDevnet(title: string, signature: string): Landed {
+export function landedOnDevnet(title: string, signature: string, kept: KeptOutput[] = []): Landed {
   return {
     activity: { title, description: `Landed in ${short(signature)}`, time: now(), signature },
     event: `${title}: landed on devnet`,
+    kept,
   };
 }
 

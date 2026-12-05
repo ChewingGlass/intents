@@ -63,11 +63,12 @@ pub(crate) struct Segment {
 
 /// Where a segment sits in the plan, and what it shares with the other segments.
 #[derive(Clone, Copy)]
-pub(crate) struct SegmentPlace {
+pub(crate) struct SegmentPlace<'a> {
     pub(crate) memory_id: u8,
     /// Any address that holds no account, where a builder simulation writes its result.
     pub(crate) scratch: Address,
     pub(crate) labels: Option<Address>,
+    pub(crate) display_names: &'a [sdp_intents_render::Name],
 }
 
 pub(crate) struct SegmentPlanner<'a> {
@@ -91,6 +92,8 @@ pub(crate) struct SegmentPlanner<'a> {
     scratch: Address,
     /// The signer's book, whose labels the message prints.
     labels: Option<Address>,
+    /// The labels that only the display prints, after the book's.
+    display_names: &'a [sdp_intents_render::Name],
     extra_accounts: Vec<Address>,
     builder_simulations: usize,
     /// The stated intent's build, which the builder names as `{builder.intent}`, once planned.

@@ -78,4 +78,35 @@ describe("suggest", () => {
       "token2022",
     ]);
   });
+
+  it("lists an action that a keyword finds, after the verbs, and writes its verb", () => {
+    const earn = at("earn");
+    expect(earn.items.map((item) => [item.label, item.detail])).toEqual([
+      ["deposit … … into …", "earn"],
+    ]);
+    expect(earn.tab).toBe("deposit ");
+
+    const mint = at("mint");
+    expect(mint.items.map((item) => item.word)).toEqual(
+      expect.arrayContaining(["mint collectible", "create token"])
+    );
+    expect(mint.items.findIndex((item) => item.word === "create token")).toBeGreaterThan(
+      mint.items.findIndex((item) => item.word === "mint collectible")
+    );
+  });
+
+  it("lists each action that an implementation serves by the implementation's name", () => {
+    const kamino = at("kamino");
+    expect(kamino.items.map((item) => [item.word, item.detail])).toEqual(
+      expect.arrayContaining([
+        ["deposit", "kamino lend"],
+        ["withdraw", "kamino lend"],
+      ])
+    );
+    const lend = kamino.items.find(
+      (item) => item.word === "deposit" && item.detail === "kamino lend"
+    );
+    expect(lend?.insert).toBe("deposit via kamino-lend ");
+    expect(at("orca").items.map((item) => item.word)).toContain("swap");
+  });
 });

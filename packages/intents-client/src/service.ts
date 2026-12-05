@@ -32,6 +32,8 @@ export interface InterfaceDocument {
   display: string;
   inputs: Input[];
   outputs: { name: string; type: string }[];
+  /// Each postcondition's check, such as `outflow`, with its arguments. The spec words each
+  /// guarantee, so a document holds no sentence (`DESIGN.md`, 4.1).
   postConditions: string[];
   /// The organization list that suggests input values, such as `chewing.glass/assets`.
   suggestions: string | null;
@@ -71,6 +73,19 @@ export interface InterfaceInput {
   new?: true;
 }
 
+/// A postcondition: one check, such as `{ "outflow": { "from", "mint", "max" } }`. A document before
+/// spec 1.8 also holds a `message`, which no reader prints.
+export type PostCondition = Record<string, unknown> & { message?: string };
+
+/// An output, and from spec 1.8 the kind of label that a client keeps for its address, such as
+/// `multisig`.
+export interface InterfaceOutput {
+  name: string;
+  type: string | { array: string };
+  display?: { amount?: AmountDisplay };
+  labelKind?: string;
+}
+
 export interface InterfaceDefinition {
   id: string;
   version: string;
@@ -79,9 +94,11 @@ export interface InterfaceDefinition {
   suggestions?: string;
   reads?: InterfaceRead[];
   inputs: InterfaceInput[];
-  outputs: { name: string; type: string | { array: string } }[];
+  outputs: InterfaceOutput[];
   display: string;
-  postConditions: { message: string }[];
+  /// Words that find the interface besides its verb, such as `earn` for `vault.deposit`.
+  keywords?: string[];
+  postConditions: PostCondition[];
 }
 
 /// An implementation as `intents/definitions` writes it, with the fields that the playground reads.
@@ -99,7 +116,7 @@ export interface ImplementationDefinition {
   /// What the signer reads. A request's message says who settles it, by when, and how to cancel it.
   message: string;
   /// What the implementation promises beyond the interface's guarantees.
-  postConditions?: { message: string }[];
+  postConditions?: PostCondition[];
 }
 
 export interface VersionEntry {
@@ -190,6 +207,9 @@ export interface Candidate {
   deprecation: Deprecation | null;
   status: CandidateStatus;
   reason: string | null;
+  /// For `doesNotApply`, the input that the failed `applies` check reads, and the implementation's
+  /// message for it, such as `the stake program delegates at least 1 SOL`.
+  failed?: { input: string | null; message: string | null } | null;
   /// The inputs with each amount in base units, as this implementation reads them, when it applies.
   inputs: Record<string, unknown> | null;
 }
@@ -219,8 +239,10 @@ export interface Plan {
     /// the verifier and the wallet read its message from this.
     intent: string;
     display: string;
-    /// The message of each postcondition, as the chain checks it.
+    /// The sentence of each postcondition, which the spec words from its check.
     guarantees: string[];
+    /// Each output that the interface gives a label kind, such as a new multisig.
+    keptOutputs?: KeptOutput[];
     builder: { program: string } | null;
     verify: number | null;
     span: { start: number; end: number };
@@ -275,8 +297,18 @@ export interface TextStep {
   /// The lane that the text names, and the lane's nonce in base58.
   bunker: { account: string; vault: string; lane: number; nonce: string };
   display: string[];
-  /// The message of each postcondition of each intent, as the plan renders it and the chain checks it.
+  /// The sentence of each postcondition of each intent, which the spec words from its check.
   guarantees: string[][];
+  /// Each output of the intents that the interface gives a label kind, such as a new multisig.
+  keptOutputs?: KeptOutput[];
+}
+
+/// An output that an interface gives a label kind, with its value, so a client can keep the
+/// account, such as a multisig in a wallet's saved list.
+export interface KeptOutput {
+  name: string;
+  kind: string;
+  value: string;
 }
 
 export function isTextStep(step: SignStep | TextStep): step is TextStep {
@@ -540,10 +572,13 @@ function idPath(id: string): string {
 
 /// The intent that a Squads vault transaction's stored check holds. The checks run when Squads
 /// executes the transaction, so it runs this intent or fails.
+/// The intent that a Squads transaction's first check holds, and its interface's display, such as
+/// `Send 1 SOL to bob`. A display that does not render, or a transaction with no check, has none.
 export interface StoredIntent {
   interface: string;
   implementation: string;
   inputs: Record<string, unknown>;
+  display?: string | null;
 }
 
 function relayOrFeePayer(feePayer: string | null) {
@@ -634,9 +669,18 @@ export function serviceClient(base: string) {
     /// An organization's list by its id, such as `chewing.glass/assets`.
     labelList: (id: string) => get<LabelList>(`/v1/labels/${idPath(id)}`),
     book: (owner: string) => get<LabelList>(`/v1/labels/book/${owner}`),
-    walletHistory: (wallet: string, before: string | null, limit: number) =>
+    /// `lists` are organization lists, such as `chewing.glass/assets`, whose labels the displays
+    /// print. No signed text prints them.
+    walletHistory: (
+      wallet: string,
+      before: string | null,
+      limit: number,
+      lists: readonly string[] = []
+    ) =>
       get<WalletHistory>(
-        `/v1/wallets/${wallet}/history?limit=${limit}${before === null ? "" : `&before=${before}`}`
+        `/v1/wallets/${wallet}/history?limit=${limit}${before === null ? "" : `&before=${before}`}${
+          lists.length === 0 ? "" : `&lists=${lists.map(encodeURIComponent).join(",")}`
+        }`
       ),
     privateBunker: (owner: string) => get<PrivateBunker>(`/v1/bunker/private/${owner}`),
     privateNotes: (owner: string, derivation: string) =>
@@ -679,9 +723,26 @@ export function interfaceForm(definition: InterfaceDefinition): InterfaceDocumen
       name: output.name,
       type: typeName(output.type),
     })),
-    postConditions: definition.postConditions.map((condition) => condition.message),
+    postConditions: definition.postConditions.map(checkText),
     suggestions: definition.suggestions ?? null,
   };
+}
+
+/// A check and its arguments, such as `outflow from {inputs.from}, mint {inputs.mint}, max
+/// {inputs.amount}`.
+export function checkText(condition: PostCondition): string {
+  const [kind, body] = Object.entries(condition).find(([key]) => key !== "message") ?? [
+    "check",
+    {},
+  ];
+  const args =
+    body !== null && typeof body === "object" && !Array.isArray(body)
+      ? Object.entries(body).map(([name, value]) => `${name} ${String(value)}`)
+      : Array.isArray(body)
+        ? body.map(String)
+        : [];
+
+  return args.length === 0 ? kind : `${kind} ${args.join(", ")}`;
 }
 
 /// `address[]` for an array of addresses.

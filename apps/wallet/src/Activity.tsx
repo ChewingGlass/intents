@@ -19,7 +19,8 @@ const EXPLORER = (signature: string) =>
   `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
 
 export function ActivityList(props: { activity: Activity[]; wallet: WalletState }) {
-  const history = useHistory(props.wallet.vault);
+  const lists = [...(props.wallet.offered?.lists.keys() ?? [])];
+  const history = useHistory(props.wallet.vault, lists);
   const entries = history.data?.pages.flatMap((page) => page.transactions) ?? [];
   const listed = new Set(entries.map((entry) => entry.signature));
   const unlisted = props.activity.filter(

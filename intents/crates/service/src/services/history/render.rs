@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 use sdp_intents_chain::{CachedRpc, Freshness};
 use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use sdp_intents_planner::{
-    render_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, RenderedCall,
+    render_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name, RenderedCall,
 };
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{Address, Intent};
@@ -20,7 +20,12 @@ use crate::ServiceError;
 pub const MAX_RENDER_ROUNDS: usize = 6;
 
 /// Each call's intent as JSON, its text, and its display, in the order of `calls`.
-pub async fn render_page(chain: &CachedRpc, calls: &[&LandedCall<'_>]) -> Result<Vec<Value>, ServiceError> {
+/// `display_names` are labels that only the displays print, after the signer's own.
+pub async fn render_page(
+    chain: &CachedRpc,
+    calls: &[&LandedCall<'_>],
+    display_names: &[Name],
+) -> Result<Vec<Value>, ServiceError> {
     let mut accounts = AccountMap::default();
     let mut results: Vec<Option<Result<RenderedCall, String>>> = vec![None; calls.len()];
     let mut missing = documents_and_publishers(calls);
@@ -34,7 +39,7 @@ pub async fn render_page(chain: &CachedRpc, calls: &[&LandedCall<'_>]) -> Result
         missing = Vec::new();
 
         for (call, result) in calls.iter().zip(results.iter_mut()).filter(|(_, result)| result.is_none()) {
-            match render_landed_call(call, &accounts) {
+            match render_landed_call(call, &accounts, display_names) {
                 Ok(LandedCallStep::Fetch(addresses)) => missing.extend(addresses),
                 Ok(LandedCallStep::Done(rendered)) => *result = Some(Ok(*rendered)),
                 Err(error) => *result = Some(Err(error.to_string())),

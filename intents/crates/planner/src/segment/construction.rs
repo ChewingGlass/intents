@@ -23,7 +23,7 @@ impl<'a> SegmentPlanner<'a> {
         documents: IntentDocuments<'a>,
         payers: Payers<'a>,
         priority_fee_lamports: u64,
-        place: SegmentPlace,
+        place: SegmentPlace<'a>,
     ) -> Result<Self, PlanError> {
         let recipe = Recipe::parse(documents.interface, documents.implementation, documents.intent, payers)?;
 
@@ -52,6 +52,7 @@ impl<'a> SegmentPlanner<'a> {
             flow: Vec::new(),
             scratch: place.scratch,
             labels: place.labels,
+            display_names: place.display_names,
             extra_accounts: Vec::new(),
             builder_simulations: 0,
             stated_build: None,

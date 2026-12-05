@@ -49,16 +49,28 @@ impl<'a> SegmentPlanner<'a> {
             return self.plan_witness(Witnessing { built, current }, earlier);
         }
 
-        let stated_intent = match stated_message(&self.recipe, self.stated_build.as_deref(), earlier.chain, &names)? {
-            StatedMessage::Missing(addresses) => {
-                self.state = State::Built(Box::new(built));
+        let stated_intent =
+            match stated_message(&self.recipe, self.stated_build.as_deref(), earlier.chain, &names, Column::Message)? {
+                StatedMessage::Missing(addresses) => {
+                    self.state = State::Built(Box::new(built));
 
-                return Ok(SegmentStep::Fetch(addresses));
-            }
-            StatedMessage::Rendered(message) => message,
-        };
+                    return Ok(SegmentStep::Fetch(addresses));
+                }
+                StatedMessage::Rendered(message) => message,
+            };
 
-        self.simulate_built(built, earlier, MessageNames { book, names, stated_intent })
+        let column = Column::Display;
+        let stated_display =
+            match stated_message(&self.recipe, self.stated_build.as_deref(), earlier.chain, &names, column)? {
+                StatedMessage::Missing(addresses) => {
+                    self.state = State::Built(Box::new(built));
+
+                    return Ok(SegmentStep::Fetch(addresses));
+                }
+                StatedMessage::Rendered(display) => display,
+            };
+
+        self.simulate_built(built, earlier, MessageNames { book, names, stated_intent, stated_display })
     }
 
     fn simulate_built<C: Chain>(
@@ -67,7 +79,7 @@ impl<'a> SegmentPlanner<'a> {
         earlier: &Earlier<'_, C>,
         rendered: MessageNames,
     ) -> Result<SegmentStep, PlanError> {
-        let MessageNames { book, names, stated_intent } = rendered;
+        let MessageNames { book, names, stated_intent, stated_display } = rendered;
 
         let fee_payer = *self.recipe.payers().fee;
         let segment = Transaction::unbudgeted(fee_payer, built.instructions.clone());
@@ -101,7 +113,15 @@ impl<'a> SegmentPlanner<'a> {
 
         let guarantees = values.guarantees()?;
         let message = message_part(&values)?;
-        let display = values.render(self.recipe.interface().display()?, Column::Display)?;
+        let witness_displays: Vec<String> = built.witnesses.iter().map(|witness| witness.display.clone()).collect();
+        let display_names: Vec<Name> = book.iter().chain(self.display_names).chain(&names).cloned().collect();
+        let shown = Values {
+            intents: &witness_displays,
+            stated_intent: stated_display.as_deref(),
+            names: &display_names,
+            ..values
+        };
+        let display = shown.render(self.recipe.interface().display()?, Column::Display)?;
         let signatures = signatures(&values, &segment, &built)?;
         let signer_inputs = signer_inputs(&values)?;
         let before: Vec<Account> = observe.iter().map(|address| snapshot_of(earlier.chain, address)).collect();
@@ -172,4 +192,5 @@ struct MessageNames {
     book: Vec<Name>,
     names: Vec<Name>,
     stated_intent: Option<String>,
+    stated_display: Option<String>,
 }

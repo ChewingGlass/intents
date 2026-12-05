@@ -91,6 +91,11 @@ fn intent_json(intent: &PlannedIntent) -> Value {
         "span": { "start": intent.span.start, "end": intent.span.end },
         "builderSimulations": intent.builder_simulations,
         "labels": intent.labels.as_ref().map(|labels| json!({ "book": base58(&labels.book), "hints": labels.hints })),
+        "keptOutputs": intent
+            .kept_outputs
+            .iter()
+            .map(|kept| json!({ "name": kept.name, "kind": kept.kind, "value": kept.value }))
+            .collect::<Vec<_>>(),
     })
 }
 

@@ -56,9 +56,16 @@ const Definition = z.object({
         .optional(),
     })
   ),
-  outputs: z.array(z.object({ name: z.string(), type: z.union([z.string(), ArrayType]) })),
+  outputs: z.array(
+    z.object({
+      name: z.string(),
+      type: z.union([z.string(), ArrayType]),
+      labelKind: z.string().optional(),
+    })
+  ),
   display: z.string(),
-  postConditions: z.array(z.looseObject({ message: z.string() })),
+  keywords: z.array(z.string()).optional(),
+  postConditions: z.array(z.looseObject({ message: z.string().optional() })),
 });
 const Implementation = z.object({ id: z.string(), version: z.string(), implements: z.string() });
 const List = z.object({

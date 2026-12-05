@@ -181,6 +181,7 @@ pub(super) async fn planned(
     flow: Option<FlowRequest<'_>>,
     answer: Option<RemoteAnswer>,
 ) -> Result<Planning, ServiceError> {
+    let display_lists = request.display_lists.clone();
     let mut request = request.value()?;
     let found_witnesses = crate::proposals::add_found_witnesses(service, &mut request).await?;
     let registry = Registry { chain: &service.chain };
@@ -213,7 +214,14 @@ pub(super) async fn planned(
     let flow = flow_step(flow, flow_compiled.as_ref(), &flow_documents)?;
     let evidence = Evidence::compile(&catalog, &witnesses, &nested_steps)?;
     let witnesses = evidence.witnesses();
-    let inputs = PlannerInputs { compiled: &compiled, witnesses: &witnesses, stated: &evidence.stated, flow };
+    let display_names = crate::labels::display_names(service, &display_lists).await?;
+    let inputs = PlannerInputs {
+        compiled: &compiled,
+        witnesses: &witnesses,
+        stated: &evidence.stated,
+        flow,
+        display_names: &display_names,
+    };
     let plan_request = inputs.request();
 
     Ok(match plan(service, &plan_request, answer).await? {

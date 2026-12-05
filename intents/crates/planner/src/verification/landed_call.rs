@@ -9,7 +9,7 @@
 
 use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
 use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_render::{Column, Values};
+use sdp_intents_render::{Column, Name, Values};
 use sdp_intents_spec::verify_args::VerifyArgsView;
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{AccountRole, Address, Intent};
@@ -18,8 +18,10 @@ use crate::registry::{INSTRUCTIONS_SYSVAR, REGISTRY_PROGRAM};
 use crate::{AccountMeta, Instruction, PlanError};
 
 use super::decode::{account, document, full_intent, Reader};
-use super::message::{part, Labeled};
+use super::message::{part, witness_messages, Labeled, Rendering, Witnessed};
 use super::{DecodedVerify, Part, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER};
+use crate::stated::{stated_message, StatedMessage};
+use crate::witness::decode_witnesses;
 
 /// A call of the registry that holds an intent, decoded from its data and its accounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -187,7 +189,13 @@ fn authorization<'d>(reader: &mut Reader<'d>) -> Option<CallAuthorization<'d>> {
 
 /// Renders `call` from `chain`, or names the accounts that it still needs. A signer's book names
 /// its owner "your vault": the registry checked, when the call ran, that the book is a signer's.
-pub fn render_landed_call<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<LandedCallStep, VerifyError> {
+/// `display_names` are labels that only the display prints, after the signer's own and the
+/// implementation's, such as an organization list's (`DESIGN.md`, 4.5).
+pub fn render_landed_call<C: Chain>(
+    call: &LandedCall<'_>,
+    chain: &C,
+    display_names: &[Name],
+) -> Result<LandedCallStep, VerifyError> {
     let instruction = Instruction { program: REGISTRY_PROGRAM, accounts: call.accounts.clone(), data: Vec::new() };
     let verify = DecodedVerify {
         position: 0,
@@ -213,7 +221,7 @@ pub fn render_landed_call<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<
     match (part(&verify, whole, payers, chain, labeled)?, whole) {
         (Part::Missing(addresses), _) => Ok(LandedCallStep::Fetch(addresses)),
         (Part::Rendered(rendered), Some(whole)) => {
-            let display = display(&verify, whole, payers, chain, labeled)?;
+            let display = display(&verify, whole, payers, chain, Shown { labeled, display_names })?;
 
             Ok(LandedCallStep::Done(Box::new(RenderedCall { text: rendered.part.text(), display })))
         }
@@ -222,12 +230,19 @@ pub fn render_landed_call<C: Chain>(call: &LandedCall<'_>, chain: &C) -> Result<
 }
 
 /// The interface's display, after [`part`] resolved the recipe from the same accounts.
+/// The signer's labels, and the labels that only a display prints.
+#[derive(Clone, Copy)]
+struct Shown<'l> {
+    labeled: Labeled<'l>,
+    display_names: &'l [Name],
+}
+
 fn display<C: Chain>(
     verify: &DecodedVerify<'_>,
     whole: &[u8],
     payers: Payers<'_>,
     chain: &C,
-    labeled: Labeled<'_>,
+    shown: Shown<'_>,
 ) -> Result<String, VerifyError> {
     let bad = || VerifyError::BadVerifyIntent(0);
     let intent = Intent::parse(whole).map_err(|_| bad())?;
@@ -245,8 +260,22 @@ fn display<C: Chain>(
         return Err(bad());
     }
 
-    let names = labeled.names(chain, &recipe)?;
-    let values = Values { outputs: verify.outputs, names: &names, ..Values::new(&recipe, chain) };
+    let names: Vec<Name> =
+        shown.labeled.names(chain, &recipe)?.into_iter().chain(shown.display_names.iter().cloned()).collect();
+    let nested = decode_witnesses(verify.nested).ok_or_else(bad)?;
+    let rendering = Rendering { names: &names, column: Column::Display };
+    let Witnessed::Rendered(intents) = witness_messages(verify, &nested, chain, rendering)? else { return Err(bad()) };
+    let StatedMessage::Rendered(stated) = stated_message(&recipe, nested.stated_build, chain, &names, Column::Display)?
+    else {
+        return Err(bad());
+    };
+    let values = Values {
+        outputs: verify.outputs,
+        names: &names,
+        intents: &intents,
+        stated_intent: stated.as_deref(),
+        ..Values::new(&recipe, chain)
+    };
     let template = recipe.interface().display().map_err(PlanError::from)?;
 
     Ok(values.render(template, Column::Display).map_err(PlanError::from)?)
