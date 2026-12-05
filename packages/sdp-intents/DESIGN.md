@@ -153,16 +153,16 @@ WebAssembly verifier. A sentence states only what Lighthouse and `check_intent_a
 
 | Check | Sentence |
 | :-- | :-- |
-| `outflow` | `{from} sends at most {max} {mint}`, then `, plus rent` for SOL of the rent payer |
-| `inflow` | `{to} receives at least {min} {mint}`, then `, less rent` for SOL of the rent payer |
-| `noOutflow` | `no {mint} leaves {from}`, then `, except rent` for SOL of the rent payer |
-| `noOtherOutflows` | `no other SOL or token leaves {from}`. `other` shows when an `outflow` or a `closes` names `from`. Then `, except rent` for the rent payer, and for a signer input `, and its token accounts keep their owner, delegate and close authority` by rule 3 (4.5) |
+| `outflow` | `At most {max} {mint} leaves {from}`, then `, plus account rent` for SOL of the rent payer |
+| `inflow` | `At least {min} {mint} arrives in {to}`, then `, less account rent` for SOL of the rent payer |
+| `noOutflow` | `No {mint} leaves {from}`, then `, except account rent` for SOL of the rent payer |
+| `noOtherOutflows` | `No other SOL or token leaves {from}`. `other` shows when an `outflow` or a `closes` names `from`. Then `, except account rent` for the rent payer, and for a signer input `, and its token accounts keep their owner, delegate and close authority` by rule 3 (4.5) |
 | `noAuthorityChange` | `{account} keeps its mint, stake, nonce and upgrade authorities, and its token accounts keep their owner, delegate and close authority`. The implementation's account kinds join the list, such as `upgrade and Squads multisig authorities`, and ` that this intent does not pass on` follows when it states `setsAuthority` |
-| `invokesOnly` | `top-level instructions call only {programs}` |
+| `invokesOnly` | `The intent's top-level instructions call only {programs}`. A known program reads as its name, such as `the System program` |
 | `delegates` | `{to} may take at most {max} {mint} from each {from} account that this intent writes` |
-| `noDelegate` | `no delegate may take {mint} from {from} accounts that this intent writes` |
+| `noDelegate` | `No delegate may take {mint} from {from} accounts that this intent writes` |
 | `closes` | `{from} accounts of {mint} that this intent writes close, and their rent returns to {from}` |
-| `setsAuthority` | `each {kinds} authority of {account} that a signer holds passes to {to}`, with the implementation's kind names joined by `or` |
+| `setsAuthority` | `Each {kinds} authority of {account} that a signer holds passes to {to}`, with the implementation's kind names joined by `or` |
 
 A sentence drops `delegate` from the token authorities when a `delegates` or `noDelegate` names
 the owner. An amount takes its mint's decimals, and states base units without them. Native SOL, the

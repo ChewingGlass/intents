@@ -548,11 +548,11 @@ mod tests {
         assert_eq!(
             plan.intents[0].guarantees,
             [
-                format!("{FROM} sends at most 100 {USDC}"),
+                format!("At most 100 {USDC} leaves {FROM}"),
                 format!(
-                    "no other SOL or token leaves {FROM}, and its token accounts keep their owner, delegate and close authority"
+                    "No other SOL or token leaves {FROM}, and its token accounts keep their owner, delegate and close authority"
                 ),
-                format!("{TO} receives at least 100 {USDC}"),
+                format!("At least 100 {USDC} arrives in {TO}"),
             ]
         );
         assert_eq!(plan.transaction.budget.compute_unit_limit, 36_000);
@@ -600,7 +600,7 @@ mod tests {
 
         let failed = planner.simulated(spl_result(300_000_000, SOL - 15_000 - ATA_RENT));
 
-        assert_eq!(failed, Err(PlanError::CheckFailed(format!("{FROM} sends at most 100 {USDC}"))));
+        assert_eq!(failed, Err(PlanError::CheckFailed(format!("At most 100 {USDC} leaves {FROM}"))));
     }
 
     #[test]

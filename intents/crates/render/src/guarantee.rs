@@ -21,16 +21,18 @@ use crate::RenderError;
 /// The programs that an `invokesOnly` sentence names by name. Any other program prints as its
 /// address.
 const PROGRAM_NAMES: [(&str, &str); 9] = [
-    ("11111111111111111111111111111111", "System"),
-    ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "SPL Token"),
-    ("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "Token-2022"),
-    ("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "ATA"),
-    ("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", "Memo"),
-    ("Stake11111111111111111111111111111111111111", "Stake"),
-    ("BPFLoaderUpgradeab1e11111111111111111111111", "upgradeable loader"),
-    ("ComputeBudget111111111111111111111111111111", "Compute Budget"),
-    ("AddressLookupTab1e1111111111111111111111111", "Address Lookup Table"),
+    ("11111111111111111111111111111111", "the System program"),
+    ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "the SPL Token program"),
+    ("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "the Token-2022 program"),
+    ("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "the Associated Token program"),
+    ("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", "the Memo program"),
+    ("Stake11111111111111111111111111111111111111", "the Stake program"),
+    ("BPFLoaderUpgradeab1e11111111111111111111111", "the upgradeable loader"),
+    ("ComputeBudget111111111111111111111111111111", "the Compute Budget program"),
+    ("AddressLookupTab1e1111111111111111111111111", "the Address Lookup Table program"),
 ];
+
+const CALLS_ONLY: &str = "The intent's top-level instructions call only";
 
 /// A postcondition and the document whose tables its values index.
 #[derive(Clone, Copy)]
@@ -70,21 +72,21 @@ impl<C: Chain> Values<'_, '_, C> {
         Ok(match CheckKind::try_from(check.check)? {
             CheckKind::Outflow => {
                 let (from, mint_address) = (address(first)?, address(second)?);
-                let rent = self.rent_clause(&from, &mint_address, ", plus rent");
+                let rent = self.rent_clause(&from, &mint_address, ", plus account rent");
 
-                format!("{} sends at most {}{rent}", self.name(&from), self.amount(third?, &mint_address)?)
+                format!("At most {} leaves {}{rent}", self.amount(third?, &mint_address)?, self.name(&from))
             }
             CheckKind::Inflow => {
                 let (to, mint_address) = (address(first)?, address(second)?);
-                let rent = self.rent_clause(&to, &mint_address, ", less rent");
+                let rent = self.rent_clause(&to, &mint_address, ", less account rent");
 
-                format!("{} receives at least {}{rent}", self.name(&to), self.amount(third?, &mint_address)?)
+                format!("At least {} arrives in {}{rent}", self.amount(third?, &mint_address)?, self.name(&to))
             }
             CheckKind::NoOutflow => {
                 let (from, mint_address) = (address(first)?, address(second)?);
-                let rent = self.rent_clause(&from, &mint_address, ", except rent");
+                let rent = self.rent_clause(&from, &mint_address, ", except account rent");
 
-                format!("no {} leaves {}{rent}", self.mint_name(&mint_address), self.name(&from))
+                format!("No {} leaves {}{rent}", self.mint_name(&mint_address), self.name(&from))
             }
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
             CheckKind::NoAuthorityChange => {
@@ -109,9 +111,9 @@ impl<C: Chain> Values<'_, '_, C> {
                     false => declared.join(" or "),
                 };
 
-                format!("each {kinds} authority of {} that a signer holds passes to {}", name(first)?, name(second)?)
+                format!("Each {kinds} authority of {} that a signer holds passes to {}", name(first)?, name(second)?)
             }
-            CheckKind::InvokesOnly => format!("top-level instructions call only {}", self.programs(check)?),
+            CheckKind::InvokesOnly => self.invokes_only(check)?,
             CheckKind::Delegates => {
                 let delegate = self.address(ValueRef::try_from(check.delegate())?, condition.table)?;
                 let mint_address = address(second)?;
@@ -124,7 +126,7 @@ impl<C: Chain> Values<'_, '_, C> {
                 )
             }
             CheckKind::NoDelegate => {
-                format!("no delegate may take {} from {} accounts that this intent writes", mint(second)?, name(first)?)
+                format!("No delegate may take {} from {} accounts that this intent writes", mint(second)?, name(first)?)
             }
             CheckKind::Closes => {
                 let from = name(first)?;
@@ -150,7 +152,7 @@ impl<C: Chain> Values<'_, '_, C> {
         })?;
         let other = if moves { "other " } else { "" };
         let rent = match from == self.recipe.payers().rent {
-            true => ", except rent",
+            true => ", except account rent",
             false => "",
         };
         let signs = self.recipe.present_signer_inputs()?.any(|signer| signer.as_ref() == Ok(from));
@@ -159,7 +161,7 @@ impl<C: Chain> Values<'_, '_, C> {
             false => String::new(),
         };
 
-        Ok(format!("no {other}SOL or token leaves {}{rent}{authorities}", self.name(from)))
+        Ok(format!("No {other}SOL or token leaves {}{rent}{authorities}", self.name(from)))
     }
 
     /// The native kinds whose authorities rule 3 keeps, then the kinds that the implementation
@@ -237,7 +239,9 @@ impl<C: Chain> Values<'_, '_, C> {
         self.label(address).map_or_else(|| base58(address), str::to_string)
     }
 
-    fn programs(&self, check: &PostConditionV1) -> Result<String, RenderError> {
+    /// Other programs, such as Lighthouse, also run at the top level of the transaction, so the
+    /// sentence names the intent's instructions.
+    fn invokes_only(&self, check: &PostConditionV1) -> Result<String, RenderError> {
         let addresses = self.recipe.implementation().addresses()?;
         let start = usize::from(check.programs.first);
         let end = start.saturating_add(usize::from(check.programs.count));
@@ -245,9 +249,9 @@ impl<C: Chain> Values<'_, '_, C> {
         let names: Vec<String> = programs.iter().map(|program| self.program_name(program)).collect();
 
         Ok(match names.split_last() {
-            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
-            Some((last, _)) => last.clone(),
-            None => String::new(),
+            Some((last, rest)) if !rest.is_empty() => format!("{CALLS_ONLY} {} and {last}", rest.join(", ")),
+            Some((last, _)) => format!("{CALLS_ONLY} {last}"),
+            None => "The intent's top-level instructions call no program".to_string(),
         })
     }
 
@@ -257,7 +261,7 @@ impl<C: Chain> Values<'_, '_, C> {
 
         match known {
             Some(name) => name.to_string(),
-            None if *program == REGISTRY_PROGRAM => "SDP registry".to_string(),
+            None if *program == REGISTRY_PROGRAM => "the SDP registry".to_string(),
             None => self.name(program),
         }
     }

@@ -673,6 +673,31 @@ mod tests {
         assert_eq!(check(kind_snapshot(TO, MINT, FROM)), Ok(()), "another owner's authority may change");
     }
 
+    /// The sender pays the rent here, so each sentence about its SOL names the rent.
+    #[test]
+    fn the_guarantees_name_the_rent_and_the_programs_that_the_intent_calls() {
+        let programs = r#"{ "invokesOnly": ["11111111111111111111111111111111", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] },"#;
+        let source = include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json")
+            .replace("\n  \"postConditions\": [", &format!("\n  \"postConditions\": [{programs}"));
+        let compiled = Compiled::compile(&source, crate::test_support::SYSTEM_TRANSFER);
+        let from = account(FROM);
+
+        let guarantees = Values::new(&recipe(&compiled, &from), &NoAccounts).guarantees().unwrap();
+
+        assert_eq!(
+            guarantees,
+            [
+                format!("At most 0.25 SOL leaves {FROM}, plus account rent"),
+                format!(
+                    "No other SOL or token leaves {FROM}, except account rent, and its token accounts keep their owner, delegate and close authority"
+                ),
+                "The intent's top-level instructions call only the System program and the Associated Token program"
+                    .to_owned(),
+                format!("At least 0.25 SOL arrives in {TO}"),
+            ]
+        );
+    }
+
     /// A `setsAuthority` names the change, so the authority must pass to the key that it names.
     #[test]
     fn a_sets_authority_allows_the_change_that_it_names() {
@@ -690,7 +715,7 @@ mod tests {
         };
 
         let guarantees = Values::new(&recipe, &NoAccounts).guarantees().unwrap();
-        let sentence = format!("each test vault authority of {TO} that a signer holds passes to {MINT}");
+        let sentence = format!("Each test vault authority of {TO} that a signer holds passes to {MINT}");
         assert!(guarantees.contains(&sentence), "{guarantees:?}");
         assert_eq!(check(kind_snapshot(TO, FROM, MINT)), Ok(true));
         assert!(check(kind_snapshot(TO, FROM, FROM)).is_err(), "the authority passes");

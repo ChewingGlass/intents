@@ -45,9 +45,9 @@ Nonce: 0-FNrt8eUBR7BCVAcn3yUFSWuLNb82TMaSKMdzcQAppcKv
 Valid: 2026-12-04 05:26:33 to 05:31:22 UTC`;
 
 const SAMPLE_GUARANTEES = [
-  "your vault sends at most 0.5 SOL, plus rent",
-  "no other SOL or token leaves your vault, except rent, and its token accounts keep their owner, delegate and close authority",
-  "alice receives at least 0.5 SOL",
+  "At most 0.5 SOL leaves your vault, plus account rent",
+  "No other SOL or token leaves your vault, except account rent, and its token accounts keep their owner, delegate and close authority",
+  "At least 0.5 SOL arrives in alice",
 ];
 
 const FAUCET = "https://faucet.solana.com";
