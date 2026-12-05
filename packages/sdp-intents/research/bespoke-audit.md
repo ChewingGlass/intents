@@ -90,6 +90,39 @@ Spec 1.11 lets a read state what its `intent` output builds. `POST /v1/read` bui
 and answers `matches`, so a proposal list names a stored transaction by its intent only when the
 intent builds it.
 
+Step 5 is done. The wallet and the playground take each protocol, mint, vault and program from the
+definitions, the lists and the reads, except the cases under "Left":
+
+- F10: the `chewing.glass/assets` list holds the vaults, the mints, and entries of the kind `program`.
+  The playground names inputs, message addresses, programs and amounts from the lists, and picks a
+  choice by `labelKind`, never by an input's name. The wallet takes a token's symbol from a list and
+  its name, symbol, metadata URI and collectible flag from the `token.metadata` read
+  (`token2022.metadata` in token-2022-builder, `metaplex.tokenMetadata.metadata` in the new
+  metaplex-builder). `collectible.metadata` (`metaplex.core.metadata`) names Core assets. The
+  wallet keeps each answer for a day, or ten minutes for an asset. `tokens.ts` names only native SOL.
+  The renderer's `invokesOnly` names stay: they are the spec's names of the runtime's own programs,
+  and every renderer, the registry included, prints them. Any other program prints as its address,
+  or as the label of the signer's own book, so no list reaches the signed text.
+- F7: `vault.position` 1.2 and `stake.liquid.value` 1.1 give the held token's output the label kind
+  `position`. The wallet finds every position read, its value and its asset from the definitions.
+  It keeps one table by the label kind of the place: a `stake.pool` token is spendable and counts as
+  staked, and any other place earns.
+- F8: the multisig page says "Vault" and shows each proposal's account. A proposal whose `changes`
+  entry is empty stores a transaction, as `multisig.proposals` states.
+- F12: `stake.list` 1.1 and `multisig.proposals` 1.1 give their rows a label kind, and the wallet picks
+  the list read by that kind. `validator` stays the cluster's vote accounts, which no account read
+  lists, and `multisig` stays the person's own saved list.
+- F21: the playground shows the interface's templates as written, and the service's display and
+  guarantee sentences once it plans the request.
+- F16: the FEATURED cards stay. They name generic interfaces and icons, and no protocol. A `featured`
+  list needs a new document field, which no client but the wallet reads.
+
+Left: the wallet's 200-character bound on a `metadata` input is Metaplex's limit. The wallet names
+the two token programs for `getTokenAccountsByOwner`. The playground explains the custom errors of
+the registry, the bunker and Lighthouse by address, and names the Jupiter wrapper of F20. A cold
+page load reads each token's metadata and each created account through the service, two calls each,
+until it keeps the answers.
+
 Step 6 is done:
 
 - F9: `sdp_intents_engine::rent_exempt_minimum(sysvar, len)` reads the cluster's Rent sysvar. The

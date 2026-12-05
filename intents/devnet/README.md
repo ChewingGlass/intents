@@ -13,6 +13,7 @@ upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 | stake-builder | `StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA` |
 | orca-builder | `WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U` |
 | kamino-builder | `Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu` |
+| metaplex-builder | `MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK` |
 
 ## Programs
 

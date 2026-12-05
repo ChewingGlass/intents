@@ -2530,8 +2530,16 @@ its witness.
 
 **Positions.** A wallet values a held token through a read, and names no protocol. The organization's
 list names each place, such as a vault or a stake pool, by the label kind of the read's place input.
-A read of a place with no holding names the place's token, which never changes, so the wallet keeps
-it. A held token of a place is a position, and one read values it.
+The read's output of label kind `position` names the place's token, and the amount output in
+another mint is its value. A read of a place with no holding names the place's token, which never
+changes, so the wallet keeps it. A held token of a place is a position, and one read values it.
+
+**Token names.** `token.metadata` reads a mint's name, symbol, metadata URI, and whether the mint is a
+collectible. `collectible.metadata` reads an asset's owner, name and metadata URI. A wallet shows a
+list's label as a token's symbol before the token's own symbol, because a minter can name any token
+`USDC`. No message prints either. A mint without metadata reads as empty texts. Cold, each mint
+takes 1 call to pick the implementation by its owner and 1 read. A wallet keeps a token's answer for
+a day.
 
 ### 4.21 Input sources
 
@@ -2583,11 +2591,14 @@ the binding.
 
 An input that the person picks from a list states a `labelKind`, such as `mint`, `vault`, `pool`,
 `validator`, `stake.account`, `metadata`, `multisig`, or `proposal`. A client may know these kinds,
-and the interface's `suggestions` list holds the organization's entries of them (4.5).
+and the interface's `suggestions` list holds the organization's entries of them (4.5). A list also
+holds entries of the kind `program`, which a UI shows in place of a program's address.
 
 An output can state a `labelKind` too, from spec 1.8, such as `multisig.create`'s `multisig`. A
 client that keeps a kind, such as a wallet's saved multisigs, adds the address that a landed intent
-output to that list. No message prints it.
+output to that list. No message prints it. A read's array output of a kind lists the entries of that
+kind, such as `stake.list`'s `accounts` of `stake.account`, so a client finds the read by the kind
+of its input.
 
 **Witness sources.** From spec 1.10 an `intent` output names where its witness comes from: an
 `intent` output of a read, and an address output of the same read that pays the witness's rent. The
