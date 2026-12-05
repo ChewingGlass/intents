@@ -49,6 +49,7 @@ export function tokenInfo(
       name: named?.name ?? "Token",
       decimals,
       color: "indigo",
+      uri: named?.uri,
     }
   );
 }

@@ -29,6 +29,8 @@ export interface TokenBalance {
 export interface MintName {
   name: string;
   symbol: string;
+  /** The metadata JSON's address, when the mint names one. */
+  uri?: string;
 }
 
 const TokenAccounts = z.object({
@@ -87,7 +89,11 @@ export async function tokenBalances(owner: string): Promise<TokenBalance[]> {
 
 const Metadata = z.object({
   extension: z.string(),
-  state: z.object({ name: z.string().optional(), symbol: z.string().optional() }),
+  state: z.object({
+    name: z.string().optional(),
+    symbol: z.string().optional(),
+    uri: z.string().optional(),
+  }),
 });
 const ParsedMints = z.object({
   value: z.array(
@@ -134,7 +140,7 @@ export async function mintFacts(mints: string[]): Promise<MintFacts> {
     const metadata = extensions.find((extension) => extension.extension === "tokenMetadata")?.state;
 
     return metadata?.name && metadata.symbol
-      ? [[mint, { name: metadata.name, symbol: metadata.symbol }] as const]
+      ? [[mint, { name: metadata.name, symbol: metadata.symbol, uri: metadata.uri }] as const]
       : [];
   });
   const named = new Set(extensionNames.map(([mint]) => mint));
@@ -206,9 +212,10 @@ function metadataName(account: RawAccount | null | undefined): MintName | null {
   const data = fromBase64(account.data[0]);
   const name = borshString(data, METADATA_NAME_OFFSET);
   const symbol = name === null ? null : borshString(data, name.end);
+  const uri = symbol === null ? null : borshString(data, symbol.end);
 
   return name !== null && symbol !== null && name.text !== ""
-    ? { name: name.text, symbol: symbol.text }
+    ? { name: name.text, symbol: symbol.text, uri: uri?.text }
     : null;
 }
 

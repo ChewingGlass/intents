@@ -9,6 +9,10 @@ export interface TokenInfo {
   name: string;
   decimals: number;
   color: TokenColor;
+  /** The token's metadata JSON, whose `image` the page shows. */
+  uri?: string;
+  /** An image the page ships, for a token with no metadata, such as SOL. */
+  image?: string;
 }
 
 /// `units` is the exact balance in base units, as a decimal integer.
@@ -29,7 +33,14 @@ export const SOL_MINT = SYSTEM_PROGRAM;
 
 /// The devnet tokens the wallet names. Circle's devnet USDC is the one Kamino Lend's reserve takes.
 export const TOKENS = {
-  SOL: { mint: SOL_MINT, symbol: "SOL", name: "Solana", decimals: 9, color: "violet" },
+  SOL: {
+    mint: SOL_MINT,
+    symbol: "SOL",
+    name: "Solana",
+    decimals: 9,
+    color: "violet",
+    image: "/tokens/sol.svg",
+  },
   USDC: {
     // biome-ignore lint/security/noSecrets: a public devnet mint.
     mint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",

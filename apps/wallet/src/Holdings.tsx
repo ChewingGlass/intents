@@ -1,6 +1,9 @@
 import { Avatar } from "@solana/ui/avatar";
 import { List } from "@solana/ui/list";
 import type { ReactNode } from "react";
+
+import { useTokenImage } from "@/devnet/token-image";
+
 import { formatAmount, type Holding } from "./tokens";
 
 /// The vault's tokens. `actions` adds buttons to a row, such as Buy and Sell for a Pump.fun coin.
@@ -25,9 +28,7 @@ export function Holdings(props: {
             return (
               <List.Item key={holding.symbol}>
                 <List.Media>
-                  <Avatar.Root size="md" color={holding.color}>
-                    <Avatar.Fallback>{holding.symbol.slice(0, 2)}</Avatar.Fallback>
-                  </Avatar.Root>
+                  <TokenAvatar holding={holding} />
                 </List.Media>
                 <List.Content>
                   <List.Title>{holding.name}</List.Title>
@@ -43,5 +44,17 @@ export function Holdings(props: {
         </List.Root>
       )}
     </section>
+  );
+}
+
+/// The token's image, or its first two letters until the image loads or when it has none.
+function TokenAvatar({ holding }: { holding: Holding }) {
+  const image = useTokenImage(holding);
+
+  return (
+    <Avatar.Root size="md" color={holding.color}>
+      {image !== null && <Avatar.Image src={image} alt="" referrerPolicy="no-referrer" />}
+      <Avatar.Fallback>{holding.symbol.slice(0, 2)}</Avatar.Fallback>
+    </Avatar.Root>
   );
 }
