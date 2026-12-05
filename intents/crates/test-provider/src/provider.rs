@@ -15,8 +15,9 @@ use crate::requests::{DepositRequest, Format};
 /// The wallet that receives each deposit. It needs no key, because it only receives.
 const WALLET: &str = "ProviderWa11et11111111111111111111111111111";
 const TOKEN_PROGRAM: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-/// The rent-exempt minimum of an account with no data.
-const ORDER_RENT: u64 = 890_880;
+/// The order account's bytes. An account with no data pays no rent, so the planner would count its
+/// lamports as a transfer from the payer.
+const ORDER_LEN: u64 = 8;
 
 pub(crate) struct Provider {
     rpc: RpcClient,
@@ -66,10 +67,14 @@ async fn transaction(rpc: &RpcClient, call: &DepositRequest, order: &Keypair) ->
         sdp_intents_engine::associated_token_account(wallet, &asset, &token_program).ok_or_else(|| "no ATA".to_owned())
     };
 
+    let order_rent = rpc
+        .get_minimum_balance_for_rent_exemption(usize::try_from(ORDER_LEN).map_err(|error| error.to_string())?)
+        .await
+        .map_err(|error| error.to_string())?;
     let create_order = Instruction {
         program: Address::default(),
         accounts: vec![meta(rent_payer, AccountRole::WritableSigner), meta(order_address, AccountRole::WritableSigner)],
-        data: [&0u32.to_le_bytes()[..], &ORDER_RENT.to_le_bytes(), &0u64.to_le_bytes(), &[0; 32]].concat(),
+        data: [&0u32.to_le_bytes()[..], &order_rent.to_le_bytes(), &ORDER_LEN.to_le_bytes(), &[0; 32]].concat(),
     };
 
     let pay_wallet = Instruction {
