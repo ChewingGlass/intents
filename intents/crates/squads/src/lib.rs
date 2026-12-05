@@ -1,15 +1,13 @@
-//! The Squads v4 instructions that SDP sends: a multisig, a vault transaction and its proposal, a
-//! vote, and an execution. `apply --squads` publishes definitions through them, and the tests of
-//! `chewing.glass/squads.v4.approve` set up a multisig with them.
+//! The Squads v4 instructions that tests and `sdp-intents squads-create` send: a multisig, a vault
+//! transaction and its proposal, a vote, and an execution. The tests of `chewing.glass/squads.v4.*`
+//! set up a multisig with them.
 //! Squads is an Anchor program, so each instruction is its Anchor discriminator, then the arguments
 //! in borsh. A vault transaction holds its instructions in Squads' compact message
-//! (`sdp_intents_engine::squads_message`).
+//! (`squads_builder_layout::squads_message`).
 
 mod addresses;
 mod instructions;
-mod new_accounts;
 mod state;
-mod stored;
 mod vault;
 use sdp_intents_spec::Address;
 
@@ -18,9 +16,7 @@ pub use addresses::{
     vault_address,
 };
 pub use instructions::{approve, create_multisig, Member};
-pub use new_accounts::set_new_accounts;
 pub use state::{transaction_index, treasury};
-pub use stored::{stored_intent, stored_tables, NoStoredIntent};
 pub use vault::{execute, VaultTransaction};
 
 /// `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`.

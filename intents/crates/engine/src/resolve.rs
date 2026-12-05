@@ -2,7 +2,7 @@
 //! data allows, and names the accounts whose data the next pass needs.
 
 use sdp_intents_spec::wire::{AccountV1, NameV1, RangeV1};
-use sdp_intents_spec::{Address, AddressSource, ComputeNode, Segment, SpecError};
+use sdp_intents_spec::{Address, AddressSource, ComputeNode, Segment, SpecError, StatedSigners};
 
 use crate::documents::Documents;
 use crate::pda::{self, ASSOCIATED_TOKEN_PROGRAM, MAX_SEEDS};
@@ -278,6 +278,28 @@ impl<C: Chain> Context<'_, C> {
                 Err(EngineError::BadName)
             }
         }
+    }
+
+    /// The address of the stated intent's signer at `position`: the program address of the declared
+    /// seeds and the byte `first + position`.
+    pub(crate) fn stated_signer(&self, signers: StatedSigners, position: u8) -> Result<Address, EngineError> {
+        let seeds = self.documents.implementation.seeds(signers.seeds)?;
+        let index = [signers.first.checked_add(position).ok_or(EngineError::BadStatedSigner)?];
+        let mut parts = [Bytes::EMPTY; MAX_SEEDS];
+        let count = seeds.len().checked_add(1).ok_or(EngineError::BadStatedSigner)?;
+        let parts = parts.get_mut(..count).ok_or(EngineError::BadStatedSigner)?;
+
+        for (part, seed) in parts.iter_mut().zip(seeds) {
+            *part = self.segment(seed)?;
+        }
+
+        if let Some(last) = parts.last_mut() {
+            *last = Bytes::borrowed(&index);
+        }
+
+        let program = self.address(signers.program)?;
+
+        pda::find(parts, program).map(|found| found.address).ok_or(EngineError::BadStatedSigner)
     }
 
     fn pda(&self, program: &Address, seeds: RangeV1, account: u8) -> Result<Derived, EngineError> {

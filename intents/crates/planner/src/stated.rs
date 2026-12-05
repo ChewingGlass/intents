@@ -125,8 +125,9 @@ pub enum StoredDisplay {
     Rendered(String),
 }
 
-/// The interface display of an intent that a Squads transaction stores, for a title that people
-/// read. It renders with no names, and with no outputs, because the stored check holds none.
+/// The interface display of a stated intent that a read returns, such as the intent that a
+/// multisig's transaction stores, for a title that people read. It renders with no names, and with
+/// no outputs, because the read returns none.
 pub fn stored_display<C: Chain>(
     interface: &[u8],
     implementation: &[u8],

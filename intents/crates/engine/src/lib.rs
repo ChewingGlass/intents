@@ -2,8 +2,7 @@
 //! same code.
 //!
 //! The engine reads the views of `sdp-intents-spec`. It never fetches an account, and it allocates
-//! nothing outside Squads' compact message, which the `alloc` feature adds. The caller holds the
-//! accounts behind [`Chain`]:
+//! nothing. The caller holds the accounts behind [`Chain`]:
 //!
 //! 1. [`Recipe::parse`] checks that the intent fits the interface and the implementation.
 //! 2. [`Recipe::resolve`] derives each account address and checks the owner hints. It returns
@@ -45,7 +44,7 @@
 
 #![cfg_attr(not(test), no_std)]
 
-#[cfg(any(feature = "alloc", test))]
+#[cfg(test)]
 extern crate alloc;
 
 mod borsh;
@@ -65,10 +64,6 @@ mod pda;
 mod private;
 mod recipe;
 mod resolve;
-#[cfg(any(feature = "alloc", test))]
-mod squads_check;
-#[cfg(any(feature = "alloc", test))]
-mod squads_message;
 mod stated;
 pub mod token;
 mod value;
@@ -91,12 +86,5 @@ pub use payers::{FunderSlot, Payers};
 pub use pda::{associated_token_account, find_program_address, program_address, ASSOCIATED_TOKEN_PROGRAM};
 pub use private::{blank_flow_intent, blank_private_inputs};
 pub use recipe::{Bumps, Missing, NamedAta, Recipe, Resolution, StatedIntent};
-#[cfg(any(feature = "alloc", test))]
-pub use squads_check::{BadStoredCheck, ExpandedCheck, StoredCheck, StoredSegment, NO_EXPIRY, VERIFY_STORED_INTENT};
-#[cfg(any(feature = "alloc", test))]
-pub use squads_message::{
-    squads_message, squads_message_with_tables, LookupTable, MessageKey, MissingTableKey, ResolvedKeys, SquadsMessage,
-    SquadsMessageError, TableLookup, TableMessage,
-};
 pub use stated::{index_address, version_address, StatedVersions};
 pub use value::Bytes;

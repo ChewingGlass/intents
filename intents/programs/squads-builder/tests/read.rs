@@ -85,7 +85,8 @@ fn lists_the_open_proposals_with_their_approvals_and_changes() {
     let mut squad = squad(2).unwrap();
     let member = squad.members[0].insecure_clone();
     let proposer = spec(&member.pubkey());
-    let vault_proposal = VaultTransaction { multisig: &squad.multisig, index: 1, proposer: &proposer, instructions: &[] };
+    let vault_proposal =
+        VaultTransaction { multisig: &squad.multisig, index: 1, proposer: &proposer, instructions: &[] };
     let create = vault_proposal.create().unwrap();
     send(&mut squad.svm, &member, &create, &[&member]).unwrap();
     let approve = squads::approve(&squad.multisig, 1, &proposer).unwrap();
@@ -104,6 +105,30 @@ fn lists_the_open_proposals_with_their_approvals_and_changes() {
     assert_eq!(read.list::<32>().unwrap(), transactions);
     assert_eq!(read.strings().unwrap(), ["", "set the threshold to 2"]);
     assert!(read.0.is_empty());
+}
+
+/// A transaction that no intent proposed holds no stored check, so the read has no intent to give.
+#[test]
+fn refuses_the_intent_of_a_transaction_with_no_stored_check() {
+    let mut squad = squad(1).unwrap();
+    let member = squad.members[0].insecure_clone();
+    let proposer = spec(&member.pubkey());
+    let bare = VaultTransaction { multisig: &squad.multisig, index: 1, proposer: &proposer, instructions: &[] };
+    let create = bare.create().unwrap();
+    send(&mut squad.svm, &member, &create, &[&member]).unwrap();
+
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^1",
+             "implementation": "chewing.glass/squads.v4.storedIntent@^1",
+             "inputs": {{ "multisig": "{}", "transactionIndex": "1" }} }}"#,
+        solana(&squad.multisig),
+    );
+    let interface = definition("interfaces/multisig/storedIntent").unwrap();
+    let implementation = definition("implementations/squads/v4/storedIntent").unwrap();
+    let documents = Documents::compile(&[&interface], &[&implementation], &intent, &member.pubkey()).unwrap();
+    let refused = read(&squad.svm, &documents).map(|_| ()).unwrap_err();
+
+    assert!(refused.contains("unchecked"), "{refused}");
 }
 
 /// `squads.v4.proposeThreshold` at `index`, planned and sent by `member`.

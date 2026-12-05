@@ -2,8 +2,8 @@
 
 use alloc::string::String;
 
-use sdp_intents_engine::NO_EXPIRY;
 use sdp_intents_render::utc_time;
+use squads_builder_layout::NO_EXPIRY;
 
 const CHECKED: &str = "the registry checks it again when it runs";
 const NOT_CHECKED: &str = "nothing checks it when it runs";

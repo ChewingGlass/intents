@@ -1,21 +1,24 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.10",
   "kind": "interface",
   "id": "chewing.glass/multisig.execute",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.execute": ["1.0.2"]
+      "chewing.glass/squads.v4.execute": ["1.1.0"]
     }
   },
+  "reads": [
+    {"name": "stored", "interface": "chewing.glass/multisig.storedIntent@^1", "inputs": {"multisig": "{inputs.multisig}", "transactionIndex": "{inputs.transactionIndex}"}}
+  ],
   "inputs": [
     { "name": "member", "type": "address", "signer": true },
     { "name": "multisig", "type": "address", "labelKind": "multisig" },
     { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
   ],
   "outputs": [
-    { "name": "transaction", "type": "intent" },
+    { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}" },
     { "name": "checks", "type": "string" }
   ],
   "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}; {outputs.checks}",

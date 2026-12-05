@@ -132,9 +132,9 @@ mod tests {
 
     #[test]
     fn a_funder_slot_needs_its_program_its_data_and_its_index() {
-        let squads = Address([6; 32]);
+        let program = Address([6; 32]);
         let create = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3, 7];
-        let declared = [FunderSlot { program: squads, data_prefix: &create[..8], account: 3 }];
+        let declared = [FunderSlot { program, data_prefix: &create[..8], account: 3 }];
 
         assert!(is_funder_slot(&[], &SYSTEM_PROGRAM, &[0, 0, 0, 0, 9], 0));
         assert!(is_funder_slot(&[], &SYSTEM_PROGRAM, &[2, 0, 0, 0, 9], 0));
@@ -143,10 +143,10 @@ mod tests {
         assert!(!is_funder_slot(&[], &SYSTEM_PROGRAM, &[0, 0, 0, 0], 1));
         assert!(is_funder_slot(&[], &ASSOCIATED_TOKEN_PROGRAM, &[1], 0));
         assert!(!is_funder_slot(&[], &ASSOCIATED_TOKEN_PROGRAM, &[2], 0));
-        assert!(is_funder_slot(&declared, &squads, &create, 3));
-        assert!(!is_funder_slot(&[], &squads, &create, 3), "an undeclared slot holds no payer");
-        assert!(!is_funder_slot(&declared, &squads, &create, 2));
-        assert!(!is_funder_slot(&declared, &squads, &[0; 9], 3));
+        assert!(is_funder_slot(&declared, &program, &create, 3));
+        assert!(!is_funder_slot(&[], &program, &create, 3), "an undeclared slot holds no payer");
+        assert!(!is_funder_slot(&declared, &program, &create, 2));
+        assert!(!is_funder_slot(&declared, &program, &[0; 9], 3));
         assert!(!is_funder_slot(&declared, &SYSTEM_PROGRAM, &create, 3));
     }
 

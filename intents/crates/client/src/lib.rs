@@ -25,6 +25,7 @@ pub mod relay;
 pub mod remote;
 pub mod rpc;
 mod send;
+mod stated_signers;
 #[cfg(test)]
 mod tests;
 mod verify;
@@ -40,3 +41,4 @@ pub use send::{sign, sign_message, sign_new_accounts};
 pub use solana_hash::Hash as Blockhash;
 pub use solana_keypair::{read_keypair_file, Keypair};
 pub use solana_signer::Signer;
+pub use stated_signers::set_stated_signers;

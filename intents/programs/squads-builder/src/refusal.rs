@@ -29,6 +29,7 @@ pub enum Refusal {
     NotEphemeralSigner,
     BadMembers,
     CreationFee,
+    Unchecked,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -59,6 +60,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NotEphemeralSigner => "notEphemeralSigner",
             Self::BadMembers => "badMembers",
             Self::CreationFee => "creationFee",
+            Self::Unchecked => "unchecked",
         }
     }
 
@@ -96,6 +98,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             }
             Self::BadMembers => "the members are empty or repeat, or the threshold is outside 1 to the member count",
             Self::CreationFee => "the Squads program config charges a fee to create a multisig",
+            Self::Unchecked => "no stored check holds the transaction's intent, so it was proposed outside the registry",
         }
     }
 }
@@ -147,6 +150,7 @@ mod tests {
             (Refusal::NotEphemeralSigner, "notEphemeralSigner", "a signer input of the stated intent is neither the vault nor the transaction's ephemeral signer at its position"),
             (Refusal::BadMembers, "badMembers", "the members are empty or repeat, or the threshold is outside 1 to the member count"),
             (Refusal::CreationFee, "creationFee", "the Squads program config charges a fee to create a multisig"),
+            (Refusal::Unchecked, "unchecked", "no stored check holds the transaction's intent, so it was proposed outside the registry"),
         ];
 
         for (refusal, code, message) in pinned {

@@ -20,6 +20,7 @@ mod read;
 mod read_bindings;
 mod segment;
 mod shielded;
+mod stated_signers;
 mod validate;
 mod view;
 mod wire;
@@ -50,6 +51,7 @@ pub use read::{ReadDocV1, ReadOutputV1};
 pub use read_bindings::{ReadBindingV1, ReadBindingsDocV1};
 pub use segment::Segment;
 pub use shielded::{ShieldedDocV1, ShieldedEntry, ShieldedProtocol};
+pub use stated_signers::{StatedSigners, StatedSignersDocV1};
 pub use view::Implementation;
 pub use wire::{
     AccountV1, AppliesKind, AppliesV1, Encoding, ImplementationDocV1, InstructionV1, OutputBindingV1, RecipeKind,

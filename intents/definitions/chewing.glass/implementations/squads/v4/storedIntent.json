@@ -1,0 +1,34 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/squads.v4.storedIntent",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/multisig.storedIntent@^1",
+  "annotations": {
+    "intent": "The intent that the first stored check of the vault transaction holds: a stated flow's intent, or the intent of its one segment.",
+    "rentPayer": "Squads vault 0, which pays the stated intent's rent."
+  },
+  "applies": [
+    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
+  ],
+  "message": "Squads transaction {inputs.transactionIndex} of {inputs.multisig} holds an intent that vault {outputs.rentPayer} pays for",
+  "recipe": {
+    "kind": "program",
+    "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+    "accounts": [
+      { "name": "multisig", "address": "{inputs.multisig}" },
+      { "name": "transaction", "address": { "pda": { "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "seeds": [
+        { "value": "multisig", "encoding": "utf8" },
+        { "value": "{inputs.multisig}", "encoding": "address" },
+        { "value": "transaction", "encoding": "utf8" },
+        { "value": "{inputs.transactionIndex}", "encoding": "u64le" }
+      ] } } }
+    ],
+    "data": [
+      { "value": "487ce68acb6a75f9", "encoding": "hex" },
+      { "value": "{inputs.transactionIndex}", "encoding": "u64le" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  }
+}

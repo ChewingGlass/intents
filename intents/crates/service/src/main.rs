@@ -11,7 +11,7 @@ use clap::Parser;
 use sdp_intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
 use sdp_intents_service::private_bunker::PrivateBunker;
-use sdp_intents_service::{router, BunkerOwners, FoundWitnesses, Metrics, RegistryListing, Service};
+use sdp_intents_service::{router, BunkerOwners, Metrics, RegistryListing, Service};
 
 #[derive(Parser)]
 #[command(name = "sdp-intents-service", about = "The SDP intents planner behind an HTTP API")]
@@ -147,7 +147,6 @@ async fn run(args: Args) -> Result<(), String> {
         prover: args.prover.as_deref().map(sdp_intents_service::prover::Prover::new).transpose()?,
         private_bunker: private_bunker(&args)?,
         bunker_relay,
-        found_witnesses: FoundWitnesses::default(),
         history: sdp_intents_service::LandedHistory::default(),
         bunker_owners: BunkerOwners::default(),
         registry: RegistryListing::default(),

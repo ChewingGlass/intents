@@ -16,6 +16,7 @@ members = [
     "program-builder",
     "registry",
     "squads-builder",
+    "squads-builder/layout",
     "stake-builder",
     "test-builder",
     "test-transfer-hook",

@@ -62,6 +62,10 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
         build.read_account_kinds(&kinds);
     }
 
+    if let Some(signers) = object.field("statedSigners") {
+        build.read_stated_signers(&signers, &implements.interface.bytes);
+    }
+
     build.check_declarations_build(recipe.as_ref(), object.pointer());
 
     let pointer = object.pointer().to_owned();
@@ -76,6 +80,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
             spec_1_7: !build.read_bindings.is_empty(),
             spec_1_8: build.guarantees(),
             spec_1_9: build.declares() || build.sets_authority(),
+            spec_1_10: build.stated_signers.is_some(),
         };
         let wanted = later.spec(recipe.kind);
         check_stated_spec(envelope.as_ref(), wanted, "implementation", &pointer, build.sink);

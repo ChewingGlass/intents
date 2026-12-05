@@ -6,21 +6,43 @@
 //! budget with ComputeBudget instructions. Those instructions stay in the decoded transaction, so
 //! each position is the one that the instructions sysvar gives onchain.
 //!
-//! The crate makes no RPC calls, so it also builds for WebAssembly.
+//! The crate makes no RPC calls, so it also builds for WebAssembly. Without its `solana` feature it
+//! holds only [`ResolvedKeys`], which needs neither `std` nor a Solana crate, so a program uses it.
 
+#![cfg_attr(not(feature = "solana"), no_std)]
+
+extern crate alloc;
+
+mod keys;
+
+pub use keys::{MessageKey, MissingTableKey, ResolvedKeys, TableLookup};
+
+#[cfg(feature = "solana")]
 mod budget;
+#[cfg(feature = "solana")]
 mod convert;
+#[cfg(feature = "solana")]
 mod error;
+#[cfg(feature = "solana")]
 mod landed;
+#[cfg(feature = "solana")]
 mod lookup;
-#[cfg(test)]
+#[cfg(all(test, feature = "solana"))]
 mod tests;
+#[cfg(feature = "solana")]
 mod transaction;
+#[cfg(feature = "solana")]
 mod wire;
 
+#[cfg(feature = "solana")]
 pub use convert::{planner_instruction, solana_address, solana_instruction, v1_message};
+#[cfg(feature = "solana")]
 pub use error::MessageError;
+#[cfg(feature = "solana")]
 pub use landed::LandedKeys;
+#[cfg(feature = "solana")]
 pub use lookup::LookupTable;
+#[cfg(feature = "solana")]
 pub use transaction::{read_transaction, SignedMessage};
+#[cfg(feature = "solana")]
 pub use wire::{MessageVersion, WireMessage};

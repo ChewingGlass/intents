@@ -1,6 +1,4 @@
-use crate::{
-    kora, listing::RegistryListing, private_bunker, prover, BunkerOwners, FoundWitnesses, LandedHistory, Metrics,
-};
+use crate::{kora, listing::RegistryListing, private_bunker, prover, BunkerOwners, LandedHistory, Metrics};
 use sdp_intents_chain::CachedRpc;
 use sdp_intents_client::remote::RemoteTransport;
 
@@ -15,7 +13,6 @@ pub struct Service {
     pub private_bunker: Option<private_bunker::PrivateBunker>,
     /// The optional local Kora proof of concept. This service never holds its fee-payer key.
     pub bunker_relay: Option<kora::KoraRelay>,
-    pub found_witnesses: FoundWitnesses,
     /// The wallets' rendered history entries, which never change.
     pub history: LandedHistory,
     pub bunker_owners: BunkerOwners,

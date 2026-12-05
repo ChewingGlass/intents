@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.10",
+  "kind": "interface",
+  "id": "chewing.glass/multisig.storedIntent",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/squads.v4.storedIntent": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "multisig", "type": "address", "labelKind": "multisig" },
+    { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
+  ],
+  "outputs": [
+    { "name": "intent", "type": "intent" },
+    { "name": "rentPayer", "type": "address" }
+  ],
+  "display": "Intent of transaction {inputs.transactionIndex} of {inputs.multisig}",
+  "postConditions": []
+}

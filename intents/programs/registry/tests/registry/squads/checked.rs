@@ -4,11 +4,12 @@
 //! could.
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_engine::{squads_message, ExpandedCheck, LookupTable, MessageInstruction, MessageKey, StoredSegment};
+use sdp_intents_engine::MessageInstruction;
+use sdp_intents_message::MessageKey;
 use sdp_intents_spec::{AccountRole, Address as SpecAddress};
 use sdp_intents_squads::{VaultTransaction, ALL_PERMISSIONS};
+use squads_builder_layout::{squads_message, ExpandedCheck, StoredSegment};
 
-use super::lookup::TABLE_HEADER;
 use super::*;
 use crate::svm::send_plan;
 
@@ -43,26 +44,35 @@ fn execute_directly(setup: &mut Setup, index: u64, message: &Compact, member: &K
     send(&mut setup.svm, member, &[execute], &[member])
 }
 
-/// The intent that the stored transaction at `index` holds for a vote's witness, with the keys of
-/// each lookup table that its message loads from.
+/// The intent that the stored transaction at `index` holds for a vote's witness, by the
+/// `multisig.storedIntent` read, which loads the keys of each lookup table that the message names.
 pub(super) fn stored_intent(setup: &Setup, index: u64) -> Result<Vec<u8>, Failure> {
-    let transaction = squads::transaction_address(&spec_address(&setup.multisig), index).map_err(failure)?;
-    let account = setup.svm.get_account(&solana(&transaction)).ok_or_else(|| failure("no transaction".to_owned()))?;
-    let reason = |reason: squads::NoStoredIntent| failure(format!("{reason:?}"));
-    let addresses = squads::stored_tables(&account.data).map_err(reason)?;
-    let held: Vec<(SpecAddress, Vec<SpecAddress>)> = addresses
-        .iter()
-        .map(|table| {
-            let account = setup.svm.get_account(&solana(table)).ok_or_else(|| failure("no table".to_owned()))?;
-            let keys = account.data.get(TABLE_HEADER..).unwrap_or_default().as_chunks::<32>().0;
+    let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+    let definition = |path: &str| std::fs::read_to_string(format!("{definitions}/{path}.json")).map_err(failure_of);
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^1",
+             "implementation": "chewing.glass/squads.v4.storedIntent@^1",
+             "inputs": {{ "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
+        setup.multisig,
+    );
+    let interface = definition("interfaces/multisig/storedIntent")?;
+    let implementation = definition("implementations/squads/v4/storedIntent")?;
+    let documents = sdp_intents_program_testing::Documents::compile(
+        &[&interface],
+        &[&implementation],
+        &intent,
+        &setup.proposer.pubkey(),
+    )
+    .map_err(failure)?;
+    let outputs = sdp_intents_program_testing::read(&setup.svm, &documents).map_err(failure)?.result.outputs;
+    let (len, rest) = outputs.split_first_chunk::<4>().ok_or_else(|| failure("no intent".to_owned()))?;
+    let len = usize::try_from(u32::from_le_bytes(*len)).map_err(failure_of)?;
 
-            Ok((*table, keys.iter().copied().map(SpecAddress).collect()))
-        })
-        .collect::<Result<_, Failure>>()?;
-    let tables: Vec<LookupTable<'_>> =
-        held.iter().map(|(address, addresses)| LookupTable { address: *address, addresses }).collect();
+    rest.get(..len).map(<[u8]>::to_vec).ok_or_else(|| failure("a short intent".to_owned()))
+}
 
-    squads::stored_intent(&account.data, &tables).map_err(reason)
+fn failure_of(error: impl std::fmt::Display) -> Failure {
+    failure(error.to_string())
 }
 
 /// The registry and the Squads builder both number their errors from 6000, so a test names the
@@ -370,7 +380,7 @@ impl Compact {
 
             instruction.accounts.iter().map(address).collect::<Option<_>>().ok_or_else(|| failure("no key".to_owned()))
         };
-        let bad = |error: sdp_intents_engine::BadStoredCheck| failure(format!("{error:?}"));
+        let bad = |error: squads_builder_layout::BadStoredCheck| failure(format!("{error:?}"));
         let instructions = self
             .instructions
             .iter()

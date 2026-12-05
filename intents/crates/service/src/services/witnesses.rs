@@ -1,0 +1,214 @@
+//! The witness of each intent output that a request leaves out (`DESIGN.md`, 4.21). From spec 1.10 an
+//! interface names the read whose `intent` output is an output's witness, and the read's address
+//! output that pays the witness's rent. The service runs that read with the implementation's read
+//! binding, so a vote needs no witness from its caller.
+//!
+//! A read proves nothing. The planner builds the witness and compares its instructions with the
+//! output, and `verify_intent` does so again onchain, so a wrong read makes the plan fail.
+//!
+//! RPC: the intent's documents, which planning reads anyway, at most one read of organizations
+//! that the documents do not name, then the read's own calls (`read.rs`).
+
+use serde_json::{Map, Value};
+
+use sdp_intents_chain::Freshness;
+use sdp_intents_compiler::{decompile_implementation, decompile_interface, IdRange, Organizations};
+use sdp_intents_spec::{Address, Implementation, Interface};
+
+use crate::error::ServiceError;
+use crate::registry::{IntentDocuments, IntentReference, Registry};
+use crate::requests::planning::ReadRequest;
+use crate::Service;
+
+/// Puts the found witnesses in each intent of `request` that holds no `witnesses`. Answers the
+/// witnesses that it put in each intent, in the order of the intents.
+pub(crate) async fn add_witnesses(service: &Service, request: &mut Value) -> Result<Vec<Option<Value>>, ServiceError> {
+    let intents = request.get_mut("intents").and_then(Value::as_array_mut).map(Vec::as_mut_slice).unwrap_or_default();
+    let mut found = Vec::with_capacity(intents.len());
+
+    for intent in intents.iter_mut() {
+        let given = intent.get("witnesses").and_then(Value::as_array).is_some_and(|witnesses| !witnesses.is_empty());
+        let witnesses = match given {
+            true => Vec::new(),
+            false => intent_witnesses(service, intent).await?,
+        };
+
+        if witnesses.is_empty() {
+            found.push(None);
+            continue;
+        }
+
+        if let Some(fields) = intent.as_object_mut() {
+            fields.insert("witnesses".to_owned(), Value::Array(witnesses.clone()));
+        }
+
+        found.push(Some(Value::Array(witnesses)));
+    }
+
+    Ok(found)
+}
+
+/// The witness of each intent output that names a source, in the order of the outputs.
+async fn intent_witnesses(service: &Service, intent: &Value) -> Result<Vec<Value>, ServiceError> {
+    let Some(reference) = reference(intent) else { return Ok(Vec::new()) };
+    let documents = Registry { chain: &service.chain }.intent_documents(core::slice::from_ref(&reference)).await?;
+    let Some(documents) = documents.first() else { return Ok(Vec::new()) };
+    let interface = Interface::parse(&documents.interface.bytes).map_err(ServiceError::bad_document)?;
+
+    if interface.witness_sources().map_err(ServiceError::bad_document)?.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    let described = Described::read(service, documents).await?;
+    let outputs = described.interface.get("outputs").and_then(Value::as_array).cloned().unwrap_or_default();
+    let mut witnesses = Vec::new();
+
+    for output in outputs.iter().filter(|output| output.get("from").is_some()) {
+        witnesses.push(described.witness(service, intent, output).await?);
+    }
+
+    Ok(witnesses)
+}
+
+fn reference(intent: &Value) -> Option<IntentReference> {
+    let range = |key: &str| intent.get(key).and_then(Value::as_str).and_then(|text| IdRange::parse(text).ok());
+
+    Some(IntentReference {
+        interface: range("interface")?,
+        implementation: range("implementation")?,
+        allow_unapproved: false,
+    })
+}
+
+/// The intent's interface and implementation as JSON, which name each read and its binding.
+struct Described {
+    interface: Value,
+    implementation: Value,
+}
+
+impl Described {
+    async fn read(service: &Service, documents: &IntentDocuments) -> Result<Self, ServiceError> {
+        let interface_bytes = &documents.interface.bytes;
+        let implementation_bytes = &documents.implementation.bytes;
+        let organizations = organizations(service, documents).await?;
+
+        Ok(Self {
+            interface: decompile_interface(interface_bytes, &organizations).map_err(ServiceError::bad_document)?,
+            implementation: decompile_implementation(implementation_bytes, interface_bytes, &organizations)
+                .map_err(ServiceError::bad_document)?,
+        })
+    }
+
+    /// The witness of `output`: the read's `intent` output, with the rent payer that the read names.
+    async fn witness(&self, service: &Service, intent: &Value, output: &Value) -> Result<Value, ServiceError> {
+        let name = output.get("name").and_then(Value::as_str).unwrap_or_default();
+        let missing = |reason: &str| needs_witness(name, reason);
+        let from = output.get("from").and_then(Value::as_str).and_then(ReadOutput::parse);
+        let rent_payer = output.get("rentPayer").and_then(Value::as_str).and_then(ReadOutput::parse);
+        let (Some(from), Some(rent_payer)) = (from, rent_payer) else {
+            return Err(missing("the interface names no read output"));
+        };
+
+        let reads = self.interface.get("reads").and_then(Value::as_array).into_iter().flatten();
+        let read = reads.into_iter().find(|read| read.get("name").and_then(Value::as_str) == Some(from.read));
+        let read = read.ok_or_else(|| missing("the interface names no such read"))?;
+        let bound = self.implementation.pointer(&format!("/reads/{}", from.read)).and_then(Value::as_str);
+        let bound = bound.ok_or_else(|| missing("the implementation binds no implementation of the read"))?;
+
+        let body = ReadRequest {
+            interface: read.get("interface").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            implementation: bound.to_owned(),
+            inputs: read_inputs(read, intent),
+            allow_unapproved: false,
+            funder: None,
+        };
+        let answer = crate::read::read(service, &body).await.map_err(|error| missing(&error.message))?;
+        let outputs = answer.get("outputs").and_then(Value::as_object);
+        let stated = outputs.and_then(|outputs| outputs.get(from.output)).and_then(Value::as_object);
+        let payer = outputs.and_then(|outputs| outputs.get(rent_payer.output)).cloned();
+        let (Some(stated), Some(payer)) = (stated, payer) else {
+            return Err(missing("the read returned no intent"));
+        };
+
+        let fields = ["interface", "implementation", "inputs", "options"];
+        let mut witness: Map<String, Value> =
+            fields.iter().filter_map(|key| Some(((*key).to_owned(), stated.get(*key)?.clone()))).collect();
+        witness.insert("rentPayer".to_owned(), payer);
+
+        Ok(Value::Object(witness))
+    }
+}
+
+/// `{reads.stored.outputs.intent}`, by its read and its output.
+struct ReadOutput<'t> {
+    read: &'t str,
+    output: &'t str,
+}
+
+impl<'t> ReadOutput<'t> {
+    fn parse(text: &'t str) -> Option<Self> {
+        let inner = text.strip_prefix("{reads.")?.strip_suffix('}')?;
+        let (read, output) = inner.split_once(".outputs.")?;
+
+        Some(Self { read, output })
+    }
+}
+
+/// Each bound input of the read: an input of the intent by `{inputs.<name>}`, or a literal.
+fn read_inputs(read: &Value, intent: &Value) -> Map<String, Value> {
+    let bound = read.get("inputs").and_then(Value::as_object).into_iter().flatten();
+
+    bound
+        .map(|(name, value)| {
+            let input = value.as_str().and_then(|text| text.strip_prefix("{inputs.")?.strip_suffix('}'));
+            let value = match input {
+                Some(input) => intent.pointer(&format!("/inputs/{input}")).cloned().unwrap_or(Value::Null),
+                None => value.clone(),
+            };
+
+            (name.clone(), value)
+        })
+        .collect()
+}
+
+/// The organization of each document that the interface and the implementation name. The two
+/// documents name their own, and one read gives any other.
+async fn organizations(service: &Service, documents: &IntentDocuments) -> Result<Organizations, ServiceError> {
+    let interface = Interface::parse(&documents.interface.bytes).map_err(ServiceError::bad_document)?;
+    let implementation = Implementation::parse(&documents.implementation.bytes).map_err(ServiceError::bad_document)?;
+    let mut organizations = Organizations::from([
+        (interface.id().publisher, documents.interface.organization.clone()),
+        (implementation.id().publisher, documents.implementation.organization.clone()),
+    ]);
+
+    let reads = interface.reads().map_err(ServiceError::bad_document)?.iter().map(|read| read.interface.id.publisher);
+    let bindings = implementation.read_bindings().map_err(ServiceError::bad_document)?;
+    let named: Vec<Address> = reads
+        .chain(bindings.iter().map(|binding| binding.implementation.id.publisher))
+        .chain([implementation.implements().publisher])
+        .filter(|publisher| !organizations.contains_key(publisher))
+        .collect();
+
+    if named.is_empty() {
+        return Ok(organizations);
+    }
+
+    let accounts = service.chain.accounts(&named, Freshness::Published).await?;
+    let names = named
+        .into_iter()
+        .zip(accounts)
+        .filter_map(|(publisher, account)| Some((publisher, crate::resources::organization_name(&account?.data)?)));
+    organizations.extend(names);
+
+    Ok(organizations)
+}
+
+fn needs_witness(output: &str, reason: &str) -> ServiceError {
+    ServiceError::refused(
+        "needsWitness",
+        format!(
+            "the service cannot read the witness of output `{output}`: {reason}. Send the intent that the output \
+             holds in the intent's `witnesses`, with the account that pays its rent as `rentPayer`."
+        ),
+    )
+}

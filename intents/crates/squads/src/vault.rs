@@ -1,7 +1,8 @@
-use sdp_intents_engine::{squads_message, MessageKey, SquadsMessage, SquadsMessageError};
+use sdp_intents_message::MessageKey;
 use sdp_intents_planner::{AccountMeta, Instruction};
 use sdp_intents_registry_client::borsh_bytes;
 use sdp_intents_spec::{AccountRole, Address};
+use squads_builder_layout::{squads_message, SquadsMessage, SquadsMessageError};
 
 use crate::instructions::{instruction, meta, readonly, writable};
 use crate::{approve, proposal_address, transaction_address, vault_address, SYSTEM_PROGRAM};

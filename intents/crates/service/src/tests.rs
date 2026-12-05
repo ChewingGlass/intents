@@ -17,7 +17,7 @@ use sdp_intents_chain::{CachedRpc, FollowFootprint, SimulateIn, DEFAULT_MAX_AGE}
 use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
 
 use crate::listing::Listed;
-use crate::{router, BunkerOwners, FoundWitnesses, Metrics, RegistryListing, Service, ServiceError};
+use crate::{router, BunkerOwners, Metrics, RegistryListing, Service, ServiceError};
 
 /// A service over a mock RPC that answers every account as absent.
 fn service() -> Arc<Service> {
@@ -36,7 +36,6 @@ pub(crate) fn service_with(mocks: MocksMap) -> Arc<Service> {
         prover: None,
         private_bunker: None,
         bunker_relay: None,
-        found_witnesses: FoundWitnesses::default(),
         history: crate::LandedHistory::default(),
         bunker_owners: BunkerOwners::default(),
         registry: RegistryListing::default(),

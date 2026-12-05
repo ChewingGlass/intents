@@ -1,6 +1,6 @@
 [package]
 name = "sdp-intents-squads"
-description = "The Squads v4 instructions that SDP sends: a multisig, a vault transaction and its proposal, a vote, and an execution"
+description = "The Squads v4 instructions that tests and the CLI send: a multisig, a vault transaction and its proposal, a vote, and an execution"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -8,12 +8,11 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
-sdp-intents-compiler.workspace = true
-sdp-intents-engine = { workspace = true, features = ["alloc"] }
+sdp-intents-message.workspace = true
 sdp-intents-planner.workspace = true
 sdp-intents-registry-client.workspace = true
 sdp-intents-spec.workspace = true
-serde_json.workspace = true
+squads-builder-layout = { path = "../../programs/squads-builder/layout" }
 
 [dev-dependencies]
 bs58.workspace = true

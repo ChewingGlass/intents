@@ -1,12 +1,11 @@
 use solana_message::v0::MessageAddressTableLookup;
 use solana_message::{AddressLookupTableAccount, MessageHeader};
 
-use sdp_intents_engine::TableLookup;
 use sdp_intents_planner::json::base58;
 use sdp_intents_planner::Account;
 use sdp_intents_spec::{AccountRole, Address};
 
-use crate::{solana_address, MessageError};
+use crate::{solana_address, MessageError, TableLookup};
 pub(crate) const LOOKUP_TABLE_PROGRAM: Address = Address([
     2, 119, 166, 175, 151, 51, 155, 122, 200, 141, 24, 146, 201, 4, 70, 245, 0, 2, 48, 146, 102, 246, 46, 83, 193, 24,
     36, 73, 130, 0, 0, 0,

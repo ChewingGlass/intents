@@ -107,7 +107,11 @@ impl Interface<'_> {
         let expected_len = landed_len
             .saturating_add(part_len(SUGGESTIONS_MINOR, core::mem::size_of::<InterfaceSuggestionsV1>()))
             .saturating_add(part_len(SOURCES_MINOR, core::mem::size_of::<InterfaceSourcesV1>()))
-            .saturating_add(part_len(crate::GUARANTEES_MINOR, core::mem::size_of::<InterfaceKeywordsV1>()));
+            .saturating_add(part_len(crate::GUARANTEES_MINOR, core::mem::size_of::<InterfaceKeywordsV1>()))
+            .saturating_add(part_len(
+                crate::NESTED_MINOR,
+                core::mem::size_of::<super::witnesses::InterfaceWitnessesV1>(),
+            ));
         let extension_len = usize::from(self.fixed().header.extension_len.get());
 
         if minor >= LANDED_MINOR && extension_len != expected_len {
@@ -117,6 +121,7 @@ impl Interface<'_> {
         self.check_input_kinds(counts)?;
         self.check_keywords()?;
         self.check_sources(counts)?;
+        self.check_witness_sources()?;
         self.check_display_coverage()?;
 
         let landed = self.landed_outputs()?;
@@ -263,14 +268,16 @@ impl Interface<'_> {
         }
     }
 
-    /// An intent output is one intent, never a list of them.
+    /// An intent output is one intent, never a list of them. From spec 1.10 a read's `intent` output
+    /// holds a stated intent's document, such as the intent that a multisig's transaction stores.
     fn check_output(&self, output: &OutputV1) -> Result<(), SpecError> {
         self.text(output.name)?;
+        let read_states = self.is_read() && self.fixed().header.spec_minor >= crate::NESTED_MINOR;
 
         match output.value_type()? {
-            ValueType { base: BaseType::Intent, array: true } | ValueType { base: BaseType::StatedIntent, .. } => {
-                Err(SpecError::BadCode)
-            }
+            ValueType { base: BaseType::Intent, array: true }
+            | ValueType { base: BaseType::StatedIntent, array: true } => Err(SpecError::BadCode),
+            ValueType { base: BaseType::StatedIntent, array: false } if !read_states => Err(SpecError::BadCode),
             _ => Ok(()),
         }
     }

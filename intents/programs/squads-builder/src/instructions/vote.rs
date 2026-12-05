@@ -9,8 +9,8 @@ use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, Meta};
-use sdp_intents_engine::{ExpandedCheck, NO_EXPIRY};
 use sdp_intents_spec::Address as SpecAddress;
+use squads_builder_layout::{ExpandedCheck, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::config::{ConfigTransaction, MembersChange};
@@ -243,7 +243,7 @@ fn unexpired(instructions: &[LoadedInstruction<'_>], segments: &[Segment]) -> co
 
 /// The stored message with the keys that its tables load, or `None` once the build asked for the
 /// tables.
-fn loaded<'d>(
+pub(crate) fn loaded<'d>(
     build: &mut Build<'_>,
     message: StoredMessage<'d>,
 ) -> core::result::Result<Option<LoadedMessage<'d>>, Stop> {

@@ -7,7 +7,7 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
 use sdp_intents_builder::{Build, BuildError, Meta};
-use sdp_intents_engine::{LookupTable, NO_EXPIRY};
+use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::compile::{compile, StoredAccounts, StoredFlow, StoredProposal};

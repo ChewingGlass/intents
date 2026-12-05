@@ -74,6 +74,25 @@ pub(super) fn input_source(
     }))
 }
 
+/// The read outputs that fill an output's witness, as `{reads.<read>.outputs.<output>}`.
+pub(super) struct WitnessReferences {
+    pub(super) intent: String,
+    pub(super) rent_payer: String,
+}
+
+pub(super) fn witness_source(
+    interface: &Interface<'_>,
+    output: u8,
+) -> Result<Option<WitnessReferences>, DecompileError> {
+    let Some(source) = interface.witness_source(output)? else { return Ok(None) };
+    let read = interface.reads()?.get(usize::from(source.read)).ok_or(SpecError::BadIndex)?;
+    let read_name = utf8(interface.text(read.name)?)?;
+    let reference =
+        |name| Ok::<_, DecompileError>(format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(name)?)?));
+
+    Ok(Some(WitnessReferences { intent: reference(source.intent)?, rent_payer: reference(source.rent_payer)? }))
+}
+
 /// An input's reference, or a literal as JSON writes it.
 fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) -> Result<Value, DecompileError> {
     match value.source {

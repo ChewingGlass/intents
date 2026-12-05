@@ -1,0 +1,20 @@
+[package]
+name = "squads-builder-layout"
+description = "The Squads v4 layouts that squads-builder owns: the compact message of a vault transaction, and the data of its stored checks"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+sdp-intents-bunker-wire = { path = "../../../crates/bunker-wire" }
+sdp-intents-engine = { path = "../../../crates/engine" }
+sdp-intents-message = { path = "../../../crates/message", default-features = false }
+sdp-intents-spec = { path = "../../../crates/spec" }
+
+[dev-dependencies]
+solana-sha256-hasher = { version = "=3.1.0", features = ["sha2"] }
+
+[lints]
+workspace = true

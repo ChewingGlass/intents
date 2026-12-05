@@ -38,12 +38,13 @@ pub struct PrepareArgs {
     root: PathBuf,
 }
 
-/// The request with each new account of a Squads proposal set to its ephemeral signer. A request
-/// that is not JSON stays as it is, so the compile reports where it fails.
-fn with_new_accounts(catalog: &sdp_intents_compiler::Catalog, text: String) -> Result<String, String> {
+/// The request with each stated signer that it leaves out set to the address that the
+/// implementation declares. A request that is not JSON stays as it is, so the compile reports where
+/// it fails.
+fn with_stated_signers(catalog: &Catalog, text: String) -> Result<String, String> {
     let Ok(mut request) = serde_json::from_str::<Value>(&text) else { return Ok(text) };
     let before = request.clone();
-    sdp_intents_squads::set_new_accounts(catalog, &mut request)?;
+    sdp_intents_client::set_stated_signers(catalog, &mut request)?;
 
     Ok(if request == before { text } else { request.to_string() })
 }
@@ -61,8 +62,6 @@ pub fn run(args: &PrepareArgs) -> Result<Outcome, String> {
     let text = std::fs::read_to_string(&args.request)
         .map_err(|error| format!("cannot read `{}`: {error}", args.request.display()))?;
 
-    let text = with_new_accounts(compiled.catalog(), text)?;
-
     let client = Client::new(&args.rpc);
     let text = match in_base_units(&client, compiled.catalog(), &text)? {
         BaseUnits::Rewritten(text) => text,
@@ -71,6 +70,7 @@ pub fn run(args: &PrepareArgs) -> Result<Outcome, String> {
             return Ok(Outcome::Findings);
         }
     };
+    let text = with_stated_signers(compiled.catalog(), text)?;
 
     let request = match compiled.catalog().compile_plan(&text) {
         Ok(request) => request,

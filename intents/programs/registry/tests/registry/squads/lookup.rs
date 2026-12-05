@@ -10,9 +10,6 @@ use super::*;
 use crate::svm::send_plan;
 
 const ADDRESS_LOOKUP_TABLE_PROGRAM: &str = "AddressLookupTab1e1111111111111111111111111";
-/// The table's state, deactivation slot, last extended slot and its start index, an authority of
-/// none, and two bytes of padding.
-pub(super) const TABLE_HEADER: usize = 4 + 8 + 8 + 1 + 33 + 2;
 
 /// A table that holds `to`.
 fn set_table(setup: &mut Setup, table: &Address) -> Result<(), Failure> {

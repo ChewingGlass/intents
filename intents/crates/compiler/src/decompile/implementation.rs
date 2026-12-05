@@ -45,7 +45,9 @@ pub fn decompile_implementation(
     let spec_1_7 = !view.read_bindings()?.is_empty();
     let spec_1_8 = view.spec_minor() >= GUARANTEES_MINOR;
     let spec_1_9 = view.spec_minor() >= DECLARATIONS_MINOR;
-    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8, spec_1_9 }.spec(view.recipe()?);
+    let spec_1_10 = view.stated_signers()?.is_some();
+    let later = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10 };
+    let spec = later.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?
         .iter()
@@ -109,6 +111,7 @@ pub fn decompile_implementation(
         ("names", non_empty(labels)),
         ("funderSlots", document.funder_slots()?),
         ("accountKinds", document.account_kinds()?),
+        ("statedSigners", document.stated_signers()?),
     ]))
 }
 

@@ -1,11 +1,12 @@
-//! An implementation's funder slots and account kinds (spec 1.9), as `funderSlots` and `accountKinds`.
+//! An implementation's funder slots and account kinds (spec 1.9), as `funderSlots` and `accountKinds`,
+//! and its stated signers (spec 1.10), as `statedSigners`.
 
 use sdp_intents_spec::wire::{AccountKindV1, FunderSlotV1};
-use sdp_intents_spec::ValueRef;
+use sdp_intents_spec::{AddressSource, ValueRef};
 use serde_json::Value;
 
 use super::implementation::Document;
-use super::json::{hex, non_empty, sparse_object, utf8};
+use super::json::{hex, non_empty, object, sparse_object, utf8};
 use super::DecompileError;
 
 impl Document<'_, '_> {
@@ -19,6 +20,14 @@ impl Document<'_, '_> {
         let kinds = self.view.account_kinds()?.iter().map(|kind| self.account_kind(kind));
 
         Ok(non_empty(kinds.collect::<Result<_, _>>()?))
+    }
+
+    pub(super) fn stated_signers(&self) -> Result<Option<Value>, DecompileError> {
+        let Some(signers) = self.view.stated_signers()? else { return Ok(None) };
+        let pda = self.address_source(AddressSource::Pda { program: signers.program, seeds: signers.seeds })?;
+        let pda = pda.get("pda").cloned().unwrap_or(Value::Null);
+
+        Ok(Some(object([("pda", pda), ("first", Value::from(signers.first.to_string()))])))
     }
 
     fn funder_slot(&self, slot: &FunderSlotV1) -> Result<Value, DecompileError> {

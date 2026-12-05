@@ -2,7 +2,6 @@ use super::execution::{plan, Answered};
 use super::inputs::{flow_step, Evidence, PlannerInputs};
 use super::references::references;
 use crate::intents::progress::TextStep;
-use crate::proposals::FoundWitness;
 use crate::registry::{catalog, IntentReference, Registry};
 use crate::requests::plan::PlanRequest as ApiPlanRequest;
 use crate::wallets::Signer;
@@ -10,7 +9,7 @@ use crate::{Service, ServiceError};
 use sdp_intents_client::{instructions_only, json as plan_json, prepared};
 use sdp_intents_compiler::PlanOutput;
 use sdp_intents_planner::{Payers, Plan, RemoteAnswer, ShieldedCall};
-use serde_json::{json, Value};
+use serde_json::Value;
 
 /// A plan request as `DESIGN.md`, section 4.1, writes it. The documents come from the registry.
 /// With `tamper`, the transaction differs from the plan, as `tamper` says. A request for the
@@ -107,13 +106,13 @@ impl StepContext<'_> {
     }
 }
 
-/// Shows each witness that the service found as `foundWitnesses` of its intent in the plan.
-fn with_found_witnesses(plan: &mut Value, found_witnesses: Vec<Option<FoundWitness>>) {
+/// Shows the witnesses that the service found as `foundWitnesses` of their intent in the plan.
+fn with_found_witnesses(plan: &mut Value, found_witnesses: Vec<Option<Value>>) {
     let intents = plan.get_mut("intents").and_then(Value::as_array_mut).into_iter().flatten();
 
     intents.zip(found_witnesses).for_each(|(intent, found)| {
         if let (Some(intent), Some(found)) = (intent.as_object_mut(), found) {
-            intent.insert("foundWitnesses".to_owned(), json!([found.witness]));
+            intent.insert("foundWitnesses".to_owned(), found);
         }
     });
 }
@@ -122,7 +121,7 @@ pub(super) struct Planned {
     pub plan: Plan,
     pub output: PlanOutput,
     /// The witnesses that the service found for each intent, which the request did not hold.
-    found_witnesses: Vec<Option<FoundWitness>>,
+    found_witnesses: Vec<Option<Value>>,
 }
 
 /// A plan, or the shielded spend that the planner waits for.
@@ -147,10 +146,11 @@ pub async fn check_request(service: &Service, request: &ApiPlanRequest) -> Resul
     let documents = Registry { chain: &service.chain }.intent_documents(&references).await?;
     let catalog = catalog(documents.iter().flat_map(|intent| [&intent.interface, &intent.implementation]))?;
     let mut request = request.clone();
-    set_new_accounts(&catalog, &mut request)?;
     let witnesses = crate::nested::take_witnesses(&mut request);
     witnesses.iter().try_for_each(|witnesses| crate::nested::compile_witnesses(&catalog, witnesses, &[]).map(drop))?;
-    let text = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?.to_string();
+    let mut request = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?;
+    set_stated_signers(&catalog, &mut request)?;
+    let text = request.to_string();
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
     let payers = Payers { fee: &compiled.payers.fee, rent: &compiled.payers.rent };
 
@@ -183,7 +183,7 @@ pub(super) async fn planned(
 ) -> Result<Planning, ServiceError> {
     let display_lists = request.display_lists.clone();
     let mut request = request.value()?;
-    let found_witnesses = crate::proposals::add_found_witnesses(service, &mut request).await?;
+    let found_witnesses = crate::witnesses::add_witnesses(service, &mut request).await?;
     let registry = Registry { chain: &service.chain };
     let nested_steps = crate::nested::NestedSteps::read(&service.chain, &request).await?;
     let all_references: Vec<IntentReference> =
@@ -198,8 +198,9 @@ pub(super) async fn planned(
     let catalog = catalog(
         documents.iter().chain(&flow_documents).flat_map(|intent| [&intent.interface, &intent.implementation]),
     )?;
-    set_new_accounts(&catalog, &mut request)?;
-    let text = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?.to_string();
+    let mut request = crate::amounts::in_base_units(&service.chain, &catalog, &request, None).await?;
+    set_stated_signers(&catalog, &mut request)?;
+    let text = request.to_string();
     let compiled = catalog.compile_plan(&text).map_err(|report| ServiceError::compile(&report, &text))?;
     let flow_text = match flow {
         Some(flow) => Some(
@@ -226,18 +227,17 @@ pub(super) async fn planned(
 
     Ok(match plan(service, &plan_request, answer).await? {
         Answered::Plan(plan) => {
-            service.found_witnesses.keep(&found_witnesses);
-
             Planning::Planned(Box::new(Planned { plan: *plan, output: compiled.output, found_witnesses }))
         }
         Answered::Build(call) => Planning::Build(call),
     })
 }
 
-/// The proposer sets each new account of a proposed intent to its Squads ephemeral signer, so the
-/// person never names one (`sdp_intents_squads::set_new_accounts`).
-fn set_new_accounts(catalog: &sdp_intents_compiler::Catalog, request: &mut Value) -> Result<(), ServiceError> {
-    sdp_intents_squads::set_new_accounts(catalog, request).map_err(|reason| ServiceError::refused("newAccount", reason))
+/// Sets each stated signer that the request leaves out to the address that the implementation
+/// declares, so the person never names one (`sdp_intents_client::set_stated_signers`).
+fn set_stated_signers(catalog: &sdp_intents_compiler::Catalog, request: &mut Value) -> Result<(), ServiceError> {
+    sdp_intents_client::set_stated_signers(catalog, request)
+        .map_err(|reason| ServiceError::refused("newAccount", reason))
 }
 
 fn tamper_with(plan: &mut Plan) {

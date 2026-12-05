@@ -1,8 +1,8 @@
 //! The builder of the Squads v4 implementations of `chewing.glass/multisig.*` (`DESIGN.md`, 4.7). Each
 //! returns the Squads v4 instructions of one action: a new multisig (`instructions/build_create_v1.rs`),
 //! a proposal of a stated intent (`instructions/build_propose_v1.rs`), or a vote on a stored
-//! transaction (`instructions/vote.rs`). Two reads return a multisig's state and its open proposals
-//! (`instructions/read_multisig_v1.rs`, `instructions/read_proposals_v1.rs`).
+//! transaction (`instructions/vote.rs`). Three reads return a multisig's state, its open proposals,
+//! and the intent that a stored transaction holds (`instructions/read_*_v1.rs`).
 //! The implementation derives the transaction and the proposal from the multisig and the index, so
 //! the builder only reads them, and it refuses an action that Squads would refuse.
 //!
@@ -70,5 +70,12 @@ pub mod squads_builder {
 
     pub fn read_proposals_v1(ctx: &mut Context<ReadProposalsV1>, args: ReadProposalsV1Args<'_>) -> Result<()> {
         instructions::read_proposals_v1::handler(ctx, args)
+    }
+
+    pub fn read_stored_intent_v1(
+        ctx: &mut Context<ReadStoredIntentV1>,
+        args: ReadStoredIntentV1Args<'_>,
+    ) -> Result<()> {
+        instructions::read_stored_intent_v1::handler(ctx, args)
     }
 }

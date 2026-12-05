@@ -2,10 +2,17 @@
 //! 4.5). Each funder slot is `{ "program", "dataPrefix", "account" }`, and each account kind is
 //! `{ "name", "owner", "discriminator", "dataLength", "authorities": [{ "offset", "tag" }] }`. A
 //! program or an owner is an address or `{accounts.<name>}`. Bytes are hex, and integers are strings.
+//!
+//! Spec 1.10 adds `statedSigners`: `{ "pda": { "program", "seeds" }, "first": "1" }`. Each signer input
+//! of the stated intent other than the stated payer is the program address of the seeds and one more
+//! byte, `first` plus the input's place among those inputs.
 
-use sdp_intents_spec::wire::{AccountKindV1, AuthorityV1, FunderSlotV1, PodU16, ValueRefV1};
+use sdp_intents_spec::wire::{
+    AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, StatedSignersDocV1, ValueRefV1,
+};
 use sdp_intents_spec::{
-    RecipeKind, ValueRef, ValueSource, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
+    AddressSource, BaseType, Interface, RecipeKind, ValueRef, ValueSource, KEY_BYTES, MAX_KIND_NAME_BYTES,
+    MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 
 use super::accounts::{read_integer, Table};
@@ -57,6 +64,46 @@ impl Build<'_, '_> {
         let sets = u8::from(sdp_intents_spec::CheckKind::SetsAuthority);
 
         self.post_conditions.iter().any(|condition| condition.check == sets)
+    }
+
+    /// Reads the stated signers after the recipe, so that a seed can name any account. The interface
+    /// states an intent input, and an account of the recipe pays for it.
+    pub(super) fn read_stated_signers(&mut self, node: &Node<'_>, interface: &[u8]) {
+        let Some(mut object) = node.object(self.sink) else { return };
+        let pda = object.required("pda", self.sink);
+        let first = object.required("first", self.sink).and_then(|first| read_integer::<u8>(&first, self.sink));
+        object.finish(self.sink);
+
+        let visible = self.accounts.len();
+        let source = pda.as_ref().and_then(|pda| self.read_pda(pda, visible, Table::Static));
+        let states = Interface::parse(interface).is_ok_and(|interface| {
+            interface.inputs().is_ok_and(|inputs| {
+                inputs.iter().any(|input| input.value_type().is_ok_and(|kind| kind.base == BaseType::StatedIntent))
+            })
+        });
+
+        let finding = match (states, self.accounts.iter().any(AccountV1::stated_payer)) {
+            (false, _) => Some("the interface states no `intent` input, so the implementation has no stated signers"),
+            (true, false) => Some("no account of the recipe is the `statedPayer`, which the stated signers leave out"),
+            (true, true) => None,
+        };
+
+        if let Some(finding) = finding {
+            self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
+            return;
+        }
+
+        let Some(AddressSource::Pda { program, seeds }) = source else { return };
+
+        if !matches!(program.source, ValueSource::Address | ValueSource::Account) {
+            let pointer = pda.map_or_else(|| node.pointer.clone(), |pda| pda.pointer);
+            self.sink.push(Diagnostic::new(Code::InvalidValue, &pointer, "a program is an address or an account"));
+            return;
+        }
+
+        if let Some(first) = first {
+            self.stated_signers = Some(StatedSignersDocV1 { program: ValueRefV1::from(program), seeds, first });
+        }
     }
 
     fn read_funder_slot(&mut self, node: &Node<'_>) {

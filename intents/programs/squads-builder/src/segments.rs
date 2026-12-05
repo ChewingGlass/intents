@@ -6,8 +6,8 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use sdp_intents_engine::StoredSegment;
 use sdp_intents_spec::Address;
+use squads_builder_layout::StoredSegment;
 
 use crate::message::LoadedInstruction;
 use crate::refusal::Refusal;

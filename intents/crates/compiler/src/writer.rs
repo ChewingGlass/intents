@@ -9,8 +9,8 @@ use bytemuck::{bytes_of, cast_slice, Pod};
 
 use sdp_intents_spec::wire::{
     DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1, BUILD_MINOR, COMPUTE_MINOR,
-    DECLARATIONS_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR,
-    SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+    DECLARATIONS_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR,
+    READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
 };
 use sdp_intents_spec::Address;
 
@@ -189,6 +189,18 @@ impl Writer {
     pub fn declarations<Fixed: Pod>(&mut self, fixed: &Fixed) {
         self.extension.extend_from_slice(bytes_of(fixed));
         self.spec_minor = DECLARATIONS_MINOR;
+    }
+
+    /// An implementation's stated signers, after its declarations (spec 1.10).
+    pub fn stated_signers<Fixed: Pod>(&mut self, fixed: &Fixed) {
+        self.extension.extend_from_slice(bytes_of(fixed));
+        self.spec_minor = NESTED_MINOR;
+    }
+
+    /// An interface's witness sources, after its keywords (spec 1.10).
+    pub fn witnesses<Fixed: Pod>(&mut self, fixed: &Fixed) {
+        self.extension.extend_from_slice(bytes_of(fixed));
+        self.spec_minor = NESTED_MINOR;
     }
 
     /// An interface's keywords, after its input sources (spec 1.8). An interface of spec 1.8 writes

@@ -26,7 +26,7 @@ pub use write::guarantee_text;
 use sdp_intents_spec::wire::{
     AccountKindV1, AccountV1, AppliesV1, AuthorityV1, ComputeNodeV1, ConditionV1, DocumentIdV1, EventFilterV1,
     FunderSlotV1, InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeOutputV1, OutcomeV1, OutputBindingV1, PoolRefV1,
-    PostConditionV1, ReadBindingV1, ReadOutputV1, SegmentV1, SemverV1, StepInputV1, StepV1,
+    PostConditionV1, ReadBindingV1, ReadOutputV1, SegmentV1, SemverV1, StatedSignersDocV1, StepInputV1, StepV1,
 };
 
 use sdp_intents_spec::RecipeKind;
@@ -94,6 +94,7 @@ struct Build<'c, 's> {
     funder_slots: Vec<FunderSlotV1>,
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
+    stated_signers: Option<StatedSignersDocV1>,
 }
 
 /// Which later minor versions an implementation's fields need.
@@ -106,10 +107,11 @@ pub(crate) struct Later {
     pub(crate) spec_1_7: bool,
     pub(crate) spec_1_8: bool,
     pub(crate) spec_1_9: bool,
+    pub(crate) spec_1_10: bool,
 }
 
 impl Later {
-    /// Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
+    /// Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
     /// message, an `applies` bound or `notEquals`, or an `applies` message states spec 1.8. Read
     /// bindings state spec 1.7, computed outputs spec 1.6, and a stable build spec 1.5, which add
     /// them. An implementation with events, landed outputs, or outcomes states spec 1.3, which adds
@@ -117,6 +119,10 @@ impl Later {
     /// state spec 1.1, which adds their extension, and every other implementation states 1.0.
     pub(crate) fn spec(self, recipe: RecipeKind) -> &'static str {
         let extended = matches!(recipe, RecipeKind::Flow | RecipeKind::Shielded | RecipeKind::Read);
+
+        if self.spec_1_10 {
+            return spec_of_minor(10);
+        }
 
         if self.spec_1_9 {
             return spec_of_minor(9);
@@ -183,6 +189,7 @@ impl<'c, 's> Build<'c, 's> {
             funder_slots: Vec::new(),
             account_kinds: Vec::new(),
             authorities: Vec::new(),
+            stated_signers: None,
         }
     }
 

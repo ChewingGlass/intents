@@ -22,11 +22,11 @@ use anchor_lang::prelude::*;
 use pinocchio::cpi::invoke_with_slice;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use sdp_intents_builder::account::is_uninitialized;
-use sdp_intents_engine::{ExpandedCheck, StoredCheck};
 use sdp_intents_render::stated_step_intent;
 use sdp_intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, StepIntent};
 use sdp_intents_spec::wire::PodU16;
 use sdp_intents_spec::{AccountRole, Address as SpecAddress, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
+use squads_builder_layout::{ExpandedCheck, StoredCheck};
 
 use crate::error::VerifyError;
 use crate::message::{LoadedInstruction, StoredMessage};
@@ -50,7 +50,7 @@ pub struct VerifyIntentV1 {
     pub registry: UncheckedAccount,
 }
 
-/// The stored check (`sdp_intents_engine::StoredCheck`), which references the instruction's
+/// The stored check (`squads_builder_layout::StoredCheck`), which references the instruction's
 /// accounts.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct VerifyIntentV1Args<'a> {

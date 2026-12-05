@@ -1,6 +1,7 @@
 use sdp_intents_spec::wire::{
     DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceKeywordsV1, InterfaceLandedV1,
-    InterfaceSourcesV1, InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, PoolRefV1, ValueRefV1,
+    InterfaceSourcesV1, InterfaceSuggestionsV1, InterfaceWitnessesV1, LandedOutputV1, LiteralV1, OutputV1, PoolRefV1,
+    ValueRefV1,
 };
 
 use sdp_intents_spec::{Address, Interface};
@@ -59,8 +60,10 @@ impl Build {
             ..InterfaceDocV1::default()
         };
 
-        let sourced =
-            document.guarantees || !document.sources.is_empty() || document.inputs.iter().any(|input| !input.affects());
+        let sourced = document.guarantees
+            || document.nested
+            || !document.sources.is_empty()
+            || document.inputs.iter().any(|input| !input.affects());
         let suggests = document.suggestions.is_some() || !document.input_kinds.is_empty() || sourced;
 
         if displays_outputs || suggests {
@@ -85,6 +88,11 @@ impl Build {
         if document.guarantees {
             let keywords = writer.table(&keywords);
             writer.keywords(&InterfaceKeywordsV1 { keywords });
+        }
+
+        if document.nested {
+            let witness_sources = writer.table(&document.sources.witness_sources);
+            writer.witnesses(&InterfaceWitnessesV1 { witness_sources });
         }
 
         let header = writer.header(DocumentKind::Interface);

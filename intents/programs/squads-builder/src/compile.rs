@@ -1,12 +1,12 @@
-//! Squads' compact message of a proposal's instructions (`sdp_intents_engine::squads_message`). Each
+//! Squads' compact message of a proposal's instructions (`squads_builder_layout::squads_message`). Each
 //! intent of the proposal is one segment: its `verify_intent_v1`, then its instructions
 //! (`DESIGN.md`, 4.7.1).
 
 use alloc::vec::Vec;
 
 use sdp_intents_builder::stated::{BuiltInstruction, CheckedSegment};
-use sdp_intents_engine::{squads_message_with_tables, LookupTable, SquadsMessageError, StoredCheck};
 use sdp_intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
+use squads_builder_layout::{squads_message_with_tables, LookupTable, SquadsMessageError, StoredCheck};
 
 use crate::refusal::Refusal;
 

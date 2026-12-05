@@ -278,6 +278,15 @@ impl<'a> Recipe<'a> {
         self.addresses.get(account).map(Some).ok_or(EngineError::Unresolved { account })
     }
 
+    /// The address of the stated intent's signer input at `position` among those that are not the
+    /// stated payer (spec 1.10). It needs only the accounts that its seeds name, so it serves before
+    /// `resolve` completes.
+    pub fn stated_signer(&self, position: u8) -> Result<Address, EngineError> {
+        let signers = self.documents.implementation.stated_signers()?.ok_or(EngineError::BadStatedSigner)?;
+
+        self.address_context().stated_signer(signers, position)
+    }
+
     /// The address that the implementation binds to output `output`. A static recipe binds every
     /// output. A builder or an endpoint returns each output that is not bound.
     pub fn output_address(&self, output: u8) -> Result<&Address, EngineError> {

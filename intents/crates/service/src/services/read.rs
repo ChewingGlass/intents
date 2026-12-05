@@ -1,6 +1,6 @@
 //! `POST /v1/read`: the outputs of a read interface (`DESIGN.md`, 4.20). A read lands nothing, so
 //! its outputs prove nothing onchain. A write that uses them bounds its amounts with its own
-//! postconditions.
+//! postconditions. An `intent` output returns as the stated intent's JSON (`stated_intents.rs`).
 
 use serde_json::{json, Map, Value};
 
@@ -9,15 +9,19 @@ use sdp_intents_client::fresh_address;
 use sdp_intents_client::json::from_base58;
 use sdp_intents_client::remote::{self, RemoteTransport};
 use sdp_intents_compiler::IdRange;
+use sdp_intents_engine::value_len;
 use sdp_intents_planner::{
     outputs_with_amounts_json, AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall,
 };
-use sdp_intents_spec::{Implementation, Interface};
+use sdp_intents_spec::{BaseType, Implementation, Interface};
 
 use crate::describe::recipe_name;
 use crate::error::ServiceError;
 use crate::registry::{catalog, IntentReference, Registry};
 use crate::Service;
+
+/// A borsh `Vec<u8>` starts with its `u32` length.
+const LENGTH_PREFIX: usize = 4;
 
 /// A read takes at most 4 `hasOne` levels and 4 builder rounds, and one fetch of the mints that its
 /// templates name.
@@ -53,6 +57,12 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
 
     let interface = Interface::parse(&documents.interface.bytes).map_err(PlanError::from)?;
     let implementation = Implementation::parse(&documents.implementation.bytes).map_err(PlanError::from)?;
+    let mut outputs = outputs_with_amounts_json(&interface, &result.outputs, &result.amounts)?;
+
+    for stated in stated_outputs(&interface, &result.outputs)? {
+        outputs.insert(stated.name, crate::stated_intents::stated_intent_json(&service.chain, stated.intent).await?);
+    }
+
     let interface_name = interface.name().map_err(PlanError::from)?;
     let implementation_name = implementation.name().map_err(PlanError::from)?;
     let id = |organization: &str, name: &[u8], version| {
@@ -63,11 +73,38 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
         "interface": id(&documents.interface.organization, interface_name, interface.id().version),
         "implementation": id(&documents.implementation.organization, implementation_name, implementation.id().version),
         "recipe": recipe_name(implementation.recipe().map_err(PlanError::from)?),
-        "outputs": Value::Object(outputs_with_amounts_json(&interface, &result.outputs, &result.amounts)?),
+        "outputs": Value::Object(outputs),
         "rawOutputs": sdp_intents_planner::json::hex(&result.outputs),
         "message": result.message,
         "display": result.display,
     }))
+}
+
+/// An `intent` output by name, with the stated intent's document.
+struct StatedOutput<'o> {
+    name: String,
+    intent: &'o [u8],
+}
+
+/// Each `intent` output of the borsh outputs, which the reader checked.
+fn stated_outputs<'o>(interface: &Interface<'_>, outputs: &'o [u8]) -> Result<Vec<StatedOutput<'o>>, PlanError> {
+    let mut rest = outputs;
+    let mut stated = Vec::new();
+
+    for (output, index) in interface.outputs()?.iter().zip(0u8..) {
+        let value_type = output.value_type()?;
+        let len = value_len(value_type, rest).ok_or(PlanError::ReadOutput(index))?;
+        let (value, after) = rest.split_at_checked(len).ok_or(PlanError::ReadOutput(index))?;
+        rest = after;
+
+        if value_type.base == BaseType::StatedIntent {
+            let name = String::from_utf8_lossy(interface.text(output.name)?).into_owned();
+            let intent = value.get(LENGTH_PREFIX..).ok_or(PlanError::ReadOutput(index))?;
+            stated.push(StatedOutput { name, intent });
+        }
+    }
+
+    Ok(stated)
 }
 
 fn reference(body: &crate::requests::planning::ReadRequest) -> Result<IntentReference, ServiceError> {

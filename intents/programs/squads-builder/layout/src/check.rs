@@ -168,6 +168,8 @@ impl<'a> Reader<'a> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec::Vec;
+
     use super::*;
 
     const ACCOUNT: Address = Address([5; 32]);

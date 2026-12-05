@@ -4248,6 +4248,7 @@ dependencies = [
  "sdp-intents-bunker-text",
  "sdp-intents-check-call",
  "sdp-intents-compiler",
+ "sdp-intents-engine",
  "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
@@ -4286,7 +4287,6 @@ name = "sdp-intents-engine"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "sdp-intents-bunker-wire",
  "sdp-intents-compiler",
  "sdp-intents-spec",
  "solana-address 2.7.0",
@@ -4329,7 +4329,6 @@ dependencies = [
 name = "sdp-intents-message"
 version = "0.1.0"
 dependencies = [
- "sdp-intents-engine",
  "sdp-intents-planner",
  "sdp-intents-spec",
  "serde_json",
@@ -4467,7 +4466,6 @@ dependencies = [
  "sdp-intents-private-earn-spike",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
- "sdp-intents-squads",
  "serde",
  "serde_json",
  "solana-address 2.7.0",
@@ -4501,12 +4499,11 @@ name = "sdp-intents-squads"
 version = "0.1.0"
 dependencies = [
  "bs58",
- "sdp-intents-compiler",
- "sdp-intents-engine",
+ "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
- "serde_json",
+ "squads-builder-layout",
 ]
 
 [[package]]
@@ -7265,6 +7262,16 @@ dependencies = [
  "borsh 1.8.1",
  "solana-instruction 3.5.1",
  "solana-pubkey 4.3.0",
+]
+
+[[package]]
+name = "squads-builder-layout"
+version = "0.1.0"
+dependencies = [
+ "sdp-intents-bunker-wire",
+ "sdp-intents-engine",
+ "sdp-intents-message",
+ "sdp-intents-spec",
 ]
 
 [[package]]

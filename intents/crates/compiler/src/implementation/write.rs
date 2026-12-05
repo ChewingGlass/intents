@@ -75,7 +75,8 @@ impl Build<'_, '_> {
             writer.extension(&read);
         }
 
-        let declares = self.declares() || self.sets_authority();
+        let states_signers = self.stated_signers.is_some();
+        let declares = self.declares() || self.sets_authority() || states_signers;
         let worded = self.guarantees() || declares;
         let computes = !self.computed_outputs.is_empty() || worded;
         let binds = !self.read_bindings.is_empty() || worded;
@@ -119,6 +120,10 @@ impl Build<'_, '_> {
                 authorities: writer.table(&self.authorities),
             };
             writer.declarations(&declarations);
+        }
+
+        if let Some(signers) = self.stated_signers {
+            writer.stated_signers(&signers);
         }
 
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);

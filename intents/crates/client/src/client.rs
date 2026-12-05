@@ -4,8 +4,8 @@ use solana_commitment_config::CommitmentConfig;
 use solana_rpc_client::rpc_client::RpcClient;
 
 use sdp_intents_planner::{
-    Account, AccountMap, Plan, PlanRequest, Planner, ProviderSignature, RemoteAnswer, Simulation, SimulationResult,
-    Step, VerifiedProvider,
+    Account, AccountMap, Plan, PlanRequest, Planner, ProviderSignature, ReadRequest, ReadResult, ReadStep, Reader,
+    RemoteAnswer, Simulation, SimulationResult, Step, VerifiedProvider,
 };
 
 use sdp_intents_spec::Address;
@@ -13,6 +13,8 @@ use sdp_intents_spec::Address;
 use crate::{fresh_address, instructions_only, prepared, ClientError, Prepared};
 /// `getMultipleAccounts` takes at most 100 addresses.
 const MAX_ACCOUNTS_PER_FETCH: usize = 100;
+/// A read takes at most 4 `hasOne` levels and 4 builder rounds, and one fetch of its mints.
+const MAX_READ_ROUNDS: usize = 10;
 
 pub struct Client {
     pub(crate) rpc: RpcClient,
@@ -103,6 +105,27 @@ impl Client {
         }
 
         Ok(fetched)
+    }
+
+    /// The outputs of a read (`DESIGN.md`, 4.20). A program read's simulation needs a funded fee
+    /// payer in `request.funder`, because an RPC cannot give an address lamports.
+    pub fn read(&self, request: ReadRequest<'_>) -> Result<ReadResult, ClientError> {
+        let mut reader = Reader::new(request, fresh_address())?;
+        let mut accounts = AccountMap::default();
+
+        for _ in 0..MAX_READ_ROUNDS {
+            match reader.next(&accounts)? {
+                ReadStep::Fetch(addresses) => {
+                    let fetched = self.fetch(&addresses)?;
+                    accounts.insert_fetched(&addresses, fetched);
+                }
+                ReadStep::Simulate(simulation) => reader.simulated(self.simulate(&simulation)?)?,
+                ReadStep::Call(_) => return Err(ClientError::Compile("a remote read needs the service".to_owned())),
+                ReadStep::Done(result) => return Ok(*result),
+            }
+        }
+
+        Err(ClientError::Compile(format!("the read needs more than {MAX_READ_ROUNDS} rounds")))
     }
 
     /// An RPC cannot set accounts before it simulates, so a simulation that starts from a projected

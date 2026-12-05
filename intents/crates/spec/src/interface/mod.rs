@@ -6,6 +6,7 @@ mod sources;
 mod validate;
 mod view;
 mod wire;
+mod witnesses;
 
 pub use compat::{check_minor_successor, CompatError};
 pub use keywords::{check_keywords, display_verb, InterfaceKeywordsV1, KeywordError, MAX_KEYWORDS, MAX_KEYWORD_LEN};
@@ -15,3 +16,4 @@ pub use wire::{
     InputKindV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1,
     LandedOutputV1, OutputV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
 };
+pub use witnesses::{InterfaceWitnessesV1, WitnessSourceV1};

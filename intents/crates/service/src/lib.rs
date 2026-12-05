@@ -21,7 +21,6 @@
 //! | `/v1/intents/prover/*` | The Privacy Rings prover's API | The answer of the service's prover (`--prover`) |
 //! | `GET /v1/labels/{organization}/{name}` | | An organization's labels list, which suggests input values |
 //! | `GET /v1/labels/book/{owner}` | | A user's book, whose labels the user's messages print (`DESIGN.md`, 4.5) |
-//! | `GET /v1/multisigs/{multisig}/transactions/{index}/intent` | | The intent that a Squads vault transaction's stored check holds |
 //! | `GET /v1/bunker/{owner}` | | The owner's bunker, its vault, its book, and its nonce |
 //! | `GET /v1/wallets/{vault}/history?before=&limit=` | | The vault's landed transactions, newest first, each intent with the text that its owner signed |
 //! | `POST /v1/wallets/{vault}/settings` | `kind: prepare` or `submit` | Owner-signed maximum message lifetime |
@@ -55,7 +54,6 @@ pub use history::LandedHistory;
 pub use http::{router, MAX_CONCURRENT_REQUESTS, REQUEST_TIMEOUT};
 pub use listing::RegistryListing;
 pub use metrics::Metrics;
-pub use proposals::FoundWitnesses;
 pub use state::Service;
 pub use wallets::BunkerOwners;
 
@@ -66,7 +64,7 @@ type Shared = axum::extract::State<Arc<Service>>;
 use http::with_limits;
 
 use services::{
-    amounts, bunker, describe, implementations, intents, labels, landed, nested, planning, proposals, read, registry,
-    resources, shielded, wallets,
+    amounts, bunker, describe, implementations, intents, labels, landed, nested, planning, read, registry, resources,
+    shielded, stated_intents, wallets, witnesses,
 };
 pub use services::{history, kora, listing, private_bunker, prover, warm};

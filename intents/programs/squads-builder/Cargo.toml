@@ -22,10 +22,12 @@ anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
 sdp-intents-builder = { path = "../../crates/builder", features = ["stated-intent"] }
-sdp-intents-engine = { path = "../../crates/engine", features = ["alloc"] }
+sdp-intents-engine = { path = "../../crates/engine" }
+sdp-intents-message = { path = "../../crates/message", default-features = false }
 sdp-intents-render = { path = "../../crates/render" }
 sdp-intents-spec.workspace = true
 solana-sha256-hasher.workspace = true
+squads-builder-layout = { path = "layout" }
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true

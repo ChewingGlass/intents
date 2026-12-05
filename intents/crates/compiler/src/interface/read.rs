@@ -28,12 +28,13 @@ impl Build {
         let mut object = root(value, &mut self.sink)?;
         let envelope = read_envelope(&mut object, "interface", catalog, &mut self.sink);
 
+        let read = object.field("read").and_then(|read| read.bool(&mut self.sink)).unwrap_or(false);
         let drafts = self.inputs(&mut object);
-        let output_drafts = self.outputs(&mut object, "outputs");
+        let output_drafts: Vec<OutputDraft<'_>> =
+            self.outputs(&mut object, "outputs").into_iter().map(|draft| read_output_type(draft, read)).collect();
         let landed_drafts = self.outputs(&mut object, "landedOutputs");
         let outputs: Vec<Field> = output_drafts.iter().map(|draft| draft.field.clone()).collect();
         let landed: Vec<Field> = landed_drafts.iter().map(|draft| draft.field.clone()).collect();
-        let read = object.field("read").and_then(|read| read.bool(&mut self.sink)).unwrap_or(false);
         let suggestions = object.field("suggestions").and_then(|node| self.suggestions(&node, catalog));
         let reads = object.field("reads");
         let schema = Schema { inputs: drafts.iter().map(|draft| draft.field.clone()).collect(), outputs, landed, read };
@@ -48,7 +49,7 @@ impl Build {
             .required("display", &mut self.sink)
             .and_then(|display| compile_template(&display, &names, &mut self.sink));
         let inputs: Vec<InputV1> = drafts.iter().map(|draft| self.encode_input(draft, &names)).collect();
-        let sources = self.sources(reads, &drafts, &names, catalog);
+        let sources = self.sources(reads, &drafts, &output_drafts, &names, catalog);
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
         self.check_landed_units(&landed_drafts);
@@ -77,7 +78,11 @@ impl Build {
         let guarantees = post_conditions.iter().any(|condition| condition.message == PoolRefV1::default())
             || input_kinds.iter().any(|(entry, _)| entry & OUTPUT_KIND != 0)
             || !keywords.is_empty();
+        let states_intent = schema.outputs.iter().any(|output| output.shape.value_type.base == BaseType::StatedIntent);
+        let nested = !sources.witness_sources.is_empty() || states_intent;
+        let guarantees = guarantees || nested;
         let parts = Parts {
+            nested,
             guarantees,
             displays_outputs: output_mints.iter().any(|mint| *mint != ValueRefV1::default()),
             lands: !schema.landed.is_empty(),
@@ -107,6 +112,7 @@ impl Build {
             input_kinds: &input_kinds,
             sources: &sources,
             guarantees,
+            nested,
             keywords: &keywords,
         };
 
@@ -304,13 +310,17 @@ impl Build {
             return;
         }
 
-        let intent_output = schema.outputs.iter().any(|output| output.shape.value_type.base == BaseType::Intent);
+        let intent_output = schema.outputs.iter().any(|output| {
+            let value_type = output.shape.value_type;
+
+            value_type.base == BaseType::StatedIntent && value_type.array
+        });
         let findings = [
             (conditions > 0, "postConditions", "a read interface has no postconditions, because a read moves nothing"),
             (flags & INTERFACE_SETTLES_LATER != 0, "settlement", "a read interface settles nothing"),
             (drafts.iter().any(|draft| draft.signer), "inputs", "no one signs a read, so no input is a signer"),
             (schema.outputs.is_empty(), "outputs", "a read interface needs at least one output: what it reads"),
-            (intent_output, "outputs", "a read interface has no intent output"),
+            (intent_output, "outputs", "a read's `intent` output is one intent, not a list"),
         ];
 
         findings.into_iter().filter(|(fails, ..)| *fails).for_each(|(_, key, message)| {
@@ -454,12 +464,28 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let value_type = object.required("type", sink).and_then(|value_type| read_value_type(&value_type, sink));
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
+    let witness = super::sources::read_witness(object.field("from"), object.field("rentPayer"), node, sink);
     object.finish(sink);
 
     let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
     let field = Field { name: name?, shape: Shape { value_type: value_type?, optional: false } };
 
-    Some(OutputDraft { field, display, label_kind })
+    Some(OutputDraft { field, witness, display, label_kind })
+}
+
+/// A read's `intent` output holds a stated intent's document, which a client takes as a witness.
+fn read_output_type(draft: OutputDraft<'_>, read: bool) -> OutputDraft<'_> {
+    let value_type = draft.field.shape.value_type;
+
+    match read && value_type.base == BaseType::Intent {
+        true => {
+            let value_type = ValueType { base: BaseType::StatedIntent, ..value_type };
+            let shape = Shape { value_type, ..draft.field.shape };
+
+            OutputDraft { field: Field { shape, ..draft.field }, ..draft }
+        }
+        false => draft,
+    }
 }
 
 /// The display places the decimal point with the mint's decimals, or with a `u8` that holds them, so

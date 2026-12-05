@@ -13,7 +13,8 @@ use alloc::vec::Vec;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address as ProgramAddress;
 use sdp_intents_builder::Meta;
-use sdp_intents_engine::{message_form, MessageInstruction, MessageKey, ResolvedKeys, TableLookup};
+use sdp_intents_engine::{message_form, MessageInstruction};
+use sdp_intents_message::{MessageKey, ResolvedKeys, TableLookup};
 use sdp_intents_spec::{AccountRole, Address};
 
 use crate::refusal::Refusal;
@@ -222,7 +223,7 @@ impl<'d> LoadedMessage<'d> {
         let meta =
             |address: &Address, writable: bool| Meta::new(&ProgramAddress::new_from_array(address.0), false, writable);
         let tables = self.tables.iter().map(|table| meta(table, false));
-        let keys = self.keys.squads_execute_order().map(|key| meta(&key.address, key.role.writable()));
+        let keys = squads_builder_layout::execute_order(&self.keys).map(|key| meta(&key.address, key.role.writable()));
 
         tables.chain(keys).collect()
     }

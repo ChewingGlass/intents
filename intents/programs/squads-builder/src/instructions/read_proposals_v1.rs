@@ -17,7 +17,9 @@ use sdp_intents_spec::Address as SpecAddress;
 
 use crate::config::{is_config_transaction, ConfigTransaction};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::{is_vault_transaction, Proposal, Settings, ACTIVE, APPROVED, SEED_PREFIX, SEED_TRANSACTION, SQUADS};
+use crate::squads::{
+    is_vault_transaction, Proposal, Settings, ACTIVE, APPROVED, SEED_PREFIX, SEED_TRANSACTION, SQUADS,
+};
 
 /// The most recent transactions that the read looks at.
 pub const PROPOSAL_WINDOW: u64 = 20;

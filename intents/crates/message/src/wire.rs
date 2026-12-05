@@ -4,7 +4,6 @@ use solana_message::compiled_instruction::CompiledInstruction;
 use solana_message::{legacy, v0, v1, AddressLookupTableAccount, VersionedMessage};
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_engine::{MessageKey, ResolvedKeys};
 use sdp_intents_planner::json::base58;
 use sdp_intents_planner::{AccountMeta, Instruction, Limit, PlanError, Transaction};
 use sdp_intents_spec::Address;
@@ -13,7 +12,7 @@ use crate::budget::{budgeted_instructions, v1_budget, BudgetRequests};
 use crate::error::decode;
 use crate::lookup::{static_role, table_lookup};
 use crate::transaction::compact_len;
-use crate::{solana_address, v1_message, LookupTable, MessageError};
+use crate::{solana_address, v1_message, LookupTable, MessageError, MessageKey, ResolvedKeys};
 pub(crate) const PACKET_SIZE: usize = 1_232;
 pub(crate) const SIGNATURE_SIZE: usize = 64;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

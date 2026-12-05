@@ -2846,6 +2846,7 @@ dependencies = [
  "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-lighthouse",
+ "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
  "sdp-intents-registry-client",
@@ -2857,6 +2858,7 @@ dependencies = [
  "solana-instruction 4.0.0",
  "solana-sha256-hasher 3.1.0",
  "squads-builder",
+ "squads-builder-layout",
  "test-builder",
 ]
 
@@ -2978,7 +2980,6 @@ name = "sdp-intents-engine"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
- "sdp-intents-bunker-wire",
  "sdp-intents-spec",
  "solana-address 2.7.0",
  "solana-sha256-hasher 3.1.0",
@@ -3016,7 +3017,6 @@ dependencies = [
 name = "sdp-intents-message"
 version = "0.1.0"
 dependencies = [
- "sdp-intents-engine",
  "sdp-intents-planner",
  "sdp-intents-spec",
  "serde_json",
@@ -3095,12 +3095,11 @@ dependencies = [
 name = "sdp-intents-squads"
 version = "0.1.0"
 dependencies = [
- "sdp-intents-compiler",
- "sdp-intents-engine",
+ "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
- "serde_json",
+ "squads-builder-layout",
 ]
 
 [[package]]
@@ -5190,6 +5189,7 @@ dependencies = [
  "pinocchio",
  "sdp-intents-builder",
  "sdp-intents-engine",
+ "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
  "sdp-intents-render",
@@ -5197,6 +5197,18 @@ dependencies = [
  "sdp-intents-squads",
  "solana-account",
  "solana-address 2.7.0",
+ "solana-sha256-hasher 3.1.0",
+ "squads-builder-layout",
+]
+
+[[package]]
+name = "squads-builder-layout"
+version = "0.1.0"
+dependencies = [
+ "sdp-intents-bunker-wire",
+ "sdp-intents-engine",
+ "sdp-intents-message",
+ "sdp-intents-spec",
  "solana-sha256-hasher 3.1.0",
 ]
 

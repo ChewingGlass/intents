@@ -69,9 +69,9 @@ pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, S
 pub use implementation::{
     check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, ComputeNode, ComputeOp, ConditionKind,
     DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType, EventTypeKind,
-    Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StepBinding,
-    StepValue, StepVersions, Submitter, KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES,
-    MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
+    Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners,
+    StepBinding, StepValue, StepVersions, Submitter, KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES,
+    MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use intent::{Intent, IntentOptions};
 pub use interface::{
@@ -92,10 +92,10 @@ pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{
         DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
-        EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR,
-        SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+        EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR, READ_BINDINGS_MINOR,
+        SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
     };
-    pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1};
+    pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1, StatedSignersDocV1};
     pub use crate::implementation::{
         AccountV1, AppliesV1, ConditionV1, DocumentRefV1, FlowDocV1, ImplementationDocV1, InstructionV1,
         OutputBindingV1, ReadDocV1, ReadOutputV1, SegmentV1, ShieldedDocV1, StepInputV1, StepV1, NO_CONDITION,
@@ -107,12 +107,12 @@ pub mod wire {
         EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedDocV1, LandedV1, OutcomeOutputV1, OutcomeV1,
     };
     pub use crate::intent::IntentDocV1;
-    pub use crate::interface::InterfaceKeywordsV1;
     pub use crate::interface::{
         InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceReadV1,
         InterfaceSourcesV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, ReadInputV1, INTERFACE_READ,
         INTERFACE_SETTLES_LATER, OUTPUT_KIND,
     };
+    pub use crate::interface::{InterfaceKeywordsV1, InterfaceWitnessesV1, WitnessSourceV1};
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
     pub use crate::post_condition::PostConditionV1;

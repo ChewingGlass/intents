@@ -43,11 +43,13 @@ sdp-intents-compiler = { path = "../../crates/compiler" }
 sdp-intents-planner = { path = "../../crates/planner" }
 sdp-intents-program-testing = { path = "../../crates/program-testing" }
 sdp-intents-registry-client = { path = "../../crates/registry-client" }
+sdp-intents-message = { path = "../../crates/message", default-features = false }
 sdp-intents-squads = { path = "../../crates/squads" }
 solana-account = "=4.7.0"
 program-builder = { path = "../program-builder", features = ["no-entrypoint"] }
 solana-sha256-hasher.workspace = true
 squads-builder = { path = "../squads-builder", features = ["no-entrypoint"] }
+squads-builder-layout = { path = "../squads-builder/layout" }
 test-builder = { path = "../test-builder", features = ["no-entrypoint"] }
 
 [lints]

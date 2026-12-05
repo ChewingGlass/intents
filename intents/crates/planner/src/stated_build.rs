@@ -1,8 +1,8 @@
 //! The build of a stated intent, which the recipe's builder names as `{builder.intent}`
 //! (`sdp_intents_spec::builder::StatedBuild`). A builder under CPI returns only a hash, so the planner
 //! simulates the stated intent's builder at the top level, over its `MoreAccounts` rounds, and passes
-//! its result. The recipe's builder checks it against the stated intent's builder
-//! (`programs/squads-builder`). A static recipe's build holds only its outputs. A stated flow's build
+//! its result. The recipe's builder checks it against the stated intent's builder by CPI
+//! (`sdp_intents_builder::stated`). A static recipe's build holds only its outputs. A stated flow's build
 //! holds each step's intent and build, in order. A step whose inputs the flow binds holds its
 //! versions in place of its intent (`sdp_intents_spec::DerivedStepIntent`).
 

@@ -129,7 +129,7 @@ impl Build<'_, '_> {
         source
     }
 
-    fn read_pda(&mut self, node: &Node<'_>, visible: usize, table: Table) -> Option<AddressSource> {
+    pub(super) fn read_pda(&mut self, node: &Node<'_>, visible: usize, table: Table) -> Option<AddressSource> {
         let mut object = node.object(self.sink)?;
         let program =
             object.required("program", self.sink).and_then(|program| self.read_value(&program, visible, table));

@@ -52,6 +52,7 @@ impl Implementation<'_> {
         self.literals()?.iter().try_for_each(|literal| self.text(literal.bytes).map(|_| ()))?;
         self.validate_compute(counts)?;
         self.validate_declarations(counts)?;
+        self.validate_stated_signers(counts)?;
         self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
     }
 
@@ -124,8 +125,8 @@ impl Implementation<'_> {
     /// A flow's tables, a shielded recipe's protocol, and a static read's outputs are in the
     /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
     /// landed tables' from spec 1.3, the build's from spec 1.5, the computed outputs' from spec 1.6, and the
-    /// read bindings' from spec 1.7, the `applies` messages' from spec 1.8, and the declarations' from
-    /// spec 1.9.
+    /// read bindings' from spec 1.7, the `applies` messages' from spec 1.8, the declarations' from
+    /// spec 1.9, and the stated signers' from spec 1.10.
     /// The extension holds nothing else.
     fn validate_extension(&self) -> Result<(), SpecError> {
         let recipe_len = self.recipe_extension_len()?;
@@ -140,6 +141,8 @@ impl Implementation<'_> {
         let bindings_len = from_minor(READ_BINDINGS_MINOR, core::mem::size_of::<ReadBindingsDocV1>());
         let messages_len = from_minor(GUARANTEES_MINOR, core::mem::size_of::<AppliesMessagesDocV1>());
         let declarations_len = from_minor(DECLARATIONS_MINOR, core::mem::size_of::<DeclarationsDocV1>());
+        let stated_signers_len =
+            from_minor(crate::NESTED_MINOR, core::mem::size_of::<super::stated_signers::StatedSignersDocV1>());
         let expected_len = recipe_len
             .saturating_add(names_len)
             .saturating_add(landed_len)
@@ -147,7 +150,8 @@ impl Implementation<'_> {
             .saturating_add(compute_len)
             .saturating_add(bindings_len)
             .saturating_add(messages_len)
-            .saturating_add(declarations_len);
+            .saturating_add(declarations_len)
+            .saturating_add(stated_signers_len);
 
         if self.extension().len() != expected_len || (recipe_len > 0 && self.spec_minor() < EXTENSION_MINOR) {
             return Err(SpecError::BadRecipe);
@@ -232,7 +236,7 @@ impl Implementation<'_> {
         self.instruction_segments(instruction)?.iter().try_for_each(|segment| self.check_segment(counts, segment))
     }
 
-    fn check_segment(&self, counts: Counts, segment: &SegmentV1) -> Result<(), SpecError> {
+    pub(super) fn check_segment(&self, counts: Counts, segment: &SegmentV1) -> Result<(), SpecError> {
         match segment.decode()? {
             Segment::Literal(bytes) => self.text(bytes).map(|_| ()),
             Segment::Reference { value, .. } => counts.check_value(value),
