@@ -1,6 +1,5 @@
-// Where the vault's tokens can work: validators and liquid staking pools to stake with, and Kamino
-// Lend reserves that pay interest. The Kamino reserves, Marinade and the Jito pool are real devnet
-// accounts. The validators are the ones devnet lists when the wallet loads.
+// The vault's positions as the positions view values them: the liquid staking pools and the Kamino
+// Lend reserves whose tokens the vault can hold, and devnet's validators. No action reads these.
 
 import { TOKENS } from "./tokens";
 
@@ -18,10 +17,7 @@ export interface StakePool {
   address: string;
   token: "mSOL" | "JitoSOL";
   mint: string;
-  implementation: string;
 }
-
-export type StakeTarget = Validator | StakePool;
 
 /// A pool's liquid token that the vault holds, and the SOL it is worth at the pool's current rate.
 export interface LiquidStake {
@@ -29,8 +25,6 @@ export interface LiquidStake {
   amount: number;
   sol: number;
 }
-
-export const LIQUID_STAKE_INTERFACE = "chewing.glass/stake.liquid@1.0.0";
 
 export const STAKE_POOLS: StakePool[] = [
   {
@@ -40,7 +34,6 @@ export const STAKE_POOLS: StakePool[] = [
     address: "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC",
     token: "mSOL",
     mint: TOKENS.mSOL.mint,
-    implementation: "chewing.glass/marinade.liquid@1.0.0",
   },
   {
     kind: "pool",
@@ -49,7 +42,6 @@ export const STAKE_POOLS: StakePool[] = [
     address: "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
     token: "JitoSOL",
     mint: TOKENS.JitoSOL.mint,
-    implementation: "chewing.glass/splStakePool.liquid@1.0.0",
   },
 ];
 
@@ -87,9 +79,6 @@ export const KAMINO_RESERVES: LendReserve[] = [
   },
 ];
 
-/// The Stake program on devnet refuses a smaller delegation.
-export const MIN_DELEGATION = 1;
-
 export type StakeStatus = "activating" | "active" | "deactivating";
 
 export interface StakePosition {
@@ -107,15 +96,6 @@ export interface EarnPosition {
   shares: bigint;
   /** What the shares redeem for at the reserve's current rate, in the asset. */
   value: number;
-}
-
-/// The validators that devnet lists, then the liquid staking pools.
-export function stakeTargets(validators: Validator[]): StakeTarget[] {
-  return [...validators, ...STAKE_POOLS];
-}
-
-export function reserveFor(asset: string): LendReserve | undefined {
-  return KAMINO_RESERVES.find((reserve) => reserve.asset === asset);
 }
 
 export function reserveOfCollateral(mint: string): LendReserve | undefined {

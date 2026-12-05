@@ -1,24 +1,58 @@
+import {
+  RiArrowLeftRightFill,
+  RiArrowLeftRightLine,
+  RiCoinFill,
+  RiCoinLine,
+  RiEraserFill,
+  RiEraserLine,
+  RiGroupFill,
+  RiGroupLine,
+  RiHandCoinFill,
+  RiHandCoinLine,
+  RiImageAddFill,
+  RiImageAddLine,
+  RiPriceTag3Fill,
+  RiPriceTag3Line,
+  RiRocket2Fill,
+  RiRocket2Line,
+  RiSendPlaneFill,
+  RiSendPlaneLine,
+  RiStackFill,
+  RiStackLine,
+  RiUserAddFill,
+  RiUserAddLine,
+} from "@remixicon/react";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
+import { icon } from "@solana/ui/icon";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
-import { SCOPE_ACTIONS, type Scope, type StartedAction } from "@/command/grammar";
+import type { CommandContext, Scope } from "@/command/context";
 import { loadHistory, saveHistory, withCommand } from "@/command/history";
-import { baseSlots, commandAt, type Placement, parse } from "@/command/parse";
+import { commandAt, type Placement, parse } from "@/command/parse";
+import { templateOf } from "@/command/template";
 import { wordsOf } from "@/command/words";
+import type { Matches } from "@/fill/prepare";
+import { type Action, actionsIn } from "@/model/actions";
+import { capitalized } from "@/model/inputs";
+import { NOTHING_OFFERED } from "@/model/offered";
 import { CommandLine } from "./CommandLine";
-import type { Landed } from "./data";
-import {
-  type Action,
-  actionOf,
-  isOffered,
-  type Slots,
-  type WalletState,
-  withoutVersion,
-} from "./data";
-import { ActionFlow, useFlow } from "./Flow";
-import { ACTION_ICONS, ForgetIcon, LabelIcon } from "./icons";
+import type { Landed, WalletState } from "./data";
+import { useFlow } from "./Flow";
+import { CommandPreview } from "./Preview";
+
+const RiArrowLeftRightIcon = icon(RiArrowLeftRightLine, RiArrowLeftRightFill);
+const RiCoinIcon = icon(RiCoinLine, RiCoinFill);
+const RiEraserIcon = icon(RiEraserLine, RiEraserFill);
+const RiGroupIcon = icon(RiGroupLine, RiGroupFill);
+const RiHandCoinIcon = icon(RiHandCoinLine, RiHandCoinFill);
+const RiImageAddIcon = icon(RiImageAddLine, RiImageAddFill);
+const RiPriceTag3Icon = icon(RiPriceTag3Line, RiPriceTag3Fill);
+const RiRocket2Icon = icon(RiRocket2Line, RiRocket2Fill);
+const RiSendPlaneIcon = icon(RiSendPlaneLine, RiSendPlaneFill);
+const RiStackIcon = icon(RiStackLine, RiStackFill);
+const RiUserAddIcon = icon(RiUserAddLine, RiUserAddFill);
 
 interface Props {
   scope: Scope;
@@ -27,115 +61,80 @@ interface Props {
   developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
-  /** An action that a position or a proposal starts. The box takes it as a command. */
-  picked: StartedAction | null;
-  onPick: (started: StartedAction | null) => void;
+  /** A command that a page starts in the box, such as a vote on a proposal. */
+  started?: Placement | null;
 }
 
-/// A big button. It names an interface, so a registry action can have one as well as a curated
-/// action. The title and icon fall back to the action's.
-interface CardSpec {
-  interface: string;
-  line: string;
-  title?: string;
-  icon?: ReactNode;
-}
-
-const card = (name: string, line: string, extra: Partial<CardSpec> = {}): CardSpec => ({
-  interface: `chewing.glass/${name}`,
-  line,
-  ...extra,
-});
-
-/// Withdraw, unstake, buy and sell start from what the vault holds, or from the box.
-const CARDS: Record<Scope["kind"], CardSpec[]> = {
+/// The featured actions of each page, by interface id, with their icons. This is product curation:
+/// the title of each card comes from its interface's display.
+const FEATURED: Record<Scope["kind"], { id: string; icon: ReactNode }[]> = {
   wallet: [
-    card("token.transfer", "To a contact or any address"),
-    card("labels.add", "Name an address in your book", { title: "Label", icon: <LabelIcon /> }),
-    card("labels.remove", "Remove a name from your book", {
-      title: "Forget",
-      icon: <ForgetIcon />,
-    }),
-    card("token.swap", "Trade one token for another"),
-    card("stake.delegate", "Earn staking rewards on SOL"),
-    card("vault.deposit", "Lend tokens for interest"),
-    card("token.create", "Your own token, minted to your vault"),
-    card("token.launch", "A new token anyone can trade"),
-    card("collectible.mint", "A collectible that your vault owns"),
+    { id: "chewing.glass/token.transfer", icon: <RiSendPlaneIcon /> },
+    { id: "chewing.glass/labels.add", icon: <RiPriceTag3Icon /> },
+    { id: "chewing.glass/labels.remove", icon: <RiEraserIcon /> },
+    { id: "chewing.glass/token.swap", icon: <RiArrowLeftRightIcon /> },
+    { id: "chewing.glass/stake.delegate", icon: <RiStackIcon /> },
+    { id: "chewing.glass/vault.deposit", icon: <RiHandCoinIcon /> },
+    { id: "chewing.glass/token.create", icon: <RiCoinIcon /> },
+    { id: "chewing.glass/token.launch", icon: <RiRocket2Icon /> },
+    { id: "chewing.glass/collectible.mint", icon: <RiImageAddIcon /> },
   ],
   multisig: [
-    card("multisig.propose", "A payment the members approve"),
-    card("multisig.proposeAddMember", "Someone new who can vote"),
+    { id: "chewing.glass/multisig.propose", icon: <RiGroupIcon /> },
+    { id: "chewing.glass/multisig.proposeAddMember", icon: <RiUserAddIcon /> },
   ],
 };
 
-/// The command's text, the flow it drives, and the history of commands that landed. The text is
-/// the one source of the slots: a card, a pick from the page or a form edit writes the command.
+/// The command's text, the flow it drives, and the history of commands that landed.
 function useCommand(props: Props) {
   const [text, setText] = useState("");
   const [placement, setPlacement] = useState<Placement | null>(null);
-  const [seen, setSeen] = useState<StartedAction | null>(null);
+  const [seen, setSeen] = useState<Placement | null>(null);
   const [history, setHistory] = useState(loadHistory);
+  const [matches, setMatches] = useState<Matches>(new Map());
   const input = useRef<HTMLInputElement>(null);
-  const parsed = parse(wordsOf(text), props.wallet, props.scope);
-  const flow = useFlow({
-    action: parsed.action,
-    slots: parsed.slots,
+  const context: CommandContext = {
     wallet: props.wallet,
-    onLanded: (landed) => {
-      const next = withCommand(history, text);
-      setHistory(next);
-      saveHistory(next);
-      props.onLanded(landed);
-    },
+    offered: props.wallet.offered ?? NOTHING_OFFERED,
+    scope: props.scope,
+    matches,
+  };
+  const parsed = parse(wordsOf(text), context);
+  const flow = useFlow(parsed, context, (landed) => {
+    const next = withCommand(history, text);
+    setHistory(next);
+    saveHistory(next);
+    props.onLanded(landed);
   });
+
+  useEffect(() => setMatches(flow.matches), [flow.matches]);
+
+  const place = (next: Placement) => {
+    flow.reset();
+    setText(next.text);
+    setPlacement(next);
+    input.current?.focus();
+  };
+
+  const started = props.started ?? null;
+  if (started !== seen) {
+    setSeen(started);
+    if (started !== null) place(started);
+  }
 
   const write = (next: string) => {
     flow.reset();
     setText(next);
   };
-  /// Writes a command from outside the box, and puts the box's caret where the placement says.
-  const place = (next: Placement) => {
-    write(next.text);
-    setPlacement(next);
-  };
-  const placeAction = (action: Action, slots: Partial<Slots>) =>
-    place(commandAt(action, { ...baseSlots(props.scope), ...slots }, props.wallet, props.scope));
 
-  if (props.picked !== seen) {
-    setSeen(props.picked);
-    if (props.picked !== null) placeAction(props.picked.action, props.picked.slots);
-  }
-
-  useEffect(() => {
-    if (props.picked !== null) input.current?.focus();
-  }, [props.picked]);
-
-  return {
-    text,
-    parsed,
-    flow,
-    history,
-    input,
-    placement,
-    write,
-    placeAction,
-    start: (action: Action) => {
-      placeAction(action, {});
-      input.current?.focus();
-    },
-    clear: () => {
-      place({ text: "", caret: 0 });
-      props.onPick(null);
-      input.current?.focus();
-    },
-  };
+  return { text, parsed, context, flow, history, input, placement, place, write };
 }
 
-/// The command line and the action it names.
+/// The command line and the preview of the command it holds.
 export function IntentPanel(props: Props) {
-  const { text, parsed, flow, history, input, placement, write, placeAction, start, clear } =
-    useCommand(props);
+  const command = useCommand(props);
+  const { parsed, context, flow } = command;
+  const clear = () => command.place({ text: "", caret: 0 });
 
   return (
     <section className="flex min-w-0 flex-col gap-lg" aria-labelledby="intent-title">
@@ -147,33 +146,34 @@ export function IntentPanel(props: Props) {
       </div>
 
       <CommandLine
-        inputRef={input}
-        text={text}
+        inputRef={command.input}
+        text={command.text}
         parsed={parsed}
-        wallet={props.wallet}
-        scope={props.scope}
+        context={context}
         flow={flow}
-        history={history}
-        placement={placement}
+        history={command.history}
+        placement={command.placement}
         placeholder={
           props.scope.kind === "wallet"
-            ? "Type a command, such as send 5 usdc to bob"
-            : "Type a command, such as approve #1"
+            ? "Type a command, such as send 1 sol to bob"
+            : "Type a command, such as approve transaction #1"
         }
-        onText={write}
+        onText={command.write}
         onClear={clear}
       />
 
       {parsed.action === null ? (
-        <ActionCards {...props} onStart={start} />
+        <ActionCards
+          actions={actionsIn(context.offered, context.scope.kind)}
+          scope={props.scope}
+          onStart={(action) => command.place(commandAt(action))}
+        />
       ) : (
-        <ActionFlow
-          action={parsed.action}
-          slots={parsed.slots}
+        <CommandPreview
+          parsed={parsed}
           flow={flow}
           wallet={props.wallet}
           developer={props.developer}
-          onSlots={(slots) => parsed.action !== null && placeAction(parsed.action, slots)}
           onClose={clear}
         />
       )}
@@ -183,46 +183,34 @@ export function IntentPanel(props: Props) {
   );
 }
 
-/// The scope's action for a card's interface: a curated action, or else a registry action.
-function cardAction(spec: CardSpec, wallet: WalletState, scope: Scope): Action | undefined {
-  const named = (action: Action) => withoutVersion(action.interface) === spec.interface;
-  const generic = (wallet.offered?.generic ?? []).filter((action) => action.scope === scope.kind);
-  return SCOPE_ACTIONS[scope.kind].map(actionOf).find(named) ?? generic.find(named);
+interface ShownCard {
+  action: Action;
+  icon: ReactNode;
 }
 
-/// One card per common action, for people who would rather click than type, then one per action
-/// that the registry offers and no card covers.
-function ActionCards(props: Props & { onStart: (action: Action) => void }) {
-  const cards = CARDS[props.scope.kind].flatMap((spec) => {
-    const action = cardAction(spec, props.wallet, props.scope);
-    if (action === undefined || !isOffered(props.wallet, action.interface, "interface")) return [];
-
-    const shown = { title: spec.title ?? action.title, icon: spec.icon ?? ACTION_ICONS[action.id] };
-    return [{ action, line: spec.line, ...shown }];
+/// One card per featured action, then the other offered actions under "More from the registry".
+function ActionCards(props: {
+  actions: Action[];
+  scope: Scope;
+  onStart: (action: Action) => void;
+}) {
+  const featured = FEATURED[props.scope.kind].flatMap((spec) => {
+    const action = props.actions.find((candidate) => candidate.id === spec.id);
+    return action === undefined ? [] : [{ action, icon: spec.icon }];
   });
-  const carded = new Set(cards.map((entry) => entry.action));
-  const generic = (props.wallet.offered?.generic ?? [])
-    .filter((action) => action.scope === props.scope.kind && !carded.has(action))
-    .map((action) => ({ action, line: action.description, title: action.title, icon: null }));
+  const shown = new Set(featured.map((card) => card.action.id));
+  const others = props.actions
+    .filter((action) => !shown.has(action.id))
+    .map((action) => ({ action, icon: null }));
 
   return (
     <div className="flex flex-col gap-lg">
-      <CardGrid cards={cards} onPick={props.onStart} />
-      {generic.length > 0 && <RegistryCards cards={generic} onPick={props.onStart} />}
+      <CardGrid cards={featured} onPick={props.onStart} />
+      {others.length > 0 && <RegistryCards cards={others} onPick={props.onStart} />}
     </div>
   );
 }
 
-/// A card as the grid shows it.
-interface ShownCard {
-  action: Action;
-  line: string;
-  title: string;
-  icon: ReactNode;
-}
-
-/// The actions that only the registry names, closed until the person asks for them, so the
-/// common actions stay first.
 function RegistryCards(props: { cards: ShownCard[]; onPick: (action: Action) => void }) {
   const [open, setOpen] = useState(false);
 
@@ -236,8 +224,7 @@ function RegistryCards(props: { cards: ShownCard[]; onPick: (action: Action) => 
   );
 }
 
-/// `compact` cards drop the icon, for actions that only the registry names.
-/// An odd last card spans both columns at phone width, so the grid stays even.
+/// `compact` cards drop the icon. An odd last card spans both columns at phone width.
 function CardGrid(props: {
   cards: ShownCard[];
   onPick: (action: Action) => void;
@@ -249,9 +236,9 @@ function CardGrid(props: {
 
   return (
     <div className={`grid grid-cols-1 gap-xs ${columns}`}>
-      {props.cards.map(({ action, line, title, icon }) => (
+      {props.cards.map(({ action, icon: shownIcon }) => (
         <Card.Root
-          key={action.interface}
+          key={action.id}
           size={props.compact ? "sm" : undefined}
           render={<button type="button" />}
           onClick={() => props.onPick(action)}
@@ -262,12 +249,12 @@ function CardGrid(props: {
               className="flex size-control-md items-center justify-center rounded-item bg-brand-subtle text-brand"
               aria-hidden
             >
-              {icon}
+              {shownIcon}
             </span>
           )}
           <Card.Group>
-            <Card.Title>{title}</Card.Title>
-            <Card.Description>{line}</Card.Description>
+            <Card.Title>{capitalized(action.phrase.verb)}</Card.Title>
+            <Card.Description>{templateOf(action.phrase.steps).join(" ")}</Card.Description>
           </Card.Group>
         </Card.Root>
       ))}
@@ -277,7 +264,10 @@ function CardGrid(props: {
 
 /// Every implementation that the registry offers, as the page read it.
 function RegistryList(props: { wallet: WalletState }) {
-  const implementations = [...(props.wallet.offered?.implementations ?? [])].sort();
+  const implementations = [...(props.wallet.offered?.implementations.values() ?? [])]
+    .flat()
+    .map((entry) => `${entry.id}@${entry.version}`)
+    .sort();
 
   return (
     <Card.Root size="sm" variant="outlined">

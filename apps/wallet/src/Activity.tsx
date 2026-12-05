@@ -6,12 +6,10 @@ import { Button } from "@solana/ui/button";
 import { Collapsible } from "@solana/ui/collapsible";
 import { Link } from "@solana/ui/link";
 import { Timeline } from "@solana/ui/timeline";
-import { useQuery } from "@tanstack/react-query";
 
 import { short } from "@/addresses";
 import type { Activity, WalletState } from "@/data";
 import { describeUnknown } from "@/devnet/errors";
-import { displayOf, type Naming } from "@/devnet/guarantees";
 import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { TextBox } from "@/SignedText";
@@ -78,7 +76,7 @@ export function ActivityList(props: { activity: Activity[]; wallet: WalletState 
 function HistoryItem(props: { entry: HistoryEntry; wallet: WalletState }) {
   const { entry } = props;
   const intents = entry.kind === "intents" ? entry.intents : [];
-  const title = useTitle(entry, props.wallet);
+  const title = titleOf(entry);
   const outcome =
     entry.status === "failed" ? `Failed: ${entry.error ?? "devnet refused it"}` : "Landed";
 
@@ -137,47 +135,15 @@ function SignedTextOf(props: { intent: HistoryIntent }) {
   );
 }
 
-/// The interfaces' displays with the vault's names, such as "Send 1 SOL to bob". The service's
-/// display shows until the page reads the interfaces.
-function useTitle(entry: HistoryEntry, wallet: Naming): string {
-  const intents = entry.kind === "intents" ? entry.intents : [];
-  const served = intents.map(servedDisplay).join(", then ");
-  const named = useQuery({
-    queryKey: ["activity-title", entry.signature, namingKey(wallet)],
-    queryFn: () => Promise.all(intents.map((intent) => namedDisplay(intent, wallet))),
-    enabled: intents.length > 0,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-
+/// The displays that the service rendered, such as "Send 1 SOL to bob".
+function titleOf(entry: HistoryEntry): string {
   if (entry.kind === "other") return otherTitle(entry.lamportsChange);
 
-  return named.data?.join(", then ") ?? served;
-}
-
-async function namedDisplay(intent: HistoryIntent, wallet: Naming): Promise<string> {
-  if (intent.interface === undefined || intent.inputs === undefined) return servedDisplay(intent);
-
-  try {
-    return (
-      (await displayOf({ interface: intent.interface, inputs: intent.inputs }, wallet)) ||
-      servedDisplay(intent)
-    );
-  } catch {
-    return servedDisplay(intent);
-  }
+  return entry.intents.map(servedDisplay).join(", then ");
 }
 
 function servedDisplay(intent: HistoryIntent): string {
   return intent.display ?? intent.interface ?? "An intent that the wallet cannot read";
-}
-
-/// What changes the names in a title: the book, the multisigs, and the held mints.
-function namingKey(wallet: Naming): string {
-  return JSON.stringify([
-    wallet.book.map((entry) => [entry.address, entry.name]),
-    wallet.multisigs.map((multisig) => [multisig.address, multisig.name]),
-    wallet.holdings.map((holding) => holding.mint),
-  ]);
 }
 
 /// A transaction with no intent, by what it did to the vault's SOL.

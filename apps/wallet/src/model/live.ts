@@ -1,0 +1,76 @@
+// The one table of values that the wallet reads live, by label kind. It names no action and no
+// input: any input of these kinds takes these entries as suggestions.
+
+import { short } from "@/addresses";
+import type { MultisigAccount, WalletState } from "@/data";
+import { formatAmount } from "@/tokens";
+
+/// `value` is what the slot takes: an address, or a number for a proposal. `holder` is the address
+/// that acts for the entry, such as a multisig's vault.
+export interface LiveEntry {
+  key: string;
+  names: string[];
+  label: string;
+  detail: string;
+  value: string;
+  holder?: string;
+}
+
+/// What the live sources read: the wallet, and the multisig that the command acts in, if any.
+export interface LiveContext {
+  wallet: WalletState;
+  multisig: MultisigAccount | undefined;
+}
+
+type LiveSource = (context: LiveContext) => LiveEntry[];
+
+/// The label kind that a multisig's page fills from its scope.
+export const SCOPE_LABEL_KIND = "multisig";
+
+/// "Validator <vote>" as "Validator vgcD…nWjG". Devnet names no validator.
+function validatorName(vote: string): string {
+  return `Validator ${short(vote)}`;
+}
+
+const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
+  validator: ({ wallet }) =>
+    wallet.validators.map((validator) => ({
+      key: validator.vote,
+      names: [],
+      label: validatorName(validator.vote),
+      detail: `${validator.commission}% commission`,
+      value: validator.vote,
+    })),
+  "stake.account": ({ wallet }) =>
+    wallet.stakes
+      .filter((stake) => stake.status !== "deactivating")
+      .map((stake) => ({
+        key: stake.account,
+        names: [],
+        label: `${formatAmount(stake.amount)} SOL with ${stake.validator}`,
+        detail: stake.status,
+        value: stake.account,
+      })),
+  [SCOPE_LABEL_KIND]: ({ wallet }) =>
+    wallet.multisigs.map((multisig) => ({
+      key: multisig.name,
+      names: [multisig.address],
+      label: multisig.name,
+      detail: short(multisig.address),
+      value: multisig.address,
+      holder: multisig.vault,
+    })),
+  proposal: ({ multisig }) =>
+    (multisig?.proposals ?? []).map((proposal) => ({
+      key: `#${proposal.index}`,
+      names: [String(proposal.index)],
+      label: `#${proposal.index} ${proposal.description}`,
+      detail: `${proposal.approvals.length} of ${multisig?.threshold ?? 1} approvals`,
+      value: String(proposal.index),
+    })),
+};
+
+export function liveEntries(labelKind: string | null, context: LiveContext): LiveEntry[] {
+  const source = labelKind === null ? undefined : LIVE_SOURCES[labelKind];
+  return source === undefined ? [] : source(context);
+}

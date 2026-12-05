@@ -1,4 +1,4 @@
-// A wallet state for tests: a vault with SOL and USDC, one contact, one coin and one validator.
+// A wallet state for tests: a vault with SOL, USDC and a coin, one contact and one validator.
 
 import type { WalletState } from "@/data";
 import { TOKENS } from "@/tokens";
@@ -20,8 +20,8 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
     // biome-ignore lint/security/noSecrets: a public devnet address.
     feePayer: "HoQr6SDri3Lp2d6PYhifSLtn7aUmF4ZXzUeZsYb9m1H3",
     holdings: [
-      { ...TOKENS.SOL, amount: 1.5 },
-      { ...TOKENS.USDC, amount: 20 },
+      { ...TOKENS.SOL, amount: 1.5, units: "1500000000" },
+      { ...TOKENS.USDC, amount: 20, units: "20000000" },
       {
         mint: COIN_MINT,
         symbol: "GLAS",
@@ -29,22 +29,13 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
         decimals: 6,
         color: "pink",
         amount: 1000,
+        units: "1000000000",
       },
     ],
     stakes: [],
     earn: [],
     liquid: [],
-    coins: [
-      {
-        symbol: "GLAS",
-        name: "Glass Coin",
-        mint: COIN_MINT,
-        virtualSol: 0.35,
-        virtualTokens: 900_000_000,
-      },
-    ],
     collectibles: [],
-    mintable: [],
     multisigs: [],
     validators: [{ kind: "validator", name: "Validator vgcD…nWjG", vote: VOTE, commission: 0 }],
     book: [{ name: "bob", address: BOB, kind: "person" }],

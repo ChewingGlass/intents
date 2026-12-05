@@ -1,28 +1,18 @@
-// Reads a command into an action and its slots, and writes slots back as a command. The verb is an
-// action's whole phrase. Each later word fills the first step from the current one that it names
-// exactly, so "stake 1 jito" skips "sol with". Any other word fills the next slot, so a wrong
-// token still shows, with its problem.
+// Reads a command into an action and its values, and writes values back as a command. The verb is
+// an action's whole phrase. Each later word fills the first step from the current one that it names
+// exactly, so a skipped filler word does not matter. Any other word fills the next slot, so a wrong
+// value still shows, with its problem. An intent slot reads the rest as a nested command.
 
 import { isAddress } from "@/addresses";
-import { type Action, EMPTY_SLOTS, type Slots, type WalletState } from "@/data";
-import { type Choice, type Context, choicesFor } from "./choices";
-import { targetKey } from "./derive";
-import {
-  actionsIn,
-  isSet,
-  type Modifier,
-  optionsOf,
-  type Scope,
-  type SlotStep,
-  type Step,
-  stepsOf,
-  valueAt,
-  verbsOf,
-  withValue,
-} from "./grammar";
-import { quoted, type Word } from "./words";
+import { type Action, actionsIn } from "@/model/actions";
+import type { OptionStep, SlotStep, Step } from "@/model/grammar";
+import { type Choice, choicesFor, type SlotContext } from "./choices";
+import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
+import { fillersFrom } from "./template";
+import type { Word } from "./words";
 
-/// What a word does in the command. A slot word names its slot by `targetKey`.
+/// What a word does in the command. A slot word names its slot by its key, and a nested command's
+/// slot by `<intent key>/<key>`.
 export type Role =
   | { kind: "verb" }
   | { kind: "word" }
@@ -31,52 +21,50 @@ export type Role =
 
 export interface Parsed {
   action: Action | null;
-  slots: Slots;
+  values: Readonly<Record<string, string>>;
+  /// The command in the intent slot, the slot's key, and the index of its first word.
+  nested: { key: string; parsed: Parsed; at: number } | null;
+  acting: Acting;
   /** Each word's role, by word index. */
   roles: Role[];
   /** The step after the last step that a word filled. */
   next: number;
 }
 
-const AMOUNT = /^(\d+(\.\d*)?|\.\d+)$/;
+const AMOUNT = /^(\d+(\.\d*)?|\.\d+|all)$/i;
 const INTEGER = /^\d+$/;
 
 const lowerWords = (name: string) => name.toLowerCase().split(/\s+/);
 
 /// How many words from `at` a name covers: the whole name in one quoted word, or a run of words
-/// that starts the name, such as "kamino" for Kamino Lend.
+/// that starts the name, such as "kamino" for "Kamino Lend USDC".
 function coverage(name: string, words: Word[], at: number): number {
-  const first = words[at]?.value.toLowerCase() ?? "";
-  if (first === name.toLowerCase()) return 1;
+  if (words[at]?.value.toLowerCase() === name.toLowerCase()) return 1;
 
   const parts = lowerWords(name);
   const run = parts.findIndex((part, offset) => words[at + offset]?.value.toLowerCase() !== part);
   return run === -1 ? parts.length : run;
 }
 
-/// The action whose whole phrase starts the command, and how many words it takes. A part of a
-/// phrase, such as "create", names no action.
 export interface VerbMatch {
   action: Action;
   length: number;
 }
 
-export function verbOf(words: Word[], wallet: WalletState, scope: Scope): VerbMatch | null {
-  const whole = actionsIn(wallet, scope).flatMap((action) =>
-    verbsOf(action, wallet, scope)
-      .map(lowerWords)
-      .filter((parts) => parts.every((part, index) => words[index]?.value.toLowerCase() === part))
-      .map((parts) => ({ action, length: parts.length }))
-  );
-  return whole.reduce<VerbMatch | null>(
-    (best, match) => (match.length > (best?.length ?? 0) ? match : best),
-    null
-  );
+/// The action whose whole verb starts the command, the longest one.
+export function verbOf(words: Word[], actions: Action[]): VerbMatch | null {
+  return actions
+    .map((action) => ({ action, parts: lowerWords(action.phrase.verb) }))
+    .filter(({ parts }) => parts.every((part, index) => words[index]?.value.toLowerCase() === part))
+    .reduce<VerbMatch | null>(
+      (best, { action, parts }) =>
+        parts.length > (best?.length ?? 0) ? { action, length: parts.length } : best,
+      null
+    );
 }
 
 interface Hit {
   length: number;
-  choice: Choice | null;
   value: string;
 }
 
@@ -84,8 +72,7 @@ interface Hit {
 function matchChoice(choices: Choice[], words: Word[], at: number): Hit | null {
   return choices
     .map((choice) => ({
-      choice,
-      value: choice.value,
+      value: choice.key,
       length: Math.max(...[choice.key, ...choice.names].map((name) => coverage(name, words, at))),
     }))
     .reduce<Hit | null>(
@@ -95,35 +82,31 @@ function matchChoice(choices: Choice[], words: Word[], at: number): Hit | null {
 }
 
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.
-function exactHit(step: Step, words: Word[], at: number, context: Context): Hit | null {
+export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
-  const plain = { length: 1, choice: null, value };
+  const plain = { length: 1, value };
   if (step.kind === "word") return step.words.includes(value.toLowerCase()) ? plain : null;
 
-  switch (step.holds) {
+  const choices = () => matchChoice(choicesFor(step, slot), words, at);
+  switch (step.type.kind) {
     case "amount":
       return AMOUNT.test(value) ? plain : null;
     case "integer":
-      return INTEGER.test(value) ? plain : null;
-    case "name":
-    case "symbol":
-    case "text":
-    case "list":
+      return INTEGER.test(value) ? plain : choices();
+    case "string":
+    case "intent":
       return null;
-    case "recipient":
-      return isAddress(value) ? plain : matchChoice(choicesFor(step, context, "match"), words, at);
-    case "token":
-    case "stakeWith":
-    case "position":
-    case "proposal":
-    case "provider":
-    case "flag":
-      return matchChoice(choicesFor(step, context, "match"), words, at);
+    case "address":
+      return isAddress(value) ? plain : choices();
+    case "mint":
+    case "bool":
+    case "implementation":
+      return choices();
   }
 }
 
 interface Walk {
-  slots: Slots;
+  values: Record<string, string>;
   roles: Role[];
   next: number;
 }
@@ -136,14 +119,9 @@ interface Placed {
 
 /// Where the word at `at` goes. In order: a later step it names exactly, an empty earlier slot it
 /// names exactly, a filler word typed again, and else the next slot as typed.
-function place(
-  walk: Walk,
-  words: Word[],
-  at: number,
-  steps: Step[],
-  context: Context
-): Placed | null {
-  const here = { ...context, slots: walk.slots };
+function place(walk: Walk, words: Word[], at: number, slot: SlotContext): Placed | null {
+  const { steps } = slot.action.phrase;
+  const here = { ...slot, values: walk.values };
   const hits = (keep: (step: Step, index: number) => boolean) =>
     steps.flatMap((step, index) => {
       const hit = keep(step, index) ? exactHit(step, words, at, here) : null;
@@ -151,7 +129,7 @@ function place(
     });
   const [exact] = [
     ...hits((_, index) => index >= walk.next),
-    ...hits((step) => step.kind === "slot" && valueAt(walk.slots, step.target) === ""),
+    ...hits((step) => step.kind === "slot" && (walk.values[step.key] ?? "") === ""),
     ...hits((step) => step.kind === "word"),
   ];
   if (exact !== undefined) return exact;
@@ -160,149 +138,113 @@ function place(
   const step = steps[index];
   if (step?.kind !== "slot") return null;
 
-  const raw = words[at]?.value ?? "";
-  const value = step.holds === "symbol" ? raw.toUpperCase() : raw;
-  return { step, index, hit: { length: 1, choice: null, value } };
+  return { step, index, hit: { length: 1, value: words[at]?.value ?? "" } };
 }
 
-/// The value a hit writes. A generic action's input takes the choice's address.
-function writtenValue(step: SlotStep, hit: Hit): string {
-  return "input" in step.target ? (hit.choice?.address ?? hit.value) : hit.value;
-}
-
-/// The walk after the word or phrase at `at`, and how many words it took.
-function walkOne(walk: Walk, words: Word[], at: number, steps: Step[], context: Context) {
-  const placed = place(walk, words, at, steps, context);
+function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
+  const placed = place(walk, words, at, slot);
   if (placed === null) {
     const extra: Role = { kind: "extra" };
     return { walk: { ...walk, roles: [...walk.roles, extra] }, length: 1 };
   }
 
   const { step, index, hit } = placed;
-  const role: Role =
-    step.kind === "word" ? { kind: "word" } : { kind: "slot", key: targetKey(step.target) };
-  const slots =
-    step.kind === "slot" ? withValue(walk.slots, step.target, writtenValue(step, hit)) : walk.slots;
+  const role: Role = step.kind === "word" ? { kind: "word" } : { kind: "slot", key: step.key };
+  const values = step.kind === "slot" ? { ...walk.values, [step.key]: hit.value } : walk.values;
   const roles = [...walk.roles, ...Array.from({ length: hit.length }, () => role)];
-  return { walk: { slots, roles, next: Math.max(walk.next, index + 1) }, length: hit.length };
+  return { walk: { values, roles, next: Math.max(walk.next, index + 1) }, length: hit.length };
 }
 
-/// The modifier whose words start at `at`.
-export function modifierAt(options: Modifier[], words: Word[], at: number): Modifier | undefined {
+/// The option whose words start at `at`.
+export function optionAt(options: OptionStep[], words: Word[], at: number): OptionStep | undefined {
   return options.find((option) =>
     option.words.every((part, offset) => words[at + offset]?.value.toLowerCase() === part)
   );
 }
 
-/// The walk after a modifier's words and its value. "none" clears an optional address, and a
-/// contact's name writes its address. A modifier with no value yet sets nothing.
-function walkModifier(walk: Walk, words: Word[], at: number, option: Modifier, context: Context) {
+/// The walk after an option's words and its value. "none" sets an empty value.
+function walkOption(walk: Walk, words: Word[], at: number, option: OptionStep, slot: SlotContext) {
   const phrase = Array.from(option.words, (): Role => ({ kind: "word" }));
-  const valueIndex = at + option.words.length;
-  const typed = words[valueIndex]?.value;
+  const valueAt = at + option.words.length;
+  const typed = words[valueAt]?.value;
   if (typed === undefined)
     return { walk: { ...walk, roles: [...walk.roles, ...phrase] }, length: phrase.length };
 
-  const here = { ...context, slots: walk.slots };
-  const exact =
-    typed.toLowerCase() === "none" ? null : exactHit(option.slot, words, valueIndex, here);
-  const value =
-    typed.toLowerCase() === "none" ? "" : exact === null ? typed : writtenValue(option.slot, exact);
-  const role: Role = { kind: "slot", key: targetKey(option.slot.target) };
+  const none = typed.toLowerCase() === "none";
+  const here = { ...slot, values: walk.values };
+  const exact = none ? null : exactHit(option.slot, words, valueAt, here);
+  const length = exact?.length ?? 1;
+  const valueRoles = Array.from({ length }, (): Role => ({ kind: "slot", key: option.slot.key }));
+  const values = { ...walk.values, [option.slot.key]: none ? "" : (exact?.value ?? typed) };
+
   return {
-    walk: {
-      ...walk,
-      slots: withValue(walk.slots, option.slot.target, value),
-      roles: [...walk.roles, ...phrase, role],
-    },
-    length: phrase.length + 1,
+    walk: { ...walk, values, roles: [...walk.roles, ...phrase, ...valueRoles] },
+    length: phrase.length + length,
   };
 }
 
-export function baseSlots(scope: Scope): Slots {
-  return { ...EMPTY_SLOTS, multisig: scope.kind === "multisig" ? scope.name : "" };
+/// The intent slot, when it is the step that the walk fills next.
+function intentNext(walk: Walk, steps: Step[]): SlotStep | null {
+  const step = steps.find((candidate, index) => index >= walk.next && candidate.kind === "slot");
+  return step?.kind === "slot" && step.type.kind === "intent" ? step : null;
 }
 
-export function parse(words: Word[], wallet: WalletState, scope: Scope): Parsed {
-  const slots = baseSlots(scope);
-  const verb = verbOf(words, wallet, scope);
+function nestedRoles(roles: Role[], key: string): Role[] {
+  return roles.map((role) =>
+    role.kind === "slot" ? { kind: "slot", key: `${key}/${role.key}` } : role
+  );
+}
+
+export function parseIn(words: Word[], context: CommandContext, acting: Acting): Parsed {
+  const verb = verbOf(words, actionsIn(context.offered, acting.scope));
   if (verb === null) {
-    return { action: null, slots, roles: words.map(() => ({ kind: "extra" })), next: 0 };
+    const roles = words.map((): Role => ({ kind: "extra" }));
+    return { action: null, values: {}, nested: null, acting, roles, next: 0 };
   }
 
   const { action } = verb;
-  const steps = stepsOf(action, wallet);
-  const options = optionsOf(action, wallet);
-  const context: Context = { action, slots, wallet, scope };
-  let walk: Walk = {
-    slots,
-    roles: Array.from({ length: verb.length }, (): Role => ({ kind: "verb" })),
-    next: 0,
-  };
+  const slot: SlotContext = { context, action, values: {}, acting };
+  const verbRoles = Array.from({ length: verb.length }, (): Role => ({ kind: "verb" }));
+  let walk: Walk = { values: {}, roles: verbRoles, next: 0 };
   let at = verb.length;
+
   while (at < words.length) {
-    const option = modifierAt(options, words, at);
+    const intent = intentNext(walk, action.phrase.steps);
+    const option = optionAt(action.phrase.options, words, at);
+    if (intent !== null && option === undefined) {
+      const innerActing = nestedActing(context, acting, action, walk.values);
+      const inner = parseIn(words.slice(at), context, innerActing);
+      const roles = [...walk.roles, ...nestedRoles(inner.roles, intent.key)];
+      const next = action.phrase.steps.indexOf(intent) + 1;
+      const nested = { key: intent.key, parsed: inner, at };
+      return { action, values: walk.values, nested, acting, roles, next };
+    }
+
     const step =
       option === undefined
-        ? walkOne(walk, words, at, steps, context)
-        : walkModifier(walk, words, at, option, context);
+        ? walkOne(walk, words, at, slot)
+        : walkOption(walk, words, at, option, slot);
     walk = step.walk;
     at += step.length;
   }
 
-  return { action, ...walk };
+  return { action, ...walk, nested: null, acting };
 }
 
-/// A command written from slots, and where its caret goes: the first empty slot, or the end.
+export function parse(words: Word[], context: CommandContext): Parsed {
+  return parseIn(words, context, topActing(context));
+}
+
+/// A command written from values, and where its caret goes: the first empty slot, or the end.
 export interface Placement {
   text: string;
   caret: number;
 }
 
-/// The command that names `slots` for `action`, so a pick or a form edit shows in the box. Filler
-/// words show up to the last filled slot. An empty slot before a filled one leaves a gap for the
-/// caret, as in "swap  SOL GLAS".
-export function commandAt(
-  action: Action,
-  slots: Slots,
-  wallet: WalletState,
-  scope: Scope
-): Placement {
-  const context: Context = { action, slots, wallet, scope };
-  const steps = stepsOf(action, wallet);
-  const filled = steps.map((step) => step.kind === "slot" && valueAt(slots, step.target) !== "");
-  const keyOf = (step: SlotStep, value: string) =>
-    choicesFor(step, context, "match").find(
-      (choice) => choice.value === value || choice.address === value
-    )?.key ?? value;
-  const parts = steps.slice(0, filled.lastIndexOf(true) + 1).map((step) => {
-    if (step.kind === "word") return step.words[0] ?? "";
+/// The command that starts `action`, with the caret after its verb and the filler words before its
+/// first slot.
+export function commandAt(action: Action): Placement {
+  const text = `${[action.phrase.verb, ...fillersFrom(action.phrase.steps, 0)].join(" ")} `;
 
-    const value = valueAt(slots, step.target);
-    return value === "" ? null : quoted(keyOf(step, value));
-  });
-  const modifiers = optionsOf(action, wallet)
-    .filter((option) => isSet(slots, option.slot.target))
-    .flatMap((option) => {
-      const value = valueAt(slots, option.slot.target);
-      return [...option.words, value === "" ? "none" : quoted(keyOf(option.slot, value))];
-    });
-  const verb = verbsOf(action, wallet, scope)[0] ?? "";
-  const text = `${[verb, ...parts.map((part) => part ?? ""), ...modifiers].join(" ")} `;
-  const gap = parts.indexOf(null);
-  const caret =
-    gap === -1
-      ? text.length
-      : [verb, ...parts.slice(0, gap).map((part) => part ?? "")].join(" ").length + 1;
-
-  return { text, caret };
-}
-
-export function commandText(
-  action: Action,
-  slots: Slots,
-  wallet: WalletState,
-  scope: Scope
-): string {
-  return commandAt(action, slots, wallet, scope).text;
+  return { text, caret: text.length };
 }

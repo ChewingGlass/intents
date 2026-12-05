@@ -1,0 +1,58 @@
+// One action for each offered interface that writes. A multisig's page offers the actions that name
+// a multisig, and fills it. The wallet page offers the others.
+
+import type { InterfaceDefinition } from "@sdp/intents-client/service";
+
+import { type Phrase, phraseOf, type ScopeKind, scopeFills } from "./grammar";
+import type { Offered } from "./offered";
+
+export interface Action {
+  id: string;
+  version: string;
+  definition: InterfaceDefinition;
+  phrase: Phrase;
+}
+
+const phrases = new WeakMap<InterfaceDefinition, Map<ScopeKind, Phrase | null>>();
+
+function cachedPhrase(definition: InterfaceDefinition, offered: Offered, scope: ScopeKind) {
+  const known = phrases.get(definition) ?? new Map<ScopeKind, Phrase | null>();
+  phrases.set(definition, known);
+  if (!known.has(scope)) known.set(scope, phraseOf(definition, offered.definitions, scope));
+
+  return known.get(scope) ?? null;
+}
+
+function belongsIn(definition: InterfaceDefinition, scope: ScopeKind): boolean {
+  const named = definition.inputs.some((input) => scopeFills(input, "multisig"));
+  return scope === "multisig" ? named : !named;
+}
+
+/// The actions of a scope. A nested command takes the wallet's actions.
+export function actionsIn(offered: Offered, scope: ScopeKind): Action[] {
+  return [...offered.definitions.values()].flatMap((definition) => {
+    const phrase = cachedPhrase(definition, offered, scope);
+    if (definition.read === true || phrase === null || !belongsIn(definition, scope)) return [];
+
+    return [{ id: definition.id, version: definition.version, definition, phrase }];
+  });
+}
+
+/// `chewing.glass/token.transfer@^1` for version `1.2.0`.
+export function caretRange(id: string, version: string): string {
+  return `${id}@^${version.split(".")[0] ?? "1"}`;
+}
+
+/// The name of an implementation without the words of its interface's name, such as "kamino lend"
+/// for `kamino.lend.vault.deposit` of `vault.deposit`.
+export function implementationName(implementation: string, interfaceId: string): string {
+  const parts = (id: string) => (withoutOrganization(id).split("@")[0] ?? "").split(".");
+  const own = new Set(parts(interfaceId));
+  const left = parts(implementation).filter((part) => !own.has(part));
+
+  return left.map((part) => part.replace(/([A-Z])/g, " $1").toLowerCase()).join(" ");
+}
+
+function withoutOrganization(id: string): string {
+  return id.split("/")[1] ?? id;
+}

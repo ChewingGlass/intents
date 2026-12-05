@@ -6,12 +6,12 @@ import { useEffect, useState } from "react";
 
 import type { Contact } from "@/data";
 import { service } from "@/devnet/config";
-import { discover } from "@/devnet/discovery";
 import { fail } from "@/devnet/errors";
 import { readMultisig } from "@/devnet/multisig-reading";
 import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
+import { discover } from "@/model/offered";
 
 /// Only the owner's actions, which refresh the reads when they land, and incoming transfers change
 /// the vault. So the page reads it again each minute, and when the person comes back to the tab.
@@ -89,12 +89,12 @@ export function useHistory(vault: string) {
 
 /// Each multisig the vault belongs to, by its address. Other members vote from their own wallets, so
 /// the page reads the multisigs again on the vault's interval.
-export function useMultisigs(addresses: string[], vault: string, feePayer: string) {
+export function useMultisigs(addresses: string[]) {
   return useQueries({
     queries: addresses.map((address) => ({
       queryKey: multisigKey(address),
       queryFn: async () =>
-        (await readMultisig(address, vault, feePayer)) ??
+        (await readMultisig(address)) ??
         fail({ kind: "notOnDevnet", reason: `${address} is no longer a Squads multisig.` }),
       refetchInterval: VAULT_REFRESH_MS,
     })),

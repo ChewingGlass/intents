@@ -13,7 +13,7 @@ import { serviceCall } from "@/devnet/service-call";
 
 export interface IntentRequest {
   interface: string;
-  implementation?: string;
+  implementation: string;
   inputs: Record<string, unknown>;
 }
 
@@ -27,43 +27,6 @@ export interface Planned {
 
 const WAIT_FALLBACK_MS = 2000;
 
-/// `chewing.glass/token.transfer@^1` for version `1.2.0`.
-export function caretRange(id: string, version: string): string {
-  return `${id}@^${version.split(".")[0]}`;
-}
-
-/// The first approved implementation that applies to the inputs, when the intent leaves it open.
-/// The registry decides which apply, from each implementation's `applies` checks.
-export async function resolved(
-  intent: IntentRequest,
-  payer: Pick<FeePayer, "address">
-): Promise<IntentRequest> {
-  if (intent.implementation !== undefined) return intent;
-
-  const [id = "", version = "1.0.0"] = intent.interface.split("@");
-  const candidates = await serviceCall(() =>
-    service.matches(id, version, {
-      inputs: intent.inputs,
-      payers: { fee: payer.address },
-    })
-  );
-  const chosen = candidates.find(
-    (candidate) => candidate.approved && candidate.status === "applies"
-  );
-
-  if (chosen === undefined) {
-    const reasons = candidates.map(
-      (candidate) => `${candidate.id}: ${candidate.reason ?? candidate.status}`
-    );
-    return fail({
-      kind: "notOnDevnet",
-      reason: `No implementation on devnet applies.\n${reasons.join("\n")}`,
-    });
-  }
-
-  return { ...intent, implementation: caretRange(chosen.id, chosen.version) };
-}
-
 /// The bunker that acts, and the lane whose nonce its text names (`@/devnet/lanes`).
 export interface Acting {
   vault: string;
@@ -76,7 +39,6 @@ export async function plan(
   payer: FeePayer,
   acting: Acting
 ): Promise<Planned> {
-  const chosen = await resolved(intent, payer);
   const answer = await serviceCall(() =>
     service.start({
       wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
@@ -84,7 +46,7 @@ export async function plan(
       kind: "plan",
       cluster: CLUSTER,
       payers: { fee: payer.address },
-      intents: [chosen],
+      intents: [intent],
     })
   );
   const first = answer.next.kind === "sign" ? answer.next.steps[0] : undefined;
@@ -96,7 +58,7 @@ export async function plan(
     });
   }
 
-  return { answer, text: first, intent: chosen };
+  return { answer, text: first, intent };
 }
 
 /// The owner signs the planned text, then the page sends each transaction. Returns the signatures

@@ -2,7 +2,8 @@ import { RiCheckLine } from "@remixicon/react";
 
 import type { Planned } from "@/devnet/intent";
 
-/// The exact text that the owner's wallet shows, and what the transaction checks onchain.
+/// The exact text that the owner's wallet shows, and the guarantees that the chain checks, as the
+/// service rendered them.
 export function SignedText(props: {
   planned: Planned;
   guarantees: string[];

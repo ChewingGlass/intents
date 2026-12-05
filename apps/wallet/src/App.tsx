@@ -1,8 +1,6 @@
 import { Address } from "@solana/ui/address";
-import { Button } from "@solana/ui/button";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import type { StartedAction } from "@/command/grammar";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
@@ -27,8 +25,6 @@ import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import {
   type Activity,
-  actionOf,
-  INITIAL_WALLET,
   type Landed,
   landedOnDevnet,
   type MultisigAccount,
@@ -112,11 +108,7 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
   const book = useBook(session.bunker.vault);
   const validators = useValidators();
   const offered = useOffered(organizations);
-  const multisigReads = useMultisigs(
-    saved.map((entry) => entry.address),
-    session.bunker.vault,
-    session.payer.address
-  );
+  const multisigReads = useMultisigs(saved.map((entry) => entry.address));
   const reading = vault.data;
   const multisigs = saved.flatMap((entry, at) => {
     const read = multisigReads[at]?.data;
@@ -124,7 +116,6 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
   });
 
   const wallet: WalletState = {
-    ...INITIAL_WALLET,
     multisigs,
     holdings: reading?.holdings ?? [],
     earn: reading?.earn ?? [],
@@ -132,8 +123,6 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
     stakes: reading?.stakes ?? [],
     validators: validators.data ?? [],
     collectibles: reading?.collectibles ?? [],
-    mintable: reading?.mintable ?? [],
-    coins: reading?.coins ?? [],
     book: book.data ?? [],
     offered: offered.data ?? null,
     vault: session.bunker.vault,
@@ -276,32 +265,6 @@ function WalletPage(props: {
   onLanded: (landed: Landed) => void;
   activity: Activity[];
 }) {
-  const [picked, setPicked] = useState<StartedAction | null>(null);
-  const trade = (label: string, slots: { token: string; toToken: string }) => (
-    <Button
-      size="sm"
-      variant="secondary"
-      disabled={picked !== null}
-      onClick={() =>
-        setPicked({
-          id: `swap-${label}-${slots.token}-${slots.toToken}`,
-          label,
-          action: actionOf("swap"),
-          slots,
-        })
-      }
-    >
-      {label}
-    </Button>
-  );
-  const coinActions = (symbol: string) =>
-    props.wallet.coins.some((coin) => coin.symbol === symbol) ? (
-      <>
-        {trade("Buy", { token: "SOL", toToken: symbol })}
-        {trade("Sell", { token: symbol, toToken: "SOL" })}
-      </>
-    ) : null;
-
   return (
     <Page
       title="Wallet"
@@ -313,16 +276,11 @@ function WalletPage(props: {
         scope={{ kind: "wallet" }}
         title="I want to…"
         description="Your wallet shows you exactly what will happen onchain, and that is what you sign."
-        picked={picked}
-        onPick={setPicked}
       />
       <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
-          <Holdings
-            holdings={props.wallet.holdings}
-            actions={(holding) => coinActions(holding.symbol)}
-          />
-          <Positions wallet={props.wallet} busy={picked !== null} onPick={setPicked} />
+          <Holdings holdings={props.wallet.holdings} />
+          <Positions wallet={props.wallet} />
           <Collectibles wallet={props.wallet} />
         </div>
         <ActivityList activity={props.activity} wallet={props.wallet} />

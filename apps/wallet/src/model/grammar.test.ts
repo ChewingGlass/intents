@@ -1,0 +1,78 @@
+import { describe, expect, it } from "vitest";
+
+import { templateOf } from "@/command/template";
+import { actionsIn, implementationName } from "@/model/actions";
+import { phraseOf } from "@/model/grammar";
+import { definition, OFFERED } from "@/test/definitions";
+
+const phrase = (id: string, scope: "wallet" | "multisig" = "wallet") => {
+  const found = phraseOf(definition(`chewing.glass/${id}`), OFFERED.definitions, scope);
+  if (found === null) throw new Error(`no phrase for ${id}`);
+  return found;
+};
+
+const template = (id: string, scope: "wallet" | "multisig" = "wallet") => {
+  const found = phrase(id, scope);
+  return [found.verb, ...templateOf(found.steps)].join(" ");
+};
+
+const options = (id: string) => phrase(id).options.map((option) => option.words.join(" "));
+
+describe("grammar", () => {
+  it("takes the verb and the slots from the display", () => {
+    expect(template("token.transfer")).toBe("send <amount> <mint> to <to>");
+    expect(template("token.transferAll")).toBe("send all <mint> to <to>");
+    expect(template("token.close")).toBe("close <mint>");
+    expect(template("stake.delegate")).toBe("stake <amount> with <validator>");
+  });
+
+  it("drops an input that a read fills, with the words that introduce it", () => {
+    expect(template("token.swap")).toBe("swap <amount> <sell> for <buy>");
+    expect(template("collectible.mint")).toBe("mint collectible <name> with metadata <uri>");
+    expect(template("token.create")).toBe(
+      "create token <name> <symbol> with metadata <uri> and mint <supply>"
+    );
+  });
+
+  it("offers optional inputs, defaults, unbound read inputs, and via as options", () => {
+    expect(options("token.transfer")).toEqual(["memo", "via"]);
+    expect(options("token.swap")).toEqual(["pool", "slippage bps", "via"]);
+    expect(options("token.create")).toEqual([
+      "decimals",
+      "mint authority",
+      "freeze authority",
+      "via",
+    ]);
+  });
+
+  it("fills the multisig from the scope, and moves the intent slot to the end", () => {
+    expect(template("multisig.propose", "multisig")).toBe("propose transaction <transaction>");
+    expect(template("multisig.approve", "multisig")).toBe(
+      "approve transaction <transaction index>"
+    );
+  });
+
+  it("offers an action that names a multisig only on a multisig's page", () => {
+    const ids = (scope: "wallet" | "multisig") =>
+      actionsIn(OFFERED, scope).map((action) => action.id);
+    expect(ids("multisig")).toContain("chewing.glass/multisig.approve");
+    expect(ids("wallet")).not.toContain("chewing.glass/multisig.approve");
+    expect(ids("wallet")).toContain("chewing.glass/multisig.create");
+    expect(ids("wallet")).not.toContain("chewing.glass/token.swap.quote");
+  });
+
+  it("names an implementation without its interface's words", () => {
+    expect(
+      implementationName("chewing.glass/kamino.lend.vault.deposit", "chewing.glass/vault.deposit")
+    ).toBe("kamino lend");
+    expect(implementationName("chewing.glass/token2022.create", "chewing.glass/token.create")).toBe(
+      "token2022"
+    );
+    expect(
+      implementationName(
+        "chewing.glass/metaplex.tokenMetadata.mint",
+        "chewing.glass/collectible.mint"
+      )
+    ).toBe("metaplex token metadata");
+  });
+});

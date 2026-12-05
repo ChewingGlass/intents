@@ -10,7 +10,6 @@ import { fail } from "@/devnet/errors";
 import { LAMPORTS_PER_SOL, lamports, multipleAccounts, type RawAccount, rpc } from "@/devnet/rpc";
 import { programAddress } from "@/devnet/verifier";
 import {
-  type MintableToken,
   SOL_MINT,
   TOKEN_2022_PROGRAM,
   TOKEN_METADATA_PROGRAM,
@@ -116,16 +115,14 @@ const ParsedMints = z.object({
 export interface MintFacts {
   /** The name and symbol of each mint with metadata. A mint with none is left out. */
   names: Map<string, MintName>;
-  /** The mints whose mint authority is `owner`, so `owner` can mint more of them. */
-  mintable: MintableToken[];
   /** The Token Metadata NFTs among the mints. They are collectibles, not holdings. */
   nfts: Collectible[];
 }
 
 /// A Token-2022 mint names itself in its metadata extension. A classic mint names itself in its
 /// Metaplex Token Metadata account.
-export async function mintFacts(mints: string[], owner: string): Promise<MintFacts> {
-  if (mints.length === 0) return { names: new Map(), mintable: [], nfts: [] };
+export async function mintFacts(mints: string[]): Promise<MintFacts> {
+  if (mints.length === 0) return { names: new Map(), nfts: [] };
 
   const { value } = await rpc(
     "getMultipleAccounts",
@@ -153,12 +150,6 @@ export async function mintFacts(mints: string[], owner: string): Promise<MintFac
   return {
     names: new Map([...extensionNames, ...metaplex.names]),
     nfts: metaplex.nfts,
-    mintable: mints.flatMap((mint, index) => {
-      const account = value[index];
-      return account?.data.parsed?.info.mintAuthority === owner
-        ? [{ mint, program: account.owner }]
-        : [];
-    }),
   };
 }
 

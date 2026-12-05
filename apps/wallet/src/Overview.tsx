@@ -1,14 +1,11 @@
 import { RiImageLine, RiStackLine } from "@remixicon/react";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
-import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
-import type { StartedAction } from "@/command/grammar";
 import { short } from "./addresses";
-import { type ActionId, actionOf, type CollectibleStandard, type WalletState } from "./data";
+import type { CollectibleStandard, WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
-import { PROVIDERS } from "./providers";
 import { balance, formatAmount } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
@@ -70,16 +67,9 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
   );
 }
 
-/// Each stake and loan, with the action that undoes it.
-export function Positions(props: {
-  wallet: WalletState;
-  busy: boolean;
-  onPick: (started: StartedAction) => void;
-}) {
+/// Each stake and loan. The box undoes one: its stake account or its vault is a suggestion there.
+export function Positions(props: { wallet: WalletState }) {
   if (props.wallet.stakes.length === 0 && props.wallet.earn.length === 0) return null;
-
-  const start = (id: ActionId, key: string, slots: StartedAction["slots"]) =>
-    props.onPick({ id: `${id}-${key}`, label: actionOf(id).title, action: actionOf(id), slots });
 
   return (
     <section className="flex flex-col gap-xs" aria-labelledby="positions">
@@ -100,16 +90,6 @@ export function Positions(props: {
             </List.Content>
             <List.End>
               <Badge tone={STATUS[stake.status].tone}>{STATUS[stake.status].label}</Badge>
-              {stake.status !== "deactivating" && (
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  disabled={props.busy}
-                  onClick={() => start("unstake", stake.id, { position: stake.id })}
-                >
-                  Unstake
-                </Button>
-              )}
             </List.End>
           </List.Item>
         ))}
@@ -126,21 +106,6 @@ export function Positions(props: {
               </List.Title>
               <List.Description>With Kamino Lend</List.Description>
             </List.Content>
-            <List.End>
-              <Button
-                size="sm"
-                variant="secondary"
-                disabled={props.busy}
-                onClick={() =>
-                  start("withdraw", position.asset, {
-                    token: position.asset,
-                    provider: PROVIDERS.kaminoLendWithdraw.name,
-                  })
-                }
-              >
-                Withdraw
-              </Button>
-            </List.End>
           </List.Item>
         ))}
       </List.Root>

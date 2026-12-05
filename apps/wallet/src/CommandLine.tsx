@@ -2,7 +2,6 @@
 // slot at the caret, the ghost text names what comes next, and Enter signs a complete command.
 
 import { Input } from "@solana/ui/input";
-import { Spinner } from "@solana/ui/spinner";
 import { GROUP_LABEL, ITEM, LIST_SURFACE } from "@solana/ui/surfaces";
 import {
   type KeyboardEvent,
@@ -12,22 +11,21 @@ import {
   useRef,
   useState,
 } from "react";
-import { targetKey } from "@/command/derive";
-import { isSet, optionsOf, type Scope, type SlotStep, stepsOf, valueAt } from "@/command/grammar";
+
+import type { CommandContext } from "@/command/context";
 import { browse } from "@/command/history";
 import type { Parsed, Placement, Role } from "@/command/parse";
+import { checked, isComplete } from "@/command/problems";
 import { type Hint, hintAt, type Suggestion } from "@/command/suggest";
 import { wordsOf } from "@/command/words";
-import type { WalletState } from "./data";
 import type { Flow } from "./Flow";
-import { type Problems, problemsOf } from "./validate";
+import { SlotChips } from "./SlotChips";
 
 interface Props {
   inputRef: RefObject<HTMLInputElement | null>;
   text: string;
   parsed: Parsed;
-  wallet: WalletState;
-  scope: Scope;
+  context: CommandContext;
   flow: Flow;
   history: string[];
   /** A command written from outside the box, with where its caret goes. */
@@ -49,8 +47,7 @@ interface BoxState {
 
 const CLOSED: BoxState = { caret: 0, highlight: -1, open: false, browsing: -1, draft: "" };
 
-/// Where the caret goes once React writes new text. A placement, an accepted suggestion or a
-/// history entry sets it.
+/// Where the caret goes once React writes new text.
 function useCaretTarget(inputRef: RefObject<HTMLInputElement | null>) {
   const target = useRef<number | null>(null);
 
@@ -79,14 +76,12 @@ function useCommandBox(props: Props) {
   }
 
   const caret = Math.min(box.caret, props.text.length);
-  const hint = hintAt(props.text, caret, props.wallet, props.scope);
+  const hint = hintAt(props.text, caret, props.context);
   const { phase, preview } = props.flow;
-  const complete =
-    props.parsed.action !== null &&
-    Object.keys(problemsOf(props.parsed.action, props.parsed.slots, props.wallet)).length === 0;
+  const complete = props.parsed.action !== null && isComplete(checked(props.parsed, props.context));
   const atEnd = caret === props.text.length;
   // A whole command keeps the list closed so its preview shows, until a space asks for options.
-  const resting = complete && atEnd && !/\s$/.test(props.text);
+  const resting = complete && atEnd && !/\s$/.test(props.text) && preview.kind !== "problem";
   const listShown = box.open && phase === "draft" && hint.header !== null && !resting;
 
   const write = (text: string, next: Partial<BoxState>) => {
@@ -95,7 +90,6 @@ function useCommandBox(props: Props) {
     props.onText(text);
   };
 
-  /// Writes `insert` over the caret word, or over the typed verb, and puts the caret after it.
   const replace = (insert: string) => {
     const before = props.text.slice(0, hint.start);
     const after = props.text.slice(hint.end).trimStart();
@@ -106,8 +100,8 @@ function useCommandBox(props: Props) {
     });
   };
 
-  const type = (text: string, caret: number) => {
-    setBox((current) => ({ ...current, caret, open: true, highlight: -1, browsing: -1 }));
+  const type = (text: string, at: number) => {
+    setBox((current) => ({ ...current, caret: at, open: true, highlight: -1, browsing: -1 }));
     props.onText(text);
   };
 
@@ -129,11 +123,11 @@ function useCommandBox(props: Props) {
     }));
   };
 
+  const ready = phase === "draft" && preview.kind === "ready";
   return {
     box,
     setBox,
     hint,
-    caret,
     atEnd,
     complete,
     listShown,
@@ -141,38 +135,33 @@ function useCommandBox(props: Props) {
     type,
     walkHistory,
     moveHighlight,
-    ready: phase === "draft" && preview.kind === "ready",
+    ready,
   };
 }
 
 type Box = ReturnType<typeof useCommandBox>;
 
+function onArrow(event: KeyboardEvent<HTMLInputElement>, box: Box) {
+  event.preventDefault();
+  const up = event.key === "ArrowUp";
+  if (box.box.browsing >= 0 || !box.listShown) box.walkHistory(up ? 1 : -1);
+  else box.moveHighlight(up ? -1 : 1);
+}
+
 function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
   const { phase } = props.flow;
-  if (phase === "done") {
-    if (event.key === "Enter" || event.key === "Escape") {
-      event.preventDefault();
-      props.onClear();
-    }
-    return;
+  if (phase === "done" && (event.key === "Enter" || event.key === "Escape")) {
+    event.preventDefault();
+    props.onClear();
   }
-
   if (phase !== "draft") return;
 
   const highlighted = box.listShown ? box.hint.items[box.box.highlight] : undefined;
-  const browsing = box.box.browsing >= 0;
-
   switch (event.key) {
     case "ArrowUp":
-    case "ArrowDown": {
-      event.preventDefault();
-      const up = event.key === "ArrowUp";
-      const history = browsing || !box.listShown;
-      if (history) box.walkHistory(up ? 1 : -1);
-      else box.moveHighlight(up ? -1 : 1);
-      return;
-    }
-    case "Tab": {
+    case "ArrowDown":
+      return onArrow(event, box);
+    case "Tab":
       if (event.shiftKey || props.text === "") return;
 
       event.preventDefault();
@@ -180,28 +169,23 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
       else if (box.hint.tab !== null) box.replace(box.hint.tab);
       else if (box.listShown) box.moveHighlight(1);
       return;
-    }
-    case "Enter": {
+    case "Enter":
       event.preventDefault();
       if (highlighted !== undefined) box.replace(highlighted.insert);
       else if (box.ready) props.flow.sign();
       else if (!box.complete && box.hint.tab !== null) box.replace(box.hint.tab);
       return;
-    }
-    case "Escape": {
+    case "Escape":
       event.preventDefault();
       if (box.listShown) box.setBox((current) => ({ ...current, open: false, highlight: -1 }));
       else props.onClear();
       return;
-    }
-    case "ArrowRight": {
-      const { tab, completion } = box.hint;
-      if (!box.atEnd || completion === "" || tab === null) return;
+    case "ArrowRight":
+      if (!box.atEnd || box.hint.completion === "" || box.hint.tab === null) return;
 
       event.preventDefault();
-      box.replace(tab);
+      box.replace(box.hint.tab);
       return;
-    }
   }
 }
 
@@ -209,7 +193,7 @@ export function CommandLine(props: Props) {
   const box = useCommandBox(props);
   const listId = useId();
   const overlay = useRef<HTMLDivElement>(null);
-  const { phase } = props.flow;
+  const draft = props.flow.phase === "draft";
   const highlighted = box.listShown ? box.box.highlight : -1;
   const followScroll = (input: HTMLInputElement) => {
     if (overlay.current !== null) overlay.current.scrollLeft = input.scrollLeft;
@@ -230,7 +214,7 @@ export function CommandLine(props: Props) {
           aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
           autoComplete="off"
           spellCheck={false}
-          readOnly={phase !== "draft"}
+          readOnly={!draft}
           placeholder={props.placeholder}
           value={props.text}
           onChange={(event) => box.type(event.currentTarget.value, caretFrom(event.currentTarget))}
@@ -249,20 +233,16 @@ export function CommandLine(props: Props) {
           text={props.text}
           parsed={props.parsed}
           hint={box.hint}
-          ghost={box.atEnd && phase === "draft"}
+          ghost={box.atEnd && draft}
         />
       </div>
 
-      <div className="flex flex-wrap items-start justify-between gap-x-md gap-y-2xs">
-        <SlotChips
-          parsed={props.parsed}
-          active={box.hint.active}
-          wallet={props.wallet}
-          draft={phase === "draft"}
-        />
-        <CommandStatus flow={props.flow} wallet={props.wallet} complete={box.complete} />
-      </div>
-      <CommandProblems {...props} hint={box.hint} />
+      <SlotChips
+        parsed={props.parsed}
+        context={props.context}
+        flow={props.flow}
+        active={box.hint.active}
+      />
 
       {box.listShown && (
         <SuggestionList
@@ -324,129 +304,6 @@ function Overlay(props: {
         </>
       )}
     </div>
-  );
-}
-
-/// The command's slots in order, each with what the command fills it with. The caret's slot is
-/// marked, so it is clear which value the list offers. Problems show only while it can change.
-function SlotChips(props: {
-  parsed: Parsed;
-  active: Role | null;
-  wallet: WalletState;
-  draft: boolean;
-}) {
-  const { action, slots } = props.parsed;
-  if (action === null) {
-    return <span className="type-body-xs text-subtle">Start with an action</span>;
-  }
-
-  const problems = props.draft ? problemsOf(action, slots, props.wallet) : {};
-  const shortened = (value: string) =>
-    value.length > 20 && !/\s/.test(value) ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
-  const chipOf = (step: SlotStep, label: string, value: string) => {
-    const key = targetKey(step.target);
-    return {
-      key,
-      label,
-      value: shortened(value),
-      active: props.active?.kind === "slot" && props.active.key === key,
-      problem: problemOf(step, problems) !== undefined,
-    };
-  };
-  const template = stepsOf(action, props.wallet).flatMap((step) =>
-    step.kind === "slot"
-      ? [chipOf(step, step.label.toLowerCase(), valueAt(slots, step.target))]
-      : []
-  );
-  const modifiers = optionsOf(action, props.wallet)
-    .filter((option) => isSet(slots, option.slot.target))
-    .map((option) =>
-      chipOf(option.slot, option.words.join(" "), valueAt(slots, option.slot.target) || "none")
-    );
-  const chips = [...template, ...modifiers];
-
-  return (
-    <ul className="flex min-w-0 flex-wrap items-center gap-2xs" aria-label="Slots">
-      <li className="type-body-xs-strong text-strong">{action.title}</li>
-      {chips.map((chip) => (
-        <li
-          key={chip.key}
-          aria-current={chip.active ? "step" : undefined}
-          className={`inline-flex max-w-full items-baseline gap-1 rounded-full border px-2 py-px type-body-xs ${
-            chip.active
-              ? "border-brand bg-brand-subtle"
-              : chip.value === ""
-                ? "border-dashed border-default"
-                : chip.problem
-                  ? "border-danger"
-                  : "border-default"
-          }`}
-        >
-          <span className="text-subtle">{chip.label}</span>
-          {chip.value !== "" && <span className="truncate text-strong">{chip.value}</span>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/// A slot's problem. A generic action's problems name their field themselves.
-function problemOf(step: SlotStep, problems: Problems): string | undefined {
-  return "page" in step.target ? problems[step.target.page] : problems.values;
-}
-
-/// What Enter does now, or what the signing is waiting for.
-function CommandStatus(props: { flow: Flow; wallet: WalletState; complete: boolean }) {
-  const { phase, preview } = props.flow;
-  const line = (spin: boolean, text: string, tone = "text-subtle") => (
-    <span role="status" className={`flex items-center gap-xs type-body-xs ${tone}`}>
-      {spin && <Spinner aria-hidden />}
-      {text}
-    </span>
-  );
-
-  switch (phase) {
-    case "signing":
-      return line(true, `Waiting for ${props.wallet.ownerWallet}…`);
-    case "landing":
-      return line(true, "Landing on devnet…");
-    case "done":
-      return line(false, "Landed. Press Enter or Esc for the next command", "text-strong");
-    case "draft":
-      if (preview.kind === "ready") return line(false, "Press Enter to sign", "text-brand");
-      if (props.complete && preview.kind === "planning") return line(true, "Planning the text…");
-      return null;
-  }
-}
-
-/// The problems with the slots the command has passed, each named by its slot. The slot at the
-/// caret shows its problem only once no suggestion completes it.
-function CommandProblems(props: Props & { hint: Hint }) {
-  const { action, slots, next } = props.parsed;
-  if (action === null || props.flow.phase !== "draft") return null;
-
-  const problems = problemsOf(action, slots, props.wallet);
-  const { active, items } = props.hint;
-  const typing = items.length > 0 && active?.kind === "slot" ? active.key : null;
-  const lines = stepsOf(action, props.wallet)
-    .slice(0, next)
-    .flatMap((step) => {
-      const problem = step.kind === "slot" ? problemOf(step, problems) : undefined;
-      if (step.kind !== "slot" || problem === undefined || targetKey(step.target) === typing) {
-        return [];
-      }
-
-      const named = "page" in step.target ? `${step.label}: ` : "";
-      return [`${named}${problem.charAt(0).toLowerCase()}${problem.slice(1)}`];
-    });
-  if (lines.length === 0) return null;
-
-  return (
-    <ul className="flex flex-col type-body-xs text-danger" aria-live="polite">
-      {[...new Set(lines)].map((line) => (
-        <li key={line}>{line}</li>
-      ))}
-    </ul>
   );
 }
 

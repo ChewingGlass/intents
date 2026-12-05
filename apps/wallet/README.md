@@ -29,12 +29,17 @@ and deploys both. It needs the Pages variable `SERVICE_ORIGIN` and the repositor
 
 ## What runs on devnet
 
-Every action runs through the service: send, swap on Orca or Pump.fun, stake with a validator,
-Marinade or Jito, unstake, earn on Kamino Lend, launch a coin, mint a collectible, and label an
-address. Before a Jito stake, the page runs the stake pool's update when the pool is behind the
-epoch. The fee payer pays for the update.
+The wallet knows no action, protocol or input by name. It offers one command for each interface that
+the chosen organizations' registry approves, and takes the grammar from the interface's display and
+input declarations. A signer is the acting address, a `new` signer gets a fresh key, a default fills
+what the command leaves out, and each read that the interface declares fills its inputs. The
+service's matches pick the implementation, or the command names one after `via`. The implementation
+binds the read implementation of each read. The service renders the text and the guarantees.
 
-Multisigs are Squads v4 multisigs on devnet, with the vault as a member. The vault creates one
-through `chewing.glass/multisig.create`, and proposes, approves and executes through the service.
-A proposal is named by the intent that its stored check holds. Browser storage keeps the multisigs
-that the owner added, under the vault.
+Suggestions come from the input's type and label kind: the held tokens and the organization's lists,
+the label book, and one table of live entries for validators, stake accounts, multisigs and
+proposals (`src/model/live.ts`).
+
+Multisigs are Squads v4 multisigs on devnet, with the vault as a member. `create multisig` in the box
+creates one, and the multisig's page adds it by address. On that page, `propose transaction` takes
+any other command, which vault 0 signs. Browser storage keeps the multisigs that the owner added.

@@ -1,25 +1,42 @@
-// The chewing.glass interface definitions from `intents/definitions`, as the registry serves them,
-// and a wallet that the registry offers them to.
+// The chewing.glass definitions from `intents/definitions`, and the devnet assets list, as the
+// registry serves them, and a command context that offers every interface.
 
-import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import type { InterfaceDefinition, LabelEntry } from "@sdp/intents-client/service";
 import { z } from "zod";
-import { COVERED, CURATED, type WalletState, withoutVersion } from "@/data";
-import { type GenericAction, genericAction } from "@/generic";
+
+import type { CommandContext, Scope } from "@/command/context";
+import type { WalletState } from "@/data";
+import type { Offered, OfferedImplementation } from "@/model/offered";
 import { testWallet } from "@/test/wallet";
 
-const FILES = import.meta.glob(
+const INTERFACES = import.meta.glob(
   "../../../../intents/definitions/chewing.glass/interfaces/**/*.json",
   {
     eager: true,
     import: "default",
   }
 );
+const IMPLEMENTATIONS = import.meta.glob(
+  "../../../../intents/definitions/chewing.glass/implementations/**/*.json",
+  { eager: true, import: "default" }
+);
+const ASSETS = import.meta.glob("../../../../intents/devnet/labels/assets.json", {
+  eager: true,
+  import: "default",
+});
 
 const ArrayType = z.object({ array: z.string() });
+const Bound = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
 const Definition = z.object({
   id: z.string(),
   version: z.string(),
   read: z.literal(true).optional(),
+  suggestions: z.string().optional(),
+  reads: z
+    .array(
+      z.object({ name: z.string(), interface: z.string(), inputs: z.record(z.string(), Bound) })
+    )
+    .optional(),
   inputs: z.array(
     z.object({
       name: z.string(),
@@ -27,6 +44,9 @@ const Definition = z.object({
       signer: z.boolean().optional(),
       optional: z.boolean().optional(),
       labelKind: z.string().optional(),
+      from: z.string().optional(),
+      default: Bound.optional(),
+      new: z.literal(true).optional(),
       display: z
         .object({
           amount: z
@@ -38,15 +58,50 @@ const Definition = z.object({
   ),
   outputs: z.array(z.object({ name: z.string(), type: z.union([z.string(), ArrayType]) })),
   display: z.string(),
-  postConditions: z.array(z.object({ message: z.string() })),
+  postConditions: z.array(z.looseObject({ message: z.string() })),
+});
+const Implementation = z.object({ id: z.string(), version: z.string(), implements: z.string() });
+const List = z.object({
+  id: z.string(),
+  labels: z.array(z.object({ address: z.string(), label: z.string(), kind: z.string() })),
 });
 
 export const DEFINITIONS: ReadonlyMap<string, InterfaceDefinition> = new Map(
-  Object.values(FILES).map((file) => {
+  Object.values(INTERFACES).map((file) => {
     const definition = Definition.parse(file);
     return [definition.id, definition];
   })
 );
+
+function implementations(): Map<string, OfferedImplementation[]> {
+  const parsed = Object.values(IMPLEMENTATIONS).map((file) => Implementation.parse(file));
+  const groups = new Map<string, OfferedImplementation[]>();
+  for (const implementation of parsed) {
+    const id = implementation.implements.split("@")[0] ?? "";
+    groups.set(id, [
+      ...(groups.get(id) ?? []),
+      { id: implementation.id, version: implementation.version },
+    ]);
+  }
+
+  return groups;
+}
+
+function lists(): Map<string, LabelEntry[]> {
+  return new Map(
+    Object.values(ASSETS).map((file) => {
+      const list = List.parse(file);
+      return [list.id, list.labels];
+    })
+  );
+}
+
+export const OFFERED: Offered = {
+  definitions: DEFINITIONS,
+  implementations: implementations(),
+  lists: lists(),
+  organizations: ["chewing.glass"],
+};
 
 export function definition(id: string): InterfaceDefinition {
   const found = DEFINITIONS.get(id);
@@ -54,41 +109,15 @@ export function definition(id: string): InterfaceDefinition {
   return found;
 }
 
-/// The generic actions for the interfaces that no curated action covers.
-export const GENERIC: GenericAction[] = [...DEFINITIONS.values()]
-  .filter((found) => !COVERED.has(found.id) && found.read !== true)
-  .map(genericAction)
-  .filter((action): action is GenericAction => action !== null);
-
-/// A test wallet that the registry offers every curated action and `generic` to.
-export function offeredWallet(
+export function testContext(
   overrides: Partial<WalletState> = {},
-  generic = GENERIC
-): WalletState {
-  return testWallet({
-    offered: {
-      interfaces: new Set([
-        ...CURATED,
-        ...generic.map((action) => withoutVersion(action.interface)),
-      ]),
-      implementations: new Set([
-        "chewing.glass/orca.whirlpools.swap",
-        "chewing.glass/kamino.lend.vault.deposit",
-        "chewing.glass/kamino.lend.vault.withdraw",
-        "chewing.glass/pumpFun.curve.launch",
-        "chewing.glass/metaplex.core.mint",
-        "chewing.glass/token2022.create",
-        "chewing.glass/splToken.create",
-        "chewing.glass/marinade.liquid",
-        "chewing.glass/splStakePool.liquid",
-        "chewing.glass/stakeProgram.delegate",
-        "chewing.glass/pumpFun.curve.swap.buy",
-        "chewing.glass/pumpFun.curve.swap.sell",
-      ]),
-      definitions: DEFINITIONS,
-      generic,
-      organizations: ["chewing.glass"],
-    },
-    ...overrides,
-  });
+  scope: Scope = { kind: "wallet" },
+  matches: ReadonlyMap<string, readonly string[]> = new Map()
+): CommandContext {
+  return {
+    wallet: testWallet({ offered: OFFERED, ...overrides }),
+    offered: OFFERED,
+    scope,
+    matches,
+  };
 }

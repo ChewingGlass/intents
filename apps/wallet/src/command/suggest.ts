@@ -1,25 +1,14 @@
 // What the box offers for the word under the caret: a header that names the slot, the suggestions
-// for it, the ghost text after the caret, and what Tab writes. Filler words are never offered: an
-// accepted value carries the filler words after it, and the ghost shows them in the template.
+// for it, the ghost text after the caret, and what Tab writes. An accepted value carries the filler
+// words after it, and the ghost shows them in the template.
 
-import { amountUnit, spentFrom, type WalletState } from "@/data";
-import { balance, formatAmount } from "@/tokens";
-import { type Choice, type Context, choicesFor } from "./choices";
-import { targetKey } from "./derive";
-import {
-  actionsIn,
-  fillersFrom,
-  isSet,
-  type Modifier,
-  optionsOf,
-  placeholder,
-  type Scope,
-  type SlotStep,
-  type Step,
-  stepsOf,
-  verbsOf,
-} from "./grammar";
-import { modifierAt, type Parsed, parse, type Role } from "./parse";
+import { actionsIn } from "@/model/actions";
+import { type OptionStep, type SlotStep, type Step, VIA } from "@/model/grammar";
+import { formatAmount } from "@/tokens";
+import { amountHolding, choicesFor, type SlotContext } from "./choices";
+import { type Acting, type CommandContext, topActing } from "./context";
+import { optionAt, type Parsed, parseIn, type Role } from "./parse";
+import { fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
 export interface Suggestion {
@@ -32,7 +21,6 @@ export interface Suggestion {
   detail: string;
 }
 
-/// The slot the caret fills, as the list's header names it: "Token", "a token".
 export interface Header {
   label: string;
   hint: string;
@@ -48,7 +36,7 @@ export interface Hint {
   tab: string | null;
   /** The rest of the caret word, from the first suggestion. */
   completion: string;
-  /** The template after it, such as ` to <recipient>`. */
+  /** The template after it, such as ` to <to>`. */
   rest: string;
   /** The caret word's role, which the slot chips mark. */
   active: Role | null;
@@ -57,15 +45,8 @@ export interface Hint {
 type Hinted = Omit<Hint, "start" | "end">;
 
 const LIMIT = 40;
-
-const COMPLETE: Hinted = {
-  header: { label: "Complete", hint: "nothing more to type" },
-  items: [],
-  tab: null,
-  completion: "",
-  rest: "",
-  active: null,
-};
+const OPTIONS = "[options]";
+const COMPLETE: Header = { label: "Complete", hint: "nothing more to type" };
 
 const startsWith = (text: string, typed: string) =>
   text.toLowerCase().startsWith(typed.toLowerCase());
@@ -76,13 +57,8 @@ const offers = (typed: string, ...names: string[]) =>
     (name) => startsWith(name, typed) || name.split(/\s+/).some((part) => startsWith(part, typed))
   );
 
-/// The steps as a template: filler words as they are, and slots as placeholders.
-const templateOf = (steps: Step[]) =>
-  steps.map((step) => (step.kind === "word" ? (step.words[0] ?? "") : placeholder(step.label)));
-
 const joined = (...parts: string[]) => `${parts.filter((part) => part !== "").join(" ")} `;
 
-/// The rest of the typed text, when the first suggestion's value starts with it.
 function completionOf(items: Suggestion[], typed: string): string {
   const top = items[0]?.word ?? "";
   return typed !== "" && top.length > typed.length && startsWith(top, typed)
@@ -92,21 +68,23 @@ function completionOf(items: Suggestion[], typed: string): string {
 
 /// Joins the template after the caret. It starts with a space after typed text or a completion.
 function restOf(spaced: boolean, parts: string[]): string {
-  const text = parts.join(" ");
+  const text = parts.filter((part) => part !== "").join(" ");
   return text === "" ? "" : spaced ? ` ${text}` : text;
 }
 
-/// The amount's header names what the vault holds once the slots say which token it spends.
-function headerOf(step: SlotStep, context: Context): Header {
-  const { action, slots, wallet } = context;
-  const unit = amountUnit(action, slots);
-  const counts =
-    step.holds === "amount" && unit !== "" && !["createToken", "mintToken"].includes(action.id);
-  if (!counts) return { label: step.label, hint: step.hint };
+/// The caret word as Tab leaves it: a quote that is still open is closed.
+const closed = (raw: string, caret: CaretWord) =>
+  raw.includes('"') ? quoted(caret.word.value) : raw;
 
-  const source = spentFrom(action, wallet, slots);
-  const held = `${formatAmount(balance(source.holdings, unit))} ${unit}`;
-  return { label: step.label, hint: `${step.hint}. ${source.owner} holds ${held}` };
+/// An amount's header names what the acting address holds of its mint.
+function headerOf(step: SlotStep, slot: SlotContext): Header {
+  const holding = step.type.kind === "amount" ? amountHolding(step, slot) : undefined;
+  if (holding === undefined) return { label: step.label, hint: step.hint };
+
+  return {
+    label: step.label,
+    hint: `${step.hint}. ${formatAmount(holding.amount)} ${holding.symbol} held`,
+  };
 }
 
 /// The slot the caret fills: the next one, or else the first earlier one left empty, with the
@@ -116,13 +94,7 @@ function slotAt(steps: Step[], parsed: Parsed) {
   const index =
     later !== -1
       ? later
-      : steps.findIndex(
-          (step) =>
-            step.kind === "slot" &&
-            ("page" in step.target
-              ? parsed.slots[step.target.page] === ""
-              : !(step.target.input in parsed.slots.values))
-        );
+      : steps.findIndex((step) => step.kind === "slot" && (parsed.values[step.key] ?? "") === "");
   const step = steps[index];
   if (step?.kind !== "slot") return null;
 
@@ -140,121 +112,139 @@ function slotAt(steps: Step[], parsed: Parsed) {
 
 type SlotHere = NonNullable<ReturnType<typeof slotAt>>;
 
-/// What the ghost shows: the template from the slot when the caret word is empty, the rest of a
-/// filler word being typed, or else the rest of the first suggestion.
+function suggestionsOf(
+  slot: SlotHere | { step: SlotStep; lead: string[]; trail: string[] },
+  typed: string,
+  context: SlotContext
+): Suggestion[] {
+  const lowercase = typed !== "" && typed === typed.toLowerCase();
+
+  return choicesFor(slot.step, context)
+    .filter((choice) => offers(typed, choice.key, choice.label, ...choice.names))
+    .map((choice) => {
+      const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
+      return {
+        id: `${slot.step.key}-${choice.value}`,
+        insert: joined(...slot.lead, quoted(word), ...slot.trail),
+        word,
+        label: choice.label,
+        detail: choice.detail,
+      };
+    });
+}
+
+/// The ghost: the template from the slot when the caret word is empty, the rest of a filler word
+/// being typed, or else the rest of the first suggestion.
 function ghostOf(caret: CaretWord, at: SlotHere, items: Suggestion[], after: string[]) {
   const [first = "", ...lead] = at.lead;
   const slot = placeholder(at.step.label);
   if (caret.typed === "") return { completion: "", parts: [...at.lead, slot, ...after] };
-  if (first !== "" && startsWith(first, caret.typed)) {
+  if (first !== "" && startsWith(first, caret.typed))
     return { completion: first.slice(caret.typed.length), parts: [...lead, slot, ...after] };
-  }
 
   return { completion: completionOf(items, caret.typed), parts: after };
 }
 
-/// The choices that the typed text starts. When none that the action can use match, the others of
-/// the slot's type do, so "us" still reads as USDC and its problem shows.
-function slotItems(at: SlotHere, typed: string, context: Context): Suggestion[] {
-  const lowercase = typed !== "" && typed === typed.toLowerCase();
-  const matching = (purpose: "suggest" | "match") =>
-    choicesFor(at.step, context, purpose).filter((choice) =>
-      offers(typed, choice.key, choice.label, ...choice.names)
-    );
-  const usable = matching("suggest");
-  const choices = usable.length > 0 || typed === "" ? usable : matching("match");
-
-  return choices.map((choice) => {
-    const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
-    return {
-      id: `${targetKey(at.step.target)}-${choice.key}`,
-      insert: joined(...at.lead, quoted(word), ...at.trail),
-      word,
-      label: choice.label,
-      detail: choice.detail,
-    };
-  });
+/// Whether the service found several implementations and the command picks none.
+function viaPending(slot: SlotContext, parsed: Parsed): boolean {
+  const matched = slot.context.matches.get(slot.action.id) ?? [];
+  return matched.length > 1 && (parsed.values[VIA] ?? "") === "";
 }
 
-/// Tab finishes the caret word: the first suggestion, or the word as typed, then the filler
-/// words after it. With nothing typed, Tab writes nothing.
-function tabOf(caret: CaretWord, raw: string, at: SlotHere, items: Suggestion[]): string | null {
-  if (caret.typed === "") return null;
-
-  return items[0]?.insert ?? joined(...at.lead, closed(raw, caret), ...at.trail);
-}
-
-/// The caret word as Tab leaves it: a quote that is still open is closed.
-const closed = (raw: string, caret: CaretWord) =>
-  raw.includes('"') ? quoted(caret.word.value) : raw;
-
-function slotHint(caret: CaretWord, raw: string, parsed: Parsed, context: Context): Hinted {
-  const steps = stepsOf(context.action, context.wallet);
+function slotHint(caret: CaretWord, raw: string, parsed: Parsed, slot: SlotContext): Hinted {
+  const { steps, options } = slot.action.phrase;
   const at = slotAt(steps, parsed);
-  const unset = optionsOf(context.action, context.wallet).filter(
-    (option) => !isSet(parsed.slots, option.slot.target)
-  );
-  const options = unset.length > 0 ? [OPTIONS] : [];
-  if (at === null) return optionsHint(caret, raw, unset, fillersFrom(steps, parsed.next));
+  const unset = options.filter((option) => !(option.slot.key in parsed.values));
+  if (at === null)
+    return optionsHint(
+      caret,
+      raw,
+      unset,
+      viaPending(slot, parsed),
+      fillersFrom(steps, parsed.next)
+    );
 
   const typingLead =
     at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
-  const items = slotItems(at, typingLead ? "" : caret.typed, context);
-  const ghost = ghostOf(caret, at, items, [...templateOf(steps.slice(at.index + 1)), ...options]);
+  const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot);
+  const after = [...templateOf(steps.slice(at.index + 1)), ...(unset.length > 0 ? [OPTIONS] : [])];
+  const ghost = ghostOf(caret, at, items, after);
+  const tab = typingLead
+    ? joined(...at.lead)
+    : caret.typed === ""
+      ? null
+      : (items[0]?.insert ?? joined(...at.lead, closed(raw, caret), ...at.trail));
 
   return {
-    header: headerOf(at.step, context),
+    header: headerOf(at.step, slot),
     items,
-    tab: typingLead ? joined(...at.lead) : tabOf(caret, raw, at, items),
+    tab,
     completion: ghost.completion,
     rest: restOf(caret.typed !== "", ghost.parts),
-    active: { kind: "slot", key: targetKey(at.step.target) },
+    active: { kind: "slot", key: at.step.key },
   };
 }
 
-const OPTIONS = "[options]";
-
-/// Once the template is whole: the modifiers not set yet, each with what the page sends without
-/// it. Typed text that names none of them finishes with its filler words.
-function optionsHint(caret: CaretWord, raw: string, unset: Modifier[], fillers: string[]): Hinted {
-  const items = unset
+/// Once the template is whole: the options not set yet, each with what the wallet sends without it.
+/// `via` comes first when the service found several implementations.
+function optionsHint(
+  caret: CaretWord,
+  raw: string,
+  unset: OptionStep[],
+  via: boolean,
+  fillers: string[]
+): Hinted {
+  const ordered = via
+    ? [...unset.filter((o) => o.slot.key === VIA), ...unset.filter((o) => o.slot.key !== VIA)]
+    : unset;
+  const items = ordered
     .map((option) => ({ option, phrase: option.words.join(" ") }))
     .filter(({ phrase }) => startsWith(phrase, caret.typed))
     .map(({ option, phrase }) => ({
-      id: `option-${targetKey(option.slot.target)}`,
+      id: `option-${option.slot.key}`,
       insert: `${phrase} `,
       word: phrase,
       label: phrase,
       detail: option.fallback,
     }));
   const typed = caret.typed !== "";
-  const header =
-    unset.length === 0
-      ? COMPLETE.header
-      : { label: "Options", hint: "each shows what the page sends without it" };
-  const rest = [...fillers, ...(unset.length > 0 && !typed ? [OPTIONS] : [])];
+  const header = via
+    ? { label: "Implementation", hint: "several apply, so pick one with via" }
+    : unset.length === 0
+      ? COMPLETE
+      : { label: "Options", hint: "each shows what the wallet sends without it" };
+  const pending = via ? ["via", placeholder("implementation")] : unset.length > 0 ? [OPTIONS] : [];
 
   return {
     header,
     items,
-    tab: typed ? (items[0]?.insert ?? joined(closed(raw, caret), ...fillers)) : null,
+    tab: typed
+      ? (items[0]?.insert ?? joined(closed(raw, caret), ...fillers))
+      : via
+        ? (items[0]?.insert ?? null)
+        : null,
     completion: completionOf(items, caret.typed),
-    rest: restOf(typed, rest),
+    rest: restOf(typed, [...fillers, ...(typed ? [] : pending)]),
     active: null,
   };
 }
 
-/// The value of a modifier whose words precede the caret: its slot's choices, and "none" for an
-/// input that may be left empty.
-function modifierHint(caret: CaretWord, raw: string, option: Modifier, context: Context): Hinted {
-  const none: Choice[] =
-    option.fallback === "none" && option.slot.holds === "recipient"
-      ? [{ value: "", key: "none", names: [], label: "none", detail: "leave it empty" }]
+/// The value of an option whose words precede the caret: its slot's choices, and "none" for an
+/// input that may be left out.
+function optionValueHint(
+  caret: CaretWord,
+  raw: string,
+  option: OptionStep,
+  slot: SlotContext
+): Hinted {
+  const none =
+    option.fallback === "none"
+      ? [{ key: "none", names: [], label: "none", detail: "leave it out", value: "" }]
       : [];
-  const items = [...none, ...choicesFor(option.slot, context, "suggest")]
+  const items = [...none, ...choicesFor(option.slot, slot)]
     .filter((choice) => offers(caret.typed, choice.key, choice.label, ...choice.names))
     .map((choice) => ({
-      id: `${targetKey(option.slot.target)}-${choice.key}`,
+      id: `${option.slot.key}-${choice.key}`,
       insert: `${quoted(choice.key)} `,
       word: choice.key,
       label: choice.label,
@@ -263,19 +253,19 @@ function modifierHint(caret: CaretWord, raw: string, option: Modifier, context: 
   const typed = caret.typed !== "";
 
   return {
-    header: { label: option.slot.label, hint: option.slot.hint },
+    header: headerOf(option.slot, slot),
     items,
     tab: typed ? (items[0]?.insert ?? `${closed(raw, caret)} `) : null,
     completion: completionOf(items, caret.typed),
     rest: typed ? "" : placeholder(option.slot.label),
-    active: { kind: "slot", key: targetKey(option.slot.target) },
+    active: { kind: "slot", key: option.slot.key },
   };
 }
 
-/// The modifier whose words end just before the caret, with no value yet.
-function pendingModifier(before: Word[], options: Modifier[]): Modifier | undefined {
+/// The option whose words end just before the caret, with no value yet.
+function pendingOption(before: Word[], options: OptionStep[]): OptionStep | undefined {
   return options.find(
-    (option) => modifierAt([option], before, before.length - option.words.length) !== undefined
+    (option) => optionAt([option], before, before.length - option.words.length) !== undefined
   );
 }
 
@@ -290,32 +280,25 @@ function sharedStart(values: string[]): string {
   return length === -1 ? first : first.slice(0, length);
 }
 
-/// The verb: every action whose phrase starts with what precedes the caret, and each action whose
-/// title holds the word. A phrase is written whole, so "create t" becomes "create token".
-function verbHint(typed: string, wallet: WalletState, scope: Scope): Hinted {
-  const items = actionsIn(wallet, scope).flatMap((action) => {
-    const verbs = verbsOf(action, wallet, scope);
-    const verb =
-      verbs.find((candidate) => startsWith(candidate, typed)) ??
-      (typed.length >= 2 && !typed.includes(" ") && offers(typed, action.title)
-        ? verbs[0]
-        : undefined);
-    if (verb === undefined) return [];
-
-    const insert = joined(verb, ...fillersFrom(stepsOf(action, wallet), 0));
-    return [
-      { id: `verb-${action.interface}`, insert, word: verb, label: verb, detail: action.title },
-    ];
-  });
-  const prefixed = items.filter((item) => startsWith(item.word, typed)).map((item) => item.word);
-  const shared = sharedStart(prefixed);
+/// The verb: every action whose verb starts with what precedes the caret. A verb is written whole,
+/// so "create t" becomes "create token".
+function verbHint(typed: string, context: CommandContext, acting: Acting): Hinted {
+  const actions = actionsIn(context.offered, acting.scope).filter((action) =>
+    startsWith(action.phrase.verb, typed)
+  );
+  const items = actions.map((action) => ({
+    id: `verb-${action.id}`,
+    insert: joined(action.phrase.verb, ...fillersFrom(action.phrase.steps, 0)),
+    word: action.phrase.verb,
+    label: action.phrase.verb,
+    detail: templateOf(action.phrase.steps).join(" "),
+  }));
+  const shared = sharedStart(items.map((item) => item.word));
   const tab =
     items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;
-  const top = actionsIn(wallet, scope).find(
-    (action) => verbsOf(action, wallet, scope)[0] === items[0]?.word
-  );
-
+  const [top] = actions;
   const hint = items.length === 0 ? `no action here starts with "${typed}"` : "what to do";
+
   return {
     header: { label: "Action", hint },
     items,
@@ -324,33 +307,62 @@ function verbHint(typed: string, wallet: WalletState, scope: Scope): Hinted {
     rest:
       typed === "" || top === undefined
         ? ""
-        : restOf(true, [
-            ...templateOf(stepsOf(top, wallet)),
-            ...(optionsOf(top, wallet).length > 0 ? [OPTIONS] : []),
-          ]),
+        : restOf(true, [...templateOf(top.phrase.steps), OPTIONS]),
     active: { kind: "verb" },
   };
 }
 
-/// The hint for the caret at `caret` in `text`.
-export function hintAt(text: string, caret: number, wallet: WalletState, scope: Scope): Hint {
+function prefixed(hint: Hint, key: string, offset: number): Hint {
+  const active =
+    hint.active?.kind === "slot"
+      ? { kind: "slot" as const, key: `${key}/${hint.active.key}` }
+      : hint.active;
+  return { ...hint, start: hint.start + offset, end: hint.end + offset, active };
+}
+
+/// The nested command's hint, once the caret is past the start of an intent slot.
+function nestedHint(
+  text: string,
+  caret: number,
+  words: Word[],
+  parsed: Parsed,
+  context: CommandContext
+): Hint | null {
+  const nested = parsed.nested;
+  if (nested === null) return null;
+
+  const offset = words[nested.at]?.start ?? caret;
+  const hint = hintIn(text.slice(offset), caret - offset, context, nested.parsed.acting);
+  return prefixed(hint, nested.key, offset);
+}
+
+function hintIn(text: string, caret: number, context: CommandContext, acting: Acting): Hint {
   const words = wordsOf(text);
   const at = caretWord(text, words, caret);
-  const before = words.slice(0, at.index);
-  const parsed = parse(before, wallet, scope);
-  const { action } = parsed;
+  const parsed = parseIn([...words.slice(0, at.index), at.word], context, acting);
+  const inNested = parsed.nested !== null && at.index >= parsed.nested.at;
+  const nested = inNested ? nestedHint(text, caret, words, parsed, context) : null;
+  if (nested !== null) return nested;
+
+  const before = parseIn(words.slice(0, at.index), context, acting);
+  const { action } = before;
   if (action === null) {
     const start = words[0]?.start ?? at.word.start;
     const typed = text.slice(start, caret).replace(/\s+/g, " ");
-    return { start, end: at.word.end, ...verbHint(typed, wallet, scope) };
+    return { start, end: at.word.end, ...verbHint(typed, context, acting) };
   }
 
   const raw = text.slice(at.word.start, at.word.end);
-  const context: Context = { action, slots: parsed.slots, wallet, scope };
-  const pending = pendingModifier(before, optionsOf(action, wallet));
+  const slot: SlotContext = { context, action, values: before.values, acting };
+  const pending = pendingOption(words.slice(0, at.index), action.phrase.options);
   const hint =
     pending === undefined
-      ? slotHint(at, raw, parsed, context)
-      : modifierHint(at, raw, pending, context);
+      ? slotHint(at, raw, before, slot)
+      : optionValueHint(at, raw, pending, slot);
   return { start: at.word.start, end: at.word.end, ...hint, items: hint.items.slice(0, LIMIT) };
+}
+
+/// The hint for the caret at `caret` in `text`.
+export function hintAt(text: string, caret: number, context: CommandContext): Hint {
+  return hintIn(text, caret, context, topActing(context));
 }

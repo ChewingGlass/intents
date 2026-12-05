@@ -5,13 +5,13 @@ import { Tabs } from "@solana/ui/tabs";
 import { Timeline } from "@solana/ui/timeline";
 import { CLUSTER, SERVICE_URL } from "@/devnet/config";
 import { short } from "./addresses";
-import { type Action, BUNKER_PROGRAM, REGISTRY_PROGRAM, type WalletState } from "./data";
+import { BUNKER_PROGRAM, REGISTRY_PROGRAM, type WalletState } from "./data";
 import type { Preview } from "./Flow";
 
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  action: Action;
+  interfaceId: string;
   wallet: WalletState;
   preview: Preview;
 }
@@ -69,7 +69,7 @@ export function HowItWorks(props: Props) {
               <Drawer.Header>
                 <Drawer.Title>How this works</Drawer.Title>
                 <Drawer.Description>
-                  {ready?.planned.intent.interface ?? props.action.interface}
+                  {ready?.planned.intent.interface ?? props.interfaceId}
                 </Drawer.Description>
               </Drawer.Header>
               <Tabs.Root defaultValue="flow">

@@ -1,11 +1,10 @@
 // A Squads v4 multisig as the wallet shows it, read from devnet: its members, its threshold, what
 // vault 0 holds, and its open proposals, each named by what it does.
 
-import type { MultisigAccount, Proposal, ProposalEffect } from "@/data";
-import { fail } from "@/devnet/errors";
-import { solBalance, tokenBalances } from "@/devnet/holdings";
-import { storedEffect } from "@/devnet/proposal-names";
-import { multipleAccounts, type RawAccount, sleep } from "@/devnet/rpc";
+import type { MultisigAccount, Proposal } from "@/data";
+import { tokenBalances } from "@/devnet/holdings";
+import { storedDescription } from "@/devnet/proposal-names";
+import { lamports, multipleAccounts, type RawAccount } from "@/devnet/rpc";
 import { proposalAddress, transactionAddress, vaultAddress } from "@/devnet/squads";
 import {
   type ConfigChange,
@@ -31,13 +30,15 @@ export async function multisigState(address: string): Promise<MultisigState | nu
 }
 
 async function vaultHoldings(vault: string): Promise<Holding[]> {
-  const [sol, balances] = await Promise.all([solBalance(vault), tokenBalances(vault)]);
+  const [held, balances] = await Promise.all([lamports(vault), tokenBalances(vault)]);
   const tokens = balances.map((balance) => ({
     ...tokenInfo(balance.mint, balance.decimals, new Map()),
     amount: balance.amount,
+    units: balance.units.toString(),
   }));
+  const sol = { ...TOKENS.SOL, amount: held / 10 ** TOKENS.SOL.decimals, units: String(held) };
 
-  return [{ ...TOKENS.SOL, amount: sol }, ...tokens];
+  return [sol, ...tokens];
 }
 
 function changeText(change: ConfigChange): string {
@@ -55,12 +56,8 @@ function changeText(change: ConfigChange): string {
   }
 }
 
-function configEffect(changes: ConfigChange[]): ProposalEffect {
-  const [first] = changes;
-  if (changes.length === 1 && first?.kind === "addMember")
-    return { kind: "addMember", member: first.member };
-
-  return { kind: "described", text: changes.map(changeText).join(", then ") };
+function configDescription(changes: ConfigChange[]): string {
+  return changes.map(changeText).join(", then ");
 }
 
 interface Stored {
@@ -71,25 +68,16 @@ interface Stored {
   kind: "vault" | "config";
 }
 
-async function proposalOf(
-  address: string,
-  stored: Stored,
-  context: { vault: string; feePayer: string }
-): Promise<Proposal> {
-  const effect: ProposalEffect =
+async function proposalOf(address: string, stored: Stored): Promise<Proposal> {
+  const description =
     stored.kind === "config"
-      ? configEffect(decodeConfigChanges(stored.account))
-      : await storedEffect(address, stored.index, stored.transaction, {
-          vault: context.vault,
-          book: [],
-          multisigs: [],
-          holdings: [],
-        });
+      ? configDescription(decodeConfigChanges(stored.account))
+      : await storedDescription(address, stored.index, stored.transaction);
 
   return {
     index: Number(stored.index),
     stored: stored.kind,
-    effect,
+    description,
     approvals: stored.proposal.approved,
   };
 }
@@ -138,13 +126,8 @@ async function openStored(address: string, state: MultisigState): Promise<Stored
   });
 }
 
-/// The multisig at `address`, or `null` when it holds no Squads multisig. `vault` is the bunker's
-/// vault, which votes first when it can.
-export async function readMultisig(
-  address: string,
-  vault: string,
-  feePayer: string
-): Promise<MultisigReading | null> {
+/// The multisig at `address`, or `null` when it holds no Squads multisig.
+export async function readMultisig(address: string): Promise<MultisigReading | null> {
   const state = await multisigState(address);
   if (state === null) return null;
 
@@ -153,9 +136,7 @@ export async function readMultisig(
     vaultHoldings(multisigVault),
     openStored(address, state),
   ]);
-  const proposals = await Promise.all(
-    stored.map((entry) => proposalOf(address, entry, { vault, feePayer }))
-  );
+  const proposals = await Promise.all(stored.map((entry) => proposalOf(address, entry)));
 
   return {
     address,
@@ -165,24 +146,4 @@ export async function readMultisig(
     holdings,
     proposals,
   };
-}
-
-const NEW_MULTISIG_ATTEMPTS = 5;
-const NEW_MULTISIG_WAIT_MS = 1500;
-
-/// A multisig that a confirmed transaction just created. A node behind the one that confirmed it
-/// answers that it holds no multisig yet, so the page asks again.
-export async function readNewMultisig(
-  address: string,
-  vault: string,
-  feePayer: string
-): Promise<MultisigReading> {
-  for (let attempt = 0; attempt < NEW_MULTISIG_ATTEMPTS; attempt++) {
-    const read = await readMultisig(address, vault, feePayer);
-    if (read !== null) return read;
-
-    await sleep(NEW_MULTISIG_WAIT_MS);
-  }
-
-  return fail({ kind: "notOnDevnet", reason: `The new multisig ${address} has not appeared yet.` });
 }

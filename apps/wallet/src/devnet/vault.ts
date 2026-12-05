@@ -6,9 +6,8 @@ import type { Collectible } from "@/data";
 
 import { collectibleAt } from "@/devnet/collectibles";
 import { createdAccounts } from "@/devnet/created";
-import { curvesOf } from "@/devnet/curves";
 import { type MintName, mintFacts, type TokenBalance, tokenBalances } from "@/devnet/holdings";
-import { liquidStakeValue, reserveValue } from "@/devnet/quotes";
+import { liquidStakeValue, reserveValue } from "@/devnet/position-values";
 import { LAMPORTS_PER_SOL, multipleAccounts, type RawAccount } from "@/devnet/rpc";
 import { stakeAddresses, stakeAt } from "@/devnet/stakes";
 import {
@@ -20,8 +19,7 @@ import {
   type StakePosition,
   type Validator,
 } from "@/positions";
-import { COIN_DECIMALS, type Coin } from "@/pump";
-import { type Holding, type MintableToken, TOKENS, type TokenInfo, tokenOfMint } from "@/tokens";
+import { type Holding, TOKENS, type TokenInfo, tokenOfMint } from "@/tokens";
 
 export interface VaultReading {
   holdings: Holding[];
@@ -29,9 +27,6 @@ export interface VaultReading {
   stakes: StakePosition[];
   liquid: LiquidStake[];
   collectibles: Collectible[];
-  coins: Coin[];
-  /** The held mints whose mint authority is the vault. */
-  mintable: MintableToken[];
 }
 
 /// A listed token, or a token by its own metadata. Its minter chose that symbol, and the page picks
@@ -123,7 +118,7 @@ async function ownAccounts(vault: string, validators: Validator[]) {
   const epoch = epochOf(clock);
 
   return {
-    sol: (own?.lamports ?? 0) / LAMPORTS_PER_SOL,
+    lamports: own?.lamports ?? 0,
     stakes: at(stakes, 0).flatMap(
       ({ address, account }) => stakeAt(address, account, epoch, validators) ?? []
     ),
@@ -143,23 +138,16 @@ function epochOf(clock: RawAccount | null): bigint {
 
 /// `validators` names the vote accounts that the vault's stakes delegate to.
 export async function readVault(vault: string, validators: Validator[]): Promise<VaultReading> {
-  const [{ sol, stakes, collectibles }, balances] = await Promise.all([
+  const [{ lamports, stakes, collectibles }, balances] = await Promise.all([
     ownAccounts(vault, validators),
     tokenBalances(vault),
   ]);
-  const [earn, liquid, curves] = await Promise.all([
-    earnPositions(balances),
-    liquidStakes(balances),
-    curvesOf(balances.map((balance) => balance.mint)),
-  ]);
+  const [earn, liquid] = await Promise.all([earnPositions(balances), liquidStakes(balances)]);
   const unnamed = balances.filter(
     (balance) =>
       reserveOfCollateral(balance.mint) === undefined && tokenOfMint(balance.mint) === undefined
   );
-  const { names, mintable, nfts } = await mintFacts(
-    unnamed.map((balance) => balance.mint),
-    vault
-  );
+  const { names, nfts } = await mintFacts(unnamed.map((balance) => balance.mint));
 
   const nftMints = new Set(nfts.map((nft) => nft.asset));
 
@@ -170,28 +158,16 @@ export async function readVault(vault: string, validators: Validator[]): Promise
     .map((balance) => ({
       ...tokenInfo(balance.mint, balance.decimals, names, takenSymbols(names)),
       amount: balance.amount,
+      units: balance.units.toString(),
     }));
 
+  const sol = { ...TOKENS.SOL, amount: lamports / LAMPORTS_PER_SOL, units: String(lamports) };
+
   return {
-    holdings: [{ ...TOKENS.SOL, amount: sol }, ...tokens],
+    holdings: [sol, ...tokens],
     earn,
     liquid,
     stakes,
     collectibles: [...collectibles, ...nfts],
-    mintable,
-    coins: curves.flatMap((curve) => {
-      const holding = tokens.find((token) => token.mint === curve.mint);
-      if (holding === undefined) return [];
-
-      return [
-        {
-          symbol: holding.symbol,
-          name: holding.name,
-          mint: curve.mint,
-          virtualSol: Number(curve.virtualLamports) / LAMPORTS_PER_SOL,
-          virtualTokens: Number(curve.virtualTokens) / 10 ** COIN_DECIMALS,
-        },
-      ];
-    }),
   };
 }

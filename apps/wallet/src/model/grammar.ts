@@ -1,0 +1,200 @@
+// An action's command grammar, from its interface's display and input declarations only. The
+// leading words are the verb, and the words between inputs are fillers. The options are the optional
+// and default inputs, each unbound read input, and `via`, which picks the implementation.
+
+import type { BoundValue, InterfaceDefinition } from "@sdp/intents-client/service";
+
+import { capitalized, type Input, referencedInput, roleOf, words } from "./inputs";
+import { SCOPE_LABEL_KIND } from "./live";
+import { withoutVersion } from "./offered";
+import { hintOf, IMPLEMENTATION_TYPE, type SlotType, slotTypeOf } from "./slot-type";
+
+/// Where the person acts: their own vault, or one multisig they belong to.
+export type ScopeKind = "wallet" | "multisig";
+
+export interface SlotStep {
+  kind: "slot";
+  /// An input's name, `<read>.<input>` for a read's input, or `VIA`.
+  key: string;
+  label: string;
+  type: SlotType;
+  hint: string;
+}
+
+export type Step = { kind: "word"; words: string[] } | SlotStep;
+
+/// An input that a command may set after its template, by the words of its name, as in "memo hi".
+/// `fallback` names what the wallet sends when the command leaves it out.
+export interface OptionStep {
+  words: string[];
+  slot: SlotStep;
+  fallback: string;
+}
+
+export interface Phrase {
+  verb: string;
+  steps: Step[];
+  options: OptionStep[];
+}
+
+export const VIA = "@via";
+
+const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
+const ARTICLES = new Set(["the", "a", "an"]);
+
+export const wordsIn = (text: string) =>
+  text
+    .toLowerCase()
+    .replace(/[():;,.]/g, " ")
+    .split(/\s+/)
+    .filter((word) => word !== "" && !ARTICLES.has(word));
+
+export function slotStep(key: string, name: string, type: SlotType): SlotStep {
+  return { kind: "slot", key, label: capitalized(words(name)), type, hint: hintOf(type) };
+}
+
+/// Whether the scope fills the input, as a multisig's page fills its multisig.
+export function scopeFills(input: Input, scope: ScopeKind): boolean {
+  return (
+    scope === "multisig" && input.labelKind === SCOPE_LABEL_KIND && roleOf(input).kind === "stated"
+  );
+}
+
+type Piece =
+  | { kind: "text"; text: string }
+  | { kind: "slot"; step: SlotStep }
+  | { kind: "dropped" };
+
+function piecesOf(definition: InterfaceDefinition, scope: ScopeKind): Piece[] {
+  const used = new Set<string>();
+  const parts = definition.display.split(REFERENCE);
+
+  return parts.flatMap((part, index): Piece[] => {
+    if (index % 3 === 0) return [{ kind: "text", text: part }];
+    if (index % 3 === 1) return [];
+
+    const input =
+      parts[index - 1] === "inputs" ? definition.inputs.find((i) => i.name === part) : undefined;
+    const type = input === undefined ? null : slotTypeOf(input);
+    const stated =
+      input !== undefined && roleOf(input).kind === "stated" && !scopeFills(input, scope);
+    if (input === undefined || type === null || !stated || used.has(part))
+      return [{ kind: "dropped" }];
+
+    used.add(part);
+    return [{ kind: "slot", step: slotStep(part, part, type) }];
+  });
+}
+
+/// The steps after the verb. A filler word stays only when a slot follows it, so an input that the
+/// wallet fills takes its filler words with it. An intent slot takes the rest of the command, so the
+/// slots after it move before it.
+function stepsOf(pieces: Piece[]): Step[] {
+  const kept = pieces.filter(
+    (piece, index) =>
+      piece.kind === "slot" || (piece.kind === "text" && pieces[index + 1]?.kind !== "dropped")
+  );
+  const steps = kept.flatMap((piece): Step[] =>
+    piece.kind === "slot"
+      ? [piece.step]
+      : piece.kind === "text"
+        ? wordsIn(piece.text).map((word) => ({ kind: "word", words: [word] }))
+        : []
+  );
+  const lastSlot = steps.map((step) => step.kind === "slot").lastIndexOf(true);
+  const trimmed = steps.slice(0, lastSlot + 1);
+  const intentAt = trimmed.findIndex((step) => step.kind === "slot" && step.type.kind === "intent");
+
+  return intentAt === -1
+    ? trimmed
+    : [
+        ...trimmed.slice(0, intentAt),
+        ...trimmed.slice(intentAt + 1),
+        ...trimmed.slice(intentAt, intentAt + 1),
+      ];
+}
+
+function fallbackText(value: BoundValue | null): string {
+  if (value === null) return "none";
+  if (Array.isArray(value)) return value.join(", ");
+
+  const input = typeof value === "string" ? referencedInput(value) : null;
+  return input === null ? String(value) : `the ${words(input)}`;
+}
+
+function inputOptions(definition: InterfaceDefinition, named: ReadonlySet<string>): OptionStep[] {
+  return definition.inputs.flatMap((input): OptionStep[] => {
+    const role = roleOf(input);
+    const type = slotTypeOf(input);
+    if (role.kind !== "option" || type === null || named.has(input.name)) return [];
+
+    const slot = slotStep(input.name, input.name, type);
+    return [{ words: wordsIn(words(input.name)), slot, fallback: fallbackText(role.fallback) }];
+  });
+}
+
+/// Each read input that the interface leaves unbound, which takes the read interface's default.
+function readOptions(
+  definition: InterfaceDefinition,
+  definitions: ReadonlyMap<string, InterfaceDefinition>
+): OptionStep[] {
+  return (definition.reads ?? []).flatMap((read) => {
+    const readDefinition = definitions.get(withoutVersion(read.interface));
+    const unbound = (readDefinition?.inputs ?? []).filter((input) => !(input.name in read.inputs));
+
+    return unbound.flatMap((input): OptionStep[] => {
+      const type = slotTypeOf(input);
+      if (type === null) return [];
+
+      const slot = slotStep(`${read.name}.${input.name}`, input.name, type);
+      return [
+        { words: wordsIn(words(input.name)), slot, fallback: fallbackText(input.default ?? null) },
+      ];
+    });
+  });
+}
+
+const VIA_OPTION: OptionStep = {
+  words: ["via"],
+  slot: { ...slotStep(VIA, "implementation", IMPLEMENTATION_TYPE), label: "Implementation" },
+  fallback: "the one that applies",
+};
+
+/// The grammar of an interface in a scope, or null when its display has no verb or a stated input
+/// has a type that nobody types, such as bytes.
+export function phraseOf(
+  definition: InterfaceDefinition,
+  definitions: ReadonlyMap<string, InterfaceDefinition>,
+  scope: ScopeKind
+): Phrase | null {
+  const untyped = definition.inputs.some(
+    (input) => roleOf(input).kind === "stated" && slotTypeOf(input) === null
+  );
+  if (untyped) return null;
+
+  const pieces = piecesOf(definition, scope);
+  const [lead, ...rest] = pieces;
+  const verb = lead?.kind === "text" ? wordsIn(lead.text) : [];
+  if (verb.length === 0) return null;
+
+  const steps = stepsOf(rest);
+  const named = new Set(steps.flatMap((step) => (step.kind === "slot" ? [step.key] : [])));
+  const missing = definition.inputs.filter(
+    (input) =>
+      roleOf(input).kind === "stated" && !scopeFills(input, scope) && !named.has(input.name)
+  );
+  const appended = missing.flatMap((input): Step[] => {
+    const type = slotTypeOf(input);
+    return type === null ? [] : [slotStep(input.name, input.name, type)];
+  });
+
+  return {
+    verb: verb.join(" "),
+    steps: [...steps, ...appended],
+    options: [
+      ...inputOptions(definition, named),
+      ...readOptions(definition, definitions),
+      VIA_OPTION,
+    ],
+  };
+}

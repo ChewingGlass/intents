@@ -1,23 +1,11 @@
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
-import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
-import { useState } from "react";
 
-import type { StartedAction } from "@/command/grammar";
 import type { Landed } from "./data";
-import {
-  type ActionId,
-  actionOf,
-  type MultisigAccount,
-  memberName,
-  named,
-  type Proposal,
-  summary,
-  type WalletState,
-} from "./data";
+import { type MultisigAccount, memberName, type Proposal, type WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { Page, waitingOnYou } from "./Shell";
@@ -29,16 +17,9 @@ interface Props {
   multisig: MultisigAccount;
 }
 
-function startedFor(id: ActionId, multisig: MultisigAccount, proposal: Proposal): StartedAction {
-  const action = actionOf(id);
-  const slots = { multisig: multisig.name, proposal: String(proposal.index) };
-  return { id: `${id}-${multisig.name}-${proposal.index}`, label: action.title, action, slots };
-}
-
 /// The wallet page's layout, where every action becomes a proposal. Votes and execution start from
 /// the proposals list, and other members vote from their own wallets.
 export function MultisigPage(props: Props) {
-  const [picked, setPicked] = useState<StartedAction | null>(null);
   const { multisig } = props;
 
   return (
@@ -83,16 +64,10 @@ export function MultisigPage(props: Props) {
         scope={{ kind: "multisig", name: multisig.name }}
         title={`I want ${multisig.name} to…`}
         description={`Each action becomes a proposal. It runs once ${multisig.threshold} of ${multisig.members.length} members approve it.`}
-        picked={picked}
-        onPick={setPicked}
       />
 
       <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
-        <Proposals
-          {...props}
-          busy={picked !== null}
-          onAct={(id, p) => setPicked(startedFor(id, multisig, p))}
-        />
+        <Proposals {...props} />
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={multisig.holdings} title="Vault 0" />
           <Members multisig={multisig} wallet={props.wallet} />
@@ -106,22 +81,7 @@ function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/// Where a proposal acts: the vault's funds, or the multisig's own settings.
-function proposalPlace(proposal: Proposal, name: string, wallet: WalletState): string {
-  const { effect } = proposal;
-  if (effect.kind === "transfer")
-    return `From ${name}'s vault 0 to ${named(effect.recipient, wallet)}`;
-  return proposal.stored === "config"
-    ? `Changes ${name} once members approve`
-    : `Runs from ${name}'s vault 0`;
-}
-
-function Proposals(props: {
-  multisig: MultisigAccount;
-  wallet: WalletState;
-  busy: boolean;
-  onAct: (id: ActionId, proposal: Proposal) => void;
-}) {
+function Proposals(props: { multisig: MultisigAccount; wallet: WalletState }) {
   return (
     <section className="flex flex-col gap-xs" aria-labelledby="proposals">
       <h2 id="proposals" className="type-heading-xs text-strong">
@@ -135,15 +95,14 @@ function Proposals(props: {
             <List.Item key={proposal.index}>
               <List.Content>
                 <List.Title className="wrap-anywhere">
-                  {capitalized(summary(proposal, props.wallet))}
+                  #{proposal.index} {capitalized(proposal.description)}
                 </List.Title>
                 <List.Description className="wrap-anywhere">
-                  {proposalPlace(proposal, props.multisig.name, props.wallet)}
+                  {proposal.stored === "config" ? "Changes the multisig" : "Runs from vault 0"}
                 </List.Description>
               </List.Content>
               <List.End>
                 <ProposalStatus proposal={proposal} threshold={props.multisig.threshold} />
-                <ProposalAction {...props} proposal={proposal} />
               </List.End>
             </List.Item>
           ))}
@@ -159,28 +118,6 @@ function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold
     <Badge tone="warning">
       {proposal.approvals.length} of {threshold} approvals
     </Badge>
-  );
-}
-
-/// What the person can do next. Once they approve, the proposal waits for other members.
-function ProposalAction(props: {
-  wallet: WalletState;
-  multisig: MultisigAccount;
-  proposal: Proposal;
-  busy: boolean;
-  onAct: (id: ActionId, proposal: Proposal) => void;
-}) {
-  const { proposal } = props;
-  const missing = props.multisig.threshold - proposal.approvals.length;
-  if (proposal.approvals.includes(props.wallet.vault) && missing > 0) {
-    return <span className="type-body-xs text-subtle">Waiting for {missing} more</span>;
-  }
-
-  const id: ActionId = missing <= 0 ? "execute" : "approve";
-  return (
-    <Button size="sm" disabled={props.busy} onClick={() => props.onAct(id, proposal)}>
-      {id === "execute" ? "Execute" : "Approve"}
-    </Button>
   );
 }
 
