@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/stakeProgram.delegate",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.delegate@^1.2",
   "annotations": {
@@ -17,13 +17,15 @@
     "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
     "accounts": [
       { "name": "owner", "address": "{inputs.owner}" },
-      { "name": "validator", "address": "{inputs.validator}" }
+      { "name": "validator", "address": "{inputs.validator}" },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
     ],
     "data": [
       { "value": "5c0a370cde190660", "encoding": "hex" },
       { "value": "{inputs.amount}", "encoding": "u64le" },
       { "value": "{builder.bumps}", "encoding": "borsh" }
-    ]
+    ],
+    "outputs": { "sol": "systemProgram" }
   },
   "postConditions": [
     { "invokesOnly": ["11111111111111111111111111111111", "Stake11111111111111111111111111111111111111"],

@@ -33,6 +33,9 @@ const NO_LOCKUP: [u8; 48] = [0; 48];
 pub struct BuildDelegateV1 {
     pub owner: UncheckedAccount,
     pub validator: UncheckedAccount,
+    /// The `sol` output's account, which a client reads to place an amount's decimal point.
+    #[account(address = SYSTEM)]
+    pub system_program: UncheckedAccount,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
