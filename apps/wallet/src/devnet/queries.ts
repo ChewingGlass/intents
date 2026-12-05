@@ -73,13 +73,13 @@ export function useBook(vault: string) {
 const HISTORY_PAGE = 10;
 
 /// The vault's landed transactions, newest first, a page at a time. A landed transaction never
-/// changes, so the page reads again only after an action lands and when the person comes back.
-/// `lists` are the chosen organizations' lists, whose labels name addresses in the titles.
-export function useHistory(vault: string, lists: readonly string[]) {
+/// changes, so the page reads again only after an action lands and when the person comes back. The
+/// titles name only what the vault's book labels, so the page names the other addresses itself.
+export function useHistory(vault: string) {
   return useInfiniteQuery({
-    queryKey: [...historyKey(vault), ...lists],
+    queryKey: historyKey(vault),
     queryFn: ({ pageParam }) =>
-      serviceCall(() => service.walletHistory(vault, pageParam, HISTORY_PAGE, lists)),
+      serviceCall(() => service.walletHistory(vault, pageParam, HISTORY_PAGE)),
     initialPageParam: null as string | null,
     getNextPageParam: (page) => page.next ?? undefined,
     refetchOnWindowFocus: true,

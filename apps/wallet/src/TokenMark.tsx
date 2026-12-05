@@ -5,6 +5,7 @@ import { short } from "@/addresses";
 import type { WalletState } from "@/data";
 import { useTokenImage } from "@/devnet/token-image";
 import { labelsOfKind } from "@/model/offered";
+import type { ShownName } from "@/names";
 import { formatAmount, type Holding, SOL, SOL_MINT, unitsText } from "@/tokens";
 
 export interface ShownToken {
@@ -34,11 +35,24 @@ export function shownToken(
   return { mint, symbol: listed ?? short(mint), decimals: decimals.get(mint) ?? null };
 }
 
-/// An amount in base units with its token's symbol, or the base units when the decimals are unknown.
-export function unitsWithSymbol(units: bigint, token: ShownToken): string {
-  return token.decimals === null
-    ? `${units} base units of ${token.symbol}`
-    : `${formatAmount(Number(unitsText(units, token.decimals)), token.decimals)} ${token.symbol}`;
+/// An amount in base units as it goes before the token's name. Without decimals it counts base units.
+export function unitsQuantity(units: bigint, decimals: number | null): string {
+  return decimals === null
+    ? `${units} base units of`
+    : formatAmount(Number(unitsText(units, decimals)), decimals);
+}
+
+/// A name, with the short address of a suggested one in a quieter tone.
+export function Named(props: { name: ShownName }) {
+  const { name } = props;
+  if (name.kind === "unnamed") return name.short;
+  if (name.kind === "own") return name.label;
+
+  return (
+    <>
+      {name.label} <span className="text-[0.7em] font-medium text-bk-subtle">({name.short})</span>
+    </>
+  );
 }
 
 const SIZES = {

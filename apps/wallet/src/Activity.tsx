@@ -21,6 +21,7 @@ import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { featuredIcon } from "@/Intent";
 import { SCOPE_LABEL_KIND } from "@/model/live";
 import { withoutVersion } from "@/model/offered";
+import { inputAddresses, namedText } from "@/names";
 import { TextBox } from "@/SignedText";
 import { formatAmount } from "@/tokens";
 
@@ -30,8 +31,7 @@ const EXPLORER = (signature: string) =>
 type Icon = RemixiconComponentType;
 
 export function ActivityList(props: { activity: Activity[]; wallet: WalletState }) {
-  const lists = [...(props.wallet.offered?.lists.keys() ?? [])];
-  const history = useHistory(props.wallet.vault, lists);
+  const history = useHistory(props.wallet.vault);
   const entries = history.data?.pages.flatMap((page) => page.transactions) ?? [];
   const listed = new Set(entries.map((entry) => entry.signature));
   const unlisted = props.activity.filter(
@@ -209,7 +209,8 @@ function servedDisplay(intent: HistoryIntent, wallet: WalletState): string {
   const display = intent.display ?? intent.interface ?? "An intent that the wallet cannot read";
   const multisig = multisigOf(intent, wallet);
 
-  return multisig === undefined ? display : `${multisig}: ${display}`;
+  const named = namedText(display, wallet, [], inputAddresses(intent.inputs ?? {}));
+  return multisig === undefined ? named : `${multisig}: ${named}`;
 }
 
 /// The name of the multisig that an input of the intent's interface names, by the input's label kind.

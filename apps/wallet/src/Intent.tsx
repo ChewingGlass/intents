@@ -23,6 +23,7 @@ import type { Matches } from "@/fill/prepare";
 import { type Action, actionsIn } from "@/model/actions";
 import { capitalized } from "@/model/inputs";
 import { NOTHING_OFFERED } from "@/model/offered";
+import { namedText } from "@/names";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
 import { type LandedCommand, useFlow } from "./Flow";
@@ -89,10 +90,8 @@ function useCommand(props: Props) {
     saveHistory(next);
     setLanded(command);
     const { scope } = props;
-    const title =
-      scope.kind === "multisig"
-        ? `${scope.name}: ${activity.activity.title}`
-        : activity.activity.title;
+    const display = namedText(command.display, context.wallet, command.before, command.addresses);
+    const title = scope.kind === "multisig" ? `${scope.name}: ${display}` : display;
     props.onLanded({ ...activity, activity: { ...activity.activity, title } });
   });
 

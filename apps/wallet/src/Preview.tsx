@@ -12,9 +12,10 @@ import { capitalized } from "@/model/inputs";
 import type { Movement } from "@/model/movements";
 import { withoutVersion } from "@/model/offered";
 import { relayFee, validMinutes } from "@/model/text-lines";
+import { namedText, type ShownName, shownName } from "@/names";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
-import { type ShownToken, shownToken, TokenMark, unitsWithSymbol } from "./TokenMark";
+import { Named, type ShownToken, shownToken, TokenMark, unitsQuantity } from "./TokenMark";
 
 type Ready = Extract<Preview, { kind: "ready" }>;
 
@@ -23,7 +24,8 @@ const DIRECTION = { gives: "You give at most", gets: "You get at least" };
 interface Row {
   movement: Movement;
   token: ShownToken;
-  amount: string;
+  quantity: string;
+  name: ShownName;
 }
 
 /// The rows whose mint and bound an input holds. A mint that only an output names shows no row.
@@ -32,18 +34,17 @@ function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext): Row[] {
     const { mint, bound } = movement;
     if (mint === null || bound === null) return [];
 
-    const token = shownToken(mint, context.wallet, parsed.acting.holdings, ready.decimals);
-    const amount =
-      bound.kind === "decimal"
-        ? `${bound.text} ${token.symbol}`
-        : unitsWithSymbol(bound.units, token);
-    return [{ movement, token, amount }];
+    const { holdings } = parsed.acting;
+    const token = shownToken(mint, context.wallet, holdings, ready.decimals);
+    const quantity =
+      bound.kind === "decimal" ? bound.text : unitsQuantity(bound.units, token.decimals);
+    return [{ movement, token, quantity, name: shownName(mint, context.wallet, holdings) }];
   });
 }
 
 function GiveGet(props: { rows: Row[] }) {
   return (
-    <div className="flex min-w-0 flex-[1_1_260px] flex-col self-start overflow-hidden rounded-[14px] border border-bk-line">
+    <div className="flex min-w-0 flex-[1_1_260px] flex-col overflow-hidden rounded-[14px] border border-bk-line">
       {props.rows.map((row, index) => (
         <div
           key={`${row.movement.direction}-${row.movement.mintReference}`}
@@ -53,7 +54,7 @@ function GiveGet(props: { rows: Row[] }) {
           <div className="flex min-w-0 flex-col">
             <span className="text-[13px] text-bk-subtle">{DIRECTION[row.movement.direction]}</span>
             <span className="font-bk-display text-[22px] font-bold wrap-anywhere">
-              {row.amount}
+              {row.quantity} <Named name={row.name} />
             </span>
           </div>
         </div>
@@ -62,8 +63,9 @@ function GiveGet(props: { rows: Row[] }) {
   );
 }
 
-/// The guarantees as the service words them. The transaction fails unless each one holds.
-function Enforced(props: { guarantees: string[] }) {
+/// The guarantees as the service words them, with the addresses named as the page names them. The
+/// transaction fails unless each one holds.
+function Enforced(props: { guarantees: string[]; named: (text: string) => string }) {
   return (
     <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2 rounded-[14px] bg-bk-vault px-4 py-3.5 text-bk-vault-text">
       <div className="flex flex-wrap items-center gap-x-2">
@@ -75,7 +77,7 @@ function Enforced(props: { guarantees: string[] }) {
         {props.guarantees.map((guarantee) => (
           <li key={guarantee} className="flex items-start gap-2 text-[13.5px]">
             <RiCheckLine aria-hidden className="mt-[3px] size-[13px] shrink-0 text-bk-mint" />
-            <span className="min-w-0 wrap-anywhere">{guarantee}</span>
+            <span className="min-w-0 wrap-anywhere">{props.named(guarantee)}</span>
           </li>
         ))}
       </ul>
@@ -121,9 +123,12 @@ export function CommandPreview(props: {
       aria-label="Preview"
       className="flex flex-col gap-4 rounded-[18px] border border-bk-line bg-bk-surface p-5 max-[600px]:p-4"
     >
-      <div className="flex flex-wrap gap-4">
+      <div className="flex flex-wrap items-start gap-4">
         {rows.length > 0 && <GiveGet rows={rows} />}
-        <Enforced guarantees={preview.guarantees} />
+        <Enforced
+          guarantees={preview.guarantees}
+          named={(text) => namedText(text, props.context.wallet, props.parsed.acting.holdings)}
+        />
       </div>
 
       {textShown && (

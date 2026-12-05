@@ -18,6 +18,7 @@ import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
 import { type Matches, prepare } from "@/fill/prepare";
 import { type LandedAmount, landedAmount, type Movement, movementsOf } from "@/model/movements";
+import { inputAddresses } from "@/names";
 import type { Holding } from "@/tokens";
 import { type Landed, landedOnDevnet } from "./data";
 
@@ -54,6 +55,8 @@ export interface LandedCommand {
   /// Each inflow for which the landed outputs report the amount received.
   received: { movement: Movement; amount: LandedAmount }[];
   decimals: Map<string, number>;
+  /// The addresses among the intent's inputs, which the display writes short.
+  addresses: string[];
 }
 
 export interface Flow {
@@ -102,8 +105,7 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
         return { kind: "problem", key: "", message: "No lane is free.", matches: prepared.matches };
 
       const acting = { vault: session.bunker.vault, lane };
-      const lists = [...context.offered.lists.keys()];
-      const answer = await plan(prepared.prepared.intent, acting, lists);
+      const answer = await plan(prepared.prepared.intent, acting);
       const { newKeys, decimals } = prepared.prepared;
       return { kind: "ready", planned: answer, newKeys, decimals, matches: prepared.matches };
     },
@@ -163,6 +165,7 @@ function landedCommand(
     before: signing.before,
     received,
     decimals: ready.decimals,
+    addresses: inputAddresses(ready.planned.intent.inputs),
   };
 }
 

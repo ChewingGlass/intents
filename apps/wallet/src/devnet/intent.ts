@@ -38,13 +38,9 @@ export interface Acting {
   lane: number;
 }
 
-/// The service plans the owner's text, not a transaction for the vault to sign. `lists` are the
-/// chosen organizations' lists, whose labels name addresses in the display and never in the text.
-export async function plan(
-  intent: IntentRequest,
-  acting: Acting,
-  lists: readonly string[] = []
-): Promise<Planned> {
+/// The service plans the owner's text, not a transaction for the vault to sign. The display names
+/// only what the owner's book labels, so the page names the other addresses itself (`@/names`).
+export async function plan(intent: IntentRequest, acting: Acting): Promise<Planned> {
   const answer = await serviceCall(() =>
     service.start({
       wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
@@ -52,7 +48,6 @@ export async function plan(
       kind: "plan",
       cluster: CLUSTER,
       execution: RELAY_EXECUTION,
-      displayLists: [...lists],
       intents: [intent],
     })
   );

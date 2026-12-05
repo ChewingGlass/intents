@@ -6,9 +6,10 @@ import { RiCheckLine } from "@remixicon/react";
 
 import { short } from "@/addresses";
 import { type CommandContext, topActing } from "@/command/context";
+import { namedText, nameText, shownName } from "@/names";
 import { formatAmount, holdingChanges } from "@/tokens";
 import type { LandedCommand } from "./Flow";
-import { shownToken, unitsWithSymbol } from "./TokenMark";
+import { unitsQuantity } from "./TokenMark";
 
 const EXPLORER = (signature: string) =>
   `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
@@ -19,12 +20,9 @@ function aboveMinimum(landed: LandedCommand, context: CommandContext): string[] 
     const minimum = movement.bound;
     if (minimum?.kind !== "units" || amount.units <= minimum.units) return [];
 
-    const token = shownToken(amount.mint, context.wallet, landed.before, landed.decimals);
-    const above = unitsWithSymbol(amount.units - minimum.units, {
-      ...token,
-      decimals: amount.decimals,
-    });
-    return [`${above} above your minimum`];
+    const above = unitsQuantity(amount.units - minimum.units, amount.decimals);
+    const name = nameText(shownName(amount.mint, context.wallet, landed.before));
+    return [`${above} ${name} above your minimum`];
   });
 }
 
@@ -43,7 +41,7 @@ export function LandedCard(props: { landed: LandedCommand; context: CommandConte
       </span>
       <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-0.5">
         <span className="font-bk-display text-[18px] font-bold wrap-anywhere">
-          {landed.display}
+          {namedText(landed.display, context.wallet, landed.before, landed.addresses)}
         </span>
         <span className="text-[13px] text-bk-vault-subtle">
           {[promises, ...aboveMinimum(landed, context)].join(" · ")}
@@ -53,7 +51,7 @@ export function LandedCard(props: { landed: LandedCommand; context: CommandConte
         <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums">
           {changes.map((change) => (
             <span key={change.mint}>
-              {change.symbol}{" "}
+              {nameText(shownName(change.mint, context.wallet, landed.before))}{" "}
               <span className="text-bk-vault-subtle">{formatAmount(change.before)} →</span>{" "}
               {formatAmount(change.after)}
             </span>

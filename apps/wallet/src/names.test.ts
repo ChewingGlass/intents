@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vitest";
+
+import { inputAddresses, namedText } from "@/names";
+import { OFFERED } from "@/test/definitions";
+import { BOB, testWallet, USDC_MINT } from "@/test/wallet";
+
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const DEV_USDC = "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const UNNAMED = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
+
+const wallet = testWallet({ offered: OFFERED });
+
+describe("namedText", () => {
+  it("names a suggested token with its short address, and the own book's label alone", () => {
+    expect(namedText(`At most 1 ${DEV_USDC} leaves your vault`, wallet)).toBe(
+      "At most 1 devUSDC (BRjp…ok1k) leaves your vault"
+    );
+    expect(namedText(`Send 2 ${USDC_MINT} to ${BOB}`, wallet)).toBe(
+      "Send 2 USDC (4zMM…ncDU) to bob"
+    );
+
+    const book = [{ name: "devUSDC", address: DEV_USDC, kind: "mint" }];
+    expect(namedText(`At most 1 ${DEV_USDC} leaves`, testWallet({ book }))).toBe(
+      "At most 1 devUSDC leaves"
+    );
+  });
+
+  it("shortens an address that nothing names", () => {
+    expect(namedText(`call only ${UNNAMED}, the System program`, wallet)).toBe(
+      "call only whir…tyCc, the System program"
+    );
+  });
+
+  it("names a short address only when one of the intent's own addresses writes it", () => {
+    // biome-ignore lint/security/noSecrets: a public devnet address.
+    const vault = "5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY";
+    const display = "Deposit 1 SOL into 5qTR…YYiY";
+    // biome-ignore lint/security/noSecrets: a display that names a public devnet address.
+    const named = "Deposit 1 SOL into Kamino Lend SOL (5qTR…YYiY)";
+    expect(namedText(display, wallet, [], [vault])).toBe(named);
+    expect(namedText(display, wallet)).toBe(display);
+    expect(inputAddresses({ vault, amount: "1", owners: [BOB, "bob"] })).toEqual([vault, BOB]);
+  });
+
+  it("leaves a run that is not a whole address as it is", () => {
+    const signature = `${DEV_USDC}${DEV_USDC}`;
+    const text = `Landed in ${signature} and ${DEV_USDC.slice(0, 40)}`;
+    expect(namedText(text, wallet)).toBe(text);
+  });
+});

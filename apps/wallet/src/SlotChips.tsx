@@ -4,10 +4,13 @@
 
 import { Spinner } from "@solana/ui/spinner";
 
+import { isAddress } from "@/addresses";
+import { choicesFor, resolvedValue } from "@/command/choices";
 import type { CommandContext } from "@/command/context";
 import type { Parsed, Role } from "@/command/parse";
 import { checked } from "@/command/problems";
 import type { SlotStep } from "@/model/grammar";
+import { nameText, shownName } from "@/names";
 import type { Flow } from "./Flow";
 
 interface Chip {
@@ -19,15 +22,28 @@ interface Chip {
 const shortened = (value: string) =>
   value.length > 20 && !/\s/.test(value) ? `${value.slice(0, 4)}…${value.slice(-4)}` : value;
 
+/// A value that names an address shows as the page names the address. Any other value shows as the
+/// command holds it.
+function shownValue(step: SlotStep, parsed: Parsed, context: CommandContext): string {
+  const value = parsed.values[step.key] ?? "";
+  if (parsed.action === null || value === "") return value;
+
+  const slot = { context, action: parsed.action, values: parsed.values, acting: parsed.acting };
+  const address = resolvedValue(choicesFor(step, slot), value);
+  return isAddress(address)
+    ? nameText(shownName(address, context.wallet, parsed.acting.holdings))
+    : value;
+}
+
 /// The chips of a command and its nested command. A nested chip's key is `<intent key>/<key>`.
-function chipsOf(parsed: Parsed, prefix: string): Chip[] {
+function chipsOf(parsed: Parsed, context: CommandContext, prefix: string): Chip[] {
   const { action } = parsed;
   if (action === null) return [];
 
   const chip = (step: SlotStep, label: string): Chip => ({
     key: `${prefix}${step.key}`,
     label,
-    value: parsed.values[step.key] ?? "",
+    value: shownValue(step, parsed, context),
   });
   const steps = action.phrase.steps.flatMap((step): Chip[] => {
     if (step.kind !== "slot") return [];
@@ -40,14 +56,14 @@ function chipsOf(parsed: Parsed, prefix: string): Chip[] {
       label: step.label.toLowerCase(),
       value: nested.action?.phrase.verb ?? "",
     };
-    return [verb, ...chipsOf(nested, `${prefix}${step.key}/`)];
+    return [verb, ...chipsOf(nested, context, `${prefix}${step.key}/`)];
   });
   const options = action.phrase.options
     .filter((option) => option.slot.key in parsed.values)
-    .map((option) => ({
-      ...chip(option.slot, option.words.join(" ")),
-      value: parsed.values[option.slot.key] || "none",
-    }));
+    .map((option) => {
+      const shown = chip(option.slot, option.words.join(" "));
+      return { ...shown, value: shown.value || "none" };
+    });
 
   return [...steps, ...options];
 }
@@ -123,7 +139,7 @@ function problemLines(
   flow: Flow,
   active: Role | null
 ): string[] {
-  const chips = chipsOf(parsed, "");
+  const chips = chipsOf(parsed, context, "");
   const label = (key: string) =>
     chips.find((chip) => chip.key === key)?.label ?? key.replace(/^@/, "");
   const typing = active?.kind === "slot" ? active.key : null;
@@ -166,7 +182,7 @@ export function SlotChips(props: {
           <li className="inline-flex items-center rounded-full bg-bk-ink px-2.5 py-1 text-[13px] font-medium text-bk-on-ink">
             {action.phrase.verb}
           </li>
-          {chipsOf(props.parsed, "").map((chip) => (
+          {chipsOf(props.parsed, props.context, "").map((chip) => (
             <ChipItem
               key={chip.key}
               chip={chip}
