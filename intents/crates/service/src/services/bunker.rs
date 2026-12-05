@@ -2,6 +2,8 @@
 //! Each step requests the authority's text signature. The service then builds the transaction.
 //! Relay execution submits through the configured relay. Wallet execution returns the transaction for the fee payer.
 
+use std::num::NonZeroU64;
+
 use serde_json::{json, Value};
 
 use sdp_intents_chain::Freshness;
@@ -136,12 +138,16 @@ pub(crate) async fn text_step(
         _ => None,
     };
     let call = BunkerCall::from_plan_with_fee(plan, &state, fee.as_ref(), tokens.as_ref()).map_err(refused)?;
+    let call = match relay {
+        Some(relay) if !call.new_signers.is_empty() => {
+            let signatures = u64::try_from(call.new_signers.len()).ok().and_then(|count| count.checked_add(1));
+            let signatures = signatures.and_then(NonZeroU64::new).ok_or_else(|| refused("too many new signers"))?;
+            let fee = relay.fee_for(signatures)?;
 
-    if relay.is_some() && !call.new_signers.is_empty() {
-        return Err(refused(
-            "a relay signs only as the fee payer and quotes one signature, so a new signer runs with wallet execution",
-        ));
-    }
+            BunkerCall::from_plan_with_fee(plan, &state, Some(&fee), tokens.as_ref()).map_err(refused)?
+        }
+        _ => call,
+    };
 
     Ok(TextStep {
         step: json!({

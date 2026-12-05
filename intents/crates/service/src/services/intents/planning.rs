@@ -100,12 +100,13 @@ pub(super) async fn signed_text(
     let step = sign_step(signed.json, &unsigned.steps);
     let signatures = match progress.execution {
         Execution::Wallet => Vec::new(),
+        Execution::Relay { .. } if co_signed(&unsigned.text) => Vec::new(),
         Execution::Relay { .. } => {
             let message = step
                 .pointer("/transaction/messageBytes")
                 .and_then(Value::as_str)
                 .ok_or_else(|| ServiceError::invalid_request("the signed step holds no transaction"))?;
-            vec![crate::kora::submit(service, message).await?]
+            vec![crate::kora::submit(service, message, &[]).await?]
         }
     };
     let planned = PlannedStep {
@@ -121,4 +122,10 @@ pub(super) async fn signed_text(
     });
 
     Ok(step)
+}
+
+/// Whether a new account signs beside the fee payer. The caller made its key, so the caller
+/// co-signs the transaction and sends it through `/v1/bunker/relay`.
+pub(super) fn co_signed(text: &TextStep) -> bool {
+    text.call.get("newSigners").and_then(Value::as_array).is_some_and(|signers| !signers.is_empty())
 }

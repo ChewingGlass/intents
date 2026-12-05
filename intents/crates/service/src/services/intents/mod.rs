@@ -24,7 +24,7 @@ use std::collections::BTreeMap;
 pub(crate) use entry::{resume, start};
 use execution::advance;
 use outcomes::{in_flight, position, record_signatures};
-use planning::{plan_intent, plan_target, signed_text};
+use planning::{co_signed, plan_intent, plan_target, signed_text};
 #[cfg(test)]
 use response::iso_time;
 use response::{answer, build, check_after, done, landing_wait, now_seconds, sign, sign_step, text_step, wait};

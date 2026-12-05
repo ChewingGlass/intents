@@ -695,8 +695,10 @@ signer input other than the PDA is a new account:
    (`sign_new_accounts`). The local wallet signs a relay as its fee payer alone. It sends a
    co-signed relay only with the caller's `bunkerText`, the owner and that signature, and checks the
    same rule.
-3. A relay refuses a new signer. Kora signs only as the fee payer, and its quote pays one signature.
-   The service refuses such a relayed step before the owner reads any text.
+3. A relay signs only as the fee payer. Kora pays the network fee of each signature, so the text's
+   relay fee is the quote times the signer count. The service does not submit a relayed step with a
+   new signer. It answers the transaction, and the caller signs as the new key and sends it to
+   `POST /v1/bunker/relay` with `signatures`. The gateway checks each signature before Kora signs.
 4. A Squads proposal names Squads' ephemeral signers (4.7.1).
 
 A malicious service can name another address as a new account. The owner's text shows the address,
@@ -1037,6 +1039,7 @@ The response has `kind: "sign"`, `text`, and `authorization`. The owner signs `t
 
 The final response has `kind: "done"`, `signature`, and `transaction`.
 Relay execution submits through local Kora. Kora sponsors this small wallet maintenance transaction, as it sponsors setup.
+A cancel (`POST /v1/wallets/{vault}/cancel`) takes the same `execution`, and Kora sponsors it the same way.
 The gateway admits only the canonical signed configuration. The onchain program still verifies the owner's signature.
 Wallet execution uses `payers.fee` instead and returns a transaction for that payer to submit.
 Metadata includes `maxMessageAgeSeconds`. The playground wallet menu offers presets and a custom duration in seconds.
@@ -1059,7 +1062,7 @@ The local playground can use Kora through `--bunker-kora`, with a fixed fee amou
 Kora's built-in paid path checks SPL payments. This gateway instead admits one `execute_compact_with_fee` with its exact quote.
 It also permits an `open` for that same bunker. Kora uses free pricing and checks its own policies and simulation.
 The gateway verifies Kora's signature and unchanged message, then submits through the service's RPC.
-The owner signs only text. The quote defaults to 5,000 lamports.
+The owner signs only text. The quote defaults to 5,000 lamports for each signature.
 The vault pays operation account rent. Kora funds the initial bunker state and wallet lookup accounts.
 The vault needs SOL for rent even when the relay fee uses a token.
 If a submitted transaction fails, Kora can still pay its network fee. The vault's reimbursement rolls back.

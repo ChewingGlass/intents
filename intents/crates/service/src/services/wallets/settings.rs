@@ -1,7 +1,7 @@
 use sdp_intents_client::bunker::{self, MessageAge, MessageWindow, Settings};
 use serde_json::{json, Value};
 
-use super::signed::{invalid, owner_signature, SignedCall};
+use super::signed::{invalid, owner_signature, payer, SignedCall};
 use super::{bunker::identity, Execution};
 use crate::requests::wallets::{SettingsAuthorization, SettingsRequest};
 use crate::{Service, ServiceError};
@@ -47,7 +47,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
         maximum,
     };
     let call = bunker::settings_call(&settings).map_err(invalid)?;
-    let payer = payer(service, &authorization)?;
+    let payer = payer(service, authorization.execution, authorization.payers.as_ref())?;
     let Some(signature) = signature else {
         return Ok(json!({ "kind": "sign", "text": call.text, "authorization": authorization }));
     };
@@ -67,33 +67,12 @@ async fn submit(
     let signed = SignedCall::compile(service, call, &signature, &payer).await?;
     match execution {
         Execution::Relay { .. } => {
-            let signature = crate::kora::configure_wallet(service, &signed.message, settings, &signature).await?;
+            let addresses = bunker::addresses(settings.owner).map_err(invalid)?;
+            let written = vec![addresses.bunker, bunker::wallet_lookup_address(&addresses.vault).map_err(invalid)?];
+            let signature = crate::kora::submit_owner_call(service, &signed.message, call, &signature, written).await?;
 
             Ok(json!({ "kind": "done", "signature": signature, "transaction": null }))
         }
         Execution::Wallet => Ok(signed.for_wallet()),
-    }
-}
-
-fn payer(service: &Service, authorization: &SettingsAuthorization) -> Result<sdp_intents_spec::Address, ServiceError> {
-    let explicit = authorization
-        .payers
-        .as_ref()
-        .map(|payers| {
-            sdp_intents_client::json::from_base58(&payers.fee)
-                .ok_or_else(|| invalid("payers.fee is not a base58 address"))
-        })
-        .transpose()?;
-
-    match authorization.execution {
-        Execution::Wallet => explicit.ok_or_else(|| invalid("settings require payers.fee or relay execution")),
-        Execution::Relay { .. } => {
-            let payer = service.bunker_relay.as_ref().ok_or_else(|| invalid("local-kora is unavailable"))?.payer();
-            if explicit.is_some_and(|explicit| explicit != payer) {
-                return Err(invalid("payers.fee conflicts with the selected relay"));
-            }
-
-            Ok(payer)
-        }
     }
 }

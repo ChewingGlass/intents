@@ -44,6 +44,12 @@ struct Args {
     #[arg(long)]
     bunker_kora: Option<String>,
 
+    /// Lets a service with `--bunker-kora` listen on an address other than loopback, such as a
+    /// container's. Without it the relay refuses to start there. Any caller can then have Kora's fee
+    /// payer fund the rent of a bunker open, so it is for a prototype only.
+    #[arg(long, requires = "bunker_kora")]
+    bunker_kora_unsafe_public: bool,
+
     /// The exact local relay quote in base units. The vault pays operation rent separately.
     #[arg(long, default_value = "5000")]
     bunker_relay_fee: NonZeroU64,
@@ -107,8 +113,8 @@ async fn bunker_relay(args: &Args) -> Result<Option<sdp_intents_service::kora::K
     match &args.bunker_kora {
         None => Ok(None),
         Some(endpoint) => {
-            if !args.listen.ip().is_loopback() {
-                return Err("the local bunker relay must listen on loopback".to_owned());
+            if !args.listen.ip().is_loopback() && !args.bunker_kora_unsafe_public {
+                return Err("the bunker relay listens on loopback unless --bunker-kora-unsafe-public is set".to_owned());
             }
             let mint = sdp_intents_client::json::from_base58(&args.bunker_relay_mint)
                 .ok_or("the relay mint is not an address")?;

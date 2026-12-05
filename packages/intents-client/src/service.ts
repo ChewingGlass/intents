@@ -426,7 +426,22 @@ export interface Bunker {
   lanes: BunkerLane[];
   /// The nonce that a settings change or a cancel of every text names, or `null` before `open`.
   epochNonce: string | null;
-  relay?: { feePayer: string; recipient: string; mint: string; amount: string } | null;
+  relay?: RelayQuote | null;
+}
+
+/// The relay's quote: Kora's fee payer, and what the vault pays for each signature of a relayed
+/// transaction, in base units of `mint`.
+export interface RelayQuote {
+  feePayer: string;
+  recipient: string;
+  mint: string;
+  amount: string;
+}
+
+/// A key beside the relay's fee payer that signs a relayed transaction, such as a new mint.
+export interface CoSignature {
+  address: string;
+  signature: string;
 }
 
 /// One entry of a labels list: the label that names an address, and the kind of the address.
@@ -648,18 +663,23 @@ export function serviceClient(base: string) {
         transaction: NonNullable<Plan["transaction"]> | null;
       }>(`/v1/wallets/${vault}/settings`, { kind: "submit", authorization, signature }),
     /// `lane` is `null` to cancel every text that has not run.
-    prepareCancel: (vault: string, lane: number | null, feePayer: string) =>
+    prepareCancel: (vault: string, lane: number | null, feePayer: string | null) =>
       send<{
         kind: "sign";
         text: string;
-        authorization: { lane: number | null; nonce: string; payers: { fee: string } };
-      }>(`/v1/wallets/${vault}/cancel`, { kind: "prepare", lane, payers: { fee: feePayer } }),
+        authorization: { lane: number | null; nonce: string; execution: unknown; payers: unknown };
+      }>(`/v1/wallets/${vault}/cancel`, { kind: "prepare", lane, ...relayOrFeePayer(feePayer) }),
+    /// A relayed cancel answers its signature. Otherwise the fee payer sends `transaction`.
     submitCancel: (vault: string, authorization: unknown, signature: string) =>
       send<{
         kind: "done";
-        signature: null;
-        transaction: NonNullable<Plan["transaction"]>;
+        signature: string | null;
+        transaction: NonNullable<Plan["transaction"]> | null;
       }>(`/v1/wallets/${vault}/cancel`, { kind: "submit", authorization, signature }),
+    /// Has the relay sign `messageBytes` as its fee payer and send it, with `signatures` from the keys
+    /// beside it. Answers the transaction's signature once it lands.
+    relayTransaction: (messageBytes: string, signatures: CoSignature[]) =>
+      send<{ signature: string }>("/v1/bunker/relay", { messageBytes, signatures }),
     createBunkerWallet: (owner: string, feePayer: string | null) =>
       send<{
         wallet: { address: string; type: "bunker" };

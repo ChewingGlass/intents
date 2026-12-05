@@ -29,6 +29,17 @@ Wallet resolution reads the chain before an operation uses a bunker signing auth
 Progress cannot deserialize an internal signer. Continuations resolve the wallet again.
 The authorization checks do not depend on the controller or a client-provided signer.
 
+## Bunker relay
+
+`--bunker-kora <url>` enables relay execution through a Kora server at a loopback HTTP URL.
+Kora holds the fee payer's key. The service holds no key. `INTENTS_KORA_API_KEY` authenticates its
+calls to Kora. `--bunker-relay-fee` is the fee for each signature, in base units of
+`--bunker-relay-mint`. The vault pays it once for each key that signs the transaction.
+
+The relay starts only when the service listens on loopback, because any caller of the service can
+make Kora pay the rent of a bunker open. `--bunker-kora-unsafe-public` removes that check for a
+prototype in a container. Kora must still listen on loopback beside the service.
+
 Run checks from `intents/`:
 
 ```sh

@@ -6,7 +6,7 @@ use axum::{
 use serde_json::{json, Value};
 
 use crate::http::{middleware::Endpoint, Body};
-use crate::requests::wallets::{CancelRequest, CreateWallet, RelayRequest, SettingsRequest};
+use crate::requests::wallets::{CancelRequest, CreateWallet, RelayRequest, RelaySignature, SettingsRequest};
 use crate::{bunker, history, kora, wallets, ServiceError, Shared};
 
 type Answer = Result<Json<Value>, ServiceError>;
@@ -43,7 +43,16 @@ async fn cancel(State(service): Shared, Path(address): Path<String>, Body(body):
 }
 
 async fn relay(State(service): Shared, Body(body): Body<RelayRequest>) -> Answer {
-    let signature = kora::submit(&service, &body.message_bytes).await?;
+    let co_signatures = body.signatures.iter().map(co_signature).collect::<Result<Vec<_>, _>>()?;
+    let signature = kora::submit(&service, &body.message_bytes, &co_signatures).await?;
 
     Ok(Json(json!({ "signature": signature })))
+}
+
+fn co_signature(signed: &RelaySignature) -> Result<kora::CoSignature, ServiceError> {
+    let invalid = || ServiceError::invalid_request("signatures holds an address and a base58 Ed25519 signature");
+    let address = sdp_intents_client::json::from_base58(&signed.address).ok_or_else(invalid)?;
+    let signature = bs58::decode(&signed.signature).into_vec().ok().and_then(|bytes| bytes.try_into().ok());
+
+    Ok(kora::CoSignature { address, signature: signature.ok_or_else(invalid)? })
 }

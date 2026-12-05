@@ -20,7 +20,8 @@ get_payer_signer = true
 [validation]
 max_allowed_lamports = 10000000
 max_priority_fee_lamports = 0
-max_signatures = 1
+# The fee payer and one new account, such as a new mint. The vault pays the quote per signature.
+max_signatures = 2
 price_source = "Mock"
 allow_durable_transactions = false
 allowed_programs = "All"

@@ -1,6 +1,10 @@
 //! Local Kora proof of concept. Kora's paid path accepts SPL payments, so the gateway admits only
 //! bunker calls that enforce its exact SOL/token quote onchain, then asks a free-priced Kora to
 //! sign. The gateway holds no signing key. The vault pays operation rent within its signed cap.
+//!
+//! A new account that must sign, such as the mint of a new token, co-signs the relayed transaction.
+//! Its caller made the key and sends its signature. Kora pays the network fee of every signature,
+//! so the vault pays the quote once for each signature.
 
 use std::num::NonZeroU64;
 use std::time::Duration;
@@ -10,7 +14,7 @@ use serde_json::{json, Value};
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_client::bunker::{self, RelayFee, BUNKER_PROGRAM};
+use sdp_intents_client::bunker::{self, BunkerCall, RelayFee, BUNKER_PROGRAM};
 use sdp_intents_client::json::{base58, base64, from_base58};
 use sdp_intents_client::message::{read_transaction, WireMessage};
 use sdp_intents_client::relay::Relay;
@@ -28,20 +32,26 @@ pub struct KoraRelay {
     fee: RelayFee,
 }
 
+/// A key that signs the relayed message beside Kora, with its signature.
+#[derive(Clone, Copy)]
+pub(crate) struct CoSignature {
+    pub address: Address,
+    pub signature: [u8; 64],
+}
+
 struct AdmittedRelay<'a> {
     message: &'a WireMessage,
+    /// One per signer of the message, in its order. Kora's own is empty until Kora signs.
+    signatures: Vec<Signature>,
     written: Vec<Address>,
 }
 
 impl<'a> AdmittedRelay<'a> {
-    fn parse(message: &'a WireMessage, relay: &KoraRelay) -> Result<Self, ServiceError> {
+    fn parse(message: &'a WireMessage, relay: &KoraRelay, co_signatures: &[CoSignature]) -> Result<Self, ServiceError> {
         message.check_size()?;
-        if message.signers() != [relay.payer] {
-            return Err(refused("only Kora may sign the outer transaction"));
-        }
-
         let transaction = message.decode(&[])?;
         review(&transaction, relay.payer, &relay.fee)?;
+        let signatures = signatures_beside(message, relay.payer, co_signatures)?;
         let written: std::collections::HashSet<Address> = transaction
             .instructions
             .iter()
@@ -51,8 +61,47 @@ impl<'a> AdmittedRelay<'a> {
             .chain([relay.payer])
             .collect();
 
-        Ok(Self { message, written: written.into_iter().collect() })
+        Ok(Self { message, signatures, written: written.into_iter().collect() })
     }
+
+    /// A message that only Kora signs.
+    fn sponsored(message: &'a WireMessage, relay: &KoraRelay, written: Vec<Address>) -> Result<Self, ServiceError> {
+        Ok(Self { message, signatures: signatures_beside(message, relay.payer, &[])?, written })
+    }
+}
+
+/// Kora signs first. Every other signer needs exactly one valid signature of the message from
+/// `co_signatures`, and `co_signatures` names no other key.
+fn signatures_beside(
+    message: &WireMessage,
+    payer: Address,
+    co_signatures: &[CoSignature],
+) -> Result<Vec<Signature>, ServiceError> {
+    let signers = message.signers();
+    let Some((first, others)) = signers.split_first() else {
+        return Err(refused("the message has no signer"));
+    };
+    if *first != payer {
+        return Err(refused("Kora must sign first, as the fee payer"));
+    }
+    if co_signatures.len() != others.len() {
+        return Err(refused("each signer beside Kora needs one signature"));
+    }
+
+    let co_signature = |signer: &Address| {
+        let found = co_signatures
+            .iter()
+            .find(|co| co.address == *signer)
+            .ok_or_else(|| refused("a signer beside Kora has no signature"))?;
+        let signature = Signature::from(found.signature);
+        if !signature.verify(&signer.0, message.bytes()) {
+            return Err(refused("a co-signature does not sign this message"));
+        }
+
+        Ok(signature)
+    };
+
+    std::iter::once(Ok(Signature::default())).chain(others.iter().map(co_signature)).collect()
 }
 
 impl KoraRelay {
@@ -81,6 +130,13 @@ impl KoraRelay {
         self.fee
     }
 
+    /// The fee of a transaction that `signatures` keys sign. Kora pays each signature's network fee.
+    pub fn fee_for(&self, signatures: NonZeroU64) -> Result<RelayFee, ServiceError> {
+        let amount = self.fee.amount.checked_mul(signatures).ok_or_else(|| refused("the relay fee overflows"))?;
+
+        Ok(RelayFee { amount, ..self.fee })
+    }
+
     pub fn quote(&self) -> Value {
         json!({ "feePayer": base58(&self.payer), "recipient": base58(&self.fee.recipient),
             "mint": base58(&self.fee.mint), "amount": self.fee.amount.to_string() })
@@ -89,7 +145,7 @@ impl KoraRelay {
     async fn sign(&self, admitted: &AdmittedRelay<'_>) -> Result<VersionedTransaction, ServiceError> {
         let message = admitted.message;
         let unsigned =
-            VersionedTransaction { message: message.solana().clone(), signatures: vec![Signature::default()] };
+            VersionedTransaction { message: message.solana().clone(), signatures: admitted.signatures.clone() };
         let wire = wincode::serialize(&unsigned).map_err(failed)?;
         let answer = call(
             &self.client,
@@ -107,13 +163,16 @@ impl KoraRelay {
         )
         .map_err(failed)?;
         let parsed = read_transaction(&signed)?;
-        let [signature] = parsed.signatures.as_slice() else {
-            return Err(failed("Kora answered another signer count"));
+        let Some((kora, co_signed)) = parsed.signatures.split_first() else {
+            return Err(failed("Kora answered no signature"));
         };
+        let co_signed_unchanged =
+            co_signed.iter().map(|bytes| Signature::from(*bytes)).eq(admitted.signatures.iter().skip(1).copied());
         if parsed.message.bytes() != message.bytes()
-            || !Signature::from(*signature).verify(&self.payer.0, message.bytes())
+            || !co_signed_unchanged
+            || !Signature::from(*kora).verify(&self.payer.0, message.bytes())
         {
-            return Err(failed("Kora changed the message or answered an invalid fee-payer signature"));
+            return Err(failed("Kora changed the transaction or answered an invalid fee-payer signature"));
         }
 
         wincode::deserialize(&signed).map_err(failed)
@@ -129,9 +188,11 @@ fn review(transaction: &Transaction, payer: Address, fee: &RelayFee) -> Result<(
     }
     let relay =
         Relay::parse(transaction).map_err(failed)?.ok_or_else(|| refused("the transaction is no bunker relay"))?;
-    if !relay.co_signers().is_empty() {
-        return Err(refused("only Kora may sign the outer transaction"));
-    }
+    let signatures = u64::try_from(relay.co_signers().len()).ok().and_then(|count| count.checked_add(1));
+    let quoted = signatures
+        .and_then(NonZeroU64::new)
+        .and_then(|signatures| fee.amount.checked_mul(signatures))
+        .ok_or_else(|| refused("the relay fee overflows"))?;
 
     let instructions: Vec<_> = transaction.instructions.iter().filter(|ix| !ix.is_budget()).collect();
     let (execute, before) = instructions.split_last().ok_or_else(|| refused("no bunker execute"))?;
@@ -141,7 +202,7 @@ fn review(transaction: &Transaction, payer: Address, fee: &RelayFee) -> Result<(
         return Err(refused("the relay requires a paid compact bunker execute"));
     }
 
-    if execute.data.get(8..16) != Some(&fee.amount.get().to_le_bytes()) {
+    if execute.data.get(8..16) != Some(&quoted.get().to_le_bytes()) {
         return Err(refused("the payment differs from the relay's quote"));
     }
 
@@ -174,23 +235,20 @@ fn review(transaction: &Transaction, payer: Address, fee: &RelayFee) -> Result<(
     Ok(())
 }
 
-pub(crate) async fn submit(service: &crate::Service, bytes: &str) -> Result<String, ServiceError> {
+pub(crate) async fn submit(
+    service: &crate::Service,
+    bytes: &str,
+    co_signatures: &[CoSignature],
+) -> Result<String, ServiceError> {
     let relay = service
         .bunker_relay
         .as_ref()
         .ok_or_else(|| ServiceError::not_found("relayDisabled", "no local Kora is configured"))?;
     let bytes = from_base64(bytes).map_err(failed)?;
     let message = WireMessage::parse(&bytes)?;
-    let admitted = AdmittedRelay::parse(&message, relay)?;
-    let signed = relay.sign(&admitted).await?;
-    let signature = service.chain.send(&signed).await?;
-    service
-        .chain
-        .accounts_after_write(&admitted.written)
-        .await
-        .map_err(|error| ServiceError::confirmed_read(&signature.to_string(), error))?;
+    let admitted = AdmittedRelay::parse(&message, relay, co_signatures)?;
 
-    Ok(signature.to_string())
+    send(service, relay, &admitted).await
 }
 
 pub(crate) async fn register_wallet(
@@ -222,34 +280,43 @@ pub(crate) async fn register_wallet(
     }
 
     message.check_size()?;
-    let signed = relay.sign(&AdmittedRelay { message, written: Vec::new() }).await?;
+    let signed = relay.sign(&AdmittedRelay::sponsored(message, relay, Vec::new())?).await?;
 
     Ok(service.chain.send(&signed).await?.to_string())
 }
 
-pub(crate) async fn configure_wallet(
+/// Sponsors a call that the owner signed and that moves no funds, such as a settings change or a
+/// cancel. The message must be the call's canonical transaction. `written` is what the call writes.
+pub(crate) async fn submit_owner_call(
     service: &crate::Service,
     message: &WireMessage,
-    settings: &bunker::Settings<'_>,
+    call: &BunkerCall,
     signature: &[u8; 64],
+    written: Vec<Address>,
 ) -> Result<String, ServiceError> {
     let relay = service.bunker_relay.as_ref().ok_or_else(|| refused("local-kora is unavailable"))?;
-    let call = bunker::settings_call(settings).map_err(failed)?;
-    let transaction = bunker::signed_transaction(&call, signature, &relay.payer).map_err(failed)?;
+    let transaction = bunker::signed_transaction(call, signature, &relay.payer).map_err(failed)?;
     let expected = WireMessage::compile(&transaction, *message.solana().recent_blockhash(), message.version(), &[])
         .map_err(failed)?;
     if message.signers() != [relay.payer] || message.bytes() != expected.bytes() {
-        return Err(refused("the settings transaction differs from the owner's authorization"));
+        return Err(refused("the transaction differs from the owner's authorization"));
     }
 
     message.check_size()?;
-    let addresses = bunker::addresses(settings.owner).map_err(failed)?;
-    let written = vec![addresses.bunker, bunker::wallet_lookup_address(&addresses.vault).map_err(failed)?];
-    let signed = relay.sign(&AdmittedRelay { message, written: Vec::new() }).await?;
+    send(service, relay, &AdmittedRelay::sponsored(message, relay, written)?).await
+}
+
+/// Kora signs, the service sends, and the answer waits until the RPC serves what the transaction wrote.
+async fn send(
+    service: &crate::Service,
+    relay: &KoraRelay,
+    admitted: &AdmittedRelay<'_>,
+) -> Result<String, ServiceError> {
+    let signed = relay.sign(admitted).await?;
     let signature = service.chain.send(&signed).await?.to_string();
     service
         .chain
-        .accounts_after_write(&written)
+        .accounts_after_write(&admitted.written)
         .await
         .map_err(|error| ServiceError::confirmed_read(&signature, error))?;
 
@@ -375,15 +442,19 @@ mod tests {
         assert!(review(&compact, PAYER, &fee()).is_err());
     }
 
-    /// Kora's quote covers one signature, and Kora signs only as the fee payer.
+    /// Kora pays each signature's network fee, so a co-signed execute pays the quote twice.
     #[test]
-    fn refuses_a_new_signer_beside_kora() {
+    fn a_new_signer_beside_kora_pays_the_quote_per_signature() {
         let mut co_signed = transaction();
         co_signed.instructions[0]
             .accounts
             .push(AccountMeta { address: Address([9; 32]), role: AccountRole::WritableSigner });
-
         assert!(review(&co_signed, PAYER, &fee()).is_err());
+
+        let doubled = fee().amount.checked_mul(NonZeroU64::new(2).unwrap()).unwrap();
+        co_signed.instructions[0].data =
+            [&instruction_discriminator("execute_compact_with_fee")[..], &doubled.get().to_le_bytes()].concat();
+        assert!(review(&co_signed, PAYER, &fee()).is_ok());
     }
 
     #[test]

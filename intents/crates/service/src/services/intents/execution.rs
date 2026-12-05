@@ -1,5 +1,5 @@
 use super::{
-    answer,
+    answer, co_signed,
     conditions::Bound,
     done,
     flow::{Bindings, FlowStep, Steps, Which},
@@ -88,11 +88,12 @@ async fn authorization(
 
     match signature {
         Some(signature) => {
+            let co_signed = co_signed(&unsigned.text);
             let step = signed_text(service, progress, unsigned, &signature).await?;
 
             Ok(match progress.execution {
-                Execution::Wallet => Authorization::Next(sign(step)),
-                Execution::Relay { .. } => Authorization::Submitted,
+                Execution::Relay { .. } if !co_signed => Authorization::Submitted,
+                Execution::Wallet | Execution::Relay { .. } => Authorization::Next(sign(step)),
             })
         }
         None if now_seconds() <= unsigned.text.expires_at => Ok(Authorization::Next(sign(unsigned.text.step))),
