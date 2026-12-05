@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/vault.position",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -19,7 +19,7 @@
   "outputs": [
     { "name": "shares", "type": "u64", "display": { "amount": { "mint": "{outputs.shareMint}" } } },
     { "name": "assets", "type": "u64", "display": { "amount": { "mint": "{outputs.asset}" } } },
-    { "name": "shareMint", "type": "mint" },
+    { "name": "shareMint", "type": "mint", "labelKind": "position" },
     { "name": "asset", "type": "mint" }
   ],
   "display": "Position of {inputs.owner} in vault {inputs.vault}",
