@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+
+import { definition } from "@/test/definitions";
+import { VAULT } from "@/test/wallet";
+import { SOL_MINT } from "@/tokens";
+import { landedAmount, movementsOf } from "./movements";
+
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const USDC = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const SHARES = "EgnW7FZoiiRcZDEkRweBf3NPz3HkVDQ7TBLu4eiJ6s8a";
+
+describe("movementsOf", () => {
+  it("reads what the actor gives and gets from the outflow and inflow checks", () => {
+    const swap = definition("chewing.glass/token.swap");
+    const inputs = {
+      owner: VAULT,
+      sell: SOL_MINT,
+      buy: USDC,
+      amount: { decimal: "0.001" },
+      minOut: "22297",
+    };
+    expect(movementsOf(swap, inputs, VAULT)).toEqual([
+      {
+        direction: "gives",
+        mintReference: "{inputs.sell}",
+        mint: SOL_MINT,
+        bound: { kind: "decimal", text: "0.001" },
+      },
+      {
+        direction: "gets",
+        mintReference: "{inputs.buy}",
+        mint: USDC,
+        bound: { kind: "units", units: 22297n },
+      },
+    ]);
+  });
+
+  it("shows nothing for another party, or for an action with no flow checks", () => {
+    const send = definition("chewing.glass/token.transfer");
+    expect(movementsOf(send, { from: USDC, mint: SOL_MINT, amount: "1" }, VAULT)).toEqual([]);
+    expect(movementsOf(definition("chewing.glass/labels.add"), { owner: VAULT }, VAULT)).toEqual(
+      []
+    );
+  });
+
+  it("leaves an output's mint unknown, and finds what the landed outputs report for it", () => {
+    const deposit = definition("chewing.glass/vault.deposit");
+    const inputs = { owner: VAULT, asset: SOL_MINT, amount: { decimal: "0.01" }, minShares: "900" };
+    const gets = movementsOf(deposit, inputs, VAULT)[1];
+    expect(gets?.mint).toBeNull();
+    if (gets === undefined) return;
+
+    const shares = { amount: "950", decimals: 6, uiAmountString: "0.00095", mint: SHARES };
+    expect(landedAmount(gets, deposit, { sharesMinted: shares })).toEqual({
+      units: 950n,
+      decimals: 6,
+      mint: SHARES,
+    });
+    expect(landedAmount(gets, deposit, {})).toBeNull();
+  });
+});

@@ -17,8 +17,6 @@ export interface Contact {
 
 // biome-ignore lint/security/noSecrets: a public program id.
 export const BUNKER_PROGRAM = "BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC";
-// biome-ignore lint/security/noSecrets: a public program id.
-export const REGISTRY_PROGRAM = "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g";
 
 /// An open proposal: a change of the multisig in words, or the display of the intent that its
 /// stored transaction holds.
@@ -75,10 +73,9 @@ export interface WalletState {
   offered: Offered | null;
 }
 
-/// What a landed action adds to the page: an activity entry, and the line that says it landed.
+/// What a landed action adds to the page: an activity entry.
 export interface Landed {
   activity: Activity;
-  event: string;
   /// The outputs that the interfaces give a label kind, such as a new multisig.
   kept: KeptOutput[];
 }
@@ -104,7 +101,6 @@ export function now(): string {
 export function landedOnDevnet(title: string, signature: string, kept: KeptOutput[] = []): Landed {
   return {
     activity: { title, description: `Landed in ${short(signature)}`, time: now(), signature },
-    event: `${title}: landed on devnet`,
     kept,
   };
 }

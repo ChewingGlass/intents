@@ -21,12 +21,7 @@ export function ContactsPage(props: Props) {
       description="The texts you sign print these names in place of addresses."
     >
       <div className="flex flex-col gap-xl">
-        <IntentPanel
-          {...props}
-          scope={{ kind: "wallet" }}
-          title="Name an address"
-          description="Type label, the address and the name."
-        />
+        <IntentPanel {...props} scope={{ kind: "wallet" }} />
 
         <List.Root aria-label="Contacts">
           {props.wallet.book.map((entry) => (

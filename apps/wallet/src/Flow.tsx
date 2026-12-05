@@ -1,7 +1,7 @@
 // One command's signing: the preview of the text the owner signs, and the signing itself. The
 // service plans the text and renders the guarantees, so the page renders nothing of its own.
 
-import type { TextStep } from "@sdp/intents-client/service";
+import type { InterfaceDefinition, TextStep } from "@sdp/intents-client/service";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -17,6 +17,8 @@ import { useDebounced } from "@/devnet/queries";
 import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
 import { type Matches, prepare } from "@/fill/prepare";
+import { type LandedAmount, landedAmount, type Movement, movementsOf } from "@/model/movements";
+import type { Holding } from "@/tokens";
 import { type Landed, landedOnDevnet } from "./data";
 
 /// How long the command must rest before the page asks the service for a plan.
@@ -31,8 +33,28 @@ export type Preview =
   | { kind: "incomplete" }
   | { kind: "planning" }
   | { kind: "problem"; key: string; message: string }
-  | { kind: "ready"; planned: Planned; newKeys: NewKey[]; guarantees: string[] }
+  | {
+      kind: "ready";
+      planned: Planned;
+      newKeys: NewKey[];
+      guarantees: string[];
+      /// What the acting address gives and gets, by the interface's flow checks.
+      movements: Movement[];
+      decimals: Map<string, number>;
+    }
   | { kind: "failed"; message: string };
+
+/// A command that landed, as the card under the box shows it.
+export interface LandedCommand {
+  display: string;
+  signature: string;
+  promises: number;
+  /// What the acting address held when the owner signed. The card compares the refresh with it.
+  before: Holding[];
+  /// Each inflow for which the landed outputs report the amount received.
+  received: { movement: Movement; amount: LandedAmount }[];
+  decimals: Map<string, number>;
+}
 
 export interface Flow {
   phase: Phase;
@@ -56,7 +78,13 @@ const EMPTY_MATCHES: Matches = new Map();
 
 type Planning =
   | { kind: "problem"; key: string; message: string; matches: Matches }
-  | { kind: "ready"; planned: Planned; newKeys: NewKey[]; matches: Matches };
+  | {
+      kind: "ready";
+      planned: Planned;
+      newKeys: NewKey[];
+      decimals: Map<string, number>;
+      matches: Matches;
+    };
 
 function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
   const session = useSession();
@@ -76,8 +104,8 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
       const acting = { vault: session.bunker.vault, lane };
       const lists = [...context.offered.lists.keys()];
       const answer = await plan(prepared.prepared.intent, acting, lists);
-      const { newKeys } = prepared.prepared;
-      return { kind: "ready", planned: answer, newKeys, matches: prepared.matches };
+      const { newKeys, decimals } = prepared.prepared;
+      return { kind: "ready", planned: answer, newKeys, decimals, matches: prepared.matches };
     },
     enabled: draft && complete && settled && lane !== null,
     staleTime: PLAN_FRESH_MS,
@@ -88,7 +116,7 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
   return { planned, complete, settled };
 }
 
-function previewOf(planning: ReturnType<typeof usePlanning>): Preview {
+function previewOf(planning: ReturnType<typeof usePlanning>, parsed: Parsed): Preview {
   const { planned, complete, settled } = planning;
   if (!complete) return { kind: "incomplete" };
   if (planned.isError) return { kind: "failed", message: describeUnknown(planned.error) };
@@ -98,34 +126,71 @@ function previewOf(planning: ReturnType<typeof usePlanning>): Preview {
   if (data.kind === "problem") return { kind: "problem", key: data.key, message: data.message };
 
   const guarantees = data.planned.text.guarantees.flat();
-  return { kind: "ready", planned: data.planned, newKeys: data.newKeys, guarantees };
+  const movements =
+    parsed.action === null
+      ? []
+      : movementsOf(parsed.action.definition, data.planned.intent.inputs, parsed.acting.address);
+  const { newKeys, decimals } = data;
+  return { kind: "ready", planned: data.planned, newKeys, guarantees, movements, decimals };
+}
+
+type Ready = Extract<Preview, { kind: "ready" }>;
+
+interface Signing {
+  ready: Ready;
+  before: Holding[];
+  definition: InterfaceDefinition | null;
+}
+
+function landedCommand(
+  signing: Signing,
+  signature: string,
+  outputs: Record<string, unknown> | null
+): LandedCommand {
+  const { ready, definition } = signing;
+  const received = ready.movements.flatMap((movement) => {
+    const amount =
+      definition === null || outputs === null || movement.direction !== "gets"
+        ? null
+        : landedAmount(movement, definition, outputs);
+    return amount === null ? [] : [{ movement, amount }];
+  });
+
+  return {
+    display: ready.planned.text.display.join("; "),
+    signature,
+    promises: ready.guarantees.length,
+    before: signing.before,
+    received,
+    decimals: ready.decimals,
+  };
 }
 
 /// The owner signs the text, then the relay sends the transactions. The owner's signature moves the
 /// phase from signing to landing.
-function useSigning(onLanded: (landed: Landed) => void) {
+function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) {
   const session = useSession();
   const [textSigned, setTextSigned] = useState(false);
 
   const signing = useMutation({
-    mutationFn: async (ready: Extract<Preview, { kind: "ready" }>) => {
+    mutationFn: async (signed: Signing) => {
+      const { ready } = signed;
       setTextSigned(false);
       const signText = async (step: TextStep) => {
         const signature = await signOwnerText(session.owner, step.text);
         setTextSigned(true);
         return signature;
       };
-      const signatures = await run(ready.planned, signText, ready.newKeys);
+      const ran = await run(ready.planned, signText, ready.newKeys);
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.bunker.vault, created);
 
-      return {
-        signature: signatures.at(-1) ?? "",
-        title: ready.planned.text.display.join("; "),
-        kept: ready.planned.text.keptOutputs ?? [],
-      };
+      return landedCommand(signed, ran.signatures.at(-1) ?? "", ran.outputs);
     },
-    onSuccess: (landed) => onLanded(landedOnDevnet(landed.title, landed.signature, landed.kept)),
+    onSuccess: (command, signed) => {
+      const kept = signed.ready.planned.text.keptOutputs ?? [];
+      onLanded(landedOnDevnet(command.display, command.signature, kept), command);
+    },
   });
 
   const phase: Phase = signing.isSuccess
@@ -142,11 +207,11 @@ function useSigning(onLanded: (landed: Landed) => void) {
 export function useFlow(
   parsed: Parsed,
   context: CommandContext,
-  onLanded: (landed: Landed) => void
+  onLanded: (landed: Landed, command: LandedCommand) => void
 ): Flow {
   const { signing, phase } = useSigning(onLanded);
   const planning = usePlanning(parsed, context, phase === "draft");
-  const preview = previewOf(planning);
+  const preview = previewOf(planning, parsed);
 
   return {
     phase,
@@ -158,7 +223,8 @@ export function useFlow(
     sign: () => {
       if (preview.kind !== "ready" || phase !== "draft") return false;
 
-      signing.mutate(preview);
+      const definition = parsed.action?.definition ?? null;
+      signing.mutate({ ready: preview, before: parsed.acting.holdings, definition });
       return true;
     },
     reset: () => {

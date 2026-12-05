@@ -64,6 +64,15 @@ const Definition = z.object({
     })
   ),
   display: z.string(),
+  landedOutputs: z
+    .array(
+      z.object({
+        name: z.string(),
+        type: z.string(),
+        display: z.object({ amount: z.object({ mint: z.string() }).optional() }).optional(),
+      })
+    )
+    .optional(),
   keywords: z.array(z.string()).optional(),
   postConditions: z.array(z.looseObject({ message: z.string().optional() })),
 });

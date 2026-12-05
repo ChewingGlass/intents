@@ -1,30 +1,18 @@
 import {
   RiAddLine,
-  RiContactsBook3Fill,
+  RiArrowDownSLine,
   RiContactsBook3Line,
   RiForbidLine,
   RiLogoutBoxRLine,
-  RiShieldKeyholeFill,
-  RiShieldKeyholeLine,
-  RiTeamFill,
+  RiShieldLine,
   RiTeamLine,
-  RiWallet3Fill,
   RiWallet3Line,
 } from "@remixicon/react";
-import { Avatar } from "@solana/ui/avatar";
-import { Badge } from "@solana/ui/badge";
-import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
-import { Sidebar } from "@solana/ui/sidebar";
-import { type ReactNode, useState } from "react";
+import type { ReactNode } from "react";
 import { short } from "./addresses";
 
 import type { MultisigAccount, WalletState } from "./data";
-
-const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
-const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
-const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
-const TeamIcon = icon(RiTeamLine, RiTeamFill);
 
 export type Route =
   | { page: "wallet" }
@@ -50,7 +38,7 @@ export function waitingOnYou(multisig: MultisigAccount, vault: string): number {
   ).length;
 }
 
-interface SidebarProps {
+interface HeaderProps {
   route: Route;
   wallet: WalletState;
   developer: boolean;
@@ -63,124 +51,76 @@ interface SidebarProps {
   onDisconnect: () => void;
 }
 
-/// On a phone, the collapsed sidebar is a bar across the top that holds only its trigger, and the
-/// open sidebar covers the page. The bar keeps its height while the sidebar is open.
-const PHONE_BAR =
-  "max-md:z-30 max-md:h-auto max-md:min-h-[calc(3*var(--padding-xs)+var(--size-icon-sm)+2*var(--padding-sm))] max-md:bg-page max-md:shadow-[0_1px_0_var(--border-separator)]";
-const PHONE_NAV =
-  "max-md:data-collapsed:h-auto max-md:data-collapsed:w-full max-md:data-collapsed:[&>:not(:first-child)]:hidden max-md:not-data-collapsed:fixed max-md:not-data-collapsed:inset-y-0 max-md:not-data-collapsed:start-0 max-md:not-data-collapsed:overflow-y-auto max-md:not-data-collapsed:bg-page max-md:not-data-collapsed:shadow-elevation-3";
-const PHONE_HEADER = "max-md:group-data-collapsed/sidebar:[&>:not([data-sidebar-trigger])]:hidden";
+const go = (route: Route) => {
+  location.hash = hashOf(route);
+};
 
-const onPhone = () => matchMedia("(max-width: 767px)").matches;
+const TRIGGER =
+  "bk-focus flex min-h-10 cursor-pointer items-center gap-2 rounded-[10px] border border-bk-line bg-bk-surface px-3 text-[14px] text-bk-ink hover:border-bk-ink";
 
-/// On a phone the open sidebar covers the page, so it closes when the person picks a page.
-function usePhoneCollapse(route: Route) {
-  const [collapsed, setCollapsed] = useState(onPhone);
-  const [shownFor, setShownFor] = useState(hashOf(route));
-
-  if (shownFor !== hashOf(route)) {
-    setShownFor(hashOf(route));
-    if (onPhone()) setCollapsed(true);
-  }
-
-  return { collapsed, setCollapsed };
-}
-
-export function AppSidebar(props: SidebarProps) {
-  const is = (route: Route) => hashOf(route) === hashOf(props.route);
-  const { collapsed, setCollapsed } = usePhoneCollapse(props.route);
-
+/// The brand, the network, and the two places a person acts from: the vault and a multisig.
+export function Header(props: HeaderProps) {
   return (
-    <div className={`sticky top-0 h-dvh shrink-0 ${PHONE_BAR}`}>
-      <Sidebar.Root
-        aria-label="Main"
-        collapsed={collapsed}
-        onCollapsedChange={setCollapsed}
-        className={PHONE_NAV}
-      >
-        <Sidebar.Header className={PHONE_HEADER}>
-          <Sidebar.Item render={<a href="#wallet" />}>
-            <Avatar.Root shape="square" className="bg-brand text-on-brand">
-              <BunkerIcon aria-hidden />
-            </Avatar.Root>
-            Bunker
-            <Badge size="sm" tone="warning">
-              Devnet
-            </Badge>
-          </Sidebar.Item>
-          <Sidebar.Trigger />
-        </Sidebar.Header>
-
-        <Sidebar.Group>
-          <Sidebar.Item href="#wallet" selected={is({ page: "wallet" })}>
-            <WalletIcon />
-            Wallet
-          </Sidebar.Item>
-          <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
-            <ContactsIcon />
-            Contacts
-          </Sidebar.Item>
-        </Sidebar.Group>
-
-        <Sidebar.Group>
-          <Sidebar.GroupLabel>
-            Multisigs
-            <Sidebar.GroupAction aria-label="Create or add a multisig" render={<a href="#join" />}>
-              <RiAddLine />
-            </Sidebar.GroupAction>
-          </Sidebar.GroupLabel>
-          {props.wallet.multisigs.map((multisig) => (
-            <Sidebar.Item
-              key={multisig.name}
-              href={hashOf({ page: "multisig", name: multisig.name })}
-              selected={is({ page: "multisig", name: multisig.name })}
-            >
-              <TeamIcon />
-              {multisig.name}
-              {waitingOnYou(multisig, props.wallet.vault) > 0 && (
-                <Badge size="sm">{waitingOnYou(multisig, props.wallet.vault)}</Badge>
-              )}
-            </Sidebar.Item>
-          ))}
-          {props.wallet.multisigs.length === 0 && (
-            <Sidebar.Item href="#join" selected={is({ page: "join" })}>
-              <RiAddLine />
-              Create or add one
-            </Sidebar.Item>
-          )}
-        </Sidebar.Group>
-
-        <Sidebar.Footer>
-          <Sidebar.Group>
-            <AccountMenu {...props} />
-          </Sidebar.Group>
-        </Sidebar.Footer>
-      </Sidebar.Root>
-    </div>
+    <header className="flex flex-wrap items-center justify-between gap-3 border-b border-bk-line bg-bk-surface px-[clamp(16px,4vw,48px)] py-4">
+      <a href="#wallet" className="bk-focus flex items-center gap-2.5 text-bk-ink no-underline">
+        <span className="flex size-8 items-center justify-center rounded-[9px] bg-bk-ink">
+          <RiShieldLine aria-hidden className="size-[18px] text-bk-on-ink" />
+        </span>
+        <span className="font-bk-display text-[18px] font-bold">Bunker</span>
+        <span className="rounded-full bg-bk-warn-tint px-2 py-[3px] text-[12px] font-medium text-bk-warn">
+          Devnet
+        </span>
+      </a>
+      <nav aria-label="Accounts" className="flex flex-wrap items-center gap-2">
+        <VaultMenu {...props} />
+        <MultisigMenu {...props} />
+      </nav>
+    </header>
   );
 }
 
 /// The registry's organizations and any chosen one that it no longer lists.
-function listedOrganizations(props: SidebarProps): string[] {
+function listedOrganizations(props: HeaderProps): string[] {
   return [...new Set([...(props.wallet.offered?.organizations ?? []), ...props.organizations])];
 }
 
-function AccountMenu(props: SidebarProps) {
+function VaultMenu(props: HeaderProps) {
+  const here = props.route.page === "wallet" || props.route.page === "contacts";
+
   return (
     <Menu.Root>
-      <Sidebar.Item render={<Menu.Trigger />}>
-        <Avatar.Root color="violet">
-          <Avatar.Fallback>{props.wallet.ownerWallet.slice(0, 1)}</Avatar.Fallback>
-        </Avatar.Root>
-        {props.wallet.ownerWallet} · {short(props.wallet.owner)}
-      </Sidebar.Item>
+      <Menu.Trigger className={TRIGGER} aria-label={`Vault ${props.wallet.vault}`}>
+        <span
+          className={`size-2 rounded-full ${here ? "bg-bk-brand" : "bg-bk-ghost"}`}
+          aria-hidden
+        />
+        Vault {short(props.wallet.vault)}
+        <RiArrowDownSLine aria-hidden className="size-4 text-bk-subtle" />
+      </Menu.Trigger>
       <Menu.Portal>
-        <Menu.Positioner side="top" align="start">
+        <Menu.Positioner side="bottom" align="end">
           <Menu.Popup>
-            <Menu.CheckboxItem checked={props.developer} onCheckedChange={props.onDeveloper}>
-              <Menu.CheckboxItemIndicator />
-              Developer mode
-            </Menu.CheckboxItem>
+            <Menu.Item onClick={() => go({ page: "wallet" })}>
+              <RiWallet3Line aria-hidden />
+              Wallet
+            </Menu.Item>
+            <Menu.Item onClick={() => go({ page: "contacts" })}>
+              <RiContactsBook3Line aria-hidden />
+              Contacts
+            </Menu.Item>
+            <Menu.Item onClick={() => void navigator.clipboard.writeText(props.wallet.vault)}>
+              Copy the vault address
+            </Menu.Item>
+            <Menu.Separator />
+            <Menu.Group>
+              <Menu.GroupLabel>
+                {props.wallet.ownerWallet} · {short(props.wallet.owner)}
+              </Menu.GroupLabel>
+              <Menu.CheckboxItem checked={props.developer} onCheckedChange={props.onDeveloper}>
+                <Menu.CheckboxItemIndicator />
+                Developer mode
+              </Menu.CheckboxItem>
+            </Menu.Group>
             <Menu.Separator />
             <Menu.Group>
               <Menu.GroupLabel>Actions from</Menu.GroupLabel>
@@ -206,7 +146,6 @@ function AccountMenu(props: SidebarProps) {
               <RiForbidLine aria-hidden />
               Cancel unsent texts
             </Menu.Item>
-            <Menu.Separator />
             <Menu.Item onClick={props.onDisconnect}>
               <RiLogoutBoxRLine aria-hidden />
               Disconnect
@@ -218,23 +157,57 @@ function AccountMenu(props: SidebarProps) {
   );
 }
 
-/// The frame every page shares: its title, a line under it, actions at the end, then the content.
-export function Page(props: {
-  title: string;
-  description?: ReactNode;
-  actions?: ReactNode;
-  children: ReactNode;
-}) {
+/// The multisig shown, or the first one, with how many proposals wait on the person in all of them.
+function MultisigMenu(props: HeaderProps) {
+  const { multisigs, vault } = props.wallet;
+  const current = props.route.page === "multisig" ? props.route.name : null;
+  const waiting = multisigs.reduce((total, multisig) => total + waitingOnYou(multisig, vault), 0);
+
   return (
-    <div className="flex w-full max-w-lg flex-col gap-(--layout-app-section-gap)">
-      <header className="flex flex-wrap items-end justify-between gap-md">
-        <div className="flex min-w-0 flex-col gap-2xs">
-          <h1 className="type-heading-xl text-strong">{props.title}</h1>
-          {props.description !== undefined && (
-            <div className="type-body-sm text-subtle">{props.description}</div>
-          )}
-        </div>
-        {props.actions}
+    <Menu.Root>
+      <Menu.Trigger className={TRIGGER} aria-label="Multisigs">
+        <RiTeamLine aria-hidden className="size-4" />
+        {current ?? multisigs[0]?.name ?? "Multisigs"}
+        {waiting > 0 && (
+          <span className="rounded-full bg-bk-ink px-[7px] py-px text-[12px] text-bk-on-ink">
+            {waiting}
+          </span>
+        )}
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Positioner side="bottom" align="end">
+          <Menu.Popup>
+            {multisigs.map((multisig) => (
+              <Menu.Item
+                key={multisig.name}
+                onClick={() => go({ page: "multisig", name: multisig.name })}
+              >
+                <RiTeamLine aria-hidden />
+                {multisig.name}
+                {waitingOnYou(multisig, vault) > 0 && ` · ${waitingOnYou(multisig, vault)} waiting`}
+              </Menu.Item>
+            ))}
+            {multisigs.length > 0 && <Menu.Separator />}
+            <Menu.Item onClick={() => go({ page: "join" })}>
+              <RiAddLine aria-hidden />
+              Create or add a multisig
+            </Menu.Item>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
+}
+
+/// The frame of every page but the wallet's: its title, a line under it, then the content.
+export function Page(props: { title: string; description?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex w-full flex-col gap-8">
+      <header className="flex min-w-0 flex-col gap-1">
+        <h1 className="m-0 font-bk-display text-[32px] leading-[1.15] font-bold">{props.title}</h1>
+        {props.description !== undefined && (
+          <div className="text-[14px] text-bk-subtle">{props.description}</div>
+        )}
       </header>
       {props.children}
     </div>

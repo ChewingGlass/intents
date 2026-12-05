@@ -15,3 +15,16 @@ export function fillersFrom(steps: Step[], from: number): string[] {
 
 export const templateOf = (steps: Step[]) =>
   steps.map((step) => (step.kind === "word" ? (step.words[0] ?? "") : placeholder(step.label)));
+
+/// The template after a slot without the slots that the command fills, so the ghost names only what
+/// is left. A filler word stays when an empty slot follows it.
+export function emptyTemplateOf(steps: Step[], values: Readonly<Record<string, string>>): string[] {
+  const empty = (step: Step) => step.kind === "slot" && (values[step.key] ?? "") === "";
+
+  return steps.flatMap((step, index) => {
+    if (step.kind === "slot") return empty(step) ? [placeholder(step.label)] : [];
+
+    const next = steps.slice(index).find((later) => later.kind === "slot");
+    return next !== undefined && empty(next) ? step.words.slice(0, 1) : [];
+  });
+}

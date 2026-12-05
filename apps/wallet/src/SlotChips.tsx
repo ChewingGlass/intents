@@ -1,5 +1,6 @@
 // The command's slots in order, each with what the command fills it with, the problems by slot, and
-// what Enter does now. The caret's slot is marked, so it is clear which value the list offers.
+// what Enter does now. The caret's slot is marked, so it is clear which value the list offers. A
+// click on a slot moves the caret there, so the slots fill in any order.
 
 import { Spinner } from "@solana/ui/spinner";
 
@@ -51,23 +52,42 @@ function chipsOf(parsed: Parsed, prefix: string): Chip[] {
   return [...steps, ...options];
 }
 
-function ChipItem(props: { chip: Chip; active: boolean; problem: boolean }) {
+function ChipItem(props: {
+  chip: Chip;
+  active: boolean;
+  problem: boolean;
+  onJump: (() => void) | null;
+}) {
   const { chip } = props;
   const tone = props.active
-    ? "border-brand bg-brand-subtle"
+    ? "border-bk-brand bg-bk-brand-tint"
     : chip.value === ""
-      ? "border-dashed border-default"
+      ? "border-dashed border-bk-line bg-bk-surface"
       : props.problem
-        ? "border-danger"
-        : "border-default";
+        ? "border-bk-danger bg-bk-surface"
+        : "border-bk-line bg-bk-surface";
+  const body = (
+    <>
+      <span className={props.active ? "text-bk-brand-strong" : "text-bk-subtle"}>{chip.label}</span>
+      {chip.value !== "" && <span className="truncate">{shortened(chip.value)}</span>}
+    </>
+  );
+  const shape = `inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[13px] ${tone}`;
 
   return (
-    <li
-      aria-current={props.active ? "step" : undefined}
-      className={`inline-flex max-w-full items-baseline gap-1 rounded-full border px-2 py-px type-body-xs ${tone}`}
-    >
-      <span className="text-subtle">{chip.label}</span>
-      {chip.value !== "" && <span className="truncate text-strong">{shortened(chip.value)}</span>}
+    <li aria-current={props.active ? "step" : undefined} className="max-w-full">
+      {props.onJump === null ? (
+        <span className={shape}>{body}</span>
+      ) : (
+        <button
+          type="button"
+          className={`bk-focus cursor-pointer hover:border-bk-ink ${shape}`}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={props.onJump}
+        >
+          {body}
+        </button>
+      )}
     </li>
   );
 }
@@ -75,8 +95,8 @@ function ChipItem(props: { chip: Chip; active: boolean; problem: boolean }) {
 /// What Enter does now, or what the signing waits for.
 function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
   const { phase, preview } = props.flow;
-  const line = (spin: boolean, text: string, tone = "text-subtle") => (
-    <span role="status" className={`flex items-center gap-xs type-body-xs ${tone}`}>
+  const line = (spin: boolean, text: string) => (
+    <span role="status" className="ms-auto flex items-center gap-2 text-[13px] text-bk-brand">
       {spin && <Spinner aria-hidden />}
       {text}
     </span>
@@ -88,11 +108,11 @@ function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
     case "landing":
       return line(true, "Landing on devnet…");
     case "done":
-      return line(false, "Landed. Press Enter or Esc for the next command", "text-strong");
+      return line(false, "Landed");
     case "draft":
-      if (preview.kind === "ready") return line(false, "Press Enter to sign", "text-brand");
+      if (preview.kind === "ready") return line(false, "Press Enter to sign");
       if (props.complete && preview.kind === "planning") return line(true, "Planning the text…");
-      return null;
+      return line(false, "Tab completes");
   }
 }
 
@@ -121,32 +141,38 @@ function problemLines(
   return [...new Set([...typed, ...service])];
 }
 
+/// `onJump` moves the caret to a slot. A nested command's slots show only, because the box does not
+/// write a nested command again.
 export function SlotChips(props: {
   parsed: Parsed;
   context: CommandContext;
   flow: Flow;
   active: Role | null;
+  onJump: (key: string) => void;
 }) {
   const { action } = props.parsed;
-  const draft = props.flow.phase === "draft";
-  if (action === null)
-    return <span className="type-body-xs text-subtle">Start with an action</span>;
+  if (action === null) return null;
 
+  const draft = props.flow.phase === "draft";
   const result = checked(props.parsed, props.context);
   const problems = draft ? problemLines(props.parsed, props.context, props.flow, props.active) : [];
   const activeKey = props.active?.kind === "slot" ? props.active.key : null;
+  const jumps = draft && props.parsed.nested === null;
 
   return (
-    <div className="flex flex-col gap-2xs">
-      <div className="flex flex-wrap items-start justify-between gap-x-md gap-y-2xs">
-        <ul className="flex min-w-0 flex-wrap items-center gap-2xs" aria-label="Slots">
-          <li className="type-body-xs-strong text-strong">{action.phrase.verb}</li>
+    <div className="flex flex-col gap-1.5 px-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <ul className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Slots">
+          <li className="inline-flex items-center rounded-full bg-bk-ink px-2.5 py-1 text-[13px] font-medium text-bk-on-ink">
+            {action.phrase.verb}
+          </li>
           {chipsOf(props.parsed, "").map((chip) => (
             <ChipItem
               key={chip.key}
               chip={chip}
               active={chip.key === activeKey}
               problem={chip.key in result.problems}
+              onJump={jumps ? () => props.onJump(chip.key) : null}
             />
           ))}
         </ul>
@@ -158,7 +184,7 @@ export function SlotChips(props: {
       </div>
       {problems.length > 0 && (
         <ul
-          className="flex flex-col whitespace-pre-line type-body-xs text-danger"
+          className="flex flex-col whitespace-pre-line text-[13px] text-bk-danger"
           aria-live="polite"
         >
           {problems.map((line) => (

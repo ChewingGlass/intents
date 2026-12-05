@@ -1,7 +1,7 @@
 // The values a slot accepts, from its type and label kind only. A mint takes the acting holdings and
 // the organization's mints. An address takes the live entries, the organization's entries and the
 // book's entries of its label kind, or the whole book when it has none. An amount takes `all` of a
-// held mint.
+// held mint, and half of it.
 
 import type { LabelEntry } from "@sdp/intents-client/service";
 
@@ -10,7 +10,7 @@ import { type Action, implementationName } from "@/model/actions";
 import type { SlotStep } from "@/model/grammar";
 import { referencedInput } from "@/model/inputs";
 import { liveEntries } from "@/model/live";
-import { formatAmount, type Holding } from "@/tokens";
+import { formatAmount, type Holding, unitsText } from "@/tokens";
 import { type Acting, type CommandContext, liveContext } from "./context";
 import { sendsMint } from "./outflows";
 
@@ -124,12 +124,17 @@ function mintStep(input: string): SlotStep {
   return { kind: "slot", key: input, label: input, type, hint: "" };
 }
 
+/// `all` and half of what the acting address holds of the amount's mint.
 function amountChoices(step: SlotStep, slot: SlotContext): Choice[] {
   const holding = amountHolding(step, slot);
   if (holding === undefined) return [];
 
-  const detail = `${formatAmount(holding.amount)} ${holding.symbol} held`;
-  return [{ key: "all", names: [], label: "all", detail, value: holding.units }];
+  const half = unitsText(BigInt(holding.units) / 2n, holding.decimals);
+  const all = { key: "all", names: [], label: "all", value: holding.units };
+  return [
+    { ...all, detail: `${formatAmount(holding.amount)} ${holding.symbol} held` },
+    { key: half, names: ["half"], label: "half", detail: `${half} ${holding.symbol}`, value: half },
+  ];
 }
 
 function implementationChoices(slot: SlotContext): Choice[] {

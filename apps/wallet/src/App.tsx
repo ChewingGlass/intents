@@ -1,5 +1,4 @@
 import type { KeptOutput } from "@sdp/intents-client/service";
-import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { cancelUnsentTexts } from "@/devnet/cancel";
@@ -38,8 +37,9 @@ import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
-import { BalanceCards, Collectibles, Positions } from "./Overview";
-import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
+import { BalanceHero, Collectibles, Positions } from "./Overview";
+import { Header, hashOf, Page, type Route, routeOf } from "./Shell";
+import type { Holding } from "./tokens";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {
@@ -94,6 +94,8 @@ export function App() {
 interface SessionWallet {
   wallet: WalletState;
   activity: Activity[];
+  /** The vault's holdings before the last landing, so the holdings show what it changed. */
+  before: Holding[] | null;
   vaultError: string | null;
   /** The names of added multisigs that devnet has not answered for yet. */
   readingMultisigs: string[];
@@ -107,6 +109,7 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(() => savedMultisigs(session.bunker.vault));
   const [activity, setActivity] = useState<Activity[]>([]);
+  const [before, setBefore] = useState<Holding[] | null>(null);
   const offered = useOffered(organizations);
   const vault = useVault(session.bunker.vault, offered.data);
   const book = useBook(session.bunker.vault);
@@ -138,6 +141,7 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
 
   const onLanded = (landed: Landed) => {
     setActivity((current) => [landed.activity, ...current]);
+    setBefore(wallet.holdings);
     keepCreated(landed.kept);
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
@@ -182,7 +186,7 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
     .filter((_, at) => multisigReads[at]?.isPending ?? false)
     .map((entry) => entry.name);
 
-  return { wallet, activity, vaultError, readingMultisigs, onLanded, addMultisig };
+  return { wallet, activity, before, vaultError, readingMultisigs, onLanded, addMultisig };
 }
 
 function ConnectedApp(props: {
@@ -194,7 +198,7 @@ function ConnectedApp(props: {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
   const [organizations, setOrganizations] = useState(savedOrganizations);
-  const { wallet, activity, vaultError, readingMultisigs, onLanded, addMultisig } =
+  const { wallet, activity, before, vaultError, readingMultisigs, onLanded, addMultisig } =
     useSessionWallet(session, organizations);
   const chooseOrganizations = (chosen: readonly string[]) => {
     saveOrganizations(chosen);
@@ -212,8 +216,8 @@ function ConnectedApp(props: {
   };
 
   return (
-    <div className="flex min-h-dvh max-md:flex-col">
-      <AppSidebar
+    <div className="flex min-h-dvh flex-col">
+      <Header
         route={route}
         wallet={wallet}
         developer={developer}
@@ -223,7 +227,7 @@ function ConnectedApp(props: {
         onCancelTexts={() => cancelling.mutate()}
         onDisconnect={props.onDisconnect}
       />
-      <main className="flex min-w-0 flex-1 flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
+      <main className="mx-auto flex w-full max-w-[1040px] min-w-0 flex-1 flex-col gap-8 px-[clamp(16px,4vw,48px)] pt-10 pb-16 max-[600px]:pt-6">
         <Notices
           vaultError={vaultError}
           cancel={
@@ -234,7 +238,7 @@ function ConnectedApp(props: {
                 : null
           }
         />
-        {route.page === "wallet" && <WalletPage {...shared} activity={activity} />}
+        {route.page === "wallet" && <WalletPage {...shared} activity={activity} before={before} />}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {reading && route.page === "multisig" && (
           <Page title={route.name} description="Reading it from devnet…">
@@ -248,8 +252,8 @@ function ConnectedApp(props: {
         {multisig !== undefined && (
           <MultisigPage key={multisig.name} {...shared} multisig={multisig} />
         )}
-        <p className="mt-auto type-body-xs text-subtle">
-          A devnet demo. Its programs are unaudited, so only use it with test tokens.
+        <p className="mt-auto text-[13px] text-bk-muted">
+          A devnet demo. Its programs are unaudited, so use it only with test tokens.
         </p>
       </main>
     </div>
@@ -260,9 +264,9 @@ function Notices(props: { vaultError: string | null; cancel: string | null }) {
   return (
     <>
       {props.vaultError !== null && (
-        <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
+        <p className="text-[13px] text-bk-danger">Devnet did not answer: {props.vaultError}</p>
       )}
-      {props.cancel !== null && <p className="type-body-xs text-subtle">{props.cancel}</p>}
+      {props.cancel !== null && <p className="text-[13px] text-bk-subtle">{props.cancel}</p>}
     </>
   );
 }
@@ -280,32 +284,29 @@ function useCancel(session: Session, onLanded: (landed: Landed) => void) {
   });
 }
 
+const CARD = "flex min-w-0 flex-col gap-1 rounded-[16px] border border-bk-line bg-bk-surface p-5";
+
 function WalletPage(props: {
   developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
   activity: Activity[];
+  before: Holding[] | null;
 }) {
   return (
-    <Page
-      title="Wallet"
-      description={<Address value={props.wallet.vault} className="text-strong" />}
-    >
-      <BalanceCards wallet={props.wallet} />
-      <IntentPanel
-        {...props}
-        scope={{ kind: "wallet" }}
-        title="I want to…"
-        description="Your wallet shows you exactly what will happen onchain, and that is what you sign."
-      />
-      <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-xl">
-          <Holdings holdings={props.wallet.holdings} />
+    <>
+      <BalanceHero wallet={props.wallet} />
+      <IntentPanel {...props} scope={{ kind: "wallet" }} />
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 max-[600px]:grid-cols-1">
+        <section aria-label="Holdings" className={CARD}>
+          <Holdings holdings={props.wallet.holdings} before={props.before} />
           <Positions wallet={props.wallet} />
-          <Collectibles wallet={props.wallet} />
-        </div>
-        <ActivityList activity={props.activity} wallet={props.wallet} />
+        </section>
+        <section aria-label="Activity" className={CARD}>
+          <ActivityList activity={props.activity} wallet={props.wallet} />
+        </section>
       </div>
-    </Page>
+      <Collectibles wallet={props.wallet} />
+    </>
   );
 }

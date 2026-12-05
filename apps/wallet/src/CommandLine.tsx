@@ -1,11 +1,14 @@
-// The command line: the whole workflow in one text input. The list under it offers values for the
-// slot at the caret, the ghost text names what comes next, and Enter signs a complete command.
+// The command bar: the whole workflow in one text input that is always on the page. The list under
+// it offers values for the slot at the caret, the ghost text names what comes next, and Enter or
+// the Sign button signs a complete command. Every row and chip is a button, so a command can be
+// written by clicking alone.
 
-import { Input } from "@solana/ui/input";
-import { GROUP_LABEL, ITEM, LIST_SURFACE } from "@solana/ui/surfaces";
+import { RiArrowRightLine } from "@remixicon/react";
 import {
   type KeyboardEvent,
+  type ReactNode,
   type RefObject,
+  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -14,12 +17,14 @@ import {
 
 import type { CommandContext } from "@/command/context";
 import { browse } from "@/command/history";
+import { slotPlacement } from "@/command/jump";
 import type { Parsed, Placement, Role } from "@/command/parse";
 import { checked, isComplete } from "@/command/problems";
 import { type Hint, hintAt, type Suggestion } from "@/command/suggest";
 import { wordsOf } from "@/command/words";
 import type { Flow } from "./Flow";
 import { SlotChips } from "./SlotChips";
+import { shownToken, TokenMark } from "./TokenMark";
 
 interface Props {
   inputRef: RefObject<HTMLInputElement | null>;
@@ -32,7 +37,10 @@ interface Props {
   placement: Placement | null;
   placeholder: string;
   onText: (text: string) => void;
+  onPlace: (placement: Placement) => void;
   onClear: () => void;
+  /** The card of the command that landed last, shown under the bar until the next one starts. */
+  landed: ReactNode;
 }
 
 /// What the box holds besides its text: the caret, the highlighted row, and the history entry
@@ -43,9 +51,18 @@ interface BoxState {
   open: boolean;
   browsing: number;
   draft: string;
+  /// The slot whose chip the person clicked, until the text or the caret changes.
+  chosen: string | null;
 }
 
-const CLOSED: BoxState = { caret: 0, highlight: -1, open: false, browsing: -1, draft: "" };
+const CLOSED: BoxState = {
+  caret: 0,
+  highlight: -1,
+  open: false,
+  browsing: -1,
+  draft: "",
+  chosen: null,
+};
 
 /// Where the caret goes once React writes new text.
 function useCaretTarget(inputRef: RefObject<HTMLInputElement | null>) {
@@ -63,6 +80,38 @@ function useCaretTarget(inputRef: RefObject<HTMLInputElement | null>) {
   return target;
 }
 
+/// ⌘K or Ctrl+K moves the focus to the bar from anywhere on the page.
+function useFocusShortcut(inputRef: RefObject<HTMLInputElement | null>) {
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
+
+      event.preventDefault();
+      inputRef.current?.focus();
+    };
+    addEventListener("keydown", onKey);
+    return () => removeEventListener("keydown", onKey);
+  }, [inputRef]);
+}
+
+/// The words after the caret without the filler words that an accepted row already ends with, such
+/// as the `for` of "sol for " before "for usdc". The row's first word is its value and always stays.
+function withoutRepeat(insert: string, after: string): string {
+  const inserted = wordsOf(insert).slice(1);
+  const following = wordsOf(after);
+  const lower = (text: string) => text.toLowerCase();
+  const overlap = [...inserted.keys()]
+    .map((index) => inserted.length - index)
+    .find((count) =>
+      inserted
+        .slice(-count)
+        .every((word, at) => lower(word.value) === lower(following[at]?.value ?? ""))
+    );
+  const last = overlap === undefined ? undefined : following[overlap - 1];
+
+  return last === undefined ? after : after.slice(last.end).trimStart();
+}
+
 /// The state of the box and what each key does.
 function useCommandBox(props: Props) {
   const [box, setBox] = useState(CLOSED);
@@ -72,11 +121,19 @@ function useCommandBox(props: Props) {
     setPlaced(props.placement);
     const at = props.placement?.caret ?? props.text.length;
     nextCaret.current = at;
-    setBox((current) => ({ ...current, caret: at, open: true, highlight: -1, browsing: -1 }));
+    const chosen = props.placement?.slot ?? null;
+    setBox((current) => ({
+      ...current,
+      caret: at,
+      open: true,
+      highlight: -1,
+      browsing: -1,
+      chosen,
+    }));
   }
 
   const caret = Math.min(box.caret, props.text.length);
-  const hint = hintAt(props.text, caret, props.context);
+  const hint = hintAt(props.text, caret, props.context, box.chosen);
   const { phase, preview } = props.flow;
   const complete = props.parsed.action !== null && isComplete(checked(props.parsed, props.context));
   const atEnd = caret === props.text.length;
@@ -86,13 +143,21 @@ function useCommandBox(props: Props) {
 
   const write = (text: string, next: Partial<BoxState>) => {
     nextCaret.current = next.caret ?? text.length;
-    setBox((current) => ({ ...current, highlight: -1, ...next, caret: nextCaret.current ?? 0 }));
+    setBox((current) => ({
+      ...current,
+      highlight: -1,
+      chosen: null,
+      ...next,
+      caret: nextCaret.current ?? 0,
+    }));
     props.onText(text);
   };
 
+  /// An empty insert, such as leaving the options out, also drops the space before the caret.
   const replace = (insert: string) => {
-    const before = props.text.slice(0, hint.start);
-    const after = props.text.slice(hint.end).trimStart();
+    const typed = props.text.slice(0, hint.start);
+    const before = insert === "" ? typed.trimEnd() : typed;
+    const after = withoutRepeat(insert, props.text.slice(hint.end).trimStart());
     write(before + insert + after, {
       caret: before.length + insert.length,
       open: true,
@@ -101,7 +166,14 @@ function useCommandBox(props: Props) {
   };
 
   const type = (text: string, at: number) => {
-    setBox((current) => ({ ...current, caret: at, open: true, highlight: -1, browsing: -1 }));
+    setBox((current) => ({
+      ...current,
+      caret: at,
+      open: true,
+      highlight: -1,
+      browsing: -1,
+      chosen: null,
+    }));
     props.onText(text);
   };
 
@@ -149,12 +221,7 @@ function onArrow(event: KeyboardEvent<HTMLInputElement>, box: Box) {
 }
 
 function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
-  const { phase } = props.flow;
-  if (phase === "done" && (event.key === "Enter" || event.key === "Escape")) {
-    event.preventDefault();
-    props.onClear();
-  }
-  if (phase !== "draft") return;
+  if (props.flow.phase !== "draft") return;
 
   const highlighted = box.listShown ? box.hint.items[box.box.highlight] : undefined;
   switch (event.key) {
@@ -177,8 +244,7 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
       return;
     case "Escape":
       event.preventDefault();
-      if (box.listShown) box.setBox((current) => ({ ...current, open: false, highlight: -1 }));
-      else props.onClear();
+      props.onClear();
       return;
     case "ArrowRight":
       if (!box.atEnd || box.hint.completion === "" || box.hint.tab === null) return;
@@ -188,6 +254,10 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
       return;
   }
 }
+
+const TYPE =
+  "font-bk-display text-[clamp(18px,2.4vw,22px)] leading-[1.3] font-medium py-3 max-[600px]:text-[17px]";
+const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 export function CommandLine(props: Props) {
   const box = useCommandBox(props);
@@ -199,55 +269,76 @@ export function CommandLine(props: Props) {
     if (overlay.current !== null) overlay.current.scrollLeft = input.scrollLeft;
   };
   const caretFrom = (input: HTMLInputElement) => input.selectionStart ?? input.value.length;
+  // After a landing the card under the bar matters more than the list of actions.
+  const listShown = box.listShown && !(props.text === "" && props.landed !== null);
+  useFocusShortcut(props.inputRef);
 
   return (
-    <div className="relative flex flex-col gap-xs">
-      <div className="relative">
-        <Input
-          ref={props.inputRef}
-          size="lg"
-          role="combobox"
-          aria-label="Command"
-          aria-autocomplete="list"
-          aria-expanded={box.listShown}
-          aria-controls={listId}
-          aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          readOnly={!draft}
-          placeholder={props.placeholder}
-          value={props.text}
-          onChange={(event) => box.type(event.currentTarget.value, caretFrom(event.currentTarget))}
-          onSelect={(event) => {
-            const caret = caretFrom(event.currentTarget);
-            box.setBox((current) => (current.caret === caret ? current : { ...current, caret }));
-            followScroll(event.currentTarget);
-          }}
-          onScroll={(event) => followScroll(event.currentTarget)}
-          onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
-          onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: -1 }))}
-          onKeyDown={(event) => onKey(event, props, box)}
-        />
-        <Overlay
-          ref={overlay}
-          text={props.text}
-          parsed={props.parsed}
-          hint={box.hint}
-          ghost={box.atEnd && draft}
-        />
+    <div className="flex flex-col gap-2.5">
+      <div className="flex min-h-[72px] items-center gap-3 rounded-[18px] border-[1.5px] border-bk-ink bg-bk-surface py-2 ps-[22px] pe-2 shadow-[0_1px_0_var(--bk-ink),0_12px_32px_rgba(17,17,19,0.08)] max-[600px]:min-h-[60px] max-[600px]:gap-2 max-[600px]:py-1.5 max-[600px]:ps-4 max-[600px]:pe-1.5">
+        <RiArrowRightLine aria-hidden className="size-[22px] shrink-0 max-[600px]:hidden" />
+        <div className="relative min-w-0 flex-1">
+          <Overlay
+            ref={overlay}
+            text={props.text}
+            parsed={props.parsed}
+            hint={box.hint}
+            ghost={box.atEnd && draft}
+          />
+          <input
+            ref={props.inputRef}
+            role="combobox"
+            aria-label="Command"
+            aria-autocomplete="list"
+            aria-expanded={listShown}
+            aria-controls={listId}
+            aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
+            autoComplete="off"
+            spellCheck={false}
+            readOnly={!draft}
+            placeholder={props.placeholder}
+            value={props.text}
+            className={`relative w-full border-0 bg-transparent text-bk-ink outline-none placeholder:text-bk-muted ${TYPE}`}
+            onChange={(event) =>
+              box.type(event.currentTarget.value, caretFrom(event.currentTarget))
+            }
+            onSelect={(event) => {
+              const caret = caretFrom(event.currentTarget);
+              box.setBox((current) =>
+                current.caret === caret ? current : { ...current, caret, chosen: null }
+              );
+              followScroll(event.currentTarget);
+            }}
+            onScroll={(event) => followScroll(event.currentTarget)}
+            onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
+            onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: -1 }))}
+            onKeyDown={(event) => onKey(event, props, box)}
+          />
+        </div>
+        <kbd className="shrink-0 rounded-[6px] border border-bk-line bg-bk-page px-[7px] py-1 font-bk-mono text-[12px] text-bk-subtle max-[600px]:hidden">
+          {SHORTCUT}
+        </kbd>
+        <SignButton flow={props.flow} ready={box.ready} />
       </div>
+
+      {props.landed}
 
       <SlotChips
         parsed={props.parsed}
         context={props.context}
         flow={props.flow}
         active={box.hint.active}
+        onJump={(key) => {
+          const placement = slotPlacement(props.parsed, key);
+          if (placement !== null) props.onPlace(placement);
+        }}
       />
 
-      {box.listShown && (
+      {listShown && (
         <SuggestionList
           id={listId}
           hint={box.hint}
+          context={props.context}
           highlight={highlighted}
           onPick={(item) => box.replace(item.insert)}
           onHover={(index) => box.setBox((current) => ({ ...current, highlight: index }))}
@@ -257,11 +348,32 @@ export function CommandLine(props: Props) {
   );
 }
 
+const SIGN_LABEL = { draft: "Sign", signing: "Signing…", landing: "Landing…", done: "Sign" };
+
+/// Signs the ready command, as Enter does. On a phone it is an arrow, so the text keeps the width.
+function SignButton(props: { flow: Flow; ready: boolean }) {
+  const label = SIGN_LABEL[props.flow.phase];
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={!props.ready}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={props.flow.sign}
+      className="bk-focus flex min-h-[52px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] bg-bk-brand px-[22px] text-[16px] font-bold text-[#fff] disabled:cursor-default disabled:bg-bk-ghost max-[600px]:min-h-12 max-[600px]:w-12 max-[600px]:p-0"
+    >
+      <span className="max-[600px]:hidden">{label}</span>
+      <RiArrowRightLine aria-hidden className="size-5 min-[601px]:hidden" />
+    </button>
+  );
+}
+
 const ROLE_UNDERLINE: Record<Role["kind"], string> = {
-  verb: "decoration-(--content-muted)",
+  verb: "decoration-bk-ghost",
   word: "",
-  slot: "decoration-(--content-muted)",
-  extra: "decoration-(--content-feedback-danger) decoration-wavy",
+  slot: "decoration-bk-ghost",
+  extra: "decoration-bk-danger decoration-wavy",
 };
 
 /// The typed text drawn again, invisibly, so each word can carry an underline by its role and the
@@ -280,7 +392,7 @@ function Overlay(props: {
     <div
       ref={props.ref}
       aria-hidden
-      className="pointer-events-none absolute inset-0 flex items-center overflow-hidden whitespace-pre border-(length:--border-width-control) border-transparent px-control-lg type-control-lg"
+      className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre ${TYPE}`}
     >
       {words.map((word, index) => {
         const role = props.parsed.roles[index]?.kind ?? "extra";
@@ -289,7 +401,7 @@ function Overlay(props: {
           <span key={word.start}>
             <span>{gaps[index]}</span>
             <span
-              className={`text-transparent underline decoration-2 underline-offset-6 ${active ? "decoration-(--content-brand)" : ROLE_UNDERLINE[role]}`}
+              className={`text-transparent underline decoration-2 underline-offset-6 ${active ? "decoration-bk-brand" : ROLE_UNDERLINE[role]}`}
             >
               {props.text.slice(word.start, word.end)}
             </span>
@@ -298,59 +410,65 @@ function Overlay(props: {
       })}
       <span className="text-transparent">{props.text.slice(words.at(-1)?.end ?? 0)}</span>
       {props.ghost && (
-        <>
-          <span className="text-muted">{props.hint.completion}</span>
-          <span className="text-muted italic opacity-70">{props.hint.rest}</span>
-        </>
+        <span className="text-bk-ghost">
+          {props.hint.completion}
+          {props.hint.rest}
+        </span>
       )}
     </div>
   );
 }
 
-/// The suggestions for the caret's slot, under a header that names the slot.
+/// The values for the caret's slot, under a title that names the slot. It sits in the page, so the
+/// content under it moves down instead of being covered.
 function SuggestionList(props: {
   id: string;
   hint: Hint;
+  context: CommandContext;
   highlight: number;
   onPick: (item: Suggestion) => void;
   onHover: (index: number) => void;
 }) {
   const { header, items } = props.hint;
   const headerId = `${props.id}-header`;
+  const tabAt = props.highlight === -1 ? 0 : props.highlight;
 
   return (
-    <div
-      className={`${LIST_SURFACE} absolute inset-x-0 top-full z-(--z-floating) mt-1 flex max-h-80 flex-col overflow-y-auto p-(--list-pad)`}
-    >
+    <div className="flex max-h-80 flex-col overflow-y-auto rounded-[16px] border border-bk-line bg-bk-surface p-2 shadow-[0_16px_48px_rgba(17,17,19,0.14)]">
       {header !== null && (
-        <div id={headerId} className={GROUP_LABEL}>
-          <span className="text-strong">{header.label}</span>
-          {header.hint !== "" && <span> — {header.hint}</span>}
+        <div id={headerId} className="px-2.5 pt-1.5 pb-2 text-[13px]">
+          <span className="font-bold">{header.label}</span>
+          {header.hint !== "" && <span className="text-bk-subtle"> — {header.hint}</span>}
         </div>
       )}
-      <div id={props.id} role="listbox" aria-labelledby={headerId}>
+      <div id={props.id} role="listbox" aria-labelledby={headerId} className="flex flex-col">
         {items.map((item, index) => (
-          <div
+          <button
             key={item.id}
             id={`${props.id}-${index}`}
+            type="button"
             role="option"
             tabIndex={-1}
             aria-selected={index === props.highlight}
-            data-highlighted={index === props.highlight ? "" : undefined}
-            className={`${ITEM} justify-between`}
+            className={`flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-start ${index === props.highlight ? "bg-bk-highlight" : ""}`}
             onMouseDown={(event) => event.preventDefault()}
             onMouseMove={() => props.onHover(index)}
             onClick={() => props.onPick(item)}
-            onKeyDown={() => undefined}
           >
-            <span className="min-w-0 truncate">{item.label}</span>
-            <span className="flex shrink-0 items-center gap-xs type-body-xs text-subtle">
-              {item.detail}
-              {index === 0 && props.highlight === -1 && (
-                <kbd className="rounded-xs border border-default px-1 type-body-xs">Tab</kbd>
-              )}
-            </span>
-          </div>
+            {item.mint !== undefined && (
+              <TokenMark
+                size="sm"
+                token={shownToken(item.mint, props.context.wallet, props.context.wallet.holdings)}
+              />
+            )}
+            <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
+            <span className="min-w-0 truncate text-[13px] text-bk-subtle">{item.detail}</span>
+            <kbd
+              className={`shrink-0 rounded-[5px] border border-bk-line px-1.5 py-0.5 font-bk-mono text-[11px] text-bk-subtle max-[600px]:hidden ${index === tabAt ? "" : "invisible"}`}
+            >
+              Tab
+            </kbd>
+          </button>
         ))}
       </div>
     </div>

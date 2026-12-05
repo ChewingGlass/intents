@@ -59,7 +59,18 @@ describe("suggest", () => {
     expect(hint.items.map((item) => [item.label, item.detail])).toEqual([
       ["memo", "none"],
       ["via", "the one that applies"],
+      ["none", "leave the options out"],
     ]);
+    expect(at("send 1 sol to bob ").items.at(-1)?.insert).toBe("");
+  });
+
+  it("offers all and half of the held balance once the amount's mint is known", () => {
+    const hint = hintAt("send  sol to bob", 5, testContext());
+    expect(hint.items.map((item) => [item.label, item.insert])).toEqual([
+      ["all", "all "],
+      ["half", "0.75 "],
+    ]);
+    expect(hintAt("swap ", 5, testContext()).items).toEqual([]);
   });
 
   it("puts via first and in the ghost once the service finds several implementations", () => {

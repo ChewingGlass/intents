@@ -239,6 +239,8 @@ export function parse(words: Word[], context: CommandContext): Parsed {
 export interface Placement {
   text: string;
   caret: number;
+  /// The slot that the caret fills, when an earlier slot is empty, such as one whose chip was clicked.
+  slot?: string;
 }
 
 /// The command that starts `action`, with the caret after its verb and the filler words before its

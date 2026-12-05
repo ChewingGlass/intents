@@ -8,7 +8,7 @@ import { formatAmount } from "@/tokens";
 import { amountHolding, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
 import { optionAt, type Parsed, parseIn, type Role } from "./parse";
-import { fillersFrom, placeholder, templateOf } from "./template";
+import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
 export interface Suggestion {
@@ -19,6 +19,8 @@ export interface Suggestion {
   word: string;
   label: string;
   detail: string;
+  /// The mint that the row names, for a slot that takes a token, so the list shows its image.
+  mint?: string;
 }
 
 export interface Header {
@@ -47,6 +49,14 @@ type Hinted = Omit<Hint, "start" | "end">;
 const LIMIT = 40;
 const OPTIONS = "[options]";
 const COMPLETE: Header = { label: "Complete", hint: "nothing more to type" };
+/// Writes nothing, so the command ends without options and the list closes.
+const LEAVE_OUT: Suggestion = {
+  id: "options-none",
+  insert: "",
+  word: "",
+  label: "none",
+  detail: "leave the options out",
+};
 
 const startsWith = (text: string, typed: string) =>
   text.toLowerCase().startsWith(typed.toLowerCase());
@@ -129,6 +139,7 @@ function suggestionsOf(
         word,
         label: choice.label,
         detail: choice.detail,
+        ...(slot.step.type.kind === "mint" ? { mint: choice.value } : {}),
       };
     });
 }
@@ -151,9 +162,24 @@ function viaPending(slot: SlotContext, parsed: Parsed): boolean {
   return matched.length > 1 && (parsed.values[VIA] ?? "") === "";
 }
 
-function slotHint(caret: CaretWord, raw: string, parsed: Parsed, slot: SlotContext): Hinted {
+/// A slot that the person chose, such as by its chip, with the filler words that follow it.
+function chosenSlot(steps: Step[], key: string | null) {
+  const index = steps.findIndex((step) => step.kind === "slot" && step.key === key);
+  const step = steps[index];
+  if (step?.kind !== "slot") return null;
+
+  return { step, index, lead: [], trail: fillersFrom(steps, index + 1) };
+}
+
+function slotHint(
+  caret: CaretWord,
+  raw: string,
+  parsed: Parsed,
+  slot: SlotContext,
+  chosen: string | null
+): Hinted {
   const { steps, options } = slot.action.phrase;
-  const at = slotAt(steps, parsed);
+  const at = chosenSlot(steps, chosen) ?? slotAt(steps, parsed);
   const unset = options.filter((option) => !(option.slot.key in parsed.values));
   if (at === null)
     return optionsHint(
@@ -167,7 +193,8 @@ function slotHint(caret: CaretWord, raw: string, parsed: Parsed, slot: SlotConte
   const typingLead =
     at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
   const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot);
-  const after = [...templateOf(steps.slice(at.index + 1)), ...(unset.length > 0 ? [OPTIONS] : [])];
+  const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
+  const after = [...later, ...(unset.length > 0 ? [OPTIONS] : [])];
   const ghost = ghostOf(caret, at, items, after);
   const tab = typingLead
     ? joined(...at.lead)
@@ -197,7 +224,8 @@ function optionsHint(
   const ordered = via
     ? [...unset.filter((o) => o.slot.key === VIA), ...unset.filter((o) => o.slot.key !== VIA)]
     : unset;
-  const items = ordered
+  const typed = caret.typed !== "";
+  const options = ordered
     .map((option) => ({ option, phrase: option.words.join(" ") }))
     .filter(({ phrase }) => startsWith(phrase, caret.typed))
     .map(({ option, phrase }) => ({
@@ -207,7 +235,7 @@ function optionsHint(
       label: phrase,
       detail: option.fallback,
     }));
-  const typed = caret.typed !== "";
+  const items = !typed && !via && unset.length > 0 ? [...options, LEAVE_OUT] : options;
   const header = via
     ? { label: "Implementation", hint: "several apply, so pick one with via" }
     : unset.length === 0
@@ -396,7 +424,13 @@ function nestedHint(
   return prefixed(hint, nested.key, offset);
 }
 
-function hintIn(text: string, caret: number, context: CommandContext, acting: Acting): Hint {
+function hintIn(
+  text: string,
+  caret: number,
+  context: CommandContext,
+  acting: Acting,
+  chosen: string | null = null
+): Hint {
   const words = wordsOf(text);
   const at = caretWord(text, words, caret);
   const parsed = parseIn([...words.slice(0, at.index), at.word], context, acting);
@@ -413,16 +447,29 @@ function hintIn(text: string, caret: number, context: CommandContext, acting: Ac
   }
 
   const raw = text.slice(at.word.start, at.word.end);
-  const slot: SlotContext = { context, action, values: before.values, acting };
+  // The words after the caret count too, so a mint that a command names later sets the amount's.
+  const whole = parseIn(
+    words.filter((word) => word !== at.word),
+    context,
+    acting
+  );
+  const values = { ...whole.values, ...before.values };
+  const slot: SlotContext = { context, action, values, acting };
   const pending = pendingOption(words.slice(0, at.index), action.phrase.options);
   const hint =
     pending === undefined
-      ? slotHint(at, raw, before, slot)
+      ? slotHint(at, raw, before, slot, chosen)
       : optionValueHint(at, raw, pending, slot);
   return { start: at.word.start, end: at.word.end, ...hint, items: hint.items.slice(0, LIMIT) };
 }
 
-/// The hint for the caret at `caret` in `text`.
-export function hintAt(text: string, caret: number, context: CommandContext): Hint {
-  return hintIn(text, caret, context, topActing(context));
+/// The hint for the caret at `caret` in `text`. `chosen` names a slot that the caret fills even
+/// when an earlier slot is empty, such as one whose chip the person clicked.
+export function hintAt(
+  text: string,
+  caret: number,
+  context: CommandContext,
+  chosen: string | null = null
+): Hint {
+  return hintIn(text, caret, context, topActing(context), chosen);
 }

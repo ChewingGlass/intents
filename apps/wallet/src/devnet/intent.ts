@@ -3,7 +3,12 @@
 // the transaction as its fee payer, and sends it. A transaction that a new account's key must also
 // sign comes back to the page, which signs as that key and sends it through the relay.
 
-import { type Answer, isTextStep, type TextStep } from "@sdp/intents-client/service";
+import {
+  type Answer,
+  isTextStep,
+  type LandedOutputs,
+  type TextStep,
+} from "@sdp/intents-client/service";
 
 import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
@@ -63,18 +68,36 @@ export async function plan(
   return { answer, text: first, intent };
 }
 
-/// The owner signs the planned text, and the relay sends each transaction. Returns the signatures
-/// of the transactions that landed.
+/// What a request did once every transaction landed: their signatures, and the outputs of its one
+/// intent when the service read them.
+export interface Ran {
+  signatures: string[];
+  outputs: LandedOutputs["outputs"] | null;
+}
+
+/// The landed outputs of a request of one intent in one step. The service reads them with the
+/// transaction it already reads, so the page asks for nothing more.
+function landedOutputs(answer: Answer): Ran["outputs"] {
+  const steps = Object.values(answer.landed ?? {});
+  const [step, other] = steps;
+  if (step?.status !== "landed" || other !== undefined) return null;
+
+  const [intent, second] = step.intents;
+  return second === undefined ? (intent?.outputs ?? null) : null;
+}
+
+/// The owner signs the planned text, and the relay sends each transaction.
 export async function run(
   planned: Planned,
   signText: (step: TextStep) => Promise<string>,
   newKeys: NewKey[] = []
-): Promise<string[]> {
+): Promise<Ran> {
   let answer = planned.answer;
   const coSigned: string[] = [];
-  const landed = () => [
-    ...new Set([...answer.transactions.map((sent) => sent.signature), ...coSigned]),
-  ];
+  const landed = (): Ran => ({
+    signatures: [...new Set([...answer.transactions.map((sent) => sent.signature), ...coSigned])],
+    outputs: landedOutputs(answer),
+  });
 
   for (;;) {
     const { next } = answer;

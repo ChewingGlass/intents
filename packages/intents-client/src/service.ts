@@ -102,6 +102,9 @@ export interface InterfaceDefinition {
   /// Words that find the interface besides its verb, such as `earn` for `vault.deposit`.
   keywords?: string[];
   postConditions: PostCondition[];
+  /// From spec 1.3, the accounting values that a landed transaction reports, such as the shares
+  /// that a deposit minted.
+  landedOutputs?: InterfaceOutput[];
 }
 
 /// An implementation as `intents/definitions` writes it, with the fields that the playground reads.
@@ -371,8 +374,23 @@ export interface Answer {
   /// The first answer warns of each deprecated document that the request pins.
   warnings?: string[];
   next: Next;
+  /// What each landed step's transaction reported, by the step's name.
+  landed?: Record<string, LandedStep>;
   pendingUntil: { blockHeight: string } | null;
   rpcCalls: Record<string, number>;
+}
+
+/// A step's landed transaction (`DESIGN.md`, 4.1). The outputs come from the transaction's events or
+/// token balances, so they prove nothing onchain.
+export type LandedStep =
+  | { status: "landed"; slot: string; intents: LandedOutputs[] }
+  | { status: "unreadable"; message: string }
+  | { status: "notFoundYet" };
+
+/// One intent's landed outputs. An amount is a `ReadAmount`. `absent` says why an output has no value.
+export interface LandedOutputs {
+  outputs: Record<string, unknown>;
+  absent: Record<string, string>;
 }
 
 /// The body of `POST /v1/read`: a read interface, its implementation, and the inputs.

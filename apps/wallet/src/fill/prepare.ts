@@ -3,7 +3,12 @@
 // out, and each read fills its outputs. The service's matches pick the implementation, and the
 // implementation's read binding picks each read's implementation.
 
-import type { Candidate, InterfaceDefinition, InterfaceRead } from "@sdp/intents-client/service";
+import {
+  type Candidate,
+  type InterfaceDefinition,
+  type InterfaceRead,
+  isReadAmount,
+} from "@sdp/intents-client/service";
 
 import type { SlotContext } from "@/command/choices";
 import type { CommandContext } from "@/command/context";
@@ -25,6 +30,8 @@ import { literalValue, placeholderValue, typedValue } from "./values";
 export interface Prepared {
   intent: IntentRequest;
   newKeys: NewKey[];
+  /// The decimals of each mint that a read's amount reported, such as a swap's minimum.
+  decimals: Map<string, number>;
 }
 
 /// The implementations that apply, by the interface's id, which the box offers after `via`.
@@ -52,6 +59,7 @@ const isApplied = (candidate: Candidate) => candidate.approved && candidate.stat
 class Preparer {
   readonly matches: Matches = new Map();
   readonly newKeys: NewKey[] = [];
+  readonly decimals = new Map<string, number>();
 
   constructor(
     readonly context: CommandContext,
@@ -235,6 +243,9 @@ class Preparer {
       const answer = await serviceCall(() =>
         service.read({ interface: read.interface, implementation, inputs: readInputs })
       );
+      for (const value of Object.values(answer.outputs).filter(isReadAmount))
+        this.decimals.set(value.mint, value.decimals);
+
       return Object.fromEntries(
         Object.entries(answer.outputs).map(([name, value]) => [name, baseUnitsOf(value)])
       );
@@ -313,7 +324,7 @@ export async function prepare(
     const intent = await preparer.intentOf(parsed);
     return {
       kind: "ready",
-      prepared: { intent, newKeys: preparer.newKeys },
+      prepared: { intent, newKeys: preparer.newKeys, decimals: preparer.decimals },
       matches: preparer.matches,
     };
   } catch (error) {

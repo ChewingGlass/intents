@@ -9,7 +9,7 @@ import { keepValue, keptValue } from "@/devnet/kept";
 import { offeredRead, readApplying } from "@/devnet/reads";
 import { implementationName } from "@/model/actions";
 import { labelsOfKind, type Offered } from "@/model/offered";
-import { mintColor, SOL, SOL_MINT, type TokenInfo } from "@/tokens";
+import { SOL, SOL_MINT, type TokenInfo } from "@/tokens";
 
 /// A token's metadata changes rarely, so the page reads it again once a day.
 const METADATA_TTL_MS = 24 * 60 * 60 * 1000;
@@ -122,7 +122,6 @@ export function tokenInfo(
     symbol,
     name: metadata?.name || listLabel || "Token",
     decimals,
-    color: mintColor(mint),
     uri: metadata?.uri || undefined,
   };
 }

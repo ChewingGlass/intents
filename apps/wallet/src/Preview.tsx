@@ -1,107 +1,181 @@
-// The one preview under the box, for every action: the text the owner signs, the guarantees, and
-// Sign and Cancel. The command is edited in the box, so the preview holds no form.
+// The preview under the bar, for every action: what the vault gives and gets by the interface's flow
+// checks, the guarantees that the chain enforces, and the exact text that the owner signs. The
+// command is edited in the bar, so the preview holds no form.
 
-import { RiCodeSSlashLine, RiCoinsFill, RiCoinsLine } from "@remixicon/react";
-import { Button } from "@solana/ui/button";
-import { Card } from "@solana/ui/card";
-import { ChatEvent } from "@solana/ui/chat-event";
-import { icon } from "@solana/ui/icon";
-import { Link } from "@solana/ui/link";
-import { Spinner } from "@solana/ui/spinner";
+import { RiCheckLine, RiCodeSSlashLine, RiShieldCheckLine } from "@remixicon/react";
 import { useState } from "react";
 
+import type { CommandContext } from "@/command/context";
 import type { Parsed } from "@/command/parse";
-import type { WalletState } from "./data";
-import type { Flow } from "./Flow";
-import { HowItWorks } from "./HowItWorks";
-import { SignedText } from "./SignedText";
+import { implementationName } from "@/model/actions";
+import { capitalized } from "@/model/inputs";
+import type { Movement } from "@/model/movements";
+import { withoutVersion } from "@/model/offered";
+import { relayFee, validMinutes } from "@/model/text-lines";
+import type { Flow, Preview } from "./Flow";
+import { TextBox } from "./SignedText";
+import { type ShownToken, shownToken, TokenMark, unitsWithSymbol } from "./TokenMark";
 
-const CoinsIcon = icon(RiCoinsLine, RiCoinsFill);
+type Ready = Extract<Preview, { kind: "ready" }>;
 
-const EXPLORER = (signature: string) =>
-  `https://explorer.solana.com/tx/${signature}?cluster=devnet`;
+const DIRECTION = { gives: "You give at most", gets: "You get at least" };
 
-function Body(props: { flow: Flow; developer: boolean }) {
-  const { preview, phase } = props.flow;
+interface Row {
+  movement: Movement;
+  token: ShownToken;
+  amount: string;
+}
 
-  switch (preview.kind) {
-    case "incomplete":
-      return <p className="type-body-sm text-subtle">Finish the command in the box.</p>;
-    case "planning":
-      return (
-        <span className="flex items-center gap-xs type-body-sm text-subtle">
-          <Spinner aria-hidden />
-          Asking the registry for the text you sign
-        </span>
-      );
-    case "problem":
-    case "failed":
-      return <p className="type-body-sm text-subtle">Change the command in the box.</p>;
-    case "ready":
-      return (
-        <SignedText
-          planned={preview.planned}
-          guarantees={preview.guarantees}
-          signed={phase !== "draft"}
-          developer={props.developer}
-        />
-      );
-  }
+/// The rows whose mint and bound an input holds. A mint that only an output names shows no row.
+function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext): Row[] {
+  return ready.movements.flatMap((movement) => {
+    const { mint, bound } = movement;
+    if (mint === null || bound === null) return [];
+
+    const token = shownToken(mint, context.wallet, parsed.acting.holdings, ready.decimals);
+    const amount =
+      bound.kind === "decimal"
+        ? `${bound.text} ${token.symbol}`
+        : unitsWithSymbol(bound.units, token);
+    return [{ movement, token, amount }];
+  });
+}
+
+function GiveGet(props: { rows: Row[] }) {
+  return (
+    <div className="flex min-w-0 flex-[1_1_260px] flex-col self-start overflow-hidden rounded-[14px] border border-bk-line">
+      {props.rows.map((row, index) => (
+        <div
+          key={`${row.movement.direction}-${row.movement.mintReference}`}
+          className={`flex items-center gap-3 px-4 py-3.5 ${index > 0 ? "border-t border-bk-line" : ""} ${row.movement.direction === "gets" ? "bg-bk-gets" : ""}`}
+        >
+          <TokenMark token={row.token} />
+          <div className="flex min-w-0 flex-col">
+            <span className="text-[13px] text-bk-subtle">{DIRECTION[row.movement.direction]}</span>
+            <span className="font-bk-display text-[22px] font-bold wrap-anywhere">
+              {row.amount}
+            </span>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/// The guarantees as the service words them. The transaction fails unless each one holds.
+function Enforced(props: { guarantees: string[] }) {
+  return (
+    <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2 rounded-[14px] bg-bk-vault px-4 py-3.5 text-bk-vault-text">
+      <div className="flex flex-wrap items-center gap-x-2">
+        <RiShieldCheckLine aria-hidden className="size-[18px] text-bk-mint" />
+        <span className="font-bold">Enforced onchain</span>
+        <span className="text-[13px] text-bk-vault-subtle">or the transaction fails</span>
+      </div>
+      <ul className="flex flex-col gap-2">
+        {props.guarantees.map((guarantee) => (
+          <li key={guarantee} className="flex items-start gap-2 text-[13.5px]">
+            <RiCheckLine aria-hidden className="mt-[3px] size-[13px] shrink-0 text-bk-mint" />
+            <span className="min-w-0 wrap-anywhere">{guarantee}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/// The relay's fee and the window that the text states, and the implementation that runs it.
+function metaLine(ready: Ready): string {
+  const { text } = ready.planned.text;
+  const fee = relayFee(text);
+  const minutes = validMinutes(text);
+  const { intent } = ready.planned;
+  const implementation = implementationName(
+    withoutVersion(intent.implementation),
+    withoutVersion(intent.interface)
+  );
+
+  return [
+    fee === null ? "" : `Relay fee ${fee}`,
+    minutes === null ? "" : `valid ${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
+    implementation === "" ? "" : capitalized(implementation),
+  ]
+    .filter((part) => part !== "")
+    .join(" · ");
 }
 
 export function CommandPreview(props: {
   parsed: Parsed;
   flow: Flow;
-  wallet: WalletState;
+  context: CommandContext;
   developer: boolean;
-  onClose: () => void;
 }) {
-  const [howOpen, setHowOpen] = useState(false);
-  const { flow } = props;
-  const ready = flow.phase === "draft" && flow.preview.kind === "ready";
-  const title =
-    flow.preview.kind === "ready"
-      ? flow.preview.planned.text.display.join("; ")
-      : (props.parsed.action?.phrase.verb ?? "");
+  const [textShown, setTextShown] = useState(false);
+  const { preview, phase } = props.flow;
+  if (preview.kind !== "ready") return null;
+
+  const rows = rowsOf(preview, props.parsed, props.context);
+  const toggle = textShown ? "Hide exactly what you sign" : "Show exactly what you sign";
 
   return (
-    <Card.Root variant="elevated" size="sm">
-      <Card.Row className="flex-wrap">
-        <Card.Title className="wrap-anywhere">{title}</Card.Title>
-        <Button variant="ghost" size="sm" trim="end" onClick={() => setHowOpen(true)}>
-          <RiCodeSSlashLine aria-hidden />
-          Show how this works
-        </Button>
-      </Card.Row>
+    <section
+      aria-label="Preview"
+      className="flex flex-col gap-4 rounded-[18px] border border-bk-line bg-bk-surface p-5 max-[600px]:p-4"
+    >
+      <div className="flex flex-wrap gap-4">
+        {rows.length > 0 && <GiveGet rows={rows} />}
+        <Enforced guarantees={preview.guarantees} />
+      </div>
 
-      <Body flow={flow} developer={props.developer} />
-
-      {flow.phase === "draft" && (
-        <div className="flex flex-wrap gap-2xs">
-          <Button disabled={!ready} focusableWhenDisabled onClick={flow.sign}>
-            Sign in {props.wallet.ownerWallet}
-          </Button>
-          <Button variant="tertiary" onClick={props.onClose}>
-            Cancel
-          </Button>
+      {textShown && (
+        <div className="flex flex-col gap-2">
+          <span className="text-[13px] font-medium text-bk-subtle">
+            {phase === "draft" ? "You sign" : "You signed"}
+          </span>
+          <TextBox text={preview.planned.text.text} />
+          {props.developer && (
+            <RegistryEntry
+              interface={preview.planned.intent.interface}
+              implementation={preview.planned.intent.implementation}
+            />
+          )}
         </div>
       )}
 
-      {flow.signature !== undefined && (
-        <ChatEvent.Root>
-          <CoinsIcon aria-hidden />
-          <ChatEvent.Text className="wrap-anywhere">{title}: landed on devnet</ChatEvent.Text>
-          <Link href={EXPLORER(flow.signature)}>View on explorer</Link>
-        </ChatEvent.Root>
-      )}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <button
+          type="button"
+          aria-expanded={textShown}
+          className="bk-focus inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-[14px] font-medium text-bk-ink"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setTextShown(!textShown)}
+        >
+          <RiCodeSSlashLine aria-hidden className="size-4" />
+          {toggle}
+        </button>
+        <span className="text-[13px] text-bk-subtle">{metaLine(preview)}</span>
+        <span className="ms-auto text-[13px] text-bk-subtle max-[600px]:hidden">
+          <Key>Enter</Key> signs · <Key>Esc</Key> clears
+        </span>
+      </div>
+    </section>
+  );
+}
 
-      <HowItWorks
-        open={howOpen}
-        onOpenChange={setHowOpen}
-        interfaceId={props.parsed.action?.id ?? ""}
-        wallet={props.wallet}
-        preview={flow.preview}
-      />
-    </Card.Root>
+function Key(props: { children: string }) {
+  return (
+    <kbd className="rounded-[5px] border border-bk-line px-1.5 py-0.5 font-bk-mono text-[11px]">
+      {props.children}
+    </kbd>
+  );
+}
+
+function RegistryEntry(entry: { interface: string; implementation: string }) {
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[12px]">
+      <dt className="text-bk-subtle">Interface</dt>
+      <dd className="font-bk-mono break-all">{entry.interface}</dd>
+      <dt className="text-bk-subtle">Implementation</dt>
+      <dd className="font-bk-mono break-all">{entry.implementation}</dd>
+    </dl>
   );
 }
