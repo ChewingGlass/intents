@@ -1,6 +1,8 @@
 // What a stored vault transaction does: the display of the intent that the offered
 // `multisig.storedIntent` read returns, such as "Send 1 SOL to bob", or its interface's name when
-// the display does not render (`DESIGN.md`, 4.7.1). A vote's own text renders the whole intent. A
+// the display does not render (`DESIGN.md`, 4.7.1). The read says whether the intent builds the
+// stored instructions (spec 1.11). Only a match names the transaction by the intent. Otherwise the
+// text says that the transaction only states it. A vote's own text renders the whole intent. A
 // transaction never changes after the multisig stores it, so the page keeps each answer it reads.
 
 import { z } from "zod";
@@ -12,7 +14,26 @@ import type { Offered } from "@/model/offered";
 
 const OUTSIDE_REGISTRY = "a transaction proposed outside the registry";
 
-const StoredIntent = z.object({ interface: z.string(), display: z.string().nullable() });
+const StoredIntent = z.object({
+  interface: z.string(),
+  display: z.string().nullable(),
+  matches: z.boolean().nullable().optional(),
+  unchecked: z.string().optional(),
+});
+
+/// The name of a stored transaction by the intent that its check states.
+function named(stored: z.infer<typeof StoredIntent>): string {
+  const stated = stored.display ?? interfaceWords(stored.interface);
+
+  switch (stored.matches) {
+    case true:
+      return stated;
+    case false:
+      return `states ${stated}, but its stored transaction differs`;
+    default:
+      return `states ${stated} (checked at execute)`;
+  }
+}
 
 const descriptions = new Map<string, string>();
 
@@ -42,8 +63,7 @@ async function described(
   const inputs = { multisig, transactionIndex: index.toString() };
   try {
     const outputs = await runRead(read, await readImplementation(read, inputs, payer), inputs);
-    const stored = StoredIntent.parse(outputs.intent);
-    return stored.display ?? interfaceWords(stored.interface);
+    return named(StoredIntent.parse(outputs.intent));
   } catch (error) {
     if (unchecked(error)) return OUTSIDE_REGISTRY;
 
