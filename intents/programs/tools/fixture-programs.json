@@ -35,6 +35,11 @@
     "sha256": "3d2d39c596ce8be2d47816b4ee5db9fc759d80fde54b08c930ad0b6daed64c2c"
   },
   {
+    "program": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+    "file": "stake-builder/fixtures/stake_pool.so",
+    "sha256": "40ff077967f1616ea2e14088dbb13c918a93f185ea1a60f87b8025f198f844c7"
+  },
+  {
     "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
     "file": "orca-builder/fixtures/whirlpool.so",
     "sha256": "94da79f11a6c57646c7483cbee37dbb135d91dbe4c2a6200e3ef24f4ca776273"

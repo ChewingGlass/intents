@@ -5230,12 +5230,14 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
+ "bytemuck",
  "pinocchio",
  "sdp-intents-builder",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
  "solana-account",
  "solana-address 2.7.0",
+ "solana-clock 3.2.1",
 ]
 
 [[package]]

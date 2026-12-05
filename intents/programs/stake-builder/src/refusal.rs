@@ -8,6 +8,7 @@ pub enum Refusal {
     ZeroAmount,
     NotAVoteAccount,
     NoFreeSeed,
+    PoolUpdateTooLarge,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -16,6 +17,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::ZeroAmount => Common::ZeroAmount.code(),
             Self::NotAVoteAccount => "notAVoteAccount",
             Self::NoFreeSeed => "noFreeSeed",
+            Self::PoolUpdateTooLarge => "poolUpdateTooLarge",
         }
     }
 
@@ -24,6 +26,9 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::ZeroAmount => Common::ZeroAmount.message(),
             Self::NotAVoteAccount => "the validator is not a vote account",
             Self::NoFreeSeed => "an account exists at every stake seed of the owner that the builder tries",
+            Self::PoolUpdateTooLarge => {
+                "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds"
+            }
         }
     }
 }
@@ -45,6 +50,11 @@ mod tests {
                 Refusal::NoFreeSeed,
                 "noFreeSeed",
                 "an account exists at every stake seed of the owner that the builder tries",
+            ),
+            (
+                Refusal::PoolUpdateTooLarge,
+                "poolUpdateTooLarge",
+                "the stake pool's epoch update is due, and it names more stake accounts than one transaction holds",
             ),
         ];
 

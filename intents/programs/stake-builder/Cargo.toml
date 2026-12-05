@@ -1,6 +1,6 @@
 [package]
 name = "stake-builder"
-description = "Builds native stake delegations for chewing.glass/stakeProgram.delegate: a stake account at a seed of the owner, funded and delegated to a vote account"
+description = "Builds native stake delegations for chewing.glass/stakeProgram.delegate, and SPL stake pool deposits for chewing.glass/splStakePool.liquid with the pool's epoch update when it is due"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -19,6 +19,7 @@ no-log-ix-name = []
 
 [dependencies]
 anchor-lang.workspace = true
+bytemuck.workspace = true
 pinocchio.workspace = true
 sdp-intents-builder = { path = "../../crates/builder" }
 
@@ -28,6 +29,7 @@ sdp-intents-planner = { path = "../../crates/planner" }
 sdp-intents-program-testing = { path = "../../crates/program-testing" }
 solana-account = "=4.7.0"
 solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
+solana-clock = "=3.2.1"
 
 [lints]
 workspace = true
