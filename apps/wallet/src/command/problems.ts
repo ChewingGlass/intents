@@ -2,18 +2,17 @@
 // amount above what the acting address holds of a mint it sends, and a required slot left empty.
 // Each problem is keyed by its slot, and a nested command's by `<intent key>/<key>`.
 
-import { z } from "zod";
-
-import type { Action } from "@/model/actions";
 import type { SlotStep } from "@/model/grammar";
 import {
   amountHolding,
   choicesFor,
+  knownMints,
   namesAddress,
   resolvedValue,
   type SlotContext,
 } from "./choices";
 import type { CommandContext } from "./context";
+import { sendsMint, spendsAmount } from "./outflows";
 import type { Parsed } from "./parse";
 
 export interface Checked {
@@ -27,16 +26,6 @@ const METADATA_URI_LENGTH = 200;
 const METADATA_KIND = "metadata";
 const DECIMAL = /^(\d+(\.\d*)?|\.\d+)$/;
 const WHOLE = /^\d+$/;
-
-const Outflow = z.object({ outflow: z.object({ mint: z.string(), max: z.string() }) });
-
-/// Whether a postcondition bounds what leaves by this amount, so the amount spends a holding.
-function spends(action: Action, key: string): boolean {
-  return action.definition.postConditions.some((condition) => {
-    const parsed = Outflow.safeParse(condition);
-    return parsed.success && parsed.data.outflow.max === `{inputs.${key}}`;
-  });
-}
 
 /// `amount` in base units of `decimals`, rounded down, or null when it is not a decimal.
 export function baseUnits(amount: string, decimals: number): bigint | null {
@@ -53,12 +42,25 @@ function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string
   const held = amountHolding(step, slot);
   if (typed.toLowerCase() === "all") return held === undefined ? "all needs a held token" : null;
   if (!DECIMAL.test(typed)) return "an amount is a number, such as 1.5, or all";
-  if (held === undefined || !spends(slot.action, step.key)) return null;
+  if (held === undefined || !spendsAmount(slot.action, step.key)) return null;
 
   const wanted = baseUnits(typed, held.decimals);
   return wanted !== null && wanted > BigInt(held.units)
     ? `more than the ${held.amount} ${held.symbol} held`
     : null;
+}
+
+/// A mint that an outflow sends must be one the acting address holds. Any other mint may be any
+/// token or address.
+function mintProblem(step: SlotStep, parts: string[], slot: SlotContext): string | null {
+  const known = knownMints(slot, step.type.labelKind);
+  const unnamed = parts.find((part) => !namesAddress(known, part));
+  if (unnamed !== undefined) return `${unnamed} is no token or mint here`;
+  if (!sendsMint(slot.action, step.key)) return null;
+
+  const held = new Set(slot.acting.holdings.map((holding) => holding.mint));
+  const missing = parts.find((part) => !held.has(resolvedValue(known, part)));
+  return missing === undefined ? null : `you hold no ${missing}`;
 }
 
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
@@ -83,9 +85,7 @@ export function valueProblem(step: SlotStep, typed: string, slot: SlotContext): 
 
   switch (step.type.kind) {
     case "mint":
-      return parts.every((part) => namesAddress(choices, part))
-        ? null
-        : `${typed} is no token or mint here`;
+      return mintProblem(step, parts, slot);
     case "address":
       return parts.every((part) => namesAddress(choices, part))
         ? null

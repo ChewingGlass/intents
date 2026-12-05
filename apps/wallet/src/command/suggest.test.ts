@@ -16,8 +16,12 @@ describe("suggest", () => {
     expect(hint.completion).toBe("d");
   });
 
-  it("offers the held tokens and the organization's mints for a mint", () => {
-    expect(labels("send 1 ")).toEqual(
+  it("offers only held tokens for a mint that the action sends", () => {
+    expect(labels("send 1 ")).toEqual(["SOL", "USDC", "GLAS"]);
+  });
+
+  it("offers the organization's mints too for a mint that the action receives", () => {
+    expect(labels("swap 1 sol for ")).toEqual(
       expect.arrayContaining(["SOL", "USDC", "GLAS", "devUSDC", "mSOL", "Kamino USDC shares"])
     );
   });

@@ -12,6 +12,7 @@ import { referencedInput } from "@/model/inputs";
 import { liveEntries } from "@/model/live";
 import { formatAmount, type Holding } from "@/tokens";
 import { type Acting, type CommandContext, liveContext } from "./context";
+import { sendsMint } from "./outflows";
 
 export interface Choice {
   /// The word a suggestion inserts.
@@ -74,9 +75,17 @@ function unique(choices: Choice[]): Choice[] {
   );
 }
 
-function mintChoices(slot: SlotContext, kind: string | null): Choice[] {
+/// Every mint the page can name: the acting holdings and the organization's mints.
+export function knownMints(slot: SlotContext, kind: string | null): Choice[] {
   const held = slot.acting.holdings.map(holdingChoice);
   return unique([...held, ...listEntries(slot, kind ?? "mint").map(listChoice)]);
+}
+
+/// A mint that the action sends takes only what the acting address holds.
+function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Choice[] {
+  return sendsMint(slot.action, step.key)
+    ? slot.acting.holdings.map(holdingChoice)
+    : knownMints(slot, kind);
 }
 
 function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
@@ -139,7 +148,7 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
 
   switch (kind) {
     case "mint":
-      return mintChoices(slot, labelKind);
+      return mintChoices(step, slot, labelKind);
     case "address":
       return addressChoices(slot, labelKind);
     case "amount":

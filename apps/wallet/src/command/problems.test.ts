@@ -17,6 +17,11 @@ describe("problems", () => {
     expect(check("send all usdc to bob").problems).toEqual({});
   });
 
+  it("finds a mint that the action sends but the acting address does not hold", () => {
+    expect(check("send 1 msol to bob").problems).toEqual({ mint: "you hold no msol" });
+    expect(check("send 1 usdc to bob").problems).toEqual({});
+  });
+
   it("finds a value that fails its type", () => {
     expect(check("send 1 usdc to carol").problems).toEqual({
       to: "carol is no contact or address",
