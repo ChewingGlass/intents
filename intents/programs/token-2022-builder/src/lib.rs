@@ -11,6 +11,8 @@
 //! The builder library's `token2022` module holds all of it, so other builders can move Token-2022
 //! mints the same way.
 //!
+//! `read_metadata_v1` reads a mint's token metadata extension for `chewing.glass/token2022.metadata`.
+//!
 //! A transfer fee needs nothing more. `transferChecked` moves `amount` out of the source, and the
 //! destination receives `amount` less the fee, which Token-2022 withholds in the destination.
 
@@ -31,5 +33,9 @@ pub mod token_2022_builder {
 
     pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, args: BuildTransferV1Args<'_>) -> Result<()> {
         instructions::build_transfer_v1::handler(ctx, args)
+    }
+
+    pub fn read_metadata_v1(ctx: &mut Context<ReadMetadataV1>, args: ReadMetadataV1Args<'_>) -> Result<()> {
+        instructions::read_metadata_v1::handler(ctx, args)
     }
 }

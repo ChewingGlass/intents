@@ -1,0 +1,25 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/token.metadata",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/token2022.metadata": ["1.0.0"],
+      "chewing.glass/metaplex.tokenMetadata.metadata": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "mint", "type": "mint" }
+  ],
+  "outputs": [
+    { "name": "name", "type": "string" },
+    { "name": "symbol", "type": "string" },
+    { "name": "uri", "type": "string" },
+    { "name": "collectible", "type": "bool" }
+  ],
+  "display": "Metadata of {inputs.mint}",
+  "postConditions": []
+}

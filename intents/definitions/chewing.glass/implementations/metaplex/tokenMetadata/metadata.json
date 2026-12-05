@@ -1,0 +1,36 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/metaplex.tokenMetadata.metadata",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.metadata@^1",
+  "annotations": {
+    "layout": "metaplex-builder reads the mint's Token Metadata account. A mint without one states empty texts.",
+    "collectible": "A mint with a master edition, no decimals and a supply of one."
+  },
+  "applies": [{ "account": "{inputs.mint}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" }],
+  "message": "name, symbol and metadata URI of {inputs.mint} from its Metaplex Token Metadata account",
+  "recipe": {
+    "kind": "program",
+    "program": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK",
+    "accounts": [
+      { "name": "mint", "address": "{inputs.mint}" },
+      { "name": "metadata", "address": { "pda": { "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s", "seeds": [
+        { "value": "metadata", "encoding": "utf8" },
+        { "value": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s", "encoding": "address" },
+        { "value": "{inputs.mint}", "encoding": "address" }
+      ] } } },
+      { "name": "edition", "address": { "pda": { "program": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s", "seeds": [
+        { "value": "metadata", "encoding": "utf8" },
+        { "value": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s", "encoding": "address" },
+        { "value": "{inputs.mint}", "encoding": "address" },
+        { "value": "edition", "encoding": "utf8" }
+      ] } } }
+    ],
+    "data": [
+      { "value": "a35db9f0a69468e6", "encoding": "hex" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  }
+}

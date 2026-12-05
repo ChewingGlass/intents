@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/collectible.metadata",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/metaplex.core.metadata": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "asset", "type": "address" }
+  ],
+  "outputs": [
+    { "name": "owner", "type": "address" },
+    { "name": "name", "type": "string" },
+    { "name": "uri", "type": "string" }
+  ],
+  "display": "Metadata of collectible {inputs.asset}",
+  "postConditions": []
+}

@@ -2223,6 +2223,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "metaplex-builder"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-v2-testing",
+ "sdp-intents-builder",
+ "sdp-intents-program-testing",
+ "solana-account",
+ "solana-address 2.7.0",
+]
+
+[[package]]
 name = "num-bigint"
 version = "0.4.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"

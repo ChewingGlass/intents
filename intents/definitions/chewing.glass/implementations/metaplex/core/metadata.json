@@ -1,0 +1,22 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/metaplex.core.metadata",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/collectible.metadata@^1",
+  "annotations": { "layout": "metaplex-builder reads a Core AssetV1 account: its owner, then its name and URI after the update authority." },
+  "applies": [{ "account": "{inputs.asset}", "owner": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d", "discriminator": "01" }],
+  "message": "owner, name and metadata URI of Metaplex Core asset {inputs.asset}",
+  "recipe": {
+    "kind": "program",
+    "program": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK",
+    "accounts": [
+      { "name": "asset", "address": "{inputs.asset}" }
+    ],
+    "data": [
+      { "value": "c1a169c9d50310b0", "encoding": "hex" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  }
+}

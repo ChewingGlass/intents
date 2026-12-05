@@ -1,0 +1,31 @@
+[package]
+name = "metaplex-builder"
+description = "The reads of Metaplex Token Metadata and Core accounts: a token's name, symbol and metadata URI, and a Core asset's owner, name and metadata URI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = ["no-log-ix-name"]
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+idl-build = []
+no-log-ix-name = []
+
+[dependencies]
+anchor-lang.workspace = true
+sdp-intents-builder = { path = "../../crates/builder" }
+
+[dev-dependencies]
+anchor-v2-testing.workspace = true
+sdp-intents-program-testing = { path = "../../crates/program-testing" }
+solana-account = "=4.7.0"
+solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
+
+[lints]
+workspace = true

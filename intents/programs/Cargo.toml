@@ -9,6 +9,7 @@ members = [
     "../crates/program-testing",
     "jupiter-lend-builder",
     "kamino-builder",
+    "metaplex-builder",
     "orca-builder",
     "ore-builder",
     "bunker",
