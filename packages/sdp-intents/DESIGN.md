@@ -1775,7 +1775,8 @@ plans, verifies, and sends every flow of 4.14 with both the service and the CLI.
 | `vault.requestDeposit` | `testProvider.vault.requestDeposit`, as legacy, v0 with a lookup table, and v1 | remote, tier 3 |
 | `token.transfer`, `private.shield`, `private.unshield` | `privacyRings.token.transfer`, `privacyRings.private.shield`, `privacyRings.private.unshield` | shielded, tier 2 |
 | `token.transfer` | `privacyRings.token.transfer.shieldFirst`: shield, then transfer privately | flow |
-| `token.balance`, `vault.position`, `vault.list` | `splToken.balance`, `token2022.balance`, `kamino.vault.position`, `kamino.vault.list` | read: static, builder, remote (4.20) |
+| `token.balance`, `vault.position`, `vault.list` | `splToken.balance`, `token2022.balance`, `kamino.vault.position`, `kamino.lend.vault.position`, `kamino.vault.list` | read: static, builder, remote (4.20) |
+| `stake.liquid.value`, `stake.list`, `multisig.state`, `multisig.proposals` | `marinade.liquid.value`, `splStakePool.liquid.value`, `stakeProgram.list`, `squads.v4.state`, `squads.v4.proposals` | read: static, builder (4.20) |
 
 **Service.** `sdp-intents-service --rpc <url>` serves each registry document as definition JSON
 decompiled from its bytes. A list reads the registry listing that the service keeps (4.4), and one
@@ -2413,8 +2414,9 @@ store that the caller chooses.
 ### 4.20 Reads
 
 A read interface states inputs and outputs and builds no instructions. A caller uses one before it
-writes, such as for its shares before a withdrawal. The registry holds point reads. A list comes
-from an endpoint, because a recipe never calls `getProgramAccounts`.
+writes, such as for its shares before a withdrawal. The registry holds point reads, and lists of
+addresses that a builder derives, such as a multisig's last 20 proposals or an owner's stake seeds.
+Any other list comes from an endpoint, because a recipe never calls `getProgramAccounts`.
 
 ```json
 { "spec": "sdp-intents@1.1", "kind": "interface", "id": "chewing.glass/token.balance", "version": "1.0.0", "read": true,
@@ -2432,7 +2434,7 @@ from an endpoint, because a recipe never calls `getProgramAccounts`.
 | Recipe | Form | Example |
 | :-- | :-- | :-- |
 | Static read | `{ "kind": "read", "accounts": [ … ], "outputs": { "amount": { "account": "{accounts.tokenAccount}", "owner": "Tokenkeg…", "offset": "64", "absent": "0" } } }` | `splToken.balance` and `token2022.balance` read the owner's ATA. The `applies` owner hint on the mint picks one. |
-| Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints |
+| Program read | A builder instruction, such as `read_position_v1`, run in staged simulations over its `MoreAccounts` rounds | `kamino.vault.position` returns the shares, their value in the asset, and both mints. `squads.v4.proposals` lists open proposals, and `stakeProgram.list` lists stake accounts. |
 | Remote read | `{ "kind": "remote", "url": "…", "returns": "outputs" }`. The endpoint answers `{ "kind": "outputs", "outputs": { … } }`. | `kamino.vault.list` lists the vaults of an asset from Kamino's API |
 
 **Computed outputs.** From spec 1.6, a static read can compute each output from a small expression,
@@ -2484,6 +2486,13 @@ postconditions still bound what it moves.
 **RPC.** A read takes one `getMultipleAccounts` for the version indexes. A static read then takes
 one more for the accounts and the input mints, so a cold `token.balance` is 2 calls. A program read
 adds the accounts of each builder round and the output mints: 6 calls for `kamino.vault.position`.
+With the version indexes cached, `multisig.state`, `multisig.proposals`, `stake.list`,
+`vault.position` of a Kamino Lend reserve, and `stake.liquid.value` each take 2 calls.
+
+**Positions.** A wallet values a held token through a read, and names no protocol. The organization's
+list names each place, such as a vault or a stake pool, by the label kind of the read's place input.
+A read of a place with no holding names the place's token, which never changes, so the wallet keeps
+it. A held token of a place is a position, and one read values it.
 
 ### 4.21 Input sources
 
@@ -2768,7 +2777,7 @@ Production is a separate project with its own design document.
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. Lighthouse refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, one through a Squads proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
-| Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6 |
+| Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its positions, stake accounts, and multisigs only through `POST /v1/read`, and each read takes 2 calls. |
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |
 | A stated flow and a witnessed flow in Squads v4, and `check_intent_digest` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
 | A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |

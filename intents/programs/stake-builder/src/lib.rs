@@ -5,6 +5,7 @@
 //! The stake account is at a seed of the owner (`CreateAccountWithSeed`), so the owner signs for it,
 //! and a PDA owner such as a bunker vault needs no new keypair. The seed is `stake:<n>` for the first
 //! `n` whose address holds no account. The owner is the staker and the withdrawer, with no lockup.
+//! `read_stakes_v1` lists the delegations at the same seeds for `chewing.glass/stakeProgram.list`.
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
 
@@ -30,5 +31,9 @@ pub mod stake_builder {
 
     pub fn build_delegate_v1(ctx: &mut Context<BuildDelegateV1>, args: BuildDelegateV1Args<'_>) -> Result<()> {
         instructions::build_delegate_v1::handler(ctx, args)
+    }
+
+    pub fn read_stakes_v1(ctx: &mut Context<ReadStakesV1>, args: ReadStakesV1Args<'_>) -> Result<()> {
+        instructions::read_stakes_v1::handler(ctx, args)
     }
 }

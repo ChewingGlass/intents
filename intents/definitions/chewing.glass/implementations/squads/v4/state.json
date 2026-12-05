@@ -1,0 +1,27 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/squads.v4.state",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/multisig.state@^1",
+  "annotations": {
+    "permissions": "Each member's Squads permission mask: 1 initiates, 2 votes, 4 executes.",
+    "vault": "Squads vault 0, which proposals run from."
+  },
+  "applies": [
+    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
+  ],
+  "message": "Squads multisig {inputs.multisig} approves with {outputs.threshold} members, runs from vault {outputs.vault}, and stores its next transaction at {outputs.nextTransactionIndex}",
+  "recipe": {
+    "kind": "program",
+    "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+    "accounts": [
+      { "name": "multisig", "address": "{inputs.multisig}" }
+    ],
+    "data": [
+      { "value": "4b911ea98f89b6ef", "encoding": "hex" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  }
+}

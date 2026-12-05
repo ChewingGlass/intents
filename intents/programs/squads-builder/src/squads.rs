@@ -107,11 +107,40 @@ const MULTISIG_FIXED_LEN: usize = 8 + 32 + 32 + 2 + 4 + 8 + 8 + 33 + 1 + 4;
 const MEMBER_LEN: usize = 33;
 
 impl Multisig {
+    pub fn read(data: &[u8], member: &Address) -> Result<Self, Refusal> {
+        let settings = Settings::read(data)?;
+
+        Ok(Self {
+            time_lock: settings.time_lock,
+            transaction_index: settings.transaction_index,
+            stale_transaction_index: settings.stale_transaction_index,
+            member_permissions: settings.permissions_of(member),
+            members: settings.members.len(),
+        })
+    }
+}
+
+/// A multisig's settings and members, read in place.
+pub struct Settings<'d> {
+    pub config_authority: &'d [u8; 32],
+    pub threshold: u16,
+    pub time_lock: u32,
+    pub transaction_index: u64,
+    pub stale_transaction_index: u64,
+    pub members: &'d [Member],
+}
+
+/// A member's key, then its permissions mask.
+pub type Member = [u8; MEMBER_LEN];
+
+impl<'d> Settings<'d> {
     /// The create key, the config authority, the threshold, the time lock, the transaction index,
     /// the stale index, the optional rent collector, the bump, then the members.
-    pub fn read(data: &[u8], member: &Address) -> Result<Self, Refusal> {
+    pub fn read(data: &'d [u8]) -> Result<Self, Refusal> {
         let mut reader = Reader::account(data, MULTISIG_DISCRIMINATOR)?;
-        reader.take(32 + 32 + 2)?;
+        reader.address()?;
+        let config_authority = reader.address()?;
+        let threshold = u16::from_le_bytes(*reader.array()?);
         let time_lock = reader.u32()?;
         let transaction_index = reader.u64()?;
         let stale_transaction_index = reader.u64()?;
@@ -122,25 +151,30 @@ impl Multisig {
 
         reader.byte()?;
         let members = reader.list(MEMBER_LEN)?.as_chunks::<MEMBER_LEN>().0;
-        let member_permissions = members.iter().find_map(|entry| {
+
+        Ok(Self { config_authority, threshold, time_lock, transaction_index, stale_transaction_index, members })
+    }
+
+    /// The permissions of `member`, which are none for an address that is no member.
+    pub fn permissions_of(&self, member: &Address) -> u8 {
+        let permissions = self.members.iter().find_map(|entry| {
             let (key, mask) = entry.split_at(32);
 
             (key == member.as_ref()).then(|| mask.first().copied()).flatten()
         });
 
-        let member_permissions = member_permissions.unwrap_or(NO_PERMISSIONS);
-
-        Ok(Self { time_lock, transaction_index, stale_transaction_index, member_permissions, members: members.len() })
+        permissions.unwrap_or(NO_PERMISSIONS)
     }
 }
 
-/// A proposal's multisig, its transaction index, and its status. Every status but `Executing`
-/// holds the time it began.
+/// A proposal's multisig, its transaction index, its status, and the members who approved it.
+/// Every status but `Executing` holds the time it began.
 pub struct Proposal<'d> {
     pub multisig: &'d [u8; 32],
     pub transaction_index: u64,
     pub status: u8,
     pub status_since: Option<i64>,
+    pub approved: &'d [[u8; 32]],
 }
 
 impl<'d> Proposal<'d> {
@@ -153,8 +187,10 @@ impl<'d> Proposal<'d> {
             EXECUTING => None,
             _ => Some(i64::from_le_bytes(*reader.array()?)),
         };
+        reader.byte()?;
+        let approved = reader.list(32)?.as_chunks::<32>().0;
 
-        Ok(Self { multisig, transaction_index, status, status_since })
+        Ok(Self { multisig, transaction_index, status, status_since, approved })
     }
 }
 
@@ -170,6 +206,11 @@ pub struct VaultTransaction<'d> {
     pub vault_bump: u8,
     pub ephemeral_signer_bumps: &'d [u8],
     pub message: Reader<'d>,
+}
+
+/// Whether `data` is a vault transaction's, by its discriminator.
+pub fn is_vault_transaction(data: &[u8]) -> bool {
+    data.starts_with(&VAULT_TRANSACTION_DISCRIMINATOR)
 }
 
 impl<'d> VaultTransaction<'d> {

@@ -53,6 +53,11 @@ struct Action {
     words: String,
 }
 
+/// Whether `data` is a config transaction's, by its discriminator.
+pub fn is_config_transaction(data: &[u8]) -> bool {
+    data.starts_with(&CONFIG_TRANSACTION_DISCRIMINATOR)
+}
+
 impl<'d> ConfigTransaction<'d> {
     /// The multisig, the creator, the index, and the bump come before the actions.
     pub fn read(data: &'d [u8]) -> Result<Self, Refusal> {

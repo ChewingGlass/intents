@@ -1,7 +1,8 @@
 //! Builds Kamino vault (kvault) deposits and withdrawals for the `vault.deposit` and `vault.withdraw`
 //! interfaces, and reads a position for the `vault.position` read interface, with the layouts and
 //! the instruction account lists of `kvault-interface` and `klend-interface`. Builds Kamino Lend
-//! (klend) reserve deposits and redemptions for the same two interfaces (`lend.rs`).
+//! (klend) reserve deposits and redemptions for the same two interfaces (`lend.rs`), and reads a
+//! reserve position (`instructions/read_lend_position_v1.rs`).
 //!
 //! - The implementation names the vault, the owner, the asset, and the owner's two token accounts. Round 1
 //!   reads the vault in place and asks for its reserves with `MoreAccounts`, because the vault holds
@@ -53,5 +54,12 @@ pub mod kamino_builder {
 
     pub fn read_position_v1(ctx: &mut Context<ReadPositionV1>, args: ReadPositionV1Args<'_>) -> Result<()> {
         instructions::read_position_v1::handler(ctx, args)
+    }
+
+    pub fn read_lend_position_v1(
+        ctx: &mut Context<ReadLendPositionV1>,
+        args: ReadLendPositionV1Args<'_>,
+    ) -> Result<()> {
+        instructions::read_lend_position_v1::handler(ctx, args)
     }
 }

@@ -1,0 +1,33 @@
+{
+  "spec": "sdp-intents@1.6",
+  "kind": "implementation",
+  "id": "chewing.glass/marinade.liquid.value",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/stake.liquid.value@^1",
+  "annotations": {
+    "layout": "Marinade State: msol_mint at 8, msol_price u64 at 512, SOL per mSOL in 32-bit fixed point."
+  },
+  "applies": [
+    { "value": "{inputs.pool}", "equals": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC" }
+  ],
+  "message": "{inputs.amount} of {outputs.liquidMint} is worth {outputs.lamports} at Marinade's mSOL price",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      { "name": "state", "address": "{inputs.pool}" },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
+    ],
+    "outputs": {
+      "lamports": {
+        "mulDiv": [
+          "{inputs.amount}",
+          { "u64": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "512" } },
+          "4294967296"
+        ]
+      },
+      "sol": "{accounts.systemProgram}",
+      "liquidMint": { "address": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "8" } }
+    }
+  }
+}

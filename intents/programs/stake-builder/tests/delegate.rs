@@ -1,6 +1,7 @@
 //! The planner against stake-builder in LiteSVM, over the mainnet Stake program and a mainnet vote
-//! account: a first delegation, a second one at the next seed, and a refusal. Each plan is sent,
-//! signed by the owner, with another wallet as the fee payer and the rent payer.
+//! account: a first delegation, a second one at the next seed, a refusal, and the list of the
+//! delegations. Each plan is sent, signed by the owner, with another wallet as the fee payer and the
+//! rent payer.
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
@@ -8,7 +9,7 @@ use solana_address::Address;
 
 use sdp_intents_builder::refusal::Refusal as _;
 use sdp_intents_planner::PlanError;
-use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, prepare, send, Documents};
+use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, prepare, read, send, Documents};
 use stake_builder::refusal::Refusal;
 use stake_builder::{seed, stake_account_at};
 
@@ -17,6 +18,9 @@ const FIXTURE_ACCOUNTS: &str = include_str!("../fixtures/accounts.json");
 const INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/stake/delegate.json");
 const IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/stakeProgram/delegate.json");
+const LIST_INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/stake/list.json");
+const LIST_IMPLEMENTATION: &str =
+    include_str!("../../../definitions/chewing.glass/implementations/stakeProgram/list.json");
 
 const STAKE: Address = Address::from_str_const("Stake11111111111111111111111111111111111111");
 const VOTE: Address = Address::from_str_const("CertusDeBmqN8ZawdkxK5kFGMwBXdudvWHYwtNgNhvLu");
@@ -169,6 +173,52 @@ fn a_zero_amount_is_refused() {
     let refusal = Refusal::ZeroAmount;
     let expected = PlanError::Refused { code: refusal.code().into(), message: refusal.message().into() };
     assert_eq!(result.err(), Some(expected));
+}
+
+/// The outputs of `stakeProgram.list` for the owner.
+fn list(setup: &Setup) -> Result<Vec<u8>, String> {
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/stake.list@^1",
+  "implementation": "chewing.glass/stakeProgram.list@^1", "inputs": {{ "owner": "{}" }} }}"#,
+        setup.owner.pubkey(),
+    );
+    let documents = Documents::compile(&[LIST_INTERFACE], &[LIST_IMPLEMENTATION], &intent, &setup.fee_payer.pubkey())?;
+
+    Ok(read(&setup.svm, &documents)?.result.outputs)
+}
+
+/// The list holds each delegation at its seed: the account, the vote account, the lamports, and
+/// the status, which is `activating` in the epoch of the delegation.
+#[test]
+fn the_list_holds_each_delegation() {
+    let mut setup = setup().unwrap();
+    let owner = setup.owner.pubkey();
+    delegate(&mut setup, AMOUNT).unwrap();
+    delegate(&mut setup, AMOUNT).unwrap();
+
+    let outputs = list(&setup).unwrap();
+    let accounts = [0, 1].map(|index| stake_address(&owner, index).unwrap().to_bytes());
+    let status = [&10u32.to_le_bytes()[..], b"activating"].concat();
+    let expected = [
+        &2u32.to_le_bytes()[..],
+        &accounts.concat(),
+        &2u32.to_le_bytes(),
+        &[VOTE.to_bytes(), VOTE.to_bytes()].concat(),
+        &2u32.to_le_bytes(),
+        &[AMOUNT.to_le_bytes(), AMOUNT.to_le_bytes()].concat(),
+        &2u32.to_le_bytes(),
+        &[status.clone(), status].concat(),
+    ]
+    .concat();
+
+    assert_eq!(outputs, expected);
+}
+
+#[test]
+fn an_owner_with_no_stake_lists_nothing() {
+    let setup = setup().unwrap();
+
+    assert_eq!(list(&setup).unwrap(), [0u8; 16]);
 }
 
 fn debug(error: impl core::fmt::Debug) -> String {

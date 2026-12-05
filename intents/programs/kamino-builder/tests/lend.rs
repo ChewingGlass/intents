@@ -8,7 +8,7 @@ mod common;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_planner::{Plan, PlanError};
 use sdp_intents_program_testing::{
-    built, fixture_program, load_fixture_accounts, prepare, send, spl_token_account, Documents,
+    built, fixture_program, load_fixture_accounts, prepare, read, send, spl_token_account, Documents,
 };
 use solana_address::Address;
 
@@ -27,6 +27,9 @@ const DEPOSIT_IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit.json");
 const WITHDRAW_IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/withdraw.json");
+const POSITION_INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/vault/position.json");
+const POSITION_IMPLEMENTATION: &str =
+    include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/position.json");
 const SOL_DEPOSIT_IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/kamino/lend/vault/deposit/sol.json");
 
@@ -162,4 +165,44 @@ fn a_sol_deposit_into_a_reserve_of_another_mint_is_refused() {
             .unwrap();
 
     assert_eq!(prepare(&svm, &documents).err(), refused(Refusal::NotWrappedSol));
+}
+
+/// The outputs of `kamino.lend.vault.position`: the shares, the assets, the share mint, and the asset.
+fn position(setup: &Setup) -> Result<Vec<u8>, String> {
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
+             "implementation": "chewing.glass/kamino.lend.vault.position@^1",
+             "inputs": {{ "owner": "{}", "vault": "{RESERVE}" }} }}"#,
+        setup.wallets.owner.pubkey(),
+    );
+    let fee_payer = setup.wallets.fee_payer.pubkey();
+    let documents = Documents::compile(&[POSITION_INTERFACE], &[POSITION_IMPLEMENTATION], &intent, &fee_payer)?;
+
+    Ok(read(&setup.svm, &documents)?.result.outputs)
+}
+
+fn u64_at(outputs: &[u8], offset: usize) -> Option<u64> {
+    outputs.get(offset..).and_then(<[u8]>::first_chunk::<8>).copied().map(u64::from_le_bytes)
+}
+
+#[test]
+fn reads_the_collateral_and_what_it_redeems_for() {
+    let setup = setup(0, 100 * UNIT).unwrap();
+
+    let outputs = position(&setup).unwrap();
+    let assets = u64_at(&outputs, 8).unwrap();
+
+    assert_eq!(u64_at(&outputs, 0), Some(100 * UNIT));
+    assert!(assets > 100 * UNIT, "a collateral token of this reserve redeems for more than one USDC: {assets}");
+    assert_eq!(outputs.get(16..48), Some(&COLLATERAL_MINT.to_bytes()[..]));
+    assert_eq!(outputs.get(48..80), Some(&USDC.to_bytes()[..]));
+}
+
+#[test]
+fn an_owner_with_no_collateral_account_holds_nothing() {
+    let setup = setup(0, 0).unwrap();
+
+    let outputs = position(&setup).unwrap();
+
+    assert_eq!((u64_at(&outputs, 0), u64_at(&outputs, 8)), (Some(0), Some(0)));
 }

@@ -1,0 +1,26 @@
+{
+  "spec": "sdp-intents@1.4",
+  "kind": "interface",
+  "id": "chewing.glass/stake.liquid.value",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/splStakePool.liquid.value": ["1.0.0"],
+      "chewing.glass/marinade.liquid.value": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "suggestions": "chewing.glass/assets",
+  "inputs": [
+    { "name": "pool", "type": "address", "labelKind": "stake.pool" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.liquidMint}" } } }
+  ],
+  "outputs": [
+    { "name": "lamports", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } },
+    { "name": "sol", "type": "mint" },
+    { "name": "liquidMint", "type": "mint" }
+  ],
+  "display": "Value of {inputs.amount} {outputs.liquidMint} in {inputs.pool}",
+  "postConditions": []
+}

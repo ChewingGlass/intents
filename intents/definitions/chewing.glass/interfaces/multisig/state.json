@@ -1,0 +1,27 @@
+{
+  "spec": "sdp-intents@1.4",
+  "kind": "interface",
+  "id": "chewing.glass/multisig.state",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/squads.v4.state": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "multisig", "type": "address", "labelKind": "multisig" }
+  ],
+  "outputs": [
+    { "name": "members", "type": { "array": "address" } },
+    { "name": "permissions", "type": { "array": "u8" } },
+    { "name": "threshold", "type": "u16" },
+    { "name": "timeLock", "type": "u32" },
+    { "name": "configAuthority", "type": "address" },
+    { "name": "nextTransactionIndex", "type": "u64" },
+    { "name": "vault", "type": "address" }
+  ],
+  "display": "State of multisig {inputs.multisig}",
+  "postConditions": []
+}

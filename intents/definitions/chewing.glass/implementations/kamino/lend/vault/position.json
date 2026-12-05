@@ -1,0 +1,28 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/kamino.lend.vault.position",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/vault.position@^1.1",
+  "annotations": {
+    "assets": "kamino-builder prices the collateral as klend redeems it, as kamino.lend.vault.withdraw.quote does. The asset of a wrapped SOL reserve is the System program, for SOL."
+  },
+  "applies": [
+    { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f" }
+  ],
+  "message": "{inputs.owner} holds {outputs.shares} collateral of Kamino Lend reserve {inputs.vault}, which redeems for about {outputs.assets} of {outputs.asset}",
+  "recipe": {
+    "kind": "program",
+    "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+    "accounts": [
+      { "name": "reserve", "address": "{inputs.vault}" },
+      { "name": "shareMint", "address": { "hasOne": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "2560" } } },
+      { "name": "ownerShareAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.shareMint}", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } }
+    ],
+    "data": [
+      { "value": "8c4070d1202a2d2e", "encoding": "hex" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  }
+}

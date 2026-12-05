@@ -1,0 +1,24 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/stakeProgram.list",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/stake.list@^1",
+  "annotations": {
+    "seeds": "stake-builder reads every seed that stakeProgram.delegate allocates, stake:0 to stake:27, and lists each delegated stake account.",
+    "statuses": "activating, active or deactivating, at the cluster's current epoch."
+  },
+  "message": "delegated stake accounts at the stake seeds of {inputs.owner}",
+  "recipe": {
+    "kind": "program",
+    "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+    "accounts": [
+      { "name": "owner", "address": "{inputs.owner}" }
+    ],
+    "data": [
+      { "value": "5b64e1573411aab9", "encoding": "hex" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  }
+}

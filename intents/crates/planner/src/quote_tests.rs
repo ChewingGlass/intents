@@ -1,5 +1,5 @@
 //! Computed reads over the quote definitions: an Orca swap in each direction, a Token-2022 mint's
-//! rent, and a Squads multisig's next transaction index.
+//! rent, a Squads multisig's next transaction index, and the SOL value of a liquid staking token.
 
 use serde_json::json;
 
@@ -18,6 +18,10 @@ const SOL: &str = "11111111111111111111111111111111";
 const RENT: &str = "SysvarRent111111111111111111111111111111111";
 const MULTISIG: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
 const SQUADS: &str = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+const MARINADE_STATE: &str = "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC";
+const MSOL: &str = "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So";
+const JITO_POOL: &str = "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb";
+const JITO_SOL: &str = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
 
 fn definition(path: &str) -> String {
     std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap()
@@ -165,4 +169,41 @@ fn a_squads_quote_names_the_next_transaction_index() {
     );
 
     assert_eq!(quote, json!({ "transactionIndex": "42" }));
+}
+
+fn value(implementation: &str, pool: &str, held: &AccountMap) -> serde_json::Value {
+    let inputs = json!({ "pool": pool, "amount": "2000000000" });
+
+    read("interfaces/stake/liquid/value", implementation, inputs, held)
+}
+
+#[test]
+fn marinade_values_msol_at_its_fixed_point_price() {
+    let mut data = vec![0u8; 520];
+    data.splice(8..40, account(MSOL).0);
+    data.splice(512..520, (3u64 << 31).to_le_bytes());
+    let state = Account { owner: account("MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD"), lamports: 1, data };
+    let held = holding(&[(MARINADE_STATE, state), (MSOL, mint(9))]);
+
+    // A price of 1.5 SOL for each mSOL.
+    assert_eq!(
+        value("implementations/marinade/liquid/value", MARINADE_STATE, &held),
+        json!({ "lamports": "3000000000", "sol": SOL, "liquidMint": MSOL })
+    );
+}
+
+#[test]
+fn a_stake_pool_values_its_token_at_its_lamports_per_token() {
+    let mut data = vec![0u8; 274];
+    data.splice(0..1, [1]);
+    data.splice(162..194, account(JITO_SOL).0);
+    data.splice(258..266, 5_000u64.to_le_bytes());
+    data.splice(266..274, 4_000u64.to_le_bytes());
+    let pool = Account { owner: account("SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy"), lamports: 1, data };
+    let held = holding(&[(JITO_POOL, pool), (JITO_SOL, mint(9))]);
+
+    assert_eq!(
+        value("implementations/splStakePool/liquid/value", JITO_POOL, &held),
+        json!({ "lamports": "2500000000", "sol": SOL, "liquidMint": JITO_SOL })
+    );
 }

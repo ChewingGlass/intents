@@ -1,18 +1,20 @@
 {
-  "spec": "sdp-intents@1.1",
+  "spec": "sdp-intents@1.4",
   "kind": "interface",
   "id": "chewing.glass/vault.position",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/kamino.vault.position": ["1.0.0"]
+      "chewing.glass/kamino.vault.position": ["1.0.0"],
+      "chewing.glass/kamino.lend.vault.position": ["1.0.0"]
     }
   },
   "read": true,
+  "suggestions": "chewing.glass/assets",
   "inputs": [
     { "name": "owner", "type": "address" },
-    { "name": "vault", "type": "address" }
+    { "name": "vault", "type": "address", "labelKind": "vault" }
   ],
   "outputs": [
     { "name": "shares", "type": "u64", "display": { "amount": { "mint": "{outputs.shareMint}" } } },

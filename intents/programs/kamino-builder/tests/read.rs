@@ -5,8 +5,7 @@
 mod common;
 
 use anchor_v2_testing::Signer;
-use sdp_intents_planner::{AccountMap, Funder, ReadRequest, ReadResult, ReadStep, Reader};
-use sdp_intents_program_testing::{fetch, simulate, Documents};
+use sdp_intents_program_testing::{read, Documents, ReadRun};
 
 use common::*;
 
@@ -16,13 +15,7 @@ const POSITION_INTERFACE: &str = include_str!("../../../definitions/chewing.glas
 const POSITION_IMPLEMENTATION: &str =
     include_str!("../../../definitions/chewing.glass/implementations/kamino/vault/position.json");
 
-/// The builder simulations of the read, and its result.
-struct Read {
-    simulations: usize,
-    result: ReadResult,
-}
-
-fn read_position(setup: &Setup) -> Result<Read, String> {
+fn read_position(setup: &Setup) -> Result<ReadRun, String> {
     let intent = format!(
         r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
              "implementation": "chewing.glass/kamino.vault.position@^1",
@@ -31,30 +24,8 @@ fn read_position(setup: &Setup) -> Result<Read, String> {
     );
     let fee_payer = setup.wallets.fee_payer.pubkey();
     let documents = Documents::compile(&[POSITION_INTERFACE], &[POSITION_IMPLEMENTATION], &intent, &fee_payer)?;
-    let request = ReadRequest {
-        interface: &documents.interface,
-        implementation: &documents.implementation,
-        intent: &documents.intent,
-        funder: Some(Funder::Account(documents.fee_payer)),
-    };
-    let mut reader = Reader::new(request, sdp_intents_spec::Address([0x5c; 32])).map_err(|error| error.to_string())?;
-    let mut accounts = AccountMap::default();
-    let mut simulations: usize = 0;
 
-    loop {
-        match reader.next(&accounts).map_err(|error| error.to_string())? {
-            ReadStep::Fetch(addresses) => {
-                let fetched = addresses.iter().map(|address| fetch(&setup.svm, address)).collect();
-                accounts.insert_fetched(&addresses, fetched);
-            }
-            ReadStep::Simulate(simulation) => {
-                simulations = simulations.saturating_add(1);
-                reader.simulated(simulate(&setup.svm, &simulation)).map_err(|error| error.to_string())?;
-            }
-            ReadStep::Call(_) => return Err("a program read calls no endpoint".into()),
-            ReadStep::Done(result) => return Ok(Read { simulations, result: *result }),
-        }
-    }
+    read(&setup.svm, &documents)
 }
 
 fn u64_at(outputs: &[u8], offset: usize) -> Option<u64> {

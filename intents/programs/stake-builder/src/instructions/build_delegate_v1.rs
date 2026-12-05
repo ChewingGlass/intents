@@ -23,8 +23,10 @@ use crate::{STAKE_CONFIG, STAKE_HISTORY, STAKE_PROGRAM, VOTE_PROGRAM};
 pub const STAKE_ACCOUNT_LEN: u64 = 200;
 const STAKE_INITIALIZE: u32 = 0;
 const STAKE_DELEGATE: u32 = 2;
+/// The count of the owner's stake seeds, `stake:0` to `stake:27`. `read_stakes_v1` lists the same.
+pub const SEED_COUNT: u8 = 28;
 /// The seed indexes that each `MoreAccounts` round asks for. A new owner needs only the first.
-const SEED_ROUNDS: [Range<u8>; 3] = [0..4, 4..12, 12..28];
+const SEED_ROUNDS: [Range<u8>; 3] = [0..4, 4..12, 12..SEED_COUNT];
 /// No unix timestamp, no epoch, and no custodian.
 const NO_LOCKUP: [u8; 48] = [0; 48];
 
@@ -154,6 +156,7 @@ mod tests {
         let starts: Vec<u8> = SEED_ROUNDS.iter().skip(1).map(|round| round.start).collect();
 
         assert_eq!(ends.get(..2), Some(starts.as_slice()));
+        assert_eq!(SEED_ROUNDS.first().map(|round| round.start), Some(0));
         assert_eq!(seed(0), "stake:0");
     }
 }

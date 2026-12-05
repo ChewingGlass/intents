@@ -193,6 +193,15 @@ impl<'a> Build<'a> {
         Ok(())
     }
 
+    /// Starts an array output in borsh with its `u32` count. Each item follows with `output`, or with
+    /// `output_bytes` for a `string` or `bytes` item.
+    pub fn output_count(&mut self, count: usize) -> Result<(), BuildError> {
+        let count = u32::try_from(count).map_err(|_| BuildError::TooLarge)?;
+        self.outputs.extend_from_slice(&count.to_le_bytes());
+
+        Ok(())
+    }
+
     /// Writes `MoreAccounts` when the builder asked for accounts, and the instructions otherwise.
     pub fn finish(self) -> Result<(), BuildError> {
         let found = match &self.bumps {
