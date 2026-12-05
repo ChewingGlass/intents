@@ -1,6 +1,6 @@
 // A key for a new account that must sign its own creation, such as a coin's mint or a collectible.
 // The page makes it for one request. Its private key cannot be exported, and the page drops it
-// after the request lands. The fee payer's kept key signs through the same signer.
+// after the request lands.
 
 import { base58 } from "@sdp/intents-client/encoding";
 
@@ -12,7 +12,7 @@ export function generateKeyPair(): Promise<CryptoKeyPair> {
 }
 
 /// The address of `keys` and a signer with its private key.
-export async function keySigner(keys: CryptoKeyPair): Promise<NewKey> {
+async function keySigner(keys: CryptoKeyPair): Promise<NewKey> {
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
 
   return {

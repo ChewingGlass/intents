@@ -3,7 +3,7 @@ import { Button } from "@solana/ui/button";
 import { Drawer } from "@solana/ui/drawer";
 import { Tabs } from "@solana/ui/tabs";
 import { Timeline } from "@solana/ui/timeline";
-import { CLUSTER, SERVICE_URL } from "@/devnet/config";
+import { CLUSTER, RELAY_EXECUTION, SERVICE_URL } from "@/devnet/config";
 import { short } from "./addresses";
 import { BUNKER_PROGRAM, REGISTRY_PROGRAM, type WalletState } from "./data";
 import type { Preview } from "./Flow";
@@ -25,7 +25,7 @@ function requestOf(ready: Ready, wallet: WalletState) {
     spec: "sdp-intents@1.0",
     kind: "plan",
     cluster: CLUSTER,
-    payers: { fee: wallet.feePayer },
+    execution: RELAY_EXECUTION,
     intents: [ready.planned.intent],
   };
 }
@@ -35,7 +35,7 @@ const STEPS = [
     title: "1. Ask",
     call: "POST /v1/intents",
     description:
-      "The service builds the transaction from the registry and answers with the text to sign.",
+      "The service builds the transaction from the registry and answers with the text to sign. The text names the relay's fee.",
   },
   {
     title: "2. Sign",
@@ -46,7 +46,7 @@ const STEPS = [
     title: "3. Send",
     call: "POST /v1/intents/continue",
     description:
-      "The service answers with the transaction. This page's fee payer signs it and sends it to devnet.",
+      "The page sends the signature. Kora signs the transaction as the fee payer, and the service lands it on devnet. A new account's key, such as a new mint's, also signs.",
   },
 ];
 
@@ -129,6 +129,7 @@ function Onchain(props: { ready: Ready }) {
     `The bunker ${short(BUNKER_PROGRAM)} checks the owner's signature over the text, and that lane ${props.ready.planned.text.bunker.lane} is still at the text's nonce.`,
     `The registry ${short(REGISTRY_PROGRAM)} rebuilds ${props.ready.planned.intent.implementation} from its document and matches it to the text.`,
     "Your vault signs the instructions. No key signs for it.",
+    "Your vault pays the relay the fee that the text names, in the same transaction.",
     "Lighthouse assertions check what changed, after the instructions run.",
   ];
 

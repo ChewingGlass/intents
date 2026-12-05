@@ -1,121 +1,121 @@
-// A connected session: the owner's wallet, the page's fee payer, and the owner's bunker. Connecting
-// asks the owner's wallet for its address only. The fee payer pays for everything after that.
+// A connected session: the owner's wallet, and the owner's bunker with the relay that sends its
+// texts. The page holds no key. Kora pays each network fee, and the vault pays the relay's fee and
+// the rent of what a text creates, so setup puts a little SOL in the vault.
 
-import type { Bunker } from "@sdp/intents-client/service";
-
-import { openBunker } from "@/devnet/bunker";
+import {
+  openFromWallet,
+  openThroughRelay,
+  type RelayedBunker,
+  servedBunker,
+} from "@/devnet/bunker";
 import { describeUnknown } from "@/devnet/errors";
-import { type FeePayer, loadFeePayer, tryAirdrop, waitForFunds } from "@/devnet/fee-payer";
+import { forgetKeyPair } from "@/devnet/kept-keys";
 import type { Owner } from "@/devnet/owner";
-import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
-import { transferFromWallet, transferSol } from "@/devnet/transfer";
-import { bunkerAddresses } from "@/devnet/verifier";
+import { lamports, sleep } from "@/devnet/rpc";
 
 export interface Session {
   owner: Owner;
-  payer: FeePayer;
-  bunker: Bunker;
+  bunker: RelayedBunker;
 }
 
 export const SETUP_STEPS = [
   "Connecting your wallet",
-  "Funding this page's fee payer",
+  "Funding your vault",
   "Opening your vault",
-  "Moving SOL into your vault",
 ] as const;
 
-/// `walletFailure` says why the owner's wallet did not fund the fee payer, when it tried.
+/// What setup waits for: the owner's wallet to approve the one transaction that opens and funds the
+/// vault, or SOL at the vault from the faucet. `walletFailure` says why the wallet did not fund it,
+/// when it tried.
 export type Funding =
   | { kind: "wallet"; lamports: bigint }
-  | { kind: "faucet"; address: string; walletFailure: string | null };
+  | { kind: "faucet"; vault: string; lamports: bigint; walletFailure: string | null };
 
 export interface SetupHooks {
   /// The index of each step of `SETUP_STEPS` as it starts.
   onStep: (step: number) => void;
-  /// What the fee payer waits for: the owner's wallet to approve a transfer, or the person to use
-  /// the web faucet.
   onNeedsFunds: (funding: Funding) => void;
   /// Aborting stops the setup, such as a wait for the faucet.
   signal: AbortSignal;
 }
 
-/// Enough to open the bunker. A fee payer that kept its float from an earlier session has it.
-const PAYER_MINIMUM_LAMPORTS = 100_000_000n;
-const AIRDROP_SOL = 1;
-/// What the owner's wallet keeps after it funds the fee payer: its fee, and the rent-exempt
-/// minimum of an account with no data.
-const WALLET_RESERVE_LAMPORTS = 5_000n + 890_880n;
-/// SOL that the fee payer keeps for fees and the rent it fronts, such as the 0.07 SOL that a stake
-/// delegation's plan moves from it. It moves the rest into the vault.
-const PAYER_FLOAT_LAMPORTS = 250_000_000n;
-const VAULT_MINIMUM_LAMPORTS = 100_000_000n;
+/// What setup moves into the vault: a few relay fees and the rent of a few new accounts, such as
+/// token accounts. A stake takes more, which the person adds to the vault.
+const VAULT_FLOAT_LAMPORTS = 50_000_000n;
+/// A vault that holds less is funded before the session starts.
+const VAULT_MINIMUM_LAMPORTS = 10_000_000n;
+/// What the owner's wallet keeps beside the float: the network fee, at most the rent of the bunker
+/// and its wallet lookup, and the rent-exempt minimum of an account with no data.
+const WALLET_RESERVE_LAMPORTS = 5_000n + 5_000_000n + 890_880n;
+const FUNDS_POLL_MS = 3000;
+/// The key of the page's former fee payer. Kora pays every fee now.
+const FORMER_FEE_PAYER = "fee-payer";
 
 /// The wallet plugin connects the owner before this runs, so the first step is already done.
 export async function startSession(owner: Owner, hooks: SetupHooks): Promise<Session> {
+  void forgetKeyPair(FORMER_FEE_PAYER);
+
   hooks.onStep(1);
-  const payer = await loadFeePayer();
-  const { vault } = await bunkerAddresses(owner.account.address);
-  const vaultFunded = BigInt(await lamports(vault)) >= VAULT_MINIMUM_LAMPORTS;
-  const target = vaultFunded
-    ? PAYER_MINIMUM_LAMPORTS
-    : PAYER_FLOAT_LAMPORTS + VAULT_MINIMUM_LAMPORTS;
-  await fundPayer(owner, payer, target, hooks);
+  const served = await servedBunker(owner.account.address);
+  const funded =
+    BigInt(await lamports(served.vault)) >= VAULT_MINIMUM_LAMPORTS
+      ? served
+      : await fundVault(owner, served, hooks);
 
   hooks.onStep(2);
-  const bunker = await openBunker(owner.account.address, payer);
+  const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner.account.address);
 
-  hooks.onStep(3);
-  if (!vaultFunded) {
-    const spare = BigInt(await lamports(payer.address)) - PAYER_FLOAT_LAMPORTS;
-    await transferSol(payer, bunker.vault, spare);
-  }
-
-  return { owner, payer, bunker };
+  return { owner, bunker };
 }
 
-/// Tops the fee payer up to `target` in one step: an airdrop where the RPC allows it, then a
-/// transfer from the owner's wallet when it holds enough devnet SOL, and otherwise the web faucet.
-async function fundPayer(
+/// The owner's wallet opens and funds the vault in one approval when it can. Otherwise the person
+/// funds the vault at the faucet, and the relay opens it.
+async function fundVault(
   owner: Owner,
-  payer: FeePayer,
-  target: bigint,
+  bunker: RelayedBunker,
   hooks: SetupHooks
-): Promise<void> {
-  const held = BigInt(await lamports(payer.address));
-  if (held >= target) return;
+): Promise<RelayedBunker> {
+  const fromWallet = await fundFromWallet(owner, bunker, hooks);
+  if (fromWallet.kind === "funded") return fromWallet.bunker;
 
-  const targetSol = Number(target) / LAMPORTS_PER_SOL;
-  if (await tryAirdrop(payer.address, AIRDROP_SOL)) return;
+  hooks.onNeedsFunds({
+    kind: "faucet",
+    vault: bunker.vault,
+    lamports: VAULT_FLOAT_LAMPORTS,
+    walletFailure: fromWallet.failure,
+  });
+  await waitForFunds(bunker.vault, VAULT_MINIMUM_LAMPORTS, hooks.signal);
 
-  const fromWallet = await fundFromWallet(owner, payer.address, target - held, hooks);
-  const arrived = fromWallet === FUNDED && BigInt(await lamports(payer.address)) >= target;
-  if (arrived) return;
-
-  const walletFailure =
-    fromWallet === FUNDED ? "the transfer landed short of what the page needs" : fromWallet;
-  hooks.onNeedsFunds({ kind: "faucet", address: payer.address, walletFailure });
-  await waitForFunds(payer.address, targetSol, hooks.signal);
+  return bunker;
 }
 
-const FUNDED = "funded";
+/// `skipped` with `failure: null` when the wallet could not try: it signs no transactions, or holds
+/// too little devnet SOL.
+type WalletFunding =
+  | { kind: "funded"; bunker: RelayedBunker }
+  | { kind: "skipped"; failure: string | null };
 
-/// `FUNDED`, or why the wallet did not fund the fee payer, or `null` when it could not try: it
-/// signs no transactions, or holds too little devnet SOL.
 async function fundFromWallet(
   owner: Owner,
-  payer: string,
-  needed: bigint,
+  bunker: RelayedBunker,
   hooks: SetupHooks
-): Promise<string | null> {
-  if (owner.signOwnTransaction === null) return null;
-  if (BigInt(await lamports(owner.account.address)) < needed + WALLET_RESERVE_LAMPORTS) return null;
+): Promise<WalletFunding> {
+  if (owner.signOwnTransaction === null) return { kind: "skipped", failure: null };
 
-  hooks.onNeedsFunds({ kind: "wallet", lamports: needed });
+  const held = BigInt(await lamports(owner.account.address));
+  if (held < VAULT_FLOAT_LAMPORTS + WALLET_RESERVE_LAMPORTS)
+    return { kind: "skipped", failure: null };
+
+  hooks.onNeedsFunds({ kind: "wallet", lamports: VAULT_FLOAT_LAMPORTS });
 
   try {
-    await transferFromWallet(owner, payer, needed);
-    return FUNDED;
+    return { kind: "funded", bunker: await openFromWallet(owner, bunker, VAULT_FLOAT_LAMPORTS) };
   } catch (error) {
-    return describeUnknown(error);
+    return { kind: "skipped", failure: describeUnknown(error) };
   }
+}
+
+/// Waits until `address` holds at least `minimum` lamports. Aborting `signal` stops the wait.
+async function waitForFunds(address: string, minimum: bigint, signal: AbortSignal): Promise<void> {
+  while (BigInt(await lamports(address)) < minimum) await sleep(FUNDS_POLL_MS, signal);
 }

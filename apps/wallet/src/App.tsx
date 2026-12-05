@@ -131,7 +131,6 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
     vault: session.bunker.vault,
     owner: session.owner.account.address,
     ownerWallet: session.owner.wallet.name,
-    feePayer: session.payer.address,
   };
 
   const onLanded = (landed: Landed) => {

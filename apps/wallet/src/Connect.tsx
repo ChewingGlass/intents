@@ -33,11 +33,13 @@ import { TextBox } from "./SignedText";
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
 /// A text that the service rendered for a devnet send, with the recipient in the owner's address
-/// book, so it shows by name. An address outside the book shows in full.
+/// book, so it shows by name. An address outside the book shows in full. The relay line names the
+/// fee that the vault pays Kora.
 const SAMPLE = `chewing.glass/system.token.transfer@1.0.0
 
 transfer 0.5 SOL from your vault to alice
 
+Relay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx
 Network: Devnet
 Nonce: 0-FNrt8eUBR7BCVAcn3yUFSWuLNb82TMaSKMdzcQAppcKv
 Valid: 2026-12-04 05:26:33 to 05:31:22 UTC`;
@@ -186,7 +188,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
 
       <p className="type-body-xs text-subtle">
         A devnet demo of unaudited programs. Use test tokens only. Connecting shares your address. A
-        wallet with devnet SOL is asked to fund this page, and signs nothing else.
+        wallet with devnet SOL is asked once to open and fund your vault. After that it signs only
+        texts.
       </p>
     </div>
   );
@@ -262,7 +265,8 @@ function SetupProgress(props: {
       </List.Root>
       {props.funding?.kind === "faucet" && (
         <FundingRequest
-          address={props.funding.address}
+          vault={props.funding.vault}
+          lamports={props.funding.lamports}
           walletFailure={props.funding.walletFailure}
         />
       )}
@@ -282,17 +286,20 @@ function SetupProgress(props: {
   );
 }
 
-/// The owner's wallet holds devnet SOL, so it funds the page's fee payer in one transfer.
+/// The owner's wallet holds devnet SOL, so one transaction opens the vault and funds it.
 function WalletFunding({ lamports }: { lamports: bigint }) {
   return (
     <section
       className="flex flex-col gap-xs rounded-card border border-default p-md"
-      aria-label="Fund this page from your wallet"
+      aria-label="Open your vault from your wallet"
     >
-      <span className="type-body-md-strong text-strong">Approve the transfer in your wallet</span>
+      <span className="type-body-md-strong text-strong">
+        Approve the transaction in your wallet
+      </span>
       <p className="type-body-sm text-subtle">
-        Your wallet sends {formatAmount(Number(lamports) / LAMPORTS_PER_SOL)} devnet SOL to this
-        page's fee payer. It pays fees, and the page moves the rest into your vault.
+        It opens your vault and moves {formatAmount(Number(lamports) / LAMPORTS_PER_SOL)} devnet SOL
+        into it. The vault pays the relay's fee and the rent of new accounts. After this, your
+        wallet signs only texts.
       </p>
       <span className="flex items-center gap-xs type-body-sm text-subtle">
         <Spinner aria-hidden />
@@ -302,25 +309,26 @@ function WalletFunding({ lamports }: { lamports: bigint }) {
   );
 }
 
-/// Public devnet closed its RPC faucet. The person funds the page's fee payer at the web faucet, and
-/// the page moves the spare SOL into the vault.
-function FundingRequest(props: { address: string; walletFailure: string | null }) {
+/// Public devnet closed its RPC faucet. The person funds the vault at the web faucet, and the relay
+/// then opens it.
+function FundingRequest(props: { vault: string; lamports: bigint; walletFailure: string | null }) {
   return (
     <section
       className="flex flex-col gap-xs rounded-card border border-default p-md"
-      aria-label="Fund this page"
+      aria-label="Fund your vault"
     >
-      <span className="type-body-md-strong text-strong">Fund this page with devnet SOL</span>
+      <span className="type-body-md-strong text-strong">Fund your vault with devnet SOL</span>
       {props.walletFailure !== null && (
         <p className="type-body-sm text-danger">
           Your wallet did not fund it: {props.walletFailure}
         </p>
       )}
       <p className="type-body-sm text-subtle">
-        Get devnet SOL for this address at the faucet. It pays fees, and the page moves the rest
-        into your vault. Your wallet holds nothing here.
+        Send about {formatAmount(Number(props.lamports) / LAMPORTS_PER_SOL)} devnet SOL to your
+        vault from the faucet. The vault pays the relay's fee and the rent of new accounts. Kora
+        pays the network fees, and this page holds no key.
       </p>
-      <Address value={props.address} variant="field" />
+      <Address value={props.vault} variant="field" />
       <Link href={FAUCET}>Open faucet.solana.com</Link>
       <span className="flex items-center gap-xs type-body-sm text-subtle">
         <Spinner aria-hidden />

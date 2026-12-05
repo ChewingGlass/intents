@@ -68,14 +68,14 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
   const planned = useQuery({
     queryKey: ["plan", session.bunker.vault, lane, key],
     queryFn: async (): Promise<Planning> => {
-      const prepared = await prepare(parsed, context, session.payer.address);
+      const prepared = await prepare(parsed, context, session.bunker.relay.feePayer);
       if (prepared.kind === "problem") return prepared;
       if (lane === null)
         return { kind: "problem", key: "", message: "No lane is free.", matches: prepared.matches };
 
       const acting = { vault: session.bunker.vault, lane };
       const lists = [...context.offered.lists.keys()];
-      const answer = await plan(prepared.prepared.intent, session.payer, acting, lists);
+      const answer = await plan(prepared.prepared.intent, acting, lists);
       const { newKeys } = prepared.prepared;
       return { kind: "ready", planned: answer, newKeys, matches: prepared.matches };
     },
@@ -101,7 +101,7 @@ function previewOf(planning: ReturnType<typeof usePlanning>): Preview {
   return { kind: "ready", planned: data.planned, newKeys: data.newKeys, guarantees };
 }
 
-/// The owner signs the text, then the page sends the transactions. The owner's signature moves the
+/// The owner signs the text, then the relay sends the transactions. The owner's signature moves the
 /// phase from signing to landing.
 function useSigning(onLanded: (landed: Landed) => void) {
   const session = useSession();
@@ -115,7 +115,7 @@ function useSigning(onLanded: (landed: Landed) => void) {
         setTextSigned(true);
         return signature;
       };
-      const signatures = await run(ready.planned, signText, session.payer, ready.newKeys);
+      const signatures = await run(ready.planned, signText, ready.newKeys);
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.bunker.vault, created);
 

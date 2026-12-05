@@ -7,7 +7,7 @@ import { base58 } from "@sdp/intents-client/encoding";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 
-import { keepKeyPair, keptKeyPair } from "@/devnet/fee-payer";
+import { keepKeyPair, keptKeyPair } from "@/devnet/kept-keys";
 
 export const TEST_KEY_NAME = "Test key";
 

@@ -12,3 +12,7 @@ export const PUBLIC_DEVNET = "https://api.devnet.solana.com";
 export const RPC_URL: string = import.meta.env.VITE_RPC_URL ?? PUBLIC_DEVNET;
 
 export const service = serviceClient(SERVICE_URL);
+
+/// Every text runs through the service's Kora relay. Kora pays the network fee, and the vault pays
+/// the relay its quoted fee in the same transaction.
+export const RELAY_EXECUTION = { type: "relay", relay: "local-kora" } as const;

@@ -59,8 +59,6 @@ export interface WalletState {
   /// The owner's wallet, which signs only texts.
   owner: string;
   ownerWallet: string;
-  /// The page's fee payer, which pays fees and rent.
-  feePayer: string;
   holdings: Holding[];
   stakes: StakePosition[];
   earn: EarnPosition[];

@@ -17,8 +17,6 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
     vault: VAULT,
     owner: "FzXXuvKzowner1111111111111111111111111111111",
     ownerWallet: "Test key",
-    // biome-ignore lint/security/noSecrets: a public devnet address.
-    feePayer: "HoQr6SDri3Lp2d6PYhifSLtn7aUmF4ZXzUeZsYb9m1H3",
     holdings: [
       { ...TOKENS.SOL, amount: 1.5, units: "1500000000" },
       { ...TOKENS.USDC, amount: 20, units: "20000000" },
