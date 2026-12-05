@@ -1,0 +1,102 @@
+//! A bunker transaction as a relayer reads it from the wire: an optional `open`, then one compact
+//! execute, beside ComputeBudget instructions. The Kora gateway and a relayer's wallet read it with
+//! [`RelayedCall::parse`], so both admit the same shape. The bunker checks the text and the
+//! signature onchain.
+
+use sdp_intents_planner::{Instruction, Transaction};
+use sdp_intents_registry_client::instruction_discriminator;
+use sdp_intents_spec::Address;
+
+use super::{addresses, BUNKER_PROGRAM};
+
+/// The accounts of an execute before its payment: the bunker, the vault, the registry, and the
+/// wallet lookup.
+const PAYMENT_RECIPIENT: usize = 4;
+const PAYMENT_MINT: usize = 5;
+const SIGNATURE_LEN: usize = 64;
+
+/// The bunker that the execute runs, its payment, and the owner's signature that ends its data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RelayedCall {
+    pub open: Option<RelayedOpen>,
+    pub bunker: Address,
+    pub vault: Address,
+    pub payment: Option<RelayedPayment>,
+    pub signature: [u8; SIGNATURE_LEN],
+}
+
+/// An `open` of the executed bunker, by the account that pays for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RelayedOpen {
+    pub payer: Address,
+    pub owner: Address,
+}
+
+/// The relay fee of `execute_compact_with_fee`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RelayedPayment {
+    pub amount: u64,
+    pub recipient: Address,
+    pub mint: Address,
+}
+
+impl RelayedCall {
+    /// An `open` must open the bunker that the execute runs.
+    pub fn parse(transaction: &Transaction) -> Result<Self, String> {
+        let instructions: Vec<&Instruction> =
+            transaction.instructions.iter().filter(|instruction| !instruction.is_budget()).collect();
+        let (open, execute) = match instructions.as_slice() {
+            [execute] => (None, *execute),
+            [open, execute] => (Some(read_open(open)?), *execute),
+            _ => return Err("a bunker relay holds an optional open and one execute".to_owned()),
+        };
+
+        let account = |position: usize| execute.accounts.get(position).map(|meta| meta.address);
+        let (Some(bunker), Some(vault)) = (account(0), account(1)) else {
+            return Err("the execute names no bunker".to_owned());
+        };
+
+        if execute.program != BUNKER_PROGRAM {
+            return Err("the execute calls another program than the bunker".to_owned());
+        }
+
+        if let Some(open) = &open {
+            let opened = addresses(&open.owner)?;
+
+            if opened.bunker != bunker || opened.vault != vault {
+                return Err("the open must belong to the executed bunker".to_owned());
+            }
+        }
+
+        let with_fee = instruction_discriminator("execute_compact_with_fee");
+        let payment = match execute.data.get(..8) {
+            Some(prefix) if prefix == with_fee => {
+                let amount = execute.data.get(8..16).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);
+                let (Some(amount), Some(recipient), Some(mint)) =
+                    (amount, account(PAYMENT_RECIPIENT), account(PAYMENT_MINT))
+                else {
+                    return Err("the paid execute has no payment".to_owned());
+                };
+
+                Some(RelayedPayment { amount, recipient, mint })
+            }
+            Some(prefix) if prefix == instruction_discriminator("execute_compact") => None,
+            _ => return Err("the execute is no compact bunker execute".to_owned()),
+        };
+
+        let signature = execute.data.last_chunk::<SIGNATURE_LEN>().copied().ok_or("the execute has no signature")?;
+
+        Ok(Self { open, bunker, vault, payment, signature })
+    }
+}
+
+/// `open` with the owner as its data, paid by its first account.
+fn read_open(open: &Instruction) -> Result<RelayedOpen, String> {
+    let owner = open.data.strip_prefix(&instruction_discriminator("open")[..]).and_then(|owner| owner.try_into().ok());
+    let payer = open.accounts.first().map(|meta| meta.address);
+
+    match (open.program == BUNKER_PROGRAM, owner, payer) {
+        (true, Some(owner), Some(payer)) => Ok(RelayedOpen { payer, owner: Address(owner) }),
+        _ => Err("only a bunker open may precede the execute".to_owned()),
+    }
+}

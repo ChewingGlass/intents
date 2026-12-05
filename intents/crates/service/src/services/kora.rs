@@ -14,12 +14,11 @@ use serde_json::{json, Value};
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
-use sdp_intents_client::bunker::{self, BunkerCall, RelayFee, BUNKER_PROGRAM};
+use sdp_intents_client::bunker::{self, BunkerCall, RelayFee};
 use sdp_intents_client::json::{base58, base64, from_base58};
 use sdp_intents_client::message::{read_transaction, WireMessage};
 use sdp_intents_client::relay::Relay;
 use sdp_intents_planner::Transaction;
-use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
 use crate::ServiceError;
@@ -180,8 +179,8 @@ impl KoraRelay {
 }
 
 /// Reads the wire transaction, never a caller's `checkedBy` label. Only one paid execute, with an
-/// optional matching open, is admitted. The bunker verifies the signature and the exact payment;
-/// Kora simulates it and checks its own fee-payer policies before signing.
+/// optional matching open, is admitted (`RelayedCall::parse`). The bunker verifies the signature and
+/// the exact payment. Kora simulates it and checks its own fee-payer policies before signing.
 fn review(transaction: &Transaction, payer: Address, fee: &RelayFee) -> Result<(), ServiceError> {
     if transaction.fee_payer != payer || transaction.priority_fee_lamports != 0 {
         return Err(refused("the transaction needs Kora's fee payer and zero priority fee"));
@@ -194,42 +193,23 @@ fn review(transaction: &Transaction, payer: Address, fee: &RelayFee) -> Result<(
         .and_then(|signatures| fee.amount.checked_mul(signatures))
         .ok_or_else(|| refused("the relay fee overflows"))?;
 
-    let instructions: Vec<_> = transaction.instructions.iter().filter(|ix| !ix.is_budget()).collect();
-    let (execute, before) = instructions.split_last().ok_or_else(|| refused("no bunker execute"))?;
-    if execute.program != BUNKER_PROGRAM
-        || !execute.data.starts_with(&instruction_discriminator("execute_compact_with_fee"))
-    {
-        return Err(refused("the relay requires a paid compact bunker execute"));
-    }
+    let call = bunker::RelayedCall::parse(transaction).map_err(refused)?;
+    let payment = call.payment.ok_or_else(|| refused("the relay requires a paid compact bunker execute"))?;
 
-    if execute.data.get(8..16) != Some(&quoted.get().to_le_bytes()) {
+    if payment.amount != quoted.get() {
         return Err(refused("the payment differs from the relay's quote"));
     }
 
-    if execute.accounts.get(4).map(|meta| meta.address) != Some(fee.recipient) {
+    if payment.recipient != fee.recipient {
         return Err(refused("the payment names another recipient"));
     }
-    if execute.accounts.get(5).map(|meta| meta.address) != Some(fee.mint) {
+
+    if payment.mint != fee.mint {
         return Err(refused("the payment names another mint"));
     }
-    if let [open] = before {
-        let owner_bytes: [u8; 32] = open
-            .data
-            .get(8..)
-            .and_then(|bytes| bytes.try_into().ok())
-            .ok_or_else(|| refused("the bunker open has no owner"))?;
-        let addresses = bunker::addresses(&Address(owner_bytes)).map_err(failed)?;
-        if open.program != BUNKER_PROGRAM
-            || !open.data.starts_with(&instruction_discriminator("open"))
-            || open.accounts.first().map(|meta| meta.address) != Some(payer)
-            || open.accounts.get(1).map(|meta| meta.address) != Some(addresses.bunker)
-            || execute.accounts.first().map(|meta| meta.address) != Some(addresses.bunker)
-            || execute.accounts.get(1).map(|meta| meta.address) != Some(addresses.vault)
-        {
-            return Err(refused("the open must belong to the executed bunker"));
-        }
-    } else if !before.is_empty() {
-        return Err(refused("only a bunker open may precede the paid execute"));
+
+    if call.open.is_some_and(|open| open.payer != payer) {
+        return Err(refused("the open must be paid by the relay's fee payer"));
     }
 
     Ok(())
@@ -389,7 +369,9 @@ fn failed(message: impl ToString) -> ServiceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sdp_intents_client::bunker::BUNKER_PROGRAM;
     use sdp_intents_planner::{AccountMeta, Budget, Instruction};
+    use sdp_intents_registry_client::instruction_discriminator;
     use sdp_intents_spec::AccountRole;
 
     const PAYER: Address = Address([1; 32]);
@@ -398,10 +380,13 @@ mod tests {
         RelayFee { mint: Address([0; 32]), amount: NonZeroU64::new(5000).unwrap(), recipient: PAYER }
     }
 
+    /// A paid execute's data: the payment, then the owner's signature that ends it.
+    fn paid(amount: u64) -> Vec<u8> {
+        [&instruction_discriminator("execute_compact_with_fee")[..], &amount.to_le_bytes(), &[7; 64]].concat()
+    }
+
     fn transaction() -> Transaction {
-        let fee = fee();
-        let data =
-            [&instruction_discriminator("execute_compact_with_fee")[..], &fee.amount.get().to_le_bytes()].concat();
+        let data = paid(fee().amount.get());
         let accounts =
             [Address([2; 32]), Address([3; 32]), Address([4; 32]), Address([5; 32]), PAYER, Address([0; 32])]
                 .into_iter()
@@ -430,8 +415,7 @@ mod tests {
     #[test]
     fn compact_payment_uses_the_actual_recipient_and_mint() {
         let mut compact = transaction();
-        compact.instructions[0].data =
-            [&instruction_discriminator("execute_compact_with_fee")[..], &fee().amount.get().to_le_bytes()].concat();
+        compact.instructions[0].data = paid(fee().amount.get());
         assert!(review(&compact, PAYER, &fee()).is_ok());
 
         compact.instructions[0].accounts[4].address = Address([8; 32]);
@@ -452,8 +436,7 @@ mod tests {
         assert!(review(&co_signed, PAYER, &fee()).is_err());
 
         let doubled = fee().amount.checked_mul(NonZeroU64::new(2).unwrap()).unwrap();
-        co_signed.instructions[0].data =
-            [&instruction_discriminator("execute_compact_with_fee")[..], &doubled.get().to_le_bytes()].concat();
+        co_signed.instructions[0].data = paid(doubled.get());
         assert!(review(&co_signed, PAYER, &fee()).is_ok());
     }
 

@@ -9,7 +9,6 @@
 //! never signs for it: the caller that generated the key adds its signature.
 
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
-use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
 
 use crate::bunker::BUNKER_PROGRAM;
@@ -82,35 +81,13 @@ pub struct ApprovedText {
 /// key could act for someone else.
 pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedText) -> Result<(), ClientError> {
     let addresses = crate::bunker::addresses(&approved.owner).map_err(ClientError::Relay)?;
-    let names = |instruction: &Instruction, position: usize, address: &Address| {
-        instruction.accounts.get(position).is_some_and(|meta| meta.address == *address)
-    };
-    let opens = |instruction: &Instruction| {
-        instruction.data == [&instruction_discriminator("open")[..], &approved.owner.0].concat()
-            && names(instruction, 1, &addresses.bunker)
-    };
-    let executes = |instruction: &Instruction| {
-        let compact = ["execute_compact", "execute_compact_with_fee"]
-            .iter()
-            .any(|name| instruction.data.starts_with(&instruction_discriminator(name)));
+    let call = crate::bunker::RelayedCall::parse(transaction).map_err(ClientError::Relay)?;
+    let owned = call.bunker == addresses.bunker
+        && call.vault == addresses.vault
+        && call.signature == approved.signature
+        && call.open.is_none_or(|open| open.owner == approved.owner);
 
-        compact
-            && names(instruction, 0, &addresses.bunker)
-            && names(instruction, 1, &addresses.vault)
-            && instruction.data.ends_with(&approved.signature)
-    };
-    let owned = |instruction: &&Instruction| {
-        instruction.is_budget()
-            || (instruction.program == BUNKER_PROGRAM && (opens(instruction) || executes(instruction)))
-    };
-    let executes_once = transaction
-        .instructions
-        .iter()
-        .filter(|instruction| instruction.program == BUNKER_PROGRAM && executes(instruction))
-        .count()
-        == 1;
-
-    match transaction.instructions.iter().all(|instruction| owned(&instruction)) && executes_once {
+    match owned {
         true => Ok(()),
         false => Err(ClientError::Relay("the transaction runs more than the owner's approved text".to_owned())),
     }

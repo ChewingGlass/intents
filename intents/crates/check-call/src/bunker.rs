@@ -3,6 +3,7 @@
 
 mod cancel;
 mod compact;
+mod relayed;
 mod settings;
 pub use cancel::cancel_call;
 pub use sdp_intents_bunker_text::{
@@ -13,6 +14,7 @@ pub use settings::{settings_call, Settings};
 mod wallet;
 
 pub use compact::compact_invocation;
+pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment};
 pub use wallet::{
     bunker_owner, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration, WALLET_LOOKUP_SEED,
 };
