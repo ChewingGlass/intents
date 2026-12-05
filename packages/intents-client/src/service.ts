@@ -190,6 +190,8 @@ export interface Candidate {
   deprecation: Deprecation | null;
   status: CandidateStatus;
   reason: string | null;
+  /// The inputs with each amount in base units, as this implementation reads them, when it applies.
+  inputs: Record<string, unknown> | null;
 }
 
 export interface PlannedInstruction {

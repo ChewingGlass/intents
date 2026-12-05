@@ -43,8 +43,9 @@ struct Candidate {
 
 /// Whether an implementation applies to the inputs. `DoesNotApply` is a failed `applies` check of the
 /// implementation, and `InvalidInputs` is inputs that do not compile or that the recipe cannot read.
+/// `Applies` holds the inputs with each amount in base units, as this implementation reads them.
 enum Fit {
-    Applies,
+    Applies(Value),
     DoesNotApply(String),
     InvalidInputs(String),
     /// A read failed, or the documents do not load.
@@ -98,10 +99,12 @@ impl ImplementationSearch<'_> {
         };
         let documents: Vec<_> = accounts.by_ref().take(candidates.len()).collect();
         let organizations: Vec<_> = accounts.collect();
+        let nested = self.nested_documents(&request.inputs).await?;
 
         let evaluations =
             candidates.iter().zip(documents).zip(organizations).map(|((candidate, document), organization)| {
-                evaluate(self.chain, &request, &interface_document, candidate, document, organization)
+                let documents = Documents { interface: &interface_document, nested: &nested };
+                evaluate(self.chain, &request, documents, candidate, document, organization)
             });
         let mut evaluated = future::join_all(evaluations).await.into_iter().collect::<Result<Vec<_>, _>>()?;
         let replacements: Vec<Address> =
@@ -117,6 +120,23 @@ impl ImplementationSearch<'_> {
             "implementations": evaluated.iter().map(Evaluated::json).collect::<Vec<_>>(),
         }))
     }
+}
+
+impl ImplementationSearch<'_> {
+    /// The documents of each intent that an input states, which the intent compiles with.
+    async fn nested_documents(&self, inputs: &Value) -> Result<Vec<Document>, ServiceError> {
+        let references = crate::nested::references(&json!({ "inputs": inputs }), 0)?;
+        let documents = Registry { chain: self.chain }.intent_documents(&references).await?;
+
+        Ok(documents.into_iter().flat_map(|documents| [documents.interface, documents.implementation]).collect())
+    }
+}
+
+/// The interface, and the documents of the intents that its inputs state.
+#[derive(Clone, Copy)]
+struct Documents<'d> {
+    interface: &'d Document,
+    nested: &'d [Document],
 }
 
 impl Request {
@@ -183,7 +203,7 @@ async fn candidates(
 async fn evaluate(
     chain: &CachedRpc,
     request: &Request,
-    interface: &Document,
+    documents: Documents<'_>,
     candidate: &Candidate,
     document: Option<sdp_intents_planner::Account>,
     organization: Option<sdp_intents_planner::Account>,
@@ -201,7 +221,7 @@ async fn evaluate(
     let id = format!("{}/{}", implementation.organization, String::from_utf8_lossy(view.name().unwrap_or_default()));
     let version = candidate.choice.version.to_string();
     let recipe = view.recipe().map_err(|error| ServiceError::refused("wrongDocument", error.to_string()))?;
-    let fit = fit(chain, request, interface, &implementation, &format!("{id}@{version}")).await;
+    let fit = fit(chain, request, documents, &implementation, &format!("{id}@{version}")).await;
 
     Ok(Evaluated { id, version, recipe, approved: candidate.approved, fit, deprecation: Value::Null })
 }
@@ -211,11 +231,12 @@ async fn evaluate(
 async fn fit(
     chain: &CachedRpc,
     request: &Request,
-    interface: &Document,
+    documents: Documents<'_>,
     implementation: &Document,
     reference: &str,
 ) -> Fit {
-    let catalog = match catalog([interface, implementation]) {
+    let interface = documents.interface;
+    let catalog = match catalog([interface, implementation].into_iter().chain(documents.nested)) {
         Ok(catalog) => catalog,
         Err(error) => return Fit::Unknown(error.message),
     };
@@ -227,10 +248,11 @@ async fn fit(
         "inputs": request.inputs,
     });
     let payers = Payers { fee: &request.fee_payer, rent: &request.rent_payer };
-    let intent = match crate::amounts::in_base_units(chain, &catalog, &intent, Some(payers)).await {
-        Ok(intent) => intent.to_string(),
+    let converted = match crate::amounts::in_base_units(chain, &catalog, &intent, Some(payers)).await {
+        Ok(intent) => intent,
         Err(error) => return Fit::InvalidInputs(error.message),
     };
+    let intent = converted.to_string();
     let compiled = match catalog.compile_intent(&intent) {
         Ok(compiled) => compiled,
         Err(report) => return Fit::InvalidInputs(first_finding(&report)),
@@ -243,7 +265,7 @@ async fn fit(
 
     for _ in 0..MAX_RESOLVE_ROUNDS {
         let missing: Vec<Address> = match recipe.resolve(&accounts) {
-            Ok(Resolution::Complete) => return Fit::Applies,
+            Ok(Resolution::Complete) => return Fit::Applies(converted.get("inputs").cloned().unwrap_or(Value::Null)),
             Ok(Resolution::Missing(missing)) => missing.addresses().copied().collect(),
             Err(error) => return failed(interface, implementation, error),
         };
@@ -284,7 +306,7 @@ fn failed(interface: &Document, implementation: &Document, error: EngineError) -
 /// shielded spend, then a remote endpoint.
 fn rank(left: &Evaluated, right: &Evaluated) -> Ordering {
     let fit = |evaluated: &Evaluated| match evaluated.fit {
-        Fit::Applies => 0,
+        Fit::Applies(_) => 0,
         Fit::Unknown(_) => 1,
         Fit::InvalidInputs(_) => 2,
         Fit::DoesNotApply(_) => 3,
@@ -310,7 +332,7 @@ fn rank(left: &Evaluated, right: &Evaluated) -> Ordering {
 impl Evaluated {
     fn json(&self) -> Value {
         let (status, reason) = match &self.fit {
-            Fit::Applies => ("applies", None),
+            Fit::Applies(_) => ("applies", None),
             Fit::DoesNotApply(reason) => ("doesNotApply", Some(reason)),
             Fit::InvalidInputs(reason) => ("invalidInputs", Some(reason)),
             Fit::Unknown(reason) => ("unknown", Some(reason)),
@@ -324,6 +346,10 @@ impl Evaluated {
             "deprecation": self.deprecation,
             "status": status,
             "reason": reason,
+            "inputs": match &self.fit {
+                Fit::Applies(inputs) => inputs.clone(),
+                Fit::DoesNotApply(_) | Fit::InvalidInputs(_) | Fit::Unknown(_) => Value::Null,
+            },
         })
     }
 }
