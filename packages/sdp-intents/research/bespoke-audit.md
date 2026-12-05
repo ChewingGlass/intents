@@ -70,3 +70,19 @@ About 6,200 bespoke lines outside the Privacy Rings spike (about 2,100 in shared
 
 After steps 1-4 a new lender needs no code outside its JSON and builder. After step 5 the wallet
 shows its deposits as positions.
+
+## Status
+
+Steps 1 to 4 are done. Step 4 removed Squads from the service, the planner, and the engine:
+
+- F2: spec 1.10 adds witness sources, a read's `intent` output, and stated signers. The service fills
+  a vote's witness from `multisig.storedIntent` (`squads.v4.storedIntent`, a program read of
+  `squads-builder`), and a client fills a proposal's new accounts from `squads.v4.propose`'s stated
+  signers. `proposals.rs`, `new_accounts.rs`, and `/v1/multisigs/.../intent` are gone.
+- F3: `ResolvedKeys` is in `sdp-intents-message`. The compact message and the stored check are in
+  `squads-builder-layout`, which `squads-builder` owns. The engine allocates nothing.
+- F11: `apply --multisig` proposes each change as a registry intent nested in `multisig.propose`, and
+  `multisig-create` creates a multisig through `multisig.create`. The CLI sends no raw Squads
+  instruction. The registry config has no interface, so only the admin's key changes it.
+
+Left: the tests of the planner and the compiler use the Squads definitions as fixtures.

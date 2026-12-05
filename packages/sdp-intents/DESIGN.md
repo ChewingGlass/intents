@@ -1198,8 +1198,9 @@ compare its message form with the output, and render its outcome where the messa
 output. A stated flow's witness holds each step as a part, and the parts' instructions together
 must hash to the output.
 
-For a transaction that an intent proposed, the service reads the witness from the first stored
-check, with the vault as the rent payer. Any other transaction needs the caller's witness. A member,
+For a transaction that an intent proposed, the service takes the witness from the read that the
+interface names for the output (4.21): the intent that the first stored check holds, with the vault
+as the rent payer. Any other transaction needs the caller's witness. A member,
 or a bunker's owner, reads what the vote is for:
 
 ```
@@ -1290,15 +1291,19 @@ builder is `squads-builder` reenters it, so the propose builder refuses it (`ree
 
 **Wire.** The check's argument is its position and its segment's length, then a body in the form of
 `sdp-intents-bunker-wire`, which references the check's accounts (`StoredCheck`,
-`sdp-intents-engine`). Each check holds the proposer's expiry, which it passes to `check_intent`.
+`squads-builder-layout`). That library, which `squads-builder` owns, also writes Squads' compact
+message. `ResolvedKeys` (`sdp-intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `check_intent`.
 A stated flow verifies each step as its own
 segment. The first check holds the flow's intent, each check holds its step as the flow's build
 holds it, and the check derives the step's intent from the flow's implementation version. A vote
 checks the steps' binding to the flow through its witness.
 
 **Approval.** A vote checks the coverage of rule 3, and its `checks` output says that the registry
-checks the transaction again when it runs. A transaction without checks, such as one from the Squads
-app, keeps the caller's witness, and the text says that nothing checks it when it runs.
+checks the transaction again when it runs. The vote's witness is the intent that the first check
+holds. `multisig.approve` and `multisig.execute` name it as the `intent` output of the
+`multisig.storedIntent` read (4.21), which `squads.v4.storedIntent` serves, so the service fills it
+and a caller names none. A transaction without checks, such as one from the Squads app, needs the
+caller's witness, and the text says that nothing checks it when it runs.
 
 **Proposer's options.** `multisig.propose` takes two optional inputs:
 
@@ -1315,9 +1320,10 @@ it executes that transaction. Signer 0 binds the checks. The stated intents' sig
 than the vault are new accounts, once each, in the interfaces' order, and take signers 1, 2, and so
 on. The propose builder requires each to equal `ephemeral_signer_address(transaction, i)`
 (`notEphemeralSigner`). It creates the
-transaction with that many ephemeral signers, and the compact message accepts them as signers. The
-proposer, the service or `sdp-intents prepare`, sets each new account that the request leaves out,
-so the person never names one (`sdp_intents_squads::set_new_accounts`). Anyone who knows the next
+transaction with that many ephemeral signers, and the compact message accepts them as signers.
+`squads.v4.propose` declares these addresses as its stated signers (spec 1.10, 4.21), so a client,
+the service or `sdp-intents prepare`, sets each new account that the request leaves out, and the
+person never names one (`sdp_intents_client::set_stated_signers`). Anyone who knows the next
 index can fund an ephemeral signer. The first stored check moves those lamports to the vault while
 Squads signs for the ephemeral signers, so a program that creates the account there still runs.
 
@@ -1367,7 +1373,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
-| Minor | An optional input added, a postcondition tightened, or input sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot or an account kind added |
+| Minor | An optional input added, a postcondition tightened, or input sources, witness sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot, an account kind, or stated signers added |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
@@ -1526,7 +1532,13 @@ versions add these parts:
 #[repr(C)] pub struct FunderSlotV1 { pub program: ValueRefV1, pub account: u8, pub data_prefix: PoolRefV1 }
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
+#[repr(C)] pub struct StatedSignersDocV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }
+#[repr(C)] pub struct InterfaceWitnessesV1 { pub witness_sources: TableRefV1 }
+#[repr(C)] pub struct WitnessSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1, pub rent_payer: PoolRefV1 }
 ```
+
+Spec 1.10 adds `StatedSignersDocV1` after an implementation's declarations, and
+`InterfaceWitnessesV1` after an interface's keywords.
 
 A document states the lowest minor version that holds its fields, so a document with no extension
 stays at 1.0.
@@ -1672,8 +1684,8 @@ versions after the change, or the head or the authority that it replaces.
    authorities.
 3. A span can hold the registry's administration instructions, but no instruction that checks
    intents, such as `verify_intent`.
-4. Not intents: the config's instructions and `create_organization`, which the registry admin signs
-   through `apply --squads`.
+4. Not intents: the config's instructions and `create_organization`, which the registry admin's
+   key signs.
 
 ### 4.11 Token transfers
 
@@ -1738,15 +1750,18 @@ follows the repository.
 | :-- | :-- |
 | `sdp-intents lint` | Checks the schema, the round trip, references, encodings, `implements`, version bumps, and approvals |
 | `sdp-intents plan` | Prints the steps that make the registry hold the definitions. It refuses a tree that `lint` refuses, and a published version whose bytes differ. |
-| `sdp-intents apply [--squads <multisig>]` | Sends those steps. With `--squads`, each step that needs an authority becomes a Squads proposal, and members vote on the document's SHA-256. While the registry gates organizations, the admin must be the keypair or the vault. |
+| `sdp-intents apply [--multisig <multisig>]` | Sends those steps. With `--multisig`, each step that needs the authority is a registry intent (4.10) nested in `multisig.propose`, and `--execute` approves and executes it with the keypair. A publish then creates its index, and an approval lists its implementation. A step that no registry interface covers, such as a labels list, needs the authority's key. |
+| `sdp-intents multisig-create [--member <address>] [--threshold <n>]` | Creates a multisig through `multisig.create` |
 | `sdp-intents init-registry --admin <key>` | Creates the config, signed by the upgrade authority, once |
-| `sdp-intents set-organizations-gated on\|off`, `set-registry-admin <key>` | Changes the config as the admin, or as a proposal with `--squads` |
+| `sdp-intents set-organizations-gated on\|off`, `set-registry-admin <key>` | Changes the config as the admin |
 | `sdp-intents prepare <request> --rpc <url>` | Plans a one-step request over RPC, with no service |
 | `sdp-intents verify <plan>`, `send <plan>` | Renders the plan's message as the signer does, and lists unverified instructions. `send` signs and sends a plan that verifies, compiled as `--version legacy\|0\|1` and `--lookup-table` say. |
 | `sdp-intents start <request>`, `continue <progress>`, `recover <owner>` (design only) | Runs the loop with no service, and lists an owner's stopping points (4.19) |
 
-A GitHub workflow will run `lint` and `plan` on each pull request, and `apply --squads` on merge.
-`just e2e` publishes the definitions to a surfpool mainnet fork through a Squads multisig, then
+An action of the CLI names an interface, such as `multisig.propose`, and the one implementation that
+the tree's index approves. Each input that the interface fills from a read takes the read's output,
+so the CLI names no protocol. A GitHub workflow will run `lint` and `plan` on each pull request, and
+`apply --multisig` on merge. `just e2e` publishes the definitions to a surfpool mainnet fork, then
 plans, verifies, and sends every flow of 4.14 with both the service and the CLI.
 
 ### 4.14 Prototype
@@ -1806,7 +1821,6 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 | `POST /v1/landed` | `{ signature, plan }` | Each intent's landed outputs, or `notFoundYet` (4.1) |
 | `GET /v1/labels/{organization}/{name}`, `GET /v1/labels/book/{owner}` | | A list's or a book's entries (4.5) |
 | `GET /v1/wallets/{address}/history` | `?before, limit, lists` | The wallet's landed transactions, each intent with its signed text and its display. A vote's display renders its stored intent's display. |
-| `GET /v1/multisigs/{multisig}/transactions/{index}/intent` | | The intent that the stored transaction's first check holds, as a witness, and its `display` (4.7.1) |
 | `/v1/intents/prover/*` | The Privacy Rings prover's API | The service's prover's answer (4.17) |
 | `GET /metrics` | | Requests, RPC calls, and cache reads |
 
@@ -2426,7 +2440,9 @@ Any other list comes from an endpoint, because a recipe never calls `getProgramA
 ```
 
 1. A read interface has no postcondition, no signer input, no settlement, and at least one output.
-   An output can have an `amount` display.
+   An output can have an `amount` display. From spec 1.10 an output of type `intent` holds a stated
+   intent's document, such as the intent that a multisig's transaction stores. `POST /v1/read`
+   returns it as `{ interface, implementation, inputs, options, display }`.
 2. Only a read interface takes a `read` recipe, an endpoint that returns `outputs`, or a `program`
    recipe whose builder returns outputs and no instruction or signer.
 3. A read implementation has no postcondition. Its `message` renders with the outputs.
@@ -2488,6 +2504,8 @@ one more for the accounts and the input mints, so a cold `token.balance` is 2 ca
 adds the accounts of each builder round and the output mints: 6 calls for `kamino.vault.position`.
 With the version indexes cached, `multisig.state`, `multisig.proposals`, `stake.list`,
 `vault.position` of a Kamino Lend reserve, and `stake.liquid.value` each take 2 calls.
+`multisig.storedIntent` takes 2 calls with the stated intent's documents cached, and 1 more for
+them and their organizations when they are not.
 
 **Positions.** A wallet values a held token through a read, and names no protocol. The organization's
 list names each place, such as a vault or a stake pool, by the label kind of the read's place input.
@@ -2549,6 +2567,30 @@ and the interface's `suggestions` list holds the organization's entries of them 
 An output can state a `labelKind` too, from spec 1.8, such as `multisig.create`'s `multisig`. A
 client that keeps a kind, such as a wallet's saved multisigs, adds the address that a landed intent
 output to that list. No message prints it.
+
+**Witness sources.** From spec 1.10 an `intent` output names where its witness comes from: an
+`intent` output of a read, and an address output of the same read that pays the witness's rent. The
+implementation binds the read as it binds any read. The service runs the read for an intent that
+holds no `witnesses`. The witness proves nothing until `verify_intent` builds it and compares it with
+the output, so a wrong read fails the plan.
+
+```json
+{ "name": "transaction", "type": "intent",
+  "from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}" }
+```
+
+**Stated signers.** A program that runs a stated intent later signs for an account only by seeds.
+From spec 1.10 an implementation with a stated payer declares the address of each signer input of
+the stated intent other than the payer: the program address of its seeds and one more byte, `first`
+plus the input's place among those inputs. A client sets each one that the request leaves out, and
+refuses another address. The builder checks the same addresses, so the declaration adds no trust.
+`squads.v4.propose` declares Squads' ephemeral signers of its transaction (4.7.1):
+
+```json
+"statedSigners": { "pda": { "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "seeds": [
+  { "value": "multisig", "encoding": "utf8" }, { "value": "{accounts.transaction}", "encoding": "address" },
+  { "value": "ephemeral_signer", "encoding": "utf8" }] }, "first": "1" }
+```
 
 ## 5. Security
 
@@ -2776,7 +2818,8 @@ Production is a separate project with its own design document.
 | The stored check of 4.7.1, the proposer's expiry, stable builds (spec 1.5), and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and an unstable build fail (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. Lighthouse refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
-| The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, one through a Squads proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
+| Witness sources, `intent` read outputs, and stated signers (spec 1.10, 4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
+| The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its positions, stake accounts, and multisigs only through `POST /v1/read`, and each read takes 2 calls. |
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |
 | A stated flow and a witnessed flow in Squads v4, and `check_intent_digest` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
