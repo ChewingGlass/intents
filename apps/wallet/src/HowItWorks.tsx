@@ -30,34 +30,29 @@ function requestOf(ready: Ready, wallet: WalletState) {
   };
 }
 
-const CALLS = [
+const STEPS = [
   {
-    title: "Plan",
+    title: "1. Ask",
+    call: "POST /v1/intents",
     description:
-      "POST /v1/intents. The service reads the registry, builds the instructions, and simulates them.",
+      "The service builds the transaction from the registry and answers with the text to sign.",
   },
   {
-    title: "Text",
-    description:
-      "The service answers with the text to sign. It renders the same bytes as the bunker program.",
+    title: "2. Sign",
+    call: "signMessage",
+    description: "Your wallet signs the text. It never sees a transaction.",
   },
   {
-    title: "Sign",
-    description: "The wallet signs the text with signMessage. It never sees a transaction.",
+    title: "3. Send",
+    call: "POST /v1/intents/continue",
+    description: "The signature goes back, and the transaction lands on devnet.",
   },
-  {
-    title: "Transaction",
-    description:
-      "POST /v1/intents/continue with the signature. The transaction carries it in an Ed25519 instruction.",
-  },
-  { title: "Send", description: "This browser signs as fee payer and sends to devnet." },
-  { title: "Landed", description: "POST /v1/landed reads what each intent reported onchain." },
 ];
 
 export function HowItWorks(props: Props) {
   const ready = props.preview.kind === "ready" ? props.preview : null;
   const request = ready === null ? null : JSON.stringify(requestOf(ready, props.wallet), null, 2);
-  const unplanned = "Finish the sentence, and the request that the page sends shows here.";
+  const unplanned = "Finish the command, and the request that the page sends shows here.";
 
   return (
     <Drawer.Root open={props.open} onOpenChange={props.onOpenChange} swipeDirection="right">
@@ -81,13 +76,17 @@ export function HowItWorks(props: Props) {
                   <Tabs.Indicator />
                 </Tabs.List>
                 <Tabs.Panel value="flow" className="pt-md">
-                  <Timeline.Root line aria-label="Calls">
-                    {CALLS.map((call) => (
-                      <Timeline.Item key={call.title}>
+                  <Timeline.Root line aria-label="Steps">
+                    {STEPS.map((step) => (
+                      <Timeline.Item key={step.title}>
                         <Timeline.Indicator />
                         <Timeline.Content>
-                          <Timeline.Title>{call.title}</Timeline.Title>
-                          <Timeline.Description>{call.description}</Timeline.Description>
+                          <Timeline.Title>{step.title}</Timeline.Title>
+                          <Timeline.Description>
+                            <code className="type-mono-sm text-strong">{step.call}</code>
+                            <br />
+                            {step.description}
+                          </Timeline.Description>
                         </Timeline.Content>
                       </Timeline.Item>
                     ))}
