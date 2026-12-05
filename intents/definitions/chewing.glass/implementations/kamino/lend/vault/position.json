@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.position",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.position@^1.1",
+  "implements": "chewing.glass/vault.position@^1.2",
   "annotations": {
     "assets": "kamino-builder prices the collateral as klend redeems it, as kamino.lend.vault.withdraw.quote does. The asset of a wrapped SOL reserve is the System program, for SOL."
   },

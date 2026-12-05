@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposals",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.proposals@^1",
+  "implements": "chewing.glass/multisig.proposals@^1.1",
   "annotations": {
     "window": "squads-builder reads the proposals of the last 20 transactions. A config proposal's change is in words, and a vault proposal's is empty.",
     "statuses": "active or approved."
