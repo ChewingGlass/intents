@@ -2,6 +2,7 @@
 //! commands. `lint` checks the definitions, `plan` and `apply` publish them to the registry,
 //! `prepare` plans intents over RPC, and `verify` and `send` act as the plan's signer.
 
+mod acting;
 mod args;
 mod commands;
 mod definitions;
@@ -16,7 +17,7 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 
 use crate::lint::{LintArgs, Outcome};
-use crate::multisig::SquadsCreateArgs;
+use crate::multisig::MultisigCreateArgs;
 use crate::prepare::PrepareArgs;
 use crate::registry::SyncArgs;
 use crate::sign::{SendArgs, VerifyArgs};
@@ -42,8 +43,8 @@ enum Command {
     Verify(VerifyArgs),
     /// Verifies a plan, then signs and sends its transaction.
     Send(SendArgs),
-    /// Creates a Squads v4 multisig of one member, for `apply --squads` on a local surfnet.
-    SquadsCreate(SquadsCreateArgs),
+    /// Creates a multisig through the `multisig.create` interface, for `apply --multisig`.
+    MultisigCreate(MultisigCreateArgs),
     /// Creates the registry config, signed by the program's upgrade authority. Organizations start gated.
     InitRegistry(config::InitArgs),
     /// Lets only the admin create organizations (`on`), or anyone (`off`).
@@ -61,7 +62,7 @@ fn main() -> ExitCode {
         Command::Prepare(args) => prepare::run(&args),
         Command::Verify(args) => sign::verify(&args),
         Command::Send(args) => sign::send(&args),
-        Command::SquadsCreate(args) => multisig::run(&args),
+        Command::MultisigCreate(args) => multisig::run(&args),
         Command::InitRegistry(args) => config::init(&args),
         Command::SetOrganizationsGated(args) => config::set_gate(&args),
         Command::SetRegistryAdmin(args) => config::set_admin(&args),

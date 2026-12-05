@@ -8,7 +8,9 @@ use crate::lint::publisher;
 use crate::settings::IndexSettings;
 use crate::tree::Kind;
 
-use super::{document_kind, index_of, step, Step, Sync};
+use serde_json::Value;
+
+use super::{document_kind, index_of, intent_step, step, RegistryIntent, Step, Sync};
 impl Sync<'_> {
     /// The head, then the authorities, that the index file states.
     pub(super) fn index_tail(&self, kind: Kind, id: &Id) -> Result<Vec<Step>, String> {
@@ -18,10 +20,15 @@ impl Sync<'_> {
         let change = self.change(id, index);
 
         let current_head = view.as_ref().and_then(IndexView::head);
-        let head = settings
-            .head
-            .filter(|head| current_head != Some(*head))
-            .map(|head| step(format!("set the head of {id} to {}", head), vec![change.set_head(&head)]));
+        let head = settings.head.filter(|head| current_head != Some(*head)).map(|head| {
+            let document = format!("{id}@{head}");
+            let intent = RegistryIntent {
+                interface: "registry.setHead",
+                inputs: [("document".to_owned(), Value::from(document))].into_iter().collect(),
+            };
+
+            intent_step(format!("set the head of {id} to {head}"), vec![change.set_head(&head)], intent)
+        });
 
         let update = view.as_ref().map_or(Address::default(), |view| *view.update_authority());
         let update_step = (update != settings.update_authority).then(|| {

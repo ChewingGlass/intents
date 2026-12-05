@@ -1,19 +1,18 @@
 //! `sdp-intents init-registry`, `set-organizations-gated`, and `set-registry-admin`: the registry's
 //! own config. Its upgrade authority creates it once, with organizations gated to the admin. The
-//! admin then changes it, directly or through a Squads proposal when `--squads` names the admin's
-//! multisig.
+//! admin's key then changes it. No registry interface covers the config, so a multisig cannot
+//! propose a change to it through an intent.
 
 use std::path::PathBuf;
 
 use sdp_intents_client::json::base58;
-use sdp_intents_client::{Client, Signer as _};
+use sdp_intents_client::{Client, Keypair, Signer as _};
 use sdp_intents_registry_client::{self as registry, RegistryInstruction};
 use sdp_intents_spec::Address;
 
 use crate::args::{address, keypair};
 use crate::lint::Outcome;
-use crate::registry::{instruction, Sender};
-use sdp_intents_squads as squads;
+use crate::registry::{instruction, send};
 
 #[derive(clap::Args)]
 pub struct InitArgs {
@@ -34,17 +33,9 @@ pub struct AdminArgs {
     #[arg(long)]
     rpc: String,
 
-    /// The admin, or with `--squads` a member of the admin's multisig who can initiate.
+    /// The admin.
     #[arg(long)]
     keypair: PathBuf,
-
-    /// A Squads v4 multisig, whose vault is the admin.
-    #[arg(long)]
-    squads: Option<String>,
-
-    /// With `--squads`, approves and executes the proposal with the keypair.
-    #[arg(long, requires = "squads")]
-    execute: bool,
 }
 
 #[derive(clap::Args)]
@@ -86,8 +77,7 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
     let created =
         registry::initialize_config(&signer, &signer, &address(&args.admin)?).map_err(|error| error.to_string())?;
 
-    let sender = Sender { client, keypair, multisig: None, execute: false };
-    sender.send(vec![instruction(&created)])?;
+    send(&client, &keypair, vec![instruction(&created)])?;
     println!("The registry config admits organizations only through {}.", args.admin);
 
     Ok(Outcome::Clean)
@@ -109,32 +99,23 @@ pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, String> {
     admin.submit(&built, &format!("The registry admin is {}.", args.new_admin))
 }
 
-/// The admin, which is the keypair or the vault of `--squads`, and what sends as it.
+/// The admin's key, which signs and pays.
 struct AdminSender {
     admin: Address,
-    sender: Sender,
+    client: Client,
+    keypair: Keypair,
 }
 
 impl AdminSender {
     fn new(args: &AdminArgs) -> Result<Self, String> {
         let keypair = keypair(&args.keypair)?;
-        let multisig = args.squads.as_deref().map(address).transpose()?;
-        let admin = match multisig {
-            Some(multisig) => squads::vault_address(&multisig)?,
-            None => Address(keypair.pubkey().to_bytes()),
-        };
 
-        Ok(Self { admin, sender: Sender { client: Client::new(&args.rpc), keypair, multisig, execute: args.execute } })
+        Ok(Self { admin: Address(keypair.pubkey().to_bytes()), client: Client::new(&args.rpc), keypair })
     }
 
     fn submit(&self, built: &RegistryInstruction, done: &str) -> Result<Outcome, String> {
-        match self.sender.multisig {
-            Some(multisig) => self.sender.propose(&multisig, &[instruction(built)])?,
-            None => self.sender.send(vec![instruction(built)])?,
-        }
-
-        let proposed = self.sender.multisig.is_some() && !self.sender.execute;
-        println!("{}", if proposed { "The change is a proposal to the multisig." } else { done });
+        send(&self.client, &self.keypair, vec![instruction(built)])?;
+        println!("{done}");
 
         Ok(Outcome::Clean)
     }

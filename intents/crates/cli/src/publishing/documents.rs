@@ -9,12 +9,12 @@ use sdp_intents_registry_client::{
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::Address;
 
-use super::{implemented_index, place, step, Document, Side, Step, StepSigner, StepTransaction, Sync};
+use super::{implemented_index, place, step, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction, Sync};
 const BUFFER_PART: usize = 800;
 impl Sync<'_> {
     pub(super) fn interface_steps(&self, interface: &CompiledInterface) -> Result<Vec<Step>, String> {
         let at = place(DocumentKind::Interface, &interface.id, &interface.version)?;
-        let index = (!self.exists(&at.index)).then(|| {
+        let index = (!self.exists(&at.index) && !self.by_intents).then(|| {
             let new = NewInterface {
                 payer: &self.authority,
                 authority: &self.authority,
@@ -40,7 +40,7 @@ impl Sync<'_> {
 
     pub(super) fn circuit_steps(&self, circuit: &CompiledCircuit) -> Result<Vec<Step>, String> {
         let at = place(DocumentKind::Circuit, &circuit.id, &circuit.version)?;
-        let index = (!self.exists(&at.index)).then(|| {
+        let index = (!self.exists(&at.index) && !self.by_intents).then(|| {
             let new = NewCircuit {
                 payer: &self.authority,
                 authority: &self.authority,
@@ -70,7 +70,7 @@ impl Sync<'_> {
     ) -> Result<Option<Step>, String> {
         let at = place(DocumentKind::Implementation, &implementation.id, &implementation.version)?;
 
-        if self.exists(&at.index) {
+        if self.exists(&at.index) || self.by_intents {
             return Ok(None);
         }
 
@@ -126,7 +126,11 @@ impl Sync<'_> {
             .zip((0..).step_by(BUFFER_PART))
             .map(|(part, offset)| {
                 registry::write_buffer(&self.writer, &buffer, buffer_id, bytes.len(), offset, part)
-                    .map(|instruction| StepTransaction { signer: StepSigner::Writer, instructions: vec![instruction] })
+                    .map(|instruction| StepTransaction {
+                        signer: StepSigner::Writer,
+                        instructions: vec![instruction],
+                        intent: None,
+                    })
                     .map_err(|error| error.to_string())
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -144,9 +148,11 @@ impl Sync<'_> {
             higher_version: self.neighbour(document, Side::Higher)?,
         };
 
+        let inputs = [("buffer".to_owned(), serde_json::Value::from(sdp_intents_client::json::base58(&buffer)))];
         let publish = StepTransaction {
             signer: StepSigner::Authority,
             instructions: vec![publication.instruction(&document_hash)],
+            intent: Some(RegistryIntent { interface: "registry.publish", inputs: inputs.into_iter().collect() }),
         };
 
         let transactions = writes.into_iter().chain([publish]).collect();

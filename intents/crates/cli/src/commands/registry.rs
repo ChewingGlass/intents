@@ -1,23 +1,29 @@
 //! `sdp-intents plan` and `sdp-intents apply`: compare the definitions with the registry, then print
 //! or send the steps that make the registry hold them. The key that runs them writes each buffer.
-//! It is also the authority that signs and pays every other step, unless `--squads` names a
-//! multisig, whose vault is the authority. Then `apply` proposes each of those steps to the
-//! multisig, and the members approve and execute them in order.
+//! It is also the authority that signs and pays every other step, unless `--multisig` names a
+//! multisig, whose vault is the authority. Then `apply` proposes the next of those steps to the
+//! multisig as a registry intent nested in `multisig.propose`, and stops, because a later step can
+//! need it. The members approve and execute it, and `apply` runs again. With `--execute`, a member
+//! who meets the threshold alone runs every step. A step that no registry interface covers needs
+//! the authority's key.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
 
+use serde_json::{json, Map, Value};
+
+use sdp_intents_client::json::base58;
 use sdp_intents_client::{Client, Keypair, Signer as _};
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
 use sdp_intents_registry_client::{RegistryInstruction, REGISTRY_PROGRAM};
 use sdp_intents_spec::Address;
 
+use crate::acting::Actor;
 use crate::args::{address, keypair};
-use crate::lint::Outcome;
+use crate::lint::{CheckedTree, Outcome};
 use crate::output::Format;
-use crate::sync::{Step, StepSigner, Sync};
+use crate::sync::{RegistryIntent, Step, StepSigner, Sync};
 use crate::tree::Tree;
-use sdp_intents_squads as squads;
 
 /// The budget of each registry transaction. The largest, `publish`, hashes a document of at most
 /// 10,000 bytes.
@@ -30,19 +36,24 @@ pub struct SyncArgs {
     #[arg(long)]
     rpc: String,
 
-    /// The keypair that writes each buffer. Without `--squads`, it is also the authority.
+    /// The keypair that writes each buffer. Without `--multisig`, it is also the authority.
     #[arg(long)]
     keypair: PathBuf,
 
-    /// A Squads v4 multisig, whose vault is the authority. The keypair must be a member who can
-    /// initiate.
+    /// A multisig, whose vault is the authority. The keypair must be a member who can initiate. The
+    /// registry must hold the definitions of `multisig.propose` and the registry interfaces.
     #[arg(long)]
-    squads: Option<String>,
+    multisig: Option<String>,
 
-    /// With `--squads`, approves and executes each proposal with the keypair. Only a member who meets
-    /// the threshold alone can, as on a local multisig.
-    #[arg(long, requires = "squads")]
+    /// With `--multisig`, approves and executes each proposal with the keypair. Only a member who
+    /// meets the threshold alone can, as on a local multisig.
+    #[arg(long, requires = "multisig")]
     execute: bool,
+
+    /// Publishes only this organization's documents. The others in the tree still name the
+    /// interfaces that `--multisig` acts through.
+    #[arg(long)]
+    organization: Option<String>,
 
     /// The folder that holds `<organization>/<kind>/<name>/<version>.json`.
     #[arg(long, default_value = "definitions")]
@@ -50,7 +61,8 @@ pub struct SyncArgs {
 }
 
 pub fn plan(args: &SyncArgs) -> Result<Outcome, String> {
-    let steps = planned(args)?.steps;
+    let client = Client::new(&args.rpc);
+    let steps = planned(args, &client)?.steps;
 
     if steps.is_empty() {
         println!("The registry holds every definition.");
@@ -65,88 +77,127 @@ pub fn plan(args: &SyncArgs) -> Result<Outcome, String> {
 }
 
 pub fn apply(args: &SyncArgs) -> Result<Outcome, String> {
-    let Planned { keypair, steps } = planned(args)?;
-    let sender = Sender { client: Client::new(&args.rpc), keypair, multisig: multisig(args)?, execute: args.execute };
+    let client = Client::new(&args.rpc);
+    let Planned { keypair, checked, multisig, steps } = planned(args, &client)?;
+    let actor = Actor { client: &client, catalog: checked.catalog(), settings: checked.settings(), keypair: &keypair };
+    let proposer = multisig.map(|multisig| Proposer { actor: &actor, multisig, execute: args.execute });
 
     for step in &steps {
         for transaction in &step.transactions {
-            let instructions: Vec<Instruction> = transaction.instructions.iter().map(instruction).collect();
-            let sent = match (transaction.signer, sender.multisig) {
-                (StepSigner::Authority, Some(multisig)) => sender.propose(&multisig, &instructions),
-                _ => sender.send(instructions),
-            };
+            match (transaction.signer, &proposer) {
+                (StepSigner::Authority, Some(proposer)) => {
+                    let intent = transaction.intent.as_ref().ok_or_else(|| {
+                        format!(
+                            "{}: no registry interface covers this step, so it needs the authority's key",
+                            step.description
+                        )
+                    })?;
 
-            sent.map_err(|error| format!("{}: {error}", step.description))?;
+                    proposer.propose(intent).map_err(|error| format!("{}: {error}", step.description))?;
+
+                    if !args.execute {
+                        println!(
+                            "{}: proposed. Each later step can need it, so run `apply` again once it executes.",
+                            step.description
+                        );
+                        return Ok(Outcome::Clean);
+                    }
+                }
+                _ => {
+                    let instructions = transaction.instructions.iter().map(instruction).collect();
+                    send(&client, &keypair, instructions).map_err(|error| format!("{}: {error}", step.description))?;
+                }
+            }
         }
 
         println!("{}", step.description);
     }
 
-    let done = match sender.multisig.is_some() && !args.execute {
-        true => "Each step that needs the authority is a proposal. The members approve and execute them in order.",
-        false => "The registry holds every definition.",
-    };
-
-    println!("{done}");
+    println!("The registry holds every definition.");
 
     Ok(Outcome::Clean)
 }
 
-/// What sends the steps of `apply`.
-pub(crate) struct Sender {
-    pub(crate) client: Client,
-    pub(crate) keypair: Keypair,
-    pub(crate) multisig: Option<Address>,
-    pub(crate) execute: bool,
+pub(crate) fn send(client: &Client, keypair: &Keypair, instructions: Vec<Instruction>) -> Result<(), String> {
+    let transaction = Transaction {
+        fee_payer: Address(keypair.pubkey().to_bytes()),
+        instructions,
+        budget: REGISTRY_BUDGET,
+        priority_fee_lamports: 0,
+    };
+
+    client.send(&transaction, &[keypair]).map(|_| ()).map_err(|error| error.to_string())
 }
 
-impl Sender {
-    pub(crate) fn send(&self, instructions: Vec<Instruction>) -> Result<(), String> {
-        let transaction = Transaction {
-            fee_payer: Address(self.keypair.pubkey().to_bytes()),
-            instructions,
-            budget: REGISTRY_BUDGET,
-            priority_fee_lamports: 0,
-        };
+/// A multisig, with the vault that its `multisig.state` read names.
+struct Multisig {
+    address: Address,
+    vault: Address,
+}
 
-        self.client.send(&transaction, &[&self.keypair]).map(|_| ()).map_err(|error| error.to_string())
-    }
+/// What proposes each step to the multisig, and with `--execute` approves and executes it.
+struct Proposer<'a> {
+    actor: &'a Actor<'a>,
+    multisig: Multisig,
+    execute: bool,
+}
 
-    /// Creates a vault transaction and its proposal at the multisig's next index, and with
-    /// `--execute`, approves and executes it.
-    pub(crate) fn propose(&self, multisig: &Address, instructions: &[Instruction]) -> Result<(), String> {
-        let account =
-            self.client.accounts(&[*multisig]).map_err(|error| error.to_string())?.into_iter().next().flatten();
-        let last = squads::transaction_index(&account.ok_or("the multisig does not exist")?.data)?;
-        let proposer = Address(self.keypair.pubkey().to_bytes());
-        let vault_transaction = squads::VaultTransaction {
-            multisig,
-            index: last.checked_add(1).ok_or("the multisig has no next index")?,
-            proposer: &proposer,
-            instructions,
-        };
+impl Proposer<'_> {
+    /// Proposes `intent` at the multisig's next index, with the vault as its authority. The vote's
+    /// witness is the proposed intent, which the vault pays for.
+    fn propose(&self, intent: &RegistryIntent) -> Result<(), String> {
+        let registry = self.actor.action(intent.interface)?;
+        let vault = Value::from(base58(&self.multisig.vault));
+        let mut inputs = intent.inputs.clone();
+        inputs.insert("authority".to_owned(), vault.clone());
+        let stated =
+            json!({ "interface": registry.interface, "implementation": registry.implementation, "inputs": inputs });
 
-        self.send(vault_transaction.create()?)?;
+        let proposal = self
+            .actor
+            .intent(&self.actor.action("multisig.propose")?, self.inputs(&[("transaction", stated.clone())]))?;
+        let index = proposal.pointer("/inputs/transactionIndex").cloned().ok_or("the proposal has no index")?;
+        let sent = self.actor.send(proposal, &[], &[])?;
+        println!("  proposed as transaction {index}: {}\n    {}", sent.signature, sent.message);
 
-        if self.execute {
-            self.send(vault_transaction.approve_and_execute()?)?;
+        if !self.execute {
+            return Ok(());
+        }
+
+        let mut witness = stated;
+
+        if let Some(fields) = witness.as_object_mut() {
+            fields.insert("rentPayer".to_owned(), vault);
+        }
+
+        for vote in ["multisig.approve", "multisig.execute"] {
+            let action = self.actor.action(vote)?;
+            let intent = self.actor.intent(&action, self.inputs(&[("transactionIndex", index.clone())]))?;
+            let sent = self.actor.send(intent, core::slice::from_ref(&witness), &[])?;
+            println!("  {vote}: {}", sent.signature);
         }
 
         Ok(())
     }
+
+    /// The member and the multisig, then `extra`.
+    fn inputs(&self, extra: &[(&str, Value)]) -> Map<String, Value> {
+        let member = base58(&self.actor.address());
+        let fixed = [("member", Value::from(member)), ("multisig", Value::from(base58(&self.multisig.address)))];
+
+        fixed.into_iter().chain(extra.iter().cloned()).map(|(name, value)| (name.to_owned(), value)).collect()
+    }
 }
 
-fn multisig(args: &SyncArgs) -> Result<Option<Address>, String> {
-    args.squads.as_deref().map(address).transpose()
-}
-
-/// The signer, and the steps that the registry still needs.
+/// The signer, the checked tree, the multisig, and the steps that the registry still needs.
 struct Planned {
     keypair: Keypair,
+    checked: CheckedTree,
+    multisig: Option<Multisig>,
     steps: Vec<Step>,
 }
 
-fn planned(args: &SyncArgs) -> Result<Planned, String> {
+fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
     let keypair = keypair(&args.keypair)?;
     let tree = Tree::read(&args.root)?;
     let checked = match crate::lint::check(&tree) {
@@ -158,7 +209,7 @@ fn planned(args: &SyncArgs) -> Result<Planned, String> {
     };
 
     let addresses = [Sync::addresses(checked.catalog())?, Sync::list_addresses(checked.lists())?].concat();
-    let fetched = Client::new(&args.rpc).accounts(&addresses).map_err(|error| error.to_string())?;
+    let fetched = client.accounts(&addresses).map_err(|error| error.to_string())?;
     let accounts: HashMap<_, _> = addresses
         .into_iter()
         .zip(fetched)
@@ -166,10 +217,20 @@ fn planned(args: &SyncArgs) -> Result<Planned, String> {
         .collect();
 
     let writer = Address(keypair.pubkey().to_bytes());
-    let authority = match multisig(args)? {
-        Some(multisig) => squads::vault_address(&multisig)?,
-        None => writer,
-    };
+    let multisig = args.multisig.as_deref().map(address).transpose()?;
+    let multisig = multisig
+        .map(|multisig| {
+            let actor = Actor { client, catalog: checked.catalog(), settings: checked.settings(), keypair: &keypair };
+            let state = actor.read(
+                "multisig.state",
+                [("multisig".to_owned(), Value::from(base58(&multisig)))].into_iter().collect(),
+            )?;
+            let vault = state.get("vault").and_then(Value::as_str).and_then(sdp_intents_client::json::from_base58);
+
+            Ok::<_, String>(Multisig { address: multisig, vault: vault.ok_or("the multisig's state names no vault")? })
+        })
+        .transpose()?;
+    let authority = multisig.as_ref().map_or(writer, |multisig| multisig.vault);
 
     let sync = Sync {
         catalog: checked.catalog(),
@@ -179,11 +240,13 @@ fn planned(args: &SyncArgs) -> Result<Planned, String> {
         accounts: &accounts,
         writer,
         authority,
+        by_intents: multisig.is_some(),
+        organization: args.organization.as_deref(),
     };
 
     let steps = sync.steps()?;
 
-    Ok(Planned { keypair, steps })
+    Ok(Planned { keypair, checked, multisig, steps })
 }
 
 pub(crate) fn instruction(instruction: &RegistryInstruction) -> Instruction {

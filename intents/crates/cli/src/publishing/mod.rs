@@ -36,6 +36,16 @@ pub struct Step {
 pub struct StepTransaction {
     pub signer: StepSigner,
     pub instructions: Vec<RegistryInstruction>,
+    /// The registry intent that builds the same change, which a multisig proposes. `None` for a
+    /// change that no registry interface covers.
+    pub intent: Option<RegistryIntent>,
+}
+
+/// A registry interface by name, such as `registry.publish`, and its inputs other than the
+/// authority, which is the vault of the multisig that proposes it.
+pub struct RegistryIntent {
+    pub interface: &'static str,
+    pub inputs: serde_json::Map<String, serde_json::Value>,
 }
 
 /// Which neighbour of a new version a publish names.
@@ -66,6 +76,11 @@ pub struct Sync<'s> {
     pub accounts: &'s HashMap<Address, Account>,
     pub writer: Address,
     pub authority: Address,
+    /// A multisig proposes each change as a registry intent. A publish then creates its index, and
+    /// an approval lists the implementation, so neither takes a step of its own.
+    pub by_intents: bool,
+    /// The one organization whose documents the steps publish, or every one in the tree.
+    pub organization: Option<&'s str>,
 }
 
 /// A document's place in the registry.
@@ -100,7 +115,16 @@ fn all<S: IntoIterator<Item = Step>>(results: impl Iterator<Item = Result<S, Str
 
 /// A step of one transaction, which the authority signs.
 fn step(description: String, instructions: Vec<RegistryInstruction>) -> Step {
-    Step { description, transactions: vec![StepTransaction { signer: StepSigner::Authority, instructions }] }
+    let transaction = StepTransaction { signer: StepSigner::Authority, instructions, intent: None };
+
+    Step { description, transactions: vec![transaction] }
+}
+
+/// A step of one transaction, which the authority signs, or a multisig proposes as `intent`.
+fn intent_step(description: String, instructions: Vec<RegistryInstruction>, intent: RegistryIntent) -> Step {
+    let transaction = StepTransaction { signer: StepSigner::Authority, instructions, intent: Some(intent) };
+
+    Step { description, transactions: vec![transaction] }
 }
 
 fn organization_names(

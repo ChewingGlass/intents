@@ -6,7 +6,9 @@ use sdp_intents_spec::Address;
 use crate::lint::publisher;
 use crate::tree::Kind;
 
-use super::{index_of, step, Step, Sync};
+use serde_json::Value;
+
+use super::{index_of, intent_step, step, RegistryIntent, Step, Sync};
 impl Sync<'_> {
     pub(super) fn policy_step(&self, interface: &Id) -> Result<Option<Step>, String> {
         let wanted =
@@ -19,12 +21,20 @@ impl Sync<'_> {
         }
 
         let instruction = self.change(interface, index).set_approval_policy(wanted);
+        let inputs = [("interface", Value::from(interface.to_string())), ("approveNewVersions", Value::Bool(wanted))];
+        let intent = RegistryIntent {
+            interface: "registry.setApprovalPolicy",
+            inputs: inputs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect(),
+        };
+        let description = format!("set approveNewVersions of {interface} to {wanted}");
 
-        Ok(Some(step(format!("set approveNewVersions of {interface} to {wanted}"), vec![instruction])))
+        Ok(Some(intent_step(description, vec![instruction], intent)))
     }
 
     pub(super) fn approval_steps(&self, interface: &Id) -> Result<Vec<Step>, String> {
-        let Some(settings) = self.index_settings(Kind::Interface, interface) else { return Ok(Vec::new()) };
+        let Some(settings) = self.index_settings(Kind::Interface, interface).filter(|_| !self.by_intents) else {
+            return Ok(Vec::new());
+        };
         let interface_index = index_of(DocumentKind::Interface, interface)?;
 
         settings
@@ -59,8 +69,20 @@ impl Sync<'_> {
                     continue;
                 }
 
-                let description = format!("approve {}@{}", implementation.id, *version);
-                steps.push(step(description, vec![approval.approve_version(version)]));
+                let versioned = format!("{}@{}", implementation.id, *version);
+                let inputs = [
+                    ("interface", Value::from(interface.to_string())),
+                    ("implementation", Value::from(versioned.clone())),
+                ];
+                let intent = RegistryIntent {
+                    interface: "registry.approve",
+                    inputs: inputs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect(),
+                };
+                steps.push(intent_step(
+                    format!("approve {versioned}"),
+                    vec![approval.approve_version(version)],
+                    intent,
+                ));
             }
         }
 

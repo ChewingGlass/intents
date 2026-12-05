@@ -92,7 +92,7 @@ await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (wallet) => wallet.wallet
 
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 
-const created = cli("squads-create", "--rpc", RPC, "--keypair", proposer.path, "--member", `${bunker.vault}:7`);
+const created = cli("multisig-create", "--rpc", RPC, "--keypair", proposer.path, "--member", bunker.vault);
 const multisig = created.match(/multisig (\S+)/)[1];
 const vault = created.match(/vault (\S+)/)[1];
 await rpc("surfnet_setAccount", [vault, { lamports: 5_000_000_000 }]);

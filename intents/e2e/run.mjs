@@ -399,15 +399,9 @@ for (const { address } of [authority, payer, sender]) {
 await rpc("surfnet_setTokenAccount", [sender.address, USDC, { amount: 1_000_000_000 }, TOKEN_PROGRAM]);
 await rpc("surfnet_setTokenAccount", [sender.address, USDT, { amount: 1_000_000_000 }, TOKEN_PROGRAM]);
 
-console.log("publish the definitions through a Squads multisig");
-const created = cli("squads-create", "--rpc", RPC, "--keypair", authority.path);
-const multisig = created.match(/multisig (\S+)/)[1];
-const vault = created.match(/vault (\S+)/)[1];
-await rpc("surfnet_setAccount", [vault, { lamports: 100_000_000_000 }]);
-
-console.log("create the registry config, with the multisig as the admin that admits organizations");
+console.log("create the registry config, with the authority as the admin that admits organizations");
 await rpc("surfnet_setProgramAuthority", [REGISTRY, authority.address]);
-cli("init-registry", "--rpc", RPC, "--keypair", authority.path, "--admin", vault);
+cli("init-registry", "--rpc", RPC, "--keypair", authority.path, "--admin", authority.address);
 
 const opened = (() => {
   try {
@@ -419,13 +413,13 @@ const opened = (() => {
 })();
 expect(!opened, "a key other than the admin cannot open organization creation");
 
-const squads = ["--rpc", RPC, "--keypair", authority.path, "--squads", multisig];
-cli("apply", ...squads, "--execute");
-expect(cli("plan", ...squads).includes("holds every definition"), "the registry holds every definition");
+const publishing = ["--rpc", RPC, "--keypair", authority.path];
+cli("apply", ...publishing);
+expect(cli("plan", ...publishing).includes("holds every definition"), "the registry holds every definition");
 
 const organization = await rpc("getAccountInfo", [ORGANIZATION, { encoding: "base64" }]);
 const organizationAuthority = base58(Buffer.from(organization.value.data[0], "base64").subarray(8, 40));
-expect(organizationAuthority === vault, "the vault is the authority of chewing.glass");
+expect(organizationAuthority === authority.address, "the authority's key is the authority of chewing.glass");
 
 const ring = await startRing();
 const localWallet = await startWallet();

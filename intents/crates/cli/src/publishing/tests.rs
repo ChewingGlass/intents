@@ -35,6 +35,8 @@ fn descriptions(tree: &Tree, settings: &TreeSettings) -> Vec<String> {
         accounts: &accounts,
         writer: SIGNER,
         authority: SIGNER,
+        by_intents: false,
+        organization: None,
     };
 
     sync.steps().unwrap().into_iter().map(|step| step.description).collect()
@@ -52,6 +54,8 @@ fn creator(accounts: &HashMap<Address, Account>, authority: Address) -> Result<S
         accounts,
         writer: SIGNER,
         authority,
+        by_intents: false,
+        organization: None,
     };
 
     sync.organization_creator("chewing.glass")

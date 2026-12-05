@@ -40,7 +40,7 @@ impl Sync<'_> {
 
         Ok(Step {
             description: format!("create the organization {name}"),
-            transactions: vec![StepTransaction { signer, instructions: vec![instruction] }],
+            transactions: vec![StepTransaction { signer, instructions: vec![instruction], intent: None }],
         })
     }
 

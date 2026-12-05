@@ -4233,7 +4233,6 @@ dependencies = [
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-spec",
- "sdp-intents-squads",
  "serde_json",
  "sha2 0.11.1",
 ]

@@ -43,9 +43,15 @@ impl Sync<'_> {
     }
 
     pub fn steps(&self) -> Result<Vec<Step>, String> {
-        let circuits = sorted_circuits(self.catalog);
-        let interfaces = sorted_interfaces(self.catalog);
-        let implementations = sorted_implementations(self.catalog);
+        let ours = |organization: &str| self.organization.is_none_or(|only| only == organization);
+        let circuits: Vec<_> =
+            sorted_circuits(self.catalog).into_iter().filter(|circuit| ours(&circuit.id.organization)).collect();
+        let interfaces: Vec<_> =
+            sorted_interfaces(self.catalog).into_iter().filter(|interface| ours(&interface.id.organization)).collect();
+        let implementations: Vec<_> = sorted_implementations(self.catalog)
+            .into_iter()
+            .filter(|implementation| ours(&implementation.id.organization))
+            .collect();
         let names = organization_names(&circuits, &interfaces, &implementations);
 
         let created = names.iter().filter_map(|name| self.create_organization(name)).collect::<Result<Vec<_>, _>>()?;
@@ -69,7 +75,7 @@ impl Sync<'_> {
             .iter()
             .map(|implementation| self.index_tail(Kind::Implementation, &implementation.id)))?;
 
-        let lists = all(self.lists.iter().map(|list| self.list_steps(list)))?;
+        let lists = all(self.lists.iter().filter(|list| ours(&list.organization)).map(|list| self.list_steps(list)))?;
         let moved =
             names.iter().filter_map(|name| self.move_organization_authority(name)).collect::<Result<Vec<_>, _>>()?;
 
