@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::{AppliesV1, SemverV1};
+use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1, GUARANTEES_MINOR};
 use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecError, ValueRef};
 use serde_json::Value;
 
@@ -43,7 +43,8 @@ pub fn decompile_implementation(
     let spec_1_5 = view.recipe()? == RecipeKind::Program && view.stable_build()?;
     let spec_1_6 = !view.computed_outputs()?.is_empty();
     let spec_1_7 = !view.read_bindings()?.is_empty();
-    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7 }.spec(view.recipe()?);
+    let spec_1_8 = view.spec_minor() >= GUARANTEES_MINOR;
+    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8 }.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?
         .iter()
@@ -67,13 +68,27 @@ pub fn decompile_implementation(
         })
         .collect::<Result<_, DecompileError>>()?;
 
-    let applies: Vec<Value> =
-        view.applies()?.iter().map(|applies| applies_hint(applies, &names)).collect::<Result<_, _>>()?;
+    let applies: Vec<Value> = view
+        .applies()?
+        .iter()
+        .zip(0u8..)
+        .map(|(applies, index)| {
+            let message = view.applies_message(index)?.map(utf8).transpose()?;
+
+            applies_hint(applies, message, &names)
+        })
+        .collect::<Result<_, _>>()?;
 
     let post_conditions: Vec<Value> = view
         .post_conditions()?
         .iter()
-        .map(|condition| post_condition(condition, view.post_condition_message(condition)?, &names))
+        .map(|condition| {
+            let message = (condition.message != PoolRefV1::default())
+                .then(|| view.post_condition_message(condition))
+                .transpose()?;
+
+            post_condition(condition, message, &names)
+        })
         .collect::<Result<_, _>>()?;
 
     Ok(sparse_object([
@@ -123,8 +138,10 @@ pub(super) fn caret(lowest: SemverV1) -> String {
     }
 }
 
-fn applies_hint(applies: &AppliesV1, names: &Names<'_>) -> Result<Value, DecompileError> {
+fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -> Result<Value, DecompileError> {
     let value = Value::from(names.reference(ValueRef::try_from(applies.value)?)?);
+    let address = || names.address(applies.owner).map(Value::from);
+    let bound = || Value::from(applies.bound().to_string());
 
     let hint = match AppliesKind::try_from(applies.kind)? {
         AppliesKind::Owner => {
@@ -139,8 +156,17 @@ fn applies_hint(applies: &AppliesV1, names: &Names<'_>) -> Result<Value, Decompi
         }
         AppliesKind::InputPresent => object([("value", value), ("present", Value::Bool(true))]),
         AppliesKind::InputAbsent => object([("value", value), ("present", Value::Bool(false))]),
-        AppliesKind::InputEquals => object([("value", value), ("equals", Value::from(names.address(applies.owner)?))]),
+        AppliesKind::InputEquals => object([("value", value), ("equals", address()?)]),
+        AppliesKind::InputNotEquals => object([("value", value), ("notEquals", address()?)]),
+        AppliesKind::InputAtLeast => object([("value", value), ("atLeast", bound())]),
+        AppliesKind::InputAtMost => object([("value", value), ("atMost", bound())]),
     };
 
-    Ok(hint)
+    Ok(match (hint, message) {
+        (Value::Object(mut fields), Some(message)) => {
+            fields.insert("message".to_owned(), Value::from(message));
+            Value::Object(fields)
+        }
+        (hint, _) => hint,
+    })
 }

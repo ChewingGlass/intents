@@ -1,10 +1,11 @@
 //! The checks that `Interface::parse` runs. After them, every accessor of the view returns `Ok`.
 
+use super::keywords::InterfaceKeywordsV1;
 use super::sources::InterfaceSourcesV1;
 use super::view::{AmountUnit, Interface};
 use super::wire::{
     InputV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1,
-    INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER,
+    INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
 };
 use crate::counts::Counts;
 use crate::{
@@ -105,7 +106,8 @@ impl Interface<'_> {
         let part_len = |from: u8, len: usize| if minor >= from { len } else { 0 };
         let expected_len = landed_len
             .saturating_add(part_len(SUGGESTIONS_MINOR, core::mem::size_of::<InterfaceSuggestionsV1>()))
-            .saturating_add(part_len(SOURCES_MINOR, core::mem::size_of::<InterfaceSourcesV1>()));
+            .saturating_add(part_len(SOURCES_MINOR, core::mem::size_of::<InterfaceSourcesV1>()))
+            .saturating_add(part_len(crate::GUARANTEES_MINOR, core::mem::size_of::<InterfaceKeywordsV1>()));
         let extension_len = usize::from(self.fixed().header.extension_len.get());
 
         if minor >= LANDED_MINOR && extension_len != expected_len {
@@ -113,6 +115,7 @@ impl Interface<'_> {
         }
 
         self.check_input_kinds(counts)?;
+        self.check_keywords()?;
         self.check_sources(counts)?;
         self.check_display_coverage()?;
 
@@ -146,7 +149,8 @@ impl Interface<'_> {
         })
     }
 
-    /// Each input names one kind at most, as a kind of a labels list spells it.
+    /// Each input, and from spec 1.8 each output, names one kind at most, as a kind of a labels list
+    /// spells it.
     fn check_input_kinds(&self, counts: Counts) -> Result<(), SpecError> {
         if let Some(suggestions) = self.suggestions()? {
             core::str::from_utf8(self.text(suggestions.name)?).map_err(|_| SpecError::BadCode)?;
@@ -154,12 +158,20 @@ impl Interface<'_> {
 
         let kinds = self.input_kinds()?;
         let inputs = counts.inputs.unwrap_or_default();
+        let outputs = match self.fixed().header.spec_minor >= crate::GUARANTEES_MINOR {
+            true => counts.outputs.unwrap_or_default(),
+            false => 0,
+        };
+        let exists = |entry: u8| match entry & OUTPUT_KIND {
+            0 => usize::from(entry) < inputs,
+            _ => usize::from(entry & !OUTPUT_KIND) < outputs,
+        };
 
         kinds.iter().enumerate().try_for_each(|(position, entry)| {
             let repeated = kinds.iter().skip(position.saturating_add(1)).any(|other| other.input == entry.input);
             let text = core::str::from_utf8(self.text(entry.kind)?).map_err(|_| SpecError::BadCode)?;
 
-            match usize::from(entry.input) < inputs && !repeated && crate::labels::check_kind(text).is_ok() {
+            match exists(entry.input) && !repeated && crate::labels::check_kind(text).is_ok() {
                 true => Ok(()),
                 false => Err(SpecError::BadIndex),
             }
@@ -264,6 +276,7 @@ impl Interface<'_> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
+        condition.check_message_absent(self.fixed().header.spec_minor)?;
         self.post_condition_message(condition)?.check(counts)?;
 
         match CheckKind::try_from(condition.check)? {

@@ -1,11 +1,11 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/labels.remove",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "chewing.glass/sdp.labels.remove": ["1.0.1"] }
+    "approvals": { "chewing.glass/sdp.labels.remove": ["1.0.2"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
@@ -13,7 +13,8 @@
   ],
   "outputs": [],
   "display": "Forget {inputs.addresses}",
+  "keywords": ["unlabel", "delete contact"],
   "postConditions": [
-    { "noOtherOutflows": { "from": "{inputs.owner}" }, "message": "nothing leaves {inputs.owner}" }
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

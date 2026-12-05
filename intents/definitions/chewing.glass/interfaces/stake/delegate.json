@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/stake.delegate",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/stakeProgram.delegate": ["1.0.2"]
+      "chewing.glass/stakeProgram.delegate": ["1.0.3"]
     }
   },
   "inputs": [
@@ -19,12 +19,10 @@
     { "name": "stakeAccount", "type": "address" }
   ],
   "display": "Stake {inputs.amount} {outputs.sol} with {inputs.validator}",
+  "keywords": ["delegate"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" },
-      "message": "{inputs.owner} sends at most {inputs.amount} of {outputs.sol}" },
-    { "inflow": { "to": "{outputs.stakeAccount}", "mint": "{outputs.sol}", "min": "{inputs.amount}" },
-      "message": "{outputs.stakeAccount} receives at least {inputs.amount} of {outputs.sol}" },
-    { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing else leaves {inputs.owner}" }
+    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" } },
+    { "inflow": { "to": "{outputs.stakeAccount}", "mint": "{outputs.sol}", "min": "{inputs.amount}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

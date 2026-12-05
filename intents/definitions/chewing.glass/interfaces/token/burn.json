@@ -1,17 +1,17 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/token.burn",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/splToken.burn": [
-        "1.0.0"
+        "1.0.1"
       ],
       "chewing.glass/token2022.burn": [
-        "1.0.0"
+        "1.0.1"
       ]
     }
   },
@@ -38,20 +38,19 @@
   ],
   "outputs": [],
   "display": "Burn {inputs.amount} {inputs.mint}",
+  "keywords": ["destroy"],
   "postConditions": [
     {
       "outflow": {
         "from": "{inputs.owner}",
         "mint": "{inputs.mint}",
         "max": "{inputs.amount}"
-      },
-      "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.mint}"
+      }
     },
     {
       "noOtherOutflows": {
         "from": "{inputs.owner}"
-      },
-      "message": "nothing else leaves {inputs.owner}"
+      }
     }
   ]
 }

@@ -1,13 +1,13 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/collectible.mint",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/metaplex.core.mint": ["1.0.2"],
-      "chewing.glass/metaplex.tokenMetadata.mint": ["1.0.2"]
+      "chewing.glass/metaplex.core.mint": ["1.0.3"],
+      "chewing.glass/metaplex.tokenMetadata.mint": ["1.0.3"]
     }
   },
   "reads": [
@@ -24,10 +24,9 @@
     { "name": "sol", "type": "mint" }
   ],
   "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} {outputs.sol}",
+  "keywords": ["nft"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxPrice}" },
-      "message": "{inputs.owner} sends at most {inputs.maxPrice} of {outputs.sol}" },
-    { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing else leaves {inputs.owner}" }
+    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxPrice}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

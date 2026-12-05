@@ -1,13 +1,13 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/private.shield",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/privacyRings.private.shield": ["2.0.0"]
+      "chewing.glass/privacyRings.private.shield": ["2.0.1"]
     }
   },
   "inputs": [
@@ -18,9 +18,7 @@
   "outputs": [],
   "display": "Shield {inputs.amount} {inputs.mint} into privacy ring",
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.mint}", "max": "{inputs.amount}" },
-      "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.mint} from its public balance" },
-    { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing else leaves public accounts of {inputs.owner}" }
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

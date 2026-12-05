@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/multisig.execute",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.execute": ["1.0.1"]
+      "chewing.glass/squads.v4.execute": ["1.0.2"]
     }
   },
   "inputs": [
@@ -20,7 +20,6 @@
   ],
   "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}; {outputs.checks}",
   "postConditions": [
-    { "noOtherOutflows": { "from": "{inputs.member}" },
-      "message": "nothing leaves {inputs.member}" }
+    { "noOtherOutflows": { "from": "{inputs.member}" } }
   ]
 }

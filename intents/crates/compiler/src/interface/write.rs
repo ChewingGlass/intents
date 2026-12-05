@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
-    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSourcesV1,
-    InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, ValueRefV1,
+    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceKeywordsV1, InterfaceLandedV1,
+    InterfaceSourcesV1, InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, PoolRefV1, ValueRefV1,
 };
 
 use sdp_intents_spec::{Address, Interface};
@@ -38,6 +38,9 @@ impl Build {
         limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let SuggestionTables { kinds, suggestions } = self.suggestion_tables(&document);
+        let keywords: Vec<PoolRefV1> =
+            document.keywords.iter().map(|keyword| self.pool.add(keyword.as_bytes())).collect();
+        limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let mut writer = Writer::new::<InterfaceDocV1>();
         let displays_outputs =
@@ -56,7 +59,8 @@ impl Build {
             ..InterfaceDocV1::default()
         };
 
-        let sourced = !document.sources.is_empty() || document.inputs.iter().any(|input| !input.affects());
+        let sourced =
+            document.guarantees || !document.sources.is_empty() || document.inputs.iter().any(|input| !input.affects());
         let suggests = document.suggestions.is_some() || !document.input_kinds.is_empty() || sourced;
 
         if displays_outputs || suggests {
@@ -76,6 +80,11 @@ impl Build {
 
         if sourced {
             write_sources(&mut writer, document.sources);
+        }
+
+        if document.guarantees {
+            let keywords = writer.table(&keywords);
+            writer.keywords(&InterfaceKeywordsV1 { keywords });
         }
 
         let header = writer.header(DocumentKind::Interface);

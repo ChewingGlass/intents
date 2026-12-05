@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.7",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
-  "version": "1.2.2",
+  "version": "1.2.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.2",
   "reads": { "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1" },
@@ -42,8 +42,7 @@
         "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
         "11111111111111111111111111111111",
         "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-      ],
-      "message": "only Kamino Lend, System, and SPL Token instructions run" }
+      ] }
   ],
   "names": [
     {

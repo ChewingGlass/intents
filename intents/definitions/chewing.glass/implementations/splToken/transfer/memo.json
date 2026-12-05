@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splToken.transfer.memo",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
   "applies": [
@@ -134,8 +134,7 @@
         "to": "{inputs.to}",
         "mint": "{inputs.mint}",
         "min": "{inputs.amount}"
-      },
-      "message": "{inputs.to} receives at least {inputs.amount} of {inputs.mint}"
+      }
     }
   ]
 }

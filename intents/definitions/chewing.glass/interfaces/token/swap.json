@@ -1,17 +1,17 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/token.swap",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/pumpFun.curve.swap.buy": ["1.0.2"],
-      "chewing.glass/pumpFun.curve.swap.sell": ["1.0.2"],
-      "chewing.glass/orca.whirlpools.swap": ["1.0.2"],
-      "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.2"],
-      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.2"]
+      "chewing.glass/pumpFun.curve.swap.buy": ["1.0.3"],
+      "chewing.glass/pumpFun.curve.swap.sell": ["1.0.3"],
+      "chewing.glass/orca.whirlpools.swap": ["1.0.3"],
+      "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.3"],
+      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.3"]
     }
   },
   "reads": [
@@ -27,12 +27,10 @@
   ],
   "outputs": [],
   "display": "Swap {inputs.amount} {inputs.sell} for {inputs.buy}, receiving at least {inputs.minOut}",
+  "keywords": ["trade", "buy", "sell", "exchange"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.sell}", "max": "{inputs.amount}" },
-      "message": "{inputs.owner} sends at most {inputs.amount} of {inputs.sell}" },
-    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.buy}", "min": "{inputs.minOut}" },
-      "message": "{inputs.owner} receives at least {inputs.minOut} of {inputs.buy}" },
-    { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing else leaves {inputs.owner}" }
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.sell}", "max": "{inputs.amount}" } },
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.buy}", "min": "{inputs.minOut}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

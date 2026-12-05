@@ -46,10 +46,18 @@ struct Candidate {
 /// `Applies` holds the inputs with each amount in base units, as this implementation reads them.
 enum Fit {
     Applies(Value),
-    DoesNotApply(String),
+    DoesNotApply(Unmet),
     InvalidInputs(String),
     /// A read failed, or the documents do not load.
     Unknown(String),
+}
+
+/// A failed `applies` check: its sentence, the input that it reads, and the implementation's message
+/// for it, which a client shows on that input.
+struct Unmet {
+    reason: String,
+    input: Option<String>,
+    message: Option<String>,
 }
 
 struct Evaluated {
@@ -286,19 +294,25 @@ fn failed(interface: &Document, implementation: &Document, error: EngineError) -
         return Fit::InvalidInputs(error.to_string());
     };
 
-    let sentence = Interface::parse(&interface.bytes)
-        .ok()
-        .zip(Implementation::parse(&implementation.bytes).ok())
-        .and_then(|(interface, implementation)| {
-            let names = Names::of_interface(&interface).ok()?.with_accounts(&implementation).ok()?;
-            let check = implementation.applies().ok()?.get(usize::from(applies))?;
+    let documents = Interface::parse(&interface.bytes).ok().zip(Implementation::parse(&implementation.bytes).ok());
+    let unmet = documents.and_then(|(interface, implementation)| {
+        let names = Names::of_interface(&interface).ok()?.with_accounts(&implementation).ok()?;
+        let check = implementation.applies().ok()?.get(usize::from(applies))?;
+        let sentence = applies_text(&implementation, check, &names).ok()?;
+        let value = sdp_intents_spec::ValueRef::try_from(check.value).ok()?;
+        let inputs = interface.inputs().ok()?;
+        let input = (value.source == sdp_intents_spec::ValueSource::Input)
+            .then(|| inputs.get(usize::from(value.index)))
+            .flatten()
+            .and_then(|input| interface.text(input.name).ok())
+            .map(|name| String::from_utf8_lossy(name).into_owned());
+        let message =
+            implementation.applies_message(applies).ok()?.map(|text| String::from_utf8_lossy(text).into_owned());
 
-            applies_text(&implementation, check, &names).ok()
-        });
+        Some(Unmet { reason: format!("the check \"{sentence}\" does not hold"), input, message })
+    });
 
-    Fit::DoesNotApply(
-        sentence.map_or_else(|| error.to_string(), |sentence| format!("the check \"{sentence}\" does not hold")),
-    )
+    Fit::DoesNotApply(unmet.unwrap_or(Unmet { reason: error.to_string(), input: None, message: None }))
 }
 
 /// The implementations that apply first, then those not decided yet, then those with invalid
@@ -333,9 +347,13 @@ impl Evaluated {
     fn json(&self) -> Value {
         let (status, reason) = match &self.fit {
             Fit::Applies(_) => ("applies", None),
-            Fit::DoesNotApply(reason) => ("doesNotApply", Some(reason)),
+            Fit::DoesNotApply(unmet) => ("doesNotApply", Some(&unmet.reason)),
             Fit::InvalidInputs(reason) => ("invalidInputs", Some(reason)),
             Fit::Unknown(reason) => ("unknown", Some(reason)),
+        };
+        let failed = match &self.fit {
+            Fit::DoesNotApply(Unmet { input, message, .. }) => json!({ "input": input, "message": message }),
+            Fit::Applies(_) | Fit::InvalidInputs(_) | Fit::Unknown(_) => Value::Null,
         };
 
         json!({
@@ -346,6 +364,7 @@ impl Evaluated {
             "deprecation": self.deprecation,
             "status": status,
             "reason": reason,
+            "failed": failed,
             "inputs": match &self.fit {
                 Fit::Applies(inputs) => inputs.clone(),
                 Fit::DoesNotApply(_) | Fit::InvalidInputs(_) | Fit::Unknown(_) => Value::Null,

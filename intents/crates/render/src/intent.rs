@@ -110,22 +110,6 @@ pub fn printable(bytes: &[u8]) -> Result<&str, RenderError> {
 }
 
 impl<C: Chain> Values<'_, '_, C> {
-    /// The message of each postcondition, the interface's first, in the order that verification
-    /// checks them.
-    pub fn guarantees(&self) -> Result<Vec<String>, RenderError> {
-        let interface = self.recipe.interface();
-        let implementation = self.recipe.implementation();
-        let interface_messages =
-            interface.post_conditions()?.iter().map(|condition| interface.post_condition_message(condition));
-        let implementation_messages =
-            implementation.post_conditions()?.iter().map(|condition| implementation.post_condition_message(condition));
-
-        interface_messages
-            .chain(implementation_messages)
-            .map(|template| self.render(template?, Column::Message))
-            .collect()
-    }
-
     /// The organization name comes from its registry account. The implementation fixes the interface.
     pub fn message(&self, organization: &str) -> Result<MessagePart, RenderError> {
         let interface = self.recipe.interface();

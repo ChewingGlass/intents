@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/sdp.registry.approve",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.approve@^1.1",
   "message": "approve {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}; {outputs.laterVersions}",
@@ -39,8 +39,7 @@
     {
       "invokesOnly": [
         "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
-      ],
-      "message": "only registry instructions run"
+      ]
     }
   ]
 }

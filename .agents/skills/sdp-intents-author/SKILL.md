@@ -106,7 +106,7 @@ to copy. A new builder:
 - The interface's `display` reads as an active command: a verb, then its inputs, such as
   `Deposit {inputs.amount} {inputs.asset} into {inputs.vault}`. Wallets build their typed command
   line from it, so do not start with a placeholder or write it as a description.
-- Displays, messages and postcondition messages are stored onchain and signed, so write them
+- Displays and messages are stored onchain, and messages are signed, so write them
   without articles or filler: `create token {inputs.name}`, not `create the token {inputs.name}`.
   Keep every amount, address, authority and bound.
 - Every input has a place in the command: it is in the display, it is a signer, it is optional,
@@ -124,12 +124,21 @@ to copy. A new builder:
 - The message starts with what the operation does, in words that a signer reads, such as
   `deposit {inputs.amount} of {inputs.asset} into Kamino {inputs.vault}`.
 - Each postcondition bounds a value that the operation moves. A token flow names its owner and
-  its mint. Each argument of a postcondition, and each mint of an amount display, is a reference.
+  its mint. A postcondition states no `message`: the spec words each guarantee from its check
+  (DESIGN.md 4.1, "Guarantees"), and the compiler refuses one from spec 1.8. Each argument of a postcondition, and each mint of an amount display, is a reference.
   For native SOL, use a mint input with an `applies` hint that it `equals` the System program, or
   an output that the recipe sets.
 - Write no placeholder, except the `"builder"` annotation that names a builder address before
   its deploy. `lint` must pass before you report.
 - An `applies` hint narrows the implementation to the vaults, mints, or markets that it serves.
+  When a sibling implementation serves native SOL with `equals`, give the general one `notEquals`
+  on the same input, so a request matches one implementation. A hard limit of the program, such as
+  the stake program's minimum delegation, is an `atLeast` or `atMost` hint in base units with a
+  `message` that a person reads on that input: `the stake program delegates at least 1 SOL`.
+- An output that a client keeps, such as a new multisig, states its `labelKind`.
+- The interface's `keywords` list the words that a person might type instead of the verb, such as
+  `earn` and `yield` for `vault.deposit`. Leave out protocol names, because a client finds those
+  from the implementations.
   An operation on a program with one instance, such as one board or one pool, needs none.
 
 ## 6. Prove each draft

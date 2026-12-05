@@ -120,6 +120,7 @@ impl GuardInputs<'_> {
     pub(crate) fn guards(&self) -> Result<Guards, GuardError> {
         self.check_single_accounts()?;
         self.check_no_inflow_to_closed()?;
+        self.check_refunds_guarded()?;
 
         let lamports = self
             .accounts
@@ -241,6 +242,18 @@ impl GuardInputs<'_> {
         self.conditions.iter().any(
             |condition| matches!(*condition, Condition::Closes { from, mint } if from == held.authority && mint == held.mint),
         )
+    }
+
+    /// A closed account's lamports must return to its owner, which only a lamport guard on the owner
+    /// checks. An owner that the span cannot change cannot receive them, so the plan fails.
+    fn check_refunds_guarded(&self) -> Result<(), GuardError> {
+        let unguarded =
+            self.accounts.iter().filter_map(holding).any(|held| self.closes(&held) && !self.guarded(&held.authority));
+
+        match unguarded {
+            true => Err(GuardError::NoInflowAccount),
+            false => Ok(()),
+        }
     }
 
     /// A closed account holds nothing, so no inflow to the owner of a closed mint can hold.

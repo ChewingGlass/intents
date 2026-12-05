@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "ore.com/ore.miner.claim.ore",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "ore.com/miner.claim@^1",
   "annotations": {
@@ -61,7 +61,6 @@
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"],
-      "message": "only ORE and ATA instructions run" }
+    { "invokesOnly": ["oreV3EG1i9BEgiAJ8b177Z2S2rMarzak4NMv1kULvWv", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] }
   ]
 }

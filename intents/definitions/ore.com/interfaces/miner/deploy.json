@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "ore.com/miner.deploy",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "ore.com/ore.miner.deploy": ["1.0.0"]
+      "ore.com/ore.miner.deploy": ["1.0.1"]
     }
   },
   "inputs": [
@@ -20,9 +20,7 @@
   ],
   "display": "Deploy {inputs.amount} {outputs.sol} on each of ORE squares {inputs.squares}, spending at most {inputs.maxSpend} {outputs.sol}",
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxSpend}" },
-      "message": "{inputs.owner} sends at most {inputs.maxSpend} of {outputs.sol}" },
-    { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing else leaves {inputs.owner}" }
+    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxSpend}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

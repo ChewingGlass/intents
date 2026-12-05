@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/sdp.registry.setAuthority",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.setAuthority@^1.1",
   "message": "set {inputs.role} authority of {outputs.kind} {inputs.document} to {outputs.next} as {inputs.authority}, in place of {outputs.previous}; stated new authority {inputs.newAuthority}",
@@ -42,8 +42,7 @@
     {
       "invokesOnly": [
         "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
-      ],
-      "message": "only registry instructions run"
+      ]
     }
   ]
 }

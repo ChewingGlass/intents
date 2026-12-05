@@ -122,10 +122,10 @@ the service writes the intent, so a waiver in it would let the service choose to
   ],
   "outputs": [],
   "display": "Send {inputs.amount} {inputs.mint} to {inputs.to}",
+  "keywords": ["pay", "transfer"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" },
-      "message": "{inputs.from} sends at most {inputs.amount} of {inputs.mint}" },
-    { "noOtherOutflows": { "from": "{inputs.from}" }, "message": "nothing else leaves {inputs.from}" }
+    { "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
+    { "noOtherOutflows": { "from": "{inputs.from}" } }
   ]
 }
 ```
@@ -145,7 +145,35 @@ inputs are fillers that the wallet inserts. An input that the wallet fills itsel
 signer or a computed bound, leaves the command with the words that introduce it. A display that
 does not read this way still signs correctly, but a wallet cannot offer it as a typed command.
 
-Displays, implementation messages and postcondition messages are stored onchain, and messages are
+**Guarantees.** The spec words each postcondition from its kind and its arguments, so a document
+cannot state more than its check covers. From spec 1.8 a postcondition holds no `message`, and the
+compiler refuses one. An earlier document holds one, which no reader prints. One renderer in
+`sdp-intents-render` writes each sentence for the planner, the service, the CLI, the bunker, and the
+WebAssembly verifier. A sentence states only what Lighthouse and `check_intent_after` check:
+
+| Check | Sentence |
+| :-- | :-- |
+| `outflow` | `{from} sends at most {max} {mint}`, then `, plus rent` for SOL of the rent payer |
+| `inflow` | `{to} receives at least {min} {mint}`, then `, less rent` for SOL of the rent payer |
+| `noOutflow` | `no {mint} leaves {from}`, then `, except rent` for SOL of the rent payer |
+| `noOtherOutflows` | `no other SOL or token leaves {from}`. `other` shows when an `outflow` or a `closes` names `from`. Then `, except rent` for the rent payer, and for a signer input `, and its token accounts keep their owner, delegate and close authority` by rule 3 (4.5) |
+| `noAuthorityChange` | `{account} keeps its mint, stake, nonce and upgrade authorities, and its token accounts keep their owner, delegate and close authority` |
+| `invokesOnly` | `top-level instructions call only {programs}` |
+| `delegates` | `{to} may take at most {max} {mint} from each {from} account that this intent writes` |
+| `noDelegate` | `no delegate may take {mint} from {from} accounts that this intent writes` |
+| `closes` | `{from} accounts of {mint} that this intent writes close, and their rent returns to {from}` |
+
+A sentence drops `delegate` from the token authorities when a `delegates` or `noDelegate` names
+the owner. An amount takes its mint's decimals, and states base units without them. Native SOL, the
+System program as a mint, renders as `SOL` in every text. `invokesOnly` names System, SPL Token,
+Token-2022, ATA, Memo, Stake, Compute Budget, Address Lookup Table, the upgradeable loader, and the
+SDP registry by name, and any other program by its label or its address.
+
+`keywords` lists at most 8 words that find the interface besides its verb, such as `earn` for
+`vault.deposit`. Each is 1 to 24 lowercase letters or spaces, listed once, and not the verb. Nobody
+signs them. A client's command line offers the interface for a keyword, after the verbs that match.
+
+Displays and implementation messages are stored onchain, and messages are
 part of each signed text. Write them without articles or filler words: `Create token {inputs.name}`,
 not `Create the token {inputs.name}`. Keep every fact that the signer needs: each amount, address,
 authority and bound. Each verb is unique in its organization, and no verb is the first words of
@@ -195,7 +223,7 @@ The compiler enforces two coverage rules. Lint fails on either.
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["TokenzQd…", "ATokenGP…", "MemoSq4g…"], "message": "only Token-2022, ATA, and Memo instructions run" }
+    { "invokesOnly": ["TokenzQd…", "ATokenGP…", "MemoSq4g…"] }
   ]
 }
 ```
@@ -423,9 +451,15 @@ all must hold. `prepare` and `verify_intent` enforce each hint.
 | Owner and discriminator | The owner, and data that starts with `"discriminator"`, at most 8 bytes |
 | Input present | `{ "value": "{inputs.memo}", "present": false }` |
 | Input equals | `{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }` |
+| Input not equals, spec 1.8 | `{ "value": "{inputs.sell}", "notEquals": "11111111111111111111111111111111" }` |
+| Input bound, spec 1.8 | `{ "value": "{inputs.amount}", "atLeast": "1000000000" }`, or `atMost`, in base units |
+
+From spec 1.8 a hint can state a `message`, which a client shows on the input that the hint reads
+when the hint fails, such as `the stake program delegates at least 1 SOL`. Nobody signs it.
 
 `implementationsFor` returns each approved implementation with a status: `applies`,
-`doesNotApply` (a hint fails), `invalidInputs`, or `unknown`. An implementation refuses an optional
+`doesNotApply` (a hint fails), `invalidInputs`, or `unknown`. A `doesNotApply` names the failed
+hint's input and message in `failed`. An implementation refuses an optional
 input that it does not read.
 
 **Values.** A string that is exactly one reference names a value: `"{inputs.memo}"`,
@@ -1281,7 +1315,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
-| Major | An input or output removed or retyped, a postcondition loosened, or a postcondition's message changed | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
+| Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
 | Minor | An optional input added, a postcondition tightened, or input sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, or an optional input handled |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
@@ -1408,6 +1442,13 @@ versions add these parts:
   a table of `ReadBindingV1 { read: PoolRefV1, implementation: DocumentRefV1 }` (4.21). The
   implementation names its lowest accepted version. A read implementation binds nothing. An
   implementation with bindings writes the earlier parts, empty when it has none.
+- Spec 1.8: a postcondition's `message` is empty. In an implementation, `AppliesMessagesDocV1 {
+  messages }` after `ReadBindingsDocV1`, a table that holds no entry or one `PoolRefV1` for each
+  `applies` hint, and the hints `5` not equals, `6` at least, and `7` at most. A bound hint holds its
+  `u64` bound in `discriminator`. In an interface, `InterfaceKeywordsV1 { keywords }` after
+  `InterfaceSourcesV1`, a table of `PoolRefV1`, and an `InputKindV1` whose `input` has bit `0x80`
+  set names an output's label kind. A document of spec 1.8 writes every earlier part, empty when it
+  has none.
 
 ```rust
 #[repr(C)] pub struct InterfaceSourcesV1 { pub reads: TableRefV1, pub read_inputs: TableRefV1, pub input_sources: TableRefV1 }
@@ -2431,6 +2472,10 @@ the binding.
 An input that the person picks from a list states a `labelKind`, such as `mint`, `vault`, `pool`,
 `validator`, `stake.account`, `metadata`, `multisig`, or `proposal`. A client may know these kinds,
 and the interface's `suggestions` list holds the organization's entries of them (4.5).
+
+An output can state a `labelKind` too, from spec 1.8, such as `multisig.create`'s `multisig`. A
+client that keeps a kind, such as a wallet's saved multisigs, adds the address that a landed intent
+output to that list. No message prints it.
 
 ## 5. Security
 

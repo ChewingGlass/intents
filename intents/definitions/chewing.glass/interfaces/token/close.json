@@ -1,17 +1,17 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/token.close",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/splToken.close": [
-        "1.0.0"
+        "1.0.1"
       ],
       "chewing.glass/token2022.close": [
-        "1.0.0"
+        "1.0.1"
       ]
     }
   },
@@ -34,14 +34,12 @@
       "closes": {
         "from": "{inputs.owner}",
         "mint": "{inputs.mint}"
-      },
-      "message": "{inputs.owner} account of {inputs.mint} closes, holds nothing, and returns its rent to {inputs.owner}"
+      }
     },
     {
       "noOtherOutflows": {
         "from": "{inputs.owner}"
-      },
-      "message": "nothing else leaves {inputs.owner}"
+      }
     }
   ]
 }

@@ -343,7 +343,7 @@ mod tests {
     use crate::test_support::{edit, publishers, TOKEN_TRANSFER};
 
     fn at(version: &str) -> String {
-        edit(TOKEN_TRANSFER, r#""version": "1.0.0""#, &format!(r#""version": "{version}""#))
+        edit(TOKEN_TRANSFER, r#""version": "1.1.0""#, &format!(r#""version": "{version}""#))
     }
 
     /// Before the catalog kept each version, the file compiled last stood for the id, and
@@ -372,21 +372,21 @@ mod tests {
         catalog.compile_interface(TOKEN_TRANSFER).unwrap();
         catalog.compile_interface(TOKEN_TRANSFER).unwrap();
 
-        let other = edit(TOKEN_TRANSFER, "nothing else leaves", "nothing more leaves");
+        let other = edit(TOKEN_TRANSFER, r#"["pay", "transfer"]"#, r#"["pay"]"#);
         assert_eq!(catalog.compile_interface(&other).unwrap_err().codes(), [Code::DuplicateVersion]);
     }
 
     #[test]
     fn a_minor_version_keeps_the_inputs_that_implementations_bind() {
         let swapped = edit(
-            &at("1.1.0"),
+            &at("1.2.0"),
             r#"{ "name": "from", "type": "address", "signer": true },
     { "name": "to", "type": "address" },"#,
             r#"{ "name": "to", "type": "address" },
     { "name": "from", "type": "address", "signer": true },"#,
         );
         let optional = edit(
-            &at("1.1.0"),
+            &at("1.2.0"),
             r#"{ "name": "memo", "type": "string", "optional": true }"#,
             r#"{ "name": "memo", "type": "string", "optional": true }, { "name": "note", "type": "string", "optional": true }"#,
         );

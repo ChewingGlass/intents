@@ -24,19 +24,17 @@ pub struct FlowDocuments<'a> {
 }
 
 impl<'a> FlowDocuments<'a> {
-    /// The message template of the postcondition at `condition`: the interface's first, then the
-    /// flow's own, as `GuaranteeError` counts them.
-    pub fn guarantee_message(&self, condition: usize) -> Result<&'a [u8], SpecError> {
+    /// The check of the postcondition at `condition`: the interface's first, then the flow's own, as
+    /// `GuaranteeError` counts them.
+    pub fn guarantee_check(&self, condition: usize) -> Result<CheckKind, SpecError> {
         let interface = self.interface.post_conditions()?;
-        let check = interface.get(condition).map(|check| self.interface.text(check.message));
-        let own = || {
-            let own = self.flow.post_conditions()?;
-            let check = own.get(condition.saturating_sub(interface.len())).ok_or(SpecError::BadIndex)?;
-
-            self.flow.text(check.message)
+        let own = self.flow.post_conditions()?;
+        let check = match interface.get(condition) {
+            Some(check) => check,
+            None => own.get(condition.saturating_sub(interface.len())).ok_or(SpecError::BadIndex)?,
         };
 
-        check.unwrap_or_else(own)
+        CheckKind::try_from(check.check)
     }
 }
 

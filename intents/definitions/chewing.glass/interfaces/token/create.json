@@ -1,14 +1,14 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/token.create",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splToken.create": ["3.1.2"],
-      "chewing.glass/token2022.create": ["3.1.2"]
+      "chewing.glass/splToken.create": ["3.1.3"],
+      "chewing.glass/token2022.create": ["3.1.3"]
     }
   },
   "reads": [
@@ -31,12 +31,10 @@
     { "name": "sol", "type": "mint" }
   ],
   "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} {outputs.sol}",
+  "keywords": ["mint", "new token", "issue"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.creator}", "mint": "{outputs.sol}", "max": "{inputs.maxCost}" },
-      "message": "{inputs.creator} sends at most {inputs.maxCost} of {outputs.sol}" },
-    { "inflow": { "to": "{inputs.creator}", "mint": "{inputs.mint}", "min": "{inputs.supply}" },
-      "message": "{inputs.creator} receives at least {inputs.supply} of {inputs.mint}" },
-    { "noOtherOutflows": { "from": "{inputs.creator}" },
-      "message": "nothing else leaves {inputs.creator}" }
+    { "outflow": { "from": "{inputs.creator}", "mint": "{outputs.sol}", "max": "{inputs.maxCost}" } },
+    { "inflow": { "to": "{inputs.creator}", "mint": "{inputs.mint}", "min": "{inputs.supply}" } },
+    { "noOtherOutflows": { "from": "{inputs.creator}" } }
   ]
 }

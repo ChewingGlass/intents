@@ -2,6 +2,7 @@
 //! `Ok`, and every index that an entry holds names an entry that exists.
 
 use super::account::AddressSource;
+use super::applies_messages::AppliesMessagesDocV1;
 use super::build::BuildDocV1;
 use super::compute::ComputeDocV1;
 use super::landed::LandedDocV1;
@@ -14,7 +15,7 @@ use super::wire::{AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, 
 use crate::counts::{check_index, Counts};
 use crate::{
     CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
-    LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
+    GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
 };
 
 impl Implementation<'_> {
@@ -42,7 +43,8 @@ impl Implementation<'_> {
         let call = Counts { bumps: self.recipe()? == RecipeKind::Program, ..counts };
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
 
-        self.applies()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
+        self.applies()?.iter().try_for_each(|applies| check_applies(counts, applies, self.spec_minor()))?;
+        self.validate_applies_messages()?;
         self.post_conditions()?.iter().try_for_each(|condition| self.check_post_condition(counts, condition))?;
 
         self.output_bindings()?.iter().try_for_each(|binding| check_index(binding.account, counts.accounts))?;
@@ -120,7 +122,7 @@ impl Implementation<'_> {
     /// A flow's tables, a shielded recipe's protocol, and a static read's outputs are in the
     /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
     /// landed tables' from spec 1.3, the build's from spec 1.5, the computed outputs' from spec 1.6, and the
-    /// read bindings' from spec 1.7.
+    /// read bindings' from spec 1.7, and the `applies` messages' from spec 1.8.
     /// The extension holds nothing else.
     fn validate_extension(&self) -> Result<(), SpecError> {
         let recipe_len = self.recipe_extension_len()?;
@@ -133,12 +135,14 @@ impl Implementation<'_> {
         let build_len = from_minor(BUILD_MINOR, core::mem::size_of::<BuildDocV1>());
         let compute_len = from_minor(COMPUTE_MINOR, core::mem::size_of::<ComputeDocV1>());
         let bindings_len = from_minor(READ_BINDINGS_MINOR, core::mem::size_of::<ReadBindingsDocV1>());
+        let messages_len = from_minor(GUARANTEES_MINOR, core::mem::size_of::<AppliesMessagesDocV1>());
         let expected_len = recipe_len
             .saturating_add(names_len)
             .saturating_add(landed_len)
             .saturating_add(build_len)
             .saturating_add(compute_len)
-            .saturating_add(bindings_len);
+            .saturating_add(bindings_len)
+            .saturating_add(messages_len);
 
         if self.extension().len() != expected_len || (recipe_len > 0 && self.spec_minor() < EXTENSION_MINOR) {
             return Err(SpecError::BadRecipe);
@@ -235,6 +239,7 @@ impl Implementation<'_> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
+        condition.check_message_absent(self.spec_minor())?;
         self.post_condition_message(condition)?.check(counts)?;
         condition.args.iter().try_for_each(|arg| counts.check_value(ValueRef::try_from(*arg)?))?;
 
@@ -257,23 +262,31 @@ impl Implementation<'_> {
     }
 }
 
-fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
+/// A bound check holds its whole bound, and needs spec 1.8, as `InputNotEquals` does.
+fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<(), SpecError> {
     let value = ValueRef::try_from(applies.value)?;
+    let kind = AppliesKind::try_from(applies.kind)?;
+    let later = matches!(kind, AppliesKind::InputNotEquals) || kind.is_bound();
 
-    if applies.discriminator_len > MAX_DISCRIMINATOR {
+    if applies.discriminator_len > MAX_DISCRIMINATOR || (later && spec_minor < GUARANTEES_MINOR) {
         return Err(SpecError::BadCode);
     }
 
-    match AppliesKind::try_from(applies.kind)? {
+    match kind {
         AppliesKind::Owner => {
             counts.check_value(value)?;
             check_index(applies.owner, counts.addresses)
         }
-        AppliesKind::InputEquals => {
+        AppliesKind::InputEquals | AppliesKind::InputNotEquals => {
             check_input(value)?;
             check_index(applies.owner, counts.addresses)
         }
-        AppliesKind::InputPresent | AppliesKind::InputAbsent => check_input(value),
+        AppliesKind::InputAtLeast | AppliesKind::InputAtMost if applies.discriminator_len != MAX_DISCRIMINATOR => {
+            Err(SpecError::BadCode)
+        }
+        AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast | AppliesKind::InputAtMost => {
+            check_input(value)
+        }
     }
 }
 

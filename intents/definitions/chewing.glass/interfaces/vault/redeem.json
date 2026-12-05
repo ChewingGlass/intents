@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/vault.redeem",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -23,7 +23,6 @@
   ],
   "display": "Redeem {inputs.amount} from {inputs.vault} by request, paid later in {inputs.asset}",
   "postConditions": [
-    { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing leaves {inputs.owner} in request transactions" }
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

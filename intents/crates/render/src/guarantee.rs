@@ -1,0 +1,224 @@
+//! The sentence of each postcondition. The spec words each kind from its arguments, so no document
+//! can state more than its check covers (`DESIGN.md`, 4.1, "Guarantees").
+//!
+//! Each sentence states only what Lighthouse and `check_intent_after` check. A bound holds on the
+//! accounts that the intent's instructions can change, so a sentence about the state of accounts,
+//! such as a delegate, names the accounts that the intent writes.
+
+use alloc::format;
+use alloc::string::{String, ToString};
+use alloc::vec::Vec;
+
+use sdp_intents_engine::Chain;
+use sdp_intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
+use sdp_intents_spec::wire::PostConditionV1;
+use sdp_intents_spec::{Address, CheckKind, SpecError, ValueRef, REGISTRY_PROGRAM};
+
+use crate::template::{base58, with_decimals};
+use crate::values::{Table, Values};
+use crate::RenderError;
+
+/// The programs that an `invokesOnly` sentence names by name. Any other program prints as its
+/// address.
+const PROGRAM_NAMES: [(&str, &str); 9] = [
+    ("11111111111111111111111111111111", "System"),
+    ("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "SPL Token"),
+    ("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "Token-2022"),
+    ("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "ATA"),
+    ("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", "Memo"),
+    ("Stake11111111111111111111111111111111111111", "Stake"),
+    ("BPFLoaderUpgradeab1e11111111111111111111111", "upgradeable loader"),
+    ("ComputeBudget111111111111111111111111111111", "Compute Budget"),
+    ("AddressLookupTab1e1111111111111111111111111", "Address Lookup Table"),
+];
+
+/// A postcondition and the document whose tables its values index.
+#[derive(Clone, Copy)]
+struct Stated<'d> {
+    check: &'d PostConditionV1,
+    table: Table,
+}
+
+impl<C: Chain> Values<'_, '_, C> {
+    /// The sentence of each postcondition, the interface's first, in the order that verification
+    /// checks them.
+    pub fn guarantees(&self) -> Result<Vec<String>, RenderError> {
+        let stated = self.stated()?;
+
+        stated.iter().map(|condition| self.guarantee(*condition, &stated)).collect()
+    }
+
+    fn stated(&self) -> Result<Vec<Stated<'_>>, RenderError> {
+        let interface = self.recipe.interface().post_conditions()?;
+        let implementation = self.recipe.implementation().post_conditions()?;
+        let of = |table| move |check| Stated { check, table };
+
+        Ok(interface
+            .iter()
+            .map(of(Table::Interface))
+            .chain(implementation.iter().map(of(Table::Implementation)))
+            .collect())
+    }
+
+    fn guarantee(&self, condition: Stated<'_>, all: &[Stated<'_>]) -> Result<String, RenderError> {
+        let check = condition.check;
+        let [first, second, third] = check.args.map(ValueRef::try_from);
+        let address = |value: Result<ValueRef, SpecError>| self.address(value?, condition.table);
+        let name = |value| address(value).map(|address| self.name(&address));
+        let mint = |value| address(value).map(|mint| self.mint_name(&mint));
+
+        Ok(match CheckKind::try_from(check.check)? {
+            CheckKind::Outflow => {
+                let (from, mint_address) = (address(first)?, address(second)?);
+                let rent = self.rent_clause(&from, &mint_address, ", plus rent");
+
+                format!("{} sends at most {}{rent}", self.name(&from), self.amount(third?, &mint_address)?)
+            }
+            CheckKind::Inflow => {
+                let (to, mint_address) = (address(first)?, address(second)?);
+                let rent = self.rent_clause(&to, &mint_address, ", less rent");
+
+                format!("{} receives at least {}{rent}", self.name(&to), self.amount(third?, &mint_address)?)
+            }
+            CheckKind::NoOutflow => {
+                let (from, mint_address) = (address(first)?, address(second)?);
+                let rent = self.rent_clause(&from, &mint_address, ", except rent");
+
+                format!("no {} leaves {}{rent}", self.mint_name(&mint_address), self.name(&from))
+            }
+            CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
+            CheckKind::NoAuthorityChange => {
+                let account = address(first)?;
+
+                format!(
+                    "{} keeps its mint, stake, nonce and upgrade authorities, and {}",
+                    self.name(&account),
+                    self.token_authorities(&account, all)?
+                )
+            }
+            CheckKind::InvokesOnly => format!("top-level instructions call only {}", self.programs(check)?),
+            CheckKind::Delegates => {
+                let delegate = self.address(ValueRef::try_from(check.delegate())?, condition.table)?;
+                let mint_address = address(second)?;
+
+                format!(
+                    "{} may take at most {} from each {} account that this intent writes",
+                    self.name(&delegate),
+                    self.amount(third?, &mint_address)?,
+                    name(first)?
+                )
+            }
+            CheckKind::NoDelegate => {
+                format!("no delegate may take {} from {} accounts that this intent writes", mint(second)?, name(first)?)
+            }
+            CheckKind::Closes => {
+                let from = name(first)?;
+
+                format!(
+                    "{from} accounts of {} that this intent writes close, and their rent returns to {from}",
+                    mint(second)?
+                )
+            }
+        })
+    }
+
+    /// "Other" when an outflow or a close of the same sender moves something. The sender's token
+    /// accounts keep their authorities by rule 3 (`DESIGN.md`, 4.5) only when it signs.
+    fn no_other_outflows(&self, from: &Address, all: &[Stated<'_>]) -> Result<String, RenderError> {
+        let moves = all.iter().try_fold(false, |moves, condition| {
+            let kind = CheckKind::try_from(condition.check.check)?;
+            let sender = || self.address(ValueRef::try_from(condition.check.args[0])?, condition.table);
+
+            Ok::<_, RenderError>(
+                moves || (matches!(kind, CheckKind::Outflow | CheckKind::Closes) && sender()? == *from),
+            )
+        })?;
+        let other = if moves { "other " } else { "" };
+        let rent = match from == self.recipe.payers().rent {
+            true => ", except rent",
+            false => "",
+        };
+        let signs = self.recipe.present_signer_inputs()?.any(|signer| signer.as_ref() == Ok(from));
+        let authorities = match signs {
+            true => format!(", and {}", self.token_authorities(from, all)?),
+            false => String::new(),
+        };
+
+        Ok(format!("no {other}SOL or token leaves {}{rent}{authorities}", self.name(from)))
+    }
+
+    /// A `delegates` or `noDelegate` of the owner sets the delegate, so the sentence leaves it out.
+    fn token_authorities(&self, owner: &Address, all: &[Stated<'_>]) -> Result<&'static str, RenderError> {
+        let delegated = all.iter().try_fold(false, |delegated, condition| {
+            let kind = CheckKind::try_from(condition.check.check)?;
+            let sender = || self.address(ValueRef::try_from(condition.check.args[0])?, condition.table);
+
+            Ok::<_, RenderError>(
+                delegated || (matches!(kind, CheckKind::Delegates | CheckKind::NoDelegate) && sender()? == *owner),
+            )
+        })?;
+
+        Ok(match delegated {
+            true => "its token accounts keep their owner and close authority",
+            false => "its token accounts keep their owner, delegate and close authority",
+        })
+    }
+
+    /// The rent payer may also spend the rent cap, which the guards allow on its SOL.
+    fn rent_clause(&self, account: &Address, mint: &Address, clause: &'static str) -> &'static str {
+        match *mint == NATIVE_MINT && account == self.recipe.payers().rent {
+            true => clause,
+            false => "",
+        }
+    }
+
+    /// An amount with the decimals of its mint, then the mint. Without decimals it states base units.
+    fn amount(&self, value: ValueRef, mint: &Address) -> Result<String, RenderError> {
+        let digits = self.integer(value)?.to_string();
+        let decimals = match *mint == NATIVE_MINT {
+            true => Some(NATIVE_MINT_DECIMALS),
+            false => self.decimals(mint).ok(),
+        };
+
+        Ok(match decimals {
+            Some(decimals) => format!("{} {}", with_decimals(digits, Some(decimals)), self.mint_name(mint)),
+            None => format!("{digits} base units of {}", self.mint_name(mint)),
+        })
+    }
+
+    pub(crate) fn mint_name(&self, mint: &Address) -> String {
+        match *mint == NATIVE_MINT {
+            true => "SOL".to_string(),
+            false => self.name(mint),
+        }
+    }
+
+    fn name(&self, address: &Address) -> String {
+        self.label(address).map_or_else(|| base58(address), str::to_string)
+    }
+
+    fn programs(&self, check: &PostConditionV1) -> Result<String, RenderError> {
+        let addresses = self.recipe.implementation().addresses()?;
+        let start = usize::from(check.programs.first);
+        let end = start.saturating_add(usize::from(check.programs.count));
+        let programs = addresses.get(start..end).ok_or(SpecError::BadIndex)?;
+        let names: Vec<String> = programs.iter().map(|program| self.program_name(program)).collect();
+
+        Ok(match names.split_last() {
+            Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+            Some((last, _)) => last.clone(),
+            None => String::new(),
+        })
+    }
+
+    fn program_name(&self, program: &Address) -> String {
+        let text = base58(program);
+        let known = PROGRAM_NAMES.iter().find(|(address, _)| *address == text).map(|(_, name)| *name);
+
+        match known {
+            Some(name) => name.to_string(),
+            None if *program == REGISTRY_PROGRAM => "SDP registry".to_string(),
+            None => self.name(program),
+        }
+    }
+}

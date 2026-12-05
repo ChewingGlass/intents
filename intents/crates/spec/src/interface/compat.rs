@@ -3,7 +3,8 @@
 //! implements `^1.2` binds every later 1.x. So a later version keeps every input, output, landed
 //! output, and postcondition at its position. It adds only optional inputs, landed outputs, and
 //! postconditions, which tighten the guarantees. Input sources and `"affects": false` change no
-//! check, so a minor version can add or change them.
+//! check, so a minor version can add or change them. No reader prints a postcondition's message, so
+//! a minor version can drop it (spec 1.8).
 //!
 //! The registry runs [`check_minor_successor`] when it publishes an interface, against the versions
 //! on each side of the new one, and the compiler runs it against the catalog.
@@ -152,10 +153,7 @@ impl Pair<'_, '_> {
                 Ok::<_, SpecError>(holds && self.same_value(*first, *second)?)
             })?;
 
-        Ok(first.check == second.check
-            && first.programs == second.programs
-            && args
-            && self.same_text(first.message, second.message)?)
+        Ok(first.check == second.check && first.programs == second.programs && args)
     }
 
     /// An address or a literal compares by what it holds, and any other value by its index.

@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/stakeProgram.deactivate",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.deactivate@^1.2",
   "applies": [
@@ -25,7 +25,6 @@
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["Stake11111111111111111111111111111111111111"],
-      "message": "only Stake program instructions run" }
+    { "invokesOnly": ["Stake11111111111111111111111111111111111111"] }
   ]
 }

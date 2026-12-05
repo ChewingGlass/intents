@@ -9,8 +9,7 @@ use crate::test_support::{
 #[test]
 fn a_name_is_a_derived_address_with_a_label_of_inputs() {
     let named = |names: &str| {
-        let text = edit(SYSTEM_TRANSFER, r#""spec": "sdp-intents@1.0""#, r#""spec": "sdp-intents@1.2""#);
-        let text = format!("{}, \"names\": {names} }}", text.trim_end().trim_end_matches('}'));
+        let text = format!("{}, \"names\": {names} }}", SYSTEM_TRANSFER.trim_end().trim_end_matches('}'));
 
         compile_implementation(&text, &catalog())
     };
@@ -62,8 +61,9 @@ fn a_writable_input_that_no_text_shows_is_refused() {
     let silent = edit(SYSTEM_TRANSFER, "SOL from {inputs.from} to {inputs.to}", "SOL from {inputs.from}");
     let no_guarantee = |text: &str| {
         let start = text.find(r#""postConditions""#).unwrap();
+        let unguarded = format!("{}}}", text[..start].trim_end().trim_end_matches(','));
 
-        format!("{}}}", text[..start].trim_end().trim_end_matches(','))
+        unguarded.replace("sdp-intents@1.8", "sdp-intents@1.0")
     };
 
     assert!(compile_implementation(&silent, &catalog()).is_ok());
@@ -215,17 +215,17 @@ fn a_builder_account_is_readonly_and_never_a_payer() {
 
 #[test]
 fn only_one_builder_account_pays_for_the_stated_intent() {
-    let spec_1_2 = |text: &str| edit(text, r#""spec": "sdp-intents@1.0""#, r#""spec": "sdp-intents@1.2""#);
+    let older = |text: &str| edit(text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.0""#);
     let account = r#"{ "name": "mint", "address": "{inputs.mint}" }"#;
     let payer = r#"{ "name": "mint", "address": "{inputs.mint}", "statedPayer": true }"#;
     let one = edit(TOKEN_2022_TRANSFER, account, payer);
     let two = edit(&one, r#""address": "{inputs.to}""#, r#""address": "{inputs.to}", "statedPayer": true"#);
     let static_payer = edit(SYSTEM_TRANSFER, r#""writable": true, "signer": true"#, r#""statedPayer": true"#);
 
-    assert!(compile_implementation(&spec_1_2(&one), &catalog()).is_ok());
-    assert_eq!(compile_implementation(&one, &catalog()).unwrap_err().codes(), [Code::InvalidValue]);
-    assert_eq!(compile_implementation(&spec_1_2(&two), &catalog()).unwrap_err().codes(), [Code::StatedPayer]);
-    assert_eq!(compile_implementation(&spec_1_2(&static_payer), &catalog()).unwrap_err().codes(), [Code::StatedPayer]);
+    assert!(compile_implementation(&one, &catalog()).is_ok());
+    assert!(compile_implementation(&older(&one), &catalog()).unwrap_err().codes().contains(&Code::InvalidValue));
+    assert_eq!(compile_implementation(&two, &catalog()).unwrap_err().codes(), [Code::StatedPayer]);
+    assert_eq!(compile_implementation(&static_payer, &catalog()).unwrap_err().codes(), [Code::StatedPayer]);
 }
 
 #[test]
@@ -268,7 +268,7 @@ fn an_interface_that_failed_is_not_unknown() {
 
 #[test]
 fn a_syntax_error_keeps_its_line() {
-    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.0","#, r#""version": "1.0.0""#);
+    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.1","#, r#""version": "1.0.1""#);
     let report = compile_implementation(&text, &catalog()).unwrap_err();
 
     assert_eq!(report.syntax.as_ref().map(|syntax| syntax.line), Some(6));
@@ -284,7 +284,7 @@ fn the_message_prints_each_input_that_affects_the_transaction() {
 
     let mut inert = publishers();
     let interface = edit(TOKEN_TRANSFER, r#""optional": true }"#, r#""optional": true, "affects": false }"#);
-    inert.compile_interface(&edit(&interface, r#""spec": "sdp-intents@1.4""#, r#""spec": "sdp-intents@1.5""#)).unwrap();
+    inert.compile_interface(&interface).unwrap();
     assert!(compile_implementation(&unprinted, &inert).is_ok());
 
     let named = SYSTEM_TRANSFER.replace(" to {inputs.to}", "");

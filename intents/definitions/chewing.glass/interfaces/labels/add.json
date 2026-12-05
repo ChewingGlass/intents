@@ -1,11 +1,11 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/labels.add",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
-    "approvals": { "chewing.glass/sdp.labels.add": ["1.0.1"] }
+    "approvals": { "chewing.glass/sdp.labels.add": ["1.0.2"] }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
@@ -15,7 +15,8 @@
   ],
   "outputs": [],
   "display": "Label {inputs.addresses} as {inputs.labels}",
+  "keywords": ["name", "contact", "save address"],
   "postConditions": [
-    { "noOtherOutflows": { "from": "{inputs.owner}" }, "message": "nothing leaves {inputs.owner}" }
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

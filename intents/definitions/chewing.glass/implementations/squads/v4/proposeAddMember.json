@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.7",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposeAddMember",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.proposeAddMember@^1.1",
   "reads": { "next": "chewing.glass/squads.v4.propose.quote@^1" },
@@ -163,8 +163,7 @@
     {
       "invokesOnly": [
         "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
-      ],
-      "message": "only Squads instructions run"
+      ]
     }
   ]
 }

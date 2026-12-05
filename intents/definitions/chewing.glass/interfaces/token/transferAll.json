@@ -1,17 +1,17 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/token.transferAll",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/splToken.transferAll": [
-        "1.0.0"
+        "1.0.1"
       ],
       "chewing.glass/token2022.transferAll": [
-        "1.0.0"
+        "1.0.1"
       ]
     }
   },
@@ -33,19 +33,18 @@
   ],
   "outputs": [],
   "display": "Send all {inputs.mint} to {inputs.to}",
+  "keywords": ["empty"],
   "postConditions": [
     {
       "closes": {
         "from": "{inputs.from}",
         "mint": "{inputs.mint}"
-      },
-      "message": "{inputs.from} account of {inputs.mint} closes, holds nothing, and returns its rent to {inputs.from}"
+      }
     },
     {
       "noOtherOutflows": {
         "from": "{inputs.from}"
-      },
-      "message": "nothing else leaves {inputs.from}"
+      }
     }
   ]
 }

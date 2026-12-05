@@ -156,6 +156,7 @@ struct Hint {
     kind: AppliesKind,
     address: Option<sdp_intents_spec::Address>,
     discriminator: Vec<u8>,
+    bound: u64,
 }
 
 impl Hint {
@@ -167,6 +168,7 @@ impl Hint {
             kind: AppliesKind::try_from(applies.kind).ok()?,
             address: addresses.get(usize::from(applies.owner)).copied(),
             discriminator: applies.discriminator.get(..length)?.to_vec(),
+            bound: applies.bound(),
         })
     }
 
@@ -177,6 +179,10 @@ impl Hint {
 
         match (self.kind, other.kind) {
             (AppliesKind::InputEquals, AppliesKind::InputEquals) => self.address != other.address,
+            (AppliesKind::InputEquals, AppliesKind::InputNotEquals)
+            | (AppliesKind::InputNotEquals, AppliesKind::InputEquals) => self.address == other.address,
+            (AppliesKind::InputAtLeast, AppliesKind::InputAtMost) => self.bound > other.bound,
+            (AppliesKind::InputAtMost, AppliesKind::InputAtLeast) => self.bound < other.bound,
             (AppliesKind::InputPresent, AppliesKind::InputAbsent)
             | (AppliesKind::InputAbsent, AppliesKind::InputPresent)
             | (AppliesKind::InputEquals, AppliesKind::InputAbsent)
@@ -188,7 +194,10 @@ impl Hint {
             (AppliesKind::Owner, _)
             | (AppliesKind::InputPresent, _)
             | (AppliesKind::InputAbsent, _)
-            | (AppliesKind::InputEquals, _) => false,
+            | (AppliesKind::InputEquals, _)
+            | (AppliesKind::InputNotEquals, _)
+            | (AppliesKind::InputAtLeast, _)
+            | (AppliesKind::InputAtMost, _) => false,
         }
     }
 }

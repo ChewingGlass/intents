@@ -103,6 +103,16 @@ impl<'a> Interface<'a> {
         core::str::from_utf8(self.text(entry.kind)?).map(Some).map_err(|_| SpecError::BadCode)
     }
 
+    /// The spec minor version that the document states.
+    pub fn spec_minor(&self) -> u8 {
+        self.fixed().header.spec_minor
+    }
+
+    /// The label kind of output `output`, such as `multisig`, from spec 1.8.
+    pub fn output_kind(&self, output: u8) -> Result<Option<&'a str>, SpecError> {
+        self.input_kind(output | super::wire::OUTPUT_KIND)
+    }
+
     /// The values that the intent reports after it lands, or none before spec 1.3.
     pub fn landed_outputs(&self) -> Result<&'a [LandedOutputV1], SpecError> {
         match self.landed_fields()? {

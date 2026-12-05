@@ -536,10 +536,20 @@ mod tests {
         assert_eq!(
             plan.message,
             format!(
-                "chewing.glass/splToken.transfer@1.0.0\n\ntransfer 100 of {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet"
+                "chewing.glass/splToken.transfer@1.0.1\n\ntransfer 100 of {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet"
             )
         );
         assert_eq!(plan.intents[0].display, format!("Send 100 {USDC} to 9WzD…AWWM"));
+        assert_eq!(
+            plan.intents[0].guarantees,
+            [
+                format!("{FROM} sends at most 100 {USDC}"),
+                format!(
+                    "no other SOL or token leaves {FROM}, and its token accounts keep their owner, delegate and close authority"
+                ),
+                format!("{TO} receives at least 100 {USDC}"),
+            ]
+        );
         assert_eq!(plan.transaction.budget.compute_unit_limit, 36_000);
         assert_eq!(plan.transaction.priority_fee_lamports, 5_000);
         assert_eq!(
@@ -585,7 +595,7 @@ mod tests {
 
         let failed = planner.simulated(spl_result(300_000_000, SOL - 15_000 - ATA_RENT));
 
-        assert_eq!(failed, Err(PlanError::CheckFailed(format!("{FROM} sends at most 100 of {USDC}"))));
+        assert_eq!(failed, Err(PlanError::CheckFailed(format!("{FROM} sends at most 100 {USDC}"))));
     }
 
     #[test]
@@ -823,7 +833,7 @@ mod tests {
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
         let transfer = format!("transfer 0.25 SOL from {FROM} to {TO}");
 
-        let identity = "chewing.glass/system.token.transfer@1.0.0";
+        let identity = "chewing.glass/system.token.transfer@1.0.1";
         assert!(plan.message.starts_with(&format!("{identity}\n\n{transfer}")));
         assert!(plan.message.contains(&format!("\n\n{identity}\n\n{transfer}")));
         assert_eq!(plan.message.matches(identity).count(), 2);

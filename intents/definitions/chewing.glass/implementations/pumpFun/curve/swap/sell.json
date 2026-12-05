@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.7",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.swap.sell",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.swap@^1.2",
   "reads": { "quote": "chewing.glass/pumpFun.curve.swap.sell.quote@^1" },
@@ -66,7 +66,6 @@
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"],
-      "message": "only pump.fun instructions run" }
+    { "invokesOnly": ["6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P"] }
   ]
 }

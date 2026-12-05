@@ -24,8 +24,8 @@ pub use write::guarantee_text;
 
 use sdp_intents_spec::wire::{
     AccountV1, AppliesV1, ComputeNodeV1, ConditionV1, DocumentIdV1, EventFilterV1, InstructionV1, LandedV1, LiteralV1,
-    NameV1, OutcomeOutputV1, OutcomeV1, OutputBindingV1, PostConditionV1, ReadBindingV1, ReadOutputV1, SegmentV1,
-    SemverV1, StepInputV1, StepV1,
+    NameV1, OutcomeOutputV1, OutcomeV1, OutputBindingV1, PoolRefV1, PostConditionV1, ReadBindingV1, ReadOutputV1,
+    SegmentV1, SemverV1, StepInputV1, StepV1,
 };
 
 use sdp_intents_spec::RecipeKind;
@@ -67,6 +67,8 @@ struct Build<'c, 's> {
     instructions: Vec<InstructionV1>,
     instruction_accounts: Vec<u8>,
     applies: Vec<AppliesV1>,
+    /// The message of each `applies` check, or the default for none (spec 1.8).
+    applies_messages: Vec<PoolRefV1>,
     post_conditions: Vec<PostConditionV1>,
     output_bindings: Vec<OutputBindingV1>,
     names: Vec<NameV1>,
@@ -98,10 +100,12 @@ pub(crate) struct Later {
     pub(crate) spec_1_5: bool,
     pub(crate) spec_1_6: bool,
     pub(crate) spec_1_7: bool,
+    pub(crate) spec_1_8: bool,
 }
 
 impl Later {
-    /// Read bindings state spec 1.7, computed outputs spec 1.6, and a stable build spec 1.5, which add
+    /// A postcondition with no message, an `applies` bound or `notEquals`, or an `applies` message
+    /// states spec 1.8. Read bindings state spec 1.7, computed outputs spec 1.6, and a stable build spec 1.5, which add
     /// them. An implementation
     /// with events, landed outputs,
     /// or outcomes states spec 1.3, which adds them.
@@ -109,6 +113,10 @@ impl Later {
     /// state spec 1.1, which adds their extension, and every other implementation states 1.0.
     pub(crate) fn spec(self, recipe: RecipeKind) -> &'static str {
         let extended = matches!(recipe, RecipeKind::Flow | RecipeKind::Shielded | RecipeKind::Read);
+
+        if self.spec_1_8 {
+            return spec_of_minor(8);
+        }
 
         if self.spec_1_7 {
             return spec_of_minor(7);
@@ -143,6 +151,7 @@ impl<'c, 's> Build<'c, 's> {
             instructions: Vec::new(),
             instruction_accounts: Vec::new(),
             applies: Vec::new(),
+            applies_messages: Vec::new(),
             post_conditions: Vec::new(),
             output_bindings: Vec::new(),
             names: Vec::new(),

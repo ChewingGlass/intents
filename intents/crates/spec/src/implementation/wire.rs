@@ -91,6 +91,19 @@ wire_code! {
         InputPresent = 2,
         InputAbsent = 3,
         InputEquals = 4,
+        /// Spec 1.8 adds the next three. `owner` names the address that the input is not.
+        InputNotEquals = 5,
+        /// The unsigned input is at least the bound, in base units.
+        InputAtLeast = 6,
+        /// The unsigned input is at most the bound, in base units.
+        InputAtMost = 7,
+    }
+}
+
+impl AppliesKind {
+    /// Whether the kind compares an input with the `u64` bound that `AppliesV1::bound` holds.
+    pub fn is_bound(self) -> bool {
+        matches!(self, Self::InputAtLeast | Self::InputAtMost)
     }
 }
 
@@ -132,10 +145,19 @@ pub struct ImplementationDocV1 {
 pub struct AppliesV1 {
     pub kind: u8,
     pub value: ValueRefV1,
-    /// An address index: the owner for an owner check, and the expected value for `InputEquals`.
+    /// An address index: the owner for an owner check, and the address of `InputEquals` and
+    /// `InputNotEquals`.
     pub owner: u8,
     pub discriminator_len: u8,
+    /// An owner check's discriminator, or a bound check's bound as a little-endian `u64`.
     pub discriminator: [u8; 8],
+}
+
+impl AppliesV1 {
+    /// The bound of `InputAtLeast` and `InputAtMost`.
+    pub fn bound(&self) -> u64 {
+        u64::from_le_bytes(self.discriminator)
+    }
 }
 
 /// `payload` holds the source data, laid out as `AddressSource` reads it.

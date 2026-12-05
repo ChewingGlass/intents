@@ -79,13 +79,13 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
     assert!(organizations.contains(&"create the organization chewing.glass".to_owned()));
     assert!(!rest.iter().any(|step| step.starts_with("create the organization ")));
     assert!(
-        position("publish chewing.glass/token.transfer@1.0.0")
+        position("publish chewing.glass/token.transfer@1.1.0")
             < position("create the implementation index chewing.glass/system.token.transfer")
     );
 
     assert!(
         position("approve chewing.glass/system.token.transfer for chewing.glass/token.transfer")
-            < position("publish chewing.glass/system.token.transfer@1.0.0")
+            < position("publish chewing.glass/system.token.transfer@1.0.1")
     );
 
     assert!(steps.last().is_some_and(|step| step.starts_with("set the head of ")));

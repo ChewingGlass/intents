@@ -78,6 +78,18 @@ fn token_holds(guard: &TokenGuard, before: &[u8], after: &[u8]) -> Result<(), Gu
         check(change.is_some_and(|change| change >= min_change))?;
     }
 
+    // The assertions check a delegation whether or not the authorities are fixed, so this does too.
+    if let Some(delegation) = guard.delegation {
+        let delegate = after.get(DELEGATE).ok_or(GuardError::Violated)?;
+        let named = match delegation.to {
+            Some(to) => delegate.get(..4) == Some(&SOME[..]) && delegate.get(4..) == Some(&to.0[..]),
+            None => delegate.get(..4) == Some(&[0; 4][..]),
+        };
+        let delegated = after.get(DELEGATED_AMOUNT).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);
+
+        check(named && delegated.is_some_and(|delegated| delegated <= delegation.max))?;
+    }
+
     if !guard.authorities_fixed {
         return Ok(());
     }
@@ -85,21 +97,8 @@ fn token_holds(guard: &TokenGuard, before: &[u8], after: &[u8]) -> Result<(), Gu
     let unchanged = |range: core::ops::Range<usize>| {
         before.get(range.clone()).is_some() && before.get(range.clone()) == after.get(range)
     };
-    check(unchanged(OWNER) && unchanged(CLOSE_AUTHORITY))?;
 
-    match guard.delegation {
-        None => check(unchanged(DELEGATE)),
-        Some(delegation) => {
-            let delegate = after.get(DELEGATE).ok_or(GuardError::Violated)?;
-            let named = match delegation.to {
-                Some(to) => delegate.get(..4) == Some(&SOME[..]) && delegate.get(4..) == Some(&to.0[..]),
-                None => delegate.get(..4) == Some(&[0; 4][..]),
-            };
-            let delegated = after.get(DELEGATED_AMOUNT).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);
-
-            check(named && delegated.is_some_and(|delegated| delegated <= delegation.max))
-        }
-    }
+    check(unchanged(OWNER) && unchanged(CLOSE_AUTHORITY) && (guard.delegation.is_some() || unchanged(DELEGATE)))
 }
 
 /// A token account that the span closed holds no lamports, or no data once the runtime cleans it.
@@ -135,6 +134,26 @@ fn check(holds: bool) -> Result<(), GuardError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A `delegates` on an owner whose authorities no rule fixes still names its delegate, as the
+    /// Lighthouse assertion does.
+    #[test]
+    fn a_delegation_holds_without_fixed_authorities() {
+        let delegate = Address([9; 32]);
+        let unfixed = TokenGuard {
+            address: Address([1; 32]),
+            min_change: None,
+            authorities_fixed: false,
+            delegation: Some(crate::guards::Delegation { to: Some(delegate), max: 10 }),
+        };
+        let mut delegated = before();
+        delegated[72..76].copy_from_slice(&SOME);
+        delegated[76..108].copy_from_slice(&delegate.0);
+        delegated[121..129].copy_from_slice(&10u64.to_le_bytes());
+
+        assert_eq!(token_holds(&unfixed, &before(), &delegated), Ok(()));
+        assert_eq!(token_holds(&unfixed, &before(), &before()), Err(GuardError::Violated));
+    }
 
     fn guard(min_change: Option<i128>) -> TokenGuard {
         TokenGuard { address: Address([1; 32]), min_change, authorities_fixed: true, delegation: None }

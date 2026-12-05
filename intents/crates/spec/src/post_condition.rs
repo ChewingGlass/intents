@@ -34,10 +34,20 @@ pub struct PostConditionV1 {
     /// A range of the addresses table, for `InvokesOnly`. A `Delegates` holds its delegate here, as
     /// a `ValueRefV1` of the same two bytes, because it needs a fourth value.
     pub programs: RangeV1,
+    /// A message template before spec 1.8, and empty from it.
     pub message: PoolRefV1,
 }
 
 impl PostConditionV1 {
+    /// From spec 1.8 the renderer words each guarantee from its check, so a postcondition holds no
+    /// message. An earlier document holds one, which no reader prints.
+    pub fn check_message_absent(&self, spec_minor: u8) -> Result<(), crate::SpecError> {
+        match spec_minor < crate::GUARANTEES_MINOR || self.message == PoolRefV1::default() {
+            true => Ok(()),
+            false => Err(crate::SpecError::BadText),
+        }
+    }
+
     /// The delegate of a `Delegates` check.
     pub fn delegate(&self) -> ValueRefV1 {
         ValueRefV1 { source: self.programs.first, index: self.programs.count }

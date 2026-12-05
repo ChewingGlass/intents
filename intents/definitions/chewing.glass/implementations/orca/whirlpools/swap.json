@@ -1,14 +1,16 @@
 {
-  "spec": "sdp-intents@1.7",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.swap@^1.2",
   "reads": { "quote": "chewing.glass/orca.whirlpools.swap.quote@^1" },
   "annotations": { "builder": "The address is a placeholder until orca-builder is deployed." },
   "applies": [
-    { "value": "{inputs.pool}", "present": true }
+    { "value": "{inputs.pool}", "present": true },
+    { "value": "{inputs.sell}", "notEquals": "11111111111111111111111111111111", "message": "a SOL swap runs through orca.whirlpools.swap.fromSol" },
+    { "value": "{inputs.buy}", "notEquals": "11111111111111111111111111111111", "message": "a SOL swap runs through orca.whirlpools.swap.toSol" }
   ],
   "message": "swap {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} of {inputs.buy} in Orca pool {inputs.pool}",
   "recipe": {
@@ -31,7 +33,6 @@
     { "invokesOnly": [
         "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-      ],
-      "message": "only Orca Whirlpool and ATA instructions run" }
+      ] }
   ]
 }

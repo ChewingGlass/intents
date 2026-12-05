@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.executeConfig",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.executeConfig@^1.1",
   "applies": [
@@ -101,8 +101,7 @@
     {
       "invokesOnly": [
         "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
-      ],
-      "message": "only Squads instructions run"
+      ]
     }
   ]
 }

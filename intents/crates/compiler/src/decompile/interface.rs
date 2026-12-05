@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1};
+use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1, PoolRefV1, GUARANTEES_MINOR};
 use sdp_intents_spec::{AmountUnit, Interface, ValueSource};
 use serde_json::Value;
 
@@ -41,7 +41,9 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .zip(&names.outputs)
         .zip(0u8..)
         .map(|((output, name), index)| {
-            output_entry(output, name, interface.amount_unit(interface.output_amount_mint(index)?)?, &names)
+            let unit = interface.amount_unit(interface.output_amount_mint(index)?)?;
+
+            output_entry(output, name, Described { kind: interface.output_kind(index)?, unit, source: None }, &names)
         })
         .collect::<Result<_, _>>()?;
     let landed: Vec<Value> = interface
@@ -54,10 +56,20 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
     let post_conditions: Vec<Value> = interface
         .post_conditions()?
         .iter()
-        .map(|condition| post_condition(condition, interface.post_condition_message(condition)?, &names))
+        .map(|condition| {
+            let message = (condition.message != PoolRefV1::default())
+                .then(|| interface.post_condition_message(condition))
+                .transpose()?;
+
+            post_condition(condition, message, &names)
+        })
         .collect::<Result<_, _>>()?;
 
     let reads = super::sources::reads(&interface, &names, organizations)?;
+    let keywords: Vec<Value> = interface
+        .keywords()?
+        .map(|keyword| Ok::<_, DecompileError>(Value::from(super::utf8(keyword?)?)))
+        .collect::<Result<_, _>>()?;
     let spec = parts(&interface)?.spec();
 
     Ok(sparse_object([
@@ -73,6 +85,7 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         ("outputs", Some(Value::Array(outputs))),
         ("landedOutputs", super::json::non_empty(landed)),
         ("display", Some(Value::from(names.template(interface.display()?)?))),
+        ("keywords", super::json::non_empty(keywords)),
         ("postConditions", Some(Value::Array(post_conditions))),
     ]))
 }
@@ -89,6 +102,7 @@ fn parts(interface: &Interface<'_>) -> Result<Parts, DecompileError> {
         || interface.inputs()?.iter().any(|input| !input.affects());
 
     Ok(Parts {
+        guarantees: interface.spec_minor() >= GUARANTEES_MINOR,
         displays_outputs,
         lands: !interface.landed_outputs()?.is_empty(),
         suggests: interface.suggestions()?.is_some(),
@@ -131,11 +145,17 @@ fn input_entry(
     Ok(entry)
 }
 
-fn output_entry(output: &OutputV1, name: &str, unit: AmountUnit, names: &Names<'_>) -> Result<Value, DecompileError> {
+fn output_entry(
+    output: &OutputV1,
+    name: &str,
+    described: Described<'_>,
+    names: &Names<'_>,
+) -> Result<Value, DecompileError> {
     Ok(sparse_object([
         ("name", Some(Value::from(name))),
         ("type", Some(value_type(output.value_type()?))),
-        ("display", amount_display(unit, names)?),
+        ("display", amount_display(described.unit, names)?),
+        ("labelKind", described.kind.map(Value::from)),
     ]))
 }
 

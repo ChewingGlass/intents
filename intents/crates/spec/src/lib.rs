@@ -73,7 +73,10 @@ pub use implementation::{
     StepValue, StepVersions, Submitter, MAX_EVENT_LAYOUT_NODES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use intent::{Intent, IntentOptions};
-pub use interface::{check_minor_successor, AmountUnit, CompatError, InputSource, InputSourceKind, Interface};
+pub use interface::{
+    check_keywords, check_minor_successor, display_verb, AmountUnit, CompatError, InputSource, InputSourceKind,
+    Interface, KeywordError, MAX_KEYWORDS, MAX_KEYWORD_LEN,
+};
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::CheckKind;
 pub use refs::{ValueRef, ValueSource};
@@ -88,7 +91,7 @@ pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{
         DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
-        LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR,
+        GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR,
         SUGGESTIONS_MINOR,
     };
     pub use crate::implementation::{
@@ -96,16 +99,17 @@ pub mod wire {
         OutputBindingV1, ReadDocV1, ReadOutputV1, SegmentV1, ShieldedDocV1, StepInputV1, StepV1, NO_CONDITION,
         STEP_FACT_NULLIFIERS,
     };
+    pub use crate::implementation::{AppliesMessagesDocV1, ReadBindingV1, ReadBindingsDocV1};
     pub use crate::implementation::{BuildDocV1, ComputeDocV1, ComputeNodeV1, NameV1, NamesDocV1, BUILD_STABLE};
     pub use crate::implementation::{
         EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedDocV1, LandedV1, OutcomeOutputV1, OutcomeV1,
     };
-    pub use crate::implementation::{ReadBindingV1, ReadBindingsDocV1};
     pub use crate::intent::IntentDocV1;
+    pub use crate::interface::InterfaceKeywordsV1;
     pub use crate::interface::{
         InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceReadV1,
         InterfaceSourcesV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, ReadInputV1, INTERFACE_READ,
-        INTERFACE_SETTLES_LATER,
+        INTERFACE_SETTLES_LATER, OUTPUT_KIND,
     };
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};

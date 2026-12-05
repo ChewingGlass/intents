@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/multisig.create",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.create": ["2.0.0"]
+      "chewing.glass/squads.v4.create": ["2.0.1"]
     }
   },
   "inputs": [
@@ -16,11 +16,11 @@
     { "name": "threshold", "type": "u16" }
   ],
   "outputs": [
-    { "name": "multisig", "type": "address" }
+    { "name": "multisig", "type": "address", "labelKind": "multisig" }
   ],
   "display": "Create multisig of {inputs.members} needing {inputs.threshold} approvals, at {outputs.multisig}",
+  "keywords": ["squad", "safe"],
   "postConditions": [
-    { "noOtherOutflows": { "from": "{inputs.creator}" },
-      "message": "nothing leaves {inputs.creator} but multisig rent" }
+    { "noOtherOutflows": { "from": "{inputs.creator}" } }
   ]
 }

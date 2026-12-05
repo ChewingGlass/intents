@@ -3,7 +3,7 @@ use sdp_intents_spec::{
     AddressSource, AppliesKind, Implementation, Intent, Interface, RecipeKind, Segment, ValueRef, ValueSource,
 };
 
-use crate::borsh::is_value;
+use crate::borsh::{is_value, unsigned};
 use crate::{EngineError, Payers};
 
 /// The documents of one intent, after the checks that need no account data.
@@ -169,6 +169,19 @@ impl<'a> Documents<'a> {
 
             Ok(inputs.get(usize::from(input)).ok_or(EngineError::BadInput { input })?.optional())
         };
+        let present_value = |input: u8| -> Result<Option<&[u8]>, EngineError> {
+            let bytes = self.intent.input(input)?;
+
+            Ok(if optional(input)? { bytes.strip_prefix(&[1]) } else { Some(bytes) })
+        };
+        let expected = || self.implementation.addresses().map(|addresses| addresses.get(usize::from(applies.owner)));
+        let integer = |input: u8| -> Result<Option<u128>, EngineError> {
+            let inputs = self.interface.inputs()?;
+            let value_type = inputs.get(usize::from(input)).ok_or(EngineError::BadInput { input })?.value_type()?;
+            let value = present_value(input)?;
+
+            Ok(value.filter(|_| !value_type.array).and_then(|bytes| unsigned(value_type.base, bytes)))
+        };
 
         let holds = match AppliesKind::try_from(applies.kind)? {
             // An owner hint needs account data, so `Recipe::resolve` checks it.
@@ -176,12 +189,19 @@ impl<'a> Documents<'a> {
             AppliesKind::InputPresent => !optional(value.index)? || self.intent.input(value.index)?.first() == Some(&1),
             AppliesKind::InputAbsent => optional(value.index)? && self.intent.input(value.index)? == [0],
             AppliesKind::InputEquals => {
-                let expected = self.implementation.addresses()?.get(usize::from(applies.owner));
-                let bytes = self.intent.input(value.index)?;
-                let value = if optional(value.index)? { bytes.strip_prefix(&[1]) } else { Some(bytes) };
+                let value = present_value(value.index)?;
 
-                expected.is_some_and(|expected| value == Some(&expected.0[..]))
+                expected()?.is_some_and(|expected| value == Some(&expected.0[..]))
             }
+            AppliesKind::InputNotEquals => {
+                let value = present_value(value.index)?;
+
+                expected()?.is_some_and(|expected| value != Some(&expected.0[..]))
+            }
+            AppliesKind::InputAtLeast => {
+                integer(value.index)?.is_some_and(|value| value >= u128::from(applies.bound()))
+            }
+            AppliesKind::InputAtMost => integer(value.index)?.is_some_and(|value| value <= u128::from(applies.bound())),
         };
 
         if !holds {

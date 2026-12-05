@@ -44,7 +44,8 @@ fn an_amount_display_takes_its_decimals_from_a_u8() {
 
 #[test]
 fn an_interface_cannot_state_invokes_only() {
-    let text = edit(TOKEN_TRANSFER, r#"{ "noOtherOutflows": { "from": "{inputs.from}" },"#, r#"{ "invokesOnly": [],"#);
+    let text =
+        edit(TOKEN_TRANSFER, r#"{ "noOtherOutflows": { "from": "{inputs.from}" } }"#, r#"{ "invokesOnly": [] }"#);
     let report = compile_interface(&text, &publishers()).unwrap_err();
 
     assert_eq!(report.codes(), [Code::InvalidValue]);
@@ -65,9 +66,8 @@ const QUOTE: &str = r#"{
 
 /// `token.transfer` with a read that fills `amount`, a default memo, and a fresh key for `to`.
 fn sourced_transfer() -> String {
-    let text = edit(TOKEN_TRANSFER, r#""spec": "sdp-intents@1.4""#, r#""spec": "sdp-intents@1.5""#);
     let text = edit(
-        &text,
+        TOKEN_TRANSFER,
         r#""inputs": ["#,
         r#""reads": [{ "name": "quote", "interface": "chewing.glass/token.transfer.quote@^1",
                        "inputs": { "mint": "{inputs.mint}", "amount": "{inputs.amount}" } }],
@@ -141,7 +141,7 @@ fn a_read_names_a_read_interface() {
     let text = edit(&sourced_transfer(), "chewing.glass/token.transfer.quote@^1", "chewing.glass/token.transfer@^1");
     let text = edit(&text, r#""inputs": { "mint": "{inputs.mint}", "amount": "{inputs.amount}" }"#, r#""inputs": {}"#);
     let report = catalog
-        .compile_interface(&text.replace(r#""version": "1.0.0""#, r#""version": "1.1.0""#))
+        .compile_interface(&text.replace(r#""version": "1.1.0""#, r#""version": "1.2.0""#))
         .map(|_| ())
         .unwrap_err();
 
@@ -151,7 +151,7 @@ fn a_read_names_a_read_interface() {
 #[test]
 fn a_minor_version_can_add_input_sources() {
     let earlier = publishers().compile_interface(TOKEN_TRANSFER).unwrap().bytes.clone();
-    let later_text = sourced_transfer().replace(r#""version": "1.0.0""#, r#""version": "1.1.0""#);
+    let later_text = sourced_transfer().replace(r#""version": "1.1.0""#, r#""version": "1.2.0""#);
     let later = quote_catalog().compile_interface(&later_text).unwrap().bytes.clone();
 
     assert_eq!(
@@ -176,7 +176,6 @@ fn a_required_input_is_in_the_display_or_filled_or_optional() {
         r#"{ "name": "to", "type": "address" }"#,
         r#"{ "name": "to", "type": "address", "default": "{inputs.from}" }"#,
     );
-    let filled = edit(&filled, r#""spec": "sdp-intents@1.4""#, r#""spec": "sdp-intents@1.5""#);
     assert!(publishers().compile_interface(&filled).is_ok());
 
     let optional = edit(
@@ -190,10 +189,38 @@ fn a_required_input_is_in_the_display_or_filled_or_optional() {
 #[test]
 fn an_input_without_effect_states_spec_1_5() {
     let text = edit(TOKEN_TRANSFER, r#""optional": true }"#, r#""optional": true, "affects": false }"#);
-    let report = publishers().compile_interface(&text).map(|_| ()).unwrap_err();
-    assert_eq!(report.codes(), [Code::InvalidValue]);
+    let older = edit(&text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.4""#);
+    let report = publishers().compile_interface(&older).map(|_| ()).unwrap_err();
+    assert!(report.codes().contains(&Code::InvalidValue));
 
-    let text = edit(&text, r#""spec": "sdp-intents@1.4""#, r#""spec": "sdp-intents@1.5""#);
     let compiled = publishers().compile_interface(&text).map(|compiled| compiled.bytes.clone()).unwrap();
     assert!(!Interface::parse(&compiled).unwrap().inputs().unwrap().get(4).unwrap().affects());
+}
+
+/// From spec 1.8 the renderer words each guarantee, so a postcondition states no message. An
+/// earlier document still states one.
+#[test]
+fn a_postcondition_states_no_message_from_spec_1_8() {
+    let worded = edit(
+        TOKEN_TRANSFER,
+        r#"{ "noOtherOutflows": { "from": "{inputs.from}" } }"#,
+        r#"{ "noOtherOutflows": { "from": "{inputs.from}" }, "message": "nothing leaves {inputs.from}" }"#,
+    );
+    let report = publishers().compile_interface(&worded).map(|_| ()).unwrap_err();
+    assert_eq!(report.codes(), [Code::InvalidValue]);
+    assert_eq!(report.diagnostics.first().unwrap().pointer, "/postConditions/1/message");
+}
+
+#[test]
+fn keywords_are_lowercase_words_other_than_the_verb() {
+    let keywords = |words: &str| edit(TOKEN_TRANSFER, r#"["pay", "transfer"]"#, words);
+    let compiled = publishers().compile_interface(TOKEN_TRANSFER).unwrap().bytes.clone();
+    let interface = Interface::parse(&compiled).unwrap();
+    let words: Vec<&[u8]> = interface.keywords().unwrap().map(Result::unwrap).collect();
+    assert_eq!(words, [&b"pay"[..], b"transfer"]);
+
+    for refused in [r#"["send"]"#, r#"["Pay"]"#, r#"["pay", "pay"]"#, r#"["a", "b", "c", "d", "e", "f", "g", "h", "i"]"#] {
+        let report = publishers().compile_interface(&keywords(refused)).map(|_| ()).unwrap_err();
+        assert_eq!(report.codes(), [Code::InvalidValue], "{refused}");
+    }
 }

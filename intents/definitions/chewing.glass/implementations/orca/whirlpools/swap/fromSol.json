@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.7",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap.fromSol",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.swap@^1.2",
   "reads": { "quote": "chewing.glass/orca.whirlpools.swap.quote@^1" },
@@ -36,7 +36,6 @@
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
         "11111111111111111111111111111111",
         "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
-      ],
-      "message": "only Orca Whirlpool, ATA, System, and SPL Token instructions run" }
+      ] }
   ]
 }

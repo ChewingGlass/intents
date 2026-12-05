@@ -188,8 +188,8 @@ mod tests {
     fn names_exact_versions_and_compiles_to_the_same_bytes() {
         let value = decompiled(TRANSFER);
 
-        assert_eq!(value["interface"], "chewing.glass/token.transfer@1.0.0");
-        assert_eq!(value["implementation"], "chewing.glass/splToken.transfer@1.0.0");
+        assert_eq!(value["interface"], "chewing.glass/token.transfer@1.1.0");
+        assert_eq!(value["implementation"], "chewing.glass/splToken.transfer@1.0.1");
         assert_eq!(value["inputs"]["amount"], "100000000");
         assert_eq!(value["inputs"]["memo"], "rent");
         assert_eq!(value["options"], serde_json::json!({ "assertions": false }));

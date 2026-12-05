@@ -2,7 +2,7 @@
 //! of `DESIGN.md`, section 4.5. Each check compares an account before the transaction with the
 //! same account after it.
 
-use sdp_intents_engine::{NoAccounts, Recipe};
+use sdp_intents_engine::{Condition as EngineCondition, NoAccounts, Recipe};
 use sdp_intents_spec::wire::{PostConditionV1, RangeV1};
 use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef};
 
@@ -476,13 +476,35 @@ impl<'v, 'a> Verification<'v, 'a> {
 
     /// What the rent payer can spend on rent onchain: the new accounts' rent, but no more than the
     /// rent payer loses in the simulation less its fee. Another signer, such as the owner, can fund
-    /// a new account that a program creates.
+    /// a new account that a program creates. The lamports of an account that a `closes` returns to
+    /// the rent payer count as spent too, because the guards add them to its bound: a transfer of
+    /// everything to a new account pays the account's rent and gets the closed account's back.
     pub(crate) fn rent_cap(&self) -> u64 {
         let rent_payer = self.values.recipe.payers().rent;
         let fee = if rent_payer == self.values.recipe.payers().fee { self.fee } else { 0 };
-        let rent_payer_spend = self.lamport_loss(rent_payer).saturating_sub(fee);
+        let rent_payer_spend =
+            self.lamport_loss(rent_payer).saturating_add(self.closed_to(rent_payer)).saturating_sub(fee);
 
         self.funded_rent().min(rent_payer_spend)
+    }
+
+    /// The lamports before the transaction of the token accounts of `owner` that a `closes`
+    /// postcondition closes and that end with none.
+    fn closed_to(&self, owner: &Address) -> u64 {
+        let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return 0 };
+        let closed_mints: Vec<Address> = conditions
+            .filter_map(|condition| match condition {
+                Ok(EngineCondition::Closes { from, mint }) if from == *owner => Some(mint),
+                Ok(_) | Err(_) => None,
+            })
+            .collect();
+        let closed = |snapshot: &&Snapshot| {
+            snapshot.after.lamports == 0
+                && token_account(&snapshot.before)
+                    .is_some_and(|token| token.authority == *owner && closed_mints.contains(&token.mint))
+        };
+
+        self.snapshots.iter().filter(closed).map(|snapshot| snapshot.before.lamports).fold(0, u64::saturating_add)
     }
 
     fn lamport_loss(&self, address: &Address) -> u64 {

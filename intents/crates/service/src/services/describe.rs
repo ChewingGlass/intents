@@ -78,6 +78,9 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
         AppliesKind::InputPresent => format!("{subject} is present"),
         AppliesKind::InputAbsent => format!("{subject} is absent"),
         AppliesKind::InputEquals => format!("{subject} is {}", address(applies.owner)?),
+        AppliesKind::InputNotEquals => format!("{subject} is not {}", address(applies.owner)?),
+        AppliesKind::InputAtLeast => format!("{subject} is at least {} base units", applies.bound()),
+        AppliesKind::InputAtMost => format!("{subject} is at most {} base units", applies.bound()),
     })
 }
 

@@ -1,7 +1,9 @@
-//! `applies` hints: `{ "account", "owner", "discriminator" }`, `{ "value", "present" }`, and
-//! `{ "value", "equals" }`.
+//! `applies` hints: `{ "account", "owner", "discriminator" }`, `{ "value", "present" }`,
+//! `{ "value", "equals" }`, and from spec 1.8 `{ "value", "notEquals" }`, `{ "value", "atLeast" }` and
+//! `{ "value", "atMost" }`, whose bound is an integer in base units. Each takes an optional `message`
+//! that a client shows when the check fails.
 
-use sdp_intents_spec::wire::{AppliesV1, ValueRefV1};
+use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, ValueRefV1};
 use sdp_intents_spec::AppliesKind;
 
 use super::Build;
@@ -14,25 +16,59 @@ use crate::scope::{Allowed, Names};
 
 const DISCRIMINATOR_BYTES: usize = 8;
 
+/// A check and its message, or the default for none.
+struct Hint {
+    applies: AppliesV1,
+    message: PoolRefV1,
+}
+
 impl Build<'_, '_> {
     pub(super) fn read_applies(&mut self, node: &Node<'_>) {
         let Some(nodes) = node.array(self.sink) else {
             return;
         };
 
-        let hints: Vec<AppliesV1> = nodes.iter().filter_map(|hint| self.read_hint(hint)).collect();
-        self.applies.extend(hints);
+        for node in &nodes {
+            if let Some(hint) = self.read_hint(node) {
+                self.applies.push(hint.applies);
+                self.applies_messages.push(hint.message);
+            }
+        }
+
+        if self.applies_messages.iter().all(|message| *message == PoolRefV1::default()) {
+            self.applies_messages.clear();
+        }
     }
 
-    fn read_hint(&mut self, node: &Node<'_>) -> Option<AppliesV1> {
-        let mut object = node.object(self.sink)?;
+    /// Whether a check needs spec 1.8.
+    pub(super) fn applies_later(&self) -> bool {
+        let later = |applies: &AppliesV1| {
+            AppliesKind::try_from(applies.kind).is_ok_and(|kind| kind == AppliesKind::InputNotEquals || kind.is_bound())
+        };
 
-        let hint = if object.field("account").is_some() {
+        !self.applies_messages.is_empty() || self.applies.iter().any(later)
+    }
+
+    pub(super) fn applies_messages(&self) -> &[PoolRefV1] {
+        &self.applies_messages
+    }
+
+    fn read_hint(&mut self, node: &Node<'_>) -> Option<Hint> {
+        let mut object = node.object(self.sink)?;
+        let message = object.field("message").and_then(|message| self.read_message(&message));
+
+        let applies = if object.field("account").is_some() {
             self.read_owner_hint(&mut object)
         } else if object.field("present").is_some() {
             self.read_present_hint(&mut object)
         } else if object.field("equals").is_some() {
-            self.read_equals_hint(&mut object)
+            self.read_equals_hint(&mut object, "equals", AppliesKind::InputEquals)
+        } else if object.field("notEquals").is_some() {
+            self.read_equals_hint(&mut object, "notEquals", AppliesKind::InputNotEquals)
+        } else if object.field("atLeast").is_some() {
+            self.read_bound_hint(&mut object, "atLeast", AppliesKind::InputAtLeast)
+        } else if object.field("atMost").is_some() {
+            self.read_bound_hint(&mut object, "atMost", AppliesKind::InputAtMost)
         } else {
             self.sink.push(
                 Diagnostic::new(
@@ -41,14 +77,30 @@ impl Build<'_, '_> {
                     "an `applies` hint checks an account owner or an input",
                 )
                 .help(
-                    "write `{ \"account\", \"owner\" }`, `{ \"value\", \"present\" }`, or `{ \"value\", \"equals\" }`",
+                    "write `{ \"account\", \"owner\" }`, or `{ \"value\" }` with `present`, `equals`, `notEquals`, `atLeast` or `atMost`",
                 ),
             );
             None
         };
         object.finish(self.sink);
 
-        hint
+        Some(Hint { applies: applies?, message: message.unwrap_or_default() })
+    }
+
+    /// A message is plain text that a person reads, with no placeholder.
+    fn read_message(&mut self, node: &Node<'_>) -> Option<PoolRefV1> {
+        let text = node.str(self.sink)?;
+
+        if text.is_empty() || !sdp_intents_spec::text::signable_literal(text.as_bytes()) {
+            self.sink.push(
+                Diagnostic::new(Code::InvalidValue, &node.pointer, "an `applies` message is printable text")
+                    .help("write printable ASCII with no `{`, `}` or `|`"),
+            );
+
+            return None;
+        }
+
+        Some(self.pool.add(text.as_bytes()))
     }
 
     fn read_owner_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {
@@ -80,11 +132,36 @@ impl Build<'_, '_> {
         Some(AppliesV1 { kind: kind.into(), value: value?, ..AppliesV1::default() })
     }
 
-    fn read_equals_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {
+    fn read_equals_hint(&mut self, object: &mut Object<'_>, key: &str, kind: AppliesKind) -> Option<AppliesV1> {
         let value = object.required("value", self.sink).and_then(|value| self.read_input(&value));
-        let equals = object.required("equals", self.sink).and_then(|equals| self.read_literal_address(&equals));
+        let equals = object.required(key, self.sink).and_then(|equals| self.read_literal_address(&equals));
 
-        Some(AppliesV1 { kind: AppliesKind::InputEquals.into(), value: value?, owner: equals?, ..AppliesV1::default() })
+        Some(AppliesV1 { kind: kind.into(), value: value?, owner: equals?, ..AppliesV1::default() })
+    }
+
+    /// The bound is a decimal `u64` in base units, as a string, and the input an unsigned integer.
+    fn read_bound_hint(&mut self, object: &mut Object<'_>, key: &str, kind: AppliesKind) -> Option<AppliesV1> {
+        let value = object.required("value", self.sink).and_then(|value| self.read_input(&value));
+        let bound = object.required(key, self.sink).and_then(|bound| {
+            let parsed = bound.str(self.sink)?.parse::<u64>();
+
+            parsed
+                .map_err(|_| {
+                    self.sink.push(
+                        Diagnostic::new(Code::InvalidValue, &bound.pointer, "a bound is a `u64` in base units")
+                            .help("write a decimal integer as a string, such as `\"1000000000\"`"),
+                    );
+                })
+                .ok()
+        });
+
+        Some(AppliesV1 {
+            kind: kind.into(),
+            value: value?,
+            discriminator_len: u8::try_from(DISCRIMINATOR_BYTES).ok()?,
+            discriminator: bound?.to_le_bytes(),
+            ..AppliesV1::default()
+        })
     }
 
     /// A hint runs before the recipe, so it can name only inputs.

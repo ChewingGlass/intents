@@ -14,7 +14,7 @@ use sdp_intents_spec::{BaseType, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic, Report};
-use crate::envelope::{parse_json, SPEC, SPEC_1_1, SPEC_1_3, SPEC_1_4, SPEC_1_5};
+use crate::envelope::{parse_json, SPEC, SPEC_1_1, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8};
 use crate::id::Id;
 use crate::reader::{Node, Sink};
 use crate::scope::{Field, Schema};
@@ -60,6 +60,8 @@ struct InputDraft<'v> {
 struct OutputDraft<'v> {
     field: Field,
     display: Option<AmountDisplay<'v>>,
+    /// The kind of label that a client keeps for the output's address, such as `multisig`.
+    label_kind: Option<String>,
 }
 
 struct AmountDisplay<'v> {
@@ -112,13 +114,18 @@ struct Document<'d> {
     flags: u8,
     /// The owner and the name of the labels list that suggests input values.
     suggestions: Option<&'d Suggestion>,
-    /// The kind of each input that names one, by the input's index.
+    /// The kind of each input that names one, by the input's index, then of each output that names
+    /// one, by its index with `OUTPUT_KIND` set.
     input_kinds: &'d [(u8, String)],
     sources: &'d sources::SourceTables,
+    /// The document holds a field of spec 1.8.
+    guarantees: bool,
+    keywords: &'d [String],
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Parts {
+    pub(crate) guarantees: bool,
     pub(crate) displays_outputs: bool,
     pub(crate) lands: bool,
     pub(crate) suggests: bool,
@@ -126,11 +133,13 @@ pub(crate) struct Parts {
 }
 
 impl Parts {
-    /// An interface with input sources states spec 1.5, one with suggestions spec 1.4, and one with
-    /// landed outputs spec 1.3, which add them. One with an output display states spec 1.1, which
-    /// adds the extension, and every other interface states 1.0.
+    /// An interface with a postcondition and no message, or an output kind, states spec 1.8. One with
+    /// input sources states spec 1.5, one with suggestions spec 1.4, and one with landed outputs spec
+    /// 1.3, which add them. One with an output display states spec 1.1, which adds the extension, and
+    /// every other interface states 1.0.
     pub(crate) fn spec(self) -> &'static str {
         match self {
+            Parts { guarantees: true, .. } => SPEC_1_8,
             Parts { sources: true, .. } => SPEC_1_5,
             Parts { suggests: true, .. } => SPEC_1_4,
             Parts { lands: true, .. } => SPEC_1_3,

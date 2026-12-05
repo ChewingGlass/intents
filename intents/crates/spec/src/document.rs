@@ -11,8 +11,9 @@ pub const SPEC_MAJOR: u8 = 1;
 /// (4.5). 3 adds landed outputs, event layouts, event conditions, and a flow's outcomes (4.1, 4.19).
 /// 4 adds an interface's suggestions (4.5). 5 adds whether a program recipe's build is stable (4.7.1),
 /// and an interface's input sources (4.21). 6 adds a read's computed outputs (4.20). 7 adds an
-/// implementation's read bindings (4.21).
-pub const SPEC_MINOR: u8 = 7;
+/// implementation's read bindings (4.21). 8 renders each guarantee from its check, so a postcondition
+/// holds no message, and adds `applies` bounds and messages and output label kinds (4.1).
+pub const SPEC_MINOR: u8 = 8;
 
 /// The minor version that adds each part of the extension area. A writer states the lowest one
 /// that holds its fields, and a reader reads a part only from its version.
@@ -24,6 +25,7 @@ pub const BUILD_MINOR: u8 = 5;
 pub const SOURCES_MINOR: u8 = 5;
 pub const COMPUTE_MINOR: u8 = 6;
 pub const READ_BINDINGS_MINOR: u8 = 7;
+pub const GUARANTEES_MINOR: u8 = 8;
 
 wire_code! {
     pub enum DocumentKind {

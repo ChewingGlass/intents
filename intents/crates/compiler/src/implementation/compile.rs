@@ -3,7 +3,7 @@ use serde_json::Value;
 
 use crate::catalog::Catalog;
 use crate::diagnostic::Report;
-use crate::envelope::{check_stated_spec, parse_json, read_envelope, root};
+use crate::envelope::{check_stated_spec, parse_json, read_envelope, root, states_messages};
 use crate::reader::Sink;
 use crate::resolve::read_implements;
 use crate::scope::{Allowed, Names};
@@ -50,7 +50,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
         build.read_landed(&landed);
     }
 
-    build.read_post_conditions(&mut object);
+    build.read_post_conditions(&mut object, states_messages(envelope.as_ref()));
 
     build.read_recipe_names(&mut object, recipe.as_ref());
 
@@ -64,6 +64,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
             spec_1_5: recipe.stable_build,
             spec_1_6: !build.computed_outputs.is_empty(),
             spec_1_7: !build.read_bindings.is_empty(),
+            spec_1_8: build.guarantees(),
         };
         let wanted = later.spec(recipe.kind);
         check_stated_spec(envelope.as_ref(), wanted, "implementation", &pointer, build.sink);

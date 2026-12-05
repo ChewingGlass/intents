@@ -1,15 +1,16 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/stakeProgram.delegate",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.delegate@^1.2",
   "annotations": {
     "builder": "The address is a placeholder until stake-builder is deployed."
   },
   "applies": [
-    { "account": "{inputs.validator}", "owner": "Vote111111111111111111111111111111111111111" }
+    { "account": "{inputs.validator}", "owner": "Vote111111111111111111111111111111111111111" },
+    { "value": "{inputs.amount}", "atLeast": "1000000000", "message": "the stake program delegates at least 1 SOL" }
   ],
   "message": "stake {inputs.amount} SOL from {inputs.owner} in new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",
   "recipe": {
@@ -28,7 +29,6 @@
     "outputs": { "sol": "systemProgram" }
   },
   "postConditions": [
-    { "invokesOnly": ["11111111111111111111111111111111", "Stake11111111111111111111111111111111111111"],
-      "message": "only System and Stake program instructions run" }
+    { "invokesOnly": ["11111111111111111111111111111111", "Stake11111111111111111111111111111111111111"] }
   ]
 }

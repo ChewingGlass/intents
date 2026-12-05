@@ -1,14 +1,16 @@
-use sdp_intents_spec::wire::{InputV1, PostConditionV1, ValueRefV1, INTERFACE_READ, INTERFACE_SETTLES_LATER};
+use sdp_intents_spec::wire::{
+    InputV1, PoolRefV1, PostConditionV1, ValueRefV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
+};
 use sdp_intents_spec::{BaseType, ValueType};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
-use crate::envelope::{check_stated_spec, read_envelope, reported, root};
+use crate::envelope::{check_stated_spec, read_envelope, reported, root, states_messages};
 use crate::id::Id;
 use crate::limits;
-use crate::post_condition::{read_post_condition, Output};
+use crate::post_condition::{read_post_condition, Allows, Output};
 use crate::reader::{Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Schema};
@@ -50,7 +52,8 @@ impl Build {
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
         self.check_landed_units(&landed_drafts);
-        let post_conditions = self.post_conditions(&mut object, &names);
+        let post_conditions = self.post_conditions(&mut object, &names, states_messages(envelope.as_ref()));
+        let keywords = self.keywords(&mut object, display.as_deref());
         let flags = self.settlement(&mut object) | if read { INTERFACE_READ } else { 0 };
 
         let pointer = object.pointer().to_owned();
@@ -60,9 +63,22 @@ impl Build {
         object.finish(&mut self.sink);
         self.check_schema(&pointer, &schema, &inputs, &post_conditions);
 
-        let input_kinds: Vec<(u8, String)> =
-            drafts.iter().zip(0u8..).filter_map(|(draft, index)| Some((index, draft.label_kind.clone()?))).collect();
+        self.check_landed_kinds(&landed_drafts);
+        let output_kinds = output_drafts
+            .iter()
+            .zip(0u8..)
+            .filter_map(|(draft, index)| Some((index | OUTPUT_KIND, draft.label_kind.clone()?)));
+        let input_kinds: Vec<(u8, String)> = drafts
+            .iter()
+            .zip(0u8..)
+            .filter_map(|(draft, index)| Some((index, draft.label_kind.clone()?)))
+            .chain(output_kinds)
+            .collect();
+        let guarantees = post_conditions.iter().any(|condition| condition.message == PoolRefV1::default())
+            || input_kinds.iter().any(|(entry, _)| entry & OUTPUT_KIND != 0)
+            || !keywords.is_empty();
         let parts = Parts {
+            guarantees,
             displays_outputs: output_mints.iter().any(|mint| *mint != ValueRefV1::default()),
             lands: !schema.landed.is_empty(),
             suggests: suggestions.is_some() || !input_kinds.is_empty(),
@@ -90,6 +106,8 @@ impl Build {
             suggestions: suggestions.as_ref(),
             input_kinds: &input_kinds,
             sources: &sources,
+            guarantees,
+            keywords: &keywords,
         };
 
         let bytes = self.write(&envelope, document)?;
@@ -166,6 +184,36 @@ impl Build {
             .collect()
     }
 
+    /// `"keywords"`: words that find the interface besides its verb, such as `earn`.
+    fn keywords(&mut self, object: &mut Object<'_>, display: Option<&[u8]>) -> Vec<String> {
+        let Some(node) = object.field("keywords") else { return Vec::new() };
+        let Some(nodes) = node.array(&mut self.sink) else { return Vec::new() };
+        let keywords: Vec<String> =
+            nodes.iter().filter_map(|keyword| keyword.str(&mut self.sink).map(str::to_owned)).collect();
+        let checked =
+            sdp_intents_spec::check_keywords(keywords.iter().map(String::as_bytes), display.unwrap_or_default());
+
+        if let Err(error) = checked {
+            self.sink.push(
+                Diagnostic::new(Code::InvalidValue, &node.pointer, error.to_string())
+                    .help("list at most 8 distinct words of 1 to 24 lowercase letters or spaces, other than the verb"),
+            );
+        }
+
+        keywords
+    }
+
+    /// A landed output is a value, not an account that a client keeps, so it names no label kind.
+    fn check_landed_kinds(&mut self, drafts: &[OutputDraft<'_>]) {
+        if drafts.iter().any(|draft| draft.label_kind.is_some()) {
+            self.sink.push(Diagnostic::new(
+                Code::InvalidValue,
+                "/landedOutputs",
+                "a landed output names no `labelKind`",
+            ));
+        }
+    }
+
     /// The planner reads a landed output's decimals from the chain, so its display names a mint.
     fn check_landed_units(&mut self, drafts: &[OutputDraft<'_>]) {
         let decimals = drafts
@@ -204,7 +252,12 @@ impl Build {
         });
     }
 
-    pub(super) fn post_conditions(&mut self, object: &mut Object<'_>, names: &Names<'_>) -> Vec<PostConditionV1> {
+    pub(super) fn post_conditions(
+        &mut self,
+        object: &mut Object<'_>,
+        names: &Names<'_>,
+        message: bool,
+    ) -> Vec<PostConditionV1> {
         let nodes =
             object.field("postConditions").and_then(|conditions| conditions.array(&mut self.sink)).unwrap_or_default();
 
@@ -213,7 +266,7 @@ impl Build {
             .filter_map(|condition| {
                 let output = Output { pool: &mut self.pool, addresses: &mut self.addresses };
 
-                read_post_condition(condition, names, false, output, &mut self.sink)
+                read_post_condition(condition, names, Allows { invokes_only: false, message }, output, &mut self.sink)
             })
             .collect()
     }
@@ -324,12 +377,7 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let source = super::sources::read_source(object.field("from"), object.field("default"), object.field("new"), sink);
     let no_effect = object.field("affects").and_then(|affects| affects.bool(sink)) == Some(false);
-    let label_kind = object.field("labelKind").and_then(|kind| {
-        let text = kind.str(sink)?;
-        let checked = sdp_intents_spec::labels::check_kind(text).map(|()| text.to_owned());
-
-        checked.map_err(|error| sink.push(Diagnostic::new(Code::InvalidValue, &kind.pointer, error.to_string()))).ok()
-    });
+    let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
     object.finish(sink);
 
     Some(InputDraft {
@@ -342,6 +390,13 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
         no_effect,
         failed: value_type.is_none(),
     })
+}
+
+fn read_label_kind(kind: &Node<'_>, sink: &mut Sink) -> Option<String> {
+    let text = kind.str(sink)?;
+    let checked = sdp_intents_spec::labels::check_kind(text).map(|()| text.to_owned());
+
+    checked.map_err(|error| sink.push(Diagnostic::new(Code::InvalidValue, &kind.pointer, error.to_string()))).ok()
 }
 
 /// An `intent` input is an intent that the signer states, and an `intent` output one that the
@@ -398,12 +453,13 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let name = name_node.as_ref().and_then(|name| name.str(sink).map(str::to_owned));
     let value_type = object.required("type", sink).and_then(|value_type| read_value_type(&value_type, sink));
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
+    let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
     object.finish(sink);
 
     let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
     let field = Field { name: name?, shape: Shape { value_type: value_type?, optional: false } };
 
-    Some(OutputDraft { field, display })
+    Some(OutputDraft { field, display, label_kind })
 }
 
 /// The display places the decimal point with the mint's decimals, or with a `u8` that holds them, so

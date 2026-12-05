@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/program.upgrade",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/bpf.program.upgrade": ["1.0.1"]
+      "chewing.glass/bpf.program.upgrade": ["1.0.2"]
     }
   },
   "inputs": [
@@ -47,8 +47,7 @@
     {
       "noOtherOutflows": {
         "from": "{inputs.authority}"
-      },
-      "message": "nothing leaves {inputs.authority}"
+      }
     }
   ]
 }

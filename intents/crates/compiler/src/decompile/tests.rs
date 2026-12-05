@@ -404,8 +404,8 @@ fn a_flow_compiles_only_when_its_steps_prove_its_guarantees() {
 
     let unbounded = |text: &str| {
         text.replace(
-            r#""noOutflow": { "from": "{inputs.from}", "mint": "{inputs.mint}" },"#,
-            r#""noOtherOutflows": { "from": "{inputs.from}" },"#,
+            r#""noOutflow": { "from": "{inputs.from}", "mint": "{inputs.mint}" }"#,
+            r#""noOtherOutflows": { "from": "{inputs.from}" }"#,
         )
     };
     let (mut catalog, flow) = catalog_and_flow(unbounded);

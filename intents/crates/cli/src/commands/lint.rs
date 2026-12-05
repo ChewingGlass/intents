@@ -369,7 +369,7 @@ mod tests {
     fn the_id_and_version_match_the_place_of_the_file() {
         let tree = tree(vec![
             Definition::at("chewing.glass/interfaces/token/transfer.json", TOKEN_TRANSFER),
-            Definition::at("chewing.glass/implementations/sol/transfer/1.0.1.json", SYSTEM_TRANSFER),
+            Definition::at("chewing.glass/implementations/sol/transfer/9.9.9.json", SYSTEM_TRANSFER),
         ]);
 
         let reports = lint(&tree);

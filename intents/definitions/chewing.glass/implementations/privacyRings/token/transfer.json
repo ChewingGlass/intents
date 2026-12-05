@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.1",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.transfer",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
   "applies": [{ "value": "{inputs.memo}", "present": false }],
@@ -38,14 +38,12 @@
   },
   "postConditions": [
     {
-      "noOutflow": { "from": "{inputs.from}", "mint": "{inputs.mint}" },
-      "message": "{inputs.from} sends none of {inputs.mint} from its public balance"
+      "noOutflow": { "from": "{inputs.from}", "mint": "{inputs.mint}" }
     },
     {
       "invokesOnly": [
         "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
-      ],
-      "message": "only privacy ring pool runs"
+      ]
     }
   ]
 }

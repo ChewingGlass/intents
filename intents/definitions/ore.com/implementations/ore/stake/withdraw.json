@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "ore.com/ore.stake.withdraw",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "ore.com/stake.withdraw@^1",
   "annotations": {
@@ -48,7 +48,6 @@
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"],
-      "message": "only ORE Stake and ATA instructions run" }
+    { "invokesOnly": ["stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] }
   ]
 }

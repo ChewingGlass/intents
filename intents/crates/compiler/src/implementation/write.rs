@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
-    BuildDocV1, ComputeDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1, LandedDocV1, LiteralV1,
-    NamesDocV1, ReadBindingsDocV1, ReadDocV1, BUILD_STABLE,
+    AppliesMessagesDocV1, BuildDocV1, ComputeDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1,
+    LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, BUILD_STABLE,
 };
 
 use sdp_intents_spec::{
@@ -75,8 +75,9 @@ impl Build<'_, '_> {
             writer.extension(&read);
         }
 
-        let computes = !self.computed_outputs.is_empty();
-        let binds = !self.read_bindings.is_empty();
+        let worded = self.guarantees();
+        let computes = !self.computed_outputs.is_empty() || worded;
+        let binds = !self.read_bindings.is_empty() || worded;
 
         if !self.names.is_empty() || self.lands() || stable_build || computes || binds {
             let names = NamesDocV1 { names: writer.table(&self.names) };
@@ -103,6 +104,11 @@ impl Build<'_, '_> {
         if binds {
             let bindings = writer.table(&self.read_bindings);
             writer.read_bindings(&ReadBindingsDocV1 { bindings });
+        }
+
+        if worded {
+            let messages = writer.table(self.applies_messages());
+            writer.applies_messages(&AppliesMessagesDocV1 { messages });
         }
 
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
@@ -217,7 +223,14 @@ fn flow_step_documents<'a>(
     })
 }
 
-/// The text of the flow's guarantee at `condition`, for an error that names it.
+/// The flow's guarantee at `condition`, for an error that names it, such as `outflow 1`. The interface's
+/// postconditions count first.
 pub fn guarantee_text(flow: FlowDocuments<'_>, condition: usize) -> String {
-    String::from_utf8_lossy(flow.guarantee_message(condition).unwrap_or_default()).into_owned()
+    let key = flow
+        .guarantee_check(condition)
+        .ok()
+        .and_then(|kind| crate::post_condition::CHECKS.iter().find(|check| check.kind == kind))
+        .map_or("postcondition", |check| check.key);
+
+    format!("{key} {condition}")
 }

@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.create",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.create@^2",
   "message": "create Squads multisig {outputs.multisig} at create key {inputs.createKey} with members {inputs.members}, each able to propose, vote and execute, {inputs.threshold} of whom approve a transaction, with no config authority and no time lock; {inputs.creator} pays its rent",
@@ -33,7 +33,6 @@
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"],
-      "message": "only Squads instructions run" }
+    { "invokesOnly": ["SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"] }
   ]
 }

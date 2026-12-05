@@ -4,16 +4,17 @@ use sdp_intents_spec::wire::{PostConditionV1, ValueRefV1};
 use sdp_intents_spec::{CheckKind, SpecError, ValueRef};
 use serde_json::{Map, Value};
 
-use super::json::object;
+use super::json::sparse_object;
 use super::names::Names;
 use super::DecompileError;
 use crate::encoding::base58;
 use crate::post_condition::{Check, Slot, CHECKS};
 
-/// `message` is the compiled template that `condition.message` names.
+/// `message` is the compiled template that `condition.message` names, which only a document before
+/// spec 1.8 holds.
 pub(super) fn post_condition(
     condition: &PostConditionV1,
-    message: sdp_intents_spec::Template<'_>,
+    message: Option<sdp_intents_spec::Template<'_>>,
     names: &Names<'_>,
 ) -> Result<Value, DecompileError> {
     let kind = CheckKind::try_from(condition.check)?;
@@ -31,7 +32,9 @@ pub(super) fn post_condition(
         | CheckKind::Closes => arguments(condition, form, names)?,
     };
 
-    Ok(object([(form.key, body), ("message", Value::from(names.template(message)?))]))
+    let message = message.map(|message| names.template(message).map(Value::from)).transpose()?;
+
+    Ok(sparse_object([(form.key, Some(body)), ("message", message)]))
 }
 
 fn arguments(condition: &PostConditionV1, form: &Check, names: &Names<'_>) -> Result<Value, DecompileError> {

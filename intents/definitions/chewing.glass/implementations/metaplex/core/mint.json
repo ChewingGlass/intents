@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.7",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.core.mint",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/collectible.mint@^1.1",
   "reads": { "quote": "chewing.glass/metaplex.core.mint.quote@^1" },
@@ -33,7 +33,6 @@
     "outputs": { "sol": "systemProgram" }
   },
   "postConditions": [
-    { "invokesOnly": ["CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"],
-      "message": "only Metaplex Core instructions run" }
+    { "invokesOnly": ["CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"] }
   ]
 }

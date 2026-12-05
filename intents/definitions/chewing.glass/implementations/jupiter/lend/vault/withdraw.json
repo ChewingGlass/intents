@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/jupiter.lend.vault.withdraw",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.2",
   "annotations": { "builder": "The address is a placeholder until jupiter-lend-builder is deployed." },
@@ -66,7 +66,6 @@
     { "invokesOnly": [
         "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-      ],
-      "message": "only Jupiter Lend and ATA instructions run" }
+      ] }
   ]
 }

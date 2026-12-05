@@ -1,7 +1,9 @@
 //! Post conditions, which interfaces and implementations write the same way:
-//! `{ "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" }, "message": "…" }`.
+//! `{ "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } }`.
+//! From spec 1.8 the renderer words each guarantee from its check, so a postcondition states no
+//! `message`. A document of an earlier spec states one, which no reader prints.
 
-use sdp_intents_spec::wire::{PostConditionV1, RangeV1, ValueRefV1};
+use sdp_intents_spec::wire::{PoolRefV1, PostConditionV1, RangeV1, ValueRefV1};
 use sdp_intents_spec::{Address, BaseType, CheckKind};
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -93,21 +95,39 @@ pub struct Output<'w> {
     pub addresses: &'w mut AddressTable,
 }
 
-/// `allow_invokes_only` is false for an interface, because an interface names no programs.
+/// What the document allows of a postcondition.
+#[derive(Clone, Copy)]
+pub struct Allows {
+    /// False for an interface, because an interface names no programs.
+    pub invokes_only: bool,
+    /// True for a document that states a spec before 1.8.
+    pub message: bool,
+}
+
 pub fn read_post_condition(
     node: &Node<'_>,
     names: &Names<'_>,
-    allow_invokes_only: bool,
+    allows: Allows,
     output: Output<'_>,
     sink: &mut Sink,
 ) -> Option<PostConditionV1> {
     let mut object = node.object(sink)?;
-    let message = object.required("message", sink).and_then(|message| compile_template(&message, names, sink));
+    let message_node = object.field("message");
+
+    if let (Some(node), false) = (&message_node, allows.message) {
+        sink.push(
+            Diagnostic::new(Code::InvalidValue, &node.pointer, "a postcondition states no message from spec 1.8")
+                .at_key()
+                .help("delete `message`. The renderer words each guarantee from its check."),
+        );
+    }
+
+    let message = message_node.map(|message| compile_template(&message, names, sink));
     let check = find_check(&object, sink)?;
     let body = object.required(check.key, sink)?;
     object.finish(sink);
 
-    if check.kind == CheckKind::InvokesOnly && !allow_invokes_only {
+    if check.kind == CheckKind::InvokesOnly && !allows.invokes_only {
         sink.push(
             Diagnostic::new(Code::InvalidValue, &body.pointer, "an interface cannot state `invokesOnly`")
                 .at_key()
@@ -117,8 +137,11 @@ pub fn read_post_condition(
         return None;
     }
 
-    let mut condition =
-        PostConditionV1 { check: check.kind.into(), message: output.pool.add(&message?), ..PostConditionV1::default() };
+    let message = match message {
+        Some(message) => output.pool.add(&message?),
+        None => PoolRefV1::default(),
+    };
+    let mut condition = PostConditionV1 { check: check.kind.into(), message, ..PostConditionV1::default() };
 
     if check.kind == CheckKind::InvokesOnly {
         condition.programs = read_programs(&body, output.addresses, sink)?;

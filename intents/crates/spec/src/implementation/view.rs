@@ -49,7 +49,7 @@ impl<'a> Implementation<'a> {
         self.document.extension()
     }
 
-    pub(super) fn spec_minor(&self) -> u8 {
+    pub fn spec_minor(&self) -> u8 {
         self.fixed().header.spec_minor
     }
 

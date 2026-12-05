@@ -251,8 +251,8 @@ mod tests {
 
     fn transfer() -> Value {
         json!({
-            "interface": "chewing.glass/token.transfer@1.0.0",
-            "implementation": "chewing.glass/system.token.transfer@1.0.0",
+            "interface": "chewing.glass/token.transfer@1.1.0",
+            "implementation": "chewing.glass/system.token.transfer@1.0.1",
             "inputs": {
                 "from": bs58::encode([3; 32]).into_string(),
                 "to": bs58::encode([4; 32]).into_string(),

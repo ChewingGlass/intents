@@ -133,13 +133,17 @@ pub struct InterfaceSuggestionsV1 {
     pub input_kinds: TableRefV1,
 }
 
-/// The kind of the suggestions for one input, such as `kamino.vault`.
+/// The kind of the suggestions for one input, such as `kamino.vault`, or the kind of one output.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InputKindV1 {
+    /// The input, or from spec 1.8 the output with [`OUTPUT_KIND`] set.
     pub input: u8,
     pub kind: PoolRefV1,
 }
+
+/// Marks an `InputKindV1` that names an output, such as a multisig that the intent creates.
+pub const OUTPUT_KIND: u8 = 0x80;
 
 impl LandedOutputV1 {
     pub fn value_type(&self) -> Result<ValueType, SpecError> {

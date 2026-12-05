@@ -9,6 +9,7 @@
 extern crate alloc;
 
 mod error;
+mod guarantee;
 mod intent;
 mod names;
 mod stated;

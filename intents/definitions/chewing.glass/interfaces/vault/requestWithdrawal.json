@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/vault.requestWithdrawal",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.1"]
+      "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.2"]
     }
   },
   "settlement": "async",
@@ -24,9 +24,7 @@
   ],
   "display": "Request withdrawal of {inputs.amount} {outputs.escrowMint} from {inputs.vault}, paid later in {inputs.asset}",
   "postConditions": [
-    { "delegates": { "from": "{inputs.owner}", "mint": "{outputs.escrowMint}", "to": "{outputs.escrowDelegate}", "max": "{inputs.amount}" },
-      "message": "{outputs.escrowDelegate} may take at most {inputs.amount} of {outputs.escrowMint} from {inputs.owner}" },
-    { "noOtherOutflows": { "from": "{inputs.owner}" },
-      "message": "nothing leaves {inputs.owner} now" }
+    { "delegates": { "from": "{inputs.owner}", "mint": "{outputs.escrowMint}", "to": "{outputs.escrowDelegate}", "max": "{inputs.amount}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]
 }

@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.7",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/marinade.liquid",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.liquid@^1.2",
   "reads": { "quote": "chewing.glass/marinade.liquid.quote@^1" },
@@ -63,7 +63,6 @@
     "outputs": { "sol": "systemProgram", "liquidMint": "msolMint" }
   },
   "postConditions": [
-    { "invokesOnly": ["MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"],
-      "message": "only Marinade and ATA instructions run" }
+    { "invokesOnly": ["MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] }
   ]
 }

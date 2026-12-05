@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/sdp.registry.setHead",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.setHead@^1.2",
   "message": "make {outputs.kind} {inputs.document} head as {inputs.authority}, in place of {outputs.previous}",
@@ -34,8 +34,7 @@
     {
       "invokesOnly": [
         "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
-      ],
-      "message": "only registry instructions run"
+      ]
     }
   ]
 }

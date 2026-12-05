@@ -2,7 +2,8 @@
 //!
 //! The message is what a signer reads and signs. It names a token by its mint address, because
 //! anyone can name a token "USDC", unless a name prints a label in its place: a derived name of the
-//! implementation, or a label from the signer's own book. It refuses text that is not printable
+//! implementation, or a label from the signer's own book. Native SOL, the System program as a mint,
+//! is `SOL` in both columns, because no other mint can hold that address. It refuses text that is not printable
 //! ASCII, so that no character can look like another. The display is for people, and shortens
 //! addresses. `DESIGN.md`, section 4.5, gives the rules.
 
@@ -56,7 +57,7 @@ impl<C: Chain> Values<'_, '_, C> {
                 let items =
                     items.iter().map(|item| self.named_value(item, &typed, column)).collect::<Result<Vec<_>, _>>()?;
 
-                Ok(format!("[{}]", items.join(", ")))
+                Ok(list_text(items, column))
             }
             (value, _) => self.named_value(value, &typed, column),
         }
@@ -97,9 +98,7 @@ fn render_value(
         }
         Value::Signed(integer) => with_decimals(integer.to_string(), decimals),
         Value::Bool(value) => value.to_string(),
-        Value::Address(address) if column == Column::Display && base == BaseType::Mint && *address == NATIVE_MINT => {
-            "SOL".to_owned()
-        }
+        Value::Address(address) if base == BaseType::Mint && *address == NATIVE_MINT => "SOL".to_owned(),
         Value::Address(address) if column == Column::Display && base == BaseType::Address => {
             shortened(&base58(address))
         }
@@ -112,11 +111,19 @@ fn render_value(
         Value::List(items) => {
             let items =
                 items.iter().map(|item| render_value(item, base, decimals, column)).collect::<Result<Vec<_>, _>>()?;
-            format!("[{}]", items.join(", "))
+            list_text(items, column)
         }
     };
 
     Ok(rendered)
+}
+
+/// One item as itself, and several joined with commas. An empty list reads as `none` in a message.
+fn list_text(items: Vec<String>, column: Column) -> String {
+    match (items.is_empty(), column) {
+        (true, Column::Message) => "none".to_owned(),
+        _ => items.join(", "),
+    }
 }
 
 // The base58 alphabet.

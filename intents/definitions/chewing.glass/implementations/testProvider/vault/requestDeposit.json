@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/testProvider.vault.requestDeposit",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "index": {
     "deprecated": {
       "endOfLife": "2027-06-30"
@@ -29,9 +29,7 @@
     "outputs": { "shareMint": "shareMint" }
   },
   "postConditions": [
-    { "invokesOnly": ["11111111111111111111111111111111", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"],
-      "message": "only System and token instructions run" },
-    { "inflow": { "to": "{accounts.wallet}", "mint": "{inputs.asset}", "min": "{inputs.amount}" },
-      "message": "provider wallet {accounts.wallet} receives at least {inputs.amount} of {inputs.asset}" }
+    { "invokesOnly": ["11111111111111111111111111111111", "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"] },
+    { "inflow": { "to": "{accounts.wallet}", "mint": "{inputs.asset}", "min": "{inputs.amount}" } }
   ]
 }

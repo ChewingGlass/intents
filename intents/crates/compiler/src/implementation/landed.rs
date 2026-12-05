@@ -443,9 +443,9 @@ mod tests {
         let mut catalog = deposits();
         let in_post_condition = edit(
             KAMINO_DEPOSIT,
-            r#""message": "only Kamino vault and ATA instructions run" }"#,
-            r#""message": "only Kamino vault and ATA instructions run" },
-    { "inflow": { "to": "{inputs.owner}", "mint": "{outputs.shareMint}", "min": "{landed.sharesMinted}" }, "message": "m" }"#,
+            r#""postConditions": ["#,
+            r#""postConditions": [
+    { "inflow": { "to": "{inputs.owner}", "mint": "{outputs.shareMint}", "min": "{landed.sharesMinted}" } },"#,
         );
         let as_output = edit(&in_post_condition, "{landed.sharesMinted}", "{outputs.sharesMinted}");
         let in_message = edit(KAMINO_DEPOSIT, "for at least {inputs.minShares}", "for {landed.sharesMinted}");
@@ -476,7 +476,7 @@ mod tests {
     #[test]
     fn an_implementation_with_events_states_spec_1_3() {
         let mut catalog = deposits();
-        let older = edit(KAMINO_DEPOSIT, r#""spec": "sdp-intents@1.3""#, r#""spec": "sdp-intents@1.0""#);
+        let older = edit(KAMINO_DEPOSIT, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.0""#);
 
         assert_eq!(codes(&mut catalog, &older), [Code::InvalidValue]);
     }

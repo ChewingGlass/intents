@@ -1,18 +1,18 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/token.transfer",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/system.token.transfer": ["1.0.0"],
-      "chewing.glass/system.token.transfer.memo": ["1.0.0"],
-      "chewing.glass/splToken.transfer.memo": ["1.0.0"],
-      "chewing.glass/splToken.transfer": ["1.0.0"],
-      "chewing.glass/token2022.transfer": ["1.0.1"],
-      "chewing.glass/privacyRings.token.transfer": ["1.0.1"],
+      "chewing.glass/system.token.transfer": ["1.0.1"],
+      "chewing.glass/system.token.transfer.memo": ["1.0.1"],
+      "chewing.glass/splToken.transfer.memo": ["1.0.1"],
+      "chewing.glass/splToken.transfer": ["1.0.1"],
+      "chewing.glass/token2022.transfer": ["1.0.2"],
+      "chewing.glass/privacyRings.token.transfer": ["1.0.2"],
       "chewing.glass/privacyRings.token.transfer.shieldFirst": ["2.0.0"]
     }
   },
@@ -25,10 +25,9 @@
   ],
   "outputs": [],
   "display": "Send {inputs.amount} {inputs.mint} to {inputs.to}",
+  "keywords": ["pay", "transfer"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" },
-      "message": "{inputs.from} sends at most {inputs.amount} of {inputs.mint}" },
-    { "noOtherOutflows": { "from": "{inputs.from}" },
-      "message": "nothing else leaves {inputs.from}" }
+    { "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
+    { "noOtherOutflows": { "from": "{inputs.from}" } }
   ]
 }

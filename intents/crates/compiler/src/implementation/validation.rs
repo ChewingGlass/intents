@@ -5,9 +5,10 @@ use sdp_intents_spec::{
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::limits;
-use crate::post_condition::{read_post_condition, Output};
+use crate::post_condition::{read_post_condition, Allows, Output};
 use crate::reader::Object;
 use crate::scope::{Allowed, Names};
+use sdp_intents_spec::wire::PoolRefV1;
 
 use super::{recipe, Build};
 /// The input that a postcondition names as a sender or a receiver.
@@ -43,12 +44,21 @@ impl Build<'_, '_> {
         }
     }
 
+    /// Whether the implementation holds a field of spec 1.8: a postcondition with no message, or an
+    /// `applies` check or message of that spec.
+    pub(super) fn guarantees(&self) -> bool {
+        let unworded = self.post_conditions.iter().any(|condition| condition.message == PoolRefV1::default());
+
+        unworded || self.applies_later()
+    }
+
     /// Whether the implementation holds any table of spec 1.3.
     pub(super) fn lands(&self) -> bool {
         !(self.events.is_empty() && self.landed.is_empty() && self.outcomes.is_empty())
     }
 
-    pub(super) fn read_post_conditions(&mut self, object: &mut Object<'_>) {
+    /// `message` is true for a document that states a spec before 1.8.
+    pub(super) fn read_post_conditions(&mut self, object: &mut Object<'_>, message: bool) {
         let Some(nodes) = object.field("postConditions").and_then(|conditions| conditions.array(self.sink)) else {
             return;
         };
@@ -62,7 +72,7 @@ impl Build<'_, '_> {
             .filter_map(|condition| {
                 let output = Output { pool: &mut self.pool, addresses: &mut self.addresses };
 
-                read_post_condition(condition, &names, true, output, self.sink)
+                read_post_condition(condition, &names, Allows { invokes_only: true, message }, output, self.sink)
             })
             .collect();
 
