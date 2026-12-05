@@ -4,7 +4,7 @@
 // of `POST /v1/intents` as any intent.
 
 import type { Bunker, Input, LabelEntry } from "@sdp/intents-client/service";
-import { MINTS, VAULTS } from "@/known";
+import { kindOf } from "@/names";
 
 /// An organization list's entry, with the organization that publishes the list.
 export interface Suggestion extends LabelEntry {
@@ -78,19 +78,19 @@ export function batches(entries: LabelEntry[]): LabelEntry[][] {
   );
 }
 
-/// The kind that a new label of an input's value starts with.
-export function inputKind(input: Input): string {
-  if (input.labelKind !== null) return input.labelKind;
-  if (input.type === "mint") return "mint";
-
-  return input.name === "vault" ? "vault" : "wallet";
+/// The kind of an input's entries: its label kind, or `mint` for a mint, or else `null`.
+export function entryKind(input: Input): string | null {
+  return input.labelKind ?? (input.type === "mint" ? "mint" : null);
 }
 
-/// The kind that a new label of an address in a message starts with.
-export function addressKind(address: string): string {
-  if (MINTS.some((mint) => mint.address === address)) return "mint";
+/// The kind that a new label of an input's value starts with.
+export function inputKind(input: Input): string {
+  return entryKind(input) ?? "wallet";
+}
 
-  return VAULTS.some((vault) => vault.address === address) ? "vault" : "wallet";
+/// The kind that a new label of an address in a message starts with: the kind that a list gives it.
+export function addressKind(address: string, entries: Suggestion[]): string {
+  return kindOf(address, entries) ?? "wallet";
 }
 
 /// A plan of one `labels.add` into the book of a bunker's vault. The bunker signs for the vault, and

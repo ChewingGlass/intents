@@ -1,17 +1,14 @@
-// The surfnet's cheatcodes fund the account that a browser wallet spends from, with SOL and the
-// tokens that the first intents use. A key that a real wallet holds then needs nothing on mainnet.
+// The surfnet's cheatcodes fund the account that a browser wallet spends from, with SOL and each
+// mint that the chosen organizations' lists name. A key that a real wallet holds then needs nothing
+// on mainnet.
 
 import { createStore } from "@sdp/intents-client/store";
 import { useSyncExternalStore } from "react";
 import { bunkerOf } from "@/bunker";
-import { MINTS } from "@/known";
 import { surfnetRpc } from "@/rpc";
 
 const FUNDED_LAMPORTS = 10_000_000_000;
 const FUNDED_TOKEN_UNITS = 1_000_000_000;
-// biome-ignore lint/security/noSecrets: a public mainnet address.
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-const FUNDED_TOKENS = ["USDC", "USDT"];
 
 const funded = createStore<ReadonlySet<string>>(new Set());
 
@@ -23,25 +20,31 @@ export function useFunded(address: string | null): boolean {
   );
 }
 
+/// A mint to fund, with the token program that owns it.
+export interface FundedMint {
+  mint: string;
+  program: string;
+}
+
 /// Funds the connected wallet's own account and its bunker's vault, so that it can spend in either
 /// mode. Each address is funded once in a page.
-export async function fundWallet(owner: string): Promise<void> {
+export async function fundWallet(owner: string, mints: FundedMint[]): Promise<void> {
   const bunker = await bunkerOf(owner);
 
   for (const address of [owner, bunker.vault].filter((address) => !funded.get().has(address))) {
-    await fundOnSurfnet(address);
+    await fundOnSurfnet(address, mints);
   }
 }
 
-export async function fundOnSurfnet(address: string): Promise<void> {
+export async function fundOnSurfnet(address: string, mints: FundedMint[]): Promise<void> {
   await cheat("surfnet_setAccount", [address, { lamports: FUNDED_LAMPORTS }]);
 
-  for (const mint of MINTS.filter((listed) => FUNDED_TOKENS.includes(listed.symbol))) {
+  for (const { mint, program } of mints) {
     await cheat("surfnet_setTokenAccount", [
       address,
-      mint.address,
+      mint,
       { amount: FUNDED_TOKEN_UNITS },
-      TOKEN_PROGRAM,
+      program,
     ]);
   }
 

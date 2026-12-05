@@ -1,5 +1,5 @@
+import { TokenAmount } from "@/components/TokenAmount";
 import { describe } from "@/errors";
-import { tokenAmount } from "@/known";
 import { useRing, useShield } from "@/queries";
 
 const SHIELDED_LAMPORTS = 1_000_000_000;
@@ -37,7 +37,9 @@ export function PrivacyRing() {
             <span className="dr-value ring-value">
               {(wallet.lamports / LAMPORTS_PER_SOL).toLocaleString()} SOL
               {Object.entries(wallet.tokens ?? {}).map(([mint, amount]) => (
-                <span key={mint}>· {tokenAmount(mint, amount)}</span>
+                <span key={mint}>
+                  · <TokenAmount mint={mint} amount={amount} />
+                </span>
               ))}
               <button
                 type="button"

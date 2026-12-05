@@ -3,8 +3,8 @@ import { useId, useState } from "react";
 import { shortAddress } from "@/known";
 import { labelRuns } from "@/label-runs";
 import { bookProblem, holds, kindProblem, labelProblem } from "@/labels";
-import { nameOf } from "@/message";
-import { useBook, useBunker, useWallets } from "@/queries";
+import { nameOf } from "@/names";
+import { useBook, useBunker, useListEntries, useWallets } from "@/queries";
 
 const KINDS = ["wallet", "mint", "vault"];
 
@@ -41,11 +41,12 @@ export function AddLabel({ address, kind }: { address: string; kind: string }) {
 export function LabelForm(props: { address: string; kind: string; onClose: () => void }) {
   const book = useBook().data?.entries ?? [];
   const wallets = useWallets().data ?? [];
+  const entries = useListEntries();
   const current = book.find((entry) => entry.address === props.address);
   const [typedLabel, setLabel] = useState<string | null>(null);
   const [typedKind, setKind] = useState<string | null>(null);
   const [tried, setTried] = useState(false);
-  const label = typedLabel ?? current?.label ?? nameOf(props.address, wallets) ?? "";
+  const label = typedLabel ?? current?.label ?? nameOf(props.address, wallets, entries) ?? "";
   const kind = typedKind ?? current?.kind ?? props.kind;
   const kindsId = useId();
 

@@ -34,8 +34,10 @@ import { errorMessage } from "@/errors";
 import { explorerUrl, programError, shortAddress } from "@/known";
 import { addressKind } from "@/labels";
 import { balanceChanges } from "@/landed";
-import { nameOf, sections, tokens } from "@/message";
-import { useBook, useBunker } from "@/queries";
+import { sections, tokens } from "@/message";
+import { nameOf } from "@/names";
+import { useBook, useBunker, useListEntries } from "@/queries";
+import { keepRendered } from "@/rendered";
 import { surfnetRpc } from "@/rpc";
 import {
   type Action,
@@ -94,6 +96,12 @@ export function Console(props: Props) {
   const failed = last !== undefined && !last.outcome.ok;
   const finished = latest !== null && action === null && !failed;
   const reported = useRef(false);
+  const requestText = JSON.stringify(props.request);
+  const answer = latest?.answer ?? null;
+
+  useEffect(() => {
+    if (answer !== null) keepRendered(requestText, answer);
+  }, [answer, requestText]);
 
   useEffect(() => {
     if (finished && !reported.current) {
@@ -773,6 +781,7 @@ function Approval({ message, wallets }: { message: string; wallets: Wallet[] }) 
   const [labeling, setLabeling] = useState<string | null>(null);
   const book = useBook().data?.entries ?? [];
   const onLabel = (useBunker().data ?? null) === null ? null : setLabeling;
+  const entries = useListEntries();
   const labeled = new Set(book.map((entry) => entry.address));
 
   return (
@@ -796,7 +805,7 @@ function Approval({ message, wallets }: { message: string; wallets: Wallet[] }) 
           <LabelForm
             key={labeling}
             address={labeling}
-            kind={addressKind(labeling)}
+            kind={addressKind(labeling, entries)}
             onClose={() => setLabeling(null)}
           />
         )}
@@ -818,11 +827,12 @@ function Parts(props: {
   onLabel: ((address: string) => void) | null;
 }) {
   const { onLabel } = props;
+  const entries = useListEntries();
 
   return props.parts.map((part, index) => (
     // biome-ignore lint/suspicious/noArrayIndexKey: a part's position in its section is its identity.
     <span key={index} className="approval-part">
-      {tokens(part, props.wallets).map((token, at) =>
+      {tokens(part, props.wallets, entries).map((token, at) =>
         "text" in token ? (
           token.text
         ) : (
@@ -928,6 +938,8 @@ function ServiceResult({ outcome }: { outcome: Outcome<Answer> }) {
 }
 
 export function SendResult({ outcome, wallets }: { outcome: Outcome<Landed>; wallets: Wallet[] }) {
+  const entries = useListEntries();
+
   if (!outcome.ok) {
     return (
       <div className="result">
@@ -939,7 +951,7 @@ export function SendResult({ outcome, wallets }: { outcome: Outcome<Landed>; wal
 
   const { signature, changes } = outcome.value;
   const shown = changes.filter(
-    (change) => change.asset !== "SOL" || nameOf(change.owner, wallets) !== null
+    (change) => change.asset !== "SOL" || nameOf(change.owner, wallets, entries) !== null
   );
 
   return (
@@ -956,11 +968,12 @@ export function SendResult({ outcome, wallets }: { outcome: Outcome<Landed>; wal
           {shown.map((change) => (
             <li key={`${change.owner} ${change.asset}`}>
               <span title={change.owner}>
-                {nameOf(change.owner, wallets) ?? shortAddress(change.owner)}
+                {nameOf(change.owner, wallets, entries) ?? shortAddress(change.owner)}
               </span>
               <span className={change.delta.startsWith("-") ? "change-out" : "change-in"}>
                 {change.delta}{" "}
-                {change.asset.length > 12 ? shortAddress(change.asset) : change.asset}
+                {nameOf(change.asset, [], entries) ??
+                  (change.asset.length > 12 ? shortAddress(change.asset) : change.asset)}
               </span>
             </li>
           ))}
@@ -972,8 +985,9 @@ export function SendResult({ outcome, wallets }: { outcome: Outcome<Landed>; wal
 
 /// A refusal that names a program's error leads with it. The whole error follows, folded.
 export function ErrorView({ error }: { error: CallError }) {
+  const entries = useListEntries();
   const whole = [error.message, ...error.logs].join("\n");
-  const refused = programError(whole);
+  const refused = programError(whole, (address) => nameOf(address, [], entries));
   const [headline = ""] = error.message.split("\n");
 
   return (

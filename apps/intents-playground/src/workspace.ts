@@ -19,8 +19,7 @@ import {
   type Output,
   planRequest,
 } from "@/intent";
-import { MINTS, VAULTS } from "@/known";
-import type { Suggestion } from "@/labels";
+import { entryKind, type Suggestion } from "@/labels";
 import {
   useBunker,
   useConnectedWallet,
@@ -167,25 +166,22 @@ function walletNamed(wallets: Wallet[], name: string): string {
   return wallets.find((wallet) => wallet.name === name)?.address ?? wallets[0]?.address ?? "";
 }
 
-/// A first intent that works: the connected wallet, else the treasury, sends one unit of USDC to bob,
-/// or deposits it in a vault. An integer starts at 1. A stated intent, bytes and text start empty.
-/// An input that the interface's suggestions offer starts at the same value when the list holds it.
+/// A first intent that works: the connected wallet, else the treasury, sends one unit of the list's
+/// first mint to bob, or deposits it in the list's first vault. An integer starts at 1. A stated
+/// intent, bytes and text start empty. An input that the suggestions offer starts at their first.
+/// An organization orders its list, so its first entries are the ones that its first intents take.
 function defaults(
   document: InterfaceDocument,
   wallets: Wallet[],
   suggestions: Suggestion[] | null
 ): FormValues {
   const mine = wallets.find((wallet) => wallet.mine === true);
-  const suggested = (input: Input, known: string): string => {
-    const offered = (suggestions ?? []).filter((entry) => entry.kind === input.labelKind);
-
-    return (offered.find((entry) => entry.address === known) ?? offered[0])?.address ?? known;
-  };
+  const suggested = (input: Input): string | undefined =>
+    (suggestions ?? []).find((entry) => entry.kind === entryKind(input))?.address;
   const value = (input: Input): string => {
     if (input.optional) return "";
-    if (input.type === "mint") return suggested(input, MINTS[1]?.address ?? "");
-    if (input.type === "address" && (input.name === "vault" || input.labelKind === "vault"))
-      return suggested(input, VAULTS[0]?.address ?? "");
+    const first = suggested(input);
+    if (first !== undefined) return first;
     if (input.type === "address" && input.signer)
       return mine?.address ?? walletNamed(wallets, "treasury");
     if (input.type === "address") return walletNamed(wallets, "bob");

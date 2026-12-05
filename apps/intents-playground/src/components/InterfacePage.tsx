@@ -13,12 +13,15 @@ import { InputField, IntentJsonField } from "@/components/InputField";
 import { PrivacyRing } from "@/components/PrivacyRing";
 import { PrivateBunker } from "@/components/PrivateBunker";
 import { WalletMenu } from "@/components/WalletMenu";
-import { type FormValues, renderTemplate, witnessKey } from "@/intent";
+import { type FormValues, witnessKey } from "@/intent";
 import type { Suggestion } from "@/labels";
 import { useBunker, useImplementationVersion } from "@/queries";
+import { type Rendered, useRendered } from "@/rendered";
 
 interface Props {
   listed: ListedInterface;
+  /// The plan request that the form writes. The service's words for it replace the templates.
+  request: object;
   document: InterfaceDocument;
   values: FormValues;
   wallets: Wallet[];
@@ -36,9 +39,12 @@ interface Props {
 
 /// The interface as an endpoint: its display is the title, its inputs are the form, and its
 /// postconditions read as guarantees. Each implementation shows whether its `applies` checks hold.
+/// The templates show as the interface writes them until the service plans the request and renders
+/// them.
 export function InterfacePage(props: Props) {
   const { listed, document, values, wallets } = props;
   const relay = useBunker().data?.relay;
+  const rendered = useRendered(JSON.stringify(props.request));
 
   return (
     <section className="interface-page">
@@ -52,7 +58,7 @@ export function InterfacePage(props: Props) {
               )}
               {document.read && <span className="badge badge-gray header-badge">read</span>}
             </div>
-            <h1 className="page-title">{renderTemplate(document.display, values, wallets)}</h1>
+            <h1 className="page-title">{rendered?.display ?? document.display}</h1>
           </div>
           <WalletMenu />
         </div>
@@ -108,7 +114,7 @@ export function InterfacePage(props: Props) {
 
         {!document.read && <PrivateBunker />}
 
-        {document.read ? <ReadNote /> : <Guarantees {...props} />}
+        {document.read ? <ReadNote /> : <Guarantees {...props} rendered={rendered} />}
 
         <Implementations {...props} />
         {props.candidates?.some((candidate) => candidate.recipe === "shielded") === true && (
@@ -134,8 +140,9 @@ function ReadNote() {
 }
 
 /// The interface's guarantees, which every implementation keeps, then what the selected
-/// implementation adds. An implementation can add guarantees and never remove one.
-function Guarantees({ document, values, wallets, implementation }: Props) {
+/// implementation adds. An implementation can add guarantees and never remove one. Once the service
+/// plans the request, its sentences replace the checks.
+function Guarantees({ document, implementation, rendered }: Props & { rendered: Rendered | null }) {
   const read = useImplementationVersion(implementation?.id ?? null, implementation?.shown ?? null);
   const added = (read.data?.document.postConditions ?? []).map(checkText);
   const message = read.data?.document.message;
@@ -147,17 +154,24 @@ function Guarantees({ document, values, wallets, implementation }: Props) {
         <div className="callout callout-amber">
           This is a request. It settles later, outside this transaction, so no guarantee here covers
           what comes back.
-          {message !== undefined && <> {renderTemplate(message, values, wallets)}.</>}
+          {message !== undefined && <> {message}.</>}
         </div>
       )}
-      <GuaranteeList conditions={document.postConditions} values={values} wallets={wallets} />
-      {implementation !== null && (
+      {rendered !== null && rendered.guarantees.length > 0 ? (
+        <>
+          <div className="section-sub">The service's words for this plan</div>
+          <GuaranteeList conditions={rendered.guarantees} />
+        </>
+      ) : (
+        <GuaranteeList conditions={document.postConditions} />
+      )}
+      {(rendered === null || rendered.guarantees.length === 0) && implementation !== null && (
         <>
           <div className="section-sub">{implementation.id} adds</div>
           {added.length === 0 ? (
             <div className="section-sub">nothing beyond the interface's guarantees</div>
           ) : (
-            <GuaranteeList conditions={added} values={values} wallets={wallets} />
+            <GuaranteeList conditions={added} />
           )}
         </>
       )}
@@ -165,13 +179,13 @@ function Guarantees({ document, values, wallets, implementation }: Props) {
   );
 }
 
-function GuaranteeList(props: { conditions: string[]; values: FormValues; wallets: Wallet[] }) {
+function GuaranteeList(props: { conditions: string[] }) {
   return (
     <ul className="guarantees">
       {props.conditions.map((condition) => (
         <li key={condition}>
           <span className="check">✓</span>
-          {renderTemplate(condition, props.values, props.wallets)}
+          {condition}
         </li>
       ))}
     </ul>

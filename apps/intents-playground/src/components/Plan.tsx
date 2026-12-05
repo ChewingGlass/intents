@@ -1,6 +1,8 @@
 import type { Recipe, SignStep } from "@sdp/intents-client/service";
 import { JsonView } from "@/components/JsonView";
-import { explorerUrl, PROGRAMS, shortAddress } from "@/known";
+import { explorerUrl, shortAddress } from "@/known";
+import { nameOf } from "@/names";
+import { useListEntries } from "@/queries";
 import type { Verified } from "@/verifier";
 
 export function Row({ label, value }: { label: string; value: string }) {
@@ -80,16 +82,20 @@ export function ProposedAs({ step }: { step: SignStep }) {
 }
 
 /// Each instruction with its part of the segment: `verify_intent`, a built instruction, or an
-/// onchain check.
+/// onchain check. Every other instruction after a `verify_intent` writes, checks or closes the
+/// segment's memory (`DESIGN.md`, 4.6).
 export function Instructions({ step }: { step: SignStep }) {
-  const part = (position: number, program: string) => {
+  const entries = useListEntries();
+  const part = (position: number) => {
     if (step.intents.some((planned) => planned.verify === position)) return "verify_intent";
     if (
       step.intents.some((planned) => position >= planned.span.start && position < planned.span.end)
     )
       return "built";
 
-    return PROGRAMS[program] === "Lighthouse" ? "check" : "";
+    return step.intents.some((planned) => planned.verify !== null && planned.verify < position)
+      ? "check"
+      : "";
   };
 
   return (
@@ -111,9 +117,10 @@ export function Instructions({ step }: { step: SignStep }) {
             <tr key={position}>
               <td>{position}</td>
               <td>
-                {PROGRAMS[instruction.programAddress] ?? shortAddress(instruction.programAddress)}
+                {nameOf(instruction.programAddress, [], entries) ??
+                  shortAddress(instruction.programAddress)}
               </td>
-              <td>{part(position, instruction.programAddress)}</td>
+              <td>{part(position)}</td>
               <td>{step.simulation.unitsByInstruction[position] ?? "builtin"}</td>
               <td>{instruction.accounts.length}</td>
               <td>{atob(instruction.data).length} B</td>

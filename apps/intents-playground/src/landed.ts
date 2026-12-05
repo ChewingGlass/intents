@@ -1,7 +1,6 @@
 // What a landed transaction changed, read from the surfnet through the dev server's `/rpc`: each
 // token balance by owner and mint, and the SOL of each account that the transaction names.
 
-import { MINTS } from "@/known";
 import { surfnetRpc } from "@/rpc";
 
 export interface BalanceChange {
@@ -93,7 +92,7 @@ function tokenChanges(before: TokenBalance[], after: TokenBalance[]): BalanceCha
     .filter(({ delta }) => delta !== 0n)
     .map(({ balance, delta }) => ({
       owner: balance.owner ?? "",
-      asset: MINTS.find((mint) => mint.address === balance.mint)?.symbol ?? balance.mint,
+      asset: balance.mint,
       delta: decimal(delta, balance.uiTokenAmount.decimals),
     }));
 }

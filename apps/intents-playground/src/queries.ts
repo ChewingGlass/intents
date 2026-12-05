@@ -25,6 +25,8 @@ import { api, type Wallet } from "@/api";
 import { bunkerMode, bunkerOf } from "@/bunker";
 import { type LabelRun, labelRuns } from "@/label-runs";
 import { type Suggestion, suggestionsOf } from "@/labels";
+import { NATIVE_DECIMALS, NATIVE_MINT } from "@/names";
+import { surfnetRpc } from "@/rpc";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -140,6 +142,62 @@ export function useSuggestions(id: string | null): Suggestion[] | null {
     () => (id === null || list === undefined ? null : suggestionsOf(id, list.entries)),
     [id, list]
   );
+}
+
+/// Every entry of each organization list that an interface of the registry names, with its publisher.
+export function useListEntries(): Suggestion[] {
+  const ids = useSuggestionLists();
+  const lists = useQueries({
+    queries: ids.map((id) => ({ queryKey: ["labels", id], queryFn: () => api.labelList(id) })),
+  });
+  const loaded = lists.map((list) => list.data?.entries.length ?? -1).join(",");
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `loaded` changes when a list loads.
+  return useMemo(
+    () => ids.flatMap((id, at) => suggestionsOf(id, lists[at]?.data?.entries ?? [])),
+    [ids.join(","), loaded]
+  );
+}
+
+const MintAccounts = (value: unknown) =>
+  (Reflect.get((value ?? {}) as object, "result") as { value?: unknown[] } | undefined)?.value ??
+  [];
+
+/// The decimals and the token program of each mint, from the surfnet. A mint never changes them.
+export function useMintFacts(mints: string[]): Map<string, MintFact> {
+  const key = [...new Set(mints)].sort();
+  const facts = useQuery({
+    queryKey: ["mint-facts", ...key],
+    queryFn: async () => {
+      const answer = await surfnetRpc("getMultipleAccounts", [key, { encoding: "jsonParsed" }]);
+      return MintAccounts(answer).map(mintFact);
+    },
+    enabled: key.length > 0,
+  });
+
+  return useMemo(() => {
+    const read = key.flatMap((mint, at) => {
+      const fact = facts.data?.[at];
+      return fact === undefined || fact === null ? [] : [[mint, fact] as const];
+    });
+    return new Map([[NATIVE_MINT, { decimals: NATIVE_DECIMALS, program: NATIVE_MINT }], ...read]);
+    // biome-ignore lint/correctness/useExhaustiveDependencies: the key lists the mints.
+  }, [key.join(","), facts.data]);
+}
+
+export interface MintFact {
+  decimals: number;
+  program: string;
+}
+
+function mintFact(account: unknown): MintFact | null {
+  const owner = Reflect.get((account ?? {}) as object, "owner");
+  const decimals = (account as { data?: { parsed?: { info?: { decimals?: unknown } } } } | null)
+    ?.data?.parsed?.info?.decimals;
+
+  return typeof owner === "string" && typeof decimals === "number"
+    ? { decimals, program: owner }
+    : null;
 }
 
 /// Each organization list that an interface of the registry names in `suggestions`, by id.

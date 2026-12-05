@@ -5,8 +5,7 @@ import { useState } from "react";
 import type { Wallet } from "@/api";
 import { AddLabel } from "@/components/AddLabel";
 import type { FormValues } from "@/intent";
-import { MINTS, VAULTS } from "@/known";
-import { inputKind, type Suggestion } from "@/labels";
+import { entryKind, inputKind, type Suggestion } from "@/labels";
 
 interface Props {
   input: Input;
@@ -23,28 +22,20 @@ interface Choice {
 }
 
 /// The choices that an input offers: the suggested entries of the input's kind, each with its
-/// publisher. Without them, wallets for an address, known vaults for a vault, and symbols for a
-/// mint. Any other value is typed.
+/// publisher. Without them, an address takes the wallets. Any other value is typed.
 function choices(input: Input, wallets: Wallet[], suggestions: Suggestion[] | null): Choice[] {
+  const kind = entryKind(input);
   const suggested = (suggestions ?? [])
-    .filter((entry) => entry.kind === input.labelKind)
+    .filter((entry) => entry.kind === kind)
     .map((entry) => ({ label: `${entry.label} · ${entry.publisher}`, value: entry.address }));
 
   if (suggested.length > 0) {
     return suggested;
   }
 
-  if (input.type === "mint") {
-    return MINTS.map((mint) => ({ label: mint.symbol, value: mint.address }));
-  }
-
-  if (input.type !== "address") {
-    return [];
-  }
-
-  const known = input.name === "vault" ? VAULTS : wallets;
-
-  return known.map((entry) => ({ label: entry.name, value: entry.address }));
+  return input.type === "address"
+    ? wallets.map((wallet) => ({ label: wallet.name, value: wallet.address }))
+    : [];
 }
 
 /// A nested intent, as the request writes it.

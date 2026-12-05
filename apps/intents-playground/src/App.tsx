@@ -114,6 +114,7 @@ function InterfaceView({ listed, form, wallets, implementation, onPin }: Interfa
   return (
     <InterfacePage
       listed={listed}
+      request={form.request}
       document={form.document}
       values={form.values}
       wallets={wallets}

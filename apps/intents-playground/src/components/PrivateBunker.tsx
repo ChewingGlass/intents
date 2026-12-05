@@ -8,18 +8,21 @@ import type { PrivateAction } from "@sdp/intents-client/service";
 import { useState, useSyncExternalStore } from "react";
 import type { Wallet } from "@/api";
 import { TextField, WalletSelect } from "@/components/Field";
+import { TokenAmount } from "@/components/TokenAmount";
 import { describe } from "@/errors";
-import { explorerUrl, MINTS, tokenAmount } from "@/known";
+import { explorerUrl } from "@/known";
+import { entriesOf, NATIVE_MINT } from "@/names";
 import { derivationStore, register, type Sent, type Step, spend, unlock } from "@/private-bunker";
 import {
   useBunkerMode,
   useConnectedWallet,
+  useListEntries,
+  useMintFacts,
   usePrivateNotes,
   useRefreshPrivateNotes,
   useWallets,
 } from "@/queries";
 
-const USDC = MINTS.find((mint) => mint.symbol === "USDC");
 const STEPS: Record<Step, string> = {
   preparing: "The service builds the pool's spend…",
   signing: "Waiting for the wallet to sign the text…",
@@ -149,7 +152,11 @@ function Held({ notes }: { notes: { mint: string; amount: string }[] }) {
       <span className="dr-value ring-value">
         {notes.length === 0
           ? "none"
-          : notes.map((note) => tokenAmount(note.mint, note.amount)).join(" · ")}
+          : notes.map((note) => (
+              <span key={`${note.mint} ${note.amount}`}>
+                <TokenAmount mint={note.mint} amount={note.amount} />{" "}
+              </span>
+            ))}
       </span>
     </div>
   );
@@ -164,14 +171,33 @@ function Actions(props: {
   const [amount, setAmount] = useState("10");
   const [recipient, setRecipient] = useState<string | null>(null);
   const to = recipient ?? props.wallets.at(-1)?.address ?? "";
-  const units = USDC === undefined ? null : Math.round(Number(amount) * 10 ** USDC.decimals);
-  const ready =
-    !props.busy && props.payer !== null && units !== null && units > 0 && USDC !== undefined;
-  const mint = USDC?.address ?? "";
+  const mints = entriesOf("mint", useListEntries()).filter(
+    (entry) => entry.address !== NATIVE_MINT
+  );
+  const [chosenMint, setMint] = useState<string | null>(null);
+  const mint = chosenMint ?? mints[0]?.address ?? "";
+  const decimals = useMintFacts(mint === "" ? [] : [mint]).get(mint)?.decimals;
+  const units = decimals === undefined ? null : Math.round(Number(amount) * 10 ** decimals);
+  const ready = !props.busy && props.payer !== null && units !== null && units > 0;
 
   return (
     <div className="f-col">
-      <TextField id="private-amount" label="USDC" value={amount} onChange={setAmount} />
+      <label className="input-lbl" htmlFor="private-mint">
+        Token
+      </label>
+      <select
+        id="private-mint"
+        className="select"
+        value={mint}
+        onChange={(event) => setMint(event.target.value)}
+      >
+        {mints.map((entry) => (
+          <option key={entry.address} value={entry.address}>
+            {entry.label}
+          </option>
+        ))}
+      </select>
+      <TextField id="private-amount" label="Amount" value={amount} onChange={setAmount} />
       <button
         type="button"
         className="btn btn-sec-sm"

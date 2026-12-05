@@ -1,9 +1,6 @@
 // The intent form's state, and the intent and plan request that it writes (`DESIGN.md`, 4.1).
 
 import type { InterfaceDocument, ListedInterface } from "@sdp/intents-client/service";
-import type { Wallet } from "@/api";
-import { shortAddress } from "@/known";
-import { nameOf } from "@/message";
 
 /// What the person typed into each input, by input name. An amount is a decimal.
 export type FormValues = Record<string, string>;
@@ -107,44 +104,4 @@ export function planRequest(intent: object, feePayer: string, output: Output) {
     ...(output === "instructions" ? { options: { output } } : {}),
     intents: [planned],
   };
-}
-
-/// A template with each `{inputs.x}` as the form shows the value: a wallet's name, a mint's symbol,
-/// or the text typed.
-export function renderTemplate(template: string, values: FormValues, wallets: Wallet[]): string {
-  // An output is known only once a plan exists, so the template names it in words: the escrow mint.
-  const named = template.replace(
-    /\{outputs\.(\w+)\}/g,
-    (_, name: string) => `the ${name.replace(/([A-Z])/g, " $1").toLowerCase()}`
-  );
-
-  return named.replace(/\{inputs\.(\w+)\}/g, (reference, name: string) => {
-    const value = values[name]?.trim();
-
-    if (value === undefined || value === "") {
-      return reference;
-    }
-
-    const known = nameOf(value, wallets) ?? statedInterface(value);
-
-    return known ?? (value.length > 30 ? shortAddress(value) : value);
-  });
-}
-
-/// The interface of a stated intent's JSON, such as `token.transfer`, which the service renders in
-/// full once it plans.
-function statedInterface(value: string): string | undefined {
-  if (!value.startsWith("{")) return undefined;
-
-  try {
-    const parsed: unknown = JSON.parse(value);
-    const id =
-      typeof parsed === "object" && parsed !== null && "interface" in parsed
-        ? parsed.interface
-        : undefined;
-
-    return typeof id === "string" ? id.replace(/^[^/]*\//, "").replace(/@.*$/, "") : undefined;
-  } catch {
-    return undefined;
-  }
 }

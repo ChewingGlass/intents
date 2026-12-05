@@ -2,27 +2,19 @@
 
 import { ADDRESS_IN_TEXT } from "@sdp/intents-client/encoding";
 import type { Wallet } from "@/api";
-import { MINTS, VAULTS } from "@/known";
+import type { Suggestion } from "@/labels";
+import { nameOf } from "@/names";
 
 export type Token = { text: string } | { address: string; name: string | null };
 
-export function nameOf(address: string, wallets: Wallet[]): string | null {
-  return (
-    wallets.find((wallet) => wallet.address === address)?.name ??
-    MINTS.find((mint) => mint.address === address)?.symbol ??
-    VAULTS.find((vault) => vault.address === address)?.name ??
-    null
-  );
-}
-
 /// Each part of `text`, with an address as its own token.
-export function tokens(text: string, wallets: Wallet[]): Token[] {
+export function tokens(text: string, wallets: Wallet[], entries: Suggestion[]): Token[] {
   return text
     .split(ADDRESS_IN_TEXT)
     .filter((part) => part !== "")
     .map((part) =>
       ADDRESS_IN_TEXT.test(part) && part.length >= 32
-        ? { address: part, name: nameOf(part, wallets) }
+        ? { address: part, name: nameOf(part, wallets, entries) }
         : { text: part }
     );
 }

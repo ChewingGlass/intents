@@ -8,15 +8,22 @@ import {
   verifySignature,
   watchWallets,
 } from "@sdp/intents-client/browser-wallet";
+import { createTestWallet, isTestWallet } from "@sdp/intents-client/test-wallet";
 import { useEffect, useRef, useState } from "react";
 import { bunkerMode } from "@/bunker";
 import { BunkerSettings } from "@/components/BunkerSettings";
 import { Switch } from "@/components/Switch";
 import { errorMessage } from "@/errors";
 import { shortAddress } from "@/known";
-import { useBunker, useBunkerMode, useConnectedWallet } from "@/queries";
+import { entriesOf, NATIVE_MINT } from "@/names";
+import {
+  useBunker,
+  useBunkerMode,
+  useConnectedWallet,
+  useListEntries,
+  useMintFacts,
+} from "@/queries";
 import { fundWallet, useFunded } from "@/surfnet-funding";
-import { createTestWallet, isTestWallet } from "@sdp/intents-client/test-wallet";
 
 type Derivation =
   | { state: "idle" | "signing" }
@@ -39,10 +46,21 @@ export function WalletMenu() {
   const funded = useFunded(spender);
 
   const owner = connected?.account.address ?? null;
+  const listed = entriesOf("mint", useListEntries())
+    .map((entry) => entry.address)
+    .filter((mint) => mint !== NATIVE_MINT);
+  const facts = useMintFacts(listed);
+  const mints = listed.flatMap((mint) => {
+    const program = facts.get(mint)?.program;
+    return program === undefined ? [] : [{ mint, program }];
+  });
+  const mintsKey = mints.map((entry) => entry.mint).join(",");
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `mintsKey` names the mints.
   useEffect(() => {
-    if (owner !== null) fundWallet(owner).catch((error: unknown) => setFailure(String(error)));
-  }, [owner]);
+    if (owner !== null && mints.length > 0)
+      fundWallet(owner, mints).catch((error: unknown) => setFailure(String(error)));
+  }, [owner, mintsKey]);
 
   useEffect(() => {
     if (!open) return;
@@ -173,8 +191,8 @@ function ConnectedWallet({ connected, vault }: { connected: Connected; vault: st
     <>
       {isTestWallet(connected.wallet) && (
         <div className="callout callout-amber">
-          Test key: the page holds this key and signs with no prompt. Install a wallet extension
-          and reload to see the text in a real wallet.
+          Test key: the page holds this key and signs with no prompt. Install a wallet extension and
+          reload to see the text in a real wallet.
         </div>
       )}
       <div className="data-rows">
