@@ -5,10 +5,11 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
+use sdp_intents_builder::refusal::Refusal as _;
 use sdp_intents_builder::token::token_account_amount;
 use sdp_intents_builder::{Build, Meta};
 
-use crate::refusals::{Refusal, INSUFFICIENT_LIQUIDITY, INSUFFICIENT_SHARES, ZERO_SHARES};
+use crate::refusals::Refusal;
 use crate::{LENDING_PROGRAM, LIQUIDITY_PROGRAM};
 
 const REDEEM_WITH_MIN_AMOUNT_OUT: [u8; 8] = [235, 189, 237, 56, 166, 180, 184, 149];
@@ -36,7 +37,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildWithdrawV1>, args: BuildWithdrawV1A
     let accounts = &ctx.accounts;
 
     if let Some(refusal) = refusal(accounts, &args)? {
-        return Ok(build.refuse(refusal.code, refusal.message)?);
+        return Ok(build.refuse(refusal.code(), refusal.message())?);
     }
 
     let asset = accounts.market.asset.address();
@@ -51,7 +52,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildWithdrawV1>, args: BuildWithdrawV1A
 
 fn refusal(accounts: &BuildWithdrawV1, withdrawal: &BuildWithdrawV1Args<'_>) -> Result<Option<Refusal>> {
     if withdrawal.shares == 0 {
-        return Ok(Some(ZERO_SHARES));
+        return Ok(Some(Refusal::ZeroShares));
     }
 
     if let Some(refusal) = accounts.market.refusal() {
@@ -59,12 +60,12 @@ fn refusal(accounts: &BuildWithdrawV1, withdrawal: &BuildWithdrawV1Args<'_>) -> 
     }
 
     if token_account_amount(&accounts.owner_share_account)?.unwrap_or(0) < withdrawal.shares {
-        return Ok(Some(INSUFFICIENT_SHARES));
+        return Ok(Some(Refusal::InsufficientShares));
     }
 
     let liquidity = token_account_amount(&accounts.market.liquidity_vault)?.unwrap_or(0);
 
-    Ok((liquidity < withdrawal.min_amount).then_some(INSUFFICIENT_LIQUIDITY))
+    Ok((liquidity < withdrawal.min_amount).then_some(Refusal::InsufficientLiquidity))
 }
 
 /// The accounts of `redeem_with_min_amount_out`, in the order of its IDL.

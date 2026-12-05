@@ -73,6 +73,8 @@ pub mod refusal;
 pub mod stated;
 mod system;
 pub mod token;
+#[cfg(feature = "token2022")]
+pub mod token2022;
 pub mod wrapped_sol;
 
 pub use build::Build;

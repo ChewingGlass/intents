@@ -10,7 +10,7 @@ use solana_account::Account;
 use solana_address::Address;
 
 use common::{debug, refused, Setup, Wallets, SOL};
-use ore_builder::refusals::INSUFFICIENT_ORE;
+use ore_builder::refusals::Refusal;
 use sdp_intents_program_testing::{prepare, send, spl_token_account, Documents};
 
 const STAKE: Address = Address::from_str_const("stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH");
@@ -153,5 +153,5 @@ fn a_deposit_above_the_owner_balance_is_refused() {
 
     let result = prepare(&svm, &documents(&wallets, HELD + 1).unwrap());
 
-    assert_eq!(result.err(), refused(INSUFFICIENT_ORE));
+    assert_eq!(result.err(), refused(Refusal::InsufficientOre));
 }

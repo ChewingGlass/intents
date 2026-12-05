@@ -6,7 +6,7 @@ use pinocchio::account::{AccountView, Ref};
 use sdp_intents_engine::{AccountData, Chain};
 use sdp_intents_spec::{Address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
 
-use crate::refusal::{Refusal, Stop};
+use super::refusal::{Refusal, Stop};
 
 pub struct ViewChain<'a> {
     views: &'a [AccountView],

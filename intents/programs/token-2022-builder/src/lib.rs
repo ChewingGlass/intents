@@ -8,6 +8,9 @@
 //! - A refusal for each transfer that Token-2022 fails or that SDP does not support (see
 //!   [`Refusal`]).
 //!
+//! The builder library's `token2022` module holds all of it, so other builders can move Token-2022
+//! mints the same way.
+//!
 //! A transfer fee needs nothing more. `transferChecked` moves `amount` out of the source, and the
 //! destination receives `amount` less the fee, which Token-2022 withholds in the destination.
 
@@ -15,15 +18,10 @@ use anchor_lang::prelude::*;
 
 extern crate alloc;
 
-mod extra_metas;
-pub mod hook;
 mod instructions;
-mod preconditions;
-mod refusal;
-pub mod token_data;
 
 pub use instructions::*;
-pub use refusal::Refusal;
+pub use sdp_intents_builder::token2022::{hook, token_data, Refusal};
 
 declare_id!("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp");
 

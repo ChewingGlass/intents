@@ -5,10 +5,11 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
+use sdp_intents_builder::refusal::Refusal as _;
 use sdp_intents_builder::token::token_account_amount;
 use sdp_intents_builder::{Build, Meta};
 
-use crate::refusals::{Refusal, INSUFFICIENT_BALANCE, MIN_SHARES_NOT_MET, ZERO_AMOUNT};
+use crate::refusals::Refusal;
 use crate::{LENDING_PROGRAM, LIQUIDITY_PROGRAM};
 
 const DEPOSIT_WITH_MIN_AMOUNT_OUT: [u8; 8] = [116, 144, 16, 97, 118, 109, 40, 119];
@@ -34,7 +35,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildDepositV1>, args: BuildDepositV1Arg
     let accounts = &ctx.accounts;
 
     if let Some(refusal) = refusal(accounts, &args)? {
-        return Ok(build.refuse(refusal.code, refusal.message)?);
+        return Ok(build.refuse(refusal.code(), refusal.message())?);
     }
 
     let share_mint = accounts.market.share_mint.address();
@@ -54,7 +55,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildDepositV1>, args: BuildDepositV1Arg
 
 fn refusal(accounts: &BuildDepositV1, deposit: &BuildDepositV1Args<'_>) -> Result<Option<Refusal>> {
     if deposit.amount == 0 {
-        return Ok(Some(ZERO_AMOUNT));
+        return Ok(Some(Refusal::ZeroAmount));
     }
 
     if let Some(refusal) = accounts.market.refusal() {
@@ -62,12 +63,12 @@ fn refusal(accounts: &BuildDepositV1, deposit: &BuildDepositV1Args<'_>) -> Resul
     }
 
     if token_account_amount(&accounts.owner_asset_account)?.unwrap_or(0) < deposit.amount {
-        return Ok(Some(INSUFFICIENT_BALANCE));
+        return Ok(Some(Refusal::InsufficientBalance));
     }
 
     let shares = accounts.market.shares_at_last_price(deposit.amount);
 
-    Ok(shares.is_some_and(|shares| shares < deposit.min_shares).then_some(MIN_SHARES_NOT_MET))
+    Ok(shares.is_some_and(|shares| shares < deposit.min_shares).then_some(Refusal::MinSharesNotMet))
 }
 
 /// The accounts of `deposit_with_min_amount_out`, in the order of its IDL.

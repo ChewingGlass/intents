@@ -1,6 +1,8 @@
 //! How a builder's handler ends: with what it built, or with the refusal that stopped it. A
 //! handler builds in a function that returns `Result<(), Stop<R>>`, and passes the result to
-//! [`finish`].
+//! [`finish`]. The refusals that several builders return are in [`common`].
+
+pub mod common;
 
 use pinocchio::error::ProgramError;
 
@@ -25,6 +27,16 @@ pub fn finish<R: Refusal>(built: Result<(), Stop<R>>, build: Build<'_>) -> Resul
         Ok(()) => Ok(build.finish()?),
         Err(Stop::Refused(refusal)) => Ok(build.refuse(refusal.code(), refusal.message())?),
         Err(Stop::Failed(error)) => Err(error),
+    }
+}
+
+impl<R> Stop<R> {
+    /// The same stop, with the refusal of a library module as the refusal of the builder.
+    pub fn widen<S: From<R>>(self) -> Stop<S> {
+        match self {
+            Self::Refused(refusal) => Stop::Refused(refusal.into()),
+            Self::Failed(error) => Stop::Failed(error),
+        }
     }
 }
 

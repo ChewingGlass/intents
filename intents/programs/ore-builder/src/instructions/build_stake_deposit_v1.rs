@@ -12,10 +12,11 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use sdp_intents_builder::account::{is_uninitialized, slot, Slot};
 use sdp_intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
+use sdp_intents_builder::refusal::Refusal as _;
 use sdp_intents_builder::token::token_account_amount;
 use sdp_intents_builder::{Build, Meta};
 
-use crate::refusals::{Refusal, INSUFFICIENT_ORE, NOT_A_STAKE, ZERO_AMOUNT};
+use crate::refusals::Refusal;
 use crate::state::StakeHeadV1;
 use crate::{ORE_MINT, STAKE_PROGRAM, STAKE_TREASURY, STAKE_VESTING};
 
@@ -54,7 +55,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildStakeDepositV1>, args: BuildStakeDe
     let held = token_account_amount(&accounts.owner_ore)?;
     let plan = match plan(accounts, args.amount, held) {
         Ok(plan) => plan,
-        Err(refusal) => return Ok(build.refuse(refusal.code, refusal.message)?),
+        Err(refusal) => return Ok(build.refuse(refusal.code(), refusal.message())?),
     };
 
     let payer = match plan.opens_accounts {
@@ -75,11 +76,11 @@ pub(crate) fn handler(ctx: &mut Context<BuildStakeDepositV1>, args: BuildStakeDe
 /// stake account that does not exist yet has no fee.
 fn plan(accounts: &BuildStakeDepositV1, amount: u64, held: Option<u64>) -> core::result::Result<DepositPlan, Refusal> {
     if amount == 0 {
-        return Err(ZERO_AMOUNT);
+        return Err(Refusal::ZeroAmount);
     }
 
     if held.is_none_or(|held| held < amount) {
-        return Err(INSUFFICIENT_ORE);
+        return Err(Refusal::InsufficientOre);
     }
 
     let opens_accounts = is_uninitialized(&accounts.stake_ore);
@@ -87,12 +88,12 @@ fn plan(accounts: &BuildStakeDepositV1, amount: u64, held: Option<u64>) -> core:
     let stake = match slot::<StakeHeadV1>(&accounts.stake) {
         Slot::Uninitialized => return Ok(DepositPlan { compound_fee: 0, opens_accounts: true }),
         Slot::Initialized(stake) => stake,
-        Slot::Foreign => return Err(NOT_A_STAKE),
+        Slot::Foreign => return Err(Refusal::NotAStake),
     };
 
     match stake.authority() == *accounts.owner.address() {
         true => Ok(DepositPlan { compound_fee: stake.compound_fee(), opens_accounts }),
-        false => Err(NOT_A_STAKE),
+        false => Err(Refusal::NotAStake),
     }
 }
 

@@ -15,14 +15,13 @@ use alloc::vec::Vec;
 
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
-use sdp_intents_builder::{Build, BuildError, Meta};
 
-use crate::extra_metas::{
+use super::extra_metas::{
     extra_account_metas, AddressConfig, ExtraAccountMetaV1, PdaProgram, Seed, EXECUTE_DISCRIMINATOR,
     EXTRA_ACCOUNT_METAS_SEED,
 };
-use crate::preconditions::TransferAccounts;
-use crate::refusal::{Refusal, Stop};
+use super::refusal::{Refusal, Stop};
+use crate::{Build, BuildError, Meta};
 
 /// The source, the mint, the destination, the authority, and the meta list come before the extra
 /// accounts of `Execute`.
@@ -89,17 +88,25 @@ struct Resolver<'p, 'v> {
     accounts: Vec<ExecuteAccount<'v>>,
 }
 
+/// The transfer that the hook's `Execute` sees. Its first accounts are the source, the mint, the
+/// destination and the authority.
+pub struct HookTransfer<'v> {
+    pub source: &'v AccountView,
+    pub mint: &'v AccountView,
+    pub destination: &'v AccountView,
+    pub destination_bytes: AccountBytes<'v>,
+    pub authority: &'v AccountView,
+    pub amount: u64,
+}
+
 /// The accounts that `transferChecked` adds after its own for the hook: the extra accounts, the
-/// hook program, and the meta list. `destination` is the destination's data when the transfer
-/// runs. `None` means that the builder asked for accounts.
+/// hook program, and the meta list. `None` means that the builder asked for accounts.
 pub fn hook_accounts<'a: 'v, 'v>(
     build: &mut Build<'a>,
-    accounts: &TransferAccounts<'v>,
-    destination: AccountBytes<'v>,
+    transfer: &HookTransfer<'v>,
     program: &Address,
-    amount: u64,
 ) -> Result<Option<Vec<Meta>>, Stop> {
-    let seeds: [&[u8]; 2] = [EXTRA_ACCOUNT_METAS_SEED, accounts.mint.address().as_ref()];
+    let seeds: [&[u8]; 2] = [EXTRA_ACCOUNT_METAS_SEED, transfer.mint.address().as_ref()];
     let meta_list_address = build.program_address(&seeds, program)?;
 
     let Some(given) = build.require_accounts(&[meta_list_address])? else {
@@ -116,15 +123,15 @@ pub fn hook_accounts<'a: 'v, 'v>(
     let metas = extra_account_metas(&meta_list_data)?;
     let chain = |view: &'v AccountView| (*view.address(), AccountBytes::Chain(view));
     let base = [
-        chain(accounts.source),
-        chain(accounts.mint),
-        (*accounts.destination.address(), destination),
-        chain(accounts.from),
+        chain(transfer.source),
+        chain(transfer.mint),
+        (*transfer.destination.address(), transfer.destination_bytes),
+        chain(transfer.authority),
         chain(meta_list),
     ];
     let mut resolver = Resolver {
         program,
-        instruction_data: [&EXECUTE_DISCRIMINATOR[..], &amount.to_le_bytes()].concat(),
+        instruction_data: [&EXECUTE_DISCRIMINATOR[..], &transfer.amount.to_le_bytes()].concat(),
         accounts: base.into_iter().map(|(address, bytes)| ExecuteAccount { address, writable: false, bytes }).collect(),
     };
 

@@ -5,19 +5,18 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
+use sdp_intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
 use sdp_intents_builder::{Build, BuildError, Meta};
 use sdp_intents_engine::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
-use crate::compile::{compile, CheckedSegment, StoredAccounts, StoredFlow, StoredProposal};
+use crate::compile::{compile, StoredAccounts, StoredFlow, StoredProposal};
 use crate::message::active_table_addresses;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{
     Multisig, BINDING_SIGNER, INITIATE, PROPOSAL_CREATE, SEED_EPHEMERAL_SIGNER, SEED_PREFIX, SQUADS,
     VAULT_TRANSACTION_CREATE,
 };
-use crate::stated_intent::{build_stated, Resolved, Versions};
-use crate::view_chain::ViewChain;
 
 /// The accounts of a vote, the stated intent's interface and implementation in the registry's
 /// version accounts, then the vault, which pays for the stated intent. The intent's own accounts come
@@ -198,9 +197,9 @@ impl Proposed<'_> {
         ];
         let views: Vec<AccountView> =
             named.iter().map(|account| *account.account()).chain(earlier.iter().copied()).collect();
-        let chain = ViewChain::borrow(&views)?;
-        let documents =
-            [chain.version(accounts.interface.address())?, chain.version(accounts.implementation.address())?];
+        let chain = ViewChain::borrow(&views).map_err(|stop| stop.widen())?;
+        let version = |account: &UncheckedAccount| chain.version(account.address()).map_err(Refusal::from);
+        let documents = [version(&accounts.interface)?, version(&accounts.implementation)?];
         let address = |account: &UncheckedAccount| sdp_intents_spec::Address(account.address().to_bytes());
         let versions =
             Versions { documents, addresses: [address(&accounts.interface), address(&accounts.implementation)] };
@@ -212,7 +211,10 @@ impl Proposed<'_> {
         let missing_tables =
             tables.iter().filter(|table| chain.view(&sdp_intents_spec::Address(table.to_bytes())).is_none());
 
-        match build_stated(&chain, versions, self.args.intent, vault, self.args.stated_build)? {
+        let stating =
+            Stating { chain: &chain, payer: vault, builder: &sdp_intents_spec::Address(crate::ID.to_bytes()) };
+
+        match build_stated(stating, versions, self.args.intent, self.args.stated_build).map_err(|stop| stop.widen())? {
             Resolved::Built(segments) => {
                 let new_accounts = new_accounts(&segments);
                 let unread = new_accounts.iter().filter(|address| chain.view(address).is_none());

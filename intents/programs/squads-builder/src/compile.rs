@@ -4,54 +4,11 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::{
-    squads_message_with_tables, LookupTable, MessageInstruction, SquadsMessageError, StoredCheck,
-};
+use sdp_intents_builder::stated::{BuiltInstruction, CheckedSegment};
+use sdp_intents_engine::{squads_message_with_tables, LookupTable, SquadsMessageError, StoredCheck};
 use sdp_intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
 use crate::refusal::Refusal;
-
-/// One instruction that the engine built, held whole for the compile.
-pub struct BuiltInstruction {
-    pub(crate) program: Address,
-    pub(crate) accounts: Vec<(Address, AccountRole)>,
-    pub(crate) data: Vec<u8>,
-}
-
-impl MessageInstruction for BuiltInstruction {
-    fn program(&self) -> Address {
-        self.program
-    }
-
-    fn account_count(&self) -> usize {
-        self.accounts.len()
-    }
-
-    fn account(&self, index: usize) -> Option<(Address, AccountRole)> {
-        self.accounts.get(index).copied()
-    }
-
-    fn data(&self) -> &[u8] {
-        &self.data
-    }
-}
-
-/// One intent's instructions and what its check needs: the fields of the stored check, the
-/// registry's two indexes and two versions, the chain, the guarded accounts, and a program recipe's
-/// builder, which the registry calls.
-pub struct CheckedSegment {
-    pub(crate) intent: Vec<u8>,
-    pub(crate) outputs: Vec<u8>,
-    pub(crate) bumps: Vec<u8>,
-    pub(crate) builder_bumps: Vec<u8>,
-    pub(crate) indexes_and_versions: [Address; 4],
-    pub(crate) chain: Vec<Address>,
-    pub(crate) guarded: Vec<Address>,
-    pub(crate) builder: Option<Address>,
-    pub(crate) instructions: Vec<BuiltInstruction>,
-    /// The intent's signer inputs other than the vault, in the interface's order.
-    pub(crate) new_accounts: Vec<Address>,
-}
 
 /// The accounts that every stored check names: the transaction, its binding signer, and the vault.
 /// The stored message's other signers are the new accounts, Squads' ephemeral signers 1, 2, and so on.
@@ -84,8 +41,8 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
 
     for (position, segment) in segments.iter().enumerate() {
         let at = u8::try_from(stored.len()).map_err(|_| Refusal::TooLarge)?;
-        stored.push(segment.check(at, proposal, position == 0)?);
-        stored.extend(segment.instructions.iter().map(BuiltInstruction::clone_whole));
+        stored.push(stored_check(segment, at, proposal, position == 0)?);
+        stored.extend(segment.instructions.iter().cloned());
     }
 
     let accounts = &proposal.accounts;
@@ -105,81 +62,53 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
     }
 }
 
-impl BuiltInstruction {
-    fn clone_whole(&self) -> Self {
-        Self { program: self.program, accounts: self.accounts.clone(), data: self.data.clone() }
-    }
-}
+/// The segment's `verify_intent_v1` at position `at` of the stored message.
+fn stored_check(
+    segment: &CheckedSegment,
+    at: u8,
+    proposal: &StoredProposal<'_>,
+    first: bool,
+) -> Result<BuiltInstruction, Refusal> {
+    let accounts = &proposal.accounts;
+    let flow = proposal.flow.as_ref();
+    let witness = match flow {
+        Some(flow) if first => flow.intent,
+        Some(_) | None => &[],
+    };
+    let roles: Vec<u8> = segment.named().map(|(_, role)| u8::from(role)).collect();
+    let check = StoredCheck {
+        at,
+        built: u8::try_from(segment.instructions.len()).map_err(|_| Refusal::TooLarge)?,
+        tables: u8::try_from(proposal.tables.len()).map_err(|_| Refusal::TooLarge)?,
+        chain_len: u8::try_from(segment.chain.len()).map_err(|_| Refusal::TooLarge)?,
+        guarded: u8::try_from(segment.guarded.len()).map_err(|_| Refusal::TooLarge)?,
+        expires_at: proposal.expires_at,
+        roles: &roles,
+        intent: &segment.intent,
+        outputs: &segment.outputs,
+        bumps: &segment.bumps,
+        builder_bumps: &segment.builder_bumps,
+        witness,
+    };
+    let readonly = |address: &Address| (*address, AccountRole::Readonly);
+    let own =
+        [readonly(&accounts.transaction), (accounts.binding, AccountRole::ReadonlySigner), readonly(&REGISTRY_PROGRAM)];
+    let payers = [(accounts.vault, AccountRole::ReadonlySigner); 2];
+    let passed: Vec<(Address, AccountRole)> = own
+        .into_iter()
+        .chain(proposal.tables.iter().map(|table| readonly(&table.address)))
+        .chain(flow.map(|flow| readonly(&flow.implementation)))
+        .chain(payers)
+        .chain(segment.indexes_and_versions.iter().map(readonly))
+        .chain(segment.chain.iter().chain(&segment.guarded).map(readonly))
+        .chain(segment.others().iter().map(readonly))
+        .collect();
 
-impl CheckedSegment {
-    /// The segment's `verify_intent_v1` at position `at` of the stored message.
-    fn check(&self, at: u8, proposal: &StoredProposal<'_>, first: bool) -> Result<BuiltInstruction, Refusal> {
-        let accounts = &proposal.accounts;
-        let flow = proposal.flow.as_ref();
-        let witness = match flow {
-            Some(flow) if first => flow.intent,
-            Some(_) | None => &[],
-        };
-        let roles: Vec<u8> = self.named().map(|(_, role)| u8::from(role)).collect();
-        let check = StoredCheck {
-            at,
-            built: u8::try_from(self.instructions.len()).map_err(|_| Refusal::TooLarge)?,
-            tables: u8::try_from(proposal.tables.len()).map_err(|_| Refusal::TooLarge)?,
-            chain_len: u8::try_from(self.chain.len()).map_err(|_| Refusal::TooLarge)?,
-            guarded: u8::try_from(self.guarded.len()).map_err(|_| Refusal::TooLarge)?,
-            expires_at: proposal.expires_at,
-            roles: &roles,
-            intent: &self.intent,
-            outputs: &self.outputs,
-            bumps: &self.bumps,
-            builder_bumps: &self.builder_bumps,
-            witness,
-        };
-        let readonly = |address: &Address| (*address, AccountRole::Readonly);
-        let own = [
-            readonly(&accounts.transaction),
-            (accounts.binding, AccountRole::ReadonlySigner),
-            readonly(&REGISTRY_PROGRAM),
-        ];
-        let payers = [(accounts.vault, AccountRole::ReadonlySigner); 2];
-        let passed: Vec<(Address, AccountRole)> = own
-            .into_iter()
-            .chain(proposal.tables.iter().map(|table| readonly(&table.address)))
-            .chain(flow.map(|flow| readonly(&flow.implementation)))
-            .chain(payers)
-            .chain(self.indexes_and_versions.iter().map(readonly))
-            .chain(self.chain.iter().chain(&self.guarded).map(readonly))
-            .chain(self.others().iter().map(readonly))
-            .collect();
+    let addresses: Vec<Address> = passed.iter().map(|(address, _)| *address).collect();
 
-        let addresses: Vec<Address> = passed.iter().map(|(address, _)| *address).collect();
-
-        Ok(BuiltInstruction {
-            program: Address(crate::ID.to_bytes()),
-            data: check.write(&addresses).map_err(|_| Refusal::TooLarge)?,
-            accounts: passed,
-        })
-    }
-
-    /// Each account of the instructions with the builder's role, in order.
-    fn named(&self) -> impl Iterator<Item = (Address, AccountRole)> + '_ {
-        self.instructions.iter().flat_map(|instruction| instruction.accounts.iter().copied())
-    }
-
-    /// The accounts that the instructions name, their programs, and the builder, which neither the
-    /// chain nor the guarded accounts hold. `check_intent` indexes the instructions into these.
-    fn others(&self) -> Vec<Address> {
-        let programs = self.instructions.iter().map(|instruction| instruction.program);
-        let named = self.named().map(|(address, _)| address).chain(programs).chain(self.builder);
-
-        named.fold(Vec::new(), |mut others, address| {
-            let held = self.chain.contains(&address) || self.guarded.contains(&address) || others.contains(&address);
-
-            if !held {
-                others.push(address);
-            }
-
-            others
-        })
-    }
+    Ok(BuiltInstruction {
+        program: Address(crate::ID.to_bytes()),
+        data: check.write(&addresses).map_err(|_| Refusal::TooLarge)?,
+        accounts: passed,
+    })
 }

@@ -10,12 +10,10 @@ use pinocchio::sysvars::rent::Rent;
 use pinocchio::sysvars::Sysvar;
 use sdp_intents_builder::account::{self, is_uninitialized, read, Slot};
 use sdp_intents_builder::programs::SYSTEM;
+use sdp_intents_builder::refusal::Refusal as _;
 use sdp_intents_builder::{Build, Meta};
 
-use crate::refusals::{
-    Refusal, ALREADY_DEPLOYED, AUTOMATION_ACTIVE, INSUFFICIENT_BALANCE, INVALID_SQUARES, MAX_SPEND_EXCEEDED,
-    NOT_A_MINER, NOT_THE_BOARD, ROUND_CLOSED, ZERO_AMOUNT,
-};
+use crate::refusals::Refusal;
 use crate::state::{BoardV1, MinerHeadV1, MINER_LEN, SQUARES};
 use crate::{CONFIG, ENTROPY_PROGRAM, ENTROPY_VAR, ORE_PROGRAM, TREASURY};
 
@@ -60,7 +58,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildDeployV1>, args: BuildDeployV1Args<
 
     let plan = match plan(accounts, &args, slot, miner_rent) {
         Ok(plan) => plan,
-        Err(refusal) => return Ok(build.refuse(refusal.code, refusal.message)?),
+        Err(refusal) => return Ok(build.refuse(refusal.code(), refusal.message())?),
     };
 
     if let Some(round_id) = plan.checkpoint_round {
@@ -81,31 +79,31 @@ fn plan(
     miner_rent: u64,
 ) -> core::result::Result<DeployPlan, Refusal> {
     if deploy.amount == 0 {
-        return Err(ZERO_AMOUNT);
+        return Err(Refusal::ZeroAmount);
     }
 
-    let mask = square_mask(deploy.squares).ok_or(INVALID_SQUARES)?;
-    let board = read::<BoardV1>(&accounts.board).ok_or(NOT_THE_BOARD)?;
+    let mask = square_mask(deploy.squares).ok_or(Refusal::InvalidSquares)?;
+    let board = read::<BoardV1>(&accounts.board).ok_or(Refusal::NotTheBoard)?;
 
     if !board.accepts_deploys_at(slot) {
-        return Err(ROUND_CLOSED);
+        return Err(Refusal::RoundClosed);
     }
 
     if !is_uninitialized(&accounts.automation) {
-        return Err(AUTOMATION_ACTIVE);
+        return Err(Refusal::AutomationActive);
     }
 
     let miner = match account::slot::<MinerHeadV1>(&accounts.miner) {
         Slot::Uninitialized => None,
         Slot::Initialized(miner) => Some(miner),
-        Slot::Foreign => return Err(NOT_A_MINER),
+        Slot::Foreign => return Err(Refusal::NotAMiner),
     };
 
     let current = board.round_id();
     let miner_in_current = miner.as_ref().filter(|miner| miner.round_id() == current);
 
     if miner_in_current.is_some_and(|miner| deploy.squares.iter().any(|square| miner.deployed_on(*square) > 0)) {
-        return Err(ALREADY_DEPLOYED);
+        return Err(Refusal::AlreadyDeployed);
     }
 
     let fee = match &miner {
@@ -119,13 +117,13 @@ fn plan(
         .and_then(|deployed| deployed.checked_add(fee))
         .and_then(|charged| charged.checked_add(rent))
         .filter(|spend| *spend <= deploy.max_spend)
-        .ok_or(MAX_SPEND_EXCEEDED)?;
+        .ok_or(Refusal::MaxSpendExceeded)?;
 
     #[allow(clippy::disallowed_methods, reason = "the owner's balance pays the deploy")]
     let balance = accounts.owner.lamports();
 
     if balance < spend {
-        return Err(INSUFFICIENT_BALANCE);
+        return Err(Refusal::InsufficientSol);
     }
 
     let checkpoint_round = miner.filter(|miner| miner.owes_checkpoint(current)).map(|miner| miner.round_id());

@@ -16,15 +16,11 @@ mod checks_output;
 mod compile;
 mod config;
 mod error;
-mod flow;
 mod instructions;
 mod message;
 mod refusal;
 mod segments;
 mod squads;
-mod stated_build;
-mod stated_intent;
-mod view_chain;
 
 pub use error::VerifyError;
 pub use instructions::*;

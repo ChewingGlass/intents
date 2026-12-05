@@ -1,37 +1,33 @@
-//! The instruction section of a stated build (`sdp_intents_spec::builder::CompactSection`) in the
-//! layout that a builder hashes in hashed mode. The registry hashes it to check the build, and the
-//! recipe's builder reads its instructions from it.
+//! A stated intent: an intent that a builder takes as input and builds into instructions that run
+//! later, such as the instructions of a Squads proposal. The builder reads the intent's interface and
+//! implementation from the registry's version accounts, resolves its accounts over `MoreAccounts`
+//! rounds, and builds its instructions with the engine. A static recipe builds here. A program
+//! recipe's build comes from the planner (`sdp_intents_spec::builder::StatedBuild`), and the
+//! registry checks it.
+//!
+//! Each intent becomes a `CheckedSegment`: its instructions, and what the registry's stored check
+//! needs before them. Everything except [`expand_section`] needs the `stated-intent` feature.
 
-use alloc::vec::Vec;
+#[cfg(feature = "stated-intent")]
+mod chain;
+#[cfg(feature = "stated-intent")]
+mod flow;
+#[cfg(feature = "stated-intent")]
+mod intent;
+#[cfg(feature = "stated-intent")]
+mod program;
+#[cfg(feature = "stated-intent")]
+mod refusal;
+mod section;
+#[cfg(feature = "stated-intent")]
+mod segment;
 
-use sdp_intents_spec::builder::{CompactAddress, CompactSection};
-use sdp_intents_spec::{Address, SpecError};
-
-/// The section with each reference replaced by its address in `references`: the stated builder
-/// call's accounts, then the stated payer, then the implementation's addresses.
-pub fn expand_section(compact: &[u8], references: &[Address]) -> Result<Vec<u8>, SpecError> {
-    let address = |compact: CompactAddress<'_>| match compact {
-        CompactAddress::Reference(index) => {
-            references.get(usize::from(index)).map(|address| address.0).ok_or(SpecError::OutOfBounds)
-        }
-        CompactAddress::Inline(address) => Ok(*address),
-    };
-
-    CompactSection(compact).try_fold(Vec::new(), |mut section, instruction| {
-        let instruction = instruction?;
-        let data_len = u16::try_from(instruction.data.len()).map_err(|_| SpecError::OutOfBounds)?;
-        section.extend_from_slice(&address(instruction.program)?);
-        section.push(instruction.num_accounts);
-        section.extend_from_slice(&data_len.to_le_bytes());
-
-        for account in instruction.accounts() {
-            let (account, role) = account?;
-            section.extend_from_slice(&address(account)?);
-            section.push(role);
-        }
-
-        section.extend_from_slice(instruction.data);
-
-        Ok(section)
-    })
-}
+#[cfg(feature = "stated-intent")]
+pub use chain::ViewChain;
+#[cfg(feature = "stated-intent")]
+pub use intent::{build_one, build_stated, Built, Resolved, Stating, Versions};
+#[cfg(feature = "stated-intent")]
+pub use refusal::{Refusal, Stop};
+pub use section::expand_section;
+#[cfg(feature = "stated-intent")]
+pub use segment::{BuiltInstruction, CheckedSegment};

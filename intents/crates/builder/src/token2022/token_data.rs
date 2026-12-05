@@ -186,6 +186,9 @@ impl<'a> TokenAccount<'a> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
+    use alloc::vec::Vec;
+
     use core::mem::{offset_of, size_of};
 
     use spl_token_2022_interface::extension::ExtensionType;

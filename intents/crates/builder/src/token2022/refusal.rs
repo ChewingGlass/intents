@@ -1,6 +1,4 @@
-pub use sdp_intents_builder::refusal::finish;
-
-use crate::token_data::InvalidTokenData;
+use super::token_data::InvalidTokenData;
 
 /// A precondition of the transfer that does not hold. Each one is a transfer that Token-2022
 /// refuses, or one that SDP does not support.
@@ -23,7 +21,7 @@ pub enum Refusal {
     HookNeedsSigner,
 }
 
-impl sdp_intents_builder::refusal::Refusal for Refusal {
+impl crate::refusal::Refusal for Refusal {
     fn code(self) -> &'static str {
         match self {
             Self::NotToken2022Mint => "notToken2022Mint",
@@ -65,7 +63,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
     }
 }
 
-pub type Stop = sdp_intents_builder::refusal::Stop<Refusal>;
+pub type Stop = crate::refusal::Stop<Refusal>;
 
 impl From<InvalidTokenData> for Refusal {
     fn from(_: InvalidTokenData) -> Self {
@@ -76,5 +74,65 @@ impl From<InvalidTokenData> for Refusal {
 impl From<InvalidTokenData> for Stop {
     fn from(_: InvalidTokenData) -> Self {
         Self::Refused(Refusal::InvalidTokenData)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::refusal::Refusal as _;
+
+    use super::*;
+
+    #[test]
+    fn the_codes_and_messages_are_pinned() {
+        let pinned = [
+            (Refusal::NotToken2022Mint, "notToken2022Mint", "the mint is not a Token-2022 mint"),
+            (
+                Refusal::InvalidTokenData,
+                "invalidTokenData",
+                "a Token-2022 account has data that the builder cannot read",
+            ),
+            (Refusal::NonTransferable, "nonTransferable", "the mint is non-transferable"),
+            (Refusal::MintPaused, "mintPaused", "the mint is paused"),
+            (Refusal::InterestBearing, "interestBearing", "the mint is interest-bearing, and SDP does not transfer it"),
+            (
+                Refusal::ScaledUiAmount,
+                "scaledUiAmount",
+                "the mint has a scaled UI amount, and SDP does not transfer it",
+            ),
+            (
+                Refusal::UnsupportedExtension,
+                "unsupportedExtension",
+                "the mint has an extension that the builder does not know",
+            ),
+            (Refusal::NoSourceAccount, "noSourceAccount", "the sender has no token account for the mint"),
+            (Refusal::SourceFrozen, "sourceFrozen", "the sender's token account is frozen"),
+            (Refusal::InsufficientFunds, "insufficientFunds", "the sender holds less than the amount"),
+            (
+                Refusal::DestinationFrozen,
+                "destinationFrozen",
+                "the recipient's token account is frozen, or the mint freezes new accounts",
+            ),
+            (Refusal::MemoRequired, "memoRequired", "the recipient's token account requires a memo"),
+            (
+                Refusal::ConfidentialOnly,
+                "confidentialOnly",
+                "the recipient's token account accepts only confidential transfers",
+            ),
+            (
+                Refusal::HookUnresolvable,
+                "hookUnresolvable",
+                "the builder cannot resolve the accounts of the mint's transfer hook",
+            ),
+            (
+                Refusal::HookNeedsSigner,
+                "hookNeedsSigner",
+                "the mint's transfer hook asks for a signer, and Token-2022 passes it none",
+            ),
+        ];
+
+        for (refusal, code, message) in pinned {
+            assert_eq!((refusal.code(), refusal.message()), (code, message));
+        }
     }
 }

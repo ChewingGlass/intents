@@ -10,7 +10,7 @@ use solana_account::Account;
 use solana_address::Address;
 
 use common::{refused, Setup, Wallets, SOL};
-use ore_builder::refusals::{ALREADY_DEPLOYED, MAX_SPEND_EXCEEDED};
+use ore_builder::refusals::Refusal;
 use ore_builder::state::MINER_LEN;
 use sdp_intents_planner::Plan;
 use sdp_intents_program_testing::{built, prepare, send, Documents};
@@ -142,7 +142,7 @@ fn a_spend_above_max_spend_is_refused() {
 
     let result = prepare(&svm, &documents(&wallets, &[0, 1], 2 * AMOUNT).unwrap());
 
-    assert_eq!(result.err(), refused(MAX_SPEND_EXCEEDED));
+    assert_eq!(result.err(), refused(Refusal::MaxSpendExceeded));
 }
 
 #[test]
@@ -154,5 +154,5 @@ fn a_second_deploy_on_a_square_is_refused() {
 
     let result = prepare(&svm, &documents(&wallets, &[3, 5], SOL).unwrap());
 
-    assert_eq!(result.err(), refused(ALREADY_DEPLOYED));
+    assert_eq!(result.err(), refused(Refusal::AlreadyDeployed));
 }

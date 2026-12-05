@@ -3,10 +3,7 @@
 use anchor_lang::prelude::*;
 use sdp_intents_builder::programs::TOKEN;
 
-use crate::refusals::{
-    Refusal, LIQUIDITY_UNREADABLE, NOT_A_VAULT, PROTOCOL_LOCKED, UNSUPPORTED_TOKEN_PROGRAM, VAULT_ACCOUNTS_MISMATCH,
-    VAULT_ASSET_MISMATCH, VAULT_PAUSED,
-};
+use crate::refusals::Refusal;
 use sdp_intents_builder::account::read;
 
 use crate::state::{LendingV1, LiquidityV1, UserSupplyPositionV1, EXCHANGE_PRICE_PRECISION};
@@ -30,32 +27,32 @@ impl Market {
     /// The first precondition of the market that does not hold.
     pub(crate) fn refusal(&self) -> Option<Refusal> {
         let Some(lending) = read::<LendingV1>(&self.vault) else {
-            return Some(NOT_A_VAULT);
+            return Some(Refusal::NotAVault);
         };
 
         if !same_address(&lending.mint, &self.asset) {
-            return Some(VAULT_ASSET_MISMATCH);
+            return Some(Refusal::VaultAssetMismatch);
         }
 
         if !self.asset.owned_by(&TOKEN) {
-            return Some(UNSUPPORTED_TOKEN_PROGRAM);
+            return Some(Refusal::UnsupportedTokenProgram);
         }
 
         if !self.is_named_by(&lending) {
-            return Some(VAULT_ACCOUNTS_MISMATCH);
+            return Some(Refusal::VaultAccountsMismatch);
         }
 
         let (Some(liquidity), Some(position)) =
             (read::<LiquidityV1>(&self.liquidity), read::<UserSupplyPositionV1>(&self.supply_position))
         else {
-            return Some(LIQUIDITY_UNREADABLE);
+            return Some(Refusal::LiquidityUnreadable);
         };
 
         if liquidity.is_locked() {
-            return Some(PROTOCOL_LOCKED);
+            return Some(Refusal::ProtocolLocked);
         }
 
-        position.is_paused().then_some(VAULT_PAUSED)
+        position.is_paused().then_some(Refusal::VaultPaused)
     }
 
     /// The shares that `amount` buys at the last price of the market, or `None` when the price is

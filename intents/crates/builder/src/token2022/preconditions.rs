@@ -6,12 +6,11 @@
 //! account extension can only stop a transfer, and the final simulation fails then, so the account
 //! checks read only the extensions that they need.
 
+use super::refusal::{Refusal, Stop};
+use super::token_data::{kind, AccountState, Extension, Mint, TokenAccount};
+use crate::programs::TOKEN_2022;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address;
-use sdp_intents_builder::programs::TOKEN_2022;
-
-use crate::refusal::{Refusal, Stop};
-use crate::token_data::{kind, AccountState, Extension, Mint, TokenAccount};
 
 const TRANSFER_HOOK_PROGRAM_OFFSET: usize = 32;
 const PAUSABLE_PAUSED_OFFSET: usize = 32;
@@ -76,7 +75,7 @@ pub fn check(accounts: &TransferAccounts<'_>, amount: u64, has_memo: bool) -> Re
 
     let mint_data = accounts.mint.try_borrow()?;
     let mint = Mint::new(&mint_data)?;
-    let rules = mint.extensions().try_fold(MintRules::default(), |rules, extension| rules.with(extension?))?;
+    let rules = MintRules::of(&mint)?;
 
     check_source(accounts.source, accounts.mint.address(), amount)?;
 
@@ -88,6 +87,12 @@ pub fn check(accounts: &TransferAccounts<'_>, amount: u64, has_memo: bool) -> Re
 }
 
 impl MintRules {
+    /// What the extensions of `mint` require of a transfer, or the refusal of a mint that SDP does
+    /// not transfer.
+    pub fn of(mint: &Mint<'_>) -> Result<Self, Refusal> {
+        mint.extensions().try_fold(Self::default(), |rules, extension| rules.with(extension?))
+    }
+
     pub fn with(self, extension: Extension<'_>) -> Result<Self, Refusal> {
         match extension.kind {
             kind::NON_TRANSFERABLE => Err(Refusal::NonTransferable),

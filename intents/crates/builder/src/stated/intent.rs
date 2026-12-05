@@ -1,11 +1,6 @@
-//! The instructions of the intent that the signer states. The builder reads the intent's interface
-//! and implementation from the registry's version accounts, resolves its accounts over
-//! `MoreAccounts` rounds, and builds its instructions with the engine. A static recipe builds here,
-//! and a program recipe's build comes from the planner (`stated_build.rs`). The registry checks the
-//! planner's build, the outputs of a static recipe included.
-//!
-//! Each intent becomes a [`CheckedSegment`]: its instructions and what the stored check that runs
-//! before them needs (`compile.rs`).
+//! The instructions of one stated intent, or of each step of a stated flow (`flow.rs`). A program
+//! recipe's build comes from the planner (`program.rs`). The registry checks the planner's build,
+//! the outputs of a static recipe included.
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
@@ -15,16 +10,27 @@ use sdp_intents_lighthouse::{guarded_addresses, Meta};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, RecipeKind};
 
-use crate::compile::{BuiltInstruction, CheckedSegment};
-use crate::refusal::{Refusal, Stop};
-use crate::stated_build::{extra_accounts, instructions};
-use crate::view_chain::ViewChain;
 use sdp_intents_spec::builder::StatedBuild;
+
+use super::chain::ViewChain;
+use super::program::{extra_accounts, instructions};
+use super::refusal::{Refusal, Stop};
+use super::segment::{BuiltInstruction, CheckedSegment};
 
 /// What a resolve of the stated intent found: its segments, or the accounts of the next round.
 pub enum Resolved {
     Built(Vec<CheckedSegment>),
     MoreAccounts(Vec<Address>),
+}
+
+/// What every stated intent of one build shares. `payer` pays both the fees and the rent of each
+/// intent, such as a Squads vault. `builder` is the program that states the intents, which a
+/// stated intent's check cannot call again.
+#[derive(Clone, Copy)]
+pub struct Stating<'s, 'a> {
+    pub chain: &'s ViewChain<'a>,
+    pub payer: &'s Address,
+    pub builder: &'s Address,
 }
 
 /// The documents of one intent, and the registry's version accounts that hold them.
@@ -34,20 +40,19 @@ pub struct Versions<'d> {
     pub addresses: [Address; 2],
 }
 
-/// Builds the stated intent with `vault` as both payers, from the planner's build of it
+/// Builds the stated intent from the planner's build of it
 /// (`sdp_intents_spec::builder::StatedBuild`). A stated flow builds each step (`flow.rs`).
 pub fn build_stated(
-    chain: &ViewChain<'_>,
+    stating: Stating<'_, '_>,
     versions: Versions<'_>,
     intent: &[u8],
-    vault: &Address,
     stated_build: &[u8],
 ) -> Result<Resolved, Stop> {
     let [_, implementation] = versions.documents;
     let kind = sdp_intents_spec::Implementation::parse(implementation).and_then(|parsed| parsed.recipe());
 
     match kind.map_err(|_| Refusal::BadIntent)? {
-        RecipeKind::Flow => crate::flow::build_flow(chain, versions.documents, intent, vault, stated_build),
+        RecipeKind::Flow => super::flow::build_flow(stating, versions.documents, intent, stated_build),
         RecipeKind::Static
         | RecipeKind::Program
         | RecipeKind::Remote
@@ -57,7 +62,7 @@ pub fn build_stated(
         | RecipeKind::RemoteOutputs => {
             let build = StatedBuild::read(stated_build).map_err(|_| Refusal::BadBuild)?;
 
-            Ok(match build_one(chain, versions, intent, vault, &build)? {
+            Ok(match build_one(stating, versions, intent, &build)? {
                 Built::Segment(segment) => Resolved::Built(alloc::vec![*segment]),
                 Built::MoreAccounts(addresses) => Resolved::MoreAccounts(addresses),
             })
@@ -75,14 +80,14 @@ pub enum Built<T = CheckedSegment> {
 /// builds the intent again when the transaction runs, so the builder refuses a build that is not
 /// stable (`sdp_intents_spec::Implementation::stable_build`).
 pub fn build_one(
-    chain: &ViewChain<'_>,
+    stating: Stating<'_, '_>,
     versions: Versions<'_>,
     intent: &[u8],
-    vault: &Address,
     build: &StatedBuild<'_>,
 ) -> Result<Built, Stop> {
+    let Stating { chain, payer, .. } = stating;
     let [interface, implementation] = versions.documents;
-    let payers = Payers { fee: vault, rent: vault };
+    let payers = Payers { fee: payer, rent: payer };
     let mut recipe =
         Recipe::parse_published(interface, implementation, intent, payers).map_err(|_| Refusal::BadIntent)?;
 
@@ -96,7 +101,7 @@ pub fn build_one(
 
     let parts = match recipe.implementation().recipe().map_err(|_| Refusal::BadIntent)? {
         RecipeKind::Static => static_parts(&recipe, chain)?,
-        RecipeKind::Program => match program_parts(&mut recipe, chain, build, vault)? {
+        RecipeKind::Program => match program_parts(&mut recipe, stating, build)? {
             Built::Segment(parts) => parts,
             Built::MoreAccounts(addresses) => return Ok(Built::MoreAccounts(addresses)),
         },
@@ -108,7 +113,7 @@ pub fn build_one(
         | RecipeKind::RemoteOutputs => return Err(Refusal::NotBuildable.into()),
     };
 
-    Ok(Built::Segment(parts.segment(&recipe, intent, versions.addresses, vault)?))
+    Ok(Built::Segment(parts.segment(&recipe, intent, versions.addresses, payer)?))
 }
 
 // The recipe nearly fills a 4 KB frame, so each kind's parts build in a frame of their own.
@@ -126,16 +131,16 @@ fn static_parts(recipe: &Recipe<'_>, chain: &ViewChain<'_>) -> Result<Box<Segmen
 #[inline(never)]
 fn program_parts(
     recipe: &mut Recipe<'_>,
-    chain: &ViewChain<'_>,
+    stating: Stating<'_, '_>,
     build: &StatedBuild<'_>,
-    vault: &Address,
 ) -> Result<Built<SegmentParts>, Stop> {
+    let Stating { chain, payer, builder } = stating;
     recipe.state_builder_bumps(build.bumps).map_err(|_| Refusal::BadBuild)?;
 
     let extra = extra_accounts(build);
     let call = recipe.builder_call(chain, &extra).map_err(|_| Refusal::BadIntent)?;
 
-    if call.program.0 == crate::ID.to_bytes() {
+    if call.program == builder {
         return Err(Refusal::ReentersBuilder.into());
     }
 
@@ -158,7 +163,7 @@ fn program_parts(
     }
 
     Ok(Built::Segment(Box::new(SegmentParts {
-        instructions: instructions(build, recipe, &named, vault)?,
+        instructions: instructions(build, recipe, &named, payer)?,
         outputs: build.outputs.to_vec(),
         builder_bumps: build.bumps.to_vec(),
         chain: recipe.resolved_addresses().copied().chain(extra.iter().copied()).collect(),
@@ -188,12 +193,12 @@ impl SegmentParts {
         recipe: &Recipe<'_>,
         intent: &[u8],
         versions: [Address; 2],
-        vault: &Address,
+        payer: &Address,
     ) -> Result<Box<CheckedSegment>, Refusal> {
         let named = self.instructions.iter().flat_map(|instruction| &instruction.accounts);
         let options = recipe.intent().options().map_err(|_| Refusal::BadIntent)?;
         let guarded = match options.assertions {
-            true => guarded_addresses(named.map(|(address, role)| Meta { address: *address, role: *role }), vault),
+            true => guarded_addresses(named.map(|(address, role)| Meta { address: *address, role: *role }), payer),
             false => Vec::new(),
         };
         let index = |kind, id| index_address(kind, id).ok_or(Refusal::BadIntent);
@@ -204,7 +209,7 @@ impl SegmentParts {
         let signer_inputs = signer_inputs.collect::<Result<Vec<_>, _>>().map_err(|_| Refusal::BadIntent)?;
 
         Ok(Box::new(CheckedSegment {
-            new_accounts: signer_inputs.into_iter().filter(|signer| signer != vault).collect(),
+            new_accounts: signer_inputs.into_iter().filter(|signer| signer != payer).collect(),
             intent: intent.to_vec(),
             outputs: self.outputs,
             bumps: recipe.bumps().map_err(|_| Refusal::BadIntent)?.as_slice().to_vec(),

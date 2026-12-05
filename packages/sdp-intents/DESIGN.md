@@ -550,6 +550,10 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    lamports: anyone can send lamports to an address, and an ATA, Anchor, or steel create allocates
    and assigns over them. A builder never asks an account's lamports whether it exists. A System
    create still refuses an address that holds lamports.
+7. Code that more than one builder needs is in the library, each part behind a feature, so the
+   other builders build to the same bytes. `stated` builds an intent that a builder takes as input
+   (`stated-intent`). `token2022` builds Token-2022 transfers and resolves their hooks
+   (`token2022`). `refusal::common` holds the refusal codes that several builders return.
 
 **Result layout.** Every type is alignment-1 pod, read in place.
 
@@ -1679,8 +1683,8 @@ versions after the change, or the head or the authority that it replaces.
 | `splToken.transfer` | Static | An SPL Token mint, with no memo |
 | `token2022.transfer` | Builder | A Token-2022 mint |
 
-The `token-2022-builder` handles each extension with `spl-token-2022`. No interface names an
-extension.
+The builder library's `token2022` module handles each extension, and `token-2022-builder` calls
+it. No interface names an extension.
 
 | Extension | Builder |
 | :-- | :-- |

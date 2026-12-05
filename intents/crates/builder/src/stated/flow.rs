@@ -1,4 +1,4 @@
-//! A stated flow: a static flow whose steps all fit one Squads message (`DESIGN.md`, 4.19). The
+//! A stated flow: a static flow whose steps all run in one stored transaction (`DESIGN.md`, 4.19). The
 //! planner's build holds each step's intent, whole or derived from the flow, and its build. Each
 //! step must be the flow's step at its position, with the inputs that the flow binds and the flow's
 //! options, so the steps are the flow that the signer states. A step that waits for a condition
@@ -18,17 +18,16 @@ use sdp_intents_spec::{check_step_binding, Address, Implementation, Intent, Step
 
 use sdp_intents_render::stated_step_intent;
 
-use crate::refusal::{Refusal, Stop};
-use crate::stated_intent::{build_one, Built, Resolved, Versions};
-use crate::view_chain::ViewChain;
+use super::intent::{build_one, Built, Resolved, Stating, Versions};
+use super::refusal::{Refusal, Stop};
 
 pub fn build_flow(
-    chain: &ViewChain<'_>,
+    stating: Stating<'_, '_>,
     documents: [&[u8]; 2],
     intent: &[u8],
-    vault: &Address,
     stated_build: &[u8],
 ) -> Result<Resolved, Stop> {
+    let Stating { chain, payer, .. } = stating;
     let [_, implementation] = documents;
     let flow = Implementation::parse(implementation).map_err(|_| Refusal::BadIntent)?;
     let flow_intent = Intent::parse(intent).map_err(|_| Refusal::BadIntent)?;
@@ -52,8 +51,8 @@ pub fn build_flow(
             flow_intent,
             step: position,
             recovery: false,
-            fee_payer: vault,
-            rent_payer: vault,
+            fee_payer: payer,
+            rent_payer: payer,
             blanked: 0,
         };
         let bound = check_step_binding(&binding, &step_intent).is_ok()
@@ -83,7 +82,7 @@ pub fn build_flow(
             addresses: [*interface, *implementation],
         };
 
-        match build_one(chain, versions, step_intent, vault, &step.build)? {
+        match build_one(stating, versions, step_intent, &step.build)? {
             Built::Segment(mut segment) => {
                 segment.intent = tagged(step.intent);
                 segments.push(*segment);

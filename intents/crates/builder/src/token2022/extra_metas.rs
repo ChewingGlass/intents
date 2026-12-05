@@ -15,7 +15,7 @@ use alloc::vec::Vec;
 use bytemuck::{Pod, Zeroable};
 use pinocchio::address::Address;
 
-use crate::refusal::Refusal;
+use super::refusal::Refusal;
 
 /// The seed of the meta list PDA, with the mint after it.
 pub const EXTRA_ACCOUNT_METAS_SEED: &[u8] = b"extra-account-metas";
@@ -169,6 +169,8 @@ fn seed(tag: u8, fields: &[u8]) -> Option<ParsedSeed<'_>> {
 
 #[cfg(test)]
 mod tests {
+    use alloc::vec;
+
     use solana_sha256_hasher::hashv;
 
     use super::*;

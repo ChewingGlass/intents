@@ -6,6 +6,7 @@ use anchor_v2_testing::{Keypair, Signer};
 use solana_address::Address;
 
 use ore_builder::refusals::Refusal;
+use sdp_intents_builder::refusal::Refusal as _;
 use sdp_intents_planner::PlanError;
 use sdp_intents_program_testing::{fixture_program, load_fixture_accounts};
 
@@ -44,5 +45,5 @@ pub fn debug(error: impl core::fmt::Debug) -> String {
 }
 
 pub fn refused(refusal: Refusal) -> Option<PlanError> {
-    Some(PlanError::Refused { code: refusal.code.into(), message: refusal.message.into() })
+    Some(PlanError::Refused { code: refusal.code().into(), message: refusal.message().into() })
 }

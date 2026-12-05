@@ -8,10 +8,19 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+# Each feature compiles a module only into the builders that use it, so the others build to the same
+# bytes. `stated-intent` guards a stated intent with Lighthouse and binds a flow's steps as the
+# renderer does.
+[features]
+stated-intent = ["dep:sdp-intents-lighthouse", "dep:sdp-intents-render"]
+token2022 = []
+
 [dependencies]
 bytemuck.workspace = true
 pinocchio.workspace = true
 sdp-intents-engine = { path = "../engine" }
+sdp-intents-lighthouse = { path = "../lighthouse", optional = true }
+sdp-intents-render = { path = "../render", optional = true }
 sdp-intents-spec.workspace = true
 solana-instruction.workspace = true
 solana-sha256-hasher.workspace = true
@@ -23,8 +32,10 @@ solana-address = { version = "=2.7.0", features = ["syscalls"] }
 [target.'cfg(not(target_os = "solana"))'.dependencies]
 solana-address = { version = "=2.7.0", features = ["curve25519"] }
 
+# The Token-2022 tests check the layouts that `token2022` reads against the types of the interface crate.
 [dev-dependencies]
 solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
+spl-token-2022-interface = "=4.0.0"
 
 [lints]
 workspace = true
