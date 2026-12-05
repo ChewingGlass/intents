@@ -45,7 +45,8 @@ const STEPS = [
   {
     title: "3. Send",
     call: "POST /v1/intents/continue",
-    description: "The signature goes back, and the transaction lands on devnet.",
+    description:
+      "The service answers with the transaction. This page's fee payer signs it and sends it to devnet.",
   },
 ];
 
