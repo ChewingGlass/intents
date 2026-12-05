@@ -20,7 +20,7 @@ export const KAMINO_USDC_VAULT = "HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E";
 export const KAMINO_USDC_SHARES = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
 export const REGISTRY = "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g";
 /// The registry address of the organization `chewing.glass`.
-export const ORGANIZATION = "8Zth9xaiuwMGKHhdh3hWbFHSE8fhwseKnTKUa75VAEnp";
+export const ORGANIZATION = "AG653dL5rDYPXqakARFBW2yvZSCDKyUUvf5NLbfeFqZY";
 /// The receiving wallet of the stand-in provider, which `testProvider.vault.requestDeposit` pins.
 export const PROVIDER_WALLET = "ProviderWa11et11111111111111111111111111111";
 

@@ -72,12 +72,18 @@ const service = (path, body) => call(SERVICE, path, body);
 /// The playground's wallet, which holds the keys in `WALLETS`.
 const wallet = (path, body) => call(WALLET, path, body);
 
-/// Starts `command` and waits until `url` answers.
+/// The version of `chewing.glass/<name>` that the definitions tree holds, which apply publishes.
+const treeVersion = (kind, name) =>
+  JSON.parse(readFileSync(new URL(`../definitions/chewing.glass/${kind}/${name.replaceAll(".", "/")}.json`, import.meta.url), "utf8"))
+    .version;
+
+/// Starts `command` and waits until `url` answers. The service answers once its warm-up reads the
+/// registry, which takes longer as the definitions grow.
 async function start(command, args, url) {
   const child = spawn(command, args, { stdio: ["ignore", "ignore", "inherit"] });
   const answers = () => fetch(url).then((response) => response.status < 500, () => false);
 
-  if ((await poll(answers, (up) => up, { attempts: 100, intervalMs: 100 })) !== undefined) return child;
+  if ((await poll(answers, (up) => up, { attempts: 600, intervalMs: 100 })) !== undefined) return child;
 
   child.kill();
   throw new Error(`${command} did not start`);
@@ -353,6 +359,9 @@ const plan = (payer, intents) => ({ spec: "sdp-intents@1.0", kind: "plan", payer
 
 /// Prepares a plan of instructions alone, then has the CLI compile it to each version, verify it,
 /// and send it. The service's verifier reads the same bytes that the CLI compiled.
+/// The roles of an account that signs, as `sdp_intents_spec::AccountRole` numbers them.
+const SIGNER_ROLES = new Set([2, 3]);
+
 async function runEachVersion(name, request, signers, lookupTable) {
   const planPath = `${OUT}${name}.plan.json`;
   const plan = await service("/v1/prepare", { ...request, options: { output: "instructions" } });
@@ -367,6 +376,15 @@ async function runEachVersion(name, request, signers, lookupTable) {
     legacy.status !== 0 && legacy.stderr.includes("and the limit is 1232"),
     `${name} as legacy: the CLI refuses a message that does not fit`,
   );
+
+  // The table loads every account of the plan that signs nothing and is no invoked program, so the
+  // test does not depend on how many accounts an implementation names.
+  const programs = new Set(plan.instructions.map((instruction) => instruction.programAddress));
+  const loadable = plan.instructions
+    .flatMap((instruction) => instruction.accounts)
+    .filter((account) => !SIGNER_ROLES.has(account.role) && !programs.has(account.address))
+    .map((account) => account.address);
+  await setLookupTable(rpc, lookupTable, [...new Set(loadable)]);
 
   const versions = [["0", "--lookup-table", lookupTable], ["1"]];
 
@@ -437,16 +455,17 @@ try {
   );
 
   const transfer = await service("/v1/interfaces/chewing.glass/token.transfer");
-  expect(transfer.head === "1.0.0", "the interface's head is 1.0.0");
+  const transferVersion = treeVersion("interfaces", "token.transfer");
+  expect(transfer.head === transferVersion, `the interface's head is the tree's ${transferVersion}`);
 
-  const published = await service("/v1/interfaces/chewing.glass/token.transfer/versions/1.0.0");
+  const published = await service(`/v1/interfaces/chewing.glass/token.transfer/versions/${transferVersion}`);
   expect(published.document.id === "chewing.glass/token.transfer", "the service decompiles the interface's document");
 
-  const recipe = (await service("/v1/implementations/chewing.glass/token2022.transfer/versions/1.0.0")).document.recipe;
+  const recipe = (await service(`/v1/implementations/chewing.glass/token2022.transfer/versions/${treeVersion("implementations", "token2022.transfer")}`)).document.recipe;
   expect(recipe.kind === "program" && recipe.data.some((segment) => segment.value === "{builder.bumps}"), "and an implementation's, with its builder call");
 
   const candidates = await service(
-    "/v1/interfaces/chewing.glass/token.transfer/versions/1.0.0/matches",
+    `/v1/interfaces/chewing.glass/token.transfer/versions/${transferVersion}/matches`,
     {
       inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: "1", memo: null },
       payers: { fee: payer.address },
@@ -479,8 +498,11 @@ try {
 
   console.log("the signer's own labels: labels set by intent, then a transfer that prints them");
   const assets = await service("/v1/labels/chewing.glass/assets");
+  const assetLabels = JSON.parse(readFileSync(new URL("../definitions/chewing.glass/labels/assets.json", import.meta.url), "utf8"))
+    .labels.length;
   expect(
-    assets.entries.length === 10 && assets.entries.some((entry) => entry.label === "USDC" && entry.kind === "mint"),
+    assets.entries.length === assetLabels &&
+      assets.entries.some((entry) => entry.label === "USDC" && entry.kind === "mint"),
     "the registry holds the list chewing.glass/assets, which suggests input values to UIs",
   );
   const labelsAdd = await run(
@@ -494,7 +516,7 @@ try {
     ]),
   );
   expect(
-    labelsAdd.message.startsWith(`label [${USDC}, ${receiver.address}] as [USDC, Receiver]`),
+    labelsAdd.message.includes(`label ${USDC}, ${receiver.address} as USDC, Receiver`),
     "the message of labels.add shows each address in full",
   );
   const book = await bookOf(SERVICE, sender.address, 2);
@@ -507,9 +529,10 @@ try {
     },
   ];
   const labeled = await run("labeled-transfer", { ...plan(payer, labeledTransfer), labels: book.address });
+  const printsLabels = labeled.message.includes("transfer 1 of USDC from your vault to Receiver\n\n");
   expect(
-    labeled.message.includes(`transfer 1 of USDC from ${sender.address} to Receiver\n\n`),
-    "a request that names the sender's book prints its labels, and every verifier renders the same",
+    printsLabels,
+    `a request that names the sender's book prints its labels, and every verifier renders the same${printsLabels ? "" : `:\n${labeled.message}`}`,
   );
   const unlabeled = await service("/v1/prepare", plan(payer, labeledTransfer));
   expect(
@@ -519,9 +542,7 @@ try {
 
   console.log("a USDC transfer as instructions alone, compiled to v0 with a lookup table and to v1");
   const senderUsdc = (await rpc("getTokenAccountsByOwner", [sender.address, { mint: USDC }, { encoding: "base64" }])).value[0].pubkey;
-  const receiverUsdc = (await rpc("getTokenAccountsByOwner", [receiver.address, { mint: USDC }, { encoding: "base64" }])).value[0].pubkey;
   const lookupTable = keypair("lookup-table").address;
-  await setLookupTable(rpc, lookupTable, [senderUsdc, receiverUsdc, USDC, "Sysvar1nstructions1111111111111111111111111"]);
   const receivedBefore = await tokenAmount(rpc, receiver.address, USDC);
   const transferRequest = plan(payer, [
     {
@@ -580,12 +601,13 @@ try {
     kaminoDeposit.signature,
     { encoding: "base64", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
   ]);
-  const versionBytes = async (path) => (await service(`/v1/${path}/versions/1.0.0`)).bytes;
+  const versionBytes = async (kind, name) =>
+    (await service(`/v1/${kind}/chewing.glass/${name}/versions/${treeVersion(kind, name)}`)).bytes;
   const { intent, outputs, span } = kaminoDeposit.intents[0];
   const [typescriptLanded] = verifier.landed(kaminoTransaction, [
     {
-      interface: await versionBytes("interfaces/chewing.glass/vault.deposit"),
-      implementation: await versionBytes("implementations/chewing.glass/kamino.vault.deposit"),
+      interface: await versionBytes("interfaces", "vault.deposit"),
+      implementation: await versionBytes("implementations", "kamino.vault.deposit"),
       intent,
       outputs,
       span,
@@ -717,8 +739,8 @@ try {
   const redeem = asRentPayer(
     plan(payer, [
       {
-        interface: "chewing.glass/vault.redeem@^1",
-        implementation: "chewing.glass/hastra.wylds.vault.redeem@^1",
+        interface: "chewing.glass/vault.redeem@^2",
+        implementation: "chewing.glass/hastra.wylds.vault.redeem@^2",
         inputs: { owner: sender.address, vault: WYLDS, asset: USDC, amount: "20000000" },
       },
     ]),
@@ -783,7 +805,7 @@ try {
   expect(listed.deprecation?.endOfLife === "2027-06-30T00:00:00Z", "the registry lists the test provider's end of life");
   const warned = await service("/v1/intents", providerRequest);
   expect(
-    warned.warnings?.[0]?.startsWith("chewing.glass/testProvider.vault.requestDeposit@1.0.0 is deprecated"),
+    /^chewing\.glass\/testProvider\.vault\.requestDeposit@\S+ is deprecated/.test(warned.warnings?.[0] ?? ""),
     "starting a request with a deprecated implementation warns the caller",
   );
   const provided = await run("provider-deposit", providerRequest, [payer, sender]);
@@ -917,7 +939,7 @@ try {
   const send = plan(payer, [
     {
       interface: "chewing.glass/token.transfer@^1",
-      implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^1",
+      implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^2",
       inputs: { from: payer.address, to: sender.address, mint: SYSTEM, amount: "500000000" },
     },
   ]);
@@ -937,12 +959,11 @@ try {
   );
   expect(shieldSigning.next.then === "continue", "the shield's sign says the caller continues after it lands");
   const shieldMessage = shieldSigning.next.steps[0].message;
-  expect(
+  const namesItsPlace =
     shieldMessage.includes("Step: 1 of 2") &&
-      shieldMessage.includes("Flow: chewing.glass/privacyRings.token.transfer.shieldFirst@1.0.0\nprivately send ") &&
-      shieldMessage.includes("Approvals: 2\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^1\nFee: "),
-    `the shield's message names its place in the flow: ${shieldMessage.slice(0, 160)}`,
-  );
+    /Flow: chewing\.glass\/privacyRings\.token\.transfer\.shieldFirst@\S+\nprivately send /.test(shieldMessage) &&
+    shieldMessage.includes("Approvals: 2\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^2\n\nFee: ");
+  expect(namesItsPlace, `the shield's message names its place in the flow${namesItsPlace ? "" : `:\n${shieldMessage}`}`);
   expect(
     await typescriptProves(shieldSigning.next.steps[0].transaction.messageBytes, shieldSigning.next.steps[0]),
     "the verifier proves the step's place in the flow",
@@ -965,8 +986,8 @@ try {
   console.log("an unshield: private SOL out of the ring to a public address");
   const unshield = plan(payer, [
     {
-      interface: "chewing.glass/private.unshield@^1",
-      implementation: "chewing.glass/privacyRings.private.unshield@^1",
+      interface: "chewing.glass/private.unshield@^2",
+      implementation: "chewing.glass/privacyRings.private.unshield@^2",
       inputs: { owner: sender.address, to: authority.address, mint: SYSTEM, amount: "250000000" },
     },
   ]);
@@ -987,7 +1008,7 @@ try {
   const stopRequest = plan(payer, [
     {
       interface: "chewing.glass/token.transfer@^1",
-      implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^1",
+      implementation: "chewing.glass/privacyRings.token.transfer.shieldFirst@^2",
       inputs: { from: sender.address, to: payer.address, mint: SYSTEM, amount: "100000000" },
     },
   ]);
@@ -996,7 +1017,7 @@ try {
     "/v1/intents/continue", { progress: stopStarted.progress, built: await build(stopStarted.next.spend) },
   );
   expect(
-    stopShieldSigning.next.steps[0].message.includes("\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^1"),
+    stopShieldSigning.next.steps[0].message.includes("\nIf it stops after step 1: recover with chewing.glass/privacyRings.private.unshield@^2"),
     "the shield's message names its recovery",
   );
   const shieldStep = stopShieldSigning.next.steps[0];
@@ -1022,9 +1043,11 @@ try {
     "/v1/intents/continue", { progress: stopAnswer.progress, built: await build(stopAnswer.next.spend) },
   );
   const recovery = recoverySigning.next.steps[0];
+  const recoveryPlaced =
+    recovery.message.includes("\nunshield 0.1 of ") && recovery.message.includes("\nRecovery after step: 1 of 2\n");
   expect(
-    recovery.message.startsWith("recover after step 1 of 2: unshield 0.1 of ") && recoverySigning.next.then === "done",
-    `the recovery's message names its place in the flow: ${recovery.message.slice(0, 120)}`,
+    recoveryPlaced && recoverySigning.next.then === "done",
+    `the recovery's message names its place in the flow${recoveryPlaced ? "" : `:\n${recovery.message}`}`,
   );
   expect(await typescriptProves(recovery.transaction.messageBytes, recovery), "the verifier proves the recovery's place in the flow");
 
@@ -1038,8 +1061,13 @@ try {
   console.log("an SPL token through the ring: shield, send privately, and unshield USDC");
   await wallet("/ring/asset", { payer: sender.address, mint: USDC });
   await rpc("surfnet_setTokenAccount", [authority.address, USDC, { amount: 0 }, TOKEN_PROGRAM]);
+  const major = (kind, name) => treeVersion(kind, name).split(".")[0];
   const usdcIntent = (interfaceName, implementation, inputs) => plan(payer, [
-    { interface: `chewing.glass/${interfaceName}@^1`, implementation: `chewing.glass/${implementation}@^1`, inputs },
+    {
+      interface: `chewing.glass/${interfaceName}@^${major("interfaces", interfaceName)}`,
+      implementation: `chewing.glass/${implementation}@^${major("implementations", implementation)}`,
+      inputs,
+    },
   ]);
 
   const shieldUsdc = await runFlow(
