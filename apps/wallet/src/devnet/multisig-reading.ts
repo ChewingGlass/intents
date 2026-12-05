@@ -9,13 +9,12 @@ import { fail } from "@/devnet/errors";
 import { tokenBalances } from "@/devnet/holdings";
 import { storedDescription } from "@/devnet/proposal-names";
 import {
-  applyingImplementation,
   listRead,
   type OfferedRead,
   offeredRead,
   type ReadOutputs,
-  readImplementation,
-  runRead,
+  readAny,
+  readApplying,
   text,
   textList,
 } from "@/devnet/reads";
@@ -44,8 +43,7 @@ async function vaultHoldings(vault: string, offered: Offered | null): Promise<Ho
   const [held, balances] = await Promise.all([lamports(vault), tokenBalances(vault)]);
   const names = await tokenNames(
     offered ?? NOTHING_OFFERED,
-    balances.map((balance) => balance.mint),
-    vault
+    balances.map((balance) => balance.mint)
   );
   const tokens = balances.map((balance) => ({
     ...names.info(balance.mint, balance.decimals),
@@ -79,8 +77,7 @@ const ProposalList = z
 function proposalsOf(
   address: string,
   outputs: ReadOutputs,
-  offered: Offered | null,
-  payer: string
+  offered: Offered | null
 ): Promise<Proposal[]> {
   const list = ProposalList.parse(outputs);
   const counts = list.approvalCounts.map(Number);
@@ -94,13 +91,7 @@ function proposalsOf(
       const change = list.changes[at] ?? "";
       const description =
         change === ""
-          ? await storedDescription(
-              address,
-              BigInt(index),
-              list.transactions[at] ?? "",
-              offered,
-              payer
-            )
+          ? await storedDescription(address, BigInt(index), list.transactions[at] ?? "", offered)
           : change;
 
       return {
@@ -113,26 +104,21 @@ function proposalsOf(
   );
 }
 
-/// The multisig at `address`. `payer` is any address, because a read pays nothing.
+/// The multisig at `address`.
 export async function readMultisig(
   address: string,
-  offered: Offered | null,
-  payer: string
+  offered: Offered | null
 ): Promise<MultisigReading> {
   const reads = multisigReads(offered);
   const inputs = { multisig: address };
-  const [stateImplementation, proposalsImplementation] = await Promise.all([
-    readImplementation(reads.state, inputs, payer),
-    readImplementation(reads.proposals, inputs, payer),
-  ]);
   const [state, proposals] = await Promise.all([
-    runRead(reads.state, stateImplementation, inputs),
-    runRead(reads.proposals, proposalsImplementation, inputs),
+    readAny(reads.state, inputs),
+    readAny(reads.proposals, inputs),
   ]);
   const vault = text(state, "vault");
   const [holdings, open] = await Promise.all([
     vaultHoldings(vault, offered),
-    proposalsOf(address, proposals, offered, payer),
+    proposalsOf(address, proposals, offered),
   ]);
 
   return {
@@ -146,12 +132,8 @@ export async function readMultisig(
 }
 
 /// The multisig at `address`, or `null` when no implementation of `multisig.state` applies to it.
-export async function findMultisig(address: string, offered: Offered | null, payer: string) {
-  const applying = await applyingImplementation(
-    multisigReads(offered).state,
-    { multisig: address },
-    payer
-  );
+export async function findMultisig(address: string, offered: Offered | null) {
+  const applying = await readApplying(multisigReads(offered).state, { multisig: address });
 
-  return applying === null ? null : readMultisig(address, offered, payer);
+  return applying === null ? null : readMultisig(address, offered);
 }

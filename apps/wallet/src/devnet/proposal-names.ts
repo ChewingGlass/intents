@@ -8,7 +8,7 @@
 import { z } from "zod";
 
 import { DevnetError } from "@/devnet/errors";
-import { offeredRead, readImplementation, runRead } from "@/devnet/reads";
+import { offeredRead, readAny } from "@/devnet/reads";
 import { words } from "@/model/inputs";
 import type { Offered } from "@/model/offered";
 
@@ -54,15 +54,14 @@ function unchecked(error: unknown): boolean {
 async function described(
   multisig: string,
   index: bigint,
-  offered: Offered | null,
-  payer: string
+  offered: Offered | null
 ): Promise<string> {
   const read = offeredRead(offered, "multisig.storedIntent");
   if (read === null) return OUTSIDE_REGISTRY;
 
   const inputs = { multisig, transactionIndex: index.toString() };
   try {
-    const outputs = await runRead(read, await readImplementation(read, inputs, payer), inputs);
+    const outputs = await readAny(read, inputs);
     return named(StoredIntent.parse(outputs.intent));
   } catch (error) {
     if (unchecked(error)) return OUTSIDE_REGISTRY;
@@ -71,19 +70,17 @@ async function described(
   }
 }
 
-/// `transaction` is the stored transaction's address, which keys the kept answers. `payer` is any
-/// address, because a read pays nothing.
+/// `transaction` is the stored transaction's address, which keys the kept answers.
 export async function storedDescription(
   multisig: string,
   index: bigint,
   transaction: string,
-  offered: Offered | null,
-  payer: string
+  offered: Offered | null
 ): Promise<string> {
   const kept = descriptions.get(transaction);
   if (kept !== undefined) return kept;
 
-  const description = await described(multisig, index, offered, payer);
+  const description = await described(multisig, index, offered);
   descriptions.set(transaction, description);
   return description;
 }

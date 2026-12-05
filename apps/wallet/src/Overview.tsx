@@ -5,7 +5,7 @@ import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useTokenImage } from "@/devnet/token-image";
 import { short } from "./addresses";
-import type { Collectible, WalletState } from "./data";
+import { type Collectible, placeName, type WalletState } from "./data";
 import { capitalized } from "./model/inputs";
 import type { StakePosition, StakeStatus } from "./positions";
 import { formatAmount, SOL_MINT, solBalance } from "./tokens";
@@ -27,7 +27,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
     native.reduce((total, s) => total + s.amount, 0) +
     wallet.liquid.reduce((total, stake) => total + stake.value, 0);
   const stakedWith = [
-    ...native.map((s) => s.validator),
+    ...native.map((s) => placeName(s.vote, wallet)),
     ...wallet.liquid.map((stake) => stake.label),
   ];
   const earning = wallet.earn.map((p) => `${format(p.value)} ${p.symbol}`);
@@ -35,10 +35,10 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
 
   return (
     <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
-      <Card.Root size="sm">
+      <Card.Root size="sm" className="min-w-0">
         <Card.Description>Available</Card.Description>
-        <Card.Value>{format(solBalance(wallet.holdings))} SOL</Card.Value>
-        <Card.Description>
+        <Card.Value className="wrap-anywhere">{format(solBalance(wallet.holdings))} SOL</Card.Value>
+        <Card.Description className="wrap-anywhere">
           {wallet.holdings
             .filter((h) => h.mint !== SOL_MINT)
             .slice(0, 3)
@@ -46,19 +46,19 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
             .join(" · ")}
         </Card.Description>
       </Card.Root>
-      <Card.Root size="sm">
+      <Card.Root size="sm" className="min-w-0">
         <Card.Description>Staked</Card.Description>
-        <Card.Value>{format(staked)} SOL</Card.Value>
-        <Card.Description>
+        <Card.Value className="wrap-anywhere">{format(staked)} SOL</Card.Value>
+        <Card.Description className="wrap-anywhere">
           {stakedWith.length === 0
             ? "Nothing staked yet"
             : `With ${[...new Set(stakedWith)].join(", ")}`}
         </Card.Description>
       </Card.Root>
-      <Card.Root size="sm">
+      <Card.Root size="sm" className="min-w-0">
         <Card.Description>Earning</Card.Description>
-        <Card.Value>{earning[0] ?? "0"}</Card.Value>
-        <Card.Description>
+        <Card.Value className="wrap-anywhere">{earning[0] ?? "0"}</Card.Value>
+        <Card.Description className="wrap-anywhere">
           {earning.length === 0
             ? "Nothing lent yet"
             : earning.length > 1
@@ -89,7 +89,7 @@ export function Positions(props: { wallet: WalletState }) {
             </List.Media>
             <List.Content>
               <List.Title>{format(stake.amount)} SOL staked</List.Title>
-              <List.Description>With {stake.validator}</List.Description>
+              <List.Description>With {placeName(stake.vote, props.wallet)}</List.Description>
             </List.Content>
             <List.End>
               <Badge tone={STATUS[stake.status].tone}>{STATUS[stake.status].label}</Badge>

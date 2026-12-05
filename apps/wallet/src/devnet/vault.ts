@@ -11,7 +11,7 @@ import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { readStakes } from "@/devnet/stakes";
 import { tokenNames } from "@/devnet/token-names";
 import type { Offered } from "@/model/offered";
-import type { StakePosition, Validator, ValuedPosition } from "@/positions";
+import type { StakePosition, ValuedPosition } from "@/positions";
 import { type Holding, SOL } from "@/tokens";
 
 export interface VaultReading {
@@ -22,26 +22,25 @@ export interface VaultReading {
   collectibles: Collectible[];
 }
 
-/// `validators` names the vote accounts that the vault's stakes delegate to. The reads of the
-/// registry that `offered` lists name the tokens, value the positions and name the collectibles.
-export async function readVault(
-  vault: string,
-  offered: Offered,
-  validators: Validator[]
-): Promise<VaultReading> {
-  const [held, balances, stakes, places, assets] = await Promise.all([
+/// The reads of the registry that `offered` lists name the tokens, value the positions and name the
+/// collectibles. A read of a place's token waits for nothing. The other reads wait for the balances,
+/// so they go to the service in one batch.
+export async function readVault(vault: string, offered: Offered): Promise<VaultReading> {
+  const [held, balances, places] = await Promise.all([
     lamports(vault),
     tokenBalances(vault),
-    readStakes(offered, vault, validators),
     placesOf(offered, vault),
-    readCollectibles(offered, vault, createdAccounts(vault)),
   ]);
-  const names = await tokenNames(
+  const naming = tokenNames(
     offered,
-    balances.map((balance) => balance.mint),
-    vault
+    balances.map((balance) => balance.mint)
   );
-  const positions = await valuePositions(places, vault, balances, names.info);
+  const [stakes, assets, names, positions] = await Promise.all([
+    readStakes(offered, vault),
+    readCollectibles(offered, vault, createdAccounts(vault)),
+    naming,
+    valuePositions(places, vault, balances, naming),
+  ]);
   const collectibleMints = names.collectibles.map((collectible) => collectible.asset);
   const notHoldings = new Set([...positions.hidden, ...collectibleMints]);
 

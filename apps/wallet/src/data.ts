@@ -128,6 +128,17 @@ export function named(name: string, wallet: WalletState): string {
   return entry === undefined ? name : `${entry.name} (${entry.address})`;
 }
 
+/// A place, such as a validator or a vault, as the page names it: the signer's own label, then a
+/// chosen organization's list label, then the short address. No signed text prints a list label.
+export function placeName(address: string, wallet: Pick<WalletState, "book" | "offered">): string {
+  const own = wallet.book.find((entry) => entry.address === address)?.name;
+  const listed = [...(wallet.offered?.lists.values() ?? [])]
+    .flat()
+    .find((entry) => entry.address === address)?.label;
+
+  return own ?? listed ?? short(address);
+}
+
 /// A member, as the page shows them: you, a contact's name, or the whole address.
 export function memberName(address: string, wallet: WalletState): string {
   return address === wallet.vault

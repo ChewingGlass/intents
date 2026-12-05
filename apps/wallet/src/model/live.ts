@@ -8,7 +8,7 @@
 // - `multisig`: the person's own saved multisigs, a list that they chose.
 
 import { short } from "@/addresses";
-import type { MultisigAccount, WalletState } from "@/data";
+import { type MultisigAccount, placeName, type WalletState } from "@/data";
 import { formatAmount } from "@/tokens";
 
 /// `value` is what the slot takes: an address, or a number for a proposal. `holder` is the address
@@ -53,7 +53,7 @@ const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
       .map((stake) => ({
         key: stake.account,
         names: [],
-        label: `${formatAmount(stake.amount)} SOL with ${stake.validator}`,
+        label: `${formatAmount(stake.amount)} SOL with ${placeName(stake.vote, wallet)}`,
         detail: stake.status,
         value: stake.account,
       })),

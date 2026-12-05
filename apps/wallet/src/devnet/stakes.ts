@@ -1,7 +1,7 @@
 // Staking on devnet: the validators to offer, and the vault's stake accounts.
 
 import { z } from "zod";
-import { listRead, readImplementation, runRead } from "@/devnet/reads";
+import { listRead, readAny } from "@/devnet/reads";
 import { LAMPORTS_PER_SOL, rpc } from "@/devnet/rpc";
 import type { Offered } from "@/model/offered";
 import type { StakePosition, Validator } from "@/positions";
@@ -46,29 +46,17 @@ const StakeList = z
 
 /// The vault's delegated stake accounts, as the offered read that lists the kind `stake.account`
 /// lists them.
-export async function readStakes(
-  offered: Offered,
-  owner: string,
-  validators: Validator[]
-): Promise<StakePosition[]> {
+export async function readStakes(offered: Offered, owner: string): Promise<StakePosition[]> {
   const read = listRead(offered, "stake.account");
   if (read === null) return [];
 
-  const inputs = { owner };
-  const list = StakeList.parse(
-    await runRead(read, await readImplementation(read, inputs, owner), inputs)
-  );
+  const list = StakeList.parse(await readAny(read, { owner }));
 
-  return list.accounts.map((account, at) => {
-    const voter = list.validators[at] ?? "";
-    const named = validators.find((validator) => validator.vote === voter)?.name;
-
-    return {
-      id: account,
-      account,
-      validator: named ?? `Validator ${voter}`,
-      amount: Number(list.amounts[at]) / LAMPORTS_PER_SOL,
-      status: list.statuses[at] ?? "active",
-    };
-  });
+  return list.accounts.map((account, at) => ({
+    id: account,
+    account,
+    vote: list.validators[at] ?? "",
+    amount: Number(list.amounts[at]) / LAMPORTS_PER_SOL,
+    status: list.statuses[at] ?? "active",
+  }));
 }

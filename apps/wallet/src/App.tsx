@@ -113,8 +113,7 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
   const validators = useValidators();
   const multisigReads = useMultisigs(
     saved.map((entry) => entry.address),
-    offered.data,
-    session.bunker.vault
+    offered.data
   );
   const reading = vault.data;
   const multisigs = saved.flatMap((entry, at) => {

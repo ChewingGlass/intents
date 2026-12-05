@@ -119,9 +119,9 @@ definitions, the lists and the reads, except the cases under "Left":
 
 Left: the wallet's 200-character bound on a `metadata` input is Metaplex's limit. The wallet names
 the two token programs for `getTokenAccountsByOwner`. The playground explains the custom errors of
-the registry, the bunker and Lighthouse by address, and names the Jupiter wrapper of F20. A cold
-page load reads each token's metadata and each created account through the service, two calls each,
-until it keeps the answers.
+the registry, the bunker and Lighthouse by address, and names the Jupiter wrapper of F20. A page
+load sends its reads to the service in batches of `POST /v1/reads`, which also picks each read's
+implementation.
 
 Step 6 is done:
 

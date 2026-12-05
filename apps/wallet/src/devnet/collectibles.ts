@@ -7,7 +7,7 @@ import { z } from "zod";
 
 import type { Collectible } from "@/data";
 import { keepValue, keptValue } from "@/devnet/kept";
-import { applyingImplementation, offeredRead, runRead } from "@/devnet/reads";
+import { offeredRead, readApplying } from "@/devnet/reads";
 import { sourceName } from "@/devnet/token-names";
 import type { Offered } from "@/model/offered";
 
@@ -28,22 +28,20 @@ const Answer = z.object({ asset: Asset.nullable() });
 
 const keyOf = (address: string) => `collectible:${address}`;
 
-async function readAsset(offered: Offered, address: string, payer: string): Promise<Asset | null> {
+async function readAsset(offered: Offered, address: string): Promise<Asset | null> {
   const kept = keptValue(keyOf(address), Answer);
   if (kept !== null) return kept.asset;
 
   const read = offeredRead(offered, "collectible.metadata");
   if (read === null) return null;
 
-  const inputs = { asset: address };
-  const implementation = await applyingImplementation(read, inputs, payer);
-  if (implementation === null) {
+  const applied = await readApplying(read, { asset: address });
+  if (applied === null) {
     keepValue(keyOf(address), { asset: null }, NOT_AN_ASSET_TTL_MS);
     return null;
   }
 
-  const outputs = await runRead(read, implementation, inputs);
-  const asset = Asset.parse({ ...outputs, source: implementation });
+  const asset = Asset.parse({ ...applied.outputs, source: applied.implementation });
   keepValue(keyOf(address), { asset }, ASSET_TTL_MS);
 
   return asset;
@@ -59,7 +57,7 @@ export async function readCollectibles(
   const assets = await Promise.all(
     created.map(async (address) => ({
       address,
-      asset: await readAsset(offered, address, owner).catch(() => null),
+      asset: await readAsset(offered, address).catch(() => null),
     }))
   );
 

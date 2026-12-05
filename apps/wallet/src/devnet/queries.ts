@@ -46,16 +46,10 @@ export function useValidators() {
 
 /// The registry's reads value the positions, so the vault waits for what it offers.
 export function useVault(vault: string, offered: Offered | undefined) {
-  const validators = useValidators();
-
   return useQuery({
-    queryKey: [
-      ...vaultKey(vault),
-      validators.data?.length ?? 0,
-      [...(offered?.definitions.keys() ?? [])],
-    ],
-    queryFn: () => readVault(vault, offered ?? NOTHING_OFFERED, validators.data ?? []),
-    enabled: validators.data !== undefined && offered !== undefined,
+    queryKey: [...vaultKey(vault), [...(offered?.definitions.keys() ?? [])]],
+    queryFn: () => readVault(vault, offered ?? NOTHING_OFFERED),
+    enabled: offered !== undefined,
     refetchInterval: VAULT_REFRESH_MS,
     refetchOnWindowFocus: true,
   });
@@ -94,11 +88,11 @@ export function useHistory(vault: string, lists: readonly string[]) {
 
 /// Each multisig the vault belongs to, by its address. Other members vote from their own wallets, so
 /// the page reads the multisigs again on the vault's interval.
-export function useMultisigs(addresses: string[], offered: Offered | undefined, vault: string) {
+export function useMultisigs(addresses: string[], offered: Offered | undefined) {
   return useQueries({
     queries: addresses.map((address) => ({
       queryKey: multisigKey(address),
-      queryFn: () => readMultisig(address, offered ?? null, vault),
+      queryFn: () => readMultisig(address, offered ?? null),
       enabled: offered !== undefined,
       refetchInterval: VAULT_REFRESH_MS,
     })),

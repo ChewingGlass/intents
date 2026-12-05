@@ -11,16 +11,10 @@ import {
 } from "@sdp/intents-client/service";
 import { z } from "zod";
 import type { TokenBalance } from "@/devnet/holdings";
-import {
-  applyingImplementation,
-  decimalAmount,
-  type OfferedRead,
-  runRead,
-  text,
-} from "@/devnet/reads";
+import { decimalAmount, type OfferedRead, readApplying, runRead, text } from "@/devnet/reads";
+import type { TokenNames } from "@/devnet/token-names";
 import type { Offered } from "@/model/offered";
 import type { ValuedPosition } from "@/positions";
-import type { TokenInfo } from "@/tokens";
 
 /// The label kind of a read's output that names the held token of a position.
 const POSITION_KIND = "position";
@@ -121,11 +115,11 @@ async function placeOf(shape: PlaceShape, holder: string): Promise<Place | null>
   const kept = keptPlace(key);
   if (kept !== null) return { ...shape, ...kept };
 
-  const inputs = inputsOf(read.definition, entry.address, holder, 0n);
-  const implementation = await applyingImplementation(read, inputs, holder);
-  if (implementation === null) return null;
+  const applied = await readApplying(read, inputsOf(read.definition, entry.address, holder, 0n));
+  if (applied === null) return null;
 
-  const shareMint = text(await runRead(read, implementation, inputs), outputs.token);
+  const { implementation } = applied;
+  const shareMint = text(applied.outputs, outputs.token);
   keep(key, { implementation, shareMint });
 
   return { ...shape, implementation, shareMint };
@@ -156,11 +150,13 @@ export function placesOf(offered: Offered, holder: string): Promise<Place[]> {
   );
 }
 
+/// `names` names the asset. The page reads the names in the same batch as the values, so the read
+/// starts before the names arrive.
 async function valued(
   place: Place,
   holder: string,
   held: TokenBalance,
-  info: (mint: string, decimals: number) => TokenInfo
+  names: Promise<TokenNames>
 ): Promise<ValuedPosition> {
   const { read, outputs, entry, implementation, shareMint } = place;
   const inputs = inputsOf(read.definition, entry.address, holder, held.units);
@@ -176,16 +172,16 @@ async function valued(
     shareMint,
     value: decimalAmount(answer, outputs.value),
     asset,
-    symbol: info(asset, 0).symbol,
+    symbol: (await names).info(asset, 0).symbol,
   };
 }
 
-/// The holder's positions: one read for each place whose token it holds. `info` names the asset.
+/// The holder's positions: one read for each place whose token it holds.
 export async function valuePositions(
   known: Place[],
   holder: string,
   balances: TokenBalance[],
-  info: (mint: string, decimals: number) => TokenInfo
+  names: Promise<TokenNames>
 ): Promise<Positions> {
   const held = known.flatMap((place) => {
     const balance = balances.find((entry) => entry.mint === place.shareMint && entry.units > 0n);
@@ -194,7 +190,7 @@ export async function valuePositions(
   const positions = await Promise.all(
     held.map(async ({ place, balance }) => ({
       card: place.card,
-      position: await valued(place, holder, balance, info),
+      position: await valued(place, holder, balance, names),
     }))
   );
   const hidden = known.filter((place) => !place.spendable).map((place) => place.shareMint);

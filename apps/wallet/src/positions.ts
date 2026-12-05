@@ -15,7 +15,8 @@ export interface StakePosition {
   id: string;
   /** The stake account, made with a seed from the vault, so no new key signs. */
   account: string;
-  validator: string;
+  /** The vote account that the stake delegates to. */
+  vote: string;
   amount: number;
   status: StakeStatus;
 }

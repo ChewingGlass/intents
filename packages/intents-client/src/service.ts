@@ -407,6 +407,27 @@ export interface ReadAnswer {
   rpcCalls: Record<string, number>;
 }
 
+/// One read of `POST /v1/reads`. Without `implementation`, the service reads with the one approved
+/// implementation whose `applies` checks hold for the inputs.
+export interface BatchedRead {
+  interface: string;
+  implementation?: string;
+  inputs: Record<string, unknown>;
+  allowUnapproved?: boolean;
+}
+
+/// One read's answer in a batch, or its error, such as `noImplementation` when no approved
+/// implementation applies.
+export type BatchedAnswer =
+  | Omit<ReadAnswer, "rpcCalls">
+  | { error: { code: string; message: string; details?: unknown } };
+
+/// What `POST /v1/reads` returned: each read's answer, in the order of the request.
+export interface ReadsAnswer {
+  reads: BatchedAnswer[];
+  rpcCalls: Record<string, number>;
+}
+
 /// The body of `POST /v1/intents/continue`.
 export interface ContinueBody {
   progress: Record<string, unknown>;
@@ -652,6 +673,7 @@ export function serviceClient(base: string) {
       send<Answer>("/v1/intents", request, tamper ? { "x-sdp-tamper": "1" } : {}),
     resume: (body: ContinueBody) => send<Answer>("/v1/intents/continue", body),
     read: (body: ReadBody) => send<ReadAnswer>("/v1/read", body),
+    reads: (reads: BatchedRead[]) => send<ReadsAnswer>("/v1/reads", { reads }),
     bunker: (owner: string) => get<Bunker>(`/v1/bunker/${owner}`),
     prepareWalletSettings: (vault: string, maxMessageAgeSeconds: number, feePayer: string | null) =>
       send<{

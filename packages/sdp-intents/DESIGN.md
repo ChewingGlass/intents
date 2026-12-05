@@ -1824,6 +1824,7 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 | `POST /v1/intents/recover` | `{ owner }` | The owner's stopping points (4.19). Not built. |
 | `POST /v1/verify` | A message or a transaction of any version, and the plan's message | What the transaction proves |
 | `POST /v1/read` | `{ interface, implementation, inputs, allowUnapproved?, funder? }` | A read's outputs, rendered and in borsh, and the RPC calls (4.20) |
+| `POST /v1/reads` | `{ reads: [{ interface, implementation?, inputs, allowUnapproved? }], funder? }`, at most 100 reads | Each read's answer as `POST /v1/read` gives it, or `{ error }`, in order, and the RPC calls of the batch (4.20) |
 | `POST /v1/landed` | `{ signature, plan }` | Each intent's landed outputs, or `notFoundYet` (4.1) |
 | `GET /v1/labels/{organization}/{name}`, `GET /v1/labels/book/{owner}` | | A list's or a book's entries (4.5) |
 | `GET /v1/wallets/{address}/history` | `?before, limit, lists` | The wallet's landed transactions, each intent with its signed text and its display. A vote's display renders its stored intent's display. |
@@ -2497,6 +2498,16 @@ Solana RPC returns a token amount: `{ "amount": "1500000", "decimals": 6, "uiAmo
 "mint": "EPjF…" }`. The decimals come from the mint that the display names, which the read fetches
 to render its message.
 
+**Batches.** `POST /v1/reads` runs up to 100 reads in one request. A read without an
+`implementation` takes the one approved implementation whose `applies` checks hold for its inputs.
+When none applies, its answer is the error `noImplementation`, and when more than one applies, the
+error `ambiguousImplementation`. The batch loads its documents in three calls: the indexes that the
+reads name, the approved implementation indexes, and then the versions with their organizations.
+The reads then run in rounds over one account map. Each round fetches the accounts of every read,
+every `applies` check, and every builder simulation together, in one `getMultipleAccounts` for each
+100 addresses. So the batch fetches no account twice. A read's own error fails only that read. A
+stated intent's check runs after the rounds, one read at a time, as in `POST /v1/read`.
+
 **Trust.** A read proves nothing onchain, and the reader checks only that each output is a value of
 its type. An endpoint's list is advisory. A write bounds what it moves with its own postconditions,
 so a wrong read can make a plan fail, and cannot make it move more. `prepare`, `verify_intent`, and
@@ -2537,9 +2548,13 @@ changes, so the wallet keeps it. A held token of a place is a position, and one 
 **Token names.** `token.metadata` reads a mint's name, symbol, metadata URI, and whether the mint is a
 collectible. `collectible.metadata` reads an asset's owner, name and metadata URI. A wallet shows a
 list's label as a token's symbol before the token's own symbol, because a minter can name any token
-`USDC`. No message prints either. A mint without metadata reads as empty texts. Cold, each mint
-takes 1 call to pick the implementation by its owner and 1 read. A wallet keeps a token's answer for
-a day.
+`USDC`. No message prints either. A mint without metadata reads as empty texts. A wallet keeps a
+token's answer for a day.
+
+The wallet sends the reads that it starts in one task as one batch. On devnet a cold load of the
+test vault, with no kept answers, made 44 read calls to the service (23 `POST /v1/read` and 21
+`matches`). It now sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts`. A warm load
+made 16 read calls with 20 `getMultipleAccounts`, and now sends 3 batches with 4 or 5.
 
 ### 4.21 Input sources
 
@@ -2854,7 +2869,7 @@ Production is a separate project with its own design document.
 | What a read's `intent` output builds (spec 1.11, 4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
 | Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
-| Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its positions, stake accounts, and multisigs only through `POST /v1/read`, and each read takes 2 calls. |
+| Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |
 | A stated flow and a witnessed flow in Squads v4, and `check_intent_digest` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
 | A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |

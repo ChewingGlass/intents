@@ -6,7 +6,7 @@ import { z } from "zod";
 
 import type { Collectible } from "@/data";
 import { keepValue, keptValue } from "@/devnet/kept";
-import { applyingImplementation, offeredRead, runRead } from "@/devnet/reads";
+import { offeredRead, readApplying } from "@/devnet/reads";
 import { implementationName } from "@/model/actions";
 import { labelsOfKind, type Offered } from "@/model/offered";
 import { mintColor, SOL, SOL_MINT, type TokenInfo } from "@/tokens";
@@ -36,22 +36,18 @@ const keyOf = (mint: string) => `token-metadata:${mint}`;
 
 /// The metadata of `mint`, or none when no implementation of the read applies to it. A failed read
 /// is kept nowhere, so the next page load reads again.
-async function readMetadata(offered: Offered, mint: string, payer: string): Promise<TokenMetadata> {
+async function readMetadata(offered: Offered, mint: string): Promise<TokenMetadata> {
   const kept = keptValue(keyOf(mint), TokenMetadata);
   if (kept !== null) return kept;
 
   const read = offeredRead(offered, "token.metadata");
   if (read === null) return NO_METADATA;
 
-  const inputs = { mint };
-  const implementation = await applyingImplementation(read, inputs, payer);
+  const applied = await readApplying(read, { mint });
   const metadata =
-    implementation === null
+    applied === null
       ? NO_METADATA
-      : TokenMetadata.parse({
-          ...(await runRead(read, implementation, inputs)),
-          source: implementation,
-        });
+      : TokenMetadata.parse({ ...applied.outputs, source: applied.implementation });
   keepValue(keyOf(mint), metadata, METADATA_TTL_MS);
 
   return metadata;
@@ -64,16 +60,10 @@ export interface TokenNames {
   collectibles: Collectible[];
 }
 
-/// `payer` is any address, because a read pays nothing.
-export async function tokenNames(
-  offered: Offered,
-  mints: string[],
-  payer: string
-): Promise<TokenNames> {
+export async function tokenNames(offered: Offered, mints: string[]): Promise<TokenNames> {
   const read = await Promise.all(
     mints.map(
-      async (mint) =>
-        [mint, await readMetadata(offered, mint, payer).catch(() => NO_METADATA)] as const
+      async (mint) => [mint, await readMetadata(offered, mint).catch(() => NO_METADATA)] as const
     )
   );
   const metadata = new Map(read);
