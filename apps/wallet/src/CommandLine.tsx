@@ -17,7 +17,7 @@ import {
 
 import type { CommandContext } from "@/command/context";
 import { browse } from "@/command/history";
-import { slotPlacement } from "@/command/jump";
+import { acceptedPlacement, slotPlacement } from "@/command/jump";
 import type { Parsed, Placement, Role } from "@/command/parse";
 import { checked, isComplete } from "@/command/problems";
 import { type Hint, hintAt, type Suggestion } from "@/command/suggest";
@@ -154,15 +154,24 @@ function useCommandBox(props: Props) {
   };
 
   /// An empty insert, such as leaving the options out, also drops the space before the caret.
-  const replace = (insert: string) => {
+  const replaced = (insert: string) => {
     const typed = props.text.slice(0, hint.start);
     const before = insert === "" ? typed.trimEnd() : typed;
     const after = withoutRepeat(insert, props.text.slice(hint.end).trimStart());
-    write(before + insert + after, {
-      caret: before.length + insert.length,
-      open: true,
-      browsing: -1,
-    });
+    return { text: before + insert + after, caret: before.length + insert.length };
+  };
+
+  const replace = (insert: string) => {
+    const next = replaced(insert);
+    write(next.text, { caret: next.caret, open: true, browsing: -1 });
+  };
+
+  /// A click writes the whole command again, so the order of the clicks does not show in the text.
+  const pick = (insert: string) => {
+    const filled = hint.active?.kind === "slot" ? hint.active.key : null;
+    const placed = acceptedPlacement(replaced(insert).text, filled, insert !== "", props.context);
+    if (placed === null) replace(insert);
+    else props.onPlace(placed);
   };
 
   const type = (text: string, at: number) => {
@@ -204,6 +213,7 @@ function useCommandBox(props: Props) {
     complete,
     listShown,
     replace,
+    pick,
     type,
     walkHistory,
     moveHighlight,
@@ -329,7 +339,7 @@ export function CommandLine(props: Props) {
         flow={props.flow}
         active={box.hint.active}
         onJump={(key) => {
-          const placement = slotPlacement(props.parsed, key);
+          const placement = slotPlacement(props.parsed, key, props.context);
           if (placement !== null) props.onPlace(placement);
         }}
       />
@@ -340,7 +350,7 @@ export function CommandLine(props: Props) {
           hint={box.hint}
           context={props.context}
           highlight={highlighted}
-          onPick={(item) => box.replace(item.insert)}
+          onPick={(item) => box.pick(item.insert)}
           onHover={(index) => box.setBox((current) => ({ ...current, highlight: index }))}
         />
       )}

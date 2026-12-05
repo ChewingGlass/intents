@@ -9,7 +9,7 @@ import type { OptionStep, SlotStep, Step } from "@/model/grammar";
 import { type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
-import type { Word } from "./words";
+import { type Word, wordsOf } from "./words";
 
 /// What a word does in the command. A slot word names its slot by its key, and a nested command's
 /// slot by `<intent key>/<key>`.
@@ -79,6 +79,24 @@ function matchChoice(choices: Choice[], words: Word[], at: number): Hit | null {
       (top, hit) => (hit.length > 0 && hit.length > (top?.length ?? 0) ? hit : top),
       null
     );
+}
+
+/// The fewest leading words of the choice `key` that name it and no other choice, lowercase as a
+/// person types them. An address keeps its case. Null when no run of its words names it alone.
+export function typedKey(key: string, choices: Choice[]): string | null {
+  if (isAddress(key)) return key;
+
+  const others = choices.filter((choice) => choice.key !== key);
+  const parts = key.toLowerCase().split(/\s+/);
+  const runs = parts.map((_, at) => parts.slice(0, at + 1).join(" "));
+  return (
+    runs.find((run, at) => {
+      const words = wordsOf(run);
+      const hit = matchChoice(choices, words, 0);
+      const other = matchChoice(others, words, 0)?.length ?? 0;
+      return hit?.value === key && hit.length === at + 1 && other < hit.length;
+    }) ?? null
+  );
 }
 
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.
