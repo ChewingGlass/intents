@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/stake.list",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -14,7 +14,7 @@
     { "name": "owner", "type": "address" }
   ],
   "outputs": [
-    { "name": "accounts", "type": { "array": "address" } },
+    { "name": "accounts", "type": { "array": "address" }, "labelKind": "stake.account" },
     { "name": "validators", "type": { "array": "address" } },
     { "name": "amounts", "type": { "array": "u64" } },
     { "name": "statuses", "type": { "array": "string" } }

@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.4",
+  "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/multisig.proposals",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
@@ -14,7 +14,7 @@
     { "name": "multisig", "type": "address", "labelKind": "multisig" }
   ],
   "outputs": [
-    { "name": "indexes", "type": { "array": "u64" } },
+    { "name": "indexes", "type": { "array": "u64" }, "labelKind": "proposal" },
     { "name": "statuses", "type": { "array": "string" } },
     { "name": "approvalCounts", "type": { "array": "u16" } },
     { "name": "approvers", "type": { "array": "address" } },
