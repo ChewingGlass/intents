@@ -124,8 +124,10 @@ pub fn read_kind(object: &mut Object<'_>, kind: &str, sink: &mut Sink) -> Option
     let spec = object.required("spec", sink).and_then(|spec| {
         let text = spec.str(sink)?;
 
-        let known =
-            [SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7, SPEC_1_8, SPEC_1_9, SPEC_1_10, SPEC_1_11];
+        let known = [
+            SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7, SPEC_1_8, SPEC_1_9, SPEC_1_10,
+            SPEC_1_11,
+        ];
 
         if !known.contains(&text) {
             sink.push(

@@ -58,7 +58,12 @@ pub(crate) async fn add_match(
     Ok(())
 }
 
-async fn builds(service: &Service, stated: &Value, claim: &Claim, funder: Option<Funder>) -> Result<bool, ServiceError> {
+async fn builds(
+    service: &Service,
+    stated: &Value,
+    claim: &Claim,
+    funder: Option<Funder>,
+) -> Result<bool, ServiceError> {
     let mut witness: Map<String, Value> = ["interface", "implementation", "inputs", "options"]
         .iter()
         .filter_map(|key| Some(((*key).to_owned(), stated.get(*key)?.clone())))
@@ -84,7 +89,9 @@ async fn builds(service: &Service, stated: &Value, claim: &Claim, funder: Option
                 let fetched = service.chain.accounts(&addresses, Freshness::Live).await?;
                 accounts.insert_fetched(&addresses, fetched);
             }
-            CheckStep::Simulate(simulation) => check.simulated(service.chain.simulate(&simulation, &accounts).await?)?,
+            CheckStep::Simulate(simulation) => {
+                check.simulated(service.chain.simulate(&simulation, &accounts).await?)?
+            }
             CheckStep::Done(matches) => return Ok(matches),
         }
     }
@@ -99,5 +106,9 @@ fn reference(intent: &Value) -> Result<IntentReference, ServiceError> {
         sdp_intents_compiler::IdRange::parse(text).map_err(ServiceError::invalid_request)
     };
 
-    Ok(IntentReference { interface: range("interface")?, implementation: range("implementation")?, allow_unapproved: false })
+    Ok(IntentReference {
+        interface: range("interface")?,
+        implementation: range("implementation")?,
+        allow_unapproved: false,
+    })
 }

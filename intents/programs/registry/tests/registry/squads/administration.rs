@@ -116,13 +116,18 @@ fn a_member_moves_the_registry_admin_that_the_vault_holds() {
     let inputs = format!(r#"{{ "admin": "{}", "newAdmin": "{}" }}"#, setup.vault, admin.pubkey());
     let transaction = stated_text(operation.0, operation.1, &inputs);
     let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &[], &ProposalOptions::default()).unwrap();
-    assert!(plan.message.contains(&format!("move the registry admin from {VAULT_LABEL} to {}", admin.pubkey())), "{}", plan.message);
+    assert!(
+        plan.message.contains(&format!("move the registry admin from {VAULT_LABEL} to {}", admin.pubkey())),
+        "{}",
+        plan.message
+    );
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 
     let witness = administration_documents(&setup.organization, operation, &inputs, &setup.vault).unwrap();
     for vote in [Vote::Approve, Vote::Execute] {
         let documents = vote_documents(&setup, vote, NEXT_INDEX, &member.pubkey()).unwrap();
-        let plan = prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[]).unwrap();
+        let plan =
+            prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[]).unwrap();
         send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     }
 

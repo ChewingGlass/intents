@@ -47,7 +47,11 @@ enum Outputs {
     WithInstructionsHash,
 }
 
-fn read_handler(ctx: &mut Context<ReadStoredIntentV1>, args: ReadStoredIntentV1Args<'_>, outputs: Outputs) -> Result<()> {
+fn read_handler(
+    ctx: &mut Context<ReadStoredIntentV1>,
+    args: ReadStoredIntentV1Args<'_>,
+    outputs: Outputs,
+) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
         Build::new(ctx.program_id, <ReadStoredIntentV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;

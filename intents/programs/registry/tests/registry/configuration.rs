@@ -72,7 +72,8 @@ impl Setup {
 
     fn config(&self) -> (Address, bool) {
         let data = self.data(&client::config_address());
-        let config = ConfigView::parse(&data).map(|view| (Address::new_from_array(view.admin().0), view.organizations_gated()));
+        let config =
+            ConfigView::parse(&data).map(|view| (Address::new_from_array(view.admin().0), view.organizations_gated()));
 
         config.unwrap_or_default()
     }
@@ -83,13 +84,18 @@ fn the_admin_creates_an_organization_and_another_key_is_refused() {
     let mut setup = setup().unwrap();
     let admin = registry_admin();
     let authority = Address::new_unique();
-    let inputs = |creator: &Address| format!(r#"{{ "creator": "{creator}", "name": "team.test", "authority": "{authority}" }}"#);
+    let inputs =
+        |creator: &Address| format!(r#"{{ "creator": "{creator}", "name": "team.test", "authority": "{authority}" }}"#);
 
     let refused = setup.plan(CREATE, &inputs(&setup.payer.pubkey())).unwrap_err();
     assert!(refused.to_string().contains("organizationsGated"), "{refused}");
 
     let plan = setup.plan(CREATE, &inputs(&admin.pubkey())).unwrap();
-    assert!(plan.message.contains(&format!("create the organization team.test with the authority {authority}")), "{}", plan.message);
+    assert!(
+        plan.message.contains(&format!("create the organization team.test with the authority {authority}")),
+        "{}",
+        plan.message
+    );
     setup.send(&plan, &admin).unwrap();
 
     let data = setup.data(&client::organization_address("team.test"));
@@ -110,7 +116,8 @@ fn the_admin_opens_the_gate_and_hands_over_the_config() {
     setup.send(&gate, &admin).unwrap();
     assert_eq!(setup.config(), (admin.pubkey(), false));
 
-    let handover = setup.plan(SET_ADMIN, &format!(r#"{{ "admin": "{}", "newAdmin": "{}" }}"#, admin.pubkey(), next.pubkey()));
+    let handover =
+        setup.plan(SET_ADMIN, &format!(r#"{{ "admin": "{}", "newAdmin": "{}" }}"#, admin.pubkey(), next.pubkey()));
     setup.send(&handover.unwrap(), &admin).unwrap();
     assert_eq!(setup.config(), (next.pubkey(), false));
 
@@ -123,12 +130,15 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     let mut setup = setup().unwrap();
     let authority = setup.organization.authority.insecure_clone();
     let (usdc, other) = (Address::new_unique(), Address::new_unique());
-    let list = sdp_intents_registry_client::labels_address(&setup.organization.address.to_bytes().into(), "assets").unwrap();
+    let list =
+        sdp_intents_registry_client::labels_address(&setup.organization.address.to_bytes().into(), "assets").unwrap();
     let list = Address::new_from_array(list.0);
     let held = |setup: &Setup| {
         let data = setup.data(&list);
         Labels::parse(&data)
-            .map(|labels| labels.entries.iter().map(|entry| Address::new_from_array(entry.address.0)).collect::<Vec<_>>())
+            .map(|labels| {
+                labels.entries.iter().map(|entry| Address::new_from_array(entry.address.0)).collect::<Vec<_>>()
+            })
             .unwrap_or_default()
     };
 
@@ -150,6 +160,7 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     assert_eq!(held(&setup), [usdc]);
 
     let stranger = funded(&mut setup.svm, SOL).unwrap();
-    let refused = setup.plan(REMOVE_LABELS, &remove.replace(&authority.pubkey().to_string(), &stranger.pubkey().to_string()));
+    let refused =
+        setup.plan(REMOVE_LABELS, &remove.replace(&authority.pubkey().to_string(), &stranger.pubkey().to_string()));
     assert!(refused.unwrap_err().to_string().contains("notTheAuthority"));
 }

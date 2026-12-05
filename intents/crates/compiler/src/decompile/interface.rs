@@ -44,7 +44,8 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
             let unit = interface.amount_unit(interface.output_amount_mint(index)?)?;
             let described = Described { kind: interface.output_kind(index)?, unit, source: None };
             let witness = super::sources::witness_source(&interface, index)?;
-            let references = witness.map_or_else(|| super::sources::intent_check(&interface, index), |found| Ok(Some(found)))?;
+            let references =
+                witness.map_or_else(|| super::sources::intent_check(&interface, index), |found| Ok(Some(found)))?;
 
             output_entry(output, name, described, references, &names)
         })
@@ -158,7 +159,10 @@ fn output_entry(
     names: &Names<'_>,
 ) -> Result<Value, DecompileError> {
     let named = |key: &str| {
-        references.as_ref().filter(|references| references.key == key).map(|references| Value::from(references.intent.as_str()))
+        references
+            .as_ref()
+            .filter(|references| references.key == key)
+            .map(|references| Value::from(references.intent.as_str()))
     };
     let rent_payer = references.as_ref().map(|references| Value::from(references.rent_payer.as_str()));
 

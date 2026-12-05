@@ -18,11 +18,19 @@ pub(super) struct CheckDraft<'v> {
 }
 
 /// An output's check needs `rentPayer`. Without `builds`, `rentPayer` belongs to a witness source.
-pub(super) fn read_check<'v>(builds: Node<'v>, rent_payer: Option<Node<'v>>, sink: &mut Sink) -> Option<CheckDraft<'v>> {
+pub(super) fn read_check<'v>(
+    builds: Node<'v>,
+    rent_payer: Option<Node<'v>>,
+    sink: &mut Sink,
+) -> Option<CheckDraft<'v>> {
     match rent_payer {
         Some(rent_payer) => Some(CheckDraft { builds, rent_payer }),
         None => {
-            sink.push(Diagnostic::new(Code::MissingKey, &builds.pointer, "`builds` needs the output that is `rentPayer`"));
+            sink.push(Diagnostic::new(
+                Code::MissingKey,
+                &builds.pointer,
+                "`builds` needs the output that is `rentPayer`",
+            ));
             None
         }
     }
@@ -58,7 +66,8 @@ impl Build {
         let text = node.str(&mut self.sink)?;
         let Some(name) = text.strip_prefix("{outputs.").and_then(|rest| rest.strip_suffix('}')) else {
             let finding = format!("`{text}` names no output");
-            self.sink.push(Diagnostic::new(Code::BadTemplate, &node.pointer, finding).help("such as `{outputs.vault}`"));
+            self.sink
+                .push(Diagnostic::new(Code::BadTemplate, &node.pointer, finding).help("such as `{outputs.vault}`"));
             return None;
         };
 

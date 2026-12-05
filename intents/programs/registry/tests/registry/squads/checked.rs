@@ -135,8 +135,13 @@ fn the_read_tells_whether_the_stated_intent_builds_the_stored_instructions() {
         assert_eq!(read.rent_payer, spec_address(&setup.vault));
         let stated = witness.as_witness(read.rent_payer);
 
-        sdp_intents_program_testing::check_stated(&setup.svm, &stated, read.instructions_hash, spec_address(&setup.proposer.pubkey()))
-            .unwrap()
+        sdp_intents_program_testing::check_stated(
+            &setup.svm,
+            &stated,
+            read.instructions_hash,
+            spec_address(&setup.proposer.pubkey()),
+        )
+        .unwrap()
     };
 
     assert!(builds(NEXT_INDEX));

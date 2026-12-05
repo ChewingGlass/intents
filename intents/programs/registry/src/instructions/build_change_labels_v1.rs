@@ -82,7 +82,11 @@ impl OwnedList {
     }
 }
 
-fn add_labels(build: &mut Build<'_>, authority: &Address, args: BuildAddLabelsV1Args<'_>) -> core::result::Result<(), Stop> {
+fn add_labels(
+    build: &mut Build<'_>,
+    authority: &Address,
+    args: BuildAddLabelsV1Args<'_>,
+) -> core::result::Result<(), Stop> {
     let count = args.addresses.len();
 
     if args.labels.len() != count || args.kinds.len() != count {
@@ -97,7 +101,12 @@ fn add_labels(build: &mut Build<'_>, authority: &Address, args: BuildAddLabelsV1
         labels: list.labels,
         system_program: anchor_lang::system_program::ID,
     };
-    let args = ChangeLabelsArgs { name_hash: list.name_hash, addresses: args.addresses, labels: args.labels, kinds: args.kinds };
+    let args = ChangeLabelsArgs {
+        name_hash: list.name_hash,
+        addresses: args.addresses,
+        labels: args.labels,
+        kinds: args.kinds,
+    };
 
     push_instruction(build, &accounts, &crate::instruction::AddLabels { args }.data())
 }

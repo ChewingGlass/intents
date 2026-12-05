@@ -30,7 +30,12 @@ pub struct StatedCheck<'a> {
 
 impl<'a> StatedCheck<'a> {
     /// `scratch` is any address that holds no account, where a builder simulation writes its result.
-    pub fn new(stated: &'a Witness<'a>, expected: [u8; 32], funder: Funder, scratch: Address) -> Result<Self, PlanError> {
+    pub fn new(
+        stated: &'a Witness<'a>,
+        expected: [u8; 32],
+        funder: Funder,
+        scratch: Address,
+    ) -> Result<Self, PlanError> {
         Ok(Self { planner: WitnessPlanner::new(stated, expected, Vec::new())?, funder, scratch })
     }
 

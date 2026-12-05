@@ -1,7 +1,7 @@
 use sdp_intents_spec::wire::{
-    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceKeywordsV1, InterfaceLandedV1,
-    InterfaceIntentChecksV1, InterfaceSourcesV1, InterfaceSuggestionsV1, InterfaceWitnessesV1, LandedOutputV1, LiteralV1, OutputV1, PoolRefV1,
-    ValueRefV1,
+    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceIntentChecksV1, InterfaceKeywordsV1,
+    InterfaceLandedV1, InterfaceSourcesV1, InterfaceSuggestionsV1, InterfaceWitnessesV1, LandedOutputV1, LiteralV1,
+    OutputV1, PoolRefV1, ValueRefV1,
 };
 
 use sdp_intents_spec::{Address, Interface};
