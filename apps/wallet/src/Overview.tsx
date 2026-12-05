@@ -5,9 +5,10 @@ import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useTokenImage } from "@/devnet/token-image";
 import { short } from "./addresses";
-import type { Collectible, CollectibleStandard, WalletState } from "./data";
+import type { Collectible, WalletState } from "./data";
+import { capitalized } from "./model/inputs";
 import type { StakePosition, StakeStatus } from "./positions";
-import { balance, formatAmount } from "./tokens";
+import { formatAmount, SOL_MINT, solBalance } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
   activating: { label: "Activating", tone: "info" },
@@ -36,10 +37,10 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
     <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
       <Card.Root size="sm">
         <Card.Description>Available</Card.Description>
-        <Card.Value>{format(balance(wallet.holdings, "SOL"))} SOL</Card.Value>
+        <Card.Value>{format(solBalance(wallet.holdings))} SOL</Card.Value>
         <Card.Description>
           {wallet.holdings
-            .filter((h) => h.symbol !== "SOL")
+            .filter((h) => h.mint !== SOL_MINT)
             .slice(0, 3)
             .map((h) => `${format(h.amount)} ${h.symbol}`)
             .join(" · ")}
@@ -98,7 +99,7 @@ export function Positions(props: { wallet: WalletState }) {
         {props.wallet.earn.map((position) => (
           <List.Item key={position.place}>
             <List.Media>
-              <Avatar.Root size="md" color={position.symbol === "SOL" ? "violet" : "sky"}>
+              <Avatar.Root size="md" color={position.asset === SOL_MINT ? "violet" : "sky"}>
                 <Avatar.Fallback>{position.label.slice(0, 1)}</Avatar.Fallback>
               </Avatar.Root>
             </List.Media>
@@ -114,11 +115,6 @@ export function Positions(props: { wallet: WalletState }) {
     </section>
   );
 }
-
-const STANDARD_NAMES: Record<CollectibleStandard, string> = {
-  metaplexCore: "Metaplex Core",
-  tokenMetadata: "Token Metadata",
-};
 
 export function Collectibles({ wallet }: { wallet: WalletState }) {
   if (wallet.collectibles.length === 0) return null;
@@ -137,7 +133,7 @@ export function Collectibles({ wallet }: { wallet: WalletState }) {
             <List.Content>
               <List.Title>{collectible.name}</List.Title>
               <List.Description>
-                {STANDARD_NAMES[collectible.standard]} · {short(collectible.asset)}
+                {capitalized(collectible.source)} · {short(collectible.asset)}
               </List.Description>
             </List.Content>
           </List.Item>

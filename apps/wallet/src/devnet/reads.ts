@@ -32,6 +32,22 @@ export function offeredRead(offered: Offered | null, name: string): OfferedRead 
     : { definition, implementations };
 }
 
+/// The offered read that lists entries of label kind `kind`: its array output states the kind, such as
+/// `stake.list`'s `accounts` for `stake.account`.
+export function listRead(offered: Offered | null, kind: string): OfferedRead | null {
+  const definition = [...(offered?.definitions.values() ?? [])].find(
+    (entry) =>
+      entry.read === true &&
+      entry.outputs.some((output) => output.labelKind === kind && typeof output.type === "object")
+  );
+  const implementations =
+    definition === undefined ? [] : (offered?.implementations.get(definition.id) ?? []);
+
+  return definition === undefined || implementations.length === 0
+    ? null
+    : { definition, implementations };
+}
+
 const chosen = new Map<string, Promise<string | null>>();
 
 /// The implementation range of `read` that applies to `inputs`. `payer` is any address, because a

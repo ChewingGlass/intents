@@ -1,17 +1,18 @@
-// The vault as the wallet shows it, read from devnet. A vault's share token is a position, and a
-// Token Metadata NFT is a collectible. Neither is a holding.
+// The vault as the wallet shows it, read from devnet. A token that a read values is a position, and a
+// collectible token is a collectible. Neither is a holding.
 
 import type { Collectible } from "@/data";
 
-import { collectibleAt } from "@/devnet/collectibles";
+import { readCollectibles } from "@/devnet/collectibles";
 import { createdAccounts } from "@/devnet/created";
-import { type MintName, mintFacts, tokenBalances } from "@/devnet/holdings";
+import { tokenBalances } from "@/devnet/holdings";
 import { placesOf, valuePositions } from "@/devnet/position-reads";
-import { LAMPORTS_PER_SOL, multipleAccounts } from "@/devnet/rpc";
+import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { readStakes } from "@/devnet/stakes";
+import { tokenNames } from "@/devnet/token-names";
 import type { Offered } from "@/model/offered";
 import type { StakePosition, Validator, ValuedPosition } from "@/positions";
-import { type Holding, TOKENS, type TokenInfo, tokenOfMint } from "@/tokens";
+import { type Holding, SOL } from "@/tokens";
 
 export interface VaultReading {
   holdings: Holding[];
@@ -21,87 +22,44 @@ export interface VaultReading {
   collectibles: Collectible[];
 }
 
-/// A listed token, or a token by its own metadata. Its minter chose that symbol, and the page picks
-/// a token by its symbol, so a symbol that a listed token or another holding also uses becomes the
-/// whole mint address.
-export function tokenInfo(
-  mint: string,
-  decimals: number,
-  names: Map<string, MintName>,
-  takenSymbols: ReadonlySet<string> = new Set()
-): TokenInfo {
-  const named = names.get(mint);
-  const symbol = named?.symbol;
-  const unique = symbol !== undefined && symbol !== "" && !takenSymbols.has(symbol);
-
-  return (
-    tokenOfMint(mint) ?? {
-      mint,
-      symbol: unique ? symbol : mint,
-      name: named?.name ?? "Token",
-      decimals,
-      color: "indigo",
-      uri: named?.uri,
-    }
-  );
-}
-
-/// The symbols that more than one unlisted mint claims, and every listed token's symbol.
-function takenSymbols(names: Map<string, MintName>): Set<string> {
-  const claims = [...names.values()].map((name) => name.symbol);
-  const repeated = claims.filter((symbol, at) => claims.indexOf(symbol) !== at);
-
-  return new Set([...Object.values(TOKENS).map((token) => token.symbol), ...repeated]);
-}
-
-/// The vault's own accounts in one read: the vault, and the accounts that this page created for it.
-async function ownAccounts(vault: string) {
-  const created = createdAccounts(vault);
-  const [own = null, ...rest] = await multipleAccounts([vault, ...created]);
-
-  return {
-    lamports: own?.lamports ?? 0,
-    collectibles: created.flatMap(
-      (address, at) => collectibleAt(address, rest[at] ?? null, vault) ?? []
-    ),
-  };
-}
-
 /// `validators` names the vote accounts that the vault's stakes delegate to. The reads of the
-/// registry that `offered` lists value the positions.
+/// registry that `offered` lists name the tokens, value the positions and name the collectibles.
 export async function readVault(
   vault: string,
   offered: Offered,
   validators: Validator[]
 ): Promise<VaultReading> {
-  const [{ lamports, collectibles }, balances, stakes, places] = await Promise.all([
-    ownAccounts(vault),
+  const [held, balances, stakes, places, assets] = await Promise.all([
+    lamports(vault),
     tokenBalances(vault),
     readStakes(offered, vault, validators),
     placesOf(offered, vault),
+    readCollectibles(offered, vault, createdAccounts(vault)),
   ]);
-  const unlisted = balances.filter((balance) => tokenOfMint(balance.mint) === undefined);
-  const [positions, { names, nfts }] = await Promise.all([
-    valuePositions(places, vault, balances),
-    mintFacts(unlisted.map((balance) => balance.mint)),
-  ]);
-  const notHoldings = new Set([...positions.hidden, ...nfts.map((nft) => nft.asset)]);
+  const names = await tokenNames(
+    offered,
+    balances.map((balance) => balance.mint),
+    vault
+  );
+  const positions = await valuePositions(places, vault, balances, names.info);
+  const collectibleMints = names.collectibles.map((collectible) => collectible.asset);
+  const notHoldings = new Set([...positions.hidden, ...collectibleMints]);
 
   const tokens = balances
     .filter((balance) => !notHoldings.has(balance.mint))
     .map((balance) => ({
-      ...tokenInfo(balance.mint, balance.decimals, names, takenSymbols(names)),
+      ...names.info(balance.mint, balance.decimals),
       amount: balance.amount,
       units: balance.units.toString(),
     }));
 
-  const sol = { ...TOKENS.SOL, amount: lamports / LAMPORTS_PER_SOL, units: String(lamports) };
+  const sol = { ...SOL, amount: held / LAMPORTS_PER_SOL, units: String(held) };
 
   return {
     holdings: [sol, ...tokens],
     earn: positions.earn,
     liquid: positions.liquid,
     stakes,
-    collectibles: [...collectibles, ...nfts],
+    collectibles: [...assets, ...names.collectibles],
   };
 }

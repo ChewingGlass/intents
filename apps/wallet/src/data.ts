@@ -20,11 +20,12 @@ export const BUNKER_PROGRAM = "BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC";
 // biome-ignore lint/security/noSecrets: a public program id.
 export const REGISTRY_PROGRAM = "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g";
 
-/// An open proposal, named by the interface of the intent that it stores. A config proposal changes
-/// the multisig, and a vault proposal runs from vault 0.
+/// An open proposal: a change of the multisig in words, or the display of the intent that its
+/// stored transaction holds.
 export interface Proposal {
   index: number;
-  stored: "vault" | "config";
+  /** The account that holds the proposal's transaction or change. */
+  transaction: string;
   description: string;
   /** Member addresses. Your vault's address stands for you. */
   approvals: string[];
@@ -41,13 +42,12 @@ export interface MultisigAccount {
   proposals: Proposal[];
 }
 
-export type CollectibleStandard = "metaplexCore" | "tokenMetadata";
-
 export interface Collectible {
   name: string;
-  /** The Core asset, or the Token Metadata NFT's mint. */
+  /** The asset, or the mint of a collectible token. */
   asset: string;
-  standard: CollectibleStandard;
+  /** The words of the read implementation that names it, such as "metaplex core". */
+  source: string;
   /** The metadata JSON, whose `image` the page shows. */
   uri?: string;
 }

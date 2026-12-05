@@ -46,6 +46,14 @@ function grouped(entries: { interface: string; implementation: OfferedImplementa
   return groups;
 }
 
+/// The labels of the entries of `kind` in the chosen organizations' lists, by address. The first list
+/// that labels an address wins.
+export function labelsOfKind(offered: Offered, kind: string): Map<string, string> {
+  const entries = [...offered.lists.values()].flat().filter((entry) => entry.kind === kind);
+
+  return new Map(entries.reverse().map((entry) => [entry.address, entry.label]));
+}
+
 async function listsOf(definitions: InterfaceDefinition[]) {
   const names = [...new Set(definitions.flatMap((definition) => definition.suggestions ?? []))];
   const read = await Promise.all(

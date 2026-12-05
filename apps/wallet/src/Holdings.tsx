@@ -6,7 +6,7 @@ import { useTokenImage } from "@/devnet/token-image";
 
 import { formatAmount, type Holding } from "./tokens";
 
-/// The vault's tokens. `actions` adds buttons to a row, such as Buy and Sell for a Pump.fun coin.
+/// The vault's tokens. `actions` adds buttons to a row, such as Buy and Sell for a coin.
 export function Holdings(props: {
   holdings: Holding[];
   title?: string;

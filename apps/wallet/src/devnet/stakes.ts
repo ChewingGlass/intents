@@ -1,7 +1,7 @@
 // Staking on devnet: the validators to offer, and the vault's stake accounts.
 
 import { z } from "zod";
-import { offeredRead, readImplementation, runRead } from "@/devnet/reads";
+import { listRead, readImplementation, runRead } from "@/devnet/reads";
 import { LAMPORTS_PER_SOL, rpc } from "@/devnet/rpc";
 import type { Offered } from "@/model/offered";
 import type { StakePosition, Validator } from "@/positions";
@@ -44,14 +44,14 @@ const StakeList = z
     "the stake list's outputs differ in length"
   );
 
-/// The vault's delegated stake accounts, as the offered `stake.list` read lists them. Its builder
-/// reads every seed that its delegations take.
+/// The vault's delegated stake accounts, as the offered read that lists the kind `stake.account`
+/// lists them.
 export async function readStakes(
   offered: Offered,
   owner: string,
   validators: Validator[]
 ): Promise<StakePosition[]> {
-  const read = offeredRead(offered, "stake.list");
+  const read = listRead(offered, "stake.account");
   if (read === null) return [];
 
   const inputs = { owner };

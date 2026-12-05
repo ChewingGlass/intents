@@ -1,5 +1,11 @@
-// The one table of values that the wallet reads live, by label kind. It names no action and no
-// input: any input of these kinds takes these entries as suggestions.
+// The values that the wallet offers live, by label kind. It names no action and no input: any input of
+// these kinds takes these entries as suggestions. Each kind has one origin:
+//
+// - `stake.account` and `proposal`: the rows of the offered list read whose array output states the
+//   kind (`devnet/reads.ts`, `listRead`).
+// - `validator`: the cluster's vote accounts. No read lists them, because a recipe reads accounts
+//   and the cluster's validator set is no account.
+// - `multisig`: the person's own saved multisigs, a list that they chose.
 
 import { short } from "@/addresses";
 import type { MultisigAccount, WalletState } from "@/data";

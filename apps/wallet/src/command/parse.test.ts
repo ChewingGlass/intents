@@ -6,7 +6,7 @@ import { wordsOf } from "@/command/words";
 import type { MultisigAccount } from "@/data";
 import { testContext } from "@/test/definitions";
 import { BOB, VOTE } from "@/test/wallet";
-import { TOKENS } from "@/tokens";
+import { SOL } from "@/tokens";
 
 const read = (text: string, scope: Scope = { kind: "wallet" }, multisigs: MultisigAccount[] = []) =>
   parse(wordsOf(text), testContext({ multisigs }, scope));
@@ -18,8 +18,8 @@ const TEAM: MultisigAccount = {
   vault: BOB,
   members: [],
   threshold: 2,
-  holdings: [{ ...TOKENS.SOL, amount: 2, units: "2000000000" }],
-  proposals: [{ index: 3, stored: "vault", description: "token transfer", approvals: [] }],
+  holdings: [{ ...SOL, amount: 2, units: "2000000000" }],
+  proposals: [{ index: 3, transaction: BOB, description: "token transfer", approvals: [] }],
 };
 
 describe("parse", () => {

@@ -1,63 +1,78 @@
-// The vault's collectibles. A Metaplex Core asset account starts with its key byte, its owner, and
-// its update authority, then its name. A Token Metadata NFT is a token whose mint has a master
-// edition, which `mintFacts` in holdings.ts reads with the mint's metadata.
+// The vault's collectibles that are no tokens, such as Core assets. The registry's
+// `collectible.metadata` read names each one. Such an asset has no address that the page can derive,
+// so the page reads the accounts that it created for the vault. One that someone else sends the
+// vault does not show.
 
-import { base58, fromBase64 } from "@sdp/intents-client/encoding";
+import { z } from "zod";
 
 import type { Collectible } from "@/data";
-import type { RawAccount } from "@/devnet/rpc";
-import { TOKEN_METADATA_PROGRAM } from "@/tokens";
+import { keepValue, keptValue } from "@/devnet/kept";
+import { applyingImplementation, offeredRead, runRead } from "@/devnet/reads";
+import { sourceName } from "@/devnet/token-names";
+import type { Offered } from "@/model/offered";
 
-// biome-ignore lint/security/noSecrets: a public program id.
-const CORE_PROGRAM = "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d";
-/// `Key::AssetV1`, the first byte of an asset account.
-const ASSET_V1 = 1;
-const OWNER_OFFSET = 1;
-const AUTHORITY_OFFSET = 33;
-/// An update authority that names an address or a collection holds 32 more bytes.
-const AUTHORITY_WITH_ADDRESS = new Set([1, 2]);
-/// `Key::MasterEditionV1` and `Key::MasterEditionV2`, the first byte of a master edition account.
-const MASTER_EDITION_KEYS = new Set([2, 6]);
+/// An asset can change hands, so the page reads it again after ten minutes. An account that no
+/// implementation reads, such as a new mint, never becomes an asset, so that answer is kept for a year.
+const ASSET_TTL_MS = 10 * 60 * 1000;
+const NOT_AN_ASSET_TTL_MS = 365 * 24 * 60 * 60 * 1000;
 
-/// The borsh string at `offset`, and the offset after it, or `null` when the data ends first.
-function stringAt(data: Uint8Array, offset: number): { text: string; end: number } | null {
-  if (data.length < offset + 4) return null;
+const Asset = z.object({
+  owner: z.string(),
+  name: z.string(),
+  uri: z.string(),
+  source: z.string(),
+});
+type Asset = z.infer<typeof Asset>;
+/// `asset` is `null` for an account that no implementation reads.
+const Answer = z.object({ asset: Asset.nullable() });
 
-  const length = new DataView(data.buffer, data.byteOffset + offset, 4).getUint32(0, true);
-  const end = offset + 4 + length;
-  if (data.length < end) return null;
+const keyOf = (address: string) => `collectible:${address}`;
 
-  return { text: new TextDecoder().decode(data.subarray(offset + 4, end)), end };
+async function readAsset(offered: Offered, address: string, payer: string): Promise<Asset | null> {
+  const kept = keptValue(keyOf(address), Answer);
+  if (kept !== null) return kept.asset;
+
+  const read = offeredRead(offered, "collectible.metadata");
+  if (read === null) return null;
+
+  const inputs = { asset: address };
+  const implementation = await applyingImplementation(read, inputs, payer);
+  if (implementation === null) {
+    keepValue(keyOf(address), { asset: null }, NOT_AN_ASSET_TTL_MS);
+    return null;
+  }
+
+  const outputs = await runRead(read, implementation, inputs);
+  const asset = Asset.parse({ ...outputs, source: implementation });
+  keepValue(keyOf(address), { asset }, ASSET_TTL_MS);
+
+  return asset;
 }
 
-/// The asset's name, then its uri.
-function nameAndUri(data: Uint8Array): { name: string; uri?: string } {
-  const nameAt =
-    AUTHORITY_OFFSET + 1 + (AUTHORITY_WITH_ADDRESS.has(data[AUTHORITY_OFFSET] ?? 0) ? 32 : 0);
-  const name = stringAt(data, nameAt);
-  const uri = name === null ? null : stringAt(data, name.end);
+/// The assets among `created` that `owner` holds. A read that fails leaves its asset out until the
+/// next load.
+export async function readCollectibles(
+  offered: Offered,
+  owner: string,
+  created: string[]
+): Promise<Collectible[]> {
+  const assets = await Promise.all(
+    created.map(async (address) => ({
+      address,
+      asset: await readAsset(offered, address, owner).catch(() => null),
+    }))
+  );
 
-  return { name: name?.text ?? "", uri: uri?.text };
-}
-
-/// The Core asset in `account` that the vault owns, or `null`.
-export function collectibleAt(
-  address: string,
-  account: RawAccount | null,
-  vault: string
-): Collectible | null {
-  if (account === null || account.owner !== CORE_PROGRAM) return null;
-
-  const data = fromBase64(account.data[0]);
-  const owner = data.subarray(OWNER_OFFSET, OWNER_OFFSET + 32);
-  if (data[0] !== ASSET_V1 || owner.length !== 32 || base58(owner) !== vault) return null;
-
-  return { ...nameAndUri(data), asset: address, standard: "metaplexCore" };
-}
-
-export function isMasterEdition(account: RawAccount | null | undefined): boolean {
-  if (account === null || account === undefined || account.owner !== TOKEN_METADATA_PROGRAM)
-    return false;
-
-  return MASTER_EDITION_KEYS.has(fromBase64(account.data[0])[0] ?? 0);
+  return assets.flatMap(({ address, asset }) =>
+    asset !== null && asset.owner === owner
+      ? [
+          {
+            name: asset.name,
+            asset: address,
+            uri: asset.uri || undefined,
+            source: sourceName(asset.source, "collectible.metadata"),
+          },
+        ]
+      : []
+  );
 }

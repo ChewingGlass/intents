@@ -27,7 +27,7 @@ export function MultisigPage(props: Props) {
       title={multisig.name}
       description={
         <span className="flex flex-wrap items-center gap-xs">
-          Vault 0 <Address value={multisig.vault} className="text-strong" />
+          Vault <Address value={multisig.vault} className="text-strong" />
         </span>
       }
     >
@@ -49,7 +49,7 @@ export function MultisigPage(props: Props) {
           </Card.Description>
         </Card.Root>
         <Card.Root size="sm">
-          <Card.Description>In vault 0</Card.Description>
+          <Card.Description>In the vault</Card.Description>
           <Card.Value>
             {multisig.holdings
               .map((h) => `${h.amount.toLocaleString("en-US")} ${h.symbol}`)
@@ -69,7 +69,7 @@ export function MultisigPage(props: Props) {
       <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
         <Proposals {...props} />
         <div className="flex min-w-0 flex-col gap-xl">
-          <Holdings holdings={multisig.holdings} title="Vault 0" />
+          <Holdings holdings={multisig.holdings} title="Vault" />
           <Members multisig={multisig} wallet={props.wallet} />
         </div>
       </div>
@@ -98,7 +98,7 @@ function Proposals(props: { multisig: MultisigAccount; wallet: WalletState }) {
                   #{proposal.index} {capitalized(proposal.description)}
                 </List.Title>
                 <List.Description className="wrap-anywhere">
-                  {proposal.stored === "config" ? "Changes the multisig" : "Runs from vault 0"}
+                  <Address value={proposal.transaction} />
                 </List.Description>
               </List.Content>
               <List.End>

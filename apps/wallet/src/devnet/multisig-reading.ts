@@ -10,6 +10,7 @@ import { tokenBalances } from "@/devnet/holdings";
 import { storedDescription } from "@/devnet/proposal-names";
 import {
   applyingImplementation,
+  listRead,
   type OfferedRead,
   offeredRead,
   type ReadOutputs,
@@ -18,10 +19,10 @@ import {
   text,
   textList,
 } from "@/devnet/reads";
-import { lamports } from "@/devnet/rpc";
-import { tokenInfo } from "@/devnet/vault";
-import type { Offered } from "@/model/offered";
-import { type Holding, TOKENS } from "@/tokens";
+import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
+import { tokenNames } from "@/devnet/token-names";
+import { NOTHING_OFFERED, type Offered } from "@/model/offered";
+import { type Holding, SOL } from "@/tokens";
 
 export type MultisigReading = Omit<MultisigAccount, "name">;
 
@@ -32,21 +33,26 @@ interface MultisigReads {
 
 function multisigReads(offered: Offered | null): MultisigReads {
   const state = offeredRead(offered, "multisig.state");
-  const proposals = offeredRead(offered, "multisig.proposals");
+  const proposals = listRead(offered, "proposal");
   if (state === null || proposals === null)
     return fail({ kind: "notOnDevnet", reason: "the registry offers no multisig reads" });
 
   return { state, proposals };
 }
 
-async function vaultHoldings(vault: string): Promise<Holding[]> {
+async function vaultHoldings(vault: string, offered: Offered | null): Promise<Holding[]> {
   const [held, balances] = await Promise.all([lamports(vault), tokenBalances(vault)]);
+  const names = await tokenNames(
+    offered ?? NOTHING_OFFERED,
+    balances.map((balance) => balance.mint),
+    vault
+  );
   const tokens = balances.map((balance) => ({
-    ...tokenInfo(balance.mint, balance.decimals, new Map()),
+    ...names.info(balance.mint, balance.decimals),
     amount: balance.amount,
     units: balance.units.toString(),
   }));
-  const sol = { ...TOKENS.SOL, amount: held / 10 ** TOKENS.SOL.decimals, units: String(held) };
+  const sol = { ...SOL, amount: held / LAMPORTS_PER_SOL, units: String(held) };
 
   return [sol, ...tokens];
 }
@@ -68,8 +74,8 @@ const ProposalList = z
     "the proposal list's outputs differ in length"
   );
 
-/// The open proposals. A proposal that changes the multisig states the change in words. One that
-/// runs from the vault is named by the intent that its stored transaction holds.
+/// The open proposals. A proposal that changes the multisig states the change in words. Any other
+/// proposal stores a transaction, which the intent that it holds names.
 function proposalsOf(
   address: string,
   outputs: ReadOutputs,
@@ -99,7 +105,7 @@ function proposalsOf(
 
       return {
         index: Number(index),
-        stored: change === "" ? "vault" : "config",
+        transaction: list.transactions[at] ?? "",
         description,
         approvals: approvalsAt(at),
       };
@@ -125,7 +131,7 @@ export async function readMultisig(
   ]);
   const vault = text(state, "vault");
   const [holdings, open] = await Promise.all([
-    vaultHoldings(vault),
+    vaultHoldings(vault, offered),
     proposalsOf(address, proposals, offered, payer),
   ]);
 
