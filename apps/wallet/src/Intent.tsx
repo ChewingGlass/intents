@@ -39,7 +39,7 @@ import { capitalized } from "@/model/inputs";
 import { NOTHING_OFFERED } from "@/model/offered";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
-import { useFlow } from "./Flow";
+import { type Flow, useFlow } from "./Flow";
 import { CommandPreview } from "./Preview";
 
 const RiArrowLeftRightIcon = icon(RiArrowLeftRightLine, RiArrowLeftRightFill);
@@ -169,17 +169,27 @@ export function IntentPanel(props: Props) {
           onStart={(action) => command.place(commandAt(action))}
         />
       ) : (
-        <CommandPreview
-          parsed={parsed}
-          flow={flow}
-          wallet={props.wallet}
-          developer={props.developer}
-          onClose={clear}
-        />
+        hasPreview(flow) && (
+          <CommandPreview
+            parsed={parsed}
+            flow={flow}
+            wallet={props.wallet}
+            developer={props.developer}
+            onClose={clear}
+          />
+        )
       )}
 
       {props.developer && parsed.action === null && <RegistryList wallet={props.wallet} />}
     </section>
+  );
+}
+
+/// The chips under the box show what a command lacks and why it fails, so the card shows only a
+/// plan in progress, a text to sign, or a signing.
+function hasPreview(flow: Flow): boolean {
+  return (
+    flow.phase !== "draft" || flow.preview.kind === "planning" || flow.preview.kind === "ready"
   );
 }
 

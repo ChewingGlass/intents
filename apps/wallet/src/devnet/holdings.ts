@@ -190,7 +190,7 @@ async function tokenMetadataFacts(
   const nfts = singles.flatMap((mint, index) => {
     const name = names.get(mint);
     return name && isMasterEdition(accounts[classic.length + index])
-      ? [{ name: name.name, asset: mint, standard: "tokenMetadata" as const }]
+      ? [{ name: name.name, asset: mint, standard: "tokenMetadata" as const, uri: name.uri }]
       : [];
   });
   const nftMints = new Set(nfts.map((nft) => nft.asset));

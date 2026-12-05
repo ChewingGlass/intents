@@ -19,12 +19,25 @@ const AUTHORITY_WITH_ADDRESS = new Set([1, 2]);
 /// `Key::MasterEditionV1` and `Key::MasterEditionV2`, the first byte of a master edition account.
 const MASTER_EDITION_KEYS = new Set([2, 6]);
 
-function nameOf(data: Uint8Array): string {
+/// The borsh string at `offset`, and the offset after it, or `null` when the data ends first.
+function stringAt(data: Uint8Array, offset: number): { text: string; end: number } | null {
+  if (data.length < offset + 4) return null;
+
+  const length = new DataView(data.buffer, data.byteOffset + offset, 4).getUint32(0, true);
+  const end = offset + 4 + length;
+  if (data.length < end) return null;
+
+  return { text: new TextDecoder().decode(data.subarray(offset + 4, end)), end };
+}
+
+/// The asset's name, then its uri.
+function nameAndUri(data: Uint8Array): { name: string; uri?: string } {
   const nameAt =
     AUTHORITY_OFFSET + 1 + (AUTHORITY_WITH_ADDRESS.has(data[AUTHORITY_OFFSET] ?? 0) ? 32 : 0);
-  const length = new DataView(data.buffer, data.byteOffset + nameAt, 4).getUint32(0, true);
+  const name = stringAt(data, nameAt);
+  const uri = name === null ? null : stringAt(data, name.end);
 
-  return new TextDecoder().decode(data.subarray(nameAt + 4, nameAt + 4 + length));
+  return { name: name?.text ?? "", uri: uri?.text };
 }
 
 /// The Core asset in `account` that the vault owns, or `null`.
@@ -39,7 +52,7 @@ export function collectibleAt(
   const owner = data.subarray(OWNER_OFFSET, OWNER_OFFSET + 32);
   if (data[0] !== ASSET_V1 || owner.length !== 32 || base58(owner) !== vault) return null;
 
-  return { name: nameOf(data), asset: address, standard: "metaplexCore" };
+  return { ...nameAndUri(data), asset: address, standard: "metaplexCore" };
 }
 
 export function isMasterEdition(account: RawAccount | null | undefined): boolean {

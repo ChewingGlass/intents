@@ -1,4 +1,5 @@
 {
   "name": "Bunker demo collectible",
-  "description": "A Metaplex Core asset minted from the bunker wallet's devnet demo. It has no value."
+  "description": "A Metaplex Core asset minted from the bunker wallet's devnet demo. It has no value.",
+  "image": "https://raw.githubusercontent.com/ChewingGlass/intents/devnet-protocols/apps/wallet/public/metadata/collectible.png"
 }

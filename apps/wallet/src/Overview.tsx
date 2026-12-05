@@ -3,8 +3,9 @@ import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
+import { useTokenImage } from "@/devnet/token-image";
 import { short } from "./addresses";
-import type { CollectibleStandard, WalletState } from "./data";
+import type { Collectible, CollectibleStandard, WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { balance, formatAmount } from "./tokens";
 
@@ -130,9 +131,7 @@ export function Collectibles({ wallet }: { wallet: WalletState }) {
         {wallet.collectibles.map((collectible) => (
           <List.Item key={collectible.asset}>
             <List.Media>
-              <Avatar.Root size="md" color="indigo">
-                <RiImageLine aria-hidden />
-              </Avatar.Root>
+              <CollectibleImage collectible={collectible} />
             </List.Media>
             <List.Content>
               <List.Title>{collectible.name}</List.Title>
@@ -144,5 +143,19 @@ export function Collectibles({ wallet }: { wallet: WalletState }) {
         ))}
       </List.Root>
     </section>
+  );
+}
+
+/// The collectible's image from its metadata, or an image icon until it loads or when it has none.
+function CollectibleImage({ collectible }: { collectible: Collectible }) {
+  const image = useTokenImage(collectible);
+
+  return (
+    <Avatar.Root size="md" shape="square" color="indigo">
+      {image !== null && <Avatar.Image src={image} alt="" referrerPolicy="no-referrer" />}
+      <Avatar.Fallback>
+        <RiImageLine aria-hidden />
+      </Avatar.Fallback>
+    </Avatar.Root>
   );
 }

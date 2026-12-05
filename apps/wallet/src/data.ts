@@ -45,6 +45,8 @@ export interface Collectible {
   /** The Core asset, or the Token Metadata NFT's mint. */
   asset: string;
   standard: CollectibleStandard;
+  /** The metadata JSON, whose `image` the page shows. */
+  uri?: string;
 }
 
 /// What the wallet knows: its holdings and positions, the multisigs it belongs to, and its label book.
