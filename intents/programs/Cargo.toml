@@ -1,5 +1,6 @@
 # The onchain programs, and the crates in `../crates` that they and their tests share. This workspace
-# has its own Cargo.lock, so the Anchor v2 dependencies never unify with those of the service.
+# has its own Cargo.lock, so the Anchor v2 dependencies never unify with those of the service. Every
+# `*-builder` folder is a member, so a new protocol's builder needs no line here.
 [workspace]
 resolver = "2"
 members = [
@@ -7,21 +8,12 @@ members = [
     "../crates/bunker-proof",
     "../crates/inner-intent",
     "../crates/program-testing",
-    "jupiter-lend-builder",
-    "kamino-builder",
-    "metaplex-builder",
-    "orca-builder",
-    "ore-builder",
+    "*-builder",
     "bunker",
     "private-earn",
-    "program-builder",
     "registry",
-    "squads-builder",
     "squads-builder/layout",
-    "stake-builder",
-    "test-builder",
     "test-transfer-hook",
-    "token-2022-builder",
     "tools/idl",
 ]
 

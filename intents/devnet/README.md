@@ -17,13 +17,15 @@ upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 ## Programs
 
 The registry and the bunker name their cluster at build time. A build without `devnet` signs
-texts that say `Network: Mainnet`.
+texts that say `Network: Mainnet`, and its `publish` refuses every devnet implementation. Each
+`*-builder` folder is a member of the programs workspace, so `build-sbf.sh` builds a new builder
+with no change here.
 
 ```sh
 cd programs
 cargo build-sbf --manifest-path registry/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
 cargo build-sbf --manifest-path bunker/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
-cp target/deploy/{squads_builder,token_2022_builder,program_builder,stake_builder,orca_builder,kamino_builder}.so target/deploy/devnet/
+cp target/deploy/*_builder.so target/deploy/devnet/
 solana program deploy target/deploy/devnet/registry.so --program-id target/deploy/registry-keypair.json -u devnet
 ```
 
