@@ -91,6 +91,11 @@ impl<'d> Names<'d> {
         self.addresses.get(usize::from(index)).map(base58).ok_or(DecompileError::Spec(SpecError::BadIndex))
     }
 
+    /// The address that `bytes` spell, when the document names that address elsewhere.
+    pub(super) fn named_address(&self, bytes: &[u8]) -> Option<String> {
+        self.addresses.iter().find(|address| address.0.as_slice() == bytes).map(base58)
+    }
+
     /// An account's name, as an instruction's account list or an output binding writes it.
     pub(super) fn account(&self, index: u8) -> Result<&str, DecompileError> {
         unique_name(&self.accounts, index)

@@ -84,11 +84,20 @@ impl Document<'_, '_> {
         Ok(address)
     }
 
+    /// The binary form keeps a literal's bytes and not its encoding. A seed that spells an address the
+    /// document holds, such as the program of a Metaplex PDA, decompiles as that `address`.
     pub(super) fn segment(&self, segment: &SegmentV1, place: LiteralPlace) -> Result<Value, DecompileError> {
         let names = self.names;
 
         let segment = match segment.decode()? {
-            Segment::Literal(bytes) => literal(self.view.text(bytes)?, place),
+            Segment::Literal(bytes) => {
+                let bytes = self.view.text(bytes)?;
+
+                match names.named_address(bytes).filter(|_| place == LiteralPlace::Seed) {
+                    Some(address) => object([("value", Value::from(address)), ("encoding", Value::from("address"))]),
+                    None => literal(bytes, place),
+                }
+            }
             Segment::Reference { value, encoding } => object([
                 ("value", Value::from(names.reference(value)?)),
                 ("encoding", Value::from(encoding_name(encoding)?)),
