@@ -95,6 +95,20 @@ impl IndexKey {
 }
 
 impl IndexAccount {
+    /// The index that `key` names, from its account, which the registry must own.
+    pub fn of(key: IndexKey, address: Address, account: Option<Account>) -> Result<Self, ServiceError> {
+        let Some(account) = account.filter(|account| account.owner == REGISTRY_PROGRAM) else {
+            let code = if key.kind == DocumentKind::Interface { "unknownInterface" } else { "unknownImplementation" };
+
+            return Err(ServiceError::not_found(
+                code,
+                format!("the registry holds no {} `{}`", key.kind_text(), key.id),
+            ));
+        };
+
+        Ok(Self { key, address, data: account.data })
+    }
+
     pub fn view(&self) -> Result<IndexView<'_>, ServiceError> {
         IndexView::parse(&self.data).map_err(|error| ServiceError::refused("wrongAccount", error.to_string()))
     }
@@ -148,19 +162,7 @@ impl Registry<'_> {
         keys.into_iter()
             .zip(addresses)
             .zip(accounts)
-            .map(|((key, address), account)| {
-                let Some(account) = account.filter(|account| account.owner == REGISTRY_PROGRAM) else {
-                    let code =
-                        if key.kind == DocumentKind::Interface { "unknownInterface" } else { "unknownImplementation" };
-
-                    return Err(ServiceError::not_found(
-                        code,
-                        format!("the registry holds no {} `{}`", key.kind_text(), key.id),
-                    ));
-                };
-
-                Ok(IndexAccount { key, address, data: account.data })
-            })
+            .map(|((key, address), account)| IndexAccount::of(key, address, account))
             .collect()
     }
 
@@ -210,7 +212,7 @@ impl Registry<'_> {
 }
 
 /// The versions of one intent. The implementation must be approved, unless the intent allows it.
-fn choose(
+pub fn choose(
     reference: &IntentReference,
     interface: &IndexAccount,
     implementation: &IndexAccount,

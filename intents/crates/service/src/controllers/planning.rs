@@ -2,13 +2,14 @@ use axum::{extract::State, routing::post, Json};
 use serde_json::Value;
 
 use crate::http::{middleware::Endpoint, Body, RequestContext, RpcJson};
-use crate::{landed, planning, read, ServiceError, Shared};
+use crate::{landed, planning, read, read_batch, ServiceError, Shared};
 
 pub(super) fn routes() -> Vec<Endpoint> {
     vec![
         Endpoint::plan("/v1/prepare", "prepare", post(prepare)),
         Endpoint::plan("/v1/verify", "verify", post(verify)),
         Endpoint::read("/v1/read", "read", post(read)),
+        Endpoint::read_batch("/v1/reads", "reads", post(reads)),
         Endpoint::lookup("/v1/landed", "landed", post(landed)),
     ]
 }
@@ -32,6 +33,13 @@ async fn read(
     Body(body): Body<crate::requests::planning::ReadRequest>,
 ) -> Result<RpcJson, ServiceError> {
     read::read(&service, &body).await.map(RpcJson)
+}
+
+async fn reads(
+    State(service): Shared,
+    Body(body): Body<crate::requests::planning::ReadsRequest>,
+) -> Result<RpcJson, ServiceError> {
+    read_batch::reads(&service, &body).await.map(RpcJson)
 }
 
 async fn landed(

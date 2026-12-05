@@ -34,11 +34,11 @@ struct Request {
 }
 
 /// An implementation index and the version of it to evaluate.
-struct Candidate {
-    address: Address,
-    approved: bool,
-    choice: VersionChoice,
-    deprecation: Option<sdp_intents_registry_client::Deprecation>,
+pub(crate) struct Candidate {
+    pub(crate) address: Address,
+    pub(crate) approved: bool,
+    pub(crate) choice: VersionChoice,
+    pub(crate) deprecation: Option<sdp_intents_registry_client::Deprecation>,
 }
 
 /// Whether an implementation applies to the inputs. `DoesNotApply` is a failed `applies` check of the
@@ -188,24 +188,26 @@ async fn candidates(
         })
         .collect();
 
-    indexes
-        .iter()
-        .filter_map(|(address, data)| {
-            let view = IndexView::parse(data).ok()?;
-            let implements = view.kind() == Ok(DocumentKind::Implementation) && view.interface() == interface;
-            let entry = released(&view).filter(|_| implements)?;
-            let approved = interface_view.approves(address) && entry.approved;
+    indexes.iter().filter_map(|(address, data)| candidate(interface, interface_view, *address, data, all)).collect()
+}
 
-            (all || approved).then(|| {
-                Ok(Candidate {
-                    address: *address,
-                    approved,
-                    choice: VersionChoice::of(&view, &entry)?,
-                    deprecation: view.deprecation(),
-                })
-            })
-        })
-        .collect()
+/// The released version of the implementation index at `address`, when it implements the interface
+/// and, without `all`, the interface approves it.
+pub(crate) fn candidate(
+    interface: &Address,
+    interface_view: &IndexView<'_>,
+    address: Address,
+    data: &[u8],
+    all: bool,
+) -> Option<Result<Candidate, ServiceError>> {
+    let view = IndexView::parse(data).ok()?;
+    let implements = view.kind() == Ok(DocumentKind::Implementation) && view.interface() == interface;
+    let entry = released(&view).filter(|_| implements)?;
+    let approved = interface_view.approves(&address) && entry.approved;
+
+    (all || approved).then(|| {
+        Ok(Candidate { address, approved, choice: VersionChoice::of(&view, &entry)?, deprecation: view.deprecation() })
+    })
 }
 
 async fn evaluate(

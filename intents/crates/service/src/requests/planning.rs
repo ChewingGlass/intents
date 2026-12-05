@@ -13,6 +13,24 @@ pub(crate) struct ReadRequest {
     pub funder: Option<String>,
 }
 
+/// The body of `POST /v1/reads`. A read without an implementation takes the one approved
+/// implementation whose `applies` checks hold for its inputs.
+#[derive(Deserialize)]
+pub(crate) struct ReadsRequest {
+    pub reads: Vec<BatchedRead>,
+    pub funder: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct BatchedRead {
+    pub interface: String,
+    pub implementation: Option<String>,
+    #[serde(default)]
+    pub inputs: Map<String, Value>,
+    #[serde(default, rename = "allowUnapproved")]
+    pub allow_unapproved: bool,
+}
+
 #[derive(Deserialize)]
 pub(crate) struct LandedRequest {
     pub signature: String,

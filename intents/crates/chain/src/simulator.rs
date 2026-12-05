@@ -40,6 +40,26 @@ const SYSVARS: [solana_address::Address; 7] = [
 ];
 
 /// Whether `address` is a sysvar that LiteSVM holds, such as the Clock.
+/// The accounts that a simulation loads before the program data, sorted and without repeats. A
+/// caller that puts all of them in `known` makes [`CachedRpc::simulate`] fetch only program data.
+pub fn simulation_accounts(simulation: &Simulation) -> Vec<Address> {
+    let tables = simulation.fixed.iter().flat_map(|fixed| fixed.lookup_tables.iter().copied());
+    let sysvars = SYSVARS.iter().map(|id| Address(id.to_bytes()));
+    let mut addresses: Vec<Address> = simulation
+        .transaction
+        .accounts()
+        .into_iter()
+        .chain(tables)
+        .chain(simulation.observe.iter().copied())
+        .chain(sysvars)
+        .filter(|address| *address != INSTRUCTIONS_SYSVAR)
+        .collect();
+    addresses.sort_unstable_by_key(|address| address.0);
+    addresses.dedup();
+
+    addresses
+}
+
 pub(crate) fn is_sysvar(address: &Address) -> bool {
     SYSVARS.contains(&rpc::solana_address(*address))
 }
@@ -124,23 +144,8 @@ impl CachedRpc {
     /// program data account joins the follower's program set, so a later simulation reads it from
     /// the cache.
     async fn load(&self, simulation: &Simulation, known: &AccountMap) -> Result<Loaded, ChainError> {
-        let tables = simulation.fixed.iter().flat_map(|fixed| fixed.lookup_tables.iter().copied());
-        let sysvars = SYSVARS.iter().map(|id| Address(id.to_bytes()));
-        let mut addresses: Vec<Address> = simulation
-            .transaction
-            .accounts()
-            .into_iter()
-            .chain(tables)
-            .chain(simulation.observe.iter().copied())
-            .chain(sysvars)
-            .collect();
-        addresses.sort_unstable_by_key(|address| address.0);
-        addresses.dedup();
-
-        addresses.retain(|address| *address != INSTRUCTIONS_SYSVAR);
-
         let (planned, unknown): (Vec<Address>, Vec<Address>) =
-            addresses.into_iter().partition(|address| known.get(address).is_some());
+            simulation_accounts(simulation).into_iter().partition(|address| known.get(address).is_some());
         let fetched = self.accounts(&unknown, Freshness::Live).await?;
         let mut accounts: HashMap<Address, Option<Account>> = unknown.into_iter().zip(fetched).collect();
         accounts.extend(planned.into_iter().map(|address| (address, known.get(&address).cloned())));

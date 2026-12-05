@@ -47,6 +47,7 @@ pub use crate::cache::{CacheLimits, Footprint, Freshness};
 pub use crate::calls::{counted, request_calls, Counted, RpcBudget, RpcCalls};
 pub use crate::follows::{FollowFootprint, FollowLimits};
 pub use crate::history::{Confirmed, Found, SearchBound, SearchLimit, SignedEntry};
+pub use crate::simulator::simulation_accounts;
 
 /// About one slot.
 pub const DEFAULT_MAX_AGE: Duration = Duration::from_millis(400);

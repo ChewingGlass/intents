@@ -19,7 +19,7 @@ use sdp_intents_spec::{Address, BaseType, Implementation, Interface};
 use crate::describe::recipe_name;
 use crate::error::ServiceError;
 use crate::intent_checks::Claim;
-use crate::registry::{catalog, IntentReference, Registry};
+use crate::registry::{catalog, Document, IntentReference, Registry};
 use crate::Service;
 
 /// A borsh `Vec<u8>` starts with its `u32` length.
@@ -49,7 +49,7 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
     let text = crate::amounts::in_base_units(&service.chain, &catalog, &intent, None).await?.to_string();
     let compiled = catalog.compile_intent(&text).map_err(|report| ServiceError::compile(&report, &text))?;
 
-    let funder = funder(&service.chain, body)?;
+    let funder = funder(&service.chain, body.funder.as_deref())?;
     let request = ReadRequest {
         interface: &documents.interface.bytes,
         implementation: &documents.implementation.bytes,
@@ -58,8 +58,20 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
     };
     let result = run(service, request).await?;
 
-    let interface = Interface::parse(&documents.interface.bytes).map_err(PlanError::from)?;
-    let implementation = Implementation::parse(&documents.implementation.bytes).map_err(PlanError::from)?;
+    answer(service, &documents.interface, &documents.implementation, &result, funder).await
+}
+
+/// The answer of one read: its documents' ids, the outputs as JSON, and the rendered texts. Each
+/// `intent` output carries whether it builds what the read says it builds.
+pub(crate) async fn answer(
+    service: &Service,
+    interface_document: &Document,
+    implementation_document: &Document,
+    result: &ReadResult,
+    funder: Option<Funder>,
+) -> Result<Value, ServiceError> {
+    let interface = Interface::parse(&interface_document.bytes).map_err(PlanError::from)?;
+    let implementation = Implementation::parse(&implementation_document.bytes).map_err(PlanError::from)?;
     let mut outputs = outputs_with_amounts_json(&interface, &result.outputs, &result.amounts)?;
 
     let values = output_values(&interface, &result.outputs)?;
@@ -81,8 +93,8 @@ pub async fn read(service: &Service, body: &crate::requests::planning::ReadReque
     };
 
     Ok(json!({
-        "interface": id(&documents.interface.organization, interface_name, interface.id().version),
-        "implementation": id(&documents.implementation.organization, implementation_name, implementation.id().version),
+        "interface": id(&interface_document.organization, interface_name, interface.id().version),
+        "implementation": id(&implementation_document.organization, implementation_name, implementation.id().version),
         "recipe": recipe_name(implementation.recipe().map_err(PlanError::from)?),
         "outputs": Value::Object(outputs),
         "rawOutputs": sdp_intents_planner::json::hex(&result.outputs),
@@ -154,9 +166,7 @@ fn reference(body: &crate::requests::planning::ReadRequest) -> Result<IntentRefe
 
 /// The service's simulator gives a fresh address the lamports. A simulation over RPC needs a funded
 /// account that the caller names, and without one a program read fails.
-fn funder(chain: &CachedRpc, body: &crate::requests::planning::ReadRequest) -> Result<Option<Funder>, ServiceError> {
-    let named = body.funder.as_deref();
-
+pub(crate) fn funder(chain: &CachedRpc, named: Option<&str>) -> Result<Option<Funder>, ServiceError> {
     match (named, chain.simulates_in_process()) {
         (Some(text), _) => {
             let address =
@@ -191,7 +201,10 @@ async fn run(service: &Service, request: ReadRequest<'_>) -> Result<ReadResult, 
 
 /// Calls a remote read's endpoint through the service's one transport. The reader checks that each
 /// output is a value of its type.
-async fn call_endpoint(transport: &RemoteTransport, call: &RemoteCall) -> Result<Map<String, Value>, ServiceError> {
+pub(crate) async fn call_endpoint(
+    transport: &RemoteTransport,
+    call: &RemoteCall,
+) -> Result<Map<String, Value>, ServiceError> {
     let reply = transport.post_json(&call.url, &remote::read_request_body(call)).await?;
 
     Ok(remote::read_outputs(reply.status, &reply.answer)?)

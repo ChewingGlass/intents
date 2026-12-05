@@ -46,6 +46,12 @@ impl Endpoint {
         Self::new(path, method, Policy { name, budget: RpcBudget::calls(60) })
     }
 
+    /// A batch of up to 100 reads. Its rounds merge the fetches of every read, so most batches take a
+    /// few calls, and a batch that names many accounts takes one call for each 100 of them.
+    pub fn read_batch(path: &'static str, name: &'static str, method: MethodRouter<Arc<Service>>) -> Self {
+        Self::new(path, method, Policy { name, budget: RpcBudget::calls(200) })
+    }
+
     #[cfg(any(test, feature = "private-bunker"))]
     pub fn local(path: &'static str, name: &'static str, method: MethodRouter<Arc<Service>>) -> Self {
         Self::new(path, method, Policy { name, budget: RpcBudget::calls(0) })

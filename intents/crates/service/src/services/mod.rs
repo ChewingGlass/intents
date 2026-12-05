@@ -17,6 +17,7 @@ pub(crate) mod planning;
 pub mod private_bunker;
 pub mod prover;
 pub(crate) mod read;
+pub(crate) mod read_batch;
 pub(crate) mod registry;
 pub(crate) mod resources;
 pub(crate) mod shielded;

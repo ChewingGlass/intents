@@ -170,3 +170,51 @@ async fn budgeted_lookup(State(service): crate::Shared) -> Result<Json<Value>, S
 
     Ok(Json(serde_json::json!({})))
 }
+
+async fn post_json(service: &Arc<Service>, uri: &str, body: Value) -> (StatusCode, Value) {
+    let request = Request::builder()
+        .method("POST")
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let response = router(Arc::clone(service)).oneshot(request).await.unwrap();
+    let status = response.status();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20).await.unwrap();
+
+    (status, serde_json::from_slice(&bytes).unwrap_or(Value::Null))
+}
+
+/// Each read of a batch answers in its place, and the batch reads every index in one call.
+#[tokio::test]
+async fn a_batch_answers_each_read_in_order_from_one_index_call() {
+    let absent = serde_json::json!({ "context": { "slot": 5 }, "value": vec![Value::Null; 30] });
+    let service =
+        service_with([(solana_rpc_client_api::request::RpcRequest::GetMultipleAccounts, absent)].into_iter().collect());
+    let reads: Vec<Value> = (0..30)
+        .map(|at| serde_json::json!({ "interface": format!("acme.org/r{at}@^1"), "inputs": {} }))
+        .chain([serde_json::json!({ "interface": "not an id", "inputs": {} })])
+        .collect();
+
+    let (status, body) = post_json(&service, "/v1/reads", serde_json::json!({ "reads": reads })).await;
+
+    assert_eq!(status, StatusCode::OK);
+    let answers = body["reads"].as_array().unwrap();
+    assert_eq!(answers.len(), 31);
+    assert!(answers.iter().take(30).all(|answer| answer["error"]["code"] == "unknownInterface"));
+    assert_eq!(answers[30]["error"]["code"], "invalidRequest");
+    assert_eq!(body["rpcCalls"]["getMultipleAccounts"], 1);
+    assert_eq!(service.chain.calls().get_multiple_accounts, 1);
+}
+
+/// A batch holds at most 100 reads.
+#[tokio::test]
+async fn a_batch_of_more_than_100_reads_is_refused() {
+    let reads: Vec<Value> =
+        (0..101).map(|_| serde_json::json!({ "interface": "acme.org/r@^1", "inputs": {} })).collect();
+
+    let (status, body) = post_json(&service(), "/v1/reads", serde_json::json!({ "reads": reads })).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(body["error"]["code"], "invalidRequest");
+}
