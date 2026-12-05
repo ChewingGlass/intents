@@ -11,6 +11,7 @@ use sdp_intents_compiler::diagnostic::{Code, Diagnostic, Report};
 use sdp_intents_compiler::Catalog;
 use sdp_intents_spec::Address;
 
+use crate::bounds::TreeVersions;
 use crate::labels::LabelsList;
 use crate::output::{self, Format};
 use crate::settings::{check_references, read_index, read_organization, read_settings, TreeSettings};
@@ -149,10 +150,11 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
     });
 
     let mut reports = Vec::new();
+    let versions = TreeVersions::of(&tree.definitions);
 
     for definition in tree.of_kind(Kind::Circuit) {
         let report = catalog.compile_circuit(&definition.text).err().unwrap_or_default();
-        reports.push(with_position_findings(definition, report));
+        reports.push(with_position_findings(definition, report, &versions));
     }
 
     // An interface names the read interfaces that fill its inputs, so the reads compile first.
@@ -162,7 +164,7 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
 
     for definition in reads.into_iter().chain(writes) {
         let report = catalog.compile_interface(&definition.text).err().unwrap_or_default();
-        reports.push(with_position_findings(definition, report));
+        reports.push(with_position_findings(definition, report, &versions));
     }
 
     // An implementation binds the implementations of its interface's reads, and a flow names other
@@ -174,7 +176,7 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
 
     for definition in served_reads.into_iter().chain(writes).chain(flows) {
         let report = catalog.compile_implementation(&definition.text).err().unwrap_or_default();
-        reports.push(with_position_findings(definition, report));
+        reports.push(with_position_findings(definition, report, &versions));
     }
 
     CompiledTree { catalog, reports: reports.into_iter().filter(|report| !report.report.is_empty()).collect() }
@@ -207,8 +209,13 @@ fn is_flow(text: &str) -> bool {
         .is_some_and(|value| value.pointer("/recipe/kind").and_then(serde_json::Value::as_str) == Some("flow"))
 }
 
-fn with_position_findings(definition: &Definition, mut report: Report) -> FileReport<'_> {
+fn with_position_findings<'d>(
+    definition: &'d Definition,
+    mut report: Report,
+    versions: &TreeVersions,
+) -> FileReport<'d> {
     report.diagnostics.extend(position_findings(definition));
+    report.diagnostics.extend(versions.findings(definition));
 
     FileReport { path: &definition.path, text: &definition.text, report }
 }
