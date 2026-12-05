@@ -39,6 +39,11 @@ const SYSVARS: [solana_address::Address; 7] = [
     sysvar::last_restart_slot::ID,
 ];
 
+/// Whether `address` is a sysvar that LiteSVM holds, such as the Clock.
+pub(crate) fn is_sysvar(address: &Address) -> bool {
+    SYSVARS.contains(&rpc::solana_address(*address))
+}
+
 /// An upgradeable program account is its 4-byte state tag, then the address of its program data.
 const PROGRAM_DATA_ADDRESS: core::ops::Range<usize> = 4..36;
 /// The runtime builds the instructions sysvar for each transaction, so no account holds it.

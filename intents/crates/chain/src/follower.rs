@@ -18,8 +18,12 @@ use crate::{Admitted, CachedRpc, ChainError, Follower, Freshness, ProgramAccount
 impl Follower {
     /// Reads `addresses` once, then follows each, and the program data of each upgradeable program
     /// among them. Past the capacity of the start-up set, an account is refused, and the cache
-    /// serves it within `max_age`.
+    /// serves it within `max_age`. A sysvar changes each slot, and a node can skip its account
+    /// notifications, so the cache never follows one and reads it by age.
     pub async fn follow(&self, addresses: &[Address]) -> Result<Admitted, ChainError> {
+        let addresses: Vec<Address> =
+            addresses.iter().filter(|address| !simulator::is_sysvar(address)).copied().collect();
+        let addresses = addresses.as_slice();
         let chain = CachedRpc { inner: Arc::clone(&self.inner) };
         let fetched = chain.accounts(addresses, Freshness::Live).await?;
         let accounts: std::collections::HashMap<Address, Option<Account>> =
