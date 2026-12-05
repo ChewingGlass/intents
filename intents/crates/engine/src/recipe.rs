@@ -397,7 +397,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// A context with no account data, for reads that need only addresses.
-    fn address_context(&self) -> Context<'_, NoAccounts> {
+    pub(crate) fn address_context(&self) -> Context<'_, NoAccounts> {
         Context { documents: self.documents, addresses: &self.addresses, chain: &NoAccounts, stated_build: &[] }
     }
 }

@@ -1,17 +1,23 @@
 //! Accounts other than token accounts that a key controls through an authority field: a mint, a
-//! stake account, a nonce account, and a program's data account. Rule 3 keeps every authority of a
-//! signer input, so these fields of an account whose authority is a signer input must not change.
-//! Token accounts have their own guard, which also bounds the amount.
+//! stake account, a nonce account, a program's data account, and the account kinds that the
+//! implementation declares. Rule 3 keeps every authority of a signer input, so these fields of an
+//! account whose authority is a signer input must not change. Token accounts have their own guard,
+//! which also bounds the amount.
 //!
-//! The fields leave out what a normal use changes: a mint's supply, a stake account's state and
-//! delegation, a nonce, and a program's executable and deploy slot.
+//! The native fields leave out what a normal use changes: a mint's supply, a stake account's state
+//! and delegation, a nonce, and a program's executable and deploy slot. A declared field is one key
+//! and its tag, and a `setsAuthority` postcondition can name the key that it then holds.
 
 use core::ops::Range;
 
+use alloc::vec::Vec;
+
+use sdp_intents_engine::DeclaredKind;
 use sdp_intents_spec::token::is_mint;
-use sdp_intents_spec::Address;
+use sdp_intents_spec::{Address, KEY_BYTES};
 
 use crate::guards::GuardedAccount;
+use crate::GuardError;
 
 /// `Stake11111111111111111111111111111111111111`.
 const STAKE_PROGRAM: Address = Address([
@@ -80,6 +86,91 @@ pub(crate) fn names_authority(fields: &[AuthorityField], data: &[u8], key: &Addr
             let at = usize::from(*at);
             data.get(at..).and_then(|rest| rest.get(..32)) == Some(&key.0[..])
         })
+    })
+}
+
+/// A declared authority key of `address` that names an owner whose authorities rule 3 keeps. Its
+/// tag and key keep their bytes. With `to`, the key names `to` after the span, and only the tag
+/// keeps its bytes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DeclaredGuard {
+    pub(crate) address: Address,
+    pub(crate) tag: Range<u16>,
+    pub(crate) to: Option<Address>,
+}
+
+impl DeclaredGuard {
+    pub(crate) fn key(&self) -> u16 {
+        self.tag.end
+    }
+
+    /// Whether the guard holds from the account's data `before` the span to its data `after` it.
+    pub(crate) fn holds(&self, before: &[u8], after: &[u8]) -> bool {
+        let kept = self.kept().is_none_or(|kept| {
+            let range = usize::from(kept.start)..usize::from(kept.end);
+            before.get(range.clone()).is_some() && before.get(range.clone()) == after.get(range)
+        });
+        let key = usize::from(self.key());
+        let passed = self.to.is_none_or(|to| after.get(key..key.saturating_add(32)) == Some(&to.0[..]));
+
+        kept && passed
+    }
+
+    /// The bytes that a snapshot copies, or none for a changed key with no tag.
+    pub(crate) fn kept(&self) -> Option<Range<u16>> {
+        match self.to {
+            None => Some(self.tag.start..self.key().saturating_add(KEY_BYTES)),
+            Some(_) if self.tag.is_empty() => None,
+            Some(_) => Some(self.tag.clone()),
+        }
+    }
+}
+
+/// The owners whose authorities rule 3 keeps, and the accounts whose authorities a `setsAuthority`
+/// passes on, with the key that each then holds.
+pub struct KeptAuthorities<'k> {
+    pub owners: &'k [Address],
+    pub passed: &'k [(Address, Address)],
+}
+
+/// Whether each declared authority of `before` that names an owner of `kept` holds in `after`, the
+/// same account after the span. The planner checks a simulation with it, as the assertions check
+/// the chain.
+pub fn declared_authorities_hold(
+    kinds: &[DeclaredKind<'_>],
+    kept: &KeptAuthorities<'_>,
+    before: &GuardedAccount<'_>,
+    after: &GuardedAccount<'_>,
+) -> Result<bool, GuardError> {
+    let guards = declared_guards(before, kinds, kept)?;
+
+    Ok(guards.iter().all(|guard| guard.holds(before.data, after.data)))
+}
+
+/// Each declared authority key of `account` that names an owner in `kept`, under every kind of
+/// `kinds` that the account matches.
+pub(crate) fn declared_guards(
+    account: &GuardedAccount<'_>,
+    kinds: &[DeclaredKind<'_>],
+    kept: &KeptAuthorities<'_>,
+) -> Result<Vec<DeclaredGuard>, GuardError> {
+    let to = kept.passed.iter().find(|(passed, _)| *passed == account.address).map(|(_, to)| *to);
+    let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
+
+    matching.flat_map(DeclaredKind::authorities).try_fold(Vec::new(), |mut guards, authority| {
+        let authority = authority?;
+        let range = authority.bytes();
+        let tag = range.start..authority.offset;
+        let at = |range: Range<u16>| account.data.get(usize::from(range.start)..usize::from(range.end));
+        let set = at(tag.clone()) == Some(authority.tag);
+        let key = at(authority.offset..range.end);
+        let held = set && kept.owners.iter().any(|owner| key == Some(&owner.0[..]));
+
+        if held {
+            guards.push(DeclaredGuard { address: account.address, tag, to });
+        }
+
+        Ok(guards)
     })
 }
 

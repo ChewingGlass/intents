@@ -11,7 +11,6 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_builder::account::{is_uninitialized, slot, Slot};
-use sdp_intents_builder::payer::{payer_for, OreStake};
 use sdp_intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
 use sdp_intents_builder::token::token_account_amount;
 use sdp_intents_builder::{Build, Meta};
@@ -59,7 +58,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildStakeDepositV1>, args: BuildStakeDe
     };
 
     let payer = match plan.opens_accounts {
-        true => Meta::writable_signer(&payer_for::<OreStake>()),
+        true => Meta::rent_payer(),
         false => Meta::writable_signer(accounts.owner.address()),
     };
 
@@ -131,13 +130,15 @@ mod tests {
         assert_eq!(deposit_data(6_404_793_849, 0), mainnet);
     }
 
-    /// The builder library states ORE Stake's funder slot: the payer of a deposit.
+    /// The deposit implementation declares ORE Stake's funder slot: the payer of a deposit.
     #[test]
-    fn the_funder_slot_is_the_payer_of_a_deposit() {
-        use sdp_intents_builder::payer::{takes_payer, PayerProgram};
+    fn the_implementation_declares_the_payer_of_a_deposit() {
+        let definition = include_str!("../../../../definitions/ore.com/implementations/ore/stake/deposit.json");
+        let program = "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH";
+        let slot = alloc::format!(r#"{{ "program": "{program}", "dataPrefix": "{DEPOSIT:02x}", "account": "1" }}"#);
 
-        assert_eq!(OreStake::ID, STAKE_PROGRAM);
-        assert!(takes_payer::<OreStake>(&[DEPOSIT], 1));
-        assert!(!takes_payer::<OreStake>(&[DEPOSIT], 0));
+        assert_eq!(STAKE_PROGRAM, Address::from_str_const(program));
+
+        assert!(definition.contains(&slot), "deposit.json declares {slot}");
     }
 }

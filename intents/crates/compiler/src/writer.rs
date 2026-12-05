@@ -9,8 +9,8 @@ use bytemuck::{bytes_of, cast_slice, Pod};
 
 use sdp_intents_spec::wire::{
     DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1, BUILD_MINOR, COMPUTE_MINOR,
-    EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR,
-    SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+    DECLARATIONS_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR,
+    SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
 };
 use sdp_intents_spec::Address;
 
@@ -183,6 +183,12 @@ impl Writer {
     pub fn applies_messages<Fixed: Pod>(&mut self, fixed: &Fixed) {
         self.extension.extend_from_slice(bytes_of(fixed));
         self.spec_minor = GUARANTEES_MINOR;
+    }
+
+    /// An implementation's declarations, after its `applies` messages (spec 1.9).
+    pub fn declarations<Fixed: Pod>(&mut self, fixed: &Fixed) {
+        self.extension.extend_from_slice(bytes_of(fixed));
+        self.spec_minor = DECLARATIONS_MINOR;
     }
 
     /// An interface's keywords, after its input sources (spec 1.8). An interface of spec 1.8 writes

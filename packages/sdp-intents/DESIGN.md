@@ -157,11 +157,12 @@ WebAssembly verifier. A sentence states only what Lighthouse and `check_intent_a
 | `inflow` | `{to} receives at least {min} {mint}`, then `, less rent` for SOL of the rent payer |
 | `noOutflow` | `no {mint} leaves {from}`, then `, except rent` for SOL of the rent payer |
 | `noOtherOutflows` | `no other SOL or token leaves {from}`. `other` shows when an `outflow` or a `closes` names `from`. Then `, except rent` for the rent payer, and for a signer input `, and its token accounts keep their owner, delegate and close authority` by rule 3 (4.5) |
-| `noAuthorityChange` | `{account} keeps its mint, stake, nonce and upgrade authorities, and its token accounts keep their owner, delegate and close authority` |
+| `noAuthorityChange` | `{account} keeps its mint, stake, nonce and upgrade authorities, and its token accounts keep their owner, delegate and close authority`. The implementation's account kinds join the list, such as `upgrade and Squads multisig authorities`, and ` that this intent does not pass on` follows when it states `setsAuthority` |
 | `invokesOnly` | `top-level instructions call only {programs}` |
 | `delegates` | `{to} may take at most {max} {mint} from each {from} account that this intent writes` |
 | `noDelegate` | `no delegate may take {mint} from {from} accounts that this intent writes` |
 | `closes` | `{from} accounts of {mint} that this intent writes close, and their rent returns to {from}` |
+| `setsAuthority` | `each {kinds} authority of {account} that a signer holds passes to {to}`, with the implementation's kind names joined by `or` |
 
 A sentence drops `delegate` from the token authorities when a `delegates` or `noDelegate` names
 the owner. An amount takes its mint's decimals, and states base units without them. Native SOL, the
@@ -537,12 +538,13 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    a choice that another program checks. The Orca builder states the tick array that holds the price
    when the plan is made. It names five arrays around it, and refuses once the price is more than one
    array away (`priceLeftTickWindow`). Whirlpool checks that each array is the pool's.
-5. A funder slot is the payer of a library create (`create_account_funded_by_payer`, its seeded
-   form, and the ATA creates), or a slot that a reviewed program states (`payer::PayerProgram`,
-   sealed: Squads v4, ORE Stake, and the registry). `payer_for::<P>()` names the rent payer for
-   `P`. `Build::instruction` fails with `PayerOutsideFunderSlot` for the placeholder in any other
-   slot, or in a role other than a writable signer. A System create funds the rent-exempt minimum
-   of its space, from the rent sysvar.
+5. The library's creates (`create_account_funded_by_payer`, its seeded form, and the ATA creates)
+   name the rent payer. A builder names it in another program's instruction with
+   `Meta::rent_payer()`, in a slot that the implementation declares (4.5). `Build::instruction`
+   fails with `PayerOutsideFunderSlot` for the placeholder in a meta that `Meta::rent_payer` did not
+   make, or in a role other than a writable signer. The planner and `verify_intent` refuse the
+   payer outside a declared or built-in slot. A System create funds the rent-exempt minimum of its
+   space, from the rent sysvar.
 6. `account::slot` and `token::token_slot` read an account as `Uninitialized`, `Initialized`, or
    `Foreign`. An account that the System program owns with no data is `Uninitialized`, whatever its
    lamports: anyone can send lamports to an address, and an ATA, Anchor, or steel create allocates
@@ -668,14 +670,52 @@ inputs.
 1. Each postcondition of the interface and the implementation.
 2. `noOtherOutflows`: no balance of a signer input goes down except as a postcondition allows.
 3. No owner, delegate, or close authority of a signer input's token accounts changes, with no
-   postcondition needed. `delegates` and `noDelegate` (4.15) are the only exceptions.
+   postcondition needed. `delegates` and `noDelegate` (4.15) are the only exceptions. No
+   authority of a mint, a stake account, a nonce account, a program's data account, or an account
+   kind that the implementation declares changes either. `setsAuthority` is the only exception
+   for a declared kind.
 4. The fee payer loses at most the fee, a bundle's tip, the rent cap, and the SOL that an outflow
    postcondition lets it send.
-5. No instruction names a payer or a signer input, except as the fee payer, as the funder of a new
-   account or an ATA create, or where the interface requires that signer.
+5. No instruction names a payer or a signer input, except as the fee payer, in a funder slot, or
+   where the interface requires that signer.
 
 Rules 4 and 5 and `invokesOnly` replace Kora's sponsorship checks and Earn's `sponsoredPrograms`.
 An implementation's cluster replaces `assertPlanTargetsCluster`.
+
+**Funder slots.** A funder slot is an account of an instruction that funds an account that the
+instruction creates. The funder of a System create and of an ATA create is built in. An
+implementation declares every other slot in `funderSlots` (spec 1.9), such as Squads'
+`proposal_create`:
+
+```json
+"funderSlots": [{ "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "dataPrefix": "dc3c49e01e6c4f9f", "account": "3" }]
+```
+
+`program` is an address or `{accounts.<name>}`, `dataPrefix` is hex, and an absent prefix matches
+every instruction of the program. The planner and `verify_intent` read the slots from the approved
+implementation that they verify, for each recipe that builds a span. A payer that is a signer input
+can stand anywhere. A builder places the rent payer with `Meta::rent_payer`, and the library refuses
+the placeholder in any other meta, such as one copied from a stored message.
+
+**Account kinds.** An implementation declares the accounts of other programs that hold authorities
+in `accountKinds` (spec 1.9):
+
+```json
+"accountKinds": [{ "name": "Squads multisig", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+                   "discriminator": "e07479ba44a14fec", "authorities": [{ "offset": "40" }] }]
+```
+
+A kind matches an account of `owner` whose data starts with `discriminator`, and is `dataLength`
+bytes long when the kind states it. Each authority is a 32-byte key at `offset`. A `tag` in hex
+sits before the key, and the key is set only when the tag is there. Rule 3 keeps the tag and the key
+of each authority that names a signer input. `setsAuthority { account, to }` names a change: each
+such key of `account` names `to` after the span, and only its tag must stay.
+
+**Threats.** A malicious approved implementation can declare a slot in any program, so a payer can
+stand where a program takes its lamports. The rent cap still bounds what the rent payer loses, and
+rule 4 bounds the fee payer to the fee and the rent cap. So a slot spends at most rent. A missing or
+wrong kind loses only defense in depth. `verify_intent` still rebuilds the recipe, which is the
+primary check, and the other postconditions still hold.
 
 **New accounts that sign.** Some operations create an account whose address must sign, such as
 Pump.fun's `create_v2` mint and Metaplex Core's `CreateV2` asset. The interface names the account as
@@ -714,11 +754,13 @@ postconditions onchain. The planner and `verify_intent` build its instructions w
    those that the span names readonly and another instruction makes writable. A transaction makes
    an account writable in every instruction, so the span can write those too.
 2. Before the built instructions, `MemoryWrite` copies each bounded value: lamports, a token
-   amount, bytes 32 to 165 of a token account (owner, delegate, and close authority), or the
+   amount, bytes 32 to 165 of a token account (owner, delegate, and close authority), the
    authority fields of a mint, a stake account, a nonce account, or a program's data account whose
-   authority is a signer input (rule 3).
+   authority is a signer input, or the tag and key of a declared authority that a signer input
+   holds (rule 3). A key that `setsAuthority` names copies only its tag.
 3. After them, `AssertAccountDelta` fails unless each value moved within its bound. A new ATA gets
-   `AssertTokenAccount` on its amount. A System account that exists and signs in the span gets
+   `AssertTokenAccount` on its amount. A key that `setsAuthority` names gets `AssertAccountData`
+   with the new key. A System account that exists and signs in the span gets
    `AssertAccountInfoMulti` on its owner and its data length, so the span cannot assign it to
    another program or allocate it with the key's signature. `MemoryClose` returns memory's rent.
 4. No built instruction calls Lighthouse or names the memory account, which holds the snapshots.
@@ -1321,7 +1363,7 @@ range, which resolves against the head (4.10). `prepare` pins the exact version.
 | Change | Interface | Implementation |
 | :-- | :-- | :-- |
 | Major | An input or output removed or retyped, or a postcondition loosened | A new builder, call, or endpoint, a changed static instruction or flow step, or a loosened postcondition |
-| Minor | An optional input added, a postcondition tightened, or input sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, or an optional input handled |
+| Minor | An optional input added, a postcondition tightened, or input sources, label kinds, or `"affects": false` added or changed | A postcondition tightened, an optional input handled, or a funder slot or an account kind added |
 | Patch | Display wording | Message wording, or a read binding added or changed |
 
 An implementation binds its interface's inputs and outputs by position, so a later version in a
@@ -1454,6 +1496,11 @@ versions add these parts:
   `InterfaceSourcesV1`, a table of `PoolRefV1`, and an `InputKindV1` whose `input` has bit `0x80`
   set names an output's label kind. A document of spec 1.8 writes every earlier part, empty when it
   has none.
+- Spec 1.9: in an implementation, `DeclarationsDocV1 { funder_slots, account_kinds, authorities }`
+  after `AppliesMessagesDocV1` (4.5), and the check `10`, `setsAuthority`, which only an
+  implementation states. `FunderSlotV1` and `AccountKindV1` hold a program as a `ValueRefV1` of an
+  address or an account. A prefix, a discriminator, a tag, and a kind's name are in the pool. An
+  implementation with declarations writes the earlier parts, empty when it has none.
 
 ```rust
 #[repr(C)] pub struct InterfaceSourcesV1 { pub reads: TableRefV1, pub read_inputs: TableRefV1, pub input_sources: TableRefV1 }
@@ -1471,6 +1518,10 @@ versions add these parts:
 #[repr(C)] pub struct EventFilterV1 { pub path: PoolRefV1, pub value: ValueRefV1 }
 #[repr(C)] pub struct OutcomeV1 { pub name: PoolRefV1, pub condition: u8, pub outputs: RangeV1 }
 #[repr(C)] pub struct OutcomeOutputV1 { pub output: u8, pub path: PoolRefV1 }
+#[repr(C)] pub struct DeclarationsDocV1 { pub funder_slots: TableRefV1, pub account_kinds: TableRefV1, pub authorities: TableRefV1 }
+#[repr(C)] pub struct FunderSlotV1 { pub program: ValueRefV1, pub account: u8, pub data_prefix: PoolRefV1 }
+#[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
+#[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
 ```
 
 A document states the lowest minor version that holds its fields, so a document with no extension
@@ -1482,7 +1533,7 @@ stays at 1.0.
 | Account flag | `1` writable, `2` signer, `4` stated payer |
 | Account source | `1` value, `2` static, `3` PDA, `4` ATA, `5` has one |
 | Segment source | `1` literal, `2` reference, `3` account bytes |
-| Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `noAuthorityChange`, `5` `invokesOnly`, `6` `delegates`, `7` `noDelegate`, `8` `noOutflow` (an outflow bounded at zero), `9` `closes` |
+| Check | `1` outflow, `2` inflow, `3` `noOtherOutflows`, `4` `noAuthorityChange`, `5` `invokesOnly`, `6` `delegates`, `7` `noDelegate`, `8` `noOutflow` (an outflow bounded at zero), `9` `closes`, `10` `setsAuthority` |
 | Condition | `1` exists, `2` absent, `3` balance, `4` private balance, `5` spent, `6` event: the arguments' six bytes hold the event and a range of filters |
 | Event type | `1` scalar (a value type), `2` array (element, length), `3` option, `4` vec, `5` struct (a range of fields) |
 | Landed binding | `1` field, `2` sum, `3` count (event, paths joined by `+`), `4` increase, `5` decrease (owner, mint) |
@@ -1505,6 +1556,8 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Inputs, outputs, postconditions, literals | 16, 8, 8, 16 |
 | Reads, read inputs, compute nodes, read bindings | 4, 16, 64, 4 |
 | `applies` hints | 4 |
+| Funder slots, account kinds, authorities | 8, 4, 8 |
+| Data prefix, discriminator, tag, kind name | 8, 8, 4, and 32 bytes |
 | Programs, accounts, seeds, instructions, segments | 16, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
 | `hasOne` depth, builder rounds | 4, 4 |
@@ -2709,6 +2762,7 @@ Production is a separate project with its own design document.
 | Squads v4 propose, approve, and execute, for a keypair member and a bunker | Each lands in LiteSVM with the mainnet Squads v4 program. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
 | The stored check of 4.7.1, the proposer's expiry, stable builds (spec 1.5), and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and an unstable build fail (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
+| Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. Lighthouse refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, one through a Squads proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6 |
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |

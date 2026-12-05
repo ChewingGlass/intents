@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/sdp.registry.publish",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.publish@^1.2",
   "message": "publish {outputs.kind} {outputs.document} from buffer {inputs.buffer} as {inputs.authority}; its SHA-256 is {outputs.documentHash}; {outputs.effects}",
@@ -36,5 +36,9 @@
         "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
       ]
     }
+  ],
+  "funderSlots": [
+    { "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g", "account": "0" },
+    { "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g", "dataPrefix": "81b1b6a0b8e0db05", "account": "5" }
   ]
 }

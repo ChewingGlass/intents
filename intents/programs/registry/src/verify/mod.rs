@@ -108,6 +108,8 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
     let signer_inputs = signer_inputs.collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
     let guarded_payers: Vec<_> =
         [fee_payer, rent_payer].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
+    let funder_slots = recipe.funder_slots().collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
+    let span_payers = SpanPayers { fee: payers.fee, guarded: &guarded_payers, slots: &funder_slots };
 
     let first = position::first_after(sysvar)?;
     let snapshots = position::span(sysvar, first, usize::from(layout.snapshots))?;
@@ -124,7 +126,7 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
 
             let built = ends.built(sysvar, static_recipe::count(&recipe)?)?;
             let compared = static_recipe::compare(&recipe, &chain, sysvar, built.range())?;
-            let roles = CheckedRoles::check(sysvar, &built, SpanPayers::of_written_recipe(payers.fee), compared.named)?;
+            let roles = CheckedRoles::check(sysvar, &built, span_payers, compared.named)?;
 
             ends.end(sysvar, &roles, args.outputs, &built)
         }
@@ -136,7 +138,7 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
             program_recipe::verify(&hashed, sysvar, args.builder_roles, built.range())?;
 
             let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
-            let roles = CheckedRoles::check(sysvar, &built, SpanPayers::of_written_recipe(payers.fee), named)?;
+            let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
 
             ends.end(sysvar, &roles, args.outputs, &built)
         }
@@ -151,7 +153,6 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
 
             let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
             require!(named.len() == args.builder_roles.len(), RegistryError::WrongBuilderRoles);
-            let span_payers = SpanPayers::of_planned_span(payers.fee, &guarded_payers);
             let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
 
             ends.end(sysvar, &roles, args.outputs, &built)

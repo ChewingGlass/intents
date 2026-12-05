@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
-    AppliesMessagesDocV1, BuildDocV1, ComputeDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1,
-    LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, BUILD_STABLE,
+    AppliesMessagesDocV1, BuildDocV1, ComputeDocV1, DeclarationsDocV1, DocumentIdV1, DocumentKind, FlowDocV1,
+    ImplementationDocV1, LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, BUILD_STABLE,
 };
 
 use sdp_intents_spec::{
@@ -75,7 +75,8 @@ impl Build<'_, '_> {
             writer.extension(&read);
         }
 
-        let worded = self.guarantees();
+        let declares = self.declares() || self.sets_authority();
+        let worded = self.guarantees() || declares;
         let computes = !self.computed_outputs.is_empty() || worded;
         let binds = !self.read_bindings.is_empty() || worded;
 
@@ -109,6 +110,15 @@ impl Build<'_, '_> {
         if worded {
             let messages = writer.table(self.applies_messages());
             writer.applies_messages(&AppliesMessagesDocV1 { messages });
+        }
+
+        if declares {
+            let declarations = DeclarationsDocV1 {
+                funder_slots: writer.table(&self.funder_slots),
+                account_kinds: writer.table(&self.account_kinds),
+                authorities: writer.table(&self.authorities),
+            };
+            writer.declarations(&declarations);
         }
 
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);

@@ -4,7 +4,6 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
-use sdp_intents_builder::payer::{payer_for, SquadsV4};
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, BuildError, Meta};
 use sdp_intents_engine::{LookupTable, NO_EXPIRY};
@@ -246,7 +245,7 @@ impl Proposed<'_> {
             [&VAULT_TRANSACTION_CREATE[..], &[0, ephemeral_signers], &message_len.to_le_bytes(), message, &[0]]
                 .concat();
         let proposal_data = [&PROPOSAL_CREATE[..], &self.args.transaction_index.to_le_bytes(), &[0]].concat();
-        let rent_payer = Meta::writable_signer(&payer_for::<SquadsV4>());
+        let rent_payer = Meta::rent_payer();
         let create = [
             Meta::writable(accounts.multisig.address()),
             Meta::writable(accounts.transaction.address()),

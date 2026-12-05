@@ -6,6 +6,7 @@ mod applies_messages;
 mod binding;
 mod build;
 mod compute;
+mod declarations;
 mod derived;
 mod flow;
 /// Offchain only: the compiler and the service prove a flow's guarantees. Its frame exceeds the SBF
@@ -28,6 +29,10 @@ pub use applies_messages::AppliesMessagesDocV1;
 pub use binding::{check_step_binding, BindingError, StepBinding, RECOVERY_BIT};
 pub use build::{BuildDocV1, BUILD_STABLE};
 pub use compute::{BinaryOp, ComputeDocV1, ComputeNode, ComputeNodeV1, ComputeOp};
+pub use declarations::{
+    AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES,
+    MAX_TAG_BYTES,
+};
 pub use derived::{DerivedStepIntent, StepVersions};
 pub use flow::{
     ConditionKind, ConditionV1, DeclaredFlowTier, DocumentRefV1, FlowDocV1, StepInputV1, StepV1, StepValue, Submitter,

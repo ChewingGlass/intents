@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.transfer",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
   "applies": [{ "value": "{inputs.memo}", "present": false }],
@@ -45,5 +45,8 @@
         "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
       ]
     }
+  ],
+  "funderSlots": [
+    { "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW", "account": "0" }
   ]
 }

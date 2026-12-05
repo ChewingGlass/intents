@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "ore.com/ore.miner.deploy": ["1.0.1"]
+      "ore.com/ore.miner.deploy": ["1.1.0"]
     }
   },
   "inputs": [

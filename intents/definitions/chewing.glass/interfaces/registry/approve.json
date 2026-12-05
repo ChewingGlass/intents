@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.registry.approve": ["1.0.2"]
+      "chewing.glass/sdp.registry.approve": ["1.1.0"]
     }
   },
   "inputs": [

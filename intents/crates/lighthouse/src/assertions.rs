@@ -3,7 +3,8 @@
 //! Each guarded value takes one slot of memory. A lamport slot holds 8 bytes. A token slot holds
 //! the amount, or bytes 32 to 165 of the account when its authorities are fixed: the owner, the
 //! amount, the delegate, and the close authority. An authority slot holds one authority field of
-//! another account kind. The snapshots write the highest slot first, so
+//! another account kind, and a declared slot one declared key with its tag, or only the tag when a
+//! `setsAuthority` names the key that it then holds. The snapshots write the highest slot first, so
 //! the first write creates memory at its full size, and no later write charges the fee payer.
 
 use alloc::vec::Vec;
@@ -11,11 +12,11 @@ use alloc::vec::Vec;
 use sdp_intents_engine::Recipe;
 use sdp_intents_spec::Address;
 
-use crate::controlled::AuthorityField;
+use crate::controlled::{AuthorityField, DeclaredGuard};
 use crate::guards::{GuardInputs, GuardedAccount, Guards, NewAccountGuard, TokenGuard};
 use crate::wire::{
-    amount_at_least, delegate_is, delegated_at_most, no_close_authority, no_lamports, system_frame, token_owner_is,
-    LighthouseInstruction, Memory, Source, TOKEN_AMOUNT_OFFSET,
+    amount_at_least, delegate_is, delegated_at_most, key_is, no_close_authority, no_lamports, system_frame,
+    token_owner_is, LighthouseInstruction, Memory, Source, TOKEN_AMOUNT_OFFSET,
 };
 use crate::GuardError;
 
@@ -91,11 +92,21 @@ impl Guard<'_, '_> {
         let authority_checks = authority_fields(&guards).zip(authority_slots).map(|((address, field), slot)| {
             self.memory.bytes_unchanged(address, slot.offset, field.bytes.start, field_len(field))
         });
+        let declared_slots = slots.iter().skip(
+            guards.lamports.len().saturating_add(guards.tokens.len()).saturating_add(authority_fields(&guards).count()),
+        );
+        let declared_kept = kept_declared(&guards).zip(declared_slots).map(|((address, kept), slot)| {
+            self.memory.bytes_unchanged(address, slot.offset, kept.start, kept.end.saturating_sub(kept.start))
+        });
+        let declared_keys =
+            guards.declared.iter().filter_map(|guard| guard.to.map(|to| key_is(&guard.address, guard.key(), &to)));
         let close = (!slots.is_empty()).then(|| self.memory.close(payer));
 
         let checks = lamport_checks
             .chain(token_checks)
             .chain(authority_checks)
+            .chain(declared_kept)
+            .chain(declared_keys)
             .chain(new_account_checks)
             .chain(frame_checks)
             .chain(closed_checks)
@@ -119,6 +130,7 @@ impl Guard<'_, '_> {
             payers: self.recipe.payers(),
             rent_cap: self.rent_cap,
             signers: self.signers,
+            kinds: self.recipe.account_kinds().collect::<Result<Vec<_>, _>>()?,
         })
     }
 
@@ -160,21 +172,31 @@ fn authority_fields(guards: &Guards) -> impl Iterator<Item = (&Address, &Authori
     guards.authorities.iter().flat_map(|guard| guard.fields.iter().map(move |field| (&guard.address, field)))
 }
 
+/// The bytes that each declared guard keeps, in order. A changed key with no tag keeps none.
+fn kept_declared(guards: &Guards) -> impl Iterator<Item = (&Address, core::ops::Range<u16>)> {
+    guards.declared.iter().filter_map(|guard: &DeclaredGuard| guard.kept().map(|kept| (&guard.address, kept)))
+}
+
 fn field_len(field: &AuthorityField) -> u16 {
     field.bytes.end.saturating_sub(field.bytes.start)
 }
 
-/// The lamport slots, then the token slots, then the authority slots, in the order of the guards.
+/// The lamport slots, then the token slots, then the authority slots, then the declared slots, in
+/// the order of the guards.
 fn layout(guards: &Guards) -> Result<Vec<Slot>, GuardError> {
     let lamports = guards.lamports.iter().map(|guard| (guard.address, Source::Lamports));
     let tokens = guards.tokens.iter().map(|guard| (guard.address, token_source(guard)));
     let authorities = authority_fields(guards)
         .map(|(address, field)| (*address, Source::AccountData { offset: field.bytes.start, len: field_len(field) }));
+    let declared = kept_declared(guards).map(|(address, kept)| {
+        (*address, Source::AccountData { offset: kept.start, len: kept.end.saturating_sub(kept.start) })
+    });
     let mut next = 0u64;
 
     lamports
         .chain(tokens)
         .chain(authorities)
+        .chain(declared)
         .map(|(address, source)| {
             let offset = next;
             next = offset.checked_add(source_len(source)).ok_or(GuardError::Overflow)?;
@@ -226,6 +248,12 @@ mod tests {
     }
 
     fn spl_transfer() -> Documents {
+        declared_transfer("", "")
+    }
+
+    /// The SPL Token transfer, with `declarations` before its postconditions, and `condition` first
+    /// among them.
+    fn declared_transfer(declarations: &str, condition: &str) -> Documents {
         let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
             std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
         );
@@ -234,13 +262,15 @@ mod tests {
             .unwrap()
             .bytes
             .clone();
-        let implementation = catalog
-            .compile_implementation(include_str!(
-                "../../../definitions/chewing.glass/implementations/splToken/transfer.json"
-            ))
-            .unwrap()
-            .bytes
-            .clone();
+        let source = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json");
+        let source = match declarations.is_empty() {
+            true => std::borrow::ToOwned::to_owned(source),
+            false => source.replace(r#""sdp-intents@1.8""#, r#""sdp-intents@1.9""#).replace(
+                "\n  \"postConditions\": [",
+                &std::format!("\n{declarations},\n  \"postConditions\": [{condition}"),
+            ),
+        };
+        let implementation = catalog.compile_implementation(&source).unwrap().bytes.clone();
         let intent = include_str!("../../../fixtures/intents/spl-token-transfer.json")
             .replace("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", &base58(FROM))
             .replace("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", &base58(MINT))
@@ -404,6 +434,108 @@ mod tests {
             check.accounts().get(1).is_some_and(|meta| meta.address == Address([3; 32]))
         };
         assert_eq!(built.checks.iter().filter(|check| keeps_the_authority(check)).count(), 2);
+    }
+
+    /// A kind whose key at byte 1 is an authority, owned by `KIND_OWNER` and tagged `0xaa`.
+    const KIND_OWNER: [u8; 32] = [11; 32];
+    const VAULT: [u8; 32] = [12; 32];
+
+    fn kind_declared(sets: bool) -> Documents {
+        let kinds = std::format!(
+            r#"  "accountKinds": [{{ "name": "test vault", "owner": "{}", "discriminator": "aa", "authorities": [{{ "offset": "1" }}] }}]"#,
+            base58(KIND_OWNER)
+        );
+        let sets = match sets {
+            true => r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.mint}" } },"#,
+            false => "",
+        };
+
+        declared_transfer(&kinds, sets)
+    }
+
+    /// The vault names `authority` at byte 1.
+    fn vault(authority: [u8; 32]) -> Vec<u8> {
+        [&[0xaa][..], &authority, &[7; 8]].concat()
+    }
+
+    /// The guards of the transfer that the intent states, with `vault_before` and `vault_after`
+    /// besides its token accounts.
+    fn holds_declared(
+        documents: &Documents,
+        vault_before: &[GuardedAccount<'_>],
+        vault_after: &[GuardedAccount<'_>],
+    ) -> Result<(), GuardError> {
+        let (source, source_after) = (token_account(FROM, 300_000_000), token_account(FROM, 200_000_000));
+        let (destination, destination_after) = (token_account(TO, 7), token_account(TO, 100_000_007));
+        let token = |address: [u8; 32], data| GuardedAccount {
+            address: Address(address),
+            owner: token_program(),
+            lamports: 1,
+            data,
+        };
+        let before = [&[token([4; 32], &source), token([8; 32], &destination)][..], vault_before].concat();
+        let after = [&[token([4; 32], &source_after), token([8; 32], &destination_after)][..], vault_after].concat();
+        let payers = Payers { fee: &Address(PAYER), rent: &Address(PAYER) };
+        let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
+        let memory = Memory { address: Address([0; 32]), id: 0, bump: 0 };
+        let signers = [Address(PAYER)];
+        let guard = Guard { recipe: &recipe, outputs: &[], accounts: &before, rent_cap: 0, memory, signers: &signers };
+
+        guard.assertions()?;
+        guard.holds(&after)
+    }
+
+    /// A key of a declared kind that a signer input holds keeps its bytes, and a key that names
+    /// another owner may change.
+    #[test]
+    fn a_declared_authority_of_a_signer_does_not_change() {
+        let documents = kind_declared(false);
+        let account = |address, owner, data| GuardedAccount { address: Address(address), owner, lamports: 1, data };
+        let (held, taken, other, other_taken) = (vault(FROM), vault(TO), vault([5; 32]), vault([6; 32]));
+        let kind = Address(KIND_OWNER);
+
+        assert_eq!(holds_declared(&documents, &[account(VAULT, kind, &held)], &[account(VAULT, kind, &held)]), Ok(()));
+        assert_eq!(
+            holds_declared(&documents, &[account(VAULT, kind, &held)], &[account(VAULT, kind, &taken)]),
+            Err(GuardError::Violated)
+        );
+        assert_eq!(
+            holds_declared(&documents, &[account(VAULT, kind, &other)], &[account(VAULT, kind, &other_taken)]),
+            Ok(())
+        );
+        assert_eq!(
+            holds_declared(&documents, &[account(VAULT, Address([5; 32]), &held)], &[account(VAULT, kind, &taken)]),
+            Ok(()),
+            "an account of another owner is not of the kind"
+        );
+    }
+
+    /// A `setsAuthority` names the key that the signer's authority passes to, and the assertions
+    /// check that key instead of the snapshot.
+    #[test]
+    fn a_sets_authority_passes_the_declared_key() {
+        let documents = kind_declared(true);
+        let account = |data| GuardedAccount { address: Address(TO), owner: Address(KIND_OWNER), lamports: 1, data };
+        let (held, passed, taken) = (vault(FROM), vault(MINT), vault([5; 32]));
+
+        assert_eq!(holds_declared(&documents, &[account(&held)], &[account(&passed)]), Ok(()));
+        assert_eq!(holds_declared(&documents, &[account(&held)], &[account(&held)]), Err(GuardError::Violated));
+        assert_eq!(holds_declared(&documents, &[account(&held)], &[account(&taken)]), Err(GuardError::Violated));
+
+        let payers = Payers { fee: &Address(PAYER), rent: &Address(PAYER) };
+        let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
+        let memory = Memory { address: Address([9; 32]), id: 0, bump: 255 };
+        let signers = [Address(PAYER)];
+        let destination = token_account(TO, 7);
+        let token =
+            GuardedAccount { address: Address([8; 32]), owner: token_program(), lamports: 1, data: &destination };
+        let accounts = [token, account(&held)];
+        let guard =
+            Guard { recipe: &recipe, outputs: &[], accounts: &accounts, rent_cap: 0, memory, signers: &signers };
+        let built = guard.assertions().unwrap();
+        let key_check = [&[2u8, 0, 1, 12][..], &MINT, &[0]].concat();
+
+        assert!(built.checks.iter().any(|check| check.data() == key_check), "a check names the new key");
     }
 
     fn transfer(source_after: u64, destination_after: u64, source_owner_after: [u8; 32]) -> Result<(), GuardError> {

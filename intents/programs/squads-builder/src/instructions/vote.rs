@@ -7,7 +7,6 @@
 
 use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
-use sdp_intents_builder::payer::{payer_for, SquadsV4};
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, Meta};
 use sdp_intents_engine::{ExpandedCheck, NO_EXPIRY};
@@ -172,7 +171,7 @@ fn config_funding(
     }
 
     let payer = match multisig_len(change.members_after(settings.members)) > multisig_data_len {
-        true => Meta::writable_signer(&payer_for::<SquadsV4>()),
+        true => Meta::rent_payer(),
         false => Meta::writable_signer(member),
     };
 

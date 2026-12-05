@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.private.shield",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/private.shield@^2.1",
   "message": "shield {inputs.amount} of {inputs.mint} from {inputs.owner} into Solana Privacy Rings default ring",
@@ -51,5 +51,8 @@
         "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"
       ]
     }
+  ],
+  "funderSlots": [
+    { "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW", "account": "0" }
   ]
 }

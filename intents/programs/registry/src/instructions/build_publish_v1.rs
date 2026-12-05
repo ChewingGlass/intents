@@ -20,9 +20,8 @@ use crate::{CreateCircuitArgs, CreateImplementationArgs, CreateInterfaceArgs};
 use anchor_lang::prelude::*;
 use anchor_lang::{Discriminator, InstructionData};
 use pinocchio::account::AccountView;
-use sdp_intents_builder::payer::{payer_for, Registry};
 use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::Build;
+use sdp_intents_builder::{Build, RENT_PAYER};
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{check_minor_successor, Circuit, DocumentName, Implementation, Interface};
 
@@ -74,7 +73,7 @@ fn publish(build: &mut Build<'_>, accounts: &BuildPublishV1) -> core::result::Re
     }
 
     let publication = crate::accounts::Publish {
-        payer: payer_for::<Registry>(),
+        payer: RENT_PAYER,
         authority: *authority,
         organization: *target.organization.address(),
         index: target.index_address,
@@ -338,7 +337,7 @@ impl<'a> Target<'a> {
         match (document.kind, &self.interface) {
             (DocumentKind::Interface, _) => {
                 let accounts = crate::accounts::CreateInterface {
-                    payer: payer_for::<Registry>(),
+                    payer: RENT_PAYER,
                     organization,
                     authority: *authority,
                     index: self.index_address,
@@ -353,7 +352,7 @@ impl<'a> Target<'a> {
             }
             (DocumentKind::Implementation, Some(interface)) => {
                 let accounts = crate::accounts::CreateImplementation {
-                    payer: payer_for::<Registry>(),
+                    payer: RENT_PAYER,
                     organization,
                     authority: *authority,
                     interface_index: *interface.index.address(),
@@ -365,7 +364,7 @@ impl<'a> Target<'a> {
             }
             (DocumentKind::Circuit, _) => {
                 let accounts = crate::accounts::CreateCircuit {
-                    payer: payer_for::<Registry>(),
+                    payer: RENT_PAYER,
                     organization,
                     authority: *authority,
                     index: self.index_address,

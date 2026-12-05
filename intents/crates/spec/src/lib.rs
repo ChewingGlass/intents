@@ -70,7 +70,8 @@ pub use implementation::{
     check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, ComputeNode, ComputeOp, ConditionKind,
     DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType, EventTypeKind,
     Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StepBinding,
-    StepValue, StepVersions, Submitter, MAX_EVENT_LAYOUT_NODES, PATH_SEPARATOR, RECOVERY_BIT,
+    StepValue, StepVersions, Submitter, KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES,
+    MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use intent::{Intent, IntentOptions};
 pub use interface::{
@@ -90,10 +91,11 @@ pub use value_type::{BaseType, ValueType};
 pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{
-        DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
-        GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR,
-        SUGGESTIONS_MINOR,
+        DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
+        EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR,
+        SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
     };
+    pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1};
     pub use crate::implementation::{
         AccountV1, AppliesV1, ConditionV1, DocumentRefV1, FlowDocV1, ImplementationDocV1, InstructionV1,
         OutputBindingV1, ReadDocV1, ReadOutputV1, SegmentV1, ShieldedDocV1, StepInputV1, StepV1, NO_CONDITION,

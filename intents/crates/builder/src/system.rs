@@ -57,7 +57,7 @@ impl Build<'_> {
         ]
         .concat();
 
-        self.instruction(&SYSTEM, &[Meta::create_funder(), Meta::writable_signer(create.account)], &data)
+        self.instruction(&SYSTEM, &[Meta::rent_payer(), Meta::writable_signer(create.account)], &data)
     }
 
     /// Returns the new account's address.
@@ -78,7 +78,7 @@ impl Build<'_> {
             create.owner.as_ref(),
         ]
         .concat();
-        let accounts = [Meta::create_funder(), Meta::writable(&account), Meta::signer(create.base)];
+        let accounts = [Meta::rent_payer(), Meta::writable(&account), Meta::signer(create.base)];
 
         self.instruction(&SYSTEM, &accounts, &data)?;
 
@@ -97,7 +97,7 @@ impl Build<'_> {
         let rent = rent_exempt_minimum(create.space)?;
         let fund = [&TRANSFER.to_le_bytes()[..], &rent.to_le_bytes()].concat();
 
-        self.instruction(&SYSTEM, &[Meta::create_funder(), Meta::writable(&account)], &fund)?;
+        self.instruction(&SYSTEM, &[Meta::rent_payer(), Meta::writable(&account)], &fund)?;
         self.allocate_with_seed(create)?;
 
         Ok(account)

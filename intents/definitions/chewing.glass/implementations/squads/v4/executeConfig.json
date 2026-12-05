@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.executeConfig",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.executeConfig@^1.2",
   "applies": [
@@ -103,5 +103,11 @@
         "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
       ]
     }
+  ],
+  "funderSlots": [
+    { "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "dataPrefix": "7292f4bdfc8c2428", "account": "4" }
+  ],
+  "accountKinds": [
+    { "name": "Squads multisig", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec", "authorities": [{ "offset": "40" }] }
   ]
 }

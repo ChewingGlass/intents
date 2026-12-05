@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
-use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
+use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
 use sdp_intents_lighthouse::Meta;
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -23,25 +23,15 @@ use crate::verify::position::BuiltSpan;
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
-/// The fee payer, and the payers that may sit only in a funder slot. The approved implementation
-/// or the builder library writes the instructions of a static or a program recipe, and the library
-/// refuses a payer outside a funder slot. The planner chooses the instructions of a remote or a
-/// shielded recipe, so `verify_intent` checks its payers itself. A payer that is a signer input is
-/// never guarded: the interface requires that signer, and the postconditions guard it.
+/// The fee payer, the payers that may sit only in a funder slot, and the slots that the approved
+/// implementation declares besides System's and the associated token account program's. A payer
+/// that is a signer input is never guarded: the interface requires that signer, and the
+/// postconditions guard it.
 #[derive(Clone, Copy)]
 pub struct SpanPayers<'p> {
-    fee: &'p Address,
-    guarded: &'p [Address],
-}
-
-impl<'p> SpanPayers<'p> {
-    pub fn of_written_recipe(fee: &'p Address) -> Self {
-        Self { fee, guarded: &[] }
-    }
-
-    pub fn of_planned_span(fee: &'p Address, guarded: &'p [Address]) -> Self {
-        Self { fee, guarded }
-    }
+    pub fee: &'p Address,
+    pub guarded: &'p [Address],
+    pub slots: &'p [FunderSlot<'p>],
 }
 
 /// Each account of a built span with the role that the span holds: its stated role, made writable
@@ -73,7 +63,7 @@ impl CheckedRoles {
                 let meta = actual.get_instruction_account_at(index)?;
                 let address = spec_address(&meta.key);
                 let guarded = payers.guarded.contains(&address);
-                let funder = is_funder_slot(&program, actual.get_instruction_data(), index)
+                let funder = is_funder_slot(payers.slots, &program, actual.get_instruction_data(), index)
                     && (!guarded || funds_rent_only(sysvar, built, position)?);
                 require!(funder || !guarded, RegistryError::PayerOutsideFunderSlot);
                 let stated = roles.role(&address);

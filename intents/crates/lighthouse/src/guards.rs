@@ -19,10 +19,12 @@ use alloc::vec::Vec;
 use sdp_intents_engine::token::{
     is_blank_token_account, is_token_account, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM,
 };
-use sdp_intents_engine::{associated_token_account, Condition, NamedAta, Payers};
+use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
 use sdp_intents_spec::Address;
 
-use crate::controlled::{authority_fields, names_authority, AuthorityField};
+use crate::controlled::{
+    authority_fields, declared_guards, names_authority, AuthorityField, DeclaredGuard, KeptAuthorities,
+};
 use crate::GuardError;
 
 /// The System program's address names SOL as a mint.
@@ -45,6 +47,7 @@ pub(crate) struct Guards {
     pub(crate) new_accounts: Vec<NewAccountGuard>,
     pub(crate) frames: Vec<FrameGuard>,
     pub(crate) authorities: Vec<AuthorityGuard>,
+    pub(crate) declared: Vec<DeclaredGuard>,
     pub(crate) closed: Vec<ClosedGuard>,
 }
 
@@ -114,6 +117,7 @@ pub(crate) struct GuardInputs<'g> {
     pub(crate) rent_cap: u64,
     /// The accounts that sign in the span.
     pub(crate) signers: &'g [Address],
+    pub(crate) kinds: Vec<DeclaredKind<'g>>,
 }
 
 impl GuardInputs<'_> {
@@ -146,14 +150,17 @@ impl GuardInputs<'_> {
             .collect();
         let new_accounts = self.new_account_guards()?;
         let frames = self.frame_guards()?;
-        let authorities = self.authority_guards();
+        let fixed = self.fixed_owners();
+        let authorities = self.authority_guards(&fixed);
+        let declared = self.declared_guards(&fixed)?;
 
-        Ok(Guards { lamports, tokens, new_accounts, frames, authorities, closed })
+        Ok(Guards { lamports, tokens, new_accounts, frames, authorities, declared, closed })
     }
 
-    fn authority_guards(&self) -> Vec<AuthorityGuard> {
-        let fixed: Vec<Address> = self
-            .conditions
+    /// The owners whose authorities rule 3 keeps: each signer input, and each owner that a
+    /// `noAuthorityChange` names.
+    fn fixed_owners(&self) -> Vec<Address> {
+        self.conditions
             .iter()
             .filter_map(|condition| match *condition {
                 Condition::NoAuthorityChange { owner } => Some(owner),
@@ -163,10 +170,38 @@ impl GuardInputs<'_> {
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
+                | Condition::Closes { .. }
+                | Condition::SetsAuthority { .. } => None,
+            })
+            .collect()
+    }
+
+    fn declared_guards(&self, fixed: &[Address]) -> Result<Vec<DeclaredGuard>, GuardError> {
+        let passed: Vec<(Address, Address)> = self
+            .conditions
+            .iter()
+            .filter_map(|condition| match *condition {
+                Condition::SetsAuthority { account, to } => Some((account, to)),
+                Condition::Outflow { .. }
+                | Condition::Inflow { .. }
+                | Condition::NoOtherOutflows { .. }
+                | Condition::NoAuthorityChange { .. }
+                | Condition::InvokesOnly
+                | Condition::Delegates { .. }
+                | Condition::NoDelegate { .. }
                 | Condition::Closes { .. } => None,
             })
             .collect();
+        let kept = KeptAuthorities { owners: fixed, passed: &passed };
 
+        self.accounts.iter().try_fold(Vec::new(), |mut guards, account| {
+            guards.extend(declared_guards(account, &self.kinds, &kept)?);
+
+            Ok(guards)
+        })
+    }
+
+    fn authority_guards(&self, fixed: &[Address]) -> Vec<AuthorityGuard> {
         self.accounts
             .iter()
             .filter_map(|account| {
@@ -293,7 +328,8 @@ impl GuardInputs<'_> {
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
+                | Condition::Closes { .. }
+                | Condition::SetsAuthority { .. } => None,
             };
 
             Ok(stricter(bound, next))
@@ -316,7 +352,8 @@ impl GuardInputs<'_> {
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
+                | Condition::Closes { .. }
+                | Condition::SetsAuthority { .. } => None,
             };
 
             Ok::<_, GuardError>(stricter(bound, next))
@@ -344,7 +381,8 @@ impl GuardInputs<'_> {
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
+                | Condition::Closes { .. }
+                | Condition::SetsAuthority { .. } => None,
             })
             .transpose()?;
 
@@ -375,7 +413,8 @@ impl GuardInputs<'_> {
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
-                | Condition::Closes { .. } => None,
+                | Condition::Closes { .. }
+                | Condition::SetsAuthority { .. } => None,
             })
             .collect()
     }
@@ -418,7 +457,8 @@ impl GuardInputs<'_> {
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
             | Condition::NoDelegate { .. }
-            | Condition::Closes { .. } => false,
+            | Condition::Closes { .. }
+            | Condition::SetsAuthority { .. } => false,
         });
 
         if several {

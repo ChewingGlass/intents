@@ -29,7 +29,8 @@ pub(super) fn post_condition(
         | CheckKind::Delegates
         | CheckKind::NoDelegate
         | CheckKind::NoOutflow
-        | CheckKind::Closes => arguments(condition, form, names)?,
+        | CheckKind::Closes
+        | CheckKind::SetsAuthority => arguments(condition, form, names)?,
     };
 
     let message = message.map(|message| names.template(message).map(Value::from)).transpose()?;

@@ -290,3 +290,65 @@ fn the_message_prints_each_input_that_affects_the_transaction() {
     let named = SYSTEM_TRANSFER.replace(" to {inputs.to}", "");
     assert!(compile_implementation(&named, &catalog()).is_ok(), "the implementation's inflow names `to`");
 }
+
+/// The system transfer with `fields` after its last key, at spec `spec`.
+fn declared(spec: &str, fields: &str) -> Result<crate::CompiledImplementation, crate::diagnostic::Report> {
+    let text = format!("{}, {fields} }}", SYSTEM_TRANSFER.trim_end().trim_end_matches('}'));
+    let text = text.replacen(r#""spec": "sdp-intents@1.8""#, &format!(r#""spec": "{spec}""#), 1);
+
+    compile_implementation(&text, &catalog())
+}
+
+/// A funder slot names a program by address or account, a data prefix, and an account index, and
+/// the declarations need spec 1.9.
+#[test]
+fn compiles_a_funder_slot_and_an_account_kind() {
+    let fields = r#""funderSlots": [{ "program": "{accounts.to}", "dataPrefix": "02000000", "account": "1" }],
+      "accountKinds": [{ "name": "test vault", "owner": "11111111111111111111111111111111", "discriminator": "aa",
+                         "dataLength": "41", "authorities": [{ "offset": "9", "tag": "01" }] }]"#;
+    let compiled = declared("sdp-intents@1.9", fields).unwrap();
+    let implementation = Implementation::parse(&compiled.bytes).unwrap();
+    let [slot] = implementation.funder_slots().unwrap() else { panic!("one slot") };
+    let [kind] = implementation.account_kinds().unwrap() else { panic!("one kind") };
+    let [authority] = implementation.kind_authorities(kind).unwrap() else { panic!("one authority") };
+
+    assert_eq!(implementation.text(slot.data_prefix).unwrap(), [2, 0, 0, 0]);
+    assert_eq!(slot.account, 1);
+    assert_eq!(ValueRef::try_from(slot.program).unwrap().source, ValueSource::Account);
+    assert_eq!(implementation.text(kind.name).unwrap(), b"test vault");
+    assert_eq!((kind.data_len.get(), authority.offset.get()), (41, 9));
+    assert_eq!(implementation.text(authority.tag).unwrap(), [1]);
+
+    let stated_1_8 = declared("sdp-intents@1.8", fields).unwrap_err();
+    assert_eq!(stated_1_8.codes(), [Code::InvalidValue]);
+}
+
+#[test]
+fn refuses_a_slot_program_that_is_an_input_and_a_kind_with_no_authority() {
+    let input = r#""funderSlots": [{ "program": "{inputs.to}", "account": "0" }]"#;
+    let no_authority =
+        r#""accountKinds": [{ "name": "vault", "owner": "11111111111111111111111111111111", "authorities": [] }]"#;
+    let long_tag = r#""accountKinds": [{ "name": "vault", "owner": "11111111111111111111111111111111",
+                                        "authorities": [{ "offset": "8", "tag": "0102030405" }] }]"#;
+    let tag_before_start = r#""accountKinds": [{ "name": "vault", "owner": "11111111111111111111111111111111",
+                                               "authorities": [{ "offset": "0", "tag": "01" }] }]"#;
+
+    assert!(declared("sdp-intents@1.9", input).unwrap_err().codes().contains(&Code::InvalidValue));
+    assert!(declared("sdp-intents@1.9", no_authority).unwrap_err().codes().contains(&Code::MissingKey));
+    assert!(declared("sdp-intents@1.9", long_tag).unwrap_err().codes().contains(&Code::LimitExceeded));
+    assert!(declared("sdp-intents@1.9", tag_before_start).unwrap_err().codes().contains(&Code::InvalidValue));
+}
+
+/// `setsAuthority` names an account kind of the implementation, so it needs spec 1.9.
+#[test]
+fn sets_authority_needs_spec_1_9() {
+    let sets = r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.from}" } }"#;
+    let text = |spec: &str| {
+        let text = SYSTEM_TRANSFER.replacen(r#""postConditions": ["#, &format!(r#""postConditions": [{sets}, "#), 1);
+
+        compile_implementation(&text.replacen(r#""spec": "sdp-intents@1.8""#, spec, 1), &catalog())
+    };
+
+    assert!(text(r#""spec": "sdp-intents@1.9""#).is_ok());
+    assert!(text(r#""spec": "sdp-intents@1.8""#).is_err());
+}

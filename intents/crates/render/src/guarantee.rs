@@ -89,12 +89,27 @@ impl<C: Chain> Values<'_, '_, C> {
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
             CheckKind::NoAuthorityChange => {
                 let account = address(first)?;
+                let passed =
+                    match all.iter().any(|condition| condition.check.check == u8::from(CheckKind::SetsAuthority)) {
+                        true => " that this intent does not pass on",
+                        false => "",
+                    };
 
                 format!(
-                    "{} keeps its mint, stake, nonce and upgrade authorities, and {}",
+                    "{} keeps its {} authorities{passed}, and {}",
                     self.name(&account),
+                    self.authority_kinds()?,
                     self.token_authorities(&account, all)?
                 )
+            }
+            CheckKind::SetsAuthority => {
+                let declared = self.declared_kind_names()?;
+                let kinds = match declared.is_empty() {
+                    true => "declared".to_string(),
+                    false => declared.join(" or "),
+                };
+
+                format!("each {kinds} authority of {} that a signer holds passes to {}", name(first)?, name(second)?)
             }
             CheckKind::InvokesOnly => format!("top-level instructions call only {}", self.programs(check)?),
             CheckKind::Delegates => {
@@ -145,6 +160,31 @@ impl<C: Chain> Values<'_, '_, C> {
         };
 
         Ok(format!("no {other}SOL or token leaves {}{rent}{authorities}", self.name(from)))
+    }
+
+    /// The native kinds whose authorities rule 3 keeps, then the kinds that the implementation
+    /// declares, such as `mint, stake, nonce, upgrade and Kamino obligation`.
+    fn authority_kinds(&self) -> Result<String, RenderError> {
+        let native = ["mint", "stake", "nonce", "upgrade"].map(String::from);
+        let kinds: Vec<String> = native.into_iter().chain(self.declared_kind_names()?).collect();
+
+        Ok(match kinds.split_last() {
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => String::new(),
+        })
+    }
+
+    fn declared_kind_names(&self) -> Result<Vec<String>, RenderError> {
+        self.recipe
+            .implementation()
+            .account_kinds()?
+            .iter()
+            .map(|kind| {
+                let name = self.recipe.implementation().text(kind.name)?;
+
+                Ok(String::from_utf8_lossy(name).into_owned())
+            })
+            .collect()
     }
 
     /// A `delegates` or `noDelegate` of the owner sets the delegate, so the sentence leaves it out.

@@ -12,7 +12,7 @@ use crate::state::{owned_data, INDEX_SEED, ORGANIZATION_SEED};
 use anchor_lang::prelude::Address;
 use anchor_lang::{Discriminator, ToAccountMetas};
 use pinocchio::account::{AccountView, Ref};
-use sdp_intents_builder::{Build, Meta};
+use sdp_intents_builder::{Build, Meta, RENT_PAYER};
 use sdp_intents_spec::account_fixed;
 use sdp_intents_spec::wire::DocumentKind;
 
@@ -56,7 +56,10 @@ pub fn push_instruction(build: &mut Build<'_>, accounts: &impl ToAccountMetas, d
     let metas: Vec<Meta> = accounts
         .to_account_metas(None)
         .iter()
-        .map(|meta| Meta::new(&meta.pubkey, meta.is_signer, meta.is_writable))
+        .map(|meta| match meta.pubkey == RENT_PAYER {
+            true => Meta::rent_payer(),
+            false => Meta::new(&meta.pubkey, meta.is_signer, meta.is_writable),
+        })
         .collect();
 
     Ok(build.instruction(&REGISTRY, &metas, data)?)

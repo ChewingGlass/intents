@@ -110,7 +110,7 @@ impl Build<'_> {
         mint: &Address,
         token_program: &Address,
     ) -> Result<(), BuildError> {
-        self.create_associated_token_account_funded_by(Meta::create_funder(), account, owner, mint, token_program)
+        self.create_associated_token_account_funded_by(Meta::rent_payer(), account, owner, mint, token_program)
     }
 
     /// The same instruction with `funder` paying the rent, such as an owner that funds its own

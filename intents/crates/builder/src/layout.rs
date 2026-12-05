@@ -21,8 +21,8 @@ pub(crate) struct Section {
 }
 
 impl Section {
-    /// Writes `rent_payer` where a meta names the rent payer. The rent payer stands only in the
-    /// funder slot of a library create or of a [`crate::payer::PayerProgram`], as a writable signer.
+    /// Writes `rent_payer` where a meta names the rent payer. Only a meta that [`Meta::rent_payer`]
+    /// made names it, as a writable signer.
     pub(crate) fn push(
         &mut self,
         program: &Address,
@@ -39,9 +39,9 @@ impl Section {
         self.count = self.count.checked_add(1).ok_or(BuildError::TooLarge)?;
         self.bytes.extend_from_slice(bytes_of(&header));
 
-        for (index, meta) in metas.iter().enumerate() {
+        for meta in metas {
             let address = match *meta.address() == RENT_PAYER {
-                true => funder(program, data, index, meta).map(|()| rent_payer)?,
+                true => placed(meta).map(|()| rent_payer)?,
                 false => meta.address(),
             };
             let account = AccountMetaV1 { address: spec_address(address), role: meta.role().into() };
@@ -54,10 +54,8 @@ impl Section {
     }
 }
 
-fn funder(program: &Address, data: &[u8], index: usize, meta: &Meta) -> Result<(), BuildError> {
-    let in_funder_slot = meta.funds_a_create() || crate::payer::is_funder_slot(program, data, index);
-
-    match in_funder_slot && meta.role() == AccountRole::WritableSigner {
+fn placed(meta: &Meta) -> Result<(), BuildError> {
+    match meta.places_rent_payer() && meta.role() == AccountRole::WritableSigner {
         true => Ok(()),
         false => Err(BuildError::PayerOutsideFunderSlot),
     }
@@ -133,12 +131,11 @@ mod tests {
     use sdp_intents_spec::builder::{HashedReady, Ready, StagedResult};
 
     use super::*;
-    use crate::payer::{payer_for, PayerProgram, SquadsV4};
 
     fn transfer_section() -> Section {
         let mut section = Section::default();
         let program = Address::new_from_array([1; 32]);
-        let metas = [Meta::writable(&Address::new_from_array([2; 32])), Meta::create_funder()];
+        let metas = [Meta::writable(&Address::new_from_array([2; 32])), Meta::rent_payer()];
         section.push(&program, &metas, &[12, 0], &RENT_PAYER).unwrap();
 
         section
@@ -149,7 +146,7 @@ mod tests {
         let mut section = Section::default();
         let rent_payer = Address::new_from_array([9; 32]);
         let owner = Address::new_from_array([2; 32]);
-        let metas = [Meta::writable_signer(&owner), Meta::create_funder(), Meta::writable_signer(&rent_payer)];
+        let metas = [Meta::writable_signer(&owner), Meta::rent_payer(), Meta::writable_signer(&rent_payer)];
         section.push(&Address::new_from_array([1; 32]), &metas, &[], &rent_payer).unwrap();
 
         let ready_bytes = ready(&section, &[], &[]).unwrap();
@@ -160,28 +157,16 @@ mod tests {
         assert_eq!(addresses, [[2; 32], [9; 32], [9; 32]]);
     }
 
-    /// The rent payer's address from instruction data or a copied meta list is refused, so a
-    /// builder cannot put the rent payer where it does not fund an account.
+    /// A meta that names the rent payer's placeholder is refused unless `Meta::rent_payer` made it,
+    /// so a builder cannot copy the placeholder from a stored message or from instruction data.
     #[test]
-    fn a_section_refuses_the_rent_payer_outside_a_funder_slot() {
+    fn a_section_refuses_the_rent_payer_that_no_builder_placed() {
         let program = Address::new_from_array([1; 32]);
-        let push = |program: &Address, metas: &[Meta], data: &[u8]| {
-            Section::default().push(program, metas, data, &Address::new_from_array([9; 32]))
-        };
-        let copied = [Meta::writable(&RENT_PAYER)];
-        let squads_create = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3];
-        let squads_payer = Meta::writable_signer(&payer_for::<SquadsV4>());
-        let elsewhere = [squads_payer, Meta::readonly(&program), Meta::readonly(&program), Meta::readonly(&program)];
-        let in_slot = [Meta::readonly(&program), Meta::readonly(&program), Meta::readonly(&program), squads_payer];
+        let push = |metas: &[Meta]| Section::default().push(&program, metas, &[], &Address::new_from_array([9; 32]));
 
-        assert_eq!(push(&program, &copied, &[]), Err(BuildError::PayerOutsideFunderSlot));
-        assert_eq!(push(&program, &[squads_payer], &[]), Err(BuildError::PayerOutsideFunderSlot));
-        assert_eq!(push(&SquadsV4::ID, &elsewhere, &squads_create), Err(BuildError::PayerOutsideFunderSlot));
-        assert_eq!(push(&SquadsV4::ID, &in_slot, &[0; 8]), Err(BuildError::PayerOutsideFunderSlot));
-        assert_eq!(push(&SquadsV4::ID, &in_slot, &squads_create), Ok(()));
-
-        let readonly_in_slot = [in_slot[0], in_slot[1], in_slot[2], Meta::readonly(&RENT_PAYER)];
-        assert_eq!(push(&SquadsV4::ID, &readonly_in_slot, &squads_create), Err(BuildError::PayerOutsideFunderSlot));
+        assert_eq!(push(&[Meta::writable(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
+        assert_eq!(push(&[Meta::writable_signer(&RENT_PAYER)]), Err(BuildError::PayerOutsideFunderSlot));
+        assert_eq!(push(&[Meta::readonly(&program), Meta::rent_payer()]), Ok(()));
     }
 
     #[test]

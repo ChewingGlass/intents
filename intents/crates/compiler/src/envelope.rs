@@ -28,6 +28,8 @@ pub const SPEC_1_7: &str = "sdp-intents@1.7";
 /// Spec 1.8 words each guarantee from its check, so a postcondition holds no message, and adds
 /// `applies` bounds and messages and output label kinds (4.1).
 pub const SPEC_1_8: &str = "sdp-intents@1.8";
+/// Spec 1.9 adds an implementation's funder slots and account kinds, and `setsAuthority` (4.5).
+pub const SPEC_1_9: &str = "sdp-intents@1.9";
 
 /// The `spec` of a document whose fields need minor version `minor`.
 pub fn spec_of_minor(minor: u8) -> &'static str {
@@ -40,7 +42,8 @@ pub fn spec_of_minor(minor: u8) -> &'static str {
         5 => SPEC_1_5,
         6 => SPEC_1_6,
         7 => SPEC_1_7,
-        _ => SPEC_1_8,
+        8 => SPEC_1_8,
+        _ => SPEC_1_9,
     }
 }
 
@@ -114,10 +117,12 @@ pub fn read_kind(object: &mut Object<'_>, kind: &str, sink: &mut Sink) -> Option
     let spec = object.required("spec", sink).and_then(|spec| {
         let text = spec.str(sink)?;
 
-        if ![SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7, SPEC_1_8].contains(&text) {
+        if ![SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7, SPEC_1_8, SPEC_1_9]
+            .contains(&text)
+        {
             sink.push(
                 Diagnostic::new(Code::InvalidValue, &spec.pointer, format!("expected `{SPEC}`, found `{text}`"))
-                    .help("this compiler reads spec versions 1.0 to 1.8"),
+                    .help("this compiler reads spec versions 1.0 to 1.9"),
             );
         }
 

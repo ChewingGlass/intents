@@ -235,18 +235,33 @@ pub const BINDING_SIGNER: u8 = 0;
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_builder::payer::{takes_payer, PayerProgram, SquadsV4};
-
     use super::*;
 
-    /// The builder library states Squads' funder slots by these discriminators.
+    /// `config_transaction_create`, which only the static config proposals build.
+    const CONFIG_TRANSACTION_CREATE: [u8; 8] = [0x9b, 0xec, 0x57, 0xe4, 0x89, 0x4b, 0x51, 0x27];
+
+    fn funder_slot(data_prefix: &[u8], account: u8) -> alloc::string::String {
+        let hex: alloc::string::String = data_prefix.iter().map(|byte| alloc::format!("{byte:02x}")).collect();
+        let squads = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+
+        assert_eq!(SQUADS, Address::from_str_const(squads));
+        alloc::format!(r#"{{ "program": "{squads}", "dataPrefix": "{hex}", "account": "{account}" }}"#)
+    }
+
+    /// Each implementation that builds a Squads instruction with the rent payer declares its slot.
     #[test]
-    fn the_funder_slots_are_those_of_the_squads_instructions() {
-        assert_eq!(SquadsV4::ID, SQUADS);
-        assert!(takes_payer::<SquadsV4>(&VAULT_TRANSACTION_CREATE, 3));
-        assert!(takes_payer::<SquadsV4>(&PROPOSAL_CREATE, 3));
-        assert!(takes_payer::<SquadsV4>(&CONFIG_TRANSACTION_EXECUTE, 4));
-        assert!(!takes_payer::<SquadsV4>(&PROPOSAL_CREATE, 2));
+    fn the_implementations_declare_the_squads_funder_slots() {
+        let propose = include_str!("../../../definitions/chewing.glass/implementations/squads/v4/propose.json");
+        let threshold =
+            include_str!("../../../definitions/chewing.glass/implementations/squads/v4/proposeThreshold.json");
+        let execute_config =
+            include_str!("../../../definitions/chewing.glass/implementations/squads/v4/executeConfig.json");
+
+        assert!(propose.contains(&funder_slot(&VAULT_TRANSACTION_CREATE, 3)));
+        assert!(propose.contains(&funder_slot(&PROPOSAL_CREATE, 3)));
+        assert!(threshold.contains(&funder_slot(&CONFIG_TRANSACTION_CREATE, 3)));
+        assert!(threshold.contains(&funder_slot(&PROPOSAL_CREATE, 3)));
+        assert!(execute_config.contains(&funder_slot(&CONFIG_TRANSACTION_EXECUTE, 4)));
     }
 
     #[test]

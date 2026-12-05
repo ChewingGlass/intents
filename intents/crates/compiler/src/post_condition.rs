@@ -48,7 +48,7 @@ pub(crate) struct Check {
 
 /// The keys of each check, in the order that the definitions write them. The decompiler writes the
 /// same keys.
-pub(crate) const CHECKS: [Check; 9] = [
+pub(crate) const CHECKS: [Check; 10] = [
     Check {
         key: "outflow",
         kind: CheckKind::Outflow,
@@ -87,6 +87,11 @@ pub(crate) const CHECKS: [Check; 9] = [
         kind: CheckKind::Closes,
         args: &[arg("from", Want::Address, 0), arg("mint", Want::Mint, 1)],
     },
+    Check {
+        key: "setsAuthority",
+        kind: CheckKind::SetsAuthority,
+        args: &[arg("account", Want::Address, 0), arg("to", Want::Address, 1)],
+    },
 ];
 
 /// Where post conditions write their text and their program addresses.
@@ -98,7 +103,8 @@ pub struct Output<'w> {
 /// What the document allows of a postcondition.
 #[derive(Clone, Copy)]
 pub struct Allows {
-    /// False for an interface, because an interface names no programs.
+    /// False for an interface, because an interface names no programs and no account kinds. It
+    /// allows `invokesOnly` and `setsAuthority`.
     pub invokes_only: bool,
     /// True for a document that states a spec before 1.8.
     pub message: bool,
@@ -127,11 +133,16 @@ pub fn read_post_condition(
     let body = object.required(check.key, sink)?;
     object.finish(sink);
 
-    if check.kind == CheckKind::InvokesOnly && !allows.invokes_only {
+    if matches!(check.kind, CheckKind::InvokesOnly | CheckKind::SetsAuthority) && !allows.invokes_only {
+        let reason = match check.kind == CheckKind::SetsAuthority {
+            true => "an interface declares no account kinds",
+            false => "an interface names no programs",
+        };
+
         sink.push(
-            Diagnostic::new(Code::InvalidValue, &body.pointer, "an interface cannot state `invokesOnly`")
+            Diagnostic::new(Code::InvalidValue, &body.pointer, format!("an interface cannot state `{}`", check.key))
                 .at_key()
-                .help("an interface names no programs. State `invokesOnly` in the implementation."),
+                .help(format!("{reason}. State `{}` in the implementation.", check.key)),
         );
 
         return None;

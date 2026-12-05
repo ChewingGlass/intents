@@ -86,7 +86,8 @@ to copy. A new builder:
   and `{builder.bumps}` is the last argument. It sets the interface's outputs with `build.output`.
 - Names the rent payer in an instruction only when that instruction creates an account. The
   planner refuses an instruction that names the rent payer and creates nothing, except an
-  idempotent associated token account create.
+  idempotent associated token account create. Outside the library's System and ATA creates, it
+  places the payer with `Meta::rent_payer()`, and the implementation declares that slot.
 - Has LiteSVM tests in `tests/` against the mainnet program and accounts of one slot. Copy
   `ore-builder/fixtures/dump.mjs`, and pin each program file in `programs/tools/fixture-programs.json`.
 
@@ -136,6 +137,12 @@ to copy. A new builder:
   the stake program's minimum delegation, is an `atLeast` or `atMost` hint in base units with a
   `message` that a person reads on that input: `the stake program delegates at least 1 SOL`.
 - An output that a client keeps, such as a new multisig, states its `labelKind`.
+- Declare a `funderSlots` entry for each instruction of another program that takes the rent payer
+  to fund a new account, such as Squads' `proposal_create` at account 3. A System or ATA create
+  needs none. Declare an `accountKinds` entry for each account of the program that holds a signer's
+  authority at a fixed offset, such as a multisig's config authority or a position's owner, so
+  rule 3 keeps it. State `setsAuthority` when the operation passes that authority on (DESIGN.md
+  4.5).
 - The interface's `keywords` list the words that a person might type instead of the verb, such as
   `earn` and `yield` for `vault.deposit`. Leave out protocol names, because a client finds those
   from the implementations.

@@ -12,6 +12,7 @@ const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
 const MEMORY_WRITE: u8 = 0;
 const MEMORY_CLOSE: u8 = 1;
+const ASSERT_ACCOUNT_DATA: u8 = 2;
 const ASSERT_ACCOUNT_DELTA: u8 = 4;
 const ASSERT_ACCOUNT_INFO_MULTI: u8 = 6;
 const ASSERT_TOKEN_ACCOUNT: u8 = 9;
@@ -33,6 +34,8 @@ const DELTA_DATA: u8 = 1;
 const DELTA_LAMPORTS: u8 = 0;
 const DELTA_U64: u8 = 6;
 const DELTA_BYTES: u8 = 8;
+/// `DataValueAssertion::Pubkey`.
+const DATA_PUBKEY: u8 = 12;
 const TOKEN_OWNER: u8 = 1;
 const TOKEN_AMOUNT: u8 = 2;
 const TOKEN_DELEGATE: u8 = 3;
@@ -278,6 +281,19 @@ pub(crate) fn amount_at_least(account: &Address, min: u64) -> LighthouseInstruct
     instruction
 }
 
+/// Fails unless the 32 bytes of `account` at `offset` are `key`. It needs no snapshot.
+pub(crate) fn key_is(account: &Address, offset: u16, key: &Address) -> LighthouseInstruction {
+    let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
+    instruction
+        .bytes(&[ASSERT_ACCOUNT_DATA, LOG_SILENT])
+        .leb128(u64::from(offset))
+        .bytes(&[DATA_PUBKEY])
+        .bytes(&key.0)
+        .bytes(&[EQUAL]);
+
+    instruction
+}
+
 /// Fails unless the token account's owner is `owner`.
 pub(crate) fn token_owner_is(account: &Address, owner: &Address) -> LighthouseInstruction {
     let mut instruction = LighthouseInstruction::new(&[readonly(account)]);
@@ -370,6 +386,16 @@ mod tests {
 
         assert_eq!(owner.data(), [&[9u8, 0, 1][..], &[3; 32], &[0]].concat());
         assert_eq!(no_close_authority(&Address([2; 32])).data(), [9, 0, 7, 0, 0]);
+    }
+
+    /// `AssertAccountData` (2) with `DataValueAssertion::Pubkey` (12), as Lighthouse 2.0.0 lays it
+    /// out: the log level, the offset in LEB128, the key, and `Equal`.
+    #[test]
+    fn pins_the_key_check() {
+        let check = key_is(&Address([2; 32]), 300, &Address([3; 32]));
+
+        assert_eq!(check.data(), [&[2u8, 0, 0xac, 0x02, 12][..], &[3; 32], &[0]].concat());
+        assert_eq!(check.accounts(), [readonly(&Address([2; 32]))]);
     }
 
     #[test]

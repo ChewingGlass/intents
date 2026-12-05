@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "ore.com/ore.stake.withdraw": ["1.0.1"]
+      "ore.com/ore.stake.withdraw": ["1.1.0"]
     }
   },
   "inputs": [

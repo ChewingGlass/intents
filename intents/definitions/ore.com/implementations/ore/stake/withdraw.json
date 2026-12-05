@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "ore.com/ore.stake.withdraw",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "ore.com/stake.withdraw@^1.1",
   "annotations": {
@@ -49,5 +49,8 @@
   },
   "postConditions": [
     { "invokesOnly": ["stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] }
+  ],
+  "accountKinds": [
+    { "name": "ORE stake", "owner": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH", "discriminator": "6c00000000000000", "authorities": [{ "offset": "8" }] }
   ]
 }

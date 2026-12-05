@@ -1,0 +1,54 @@
+//! An implementation's funder slots and account kinds (spec 1.9), as `funderSlots` and `accountKinds`.
+
+use sdp_intents_spec::wire::{AccountKindV1, FunderSlotV1};
+use sdp_intents_spec::ValueRef;
+use serde_json::Value;
+
+use super::implementation::Document;
+use super::json::{hex, non_empty, sparse_object, utf8};
+use super::DecompileError;
+
+impl Document<'_, '_> {
+    pub(super) fn funder_slots(&self) -> Result<Option<Value>, DecompileError> {
+        let slots = self.view.funder_slots()?.iter().map(|slot| self.funder_slot(slot));
+
+        Ok(non_empty(slots.collect::<Result<_, _>>()?))
+    }
+
+    pub(super) fn account_kinds(&self) -> Result<Option<Value>, DecompileError> {
+        let kinds = self.view.account_kinds()?.iter().map(|kind| self.account_kind(kind));
+
+        Ok(non_empty(kinds.collect::<Result<_, _>>()?))
+    }
+
+    fn funder_slot(&self, slot: &FunderSlotV1) -> Result<Value, DecompileError> {
+        let data_prefix = self.view.text(slot.data_prefix)?;
+
+        Ok(sparse_object([
+            ("program", Some(Value::from(self.names.value(ValueRef::try_from(slot.program)?)?))),
+            ("dataPrefix", (!data_prefix.is_empty()).then(|| Value::from(hex(data_prefix)))),
+            ("account", Some(Value::from(slot.account.to_string()))),
+        ]))
+    }
+
+    fn account_kind(&self, kind: &AccountKindV1) -> Result<Value, DecompileError> {
+        let discriminator = self.view.text(kind.discriminator)?;
+        let data_len = kind.data_len.get();
+        let authorities = self.view.kind_authorities(kind)?.iter().map(|authority| {
+            let tag = self.view.text(authority.tag)?;
+
+            Ok(sparse_object([
+                ("offset", Some(Value::from(authority.offset.get().to_string()))),
+                ("tag", (!tag.is_empty()).then(|| Value::from(hex(tag)))),
+            ]))
+        });
+
+        Ok(sparse_object([
+            ("name", Some(Value::from(utf8(self.view.text(kind.name)?)?))),
+            ("owner", Some(Value::from(self.names.value(ValueRef::try_from(kind.owner)?)?))),
+            ("discriminator", (!discriminator.is_empty()).then(|| Value::from(hex(discriminator)))),
+            ("dataLength", (data_len != 0).then(|| Value::from(data_len.to_string()))),
+            ("authorities", Some(Value::Array(authorities.collect::<Result<_, DecompileError>>()?))),
+        ]))
+    }
+}

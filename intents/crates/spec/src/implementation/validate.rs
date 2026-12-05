@@ -5,6 +5,7 @@ use super::account::AddressSource;
 use super::applies_messages::AppliesMessagesDocV1;
 use super::build::BuildDocV1;
 use super::compute::ComputeDocV1;
+use super::declarations::DeclarationsDocV1;
 use super::landed::LandedDocV1;
 use super::names::{NameV1, NamesDocV1};
 use super::read_bindings::ReadBindingsDocV1;
@@ -14,8 +15,8 @@ use super::view::Implementation;
 use super::wire::{AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, SegmentV1, MAX_DISCRIMINATOR};
 use crate::counts::{check_index, Counts};
 use crate::{
-    CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, COMPUTE_MINOR, EXTENSION_MINOR,
-    GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
+    CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
+    EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
 };
 
 impl Implementation<'_> {
@@ -50,6 +51,7 @@ impl Implementation<'_> {
         self.output_bindings()?.iter().try_for_each(|binding| check_index(binding.account, counts.accounts))?;
         self.literals()?.iter().try_for_each(|literal| self.text(literal.bytes).map(|_| ()))?;
         self.validate_compute(counts)?;
+        self.validate_declarations(counts)?;
         self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
     }
 
@@ -122,7 +124,8 @@ impl Implementation<'_> {
     /// A flow's tables, a shielded recipe's protocol, and a static read's outputs are in the
     /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
     /// landed tables' from spec 1.3, the build's from spec 1.5, the computed outputs' from spec 1.6, and the
-    /// read bindings' from spec 1.7, and the `applies` messages' from spec 1.8.
+    /// read bindings' from spec 1.7, the `applies` messages' from spec 1.8, and the declarations' from
+    /// spec 1.9.
     /// The extension holds nothing else.
     fn validate_extension(&self) -> Result<(), SpecError> {
         let recipe_len = self.recipe_extension_len()?;
@@ -136,13 +139,15 @@ impl Implementation<'_> {
         let compute_len = from_minor(COMPUTE_MINOR, core::mem::size_of::<ComputeDocV1>());
         let bindings_len = from_minor(READ_BINDINGS_MINOR, core::mem::size_of::<ReadBindingsDocV1>());
         let messages_len = from_minor(GUARANTEES_MINOR, core::mem::size_of::<AppliesMessagesDocV1>());
+        let declarations_len = from_minor(DECLARATIONS_MINOR, core::mem::size_of::<DeclarationsDocV1>());
         let expected_len = recipe_len
             .saturating_add(names_len)
             .saturating_add(landed_len)
             .saturating_add(build_len)
             .saturating_add(compute_len)
             .saturating_add(bindings_len)
-            .saturating_add(messages_len);
+            .saturating_add(messages_len)
+            .saturating_add(declarations_len);
 
         if self.extension().len() != expected_len || (recipe_len > 0 && self.spec_minor() < EXTENSION_MINOR) {
             return Err(SpecError::BadRecipe);
@@ -249,7 +254,9 @@ impl Implementation<'_> {
             }
             CheckKind::Delegates => counts.check_value(ValueRef::try_from(condition.delegate())?)?,
             _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
-            CheckKind::Outflow
+            CheckKind::SetsAuthority if self.spec_minor() < DECLARATIONS_MINOR => return Err(SpecError::BadCode),
+            CheckKind::SetsAuthority
+            | CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
             | CheckKind::NoAuthorityChange

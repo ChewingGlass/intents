@@ -6,9 +6,8 @@
 
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
-use sdp_intents_builder::payer::{payer_for, Registry};
 use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::Build;
+use sdp_intents_builder::{Build, RENT_PAYER};
 use sdp_intents_spec::wire::DocumentKind;
 
 use crate::builder::accounts::{
@@ -67,7 +66,7 @@ fn approve(
 
     if !listed {
         let accounts = crate::accounts::ApproveImplementation {
-            payer: payer_for::<Registry>(),
+            payer: RENT_PAYER,
             authority: *authority,
             organization: *approval.organization.address(),
             interface_index: *approval.interface.address(),

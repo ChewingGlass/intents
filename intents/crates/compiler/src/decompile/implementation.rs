@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1, GUARANTEES_MINOR};
+use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1, DECLARATIONS_MINOR, GUARANTEES_MINOR};
 use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecError, ValueRef};
 use serde_json::Value;
 
@@ -44,7 +44,8 @@ pub fn decompile_implementation(
     let spec_1_6 = !view.computed_outputs()?.is_empty();
     let spec_1_7 = !view.read_bindings()?.is_empty();
     let spec_1_8 = view.spec_minor() >= GUARANTEES_MINOR;
-    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8 }.spec(view.recipe()?);
+    let spec_1_9 = view.spec_minor() >= DECLARATIONS_MINOR;
+    let spec = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8, spec_1_9 }.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?
         .iter()
@@ -106,6 +107,8 @@ pub fn decompile_implementation(
         ("landed", document.landed()?),
         ("postConditions", non_empty(post_conditions)),
         ("names", non_empty(labels)),
+        ("funderSlots", document.funder_slots()?),
+        ("accountKinds", document.account_kinds()?),
     ]))
 }
 

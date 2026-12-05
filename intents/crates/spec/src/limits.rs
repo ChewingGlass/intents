@@ -4,7 +4,9 @@
 //! Each check destructures every fixed part with no `..`, so a table that a later minor version
 //! adds does not compile until it has a limit.
 
-use crate::implementation::{ComputeDocV1, FlowDocV1, LandedDocV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1};
+use crate::implementation::{
+    ComputeDocV1, DeclarationsDocV1, FlowDocV1, LandedDocV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1,
+};
 use crate::interface::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSourcesV1, InterfaceSuggestionsV1};
 use crate::region::Region;
 use crate::wire::{CircuitDocV1, ImplementationDocV1, InterfaceDocV1};
@@ -39,6 +41,9 @@ pub const SOURCES: usize = 8;
 pub const READS: usize = 4;
 pub const READ_INPUTS: usize = 16;
 pub const COMPUTE_NODES: usize = 64;
+pub const FUNDER_SLOTS: usize = 8;
+pub const ACCOUNT_KINDS: usize = 4;
+pub const AUTHORITIES: usize = 8;
 
 /// A count over its limit. `what` names the counted things, such as `accounts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -195,6 +200,16 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
 
     if let Some(ReadBindingsDocV1 { bindings }) = implementation.read_bindings_doc()?.copied() {
         Bound::table("read bindings", bindings, READS).check()?;
+    }
+
+    if let Some(DeclarationsDocV1 { funder_slots, account_kinds, authorities }) =
+        implementation.declarations_doc()?.copied()
+    {
+        check_all([
+            Bound::table("funder slots", funder_slots, FUNDER_SLOTS),
+            Bound::table("account kinds", account_kinds, ACCOUNT_KINDS),
+            Bound::table("authorities", authorities, AUTHORITIES),
+        ])?;
     }
 
     implementation.post_conditions()?.iter().try_for_each(|condition| {

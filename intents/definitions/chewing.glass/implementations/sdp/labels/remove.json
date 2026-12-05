@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/sdp.labels.remove",
-  "version": "1.0.2",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/labels.remove@^1.2",
   "message": "forget labels of {inputs.addresses} in book of {inputs.owner}",
@@ -40,5 +40,8 @@
   },
   "postConditions": [
     { "invokesOnly": ["RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"] }
+  ],
+  "funderSlots": [
+    { "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g", "account": "0" }
   ]
 }

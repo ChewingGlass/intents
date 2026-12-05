@@ -26,7 +26,7 @@ pub enum BuildError {
     WrongBumps,
     /// In hashed mode the last account must be the rent payer, and there is no account.
     NoRentPayer,
-    /// An instruction names the rent payer outside the funder slot of a create.
+    /// An instruction names the rent payer in a meta that `Meta::rent_payer` did not make.
     PayerOutsideFunderSlot,
     /// The runtime did not give the rent sysvar, which sets the lamports of a funded create.
     NoRentSysvar,
@@ -68,7 +68,7 @@ impl fmt::Display for BuildError {
             Self::ScratchBorrowed => "scratch is borrowed",
             Self::WrongBumps => "the stated bumps are not the canonical bumps of the builder's program addresses",
             Self::NoRentPayer => "the caller passed no rent payer after the builder's accounts",
-            Self::PayerOutsideFunderSlot => "an instruction names the rent payer where it funds no account",
+            Self::PayerOutsideFunderSlot => "an instruction names the rent payer that the builder did not place",
             Self::NoRentSysvar => "the runtime did not give the rent sysvar",
         };
 

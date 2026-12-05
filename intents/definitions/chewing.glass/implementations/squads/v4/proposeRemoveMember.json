@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposeRemoveMember",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.proposeRemoveMember@^1.2",
   "reads": { "next": "chewing.glass/squads.v4.propose.quote@^1" },
@@ -161,5 +161,12 @@
         "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf"
       ]
     }
+  ],
+  "funderSlots": [
+    { "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "dataPrefix": "9bec57e4894b5127", "account": "3" },
+    { "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "dataPrefix": "dc3c49e01e6c4f9f", "account": "3" }
+  ],
+  "accountKinds": [
+    { "name": "Squads multisig", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec", "authorities": [{ "offset": "40" }] }
   ]
 }

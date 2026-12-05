@@ -37,6 +37,7 @@ use sdp_intents_engine::EngineError;
 use sdp_intents_spec::Address;
 
 pub use assertions::{Assertions, Guard};
+pub use controlled::{declared_authorities_hold, KeptAuthorities};
 pub use guards::GuardedAccount;
 pub use wire::{LighthouseInstruction, Memory, Meta, LIGHTHOUSE_PROGRAM};
 

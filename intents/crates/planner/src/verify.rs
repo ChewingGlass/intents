@@ -8,8 +8,10 @@ use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef};
 
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
-use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
+use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
 use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER};
+use sdp_intents_engine::DeclaredKind;
+use sdp_intents_lighthouse::{declared_authorities_hold, GuardedAccount, KeptAuthorities};
 use sdp_intents_render::{Table, Values};
 
 /// The rent-exempt minimum is 6,960 lamports for each byte of data and for the 128 bytes that the
@@ -102,6 +104,8 @@ pub(crate) struct Verification<'v, 'a> {
     /// The interface requires these signers and the postconditions guard them, so a payer that is
     /// one may sit anywhere and fund an account in any instruction.
     signer_inputs: Vec<Address>,
+    funder_slots: Vec<FunderSlot<'a>>,
+    account_kinds: Vec<DeclaredKind<'a>>,
 }
 
 /// One postcondition, with the document whose addresses and text it names.
@@ -119,8 +123,18 @@ impl<'v, 'a> Verification<'v, 'a> {
         fee: u64,
     ) -> Result<Self, PlanError> {
         let values = Values { outputs, ..Values::new(recipe, &NoAccounts) };
+        let funder_slots = recipe.funder_slots().collect::<Result<_, _>>()?;
+        let account_kinds = recipe.account_kinds().collect::<Result<_, _>>()?;
 
-        Ok(Self { values, snapshots, instructions, fee, signer_inputs: signer_inputs(recipe)? })
+        Ok(Self {
+            values,
+            snapshots,
+            instructions,
+            fee,
+            signer_inputs: signer_inputs(recipe)?,
+            funder_slots,
+            account_kinds,
+        })
     }
 
     /// `guarantees` holds the message of each postcondition, in the order of `conditions`, for the
@@ -142,8 +156,9 @@ impl<'v, 'a> Verification<'v, 'a> {
 
     /// The fee payer loses at most the fee, the rent of the accounts that it funds, and the SOL that
     /// an outflow postcondition lets it send, and an instruction names a payer only in a funder slot
-    /// (`sdp_intents_engine::payers`). A payer that is also a signer input can be named anywhere,
-    /// because the interface requires that signer, and the postconditions guard it.
+    /// (`sdp_intents_engine::payers`) that the implementation declares or that System or the
+    /// associated token account program has. A payer that is also a signer input can be named
+    /// anywhere, because the interface requires that signer, and the postconditions guard it.
     fn check_payers(&self) -> Result<(), PlanError> {
         let payers = self.values.recipe.payers();
         let fee_payer = *payers.fee;
@@ -172,25 +187,19 @@ impl<'v, 'a> Verification<'v, 'a> {
         let outside_a_funder_slot = |(position, instruction): (usize, &Instruction)| {
             instruction.accounts.iter().enumerate().any(|(index, meta)| {
                 guarded_payers.contains(&meta.address)
-                    && !(is_funder_slot(&instruction.program, &instruction.data, index)
+                    && !(is_funder_slot(&self.funder_slots, &instruction.program, &instruction.data, index)
                         && self.funds_rent_only(position))
             })
         };
 
-        // The planner chooses a remote or a shielded span's instructions, so `verify_intent` holds
-        // its payers to funder slots too. An approved implementation or the builder library writes
-        // the instructions of any other recipe.
-        let planned_span = match self.values.recipe.implementation().recipe()? {
-            RecipeKind::Remote | RecipeKind::Shielded => true,
-            RecipeKind::Static
-            | RecipeKind::Program
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::Flow
-            | RecipeKind::Read
-            | RecipeKind::RemoteOutputs => false,
+        // `verify_intent` holds the payers of every span that it compares to funder slots. A provider
+        // signs a remote transaction, and a flow or a read builds nothing.
+        let compared_span = match self.values.recipe.implementation().recipe()? {
+            RecipeKind::Static | RecipeKind::Program | RecipeKind::Remote | RecipeKind::Shielded => true,
+            RecipeKind::RemoteTransaction | RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs => false,
         };
 
-        if planned_span && self.instructions.iter().enumerate().any(outside_a_funder_slot) {
+        if compared_span && self.instructions.iter().enumerate().any(outside_a_funder_slot) {
             return Err(PlanError::CheckFailed("an instruction names a payer outside a funder slot".into()));
         }
 
@@ -215,9 +224,9 @@ impl<'v, 'a> Verification<'v, 'a> {
         })
     }
 
-    /// The address of each signer input of the interface.
     /// Rule 3 holds for every signer input, whether or not a postcondition states it: no delegate,
-    /// close authority, or owner of its token accounts changes.
+    /// close authority, or owner of its token accounts changes, and no authority of a kind that the
+    /// implementation declares changes, except as a `setsAuthority` names.
     fn check_signer_authorities(&self) -> Result<(), PlanError> {
         let conditions = self.conditions()?;
 
@@ -232,7 +241,47 @@ impl<'v, 'a> Verification<'v, 'a> {
             }
         }
 
+        let passed = self.passed_authorities(&conditions)?;
+
+        if !self.declared_authorities_hold(&passed)? {
+            return Err(PlanError::CheckFailed(
+                "an authority that a signer holds in an account of a declared kind changes".into(),
+            ));
+        }
+
         Ok(())
+    }
+
+    /// The account and the new key of each `setsAuthority`.
+    fn passed_authorities(&self, all: &[Condition<'_>]) -> Result<Vec<(Address, Address)>, PlanError> {
+        all.iter()
+            .filter(|condition| condition.check.check == u8::from(CheckKind::SetsAuthority))
+            .map(|condition| {
+                let [account, to, _] = condition.check.args.map(ValueRef::try_from);
+
+                Ok((self.values.address(account?, condition.table)?, self.values.address(to?, condition.table)?))
+            })
+            .collect()
+    }
+
+    /// Whether each declared authority that a signer input holds before the transaction holds after
+    /// it: its bytes stay, or it names the key that a `setsAuthority` in `passed` states.
+    fn declared_authorities_hold(&self, passed: &[(Address, Address)]) -> Result<bool, PlanError> {
+        let kept = KeptAuthorities { owners: &self.signer_inputs, passed };
+        let guarded = |snapshot: &Snapshot, account: &'v Account| GuardedAccount {
+            address: snapshot.address,
+            owner: account.owner,
+            lamports: account.lamports,
+            data: &account.data,
+        };
+
+        self.snapshots.iter().try_fold(true, |hold, snapshot| {
+            let (before, after) = (guarded(snapshot, &snapshot.before), guarded(snapshot, &snapshot.after));
+
+            let held = declared_authorities_hold(&self.account_kinds, &kept, &before, &after);
+
+            Ok::<_, PlanError>(hold && held.map_err(PlanError::Guard)?)
+        })
     }
 
     fn conditions(&self) -> Result<Vec<Condition<'_>>, PlanError> {
@@ -276,6 +325,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             CheckKind::NoDelegate => Ok(self.delegates(&address(first)?, &address(second)?, None, 0)),
             CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?) == 0),
             CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
+            CheckKind::SetsAuthority => self.declared_authorities_hold(&[(address(first)?, address(second)?)]),
         }
     }
 
@@ -460,7 +510,7 @@ impl<'v, 'a> Verification<'v, 'a> {
                 let funds = instruction.accounts.iter().enumerate().any(|(index, meta)| {
                     (meta.address == *payers.fee || meta.address == *payers.rent)
                         && (self.signer_inputs.contains(&meta.address)
-                            || is_funder_slot(&instruction.program, &instruction.data, index))
+                            || is_funder_slot(&self.funder_slots, &instruction.program, &instruction.data, index))
                 });
 
                 funds && instruction.accounts.iter().any(|meta| meta.address == *address)
@@ -535,5 +585,117 @@ impl<'v, 'a> Verification<'v, 'a> {
 
     fn snapshot(&self, address: &Address) -> Option<&Snapshot> {
         self.snapshots.iter().find(|snapshot| snapshot.address == *address)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sdp_intents_engine::{Payers, Recipe};
+    use sdp_intents_spec::AccountRole;
+
+    use super::*;
+    use crate::instruction::AccountMeta;
+    use crate::test_support::{account, Compiled, PAYER};
+
+    const FROM: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+    const TO: &str = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+    const MINT: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    /// The program of the declared slot and the owner of the declared kind.
+    const PROGRAM: &str = "Stake11111111111111111111111111111111111111";
+
+    /// The SPL Token transfer with `declarations` before its postconditions, and `condition` first
+    /// among them.
+    fn declared(declarations: &str, condition: &str) -> Compiled {
+        let source = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json")
+            .replace(r#""sdp-intents@1.8""#, r#""sdp-intents@1.9""#)
+            .replace("\n  \"postConditions\": [", &format!("\n  {declarations},\n  \"postConditions\": [{condition}"));
+
+        Compiled::compile(&source, include_str!("../../../fixtures/intents/spl-token-transfer.json"))
+    }
+
+    fn recipe<'c>(compiled: &'c Compiled, payer: &'c Address) -> Recipe<'c> {
+        let payers = Payers { fee: payer, rent: payer };
+
+        Recipe::parse(&compiled.interface, &compiled.implementation, &compiled.intent, payers).unwrap()
+    }
+
+    /// An instruction of `PROGRAM` that names the rent payer at account 1, with data `[7]`.
+    fn names_the_payer() -> Instruction {
+        let meta = |address, role| AccountMeta { address, role };
+
+        Instruction {
+            program: account(PROGRAM),
+            accounts: vec![meta(account(TO), AccountRole::Writable), meta(account(PAYER), AccountRole::WritableSigner)],
+            data: vec![7],
+        }
+    }
+
+    /// A payer stands only in a slot that the implementation declares, or that System or the
+    /// associated token account program has.
+    #[test]
+    fn a_declared_funder_slot_holds_the_payer_and_an_undeclared_one_does_not() {
+        let slot = format!(r#""funderSlots": [{{ "program": "{PROGRAM}", "dataPrefix": "07", "account": "1" }}]"#);
+        let other_slot =
+            format!(r#""funderSlots": [{{ "program": "{PROGRAM}", "dataPrefix": "07", "account": "0" }}]"#);
+        let instructions = [names_the_payer()];
+        let payer = account(PAYER);
+        let check = |compiled: &Compiled| {
+            let recipe = recipe(compiled, &payer);
+            Verification::new(&recipe, &[], &[], &instructions, 5_000).unwrap().check_payers()
+        };
+
+        assert_eq!(check(&declared(&slot, "")), Ok(()));
+        assert!(check(&Compiled::spl_transfer()).is_err_and(|error| error.to_string().contains("funder slot")));
+        assert!(check(&declared(&other_slot, "")).is_err(), "a slot names one account");
+    }
+
+    fn vault(authority: &str) -> Account {
+        Account { owner: account(PROGRAM), lamports: 1, data: [&[0xaa][..], &account(authority).0, &[7; 8]].concat() }
+    }
+
+    fn kind_snapshot(address: &str, before: &str, after: &str) -> Snapshot {
+        Snapshot { address: account(address), before: vault(before), after: vault(after) }
+    }
+
+    const KINDS: &str = r#""accountKinds": [{ "name": "test vault", "owner": "Stake11111111111111111111111111111111111111", "discriminator": "aa", "authorities": [{ "offset": "1" }] }]"#;
+
+    /// Rule 3 keeps a declared authority that a signer input holds.
+    #[test]
+    fn a_declared_authority_of_a_signer_does_not_change() {
+        let compiled = declared(KINDS, "");
+        let payer = account(PAYER);
+        let recipe = recipe(&compiled, &payer);
+        let check = |snapshot: Snapshot| {
+            let snapshots = [snapshot];
+            Verification::new(&recipe, &[], &snapshots, &[], 5_000).unwrap().check_signer_authorities()
+        };
+
+        assert_eq!(check(kind_snapshot(TO, FROM, FROM)), Ok(()));
+        assert!(check(kind_snapshot(TO, FROM, MINT)).is_err());
+        assert_eq!(check(kind_snapshot(TO, MINT, FROM)), Ok(()), "another owner's authority may change");
+    }
+
+    /// A `setsAuthority` names the change, so the authority must pass to the key that it names.
+    #[test]
+    fn a_sets_authority_allows_the_change_that_it_names() {
+        let sets = r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.mint}" } },"#;
+        let compiled = declared(KINDS, sets);
+        let payer = account(PAYER);
+        let recipe = recipe(&compiled, &payer);
+        let check = |snapshot: Snapshot| {
+            let snapshots = [snapshot];
+            let verification = Verification::new(&recipe, &[], &snapshots, &[], 5_000).unwrap();
+            let conditions = verification.conditions().unwrap();
+            let sets = conditions.first().unwrap();
+
+            verification.check_signer_authorities().and_then(|()| verification.holds(sets, &conditions))
+        };
+
+        let guarantees = Values::new(&recipe, &NoAccounts).guarantees().unwrap();
+        let sentence = format!("each test vault authority of {TO} that a signer holds passes to {MINT}");
+        assert!(guarantees.contains(&sentence), "{guarantees:?}");
+        assert_eq!(check(kind_snapshot(TO, FROM, MINT)), Ok(true));
+        assert!(check(kind_snapshot(TO, FROM, FROM)).is_err(), "the authority passes");
+        assert!(check(kind_snapshot(TO, FROM, PAYER)).is_err(), "the authority passes to the named key only");
     }
 }

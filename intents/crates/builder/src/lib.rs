@@ -42,10 +42,11 @@
 //!   again with it. In hashed mode it is an error, because `verify_intent` passes the last round's.
 //! - A builder never names the fee payer. It names the rent payer only where the payer funds a new
 //!   account: through a funded-create helper such as [`Build::create_account_funded_by_payer`], or
-//!   through [`payer::payer_for`] in a funder slot of a reviewed program. `Build::instruction`
-//!   refuses the rent payer in any other slot. The library writes the rent payer's address in
-//!   hashed mode, so a builder can also name that address as an input, such as an owner who pays
-//!   the rent.
+//!   with [`Meta::rent_payer`] in a slot that the implementation declares in `funderSlots`.
+//!   `Build::instruction` refuses a rent payer that `Meta::rent_payer` did not place, and the
+//!   registry and the planner refuse one outside a declared slot. The library writes the rent
+//!   payer's address in hashed mode, so a builder can also name that address as an input, such as
+//!   an owner who pays the rent.
 //! - [`account::slot`] and [`token::token_slot`] tell an account that a program has not created yet
 //!   from one that it has, by the owner and the data. An address that holds only lamports is not
 //!   created yet, because a create allocates and assigns over the lamports.
@@ -67,7 +68,6 @@ pub mod loader;
 mod meta;
 #[cfg(not(target_os = "solana"))]
 pub mod offchain;
-pub mod payer;
 pub mod programs;
 pub mod refusal;
 pub mod stated;
@@ -77,5 +77,5 @@ pub mod wrapped_sol;
 
 pub use build::Build;
 pub use error::BuildError;
-pub use meta::Meta;
+pub use meta::{Meta, RENT_PAYER};
 pub use system::{CreateAccount, CreateAccountWithSeed};

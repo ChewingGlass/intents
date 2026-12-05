@@ -47,6 +47,12 @@ pub enum Condition {
         from: Address,
         mint: Address,
     },
+    /// Each authority of `account`'s kind that a signer input holds before the span names `to`
+    /// after it. It is the one authority change that rule 3 then allows on `account`.
+    SetsAuthority {
+        account: Address,
+        to: Address,
+    },
 }
 
 /// The document whose address table a value with source `Address` indexes.
@@ -167,6 +173,7 @@ impl ConditionValues<'_, '_> {
             CheckKind::NoDelegate => Condition::NoDelegate { from: address(first)?, mint: address(second)? },
             CheckKind::NoOutflow => Condition::Outflow { from: address(first)?, mint: address(second)?, max: 0 },
             CheckKind::Closes => Condition::Closes { from: address(first)?, mint: address(second)? },
+            CheckKind::SetsAuthority => Condition::SetsAuthority { account: address(first)?, to: address(second)? },
         })
     }
 

@@ -62,6 +62,11 @@ impl Guard<'_, '_> {
             check(unchanged)?;
         }
 
+        for guard in &guards.declared {
+            let (before, after) = before(&guard.address).zip(find(&guard.address)).ok_or(GuardError::Violated)?;
+            check(guard.holds(before.data, after.data))?;
+        }
+
         for guard in &guards.frames {
             let account = find(&guard.address).ok_or(GuardError::Violated)?;
             let data_len = u64::try_from(account.data.len()).map_err(|_| GuardError::Overflow)?;
