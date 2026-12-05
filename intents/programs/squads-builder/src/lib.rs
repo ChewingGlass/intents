@@ -2,7 +2,7 @@
 //! returns the Squads v4 instructions of one action: a new multisig (`instructions/build_create_v1.rs`),
 //! a proposal of a stated intent (`instructions/build_propose_v1.rs`), or a vote on a stored
 //! transaction (`instructions/vote.rs`). Three reads return a multisig's state, its open proposals,
-//! and the intent that a stored transaction holds (`instructions/read_*_v1.rs`).
+//! and the intent that a stored transaction holds (`instructions/read_*.rs`).
 //! The implementation derives the transaction and the proposal from the multisig and the index, so
 //! the builder only reads them, and it refuses an action that Squads would refuse.
 //!
@@ -72,17 +72,10 @@ pub mod squads_builder {
         instructions::read_proposals_v1::handler(ctx, args)
     }
 
-    pub fn read_stored_intent_v1(
-        ctx: &mut Context<ReadStoredIntentV1>,
-        args: ReadStoredIntentV1Args<'_>,
-    ) -> Result<()> {
-        instructions::read_stored_intent_v1::handler(ctx, args)
-    }
-
     pub fn read_stored_intent_v2(
-        ctx: &mut Context<ReadStoredIntentV1>,
-        args: ReadStoredIntentV1Args<'_>,
+        ctx: &mut Context<ReadStoredIntentV2>,
+        args: ReadStoredIntentV2Args<'_>,
     ) -> Result<()> {
-        instructions::read_stored_intent_v1::handler_v2(ctx, args)
+        instructions::read_stored_intent_v2::handler(ctx, args)
     }
 }

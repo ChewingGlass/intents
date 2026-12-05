@@ -1,7 +1,8 @@
-//! `read_stored_intent_v1` and `_v2`: the intent that a vault transaction's first stored check holds,
-//! and the vault that pays its rent, for the `multisig.storedIntent` read. A vote takes the two as its
-//! witness, and the vote's builder still hashes the stored instructions that the witness must build.
-//! A stored message that loads keys from lookup tables takes a `MoreAccounts` round for them.
+//! `read_stored_intent_v2`: the intent that a vault transaction's first stored check holds, the vault
+//! that pays its rent, and the hash of the stored segments' instructions in message form, for the
+//! `multisig.storedIntent` read (spec 1.11). A vote takes the intent and the vault as its witness,
+//! and the vote's builder still hashes the stored instructions that the witness must build. A stored
+//! message that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use alloc::vec::Vec;
 
@@ -17,7 +18,7 @@ use crate::segments::{coverage, Coverage};
 use crate::squads::{VaultTransaction, SQUADS};
 
 #[derive(Accounts)]
-pub struct ReadStoredIntentV1 {
+pub struct ReadStoredIntentV2 {
     #[account(owner = SQUADS)]
     pub multisig: UncheckedAccount,
     #[account(owner = SQUADS)]
@@ -25,46 +26,24 @@ pub struct ReadStoredIntentV1 {
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct ReadStoredIntentV1Args<'a> {
+pub struct ReadStoredIntentV2Args<'a> {
     pub transaction_index: u64,
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV1>, args: ReadStoredIntentV1Args<'_>) -> Result<()> {
-    read_handler(ctx, args, Outputs::IntentAndVault)
-}
-
-/// `read_stored_intent_v2` adds the hash of the stored segments' instructions in message form, as a
-/// vote's `intent` output holds it, so a reader can build the intent and compare (spec 1.11).
-pub(crate) fn handler_v2(ctx: &mut Context<ReadStoredIntentV1>, args: ReadStoredIntentV1Args<'_>) -> Result<()> {
-    read_handler(ctx, args, Outputs::WithInstructionsHash)
-}
-
-/// The outputs of each version of the read, in the interface's order.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Outputs {
-    IntentAndVault,
-    WithInstructionsHash,
-}
-
-fn read_handler(
-    ctx: &mut Context<ReadStoredIntentV1>,
-    args: ReadStoredIntentV1Args<'_>,
-    outputs: Outputs,
-) -> Result<()> {
+pub(crate) fn handler(ctx: &mut Context<ReadStoredIntentV2>, args: ReadStoredIntentV2Args<'_>) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build =
-        Build::new(ctx.program_id, <ReadStoredIntentV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
+        Build::new(ctx.program_id, <ReadStoredIntentV2 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
 
-    finish(read_stored_intent(&mut build, &ctx.accounts, args.transaction_index, outputs), build)
+    finish(read_stored_intent(&mut build, &ctx.accounts, args.transaction_index), build)
 }
 
-/// The intent, then the vault, then with v2 the instructions' hash.
+/// The intent, then the vault, then the instructions' hash.
 fn read_stored_intent(
     build: &mut Build<'_>,
-    accounts: &ReadStoredIntentV1,
+    accounts: &ReadStoredIntentV2,
     transaction_index: u64,
-    outputs: Outputs,
 ) -> core::result::Result<(), Stop> {
     let data = accounts.transaction.account().try_borrow()?;
     let stored = VaultTransaction::read(&data)?;
@@ -92,10 +71,8 @@ fn read_stored_intent(
     build.output_bytes(check.witness_intent())?;
     build.output(&vault.0);
 
-    if outputs == Outputs::WithInstructionsHash {
-        let spans = segments.into_iter().flat_map(|segment| segment.span);
-        build.output_bytes(&message.instructions_hash(spans)?)?;
-    }
+    let spans = segments.into_iter().flat_map(|segment| segment.span);
+    build.output_bytes(&message.instructions_hash(spans)?)?;
 
     Ok(())
 }

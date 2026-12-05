@@ -17,7 +17,7 @@ const OUTSIDE_REGISTRY = "a transaction proposed outside the registry";
 const StoredIntent = z.object({
   interface: z.string(),
   display: z.string().nullable(),
-  matches: z.boolean().nullable().optional(),
+  matches: z.boolean().nullable(),
   unchecked: z.string().optional(),
 });
 
