@@ -1,0 +1,44 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/registry.removeLabels",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.registry.removeLabels": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "organization",
+      "type": "string"
+    },
+    {
+      "name": "list",
+      "type": "string"
+    },
+    {
+      "name": "addresses",
+      "type": {
+        "array": "address"
+      }
+    }
+  ],
+  "outputs": [],
+  "display": "Remove the labels of {inputs.addresses} from list {inputs.list} of {inputs.organization}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ]
+}

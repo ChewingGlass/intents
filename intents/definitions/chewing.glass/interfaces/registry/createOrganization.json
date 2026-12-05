@@ -1,0 +1,38 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/registry.createOrganization",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.registry.createOrganization": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "creator",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "name",
+      "type": "string"
+    },
+    {
+      "name": "authority",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Create the organization {inputs.name} with the authority {inputs.authority}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.creator}"
+      }
+    }
+  ]
+}

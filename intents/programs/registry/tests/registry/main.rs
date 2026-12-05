@@ -4,6 +4,7 @@
 mod administration;
 mod client;
 mod closing;
+mod configuration;
 mod fixture;
 mod flows;
 mod guarded;

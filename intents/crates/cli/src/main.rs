@@ -11,6 +11,7 @@ use commands::{config, lint, multisig, prepare, registry, sign};
 use definitions::{indexes, labels, settings, tree};
 use publishing as sync;
 mod output;
+mod proposing;
 
 use std::process::ExitCode;
 

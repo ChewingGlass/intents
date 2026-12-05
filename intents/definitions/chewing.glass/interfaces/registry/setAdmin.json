@@ -1,0 +1,34 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/registry.setAdmin",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.registry.setAdmin": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "admin",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "newAdmin",
+      "type": "address"
+    }
+  ],
+  "outputs": [],
+  "display": "Make {inputs.newAdmin} the registry admin",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.admin}"
+      }
+    }
+  ]
+}

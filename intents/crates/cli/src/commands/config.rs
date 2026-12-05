@@ -1,18 +1,25 @@
 //! `sdp-intents init-registry`, `set-organizations-gated`, and `set-registry-admin`: the registry's
 //! own config. Its upgrade authority creates it once, with organizations gated to the admin. The
-//! admin's key then changes it. No registry interface covers the config, so a multisig cannot
-//! propose a change to it through an intent.
+//! admin's key then changes it, or with `--multisig` the admin vault's members propose the change as
+//! `registry.setOrganizationsGated` or `registry.setAdmin`.
 
 use std::path::PathBuf;
+
+use serde_json::Value;
 
 use sdp_intents_client::json::base58;
 use sdp_intents_client::{Client, Keypair, Signer as _};
 use sdp_intents_registry_client::{self as registry, RegistryInstruction};
 use sdp_intents_spec::Address;
 
+use crate::acting::Actor;
 use crate::args::{address, keypair};
 use crate::lint::Outcome;
+use crate::output::Format;
+use crate::proposing::{Multisig, Proposer};
 use crate::registry::{instruction, send};
+use crate::sync::RegistryIntent;
+use crate::tree::Tree;
 
 #[derive(clap::Args)]
 pub struct InitArgs {
@@ -33,9 +40,23 @@ pub struct AdminArgs {
     #[arg(long)]
     rpc: String,
 
-    /// The admin.
+    /// The admin, or with `--multisig` a member who can initiate.
     #[arg(long)]
     keypair: PathBuf,
+
+    /// A multisig whose vault is the admin. The registry must hold the definitions of
+    /// `multisig.propose` and the registry interfaces.
+    #[arg(long)]
+    multisig: Option<String>,
+
+    /// With `--multisig`, approves and executes the proposal with the keypair. Only a member who
+    /// meets the threshold alone can.
+    #[arg(long, requires = "multisig")]
+    execute: bool,
+
+    /// The folder that holds the definitions that `--multisig` acts through.
+    #[arg(long, default_value = "definitions")]
+    root: PathBuf,
 }
 
 #[derive(clap::Args)]
@@ -85,37 +106,77 @@ pub fn init(args: &InitArgs) -> Result<Outcome, String> {
 
 pub fn set_gate(args: &GateArgs) -> Result<Outcome, String> {
     let gated = args.gate == "on";
-    let admin = AdminSender::new(&args.admin)?;
-    let built = registry::set_organizations_gated(&admin.admin, gated).map_err(|error| error.to_string())?;
+    let admin = Admin::new(&args.admin)?;
+    let change = ConfigChange {
+        interface: "registry.setOrganizationsGated",
+        inputs: vec![("gated", Value::Bool(gated))],
+        instruction: registry::set_organizations_gated(&admin.address(), gated).map_err(|error| error.to_string())?,
+    };
 
-    admin.submit(&built, if gated { "Only the admin creates organizations." } else { "Anyone creates organizations." })
+    admin.submit(change, if gated { "Only the admin creates organizations." } else { "Anyone creates organizations." })
 }
 
 pub fn set_admin(args: &SetAdminArgs) -> Result<Outcome, String> {
-    let admin = AdminSender::new(&args.admin)?;
-    let built =
-        registry::set_registry_admin(&admin.admin, &address(&args.new_admin)?).map_err(|error| error.to_string())?;
+    let new_admin = address(&args.new_admin)?;
+    let admin = Admin::new(&args.admin)?;
+    let change = ConfigChange {
+        interface: "registry.setAdmin",
+        inputs: vec![("newAdmin", Value::from(base58(&new_admin)))],
+        instruction: registry::set_registry_admin(&admin.address(), &new_admin).map_err(|error| error.to_string())?,
+    };
 
-    admin.submit(&built, &format!("The registry admin is {}.", args.new_admin))
+    admin.submit(change, &format!("The registry admin is {}.", args.new_admin))
 }
 
-/// The admin's key, which signs and pays.
-struct AdminSender {
-    admin: Address,
-    client: Client,
+/// One change to the config: the registry interface that a multisig proposes, with its inputs other
+/// than `admin`, and the instruction that the admin's key sends.
+struct ConfigChange {
+    interface: &'static str,
+    inputs: Vec<(&'static str, Value)>,
+    instruction: RegistryInstruction,
+}
+
+/// The keypair that sends a change: the admin, or with `--multisig` a member of the admin vault.
+struct Admin<'a> {
+    args: &'a AdminArgs,
     keypair: Keypair,
+    client: Client,
 }
 
-impl AdminSender {
-    fn new(args: &AdminArgs) -> Result<Self, String> {
-        let keypair = keypair(&args.keypair)?;
-
-        Ok(Self { admin: Address(keypair.pubkey().to_bytes()), client: Client::new(&args.rpc), keypair })
+impl<'a> Admin<'a> {
+    fn new(args: &'a AdminArgs) -> Result<Self, String> {
+        Ok(Self { args, keypair: keypair(&args.keypair)?, client: Client::new(&args.rpc) })
     }
 
-    fn submit(&self, built: &RegistryInstruction, done: &str) -> Result<Outcome, String> {
-        send(&self.client, &self.keypair, vec![instruction(built)])?;
-        println!("{done}");
+    fn address(&self) -> Address {
+        Address(self.keypair.pubkey().to_bytes())
+    }
+
+    fn submit(&self, change: ConfigChange, done: &str) -> Result<Outcome, String> {
+        let Some(multisig) = self.args.multisig.as_deref() else {
+            send(&self.client, &self.keypair, vec![instruction(&change.instruction)])?;
+            println!("{done}");
+
+            return Ok(Outcome::Clean);
+        };
+
+        let tree = Tree::read(&self.args.root)?;
+        let checked = crate::lint::check(&tree).map_err(|findings| findings.render(Format::Human))?;
+        let actor = Actor {
+            client: &self.client,
+            catalog: checked.catalog(),
+            settings: checked.settings(),
+            keypair: &self.keypair,
+        };
+        let multisig = Multisig::read(&actor, address(multisig)?)?;
+        let inputs = change.inputs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
+        let intent = RegistryIntent { interface: change.interface, signer: "admin", inputs };
+
+        Proposer { actor: &actor, multisig, execute: self.args.execute }.propose(&intent)?;
+        println!(
+            "{}",
+            if self.args.execute { done } else { "Proposed. The change runs when the multisig executes it." }
+        );
 
         Ok(Outcome::Clean)
     }

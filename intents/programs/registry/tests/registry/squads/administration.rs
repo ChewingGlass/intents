@@ -94,3 +94,39 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
     assert!(approves_next_version(&setup));
 }
+
+/// The vault is the registry admin. A member proposes `registry.setAdmin` back to the registry's
+/// key, and the execution moves the admin, as `set-registry-admin --multisig` does.
+#[test]
+fn a_member_moves_the_registry_admin_that_the_vault_holds() {
+    let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
+    let operation = ("registry.setAdmin", "sdp.registry.setAdmin");
+    let mut catalog = catalog(&setup.organization);
+    let interface = catalog.compile_interface(&read("interfaces/registry/setAdmin").unwrap()).unwrap().bytes.clone();
+    let implementation =
+        catalog.compile_implementation(&read("implementations/sdp/registry/setAdmin").unwrap()).unwrap().bytes.clone();
+    let named = |name, document| crate::fixture::Named { name, document };
+    let (interface, implementation) = (named(operation.0, &interface), named(operation.1, &implementation));
+    setup.organization.publish_approved(&mut setup.svm, &interface, &implementation).unwrap();
+
+    let admin = crate::svm::registry_admin();
+    let to_vault = crate::client::set_registry_admin(&admin.pubkey(), &setup.vault);
+    crate::svm::send(&mut setup.svm, &[to_vault], &[&admin]).unwrap();
+
+    let inputs = format!(r#"{{ "admin": "{}", "newAdmin": "{}" }}"#, setup.vault, admin.pubkey());
+    let transaction = stated_text(operation.0, operation.1, &inputs);
+    let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &[], &ProposalOptions::default()).unwrap();
+    assert!(plan.message.contains(&format!("move the registry admin from {VAULT_LABEL} to {}", admin.pubkey())), "{}", plan.message);
+    send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+
+    let witness = administration_documents(&setup.organization, operation, &inputs, &setup.vault).unwrap();
+    for vote in [Vote::Approve, Vote::Execute] {
+        let documents = vote_documents(&setup, vote, NEXT_INDEX, &member.pubkey()).unwrap();
+        let plan = prepare_for_voter(&setup, &documents, &[witness.as_witness(spec_address(&setup.vault))], &[]).unwrap();
+        send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+    }
+
+    let config = setup.svm.get_account(&crate::client::config_address()).unwrap().data;
+    let config = sdp_intents_registry_client::ConfigView::parse(&config).unwrap();
+    assert_eq!(*config.admin(), spec_address(&admin.pubkey()));
+}

@@ -210,4 +210,22 @@ pub mod registry {
     pub fn build_publish_v1(ctx: &mut Context<BuildPublishV1>, args: BuildPublishV1Args<'_>) -> Result<()> {
         instructions::build_publish_v1(ctx, args)
     }
+
+    pub fn build_create_organization_v1(
+        ctx: &mut Context<BuildRegistryChangeV1>,
+        args: BuildCreateOrganizationV1Args<'_>,
+    ) -> Result<()> {
+        instructions::build_create_organization_v1(ctx, args)
+    }
+
+    pub fn build_add_labels_v1(ctx: &mut Context<BuildRegistryChangeV1>, args: BuildAddLabelsV1Args<'_>) -> Result<()> {
+        instructions::build_add_labels_v1(ctx, args)
+    }
+
+    pub fn build_remove_labels_v1(
+        ctx: &mut Context<BuildRegistryChangeV1>,
+        args: BuildRemoveLabelsV1Args<'_>,
+    ) -> Result<()> {
+        instructions::build_remove_labels_v1(ctx, args)
+    }
 }

@@ -1,0 +1,49 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/sdp.registry.removeLabels",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.removeLabels@^1",
+  "message": "remove the labels of {inputs.addresses} from list {inputs.list} of {inputs.organization}, as {inputs.authority}, who takes back their rent",
+  "recipe": {
+    "kind": "program",
+    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+    "stableBuild": true,
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.authority}"
+      }
+    ],
+    "data": [
+      {
+        "value": "c164942a40ba55ab",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.organization}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.list}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.addresses}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+      ]
+    }
+  ]
+}

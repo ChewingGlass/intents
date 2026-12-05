@@ -10,7 +10,7 @@ use crate::tree::Kind;
 
 use serde_json::Value;
 
-use super::{document_kind, index_of, intent_step, step, RegistryIntent, Step, Sync};
+use super::{document_kind, index_of, intent_step, RegistryIntent, Step, Sync};
 impl Sync<'_> {
     /// The head, then the authorities, that the index file states.
     pub(super) fn index_tail(&self, kind: Kind, id: &Id) -> Result<Vec<Step>, String> {
@@ -22,10 +22,7 @@ impl Sync<'_> {
         let current_head = view.as_ref().and_then(IndexView::head);
         let head = settings.head.filter(|head| current_head != Some(*head)).map(|head| {
             let document = format!("{id}@{head}");
-            let intent = RegistryIntent {
-                interface: "registry.setHead",
-                inputs: [("document".to_owned(), Value::from(document))].into_iter().collect(),
-            };
+            let intent = RegistryIntent::by_authority("registry.setHead", &[("document", Value::from(document))]);
 
             intent_step(format!("set the head of {id} to {head}"), vec![change.set_head(&head)], intent)
         });
@@ -33,15 +30,17 @@ impl Sync<'_> {
         let update = view.as_ref().map_or(Address::default(), |view| *view.update_authority());
         let update_step = (update != settings.update_authority).then(|| {
             let description = format!("move the update authority of {id} to {}", base58(&settings.update_authority));
+            let intent = authority_move(&id.to_string(), "update", &settings.update_authority);
 
-            step(description, vec![change.set_update_authority(&settings.update_authority)])
+            intent_step(description, vec![change.set_update_authority(&settings.update_authority)], intent)
         });
 
         let approve = view.as_ref().map_or(Address::default(), |view| *view.approve_authority());
         let approve_step = (kind == Kind::Interface && approve != settings.approve_authority).then(|| {
             let description = format!("move the approve authority of {id} to {}", base58(&settings.approve_authority));
+            let intent = authority_move(&id.to_string(), "approve", &settings.approve_authority);
 
-            step(description, vec![change.set_approve_authority(&settings.approve_authority)])
+            intent_step(description, vec![change.set_approve_authority(&settings.approve_authority)], intent)
         });
 
         Ok(head.into_iter().chain(update_step).chain(approve_step).collect())
@@ -70,12 +69,25 @@ impl Sync<'_> {
             .transpose()?;
 
         Ok((view.as_ref().and_then(IndexView::deprecation) != deprecation).then(|| {
-            let description = match deprecation {
-                Some(_) => format!("deprecate {id}"),
-                None => format!("clear the deprecation of {id}"),
-            };
+            let instructions = vec![change.set_deprecation(deprecation.as_ref())];
+            let document = ("document", Value::from(id.to_string()));
 
-            step(description, vec![change.set_deprecation(deprecation.as_ref())])
+            match settings.deprecated.as_ref() {
+                Some(deprecated) => {
+                    let replacement =
+                        deprecated.replaced_by.as_ref().map_or(Value::Null, |id| Value::from(id.to_string()));
+                    let end_of_life = deprecated.end_of_life.map_or(Value::Null, |time| Value::from(time.to_string()));
+                    let inputs = [document, ("replacement", replacement), ("endOfLife", end_of_life)];
+                    let intent = RegistryIntent::by_authority("registry.deprecate", &inputs);
+
+                    intent_step(format!("deprecate {id}"), instructions, intent)
+                }
+                None => {
+                    let intent = RegistryIntent::by_authority("registry.undeprecate", &[document]);
+
+                    intent_step(format!("clear the deprecation of {id}"), instructions, intent)
+                }
+            }
         }))
     }
 
@@ -98,4 +110,16 @@ impl Sync<'_> {
     pub(super) fn exists(&self, address: &Address) -> bool {
         self.accounts.contains_key(address)
     }
+}
+
+/// `registry.setAuthority` of `role` on `document`. A default address follows the organization
+/// authority, which the interface states by leaving `newAuthority` out.
+pub(super) fn authority_move(document: &str, role: &str, new_authority: &Address) -> RegistryIntent {
+    let new_authority = match *new_authority == Address::default() {
+        true => Value::Null,
+        false => Value::from(base58(new_authority)),
+    };
+    let inputs = [("document", Value::from(document)), ("role", Value::from(role)), ("newAuthority", new_authority)];
+
+    RegistryIntent::by_authority("registry.setAuthority", &inputs)
 }

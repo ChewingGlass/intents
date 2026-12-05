@@ -25,6 +25,10 @@ pub enum Refusal {
     AlreadyPublished,
     NoInterfaceVersion,
     IncompatibleVersion,
+    NoConfig,
+    OrganizationExists,
+    OrganizationsGated,
+    UnevenLabels,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -51,6 +55,10 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::AlreadyPublished => "alreadyPublished",
             Self::NoInterfaceVersion => "noInterfaceVersion",
             Self::IncompatibleVersion => "incompatibleVersion",
+            Self::NoConfig => "noConfig",
+            Self::OrganizationExists => "organizationExists",
+            Self::OrganizationsGated => "organizationsGated",
+            Self::UnevenLabels => "unevenLabels",
         }
     }
 
@@ -81,6 +89,10 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::IncompatibleVersion => {
                 "the version moves or changes an input, an output, or a postcondition of a version beside it in its major"
             }
+            Self::NoConfig => "the registry has no config",
+            Self::OrganizationExists => "an organization of that name exists",
+            Self::OrganizationsGated => "the registry gates organizations, and only its admin creates one",
+            Self::UnevenLabels => "the addresses, the labels, and the kinds are lists of one length",
         }
     }
 }

@@ -1,0 +1,60 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/sdp.registry.setAdmin",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.setAdmin@^1",
+  "message": "move the registry admin from {inputs.admin} to {inputs.newAdmin}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "config",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+            "seeds": [
+              {
+                "value": "config",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "admin",
+        "address": "{inputs.admin}",
+        "signer": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+        "accounts": [
+          "config",
+          "admin"
+        ],
+        "data": [
+          {
+            "value": "801c6188fbb227ce",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.newAdmin}",
+            "encoding": "address"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+      ]
+    }
+  ]
+}

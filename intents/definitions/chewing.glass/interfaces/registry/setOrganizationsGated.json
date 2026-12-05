@@ -1,0 +1,34 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/registry.setOrganizationsGated",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.registry.setOrganizationsGated": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "admin",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "gated",
+      "type": "bool"
+    }
+  ],
+  "outputs": [],
+  "display": "Let only the registry admin create organizations: {inputs.gated}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.admin}"
+      }
+    }
+  ]
+}

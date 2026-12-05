@@ -1,0 +1,60 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/sdp.registry.setOrganizationsGated",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.setOrganizationsGated@^1",
+  "message": "set whether only the registry admin {inputs.admin} creates organizations to {inputs.gated}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      {
+        "name": "config",
+        "writable": true,
+        "address": {
+          "pda": {
+            "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+            "seeds": [
+              {
+                "value": "config",
+                "encoding": "utf8"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "admin",
+        "address": "{inputs.admin}",
+        "signer": true
+      }
+    ],
+    "instructions": [
+      {
+        "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+        "accounts": [
+          "config",
+          "admin"
+        ],
+        "data": [
+          {
+            "value": "8276bdc5b22692ba",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.gated}",
+            "encoding": "bool"
+          }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+      ]
+    }
+  ]
+}

@@ -122,7 +122,7 @@ fn current(sysvar: &SysvarInstructions) -> usize {
 fn checks_intents(instruction: &IntrospectedInstruction<'_>) -> bool {
     use crate::instruction as registry;
 
-    const ADMINISTRATION: [&[u8]; 17] = [
+    const ADMINISTRATION: [&[u8]; 20] = [
         registry::AddLabels::DISCRIMINATOR,
         registry::RemoveLabels::DISCRIMINATOR,
         registry::ApproveImplementation::DISCRIMINATOR,
@@ -140,6 +140,9 @@ fn checks_intents(instruction: &IntrospectedInstruction<'_>) -> bool {
         registry::CreateInterface::DISCRIMINATOR,
         registry::CreateImplementation::DISCRIMINATOR,
         registry::CreateCircuit::DISCRIMINATOR,
+        registry::CreateOrganization::DISCRIMINATOR,
+        registry::SetRegistryAdmin::DISCRIMINATOR,
+        registry::SetOrganizationsGated::DISCRIMINATOR,
     ];
 
     *instruction.get_program_id() == crate::ID

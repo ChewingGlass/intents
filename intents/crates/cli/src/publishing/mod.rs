@@ -41,11 +41,21 @@ pub struct StepTransaction {
     pub intent: Option<RegistryIntent>,
 }
 
-/// A registry interface by name, such as `registry.publish`, and its inputs other than the
-/// authority, which is the vault of the multisig that proposes it.
+/// A registry interface by name, such as `registry.publish`, and its inputs other than `signer`,
+/// which is the vault of the multisig that proposes it.
 pub struct RegistryIntent {
     pub interface: &'static str,
+    pub signer: &'static str,
     pub inputs: serde_json::Map<String, serde_json::Value>,
+}
+
+impl RegistryIntent {
+    /// An intent whose signer input is `authority`, as in most registry interfaces.
+    pub fn by_authority(interface: &'static str, inputs: &[(&str, serde_json::Value)]) -> Self {
+        let inputs = inputs.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect();
+
+        Self { interface, signer: "authority", inputs }
+    }
 }
 
 /// Which neighbour of a new version a publish names.

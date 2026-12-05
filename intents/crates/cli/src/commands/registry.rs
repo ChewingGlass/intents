@@ -10,9 +10,6 @@
 use std::collections::HashMap;
 use std::path::PathBuf;
 
-use serde_json::{json, Map, Value};
-
-use sdp_intents_client::json::base58;
 use sdp_intents_client::{Client, Keypair, Signer as _};
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
 use sdp_intents_registry_client::{RegistryInstruction, REGISTRY_PROGRAM};
@@ -22,7 +19,8 @@ use crate::acting::Actor;
 use crate::args::{address, keypair};
 use crate::lint::{CheckedTree, Outcome};
 use crate::output::Format;
-use crate::sync::{RegistryIntent, Step, StepSigner, Sync};
+use crate::proposing::{Multisig, Proposer};
+use crate::sync::{Step, StepSigner, Sync};
 use crate::tree::Tree;
 
 /// The budget of each registry transaction. The largest, `publish`, hashes a document of at most
@@ -129,66 +127,6 @@ pub(crate) fn send(client: &Client, keypair: &Keypair, instructions: Vec<Instruc
     client.send(&transaction, &[keypair]).map(|_| ()).map_err(|error| error.to_string())
 }
 
-/// A multisig, with the vault that its `multisig.state` read names.
-struct Multisig {
-    address: Address,
-    vault: Address,
-}
-
-/// What proposes each step to the multisig, and with `--execute` approves and executes it.
-struct Proposer<'a> {
-    actor: &'a Actor<'a>,
-    multisig: Multisig,
-    execute: bool,
-}
-
-impl Proposer<'_> {
-    /// Proposes `intent` at the multisig's next index, with the vault as its authority. The vote's
-    /// witness is the proposed intent, which the vault pays for.
-    fn propose(&self, intent: &RegistryIntent) -> Result<(), String> {
-        let registry = self.actor.action(intent.interface)?;
-        let vault = Value::from(base58(&self.multisig.vault));
-        let mut inputs = intent.inputs.clone();
-        inputs.insert("authority".to_owned(), vault.clone());
-        let stated =
-            json!({ "interface": registry.interface, "implementation": registry.implementation, "inputs": inputs });
-
-        let proposal = self
-            .actor
-            .intent(&self.actor.action("multisig.propose")?, self.inputs(&[("transaction", stated.clone())]))?;
-        let index = proposal.pointer("/inputs/transactionIndex").cloned().ok_or("the proposal has no index")?;
-        let sent = self.actor.send(proposal, &[], &[])?;
-        println!("  proposed as transaction {index}: {}\n    {}", sent.signature, sent.message);
-
-        if !self.execute {
-            return Ok(());
-        }
-
-        let mut witness = stated;
-
-        if let Some(fields) = witness.as_object_mut() {
-            fields.insert("rentPayer".to_owned(), vault);
-        }
-
-        for vote in ["multisig.approve", "multisig.execute"] {
-            let action = self.actor.action(vote)?;
-            let intent = self.actor.intent(&action, self.inputs(&[("transactionIndex", index.clone())]))?;
-            let sent = self.actor.send(intent, core::slice::from_ref(&witness), &[])?;
-            println!("  {vote}: {}", sent.signature);
-        }
-
-        Ok(())
-    }
-
-    /// The member and the multisig, then `extra`.
-    fn inputs(&self, extra: &[(&str, Value)]) -> Map<String, Value> {
-        let member = base58(&self.actor.address());
-        let fixed = [("member", Value::from(member)), ("multisig", Value::from(base58(&self.multisig.address)))];
-
-        fixed.into_iter().chain(extra.iter().cloned()).map(|(name, value)| (name.to_owned(), value)).collect()
-    }
-}
-
 /// The signer, the checked tree, the multisig, and the steps that the registry still needs.
 struct Planned {
     keypair: Keypair,
@@ -221,13 +159,8 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
     let multisig = multisig
         .map(|multisig| {
             let actor = Actor { client, catalog: checked.catalog(), settings: checked.settings(), keypair: &keypair };
-            let state = actor.read(
-                "multisig.state",
-                [("multisig".to_owned(), Value::from(base58(&multisig)))].into_iter().collect(),
-            )?;
-            let vault = state.get("vault").and_then(Value::as_str).and_then(sdp_intents_client::json::from_base58);
 
-            Ok::<_, String>(Multisig { address: multisig, vault: vault.ok_or("the multisig's state names no vault")? })
+            Multisig::read(&actor, multisig)
         })
         .transpose()?;
     let authority = multisig.as_ref().map_or(writer, |multisig| multisig.vault);

@@ -1,0 +1,52 @@
+{
+  "spec": "sdp-intents@1.9",
+  "kind": "implementation",
+  "id": "chewing.glass/sdp.registry.createOrganization",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/registry.createOrganization@^1",
+  "message": "create the organization {inputs.name} with the authority {inputs.authority}, as {inputs.creator}",
+  "recipe": {
+    "kind": "program",
+    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+    "stableBuild": true,
+    "accounts": [
+      {
+        "name": "authority",
+        "address": "{inputs.creator}"
+      }
+    ],
+    "data": [
+      {
+        "value": "3f5a361f69ea5288",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.name}",
+        "encoding": "borsh"
+      },
+      {
+        "value": "{inputs.authority}",
+        "encoding": "address"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+      ]
+    }
+  ],
+  "funderSlots": [
+    {
+      "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+      "dataPrefix": "3cadb1277a1744b9",
+      "account": "0"
+    }
+  ]
+}

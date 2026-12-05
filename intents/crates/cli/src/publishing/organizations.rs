@@ -3,7 +3,9 @@ use sdp_intents_registry_client::{self as registry, OrganizationView};
 
 use crate::lint::publisher;
 
-use super::{step, Step, StepSigner, StepTransaction, Sync};
+use serde_json::Value;
+
+use super::{intent_step, RegistryIntent, Step, StepSigner, StepTransaction, Sync};
 impl Sync<'_> {
     /// Each step signs as the organization authority, so an organization that the registry holds
     /// must have that authority.
@@ -37,10 +39,16 @@ impl Sync<'_> {
         let creator = if signer == StepSigner::Writer { self.writer } else { self.authority };
         let instruction = registry::create_organization(&creator, &creator, name, &self.authority)
             .map_err(|error| error.to_string())?;
+        let inputs = [("name", Value::from(name)), ("authority", Value::from(base58(&self.authority)))];
+        let intent = (signer == StepSigner::Authority).then(|| {
+            let inputs = inputs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
+
+            RegistryIntent { interface: "registry.createOrganization", signer: "creator", inputs }
+        });
 
         Ok(Step {
             description: format!("create the organization {name}"),
-            transactions: vec![StepTransaction { signer, instructions: vec![instruction], intent: None }],
+            transactions: vec![StepTransaction { signer, instructions: vec![instruction], intent }],
         })
     }
 
@@ -78,8 +86,9 @@ impl Sync<'_> {
 
         (current != wanted).then(|| {
             let instruction = registry::set_organization_authority(&publisher(name), &current, &wanted);
+            let intent = super::indexes::authority_move(name, "organization", &wanted);
 
-            Ok(step(format!("move the authority of {name} to {}", base58(&wanted)), vec![instruction]))
+            Ok(intent_step(format!("move the authority of {name} to {}", base58(&wanted)), vec![instruction], intent))
         })
     }
 }

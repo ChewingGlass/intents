@@ -1,0 +1,56 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/registry.addLabels",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/sdp.registry.addLabels": [
+        "1.0.0"
+      ]
+    }
+  },
+  "inputs": [
+    {
+      "name": "authority",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "organization",
+      "type": "string"
+    },
+    {
+      "name": "list",
+      "type": "string"
+    },
+    {
+      "name": "addresses",
+      "type": {
+        "array": "address"
+      }
+    },
+    {
+      "name": "labels",
+      "type": {
+        "array": "string"
+      }
+    },
+    {
+      "name": "kinds",
+      "type": {
+        "array": "string"
+      }
+    }
+  ],
+  "outputs": [],
+  "display": "Label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in list {inputs.list} of {inputs.organization}",
+  "postConditions": [
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.authority}"
+      }
+    }
+  ]
+}

@@ -22,10 +22,7 @@ impl Sync<'_> {
 
         let instruction = self.change(interface, index).set_approval_policy(wanted);
         let inputs = [("interface", Value::from(interface.to_string())), ("approveNewVersions", Value::Bool(wanted))];
-        let intent = RegistryIntent {
-            interface: "registry.setApprovalPolicy",
-            inputs: inputs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect(),
-        };
+        let intent = RegistryIntent::by_authority("registry.setApprovalPolicy", &inputs);
         let description = format!("set approveNewVersions of {interface} to {wanted}");
 
         Ok(Some(intent_step(description, vec![instruction], intent)))
@@ -74,10 +71,7 @@ impl Sync<'_> {
                     ("interface", Value::from(interface.to_string())),
                     ("implementation", Value::from(versioned.clone())),
                 ];
-                let intent = RegistryIntent {
-                    interface: "registry.approve",
-                    inputs: inputs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect(),
-                };
+                let intent = RegistryIntent::by_authority("registry.approve", &inputs);
                 steps.push(intent_step(
                     format!("approve {versioned}"),
                     vec![approval.approve_version(version)],

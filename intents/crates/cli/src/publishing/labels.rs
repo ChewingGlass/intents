@@ -6,7 +6,11 @@ use sdp_intents_spec::Address;
 use crate::labels::LabelsList;
 use crate::lint::publisher;
 
-use super::{step, Step, Sync};
+use serde_json::Value;
+
+use sdp_intents_client::json::base58;
+
+use super::{intent_step, RegistryIntent, Step, Sync};
 const LIST_BATCH: usize = 8;
 impl Sync<'_> {
     pub(super) fn list_steps(&self, list: &LabelsList) -> Result<Vec<Step>, String> {
@@ -18,18 +22,34 @@ impl Sync<'_> {
 
         let ListChanges { removed, added } = list_changes(&held, &list.entries);
         let id = format!("{}/{}", list.organization, list.name);
+        let organization = ("organization", Value::from(list.organization.as_str()));
+        let name = ("list", Value::from(list.name.as_str()));
 
         let removals = removed.chunks(LIST_BATCH).map(|chunk| {
             let instruction = registry::remove_labels(&self.authority, &self.authority, &owner, &list.name, chunk)
                 .map_err(|error| error.to_string())?;
 
-            Ok(step(format!("remove {} labels from {id}", chunk.len()), vec![instruction]))
+            let addresses: Vec<Value> = chunk.iter().map(|address| Value::from(base58(address))).collect();
+            let inputs = [organization.clone(), name.clone(), ("addresses", Value::Array(addresses))];
+            let intent = RegistryIntent::by_authority("registry.removeLabels", &inputs);
+
+            Ok(intent_step(format!("remove {} labels from {id}", chunk.len()), vec![instruction], intent))
         });
         let additions = added.chunks(LIST_BATCH).map(|chunk| {
             let instruction = registry::add_labels(&self.authority, &self.authority, &owner, &list.name, chunk)
                 .map_err(|error| error.to_string())?;
 
-            Ok(step(format!("label {} addresses in {id}", chunk.len()), vec![instruction]))
+            let column = |field: fn(&LabelEntry) -> Value| Value::Array(chunk.iter().map(field).collect());
+            let inputs = [
+                organization.clone(),
+                name.clone(),
+                ("addresses", column(|entry| Value::from(base58(&entry.address)))),
+                ("labels", column(|entry| Value::from(entry.label.as_str()))),
+                ("kinds", column(|entry| Value::from(entry.kind.as_str()))),
+            ];
+            let intent = RegistryIntent::by_authority("registry.addLabels", &inputs);
+
+            Ok(intent_step(format!("label {} addresses in {id}", chunk.len()), vec![instruction], intent))
         });
 
         removals.chain(additions).collect()

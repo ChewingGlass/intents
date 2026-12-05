@@ -148,11 +148,11 @@ impl Sync<'_> {
             higher_version: self.neighbour(document, Side::Higher)?,
         };
 
-        let inputs = [("buffer".to_owned(), serde_json::Value::from(sdp_intents_client::json::base58(&buffer)))];
+        let inputs = [("buffer", serde_json::Value::from(sdp_intents_client::json::base58(&buffer)))];
         let publish = StepTransaction {
             signer: StepSigner::Authority,
             instructions: vec![publication.instruction(&document_hash)],
-            intent: Some(RegistryIntent { interface: "registry.publish", inputs: inputs.into_iter().collect() }),
+            intent: Some(RegistryIntent::by_authority("registry.publish", &inputs)),
         };
 
         let transactions = writes.into_iter().chain([publish]).collect();
