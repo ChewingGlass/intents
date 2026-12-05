@@ -4,7 +4,7 @@
   "id": "chewing.glass/sdp.registry.approve",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/registry.approve@^1.1",
+  "implements": "chewing.glass/registry.approve@^1.2",
   "message": "approve {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}; {outputs.laterVersions}",
   "recipe": {
     "kind": "program",

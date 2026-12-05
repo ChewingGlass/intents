@@ -4,7 +4,7 @@
   "id": "chewing.glass/hastra.wylds.vault.cancelRequest",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/vault.cancelRequest@^1.1",
+  "implements": "chewing.glass/vault.cancelRequest@^1.2",
   "annotations": {
     "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2."
   },

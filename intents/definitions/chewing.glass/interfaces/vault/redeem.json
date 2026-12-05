@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/hastra.wylds.vault.redeem": ["2.0.0"]
+      "chewing.glass/hastra.wylds.vault.redeem": ["2.0.1"]
     }
   },
   "settlement": "async",

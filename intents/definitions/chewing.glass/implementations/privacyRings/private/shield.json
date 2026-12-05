@@ -4,7 +4,7 @@
   "id": "chewing.glass/privacyRings.private.shield",
   "version": "2.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/private.shield@^2",
+  "implements": "chewing.glass/private.shield@^2.1",
   "message": "shield {inputs.amount} of {inputs.mint} from {inputs.owner} into Solana Privacy Rings default ring",
   "recipe": {
     "kind": "shielded",

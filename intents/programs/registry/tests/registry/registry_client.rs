@@ -199,7 +199,7 @@ fn reads_the_accounts_that_the_registry_writes() {
     assert!(!interface.approve_new_versions());
 
     let implementation = read(&accounts.implementation_index);
-    let version = SemverV1 { major: PodU16::new(1), minor: PodU16::new(0), patch: PodU16::new(0) };
+    let version = SemverV1 { major: PodU16::new(1), minor: PodU16::new(0), patch: PodU16::new(1) };
     let entry = IndexView::parse(&implementation).unwrap().entry(&version).unwrap();
     assert!(entry.approved && !entry.removed);
 

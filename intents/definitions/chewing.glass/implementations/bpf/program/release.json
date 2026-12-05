@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
   "id": "chewing.glass/bpf.program.release",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/program.release@^1.2",
+  "implements": "chewing.glass/program.release@^1.3",
   "message": "release",
   "recipe": {
     "kind": "flow",

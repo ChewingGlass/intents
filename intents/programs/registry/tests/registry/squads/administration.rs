@@ -75,7 +75,7 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     registry_setup(&mut setup).unwrap();
     let approval = format!(
         "approve chewing.glass/bpf.program.upgrade@1.1.0 for chewing.glass/program.upgrade as {VAULT_LABEL}; approved versions \
-         after: 1.0.1, 1.1.0"
+         after: 1.0.2, 1.1.0"
     );
 
     let plan = propose_approval(&setup, &member.pubkey()).unwrap();

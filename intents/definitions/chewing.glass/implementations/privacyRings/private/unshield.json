@@ -4,7 +4,7 @@
   "id": "chewing.glass/privacyRings.private.unshield",
   "version": "2.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/private.unshield@^2",
+  "implements": "chewing.glass/private.unshield@^2.1",
   "message": "unshield {inputs.amount} of {inputs.mint} from private balance of {inputs.owner} to {inputs.to}, in Solana Privacy Rings default ring",
   "recipe": {
     "kind": "shielded",

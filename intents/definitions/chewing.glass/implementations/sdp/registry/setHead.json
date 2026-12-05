@@ -4,7 +4,7 @@
   "id": "chewing.glass/sdp.registry.setHead",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/registry.setHead@^1.2",
+  "implements": "chewing.glass/registry.setHead@^1.3",
   "message": "make {outputs.kind} {inputs.document} head as {inputs.authority}, in place of {outputs.previous}",
   "recipe": {
     "kind": "program",

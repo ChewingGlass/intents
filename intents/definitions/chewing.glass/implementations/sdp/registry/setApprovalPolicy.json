@@ -4,7 +4,7 @@
   "id": "chewing.glass/sdp.registry.setApprovalPolicy",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/registry.setApprovalPolicy@^1.1",
+  "implements": "chewing.glass/registry.setApprovalPolicy@^1.2",
   "message": "set approval policy of interface {inputs.interface} as {inputs.authority}, approving new versions {inputs.approveNewVersions}, to: {outputs.policy}; in place of: {outputs.previous}",
   "recipe": {
     "kind": "program",

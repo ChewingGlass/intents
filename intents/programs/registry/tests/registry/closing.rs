@@ -104,7 +104,7 @@ fn an_inflow_to_a_closed_account_is_refused() {
     let implementation = read(&format!("implementations/{IMPLEMENTATION}")).unwrap().replace(
         r#""postConditions": ["#,
         r#""postConditions": [
-    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.least}" }, "message": "{inputs.owner} receives at least {inputs.least} of {inputs.mint}" },"#,
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.least}" } },"#,
     );
     let setup = setup(&interface, &implementation).unwrap();
 

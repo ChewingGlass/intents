@@ -4,7 +4,7 @@
   "id": "chewing.glass/splToken.create",
   "version": "3.1.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.create@^3.1",
+  "implements": "chewing.glass/token.create@^3.2",
   "reads": { "quote": "chewing.glass/splToken.create.quote@^1" },
   "annotations": {
     "release": "SPL Token InitializeMint2 and Metaplex Token Metadata CreateMetadataAccountV3, as mpl-token-metadata states it.",

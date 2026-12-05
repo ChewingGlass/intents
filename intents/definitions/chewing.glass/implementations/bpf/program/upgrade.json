@@ -4,7 +4,7 @@
   "id": "chewing.glass/bpf.program.upgrade",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/program.upgrade@^1.1",
+  "implements": "chewing.glass/program.upgrade@^1.2",
   "applies": [
     {
       "account": "{inputs.program}",

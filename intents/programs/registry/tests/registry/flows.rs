@@ -18,14 +18,21 @@ use crate::svm::{failure, funded, lamports, registry_admin, send, svm, unconfigu
 const INTERFACE: &str = "token.transfer";
 const IMPLEMENTATION: &str = "system.token.transfer";
 
-fn interface_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
-    let text = definitions::TOKEN_TRANSFER.replace(r#""version": "1.0.0""#, &format!(r#""version": "{version}""#));
+pub(crate) fn interface_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
+    let text = definitions::TOKEN_TRANSFER.replace(r#""version": "1.1.0""#, &format!(r#""version": "{version}""#));
 
     Ok(catalog(organization).compile_interface(&text).map_err(report)?.bytes.clone())
 }
 
+/// The definitions implement the interface's current version. These tests publish the interface at
+/// 1.0.0 first, so the implementation implements every 1.x.
+fn first_interface(implementation: &str) -> String {
+    implementation.replace("chewing.glass/token.transfer@^1.1", "chewing.glass/token.transfer@^1")
+}
+
 fn implementation_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
-    let text = definitions::SYSTEM_TRANSFER.replace(r#""version": "1.0.0""#, &format!(r#""version": "{version}""#));
+    let text = first_interface(definitions::SYSTEM_TRANSFER)
+        .replace(r#""version": "1.0.1""#, &format!(r#""version": "{version}""#));
     let mut catalog = catalog(organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
 
@@ -376,7 +383,7 @@ fn publish_refuses_a_name_that_is_not_its_ids() {
 /// `token.transfer` at `version`, with its first two inputs swapped.
 fn swapped_interface_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
     let text =
-        definitions::TOKEN_TRANSFER.replace(r#""version": "1.0.0""#, &format!(r#""version": "{version}""#)).replace(
+        definitions::TOKEN_TRANSFER.replace(r#""version": "1.1.0""#, &format!(r#""version": "{version}""#)).replace(
             r#"{ "name": "from", "type": "address", "signer": true },
     { "name": "to", "type": "address" },"#,
             r#"{ "name": "to", "type": "address" },
@@ -572,7 +579,7 @@ pub fn flow_catalog(
     );
     let mut catalog = catalog(organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
-    let step = if remote_step { remote_text("1.0.0") } else { definitions::SYSTEM_TRANSFER.to_owned() };
+    let step = if remote_step { remote_text("1.0.0") } else { first_interface(definitions::SYSTEM_TRANSFER) };
     catalog.compile_implementation(&step).map_err(report)?;
 
     let bytes = catalog.compile_implementation(&text).map_err(report)?.bytes.clone();
@@ -718,7 +725,8 @@ fn publish_refuses_an_implementation_of_another_cluster() {
     let interface_index = organization.create_interface(&mut svm, INTERFACE).unwrap();
     organization.publish(&mut svm, INTERFACE, &interface_document(&organization, "1.0.0").unwrap(), None).unwrap();
     organization.create_implementation(&mut svm, IMPLEMENTATION, &interface_index).unwrap();
-    let devnet = definitions::SYSTEM_TRANSFER.replace("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "devnet");
+    let devnet =
+        first_interface(definitions::SYSTEM_TRANSFER).replace("5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "devnet");
     let mut catalog = catalog(&organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).unwrap();
     let document = catalog.compile_implementation(&devnet).unwrap().bytes.clone();

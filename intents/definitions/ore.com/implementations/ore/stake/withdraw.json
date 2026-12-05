@@ -4,7 +4,7 @@
   "id": "ore.com/ore.stake.withdraw",
   "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "ore.com/stake.withdraw@^1",
+  "implements": "ore.com/stake.withdraw@^1.1",
   "annotations": {
     "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
   },

@@ -143,11 +143,28 @@ fn a_seed_funded_after_the_plan_does_not_fail_it() {
     assert_eq!(field::<32>(&setup.svm, &stake_address(&owner, 0).unwrap(), VOTER), Some(VOTE.to_bytes()));
 }
 
+/// The implementation's `applies` check refuses less than the minimum delegation before the
+/// builder runs. Without the check, the builder refuses a zero amount itself.
 #[test]
 fn a_zero_amount_is_refused() {
     let setup = setup().unwrap();
 
-    let result = prepare(&setup.svm, &documents(&setup, 0).unwrap());
+    let refused = prepare(&setup.svm, &documents(&setup, 0).unwrap());
+    assert!(matches!(refused, Err(PlanError::Engine(_))), "{:?}", refused.err());
+
+    let minimum = r#",
+    { "value": "{inputs.amount}", "atLeast": "1000000000", "message": "the stake program delegates at least 1 SOL" }"#;
+    let unchecked = IMPLEMENTATION.replacen(minimum, "", 1);
+    assert_ne!(unchecked, IMPLEMENTATION, "the implementation states the minimum");
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/stake.delegate@^1",
+  "implementation": "chewing.glass/stakeProgram.delegate@^1",
+  "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "0" }}, "options": {{ "verifyIntent": false }} }}"#,
+        setup.owner.pubkey(),
+    );
+    let documents =
+        Documents::compile(&[INTERFACE], &[unchecked.as_str()], &intent, &setup.fee_payer.pubkey()).unwrap();
+    let result = prepare(&setup.svm, &documents);
 
     let refusal = Refusal::ZeroAmount;
     let expected = PlanError::Refused { code: refusal.code().into(), message: refusal.message().into() };

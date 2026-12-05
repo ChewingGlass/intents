@@ -101,7 +101,7 @@ fn the_implementation_line_uses_its_own_organization() {
     let documents = Documents::from_compiled(catalog.compile_intent(&text).unwrap(), &setup.fee_payer.pubkey());
     let plan = prepare_intents(&setup.svm, &[&documents]).unwrap();
 
-    assert!(plan.message.starts_with("publisher.example/transfer@1.0.0\n\n"));
+    assert!(plan.message.starts_with("publisher.example/transfer@1.0.1\n\n"));
     assert!(!plan.message.contains("Interface:"));
     assert_eq!(verify(&setup.svm, &plan.transaction).unwrap().message, plan.message);
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
@@ -130,7 +130,7 @@ fn an_intent_without_verify_intent_is_not_in_the_message() {
     let verified = verify(&setup.svm, &plan.transaction).unwrap();
 
     assert_ne!(verified.message, plan.message);
-    assert_eq!(verified.message.matches("chewing.glass/system.token.transfer@1.0.0").count(), 1);
+    assert_eq!(verified.message.matches("chewing.glass/system.token.transfer@1.0.1").count(), 1);
     assert!(!verified.message.contains("||"));
     assert_eq!(verified.unverified, (8..plan.transaction.instructions.len()).collect::<Vec<_>>());
 }
@@ -221,6 +221,8 @@ fn verify_intent_checks_a_step_against_its_flow() {
     let organization = &setup.published.organization;
     let interface_index = setup.published.accounts.interface_index;
     let flow_index = organization.create_implementation(&mut setup.svm, "flow-transfer", &interface_index).unwrap();
+    let first = crate::flows::interface_document(organization, "1.0.0").unwrap();
+    organization.publish(&mut setup.svm, "token.transfer", &first, None).unwrap();
     let (catalog, flow) = crate::flows::flow_catalog(organization, "1.0.0", false).unwrap();
     organization.publish(&mut setup.svm, "flow-transfer", &flow, Some(interface_index)).unwrap();
 

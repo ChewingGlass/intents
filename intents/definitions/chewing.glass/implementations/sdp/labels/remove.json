@@ -4,7 +4,7 @@
   "id": "chewing.glass/sdp.labels.remove",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/labels.remove@^1.1",
+  "implements": "chewing.glass/labels.remove@^1.2",
   "message": "forget labels of {inputs.addresses} in book of {inputs.owner}",
   "recipe": {
     "kind": "static",

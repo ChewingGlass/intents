@@ -4,7 +4,7 @@
   "id": "chewing.glass/sdp.registry.publish",
   "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/registry.publish@^1.1",
+  "implements": "chewing.glass/registry.publish@^1.2",
   "message": "publish {outputs.kind} {outputs.document} from buffer {inputs.buffer} as {inputs.authority}; its SHA-256 is {outputs.documentHash}; {outputs.effects}",
   "recipe": {
     "kind": "program",

@@ -4,7 +4,7 @@
   "id": "chewing.glass/squads.v4.proposeTimeLock",
   "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.proposeTimeLock@^1.1",
+  "implements": "chewing.glass/multisig.proposeTimeLock@^1.2",
   "reads": { "next": "chewing.glass/squads.v4.propose.quote@^1" },
   "applies": [
     {
