@@ -7,7 +7,7 @@ import { Input } from "@solana/ui/input";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
-import { readMultisig } from "@/devnet/multisig-reading";
+import { findMultisig } from "@/devnet/multisig-reading";
 import { isAddress, short } from "./addresses";
 
 import { type MultisigAccount, memberName, type WalletState } from "./data";
@@ -58,7 +58,7 @@ type Lookup =
 async function lookUp(address: string, wallet: WalletState): Promise<Lookup> {
   if (!isAddress(address)) return { kind: "notAddress" };
 
-  const read = await readMultisig(address);
+  const read = await findMultisig(address, wallet.offered, wallet.vault);
   if (read === null) return { kind: "notMultisig" };
   if (!read.members.includes(wallet.vault)) return { kind: "notMember" };
 
@@ -100,7 +100,9 @@ function AddForm(props: Props) {
         <p className="type-body-xs text-danger">{describeUnknown(finding.error)}</p>
       )}
       {lookup?.kind === "notMultisig" && (
-        <p className="type-body-xs text-danger">That address holds no Squads multisig.</p>
+        <p className="type-body-xs text-danger">
+          That address holds no multisig that the registry reads.
+        </p>
       )}
       {lookup?.kind === "notAddress" && (
         <p className="type-body-xs text-danger">That is not a Solana address.</p>

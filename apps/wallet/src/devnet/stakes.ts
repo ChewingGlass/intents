@@ -1,15 +1,12 @@
 // Staking on devnet: the validators to offer, and the vault's stake accounts.
 
-import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 import { z } from "zod";
-import { LAMPORTS_PER_SOL, type RawAccount, rpc } from "@/devnet/rpc";
-import { addressWithSeed } from "@/devnet/seeds";
-import type { StakePosition, StakeStatus, Validator } from "@/positions";
+import { offeredRead, readImplementation, runRead } from "@/devnet/reads";
+import { LAMPORTS_PER_SOL, rpc } from "@/devnet/rpc";
+import type { Offered } from "@/model/offered";
+import type { StakePosition, Validator } from "@/positions";
 
-export const STAKE_PROGRAM = "Stake11111111111111111111111111111111111111";
 const VALIDATORS_SHOWN = 6;
-/// `u64::MAX`, which a stake that is not deactivating holds as its deactivation epoch.
-const NOT_DEACTIVATING = 2n ** 64n - 1n;
 
 const VoteAccounts = z.object({
   current: z.array(
@@ -32,54 +29,46 @@ export async function loadValidators(): Promise<Validator[]> {
     }));
 }
 
-function status(activation: bigint, deactivation: bigint, epoch: bigint): StakeStatus {
-  if (deactivation !== NOT_DEACTIVATING) return "deactivating";
-  return activation >= epoch ? "activating" : "active";
-}
+const StakeList = z
+  .object({
+    accounts: z.array(z.string()),
+    validators: z.array(z.string()),
+    amounts: z.array(z.string().regex(/^\d+$/)),
+    statuses: z.array(z.enum(["activating", "active", "deactivating"])),
+  })
+  .refine(
+    (list) =>
+      [list.validators, list.amounts, list.statuses].every(
+        (column) => column.length === list.accounts.length
+      ),
+    "the stake list's outputs differ in length"
+  );
 
-/// The stake builder's seeds, `stake:0` to `stake:27` (`programs/stake-builder`, `SEED_ROUNDS`).
-const STAKE_SEEDS = 28;
-/// `StakeStateV2::Stake`, then the delegation's voter, stake, activation and deactivation epochs.
-const STAKE_STATE = 2;
-const VOTER = 124;
-const DELEGATED = 156;
-const ACTIVATION_EPOCH = 164;
-const DEACTIVATION_EPOCH = 172;
-
-/// The vault's stake account addresses, at the builder's seeds from the vault.
-export function stakeAddresses(vault: string): Promise<string[]> {
-  const seeds = Array.from({ length: STAKE_SEEDS }, (_, index) => `stake:${index}`);
-
-  return Promise.all(seeds.map((seed) => addressWithSeed(vault, seed, STAKE_PROGRAM)));
-}
-
-/// The delegated stake in `account`, or `null` for an address with no delegated stake account.
-export function stakeAt(
-  address: string,
-  account: RawAccount | null,
-  epoch: bigint,
+/// The vault's delegated stake accounts, as the offered `stake.list` read lists them. Its builder
+/// reads every seed that its delegations take.
+export async function readStakes(
+  offered: Offered,
+  owner: string,
   validators: Validator[]
-): StakePosition | null {
-  if (account === null || account.owner !== STAKE_PROGRAM) return null;
+): Promise<StakePosition[]> {
+  const read = offeredRead(offered, "stake.list");
+  if (read === null) return [];
 
-  const data = fromBase64(account.data[0]);
-  if (data.length < DEACTIVATION_EPOCH + 8) return null;
+  const inputs = { owner };
+  const list = StakeList.parse(
+    await runRead(read, await readImplementation(read, inputs, owner), inputs)
+  );
 
-  const view = new DataView(data.buffer, data.byteOffset);
-  if (view.getUint32(0, true) !== STAKE_STATE) return null;
+  return list.accounts.map((account, at) => {
+    const voter = list.validators[at] ?? "";
+    const named = validators.find((validator) => validator.vote === voter)?.name;
 
-  const voter = base58(data.subarray(VOTER, VOTER + 32));
-  const named = validators.find((validator) => validator.vote === voter)?.name;
-
-  return {
-    id: address,
-    account: address,
-    validator: named ?? `Validator ${voter}`,
-    amount: Number(view.getBigUint64(DELEGATED, true)) / LAMPORTS_PER_SOL,
-    status: status(
-      view.getBigUint64(ACTIVATION_EPOCH, true),
-      view.getBigUint64(DEACTIVATION_EPOCH, true),
-      epoch
-    ),
-  };
+    return {
+      id: account,
+      account,
+      validator: named ?? `Validator ${voter}`,
+      amount: Number(list.amounts[at]) / LAMPORTS_PER_SOL,
+      status: list.statuses[at] ?? "active",
+    };
+  });
 }

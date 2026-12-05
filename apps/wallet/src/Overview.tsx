@@ -24,12 +24,13 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
   const native = wallet.stakes.filter((s) => s.status !== "deactivating");
   const staked =
     native.reduce((total, s) => total + s.amount, 0) +
-    wallet.liquid.reduce((total, stake) => total + stake.sol, 0);
+    wallet.liquid.reduce((total, stake) => total + stake.value, 0);
   const stakedWith = [
     ...native.map((s) => s.validator),
-    ...wallet.liquid.map((stake) => stake.pool.name),
+    ...wallet.liquid.map((stake) => stake.label),
   ];
-  const earning = wallet.earn.map((p) => `${format(p.value)} ${p.asset}`);
+  const earning = wallet.earn.map((p) => `${format(p.value)} ${p.symbol}`);
+  const lentWith = [...new Set(wallet.earn.map((p) => p.label))].join(", ");
 
   return (
     <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Balances">
@@ -61,7 +62,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
             ? "Nothing lent yet"
             : earning.length > 1
               ? `And ${earning.slice(1).join(" · ")}`
-              : "On Kamino Lend"}
+              : `With ${lentWith}`}
         </Card.Description>
       </Card.Root>
     </section>
@@ -95,17 +96,17 @@ export function Positions(props: { wallet: WalletState }) {
           </List.Item>
         ))}
         {props.wallet.earn.map((position) => (
-          <List.Item key={position.asset}>
+          <List.Item key={position.place}>
             <List.Media>
-              <Avatar.Root size="md" color={position.asset === "SOL" ? "violet" : "sky"}>
-                <Avatar.Fallback>K</Avatar.Fallback>
+              <Avatar.Root size="md" color={position.symbol === "SOL" ? "violet" : "sky"}>
+                <Avatar.Fallback>{position.label.slice(0, 1)}</Avatar.Fallback>
               </Avatar.Root>
             </List.Media>
             <List.Content>
               <List.Title>
-                {format(position.value)} {position.asset} lent
+                {format(position.value)} {position.symbol} lent
               </List.Title>
-              <List.Description>With Kamino Lend</List.Description>
+              <List.Description>With {position.label}</List.Description>
             </List.Content>
           </List.Item>
         ))}

@@ -5,7 +5,7 @@ import type { KeptOutput } from "@sdp/intents-client/service";
 
 import { short } from "./addresses";
 import type { Offered } from "./model/offered";
-import type { EarnPosition, LiquidStake, StakePosition, Validator } from "./positions";
+import type { StakePosition, Validator, ValuedPosition } from "./positions";
 import type { Holding } from "./tokens";
 
 export interface Contact {
@@ -30,7 +30,7 @@ export interface Proposal {
   approvals: string[];
 }
 
-/// A Squads multisig that the vault is a member of. The name is the person's own label for it.
+/// A multisig that the vault is a member of. The name is the person's own label for it.
 export interface MultisigAccount {
   name: string;
   address: string;
@@ -61,8 +61,10 @@ export interface WalletState {
   ownerWallet: string;
   holdings: Holding[];
   stakes: StakePosition[];
-  earn: EarnPosition[];
-  liquid: LiquidStake[];
+  /// The tokens that a vault's read values, such as lent assets' shares.
+  earn: ValuedPosition[];
+  /// The liquid staking tokens, valued in SOL by their pools' reads.
+  liquid: ValuedPosition[];
   collectibles: Collectible[];
   multisigs: MultisigAccount[];
   /** The validators that devnet lists. */

@@ -107,11 +107,15 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
   const queryClient = useQueryClient();
   const [saved, setSaved] = useState(() => savedMultisigs(session.bunker.vault));
   const [activity, setActivity] = useState<Activity[]>([]);
-  const vault = useVault(session.bunker.vault);
+  const offered = useOffered(organizations);
+  const vault = useVault(session.bunker.vault, offered.data);
   const book = useBook(session.bunker.vault);
   const validators = useValidators();
-  const offered = useOffered(organizations);
-  const multisigReads = useMultisigs(saved.map((entry) => entry.address));
+  const multisigReads = useMultisigs(
+    saved.map((entry) => entry.address),
+    offered.data,
+    session.bunker.vault
+  );
   const reading = vault.data;
   const multisigs = saved.flatMap((entry, at) => {
     const read = multisigReads[at]?.data;

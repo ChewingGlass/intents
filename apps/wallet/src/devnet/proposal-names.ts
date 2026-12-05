@@ -1,6 +1,6 @@
 // What a stored vault transaction does: the display of the intent that its first check holds, such as
 // "Send 1 SOL to bob", or its interface's name when the display does not render (`DESIGN.md`,
-// 4.7.1). A vote's own text renders the whole intent. A transaction never changes after Squads
+// 4.7.1). A vote's own text renders the whole intent. A transaction never changes after the multisig
 // stores it, so the page keeps each answer it reads.
 
 import { service } from "@/devnet/config";

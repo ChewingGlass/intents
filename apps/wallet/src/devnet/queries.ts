@@ -6,12 +6,11 @@ import { useEffect, useState } from "react";
 
 import type { Contact } from "@/data";
 import { service } from "@/devnet/config";
-import { fail } from "@/devnet/errors";
 import { readMultisig } from "@/devnet/multisig-reading";
 import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
-import { discover } from "@/model/offered";
+import { discover, NOTHING_OFFERED, type Offered } from "@/model/offered";
 
 /// Only the owner's actions, which refresh the reads when they land, and incoming transfers change
 /// the vault. So the page reads it again each minute, and when the person comes back to the tab.
@@ -45,13 +44,18 @@ export function useValidators() {
   });
 }
 
-export function useVault(vault: string) {
+/// The registry's reads value the positions, so the vault waits for what it offers.
+export function useVault(vault: string, offered: Offered | undefined) {
   const validators = useValidators();
 
   return useQuery({
-    queryKey: [...vaultKey(vault), validators.data?.length ?? 0],
-    queryFn: () => readVault(vault, validators.data ?? []),
-    enabled: validators.data !== undefined,
+    queryKey: [
+      ...vaultKey(vault),
+      validators.data?.length ?? 0,
+      [...(offered?.definitions.keys() ?? [])],
+    ],
+    queryFn: () => readVault(vault, offered ?? NOTHING_OFFERED, validators.data ?? []),
+    enabled: validators.data !== undefined && offered !== undefined,
     refetchInterval: VAULT_REFRESH_MS,
     refetchOnWindowFocus: true,
   });
@@ -90,13 +94,12 @@ export function useHistory(vault: string, lists: readonly string[]) {
 
 /// Each multisig the vault belongs to, by its address. Other members vote from their own wallets, so
 /// the page reads the multisigs again on the vault's interval.
-export function useMultisigs(addresses: string[]) {
+export function useMultisigs(addresses: string[], offered: Offered | undefined, vault: string) {
   return useQueries({
     queries: addresses.map((address) => ({
       queryKey: multisigKey(address),
-      queryFn: async () =>
-        (await readMultisig(address)) ??
-        fail({ kind: "notOnDevnet", reason: `${address} is no longer a Squads multisig.` }),
+      queryFn: () => readMultisig(address, offered ?? null, vault),
+      enabled: offered !== undefined,
       refetchInterval: VAULT_REFRESH_MS,
     })),
   });

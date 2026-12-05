@@ -22,11 +22,3 @@ export function u64le(value: bigint): Uint8Array {
 
   return bytes;
 }
-
-export function readU64(bytes: Uint8Array, offset: number): bigint {
-  return dataView(bytes).getBigUint64(offset, true);
-}
-
-export function readU128(bytes: Uint8Array, offset: number): bigint {
-  return readU64(bytes, offset) | (readU64(bytes, offset + 8) << 64n);
-}

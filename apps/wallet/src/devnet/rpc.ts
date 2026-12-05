@@ -89,26 +89,6 @@ export const AccountData = z.nullable(
 
 export type RawAccount = NonNullable<z.infer<typeof AccountData>>;
 
-export interface DataSlice {
-  offset: number;
-  length: number;
-}
-
-/// The account at `address`, or the part of its data in `slice`.
-export async function accountInfo(
-  address: string,
-  slice: DataSlice | null
-): Promise<RawAccount | null> {
-  const dataSlice = slice === null ? {} : { dataSlice: slice };
-  const { value } = await rpc(
-    "getAccountInfo",
-    [address, { encoding: "base64", commitment: "confirmed", ...dataSlice }],
-    z.object({ value: AccountData })
-  );
-
-  return value;
-}
-
 /// Each account in the order of `addresses`, with `null` for one that does not exist.
 export async function multipleAccounts(addresses: string[]): Promise<(RawAccount | null)[]> {
   const { value } = await rpc(
