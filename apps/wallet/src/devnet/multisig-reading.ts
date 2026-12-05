@@ -70,7 +70,12 @@ const ProposalList = z
 
 /// The open proposals. A proposal that changes the multisig states the change in words. One that
 /// runs from the vault is named by the intent that its stored transaction holds.
-function proposalsOf(address: string, outputs: ReadOutputs): Promise<Proposal[]> {
+function proposalsOf(
+  address: string,
+  outputs: ReadOutputs,
+  offered: Offered | null,
+  payer: string
+): Promise<Proposal[]> {
   const list = ProposalList.parse(outputs);
   const counts = list.approvalCounts.map(Number);
   const approvalsAt = (at: number) => {
@@ -83,7 +88,13 @@ function proposalsOf(address: string, outputs: ReadOutputs): Promise<Proposal[]>
       const change = list.changes[at] ?? "";
       const description =
         change === ""
-          ? await storedDescription(address, BigInt(index), list.transactions[at] ?? "")
+          ? await storedDescription(
+              address,
+              BigInt(index),
+              list.transactions[at] ?? "",
+              offered,
+              payer
+            )
           : change;
 
       return {
@@ -115,7 +126,7 @@ export async function readMultisig(
   const vault = text(state, "vault");
   const [holdings, open] = await Promise.all([
     vaultHoldings(vault),
-    proposalsOf(address, proposals),
+    proposalsOf(address, proposals, offered, payer),
   ]);
 
   return {

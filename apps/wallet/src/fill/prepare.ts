@@ -58,7 +58,9 @@ class Preparer {
     readonly feePayer: string
   ) {}
 
-  async intentOf(parsed: Parsed): Promise<IntentRequest> {
+  /// `nested` marks a stated intent, which runs later for another signer. Its implementation's
+  /// stated signers stand in for each new key, so the page makes none.
+  async intentOf(parsed: Parsed, nested = false): Promise<IntentRequest> {
     const { action } = parsed;
     if (action === null) throw new Problem(VIA, "the command names no action");
 
@@ -68,7 +70,7 @@ class Preparer {
       values: parsed.values,
       acting: parsed.acting,
     };
-    const stated = await this.statedInputs(parsed, slot);
+    const stated = await this.statedInputs(parsed, slot, nested);
     const inputs = { ...stated, ...this.defaults(action, stated) };
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
     const converted = { ...inputs, ...chosen.inputs };
@@ -83,10 +85,10 @@ class Preparer {
 
   /// Every input but the defaults: the acting address, new keys, typed values, the scope's value,
   /// a nested intent, and a placeholder for each read's output.
-  private async statedInputs(parsed: Parsed, slot: SlotContext): Promise<Inputs> {
+  private async statedInputs(parsed: Parsed, slot: SlotContext, nested: boolean): Promise<Inputs> {
     const entries = await Promise.all(
       slot.action.definition.inputs.map(async (input): Promise<[string, unknown] | null> => {
-        const value = await this.statedValue(input, parsed, slot);
+        const value = await this.statedValue(input, parsed, slot, nested);
         return value === undefined ? null : [input.name, value];
       })
     );
@@ -95,7 +97,12 @@ class Preparer {
   }
 
   /// The value of an input, or undefined for a default, which `defaults` fills.
-  private async statedValue(input: Input, parsed: Parsed, slot: SlotContext): Promise<unknown> {
+  private async statedValue(
+    input: Input,
+    parsed: Parsed,
+    slot: SlotContext,
+    nested: boolean
+  ): Promise<unknown> {
     const role = roleOf(input);
     const type = slotTypeOf(input);
     const typed = parsed.values[input.name];
@@ -104,7 +111,7 @@ class Preparer {
       case "acting":
         return parsed.acting.address;
       case "newKey":
-        return this.freshKey();
+        return nested ? null : this.freshKey();
       case "read":
         return type === null ? null : placeholderValue(type);
       case "option":
@@ -115,7 +122,7 @@ class Preparer {
       case "stated":
         if (scopeFills(input, parsed.acting.scope)) return parsed.acting.multisig?.address ?? null;
         if (type?.kind === "intent")
-          return parsed.nested === null ? null : this.intentOf(parsed.nested.parsed);
+          return parsed.nested === null ? null : this.intentOf(parsed.nested.parsed, true);
         return type === null
           ? null
           : typedValue(slotStep(input.name, input.name, type), typed ?? "", slot);

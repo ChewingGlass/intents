@@ -78,12 +78,15 @@ export interface InterfaceInput {
 export type PostCondition = Record<string, unknown> & { message?: string };
 
 /// An output, and from spec 1.8 the kind of label that a client keeps for its address, such as
-/// `multisig`.
+/// `multisig`. From spec 1.10 an `intent` output can name the read outputs that give its witness
+/// and the witness's rent payer, which the service fills.
 export interface InterfaceOutput {
   name: string;
   type: string | { array: string };
   display?: { amount?: AmountDisplay };
   labelKind?: string;
+  from?: string;
+  rentPayer?: string;
 }
 
 export interface InterfaceDefinition {
@@ -244,8 +247,8 @@ export interface PlannedInstruction {
   data: string;
 }
 
-/// The intent that a stored transaction holds, which the service read from the transaction that
-/// proposed it (`DESIGN.md`, 4.7). Its amounts are in base units.
+/// The witness of an intent output, which the service read through the read that the interface
+/// names for the output (`DESIGN.md`, 4.21). Its amounts are in base units.
 export interface FoundWitness {
   interface: string;
   implementation: string;
@@ -609,17 +612,6 @@ function idPath(id: string): string {
   return id.split("/").map(encodeURIComponent).join("/");
 }
 
-/// The intent that a Squads vault transaction's stored check holds. The checks run when Squads
-/// executes the transaction, so it runs this intent or fails.
-/// The intent that a Squads transaction's first check holds, and its interface's display, such as
-/// `Send 1 SOL to bob`. A display that does not render, or a transaction with no check, has none.
-export interface StoredIntent {
-  interface: string;
-  implementation: string;
-  inputs: Record<string, unknown>;
-  display?: string | null;
-}
-
 function relayOrFeePayer(feePayer: string | null) {
   return feePayer === null
     ? { execution: { type: "relay", relay: "local-kora" } }
@@ -661,8 +653,6 @@ export function serviceClient(base: string) {
     resume: (body: ContinueBody) => send<Answer>("/v1/intents/continue", body),
     read: (body: ReadBody) => send<ReadAnswer>("/v1/read", body),
     bunker: (owner: string) => get<Bunker>(`/v1/bunker/${owner}`),
-    storedIntent: (multisig: string, index: bigint) =>
-      get<StoredIntent>(`/v1/multisigs/${multisig}/transactions/${index}/intent`),
     prepareWalletSettings: (vault: string, maxMessageAgeSeconds: number, feePayer: string | null) =>
       send<{
         kind: "sign";
