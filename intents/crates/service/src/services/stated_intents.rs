@@ -76,3 +76,43 @@ async fn stated_display(chain: &CachedRpc, documents: IntentDocumentBytes<'_>, s
 fn version_choice(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
     VersionChoice { kind, organization: id.publisher, name_hash: id.name_hash, version: id.version }
 }
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use sdp_intents_compiler::Catalog;
+
+    use super::*;
+
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+    const ORGANIZATION: Address = Address([7; 32]);
+
+    /// The read returns a stored intent as JSON, and a vote takes that JSON as its witness. The
+    /// witness compiles to the bytes that the read decompiled.
+    #[test]
+    fn the_stated_intent_decompiles_to_the_witness_that_compiles_to_it() {
+        let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", ORGANIZATION);
+        catalog.compile_interface(&read("interfaces/token/transfer")).unwrap();
+        catalog.compile_implementation(&read("implementations/system/token/transfer")).unwrap();
+        let transfer = json!({
+            "spec": "sdp-intents@1.0", "kind": "intent",
+            "interface": "chewing.glass/token.transfer@^1", "implementation": "chewing.glass/system.token.transfer@^1",
+            "inputs": { "from": bs58::encode([3; 32]).into_string(), "to": bs58::encode([4; 32]).into_string(),
+                        "mint": "11111111111111111111111111111111", "amount": "100000000", "memo": null },
+        });
+        let compiled = catalog.compile_intent(&transfer.to_string()).unwrap();
+        let documents = IntentDocumentBytes {
+            interface: &compiled.interface.bytes,
+            implementation: &compiled.implementation.bytes,
+        };
+        let organizations = Organizations::from([(ORGANIZATION, "chewing.glass".to_owned())]);
+
+        let mut witness = decompile_intent(&compiled.bytes, documents, &organizations).unwrap();
+        witness["rentPayer"] = Value::from(bs58::encode([3; 32]).into_string());
+        let recompiled = crate::nested::compile_witnesses(&catalog, &[witness], &[]).unwrap();
+
+        assert_eq!(recompiled.first().map(|witness| witness.intent.as_slice()), Some(compiled.bytes.as_slice()));
+    }
+}

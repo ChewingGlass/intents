@@ -352,3 +352,16 @@ fn sets_authority_needs_spec_1_9() {
     assert!(text(r#""spec": "sdp-intents@1.9""#).is_ok());
     assert!(text(r#""spec": "sdp-intents@1.8""#).is_err());
 }
+
+/// Spec 1.10: only an implementation of an interface with an `intent` input, whose recipe names a
+/// stated payer, declares stated signers.
+#[test]
+fn stated_signers_need_a_stated_intent_and_a_stated_payer() {
+    let signers = r#""statedSigners": { "pda": { "program": "11111111111111111111111111111111",
+        "seeds": [{ "value": "seed", "encoding": "utf8" }] }, "first": "1" } }"#;
+    let text = format!("{}, {signers}", SYSTEM_TRANSFER.trim_end().trim_end_matches('}'));
+    let report = compile_implementation(&text, &catalog()).unwrap_err();
+
+    assert_eq!(report.codes(), [Code::InvalidValue]);
+    assert!(report.render("transfer.json", &text).contains("states no `intent` input"));
+}

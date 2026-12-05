@@ -102,6 +102,28 @@ impl Described {
     /// The witness of `output`: the read's `intent` output, with the rent payer that the read names.
     async fn witness(&self, service: &Service, intent: &Value, output: &Value) -> Result<Value, ServiceError> {
         let name = output.get("name").and_then(Value::as_str).unwrap_or_default();
+        let source = self.source(intent, output)?;
+        let answer =
+            crate::read::read(service, &source.request).await.map_err(|error| needs_witness(name, &error.message))?;
+        let outputs = answer.get("outputs").and_then(Value::as_object);
+        let stated = outputs.and_then(|outputs| outputs.get(&source.intent)).and_then(Value::as_object);
+        let payer = outputs.and_then(|outputs| outputs.get(&source.rent_payer)).cloned();
+        let (Some(stated), Some(payer)) = (stated, payer) else {
+            return Err(needs_witness(name, "the read returned no intent"));
+        };
+
+        let fields = ["interface", "implementation", "inputs", "options"];
+        let mut witness: Map<String, Value> =
+            fields.iter().filter_map(|key| Some(((*key).to_owned(), stated.get(*key)?.clone()))).collect();
+        witness.insert("rentPayer".to_owned(), payer);
+
+        Ok(Value::Object(witness))
+    }
+
+    /// The read that the interface names for `output`, bound to the implementation's read and to the
+    /// intent's inputs, and the names of its two outputs that give the witness.
+    fn source(&self, intent: &Value, output: &Value) -> Result<WitnessRead, ServiceError> {
+        let name = output.get("name").and_then(Value::as_str).unwrap_or_default();
         let missing = |reason: &str| needs_witness(name, reason);
         let from = output.get("from").and_then(Value::as_str).and_then(ReadOutput::parse);
         let rent_payer = output.get("rentPayer").and_then(Value::as_str).and_then(ReadOutput::parse);
@@ -115,28 +137,23 @@ impl Described {
         let bound = self.implementation.pointer(&format!("/reads/{}", from.read)).and_then(Value::as_str);
         let bound = bound.ok_or_else(|| missing("the implementation binds no implementation of the read"))?;
 
-        let body = ReadRequest {
+        let request = ReadRequest {
             interface: read.get("interface").and_then(Value::as_str).unwrap_or_default().to_owned(),
             implementation: bound.to_owned(),
             inputs: read_inputs(read, intent),
             allow_unapproved: false,
             funder: None,
         };
-        let answer = crate::read::read(service, &body).await.map_err(|error| missing(&error.message))?;
-        let outputs = answer.get("outputs").and_then(Value::as_object);
-        let stated = outputs.and_then(|outputs| outputs.get(from.output)).and_then(Value::as_object);
-        let payer = outputs.and_then(|outputs| outputs.get(rent_payer.output)).cloned();
-        let (Some(stated), Some(payer)) = (stated, payer) else {
-            return Err(missing("the read returned no intent"));
-        };
 
-        let fields = ["interface", "implementation", "inputs", "options"];
-        let mut witness: Map<String, Value> =
-            fields.iter().filter_map(|key| Some(((*key).to_owned(), stated.get(*key)?.clone()))).collect();
-        witness.insert("rentPayer".to_owned(), payer);
-
-        Ok(Value::Object(witness))
+        Ok(WitnessRead { request, intent: from.output.to_owned(), rent_payer: rent_payer.output.to_owned() })
     }
+}
+
+/// A read that gives a witness, and the names of its `intent` output and its rent payer's output.
+struct WitnessRead {
+    request: ReadRequest,
+    intent: String,
+    rent_payer: String,
 }
 
 /// `{reads.stored.outputs.intent}`, by its read and its output.
@@ -211,4 +228,59 @@ fn needs_witness(output: &str, reason: &str) -> ServiceError {
              holds in the intent's `witnesses`, with the account that pays its rent as `rentPayer`."
         ),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use sdp_intents_compiler::Catalog;
+
+    use super::*;
+
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+    const ORGANIZATION: Address = Address([7; 32]);
+
+    fn described(interface: &str, implementation: &str) -> Described {
+        let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
+        let mut catalog = Catalog::default()
+            .with_publisher("chewing.glass", ORGANIZATION)
+            .compile_read_interfaces(std::path::Path::new(&format!("{DEFINITIONS}/interfaces")))
+            .compile_read_implementations(std::path::Path::new(&format!("{DEFINITIONS}/implementations")));
+        let interface = catalog.compile_interface(&read(interface)).unwrap().bytes.clone();
+        let implementation = catalog.compile_implementation(&read(implementation)).unwrap().bytes.clone();
+        let organizations = Organizations::from([(ORGANIZATION, "chewing.glass".to_owned())]);
+
+        Described {
+            interface: decompile_interface(&interface, &organizations).unwrap(),
+            implementation: decompile_implementation(&implementation, &interface, &organizations).unwrap(),
+        }
+    }
+
+    /// A vote's `transaction` output takes its witness from the `stored` read, which the
+    /// implementation binds to `squads.v4.storedIntent`, with the vote's multisig and index.
+    #[test]
+    fn a_vote_reads_its_witness_through_the_read_that_its_interface_names() {
+        let vote = described("interfaces/multisig/approve", "implementations/squads/v4/approve");
+        let intent = json!({ "inputs": { "member": "m", "multisig": "s", "transactionIndex": "7" } });
+        let output = vote.interface["outputs"].as_array().and_then(|outputs| outputs.first()).unwrap();
+
+        let source = vote.source(&intent, output).unwrap();
+
+        assert_eq!(source.request.interface, "chewing.glass/multisig.storedIntent@^2");
+        assert_eq!(source.request.implementation, "chewing.glass/squads.v4.storedIntent@^2");
+        assert_eq!(Value::Object(source.request.inputs), json!({ "multisig": "s", "transactionIndex": "7" }));
+        assert_eq!((source.intent.as_str(), source.rent_payer.as_str()), ("intent", "rentPayer"));
+    }
+
+    /// An `intent` output without a source needs the caller's witness.
+    #[test]
+    fn an_output_without_a_source_needs_the_callers_witness() {
+        let vote = described("interfaces/multisig/approve", "implementations/squads/v4/approve");
+        let output = json!({ "name": "transaction", "type": "intent" });
+
+        let refused = vote.source(&json!({ "inputs": {} }), &output).map(drop).unwrap_err();
+
+        assert_eq!(refused.code, "needsWitness");
+    }
 }

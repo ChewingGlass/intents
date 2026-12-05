@@ -235,3 +235,39 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
         assert_eq!(report.codes(), [Code::InvalidValue], "{refused}");
     }
 }
+
+const STORED_INTENT: &str = r#"{
+  "spec": "sdp-intents@1.11", "kind": "interface", "id": "chewing.glass/multisig.storedIntent", "version": "2.0.0",
+  "read": true,
+  "inputs": [{ "name": "multisig", "type": "address" }],
+  "outputs": [
+    { "name": "intent", "type": "intent", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}" },
+    { "name": "rentPayer", "type": "address" },
+    { "name": "instructionsHash", "type": "bytes" }
+  ],
+  "display": "Intent of {inputs.multisig}", "postConditions": []
+}"#;
+
+/// Spec 1.11: a read's `intent` output names the `bytes` output that it builds and the address output
+/// that pays its rent.
+#[test]
+fn a_reads_intent_output_states_what_it_builds() {
+    let compiled = compile_interface(STORED_INTENT, &publishers()).unwrap();
+    let interface = Interface::parse(&compiled.bytes).unwrap();
+    let check = interface.intent_check(0).unwrap().unwrap();
+
+    assert_eq!((check.output, check.builds, check.rent_payer), (0, 2, 1));
+    assert_eq!(interface.spec_minor(), 11);
+}
+
+#[test]
+fn a_check_names_a_bytes_output_and_an_address_output_of_a_read() {
+    let swapped =
+        edit(STORED_INTENT, r#""builds": "{outputs.instructionsHash}""#, r#""builds": "{outputs.rentPayer}""#);
+    let unpaid = edit(STORED_INTENT, r#", "rentPayer": "{outputs.rentPayer}""#, "");
+    let written = edit(STORED_INTENT, r#""read": true,"#, "");
+
+    for text in [swapped, unpaid, written] {
+        assert!(compile_interface(&text, &publishers()).is_err(), "{text}");
+    }
+}
