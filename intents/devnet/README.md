@@ -30,6 +30,14 @@ cp target/deploy/*_builder.so target/deploy/devnet/
 solana program deploy target/deploy/devnet/registry.so --program-id target/deploy/registry-keypair.json -u devnet
 ```
 
+After each deploy, write the IDLs, so that Solana Explorer decodes the instructions. `devnet/idls.mjs`
+builds the IDL of each Anchor program and writes it to the Program Metadata program. It skips a
+program that devnet does not hold and an IDL that devnet holds already.
+
+```sh
+node devnet/idls.mjs --keypair <admin>
+```
+
 ## Definitions
 
 `devnet/definitions.mjs` writes `target/devnet/definitions` from `definitions/chewing.glass`. It keeps
