@@ -47,7 +47,7 @@ fn a_member_proposes_an_intent_that_a_builder_builds() {
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
-/// The bunker's owner reads the transfer in the text that they sign, and the relayer pays the rent.
+/// The bunker's owner reads the transfer in the text that they sign, and the vault pays the rent.
 #[test]
 fn a_bunker_proposes_a_transaction_that_its_owner_read() {
     let owner = Keypair::new();

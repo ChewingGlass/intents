@@ -49,7 +49,7 @@ impl<'a> AdmittedRelay<'a> {
     fn parse(message: &'a WireMessage, relay: &KoraRelay, co_signatures: &[CoSignature]) -> Result<Self, ServiceError> {
         message.check_size()?;
         let transaction = message.decode(&[])?;
-        review(&transaction, relay.payer, &relay.fee)?;
+        review(&transaction, message.signers().len(), relay.payer, &relay.fee)?;
         let signatures = signatures_beside(message, relay.payer, co_signatures)?;
         let written: std::collections::HashSet<Address> = transaction
             .instructions
@@ -179,16 +179,20 @@ impl KoraRelay {
 }
 
 /// Reads the wire transaction, never a caller's `checkedBy` label. Only one paid execute, with an
-/// optional matching open, is admitted (`RelayedCall::parse`). The bunker verifies the signature and
-/// the exact payment. Kora simulates it and checks its own fee-payer policies before signing.
-fn review(transaction: &Transaction, payer: Address, fee: &RelayFee) -> Result<(), ServiceError> {
+/// optional matching open, is admitted (`RelayedCall::parse`), and the relayer pays nowhere else
+/// (`Relay::parse`). The network charges each signature of the message's header, so the quote
+/// counts `signatures`, the header's signers. The bunker verifies the signature and the exact
+/// payment. Kora simulates it and checks its own fee-payer policies before signing.
+///
+/// The paid execute pays the quote, which does not cover the open's rent: the fee can be a token,
+/// which has no rate to SOL here. So Kora pays one bunker's rent for each paid execute.
+fn review(transaction: &Transaction, signatures: usize, payer: Address, fee: &RelayFee) -> Result<(), ServiceError> {
     if transaction.fee_payer != payer || transaction.priority_fee_lamports != 0 {
         return Err(refused("the transaction needs Kora's fee payer and zero priority fee"));
     }
-    let relay =
-        Relay::parse(transaction).map_err(failed)?.ok_or_else(|| refused("the transaction is no bunker relay"))?;
-    let signatures = u64::try_from(relay.co_signers().len()).ok().and_then(|count| count.checked_add(1));
-    let quoted = signatures
+    Relay::parse(transaction).map_err(refused)?.ok_or_else(|| refused("the transaction is no bunker relay"))?;
+    let quoted = u64::try_from(signatures)
+        .ok()
         .and_then(NonZeroU64::new)
         .and_then(|signatures| fee.amount.checked_mul(signatures))
         .ok_or_else(|| refused("the relay fee overflows"))?;
@@ -376,6 +380,11 @@ mod tests {
 
     const PAYER: Address = Address([1; 32]);
 
+    /// `review` with the signers of the message's header, as the gateway calls it.
+    fn reviewed(transaction: &Transaction, fee: &RelayFee) -> Result<(), ServiceError> {
+        review(transaction, transaction.signers().len(), PAYER, fee)
+    }
+
     fn fee() -> RelayFee {
         RelayFee { mint: Address([0; 32]), amount: NonZeroU64::new(5000).unwrap(), recipient: PAYER }
     }
@@ -403,27 +412,27 @@ mod tests {
 
     #[test]
     fn admits_only_the_exact_quote() {
-        assert!(review(&transaction(), PAYER, &fee()).is_ok());
+        assert!(reviewed(&transaction(), &fee()).is_ok());
         let other = RelayFee { amount: NonZeroU64::new(5001).unwrap(), ..fee() };
-        assert!(review(&transaction(), PAYER, &other).is_err());
+        assert!(reviewed(&transaction(), &other).is_err());
         let other = RelayFee { recipient: Address([8; 32]), ..fee() };
-        assert!(review(&transaction(), PAYER, &other).is_err());
+        assert!(reviewed(&transaction(), &other).is_err());
         let other = RelayFee { mint: Address([8; 32]), ..fee() };
-        assert!(review(&transaction(), PAYER, &other).is_err());
+        assert!(reviewed(&transaction(), &other).is_err());
     }
 
     #[test]
     fn compact_payment_uses_the_actual_recipient_and_mint() {
         let mut compact = transaction();
         compact.instructions[0].data = paid(fee().amount.get());
-        assert!(review(&compact, PAYER, &fee()).is_ok());
+        assert!(reviewed(&compact, &fee()).is_ok());
 
         compact.instructions[0].accounts[4].address = Address([8; 32]);
-        assert!(review(&compact, PAYER, &fee()).is_err());
+        assert!(reviewed(&compact, &fee()).is_err());
 
         compact.instructions[0].accounts[4].address = PAYER;
         compact.instructions[0].accounts[5].address = Address([8; 32]);
-        assert!(review(&compact, PAYER, &fee()).is_err());
+        assert!(reviewed(&compact, &fee()).is_err());
     }
 
     /// Kora pays each signature's network fee, so a co-signed execute pays the quote twice.
@@ -433,18 +442,43 @@ mod tests {
         co_signed.instructions[0]
             .accounts
             .push(AccountMeta { address: Address([9; 32]), role: AccountRole::WritableSigner });
-        assert!(review(&co_signed, PAYER, &fee()).is_err());
+        assert!(reviewed(&co_signed, &fee()).is_err());
 
         let doubled = fee().amount.checked_mul(NonZeroU64::new(2).unwrap()).unwrap();
         co_signed.instructions[0].data = paid(doubled.get());
-        assert!(review(&co_signed, PAYER, &fee()).is_ok());
+        assert!(reviewed(&co_signed, &fee()).is_ok());
+    }
+
+    /// A header can list a signer that no instruction names. The network charges its signature too.
+    #[test]
+    fn the_quote_counts_every_signer_of_the_header() {
+        assert!(review(&transaction(), 2, PAYER, &fee()).is_err());
+
+        let mut doubled = transaction();
+        doubled.instructions[0].data = paid(fee().amount.get() * 2);
+        assert!(review(&doubled, 2, PAYER, &fee()).is_ok());
+    }
+
+    /// The relayer as the check's rent payer or as the source of a transfer in the intent.
+    #[test]
+    fn refuses_the_relayer_where_the_bunker_takes_no_payer() {
+        for at in [7, 8] {
+            let mut relayed = transaction();
+            relayed.instructions[0].accounts.extend([
+                AccountMeta { address: Address([6; 32]), role: AccountRole::WritableSigner },
+                AccountMeta { address: Address([7; 32]), role: AccountRole::Readonly },
+                AccountMeta { address: Address([7; 32]), role: AccountRole::Readonly },
+            ]);
+            relayed.instructions[0].accounts[at] = AccountMeta { address: PAYER, role: AccountRole::WritableSigner };
+            assert!(reviewed(&relayed, &fee()).is_err(), "{at}");
+        }
     }
 
     #[test]
     fn refuses_an_extra_execute_or_an_unrelated_open() {
         let mut extra = transaction();
         extra.instructions.push(extra.instructions[0].clone());
-        assert!(review(&extra, PAYER, &fee()).is_err());
+        assert!(reviewed(&extra, &fee()).is_err());
 
         let open = Instruction {
             program: BUNKER_PROGRAM,
@@ -453,6 +487,6 @@ mod tests {
         };
         let mut extra = transaction();
         extra.instructions.insert(0, open);
-        assert!(review(&extra, PAYER, &fee()).is_err());
+        assert!(reviewed(&extra, &fee()).is_err());
     }
 }

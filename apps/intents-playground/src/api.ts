@@ -34,7 +34,10 @@ export const api = {
   build: (spend: Record<string, unknown>, prover: Prover) =>
     post<Record<string, unknown>>(WALLET, "/shielded/build", { spend, prover }),
   /// `unverified` lists the instructions in no segment that the caller accepts. The wallet refuses
-  /// the transaction unless the list equals what its own verification finds.
+  /// the transaction unless the list equals what its own verification finds. Such an instruction
+  /// may name a key of the wallet as a signer only under the development override
+  /// `unverifiedSigners`, which the playground states when the person accepts unverified
+  /// instructions, and which the wallet's answer names.
   /// `bunkerText` is the owner's signature of the text that a co-signed relay must run.
   send: (
     transaction: NonNullable<Plan["transaction"]>,
@@ -42,10 +45,11 @@ export const api = {
     intents: string[] = [],
     bunkerText: BunkerText | null = null
   ) =>
-    post<{ signature: string }>(WALLET, "/send", {
+    post<{ signature: string; override?: string }>(WALLET, "/send", {
       message: transaction.messageBytes,
       presigned: transaction.presigned,
       unverified,
+      unverifiedSigners: unverified.length > 0,
       intents,
       ...(bunkerText === null ? {} : { bunkerText }),
     }),

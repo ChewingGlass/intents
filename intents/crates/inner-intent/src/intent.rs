@@ -9,6 +9,7 @@ use sdp_intents_spec::verify_args::SnapshotPlace;
 use sdp_intents_spec::ASSERT_INTENT;
 
 use crate::check_data::CheckData;
+use crate::fresh::SpanSigners;
 use crate::{discriminator, InnerError, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
 /// The check's fee payer, rent payer, two indexes, and two versions.
@@ -204,8 +205,29 @@ impl<'a> InnerIntent<'a> {
         invoke_signed_with_slice(&instruction, self.accounts, &[])
     }
 
+    /// The keys that sign the span, read before any instruction runs, when each new account is
+    /// still new.
+    fn span_signers(&self, indexed: &'a [AccountView]) -> Result<SpanSigners<'a>, ProgramError> {
+        let signers = IndexedInstructions::parse(self.data.instructions)
+            .map_err(|_| InnerError::BadData)?
+            .map(|instruction| instruction.map_err(|_| InnerError::BadData))
+            .collect::<Result<Vec<_>, _>>()?
+            .into_iter()
+            .flat_map(|instruction| instruction.accounts.iter().copied())
+            .filter(|meta| meta.role().is_ok_and(|role| role.signer()))
+            .map(|meta| indexed.get(usize::from(meta.account)).ok_or(InnerError::WrongAccount))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(SpanSigners::of(*self.signer.address(), signers.into_iter())?)
+    }
+
     /// An instruction may not call the program that runs the intent, so an intent cannot act as it.
-    fn invoke(&self, instruction: &IndexedInstruction<'_>, indexed: &[AccountView]) -> ProgramResult {
+    fn invoke(
+        &self,
+        instruction: &IndexedInstruction<'_>,
+        indexed: &[AccountView],
+        signers: &SpanSigners<'_>,
+    ) -> ProgramResult {
         let view = |index: u8| indexed.get(usize::from(index)).ok_or(InnerError::WrongAccount);
         let program = view(instruction.program)?.address();
 
@@ -222,7 +244,7 @@ impl<'a> InnerIntent<'a> {
             .map(|(meta, view)| {
                 let role = meta.role().map_err(|_| InnerError::BadData)?;
 
-                Ok(InstructionAccount::new(view.address(), role.writable(), role.signer()))
+                Ok(InstructionAccount::new(view.address(), role.writable(), signers.signs(view.address())))
             })
             .collect::<Result<Vec<_>, InnerError>>()?;
         let cpi = InstructionView { program_id: program, accounts: &metas, data: instruction.data };
@@ -238,10 +260,11 @@ impl CheckedIntent<'_> {
     pub fn run(self) -> ProgramResult {
         let intent = &self.intent;
         let indexed = intent.accounts.get(intent.indexed_start()..).ok_or(InnerError::WrongAccount)?;
+        let signers = intent.span_signers(indexed)?;
 
         for instruction in IndexedInstructions::parse(intent.data.instructions).map_err(|_| InnerError::BadData)? {
             let instruction = instruction.map_err(|_| InnerError::BadData)?;
-            intent.invoke(&instruction, indexed)?;
+            intent.invoke(&instruction, indexed, &signers)?;
         }
 
         let guarded = indexed.get(intent.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;

@@ -1,6 +1,9 @@
 //! Signs and sends. Before it signs, the wallet verifies the transaction against its own RPC:
 //! every instruction must sit in a segment that the verifier proves, unless the caller lists it as
-//! one that it accepts unverified, as an intent with its onchain checks off needs. A relayed
+//! one that it accepts unverified, as an intent with its onchain checks off needs. Such an
+//! instruction names no key of the wallet as a signer, unless the request states the development
+//! override `unverifiedSigners`, which the answer names. The wallet signs only with the keys that
+//! the message requires. A relayed
 //! transaction ([`Relay`]) takes no such list: the wallet reads its shape itself and signs it with
 //! the fee payer's key alone. A co-signer's signature comes only from the caller's `presigned`,
 //! even when the wallet holds that key, and such a relay must carry the execute of the text that
@@ -36,23 +39,23 @@ impl Wallet {
         let crate::requests::SendRequest {
             message,
             unverified: accepted,
+            unverified_signers,
             intents: known,
             labels: book,
             presigned,
             bunker_text,
         } = request;
         let approved = self.check(&message, &accepted, &known, book.as_ref(), bunker_text.as_ref())?;
-        let signers = match approved.relay {
-            Some(relay) => vec![self.keys.keypair_of(relay.fee_payer()).ok_or_else(|| {
-                WalletError::refused("unknownFeePayer", "the wallet holds no key of the relay's fee payer")
-            })?],
-            None => self.keys.keypairs(),
-        };
+        let signing = signing(&approved, |address| self.keys.keypair_of(address).is_some(), unverified_signers)?;
+        let signers: Vec<_> = signing.keys.iter().filter_map(|address| self.keys.keypair_of(address)).collect();
 
         let signature = self.client.send_presigned(&message, &signers, &presigned)?;
         self.forget(&approved.spent)?;
 
-        Ok(json!({ "signature": signature.to_string() }))
+        Ok(match signing.overridden {
+            true => json!({ "signature": signature.to_string(), "override": "unverifiedSigners" }),
+            false => json!({ "signature": signature.to_string() }),
+        })
     }
 
     fn check(
@@ -63,7 +66,8 @@ impl Wallet {
         book: Option<&Address>,
         bunker_text: Option<&ApprovedText>,
     ) -> Result<Approved, WalletError> {
-        let transaction = self.client.decode(&WireMessage::parse(message)?)?;
+        let wire = WireMessage::parse(message)?;
+        let transaction = self.client.decode(&wire)?;
         let relay = Relay::parse(&transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
 
         if relay.as_ref().is_some_and(|relay| !relay.co_signers().is_empty()) {
@@ -98,7 +102,18 @@ impl Wallet {
             built: &built,
         })?;
 
-        Ok(Approved { spent, relay })
+        // A relay's program checks its instructions onchain, and `Relay::parse` places its fee
+        // payer, the one key that signs it.
+        let caller_accepted = if relay.is_some() { &[][..] } else { accepted };
+        let unverified_signers = caller_accepted
+            .iter()
+            .filter_map(|position| transaction.instructions.get(*position))
+            .flat_map(|instruction| &instruction.accounts)
+            .filter(|meta| meta.role.signer())
+            .map(|meta| meta.address)
+            .collect();
+
+        Ok(Approved { spent, relay, required: wire.signers(), unverified_signers })
     }
 
     fn forget(&self, spent: &[Vec<u8>]) -> Result<(), WalletError> {
@@ -114,10 +129,48 @@ impl Wallet {
 
 /// What the review allows. `spent` holds the fingerprints of the spends that the transaction signs,
 /// which the wallet forgets once it sends, so that it signs each spend once. A relay signs with its
-/// fee payer's key alone.
+/// fee payer's key alone, and any other transaction with the keys of the message's header alone.
+/// `unverified_signers` are the signers that the instructions with no proof name.
 struct Approved {
     spent: Vec<Vec<u8>>,
     relay: Option<Relay>,
+    required: Vec<Address>,
+    unverified_signers: Vec<Address>,
+}
+
+/// The keys of the wallet that sign, and whether the development override let an unverified
+/// instruction name one of them as a signer.
+struct Signing {
+    keys: Vec<Address>,
+    overridden: bool,
+}
+
+/// A relay signs with its fee payer's key alone, and any other transaction with the held keys of the
+/// message's header. An instruction that no segment proves names no held key as a signer, unless
+/// the request states the override.
+fn signing(
+    approved: &Approved,
+    holds: impl Fn(&Address) -> bool,
+    override_allowed: bool,
+) -> Result<Signing, WalletError> {
+    let overridden = approved.unverified_signers.iter().any(&holds);
+
+    if overridden && !override_allowed {
+        return Err(WalletError::refused(
+            "unverifiedSigner",
+            "an instruction that no segment proves names a key of the wallet as a signer",
+        ));
+    }
+
+    let keys = match &approved.relay {
+        Some(relay) if holds(relay.fee_payer()) => vec![*relay.fee_payer()],
+        Some(_) => {
+            return Err(WalletError::refused("unknownFeePayer", "the wallet holds no key of the relay's fee payer"))
+        }
+        None => approved.required.iter().filter(|address| holds(address)).copied().collect(),
+    };
+
+    Ok(Signing { keys, overridden })
 }
 
 /// What the wallet reviews before it signs.
@@ -178,6 +231,33 @@ fn review_spend(review: &Review<'_>, position: usize, instruction: &Instruction)
     }
 
     Ok(key)
+}
+
+#[cfg(test)]
+mod signing_tests {
+    use super::*;
+
+    const HELD: Address = Address([1; 32]);
+    const OTHER: Address = Address([2; 32]);
+
+    fn approved(unverified_signers: Vec<Address>) -> Approved {
+        Approved { spent: Vec::new(), relay: None, required: vec![HELD, OTHER], unverified_signers }
+    }
+
+    /// An instruction with no proof that a held key signs is refused, unless the request states the
+    /// override, and then the answer names it. The wallet signs only for the header's held keys.
+    #[test]
+    fn an_unverified_instruction_names_no_held_signer_without_the_override() {
+        let holds = |address: &Address| *address == HELD;
+
+        assert!(signing(&approved(vec![HELD]), holds, false).is_err());
+
+        let overridden = signing(&approved(vec![HELD]), holds, true).unwrap();
+        assert!(overridden.overridden);
+
+        let plain = signing(&approved(vec![OTHER]), holds, false).unwrap();
+        assert_eq!((plain.keys, plain.overridden), (vec![HELD], false));
+    }
 }
 
 #[cfg(test)]

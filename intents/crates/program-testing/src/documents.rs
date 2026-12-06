@@ -3,12 +3,13 @@ use sdp_intents_planner::{IntentDocuments, Payers, PlanRequest, Witness};
 use sdp_intents_spec::Address;
 
 use crate::ORGANIZATIONS;
-/// The three documents of one intent, compiled, and the account that pays for its plan.
+/// The three documents of one intent, compiled, and the accounts that pay for its plan.
 pub struct Documents {
     pub interface: Vec<u8>,
     pub implementation: Vec<u8>,
     pub intent: Vec<u8>,
     pub fee_payer: Address,
+    pub rent_payer: Address,
 }
 
 impl Documents {
@@ -50,14 +51,20 @@ impl Documents {
             implementation: compiled.implementation.bytes.clone(),
             intent: compiled.bytes,
             fee_payer: Address(fee_payer.to_bytes()),
+            rent_payer: Address(fee_payer.to_bytes()),
         }
     }
 
-    /// A plan of this intent alone. The fee payer pays the fee and the rent, with no priority fee.
+    /// The documents with `rent_payer` paying the plan's rent in place of the fee payer.
+    pub fn with_rent_payer(self, rent_payer: &solana_address::Address) -> Self {
+        Self { rent_payer: Address(rent_payer.to_bytes()), ..self }
+    }
+
+    /// A plan of this intent alone, with no priority fee.
     pub fn request(&self) -> PlanRequest<'_> {
         PlanRequest {
             intents: vec![self.as_intent()],
-            payers: Payers { fee: &self.fee_payer, rent: &self.fee_payer },
+            payers: Payers { fee: &self.fee_payer, rent: &self.rent_payer },
             priority_fee_lamports: 0,
             valid_for_seconds: sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS,
             flow: None,

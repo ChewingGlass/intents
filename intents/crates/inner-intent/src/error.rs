@@ -17,6 +17,9 @@ pub enum InnerError {
     /// The text's labels come from a book that the program's policy refuses.
     WrongBook,
     RentWithoutAssertions,
+    /// A key other than the PDA signs the span and names an account that is not new: it holds
+    /// lamports or data, or another program owns it.
+    SignerNotNew,
 }
 
 impl From<InnerError> for u32 {
@@ -30,6 +33,7 @@ impl From<InnerError> for u32 {
             InnerError::PdaPays => 7005,
             InnerError::WrongBook => 7006,
             InnerError::RentWithoutAssertions => 7007,
+            InnerError::SignerNotNew => 7008,
         }
     }
 }
