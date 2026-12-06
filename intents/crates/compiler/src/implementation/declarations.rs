@@ -1,14 +1,15 @@
 //! What the implementation declares about the programs that its span calls (spec 1.9, `DESIGN.md`
-//! 4.5). Each funder slot is `{ "program", "dataPrefix", "account" }`, and each account kind is
-//! `{ "name", "owner", "discriminator", "dataLength", "authorities": [{ "offset", "tag" }] }`. A
-//! program or an owner is an address or `{accounts.<name>}`. Bytes are hex, and integers are strings.
+//! 4.5). Each funder slot is `{ "program", "dataPrefix", "account", "prefund": { "maxLamports" } }`,
+//! and each account kind is `{ "name", "owner", "discriminator", "dataLength", "authorities": [{
+//! "offset", "tag" }] }`. A program or an owner is an address or `{accounts.<name>}`. Bytes are hex,
+//! and integers are strings.
 //!
 //! Spec 1.10 adds `statedSigners`: `{ "pda": { "program", "seeds" }, "first": "1" }`. Each signer input
 //! of the stated intent other than the stated payer is the program address of the seeds and one more
 //! byte, `first` plus the input's place among those inputs.
 
 use sdp_intents_spec::wire::{
-    AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, StatedSignersDocV1, ValueRefV1,
+    AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersDocV1, ValueRefV1,
 };
 use sdp_intents_spec::{
     AddressSource, BaseType, Interface, RecipeKind, ValueRef, ValueSource, KEY_BYTES, MAX_KIND_NAME_BYTES,
@@ -112,6 +113,7 @@ impl Build<'_, '_> {
         let program = object.required("program", self.sink).and_then(|program| self.read_declared_program(&program));
         let data_prefix = object.field("dataPrefix").map(|prefix| self.read_match_bytes(&prefix, MAX_MATCH_BYTES));
         let account = object.required("account", self.sink).and_then(|account| read_integer(&account, self.sink));
+        let prefund = object.field("prefund").map(|prefund| self.read_prefund(&prefund));
         object.finish(self.sink);
 
         let data_prefix = match data_prefix {
@@ -119,10 +121,23 @@ impl Build<'_, '_> {
             None => Some(Vec::new()),
         };
 
-        if let (Some(program), Some(data_prefix), Some(account)) = (program, data_prefix, account) {
+        if let (Some(program), Some(data_prefix), Some(account), Some(prefund_lamports)) =
+            (program, data_prefix, account, prefund.unwrap_or(Some(0)))
+        {
             let data_prefix = self.pool.add(&data_prefix);
-            self.funder_slots.push(FunderSlotV1 { program, account, data_prefix });
+            let prefund_lamports = PodU64::new(prefund_lamports);
+            self.funder_slots.push(FunderSlotV1 { program, account, data_prefix, prefund_lamports });
         }
+    }
+
+    /// `{ "maxLamports" }`: the most lamports that the slot's instruction puts above the rent-exempt
+    /// minimums of the accounts that it funds.
+    fn read_prefund(&mut self, node: &Node<'_>) -> Option<u64> {
+        let mut object = node.object(self.sink)?;
+        let max = object.required("maxLamports", self.sink).and_then(|max| read_integer::<u64>(&max, self.sink));
+        object.finish(self.sink);
+
+        max
     }
 
     fn read_account_kind(&mut self, node: &Node<'_>) {

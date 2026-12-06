@@ -152,6 +152,9 @@ export interface FunderSlot {
   /// Hex. Absent when every instruction of the program has the slot.
   dataPrefix?: string;
   account: string;
+  /// The most lamports that the instruction puts above the rent-exempt minimums of the accounts
+  /// that it creates, as a decimal string.
+  prefund?: { maxLamports: string };
 }
 
 /// The accounts of `owner` whose data starts with `discriminator`, and is `dataLength` bytes long

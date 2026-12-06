@@ -21,7 +21,9 @@ use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::counts::Counts;
 use crate::region::Region;
-use crate::{PodU16, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, DECLARATIONS_MINOR};
+use crate::{
+    PodU16, PodU64, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, DECLARATIONS_MINOR,
+};
 
 /// The most bytes of a data prefix and of a discriminator.
 pub const MAX_MATCH_BYTES: usize = 8;
@@ -40,13 +42,15 @@ pub struct DeclarationsDocV1 {
 }
 
 /// A payer may stand at account `account` of an instruction of `program` whose data starts with
-/// `data_prefix`. `program` is an address or an account.
+/// `data_prefix`. `program` is an address or an account. The accounts that the instruction funds
+/// may hold at most `prefund_lamports` together above their rent-exempt minimums.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct FunderSlotV1 {
     pub program: ValueRefV1,
     pub account: u8,
     pub data_prefix: PoolRefV1,
+    pub prefund_lamports: PodU64,
 }
 
 /// The accounts that `owner` owns whose data starts with `discriminator`, and is `data_len` bytes
@@ -72,9 +76,10 @@ pub struct AuthorityV1 {
 }
 
 const _: () = assert!(core::mem::size_of::<DeclarationsDocV1>() == 9);
-const _: () = assert!(core::mem::size_of::<FunderSlotV1>() == 7);
+const _: () = assert!(core::mem::size_of::<FunderSlotV1>() == 15);
 const _: () = assert!(core::mem::offset_of!(FunderSlotV1, account) == 2);
 const _: () = assert!(core::mem::offset_of!(FunderSlotV1, data_prefix) == 3);
+const _: () = assert!(core::mem::offset_of!(FunderSlotV1, prefund_lamports) == 7);
 const _: () = assert!(core::mem::size_of::<AccountKindV1>() == 14);
 const _: () = assert!(core::mem::offset_of!(AccountKindV1, owner) == 4);
 const _: () = assert!(core::mem::offset_of!(AccountKindV1, discriminator) == 6);

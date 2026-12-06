@@ -8,7 +8,7 @@ use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef};
 
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
-use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
+use sdp_intents_engine::payers::{declared_prefund, is_funder_slot, system_funding, FunderSlot, SystemCall};
 use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER};
 use sdp_intents_engine::{DeclaredKind, Rent};
 use sdp_intents_guards::{
@@ -52,6 +52,17 @@ impl Snapshot {
         };
 
         gained.min(minimum)
+    }
+
+    /// The lamports that a new account holds above the rent that it took.
+    fn prefunded(&self, rent: &Rent) -> u64 {
+        let created = self.before.data.is_empty() && !self.after.data.is_empty();
+        let gained = self.after.lamports.saturating_sub(self.before.lamports);
+
+        match created {
+            true => gained.saturating_sub(self.funded_rent(rent)),
+            false => 0,
+        }
     }
 }
 
@@ -109,6 +120,13 @@ pub(crate) struct Verification<'v, 'a> {
     funder_slots: Vec<FunderSlot<'a>>,
     account_kinds: Vec<DeclaredKind<'a>>,
     rent: Rent,
+}
+
+/// The instructions where a payer funds new accounts.
+struct PayerFunding<'v> {
+    funding: Vec<&'v Instruction>,
+    prefunding: Vec<&'v Instruction>,
+    prefund_lamports: u64,
 }
 
 /// One postcondition, with the document whose addresses and text it names.
@@ -539,28 +557,72 @@ impl<'v, 'a> Verification<'v, 'a> {
     /// The rent of the accounts that a payer funds: the new accounts, and the growth of accounts
     /// whose data grew, such as a multisig that adds a member, of each instruction that names a payer
     /// in a funder slot. Each is the rise in the rent-exempt minimum, or the lamports that the account
-    /// gained when they are fewer. Lamports above that minimum are a transfer, not rent. A payer in no
-    /// funder slot funds nothing, unless it is a signer input, so another account's rent credits no
-    /// payer (F33).
+    /// gained when they are fewer. Lamports above that minimum are a transfer, not rent, except up to
+    /// the prefund that the slots of the payer's instructions declare. A payer in no funder slot funds
+    /// nothing, unless it is a signer input, so another account's rent credits no payer (F33).
     fn funded_rent(&self) -> u64 {
+        let funding = self.payer_funding();
+        let in_any = |instructions: &[&Instruction], address: &Address| {
+            instructions.iter().any(|instruction| instruction.accounts.iter().any(|meta| meta.address == *address))
+        };
+        let minimums = self
+            .snapshots
+            .iter()
+            .filter(|snapshot| in_any(&funding.funding, &snapshot.address))
+            .map(|snapshot| snapshot.funded_rent(&self.rent))
+            .fold(0u64, u64::saturating_add);
+        let prefunded = self
+            .snapshots
+            .iter()
+            .filter(|snapshot| in_any(&funding.prefunding, &snapshot.address))
+            .map(|snapshot| snapshot.prefunded(&self.rent))
+            .fold(0u64, u64::saturating_add);
+
+        minimums.saturating_add(prefunded.min(funding.prefund_lamports))
+    }
+
+    /// The instructions that name a payer in a funder slot, and of those, the ones whose slot
+    /// declares a prefund, with the sum of those prefunds.
+    fn payer_funding(&self) -> PayerFunding<'v> {
         let payers = self.values.recipe.payers();
-        let funded_by_payer = |address: &Address| {
-            self.instructions.iter().any(|instruction| {
-                let funds = instruction.accounts.iter().enumerate().any(|(index, meta)| {
+        let instructions: &'v [Instruction] = self.instructions;
+        let slots_of = |instruction: &Instruction| -> Vec<usize> {
+            instruction
+                .accounts
+                .iter()
+                .enumerate()
+                .filter(|(index, meta)| {
                     (meta.address == *payers.fee || meta.address == *payers.rent)
                         && (self.signer_inputs.contains(&meta.address)
-                            || is_funder_slot(&self.funder_slots, &instruction.program, &instruction.data, index))
-                });
-
-                funds && instruction.accounts.iter().any(|meta| meta.address == *address)
-            })
+                            || is_funder_slot(&self.funder_slots, &instruction.program, &instruction.data, *index))
+                })
+                .map(|(index, _)| index)
+                .collect()
         };
+        let prefund_of = |instruction: &Instruction, slots: &[usize]| {
+            let prefund =
+                |index: &usize| declared_prefund(&self.funder_slots, &instruction.program, &instruction.data, *index);
 
-        self.snapshots
+            slots.iter().map(prefund).max().unwrap_or(0)
+        };
+        let funded: Vec<(&'v Instruction, u64)> = instructions
             .iter()
-            .filter(|snapshot| funded_by_payer(&snapshot.address))
-            .map(|snapshot| snapshot.funded_rent(&self.rent))
-            .fold(0u64, u64::saturating_add)
+            .filter_map(|instruction| {
+                let slots = slots_of(instruction);
+
+                (!slots.is_empty()).then(|| (instruction, prefund_of(instruction, &slots)))
+            })
+            .collect();
+
+        PayerFunding {
+            funding: funded.iter().map(|(instruction, _)| *instruction).collect(),
+            prefunding: funded
+                .iter()
+                .filter(|(_, prefund)| *prefund > 0)
+                .map(|(instruction, _)| *instruction)
+                .collect(),
+            prefund_lamports: funded.iter().map(|(_, prefund)| *prefund).fold(0u64, u64::saturating_add),
+        }
     }
 
     /// What the rent payer can spend on rent onchain: the new accounts' rent, but no more than the
@@ -728,6 +790,45 @@ mod tests {
         assert_eq!(check(&declared(&slot, "")), Ok(()));
         assert!(check(&Compiled::spl_transfer()).is_err_and(|error| error.to_string().contains("funder slot")));
         assert!(check(&declared(&other_slot, "")).is_err(), "a slot names one account");
+    }
+
+    /// An account that the declared slot's instruction creates with `lamports`, and its rent payer.
+    fn created(lamports: u64) -> [Snapshot; 2] {
+        let new = Account { owner: account(PROGRAM), lamports, data: vec![1; 100] };
+
+        [
+            Snapshot { address: account(TO), before: Account::default(), after: new },
+            Snapshot {
+                address: account(PAYER),
+                before: Account { lamports: 10_000_000, ..Account::default() },
+                after: Account { lamports: 9_995_000u64.saturating_sub(lamports), ..Account::default() },
+            },
+        ]
+    }
+
+    /// A slot's prefund counts as rent up to its bound. Lamports past it are a transfer.
+    #[test]
+    fn a_declared_prefund_counts_as_rent_up_to_its_bound() {
+        let slot = |prefund: &str| {
+            format!(r#""funderSlots": [{{ "program": "{PROGRAM}", "dataPrefix": "07", "account": "1"{prefund} }}]"#)
+        };
+        let instructions = [names_the_payer()];
+        let payer = account(PAYER);
+        let minimum = Rent::HIGHEST.exempt_minimum(100).unwrap();
+        let check = |compiled: &Compiled, lamports: u64| {
+            let recipe = recipe(compiled, &payer);
+            let snapshots = created(lamports);
+            let verification =
+                Verification::new(&recipe, &[], &snapshots, &instructions, 5_000, Rent::HIGHEST).unwrap();
+
+            verification.check_payers().map(|()| verification.rent_cap())
+        };
+        let prefunded = declared(&slot(r#", "prefund": { "maxLamports": "1000" }"#), "");
+
+        assert_eq!(check(&declared(&slot(""), ""), minimum), Ok(minimum));
+        assert!(check(&declared(&slot(""), ""), minimum.saturating_add(1)).is_err(), "no prefund is declared");
+        assert_eq!(check(&prefunded, minimum.saturating_add(1_000)), Ok(minimum.saturating_add(1_000)));
+        assert!(check(&prefunded, minimum.saturating_add(1_001)).is_err(), "the prefund is bounded");
     }
 
     fn vault(authority: &str) -> Account {

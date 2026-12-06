@@ -321,6 +321,27 @@ fn compiles_a_funder_slot_and_an_account_kind() {
     assert_eq!(stated_1_8.codes(), [Code::InvalidValue]);
 }
 
+/// A slot's prefund bounds what its instruction puts above the rent-exempt minimums. A slot with no
+/// prefund holds zero.
+#[test]
+fn compiles_a_funder_slot_s_prefund() {
+    let slot =
+        |prefund: &str| format!(r#""funderSlots": [{{ "program": "{{accounts.to}}", "account": "1"{prefund} }}]"#);
+    let prefund_of = |fields: &str| {
+        let compiled = declared("sdp-intents@1.9", fields).unwrap();
+        let implementation = Implementation::parse(&compiled.bytes).unwrap();
+        let [slot] = implementation.funder_slots().unwrap() else { panic!("one slot") };
+
+        slot.prefund_lamports.get()
+    };
+
+    assert_eq!(prefund_of(&slot(r#", "prefund": { "maxLamports": "3953280" }"#)), 3_953_280);
+    assert_eq!(prefund_of(&slot("")), 0);
+
+    let number = declared("sdp-intents@1.9", &slot(r#", "prefund": { "maxLamports": 5 }"#)).unwrap_err();
+    assert!(number.codes().contains(&Code::WrongType), "{:?}", number.codes());
+}
+
 #[test]
 fn refuses_a_slot_program_that_is_an_input_and_a_kind_with_no_authority() {
     let input = r#""funderSlots": [{ "program": "{inputs.to}", "account": "0" }]"#;

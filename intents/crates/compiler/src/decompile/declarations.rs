@@ -37,6 +37,7 @@ impl Document<'_, '_> {
             ("program", Some(Value::from(self.names.value(ValueRef::try_from(slot.program)?)?))),
             ("dataPrefix", (!data_prefix.is_empty()).then(|| Value::from(hex(data_prefix)))),
             ("account", Some(Value::from(slot.account.to_string()))),
+            ("prefund", prefund(slot.prefund_lamports.get())),
         ]))
     }
 
@@ -60,4 +61,8 @@ impl Document<'_, '_> {
             ("authorities", Some(Value::Array(authorities.collect::<Result<_, DecompileError>>()?))),
         ]))
     }
+}
+
+fn prefund(max_lamports: u64) -> Option<Value> {
+    (max_lamports > 0).then(|| object([("maxLamports", Value::from(max_lamports.to_string()))]))
 }

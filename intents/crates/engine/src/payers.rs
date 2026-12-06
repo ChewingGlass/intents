@@ -80,12 +80,14 @@ fn skip_seed(bytes: &[u8]) -> Option<&[u8]> {
 
 /// A funder slot that an implementation declares (spec 1.9), with its program resolved: a payer
 /// may stand at account `account` of an instruction of `program` whose data starts with
-/// `data_prefix`.
+/// `data_prefix`. The accounts that the instruction creates may hold at most `prefund_lamports`
+/// together above their rent-exempt minimums.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FunderSlot<'d> {
     pub program: Address,
     pub data_prefix: &'d [u8],
     pub account: u8,
+    pub prefund_lamports: u64,
 }
 
 impl FunderSlot<'_> {
@@ -102,6 +104,12 @@ pub fn is_funder_slot(declared: &[FunderSlot<'_>], program: &Address, data: &[u8
     let ata_create = *program == ASSOCIATED_TOKEN_PROGRAM && matches!(data, [] | [0] | [1]);
 
     ((system_create || ata_create) && index == 0) || declared.iter().any(|slot| slot.holds(program, data, index))
+}
+
+/// The most lamports above the rent-exempt minimums that a payer at account `index` lets the
+/// instruction put in the accounts that it creates. A slot that no declaration holds allows none.
+pub fn declared_prefund(declared: &[FunderSlot<'_>], program: &Address, data: &[u8], index: usize) -> u64 {
+    declared.iter().filter(|slot| slot.holds(program, data, index)).map(|slot| slot.prefund_lamports).max().unwrap_or(0)
 }
 
 /// The fee payer and the rent payer of the plan that holds the intent. A builder names the rent payer with a placeholder,
@@ -134,7 +142,7 @@ mod tests {
     fn a_funder_slot_needs_its_program_its_data_and_its_index() {
         let program = Address([6; 32]);
         let create = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3, 7];
-        let declared = [FunderSlot { program, data_prefix: &create[..8], account: 3 }];
+        let declared = [FunderSlot { program, data_prefix: &create[..8], account: 3, prefund_lamports: 500 }];
 
         assert!(is_funder_slot(&[], &SYSTEM_PROGRAM, &[0, 0, 0, 0, 9], 0));
         assert!(is_funder_slot(&[], &SYSTEM_PROGRAM, &[2, 0, 0, 0, 9], 0));
@@ -148,6 +156,9 @@ mod tests {
         assert!(!is_funder_slot(&declared, &program, &create, 2));
         assert!(!is_funder_slot(&declared, &program, &[0; 9], 3));
         assert!(!is_funder_slot(&declared, &SYSTEM_PROGRAM, &create, 3));
+        assert_eq!(declared_prefund(&declared, &program, &create, 3), 500);
+        assert_eq!(declared_prefund(&declared, &program, &create, 2), 0);
+        assert_eq!(declared_prefund(&[], &SYSTEM_PROGRAM, &[0, 0, 0, 0, 9], 0), 0, "a System create prefunds nothing");
     }
 
     #[test]

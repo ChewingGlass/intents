@@ -699,7 +699,10 @@ implementation declares every other slot in `funderSlots` (spec 1.9), such as Sq
 ```
 
 `program` is an address or `{accounts.<name>}`, `dataPrefix` is hex, and an absent prefix matches
-every instruction of the program. The planner and `verify_intent` read the slots from the approved
+every instruction of the program. A slot's `"prefund": { "maxLamports" }` bounds the lamports that its
+instruction puts above the rent-exempt minimums of the accounts that it creates. Whirlpool funds a
+position with a fixed 3,953,280 lamports on every cluster, so its open declares that bound. The
+planner counts the prefund as rent, up to the bound, so the rent cap holds it. The planner and `verify_intent` read the slots from the approved
 implementation that they verify, for each recipe that builds a span. A payer that is a signer input
 can stand anywhere. A builder places the rent payer with `Meta::rent_payer`, and the library refuses
 the placeholder in any other meta, such as one copied from a stored message.
@@ -823,8 +826,9 @@ guards and evaluates them, so the planner, `verify_intent`, a program's `check_i
    only between `verify_intent` and `assert_intent`, so a second segment of the payer creates it
    again, and one that is still open stops the next one. The signer's verifier refuses a
    `verify_intent` or an `assert_intent` that names another snapshot than the fee payer's PDA.
-5. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, and
-   no more than the rent payer loses in the simulation, less its fee. Another signer, such as an
+5. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, with
+   the prefund that a funder slot declares, and no more than the rent payer loses in the simulation,
+   less its fee. Another signer, such as an
    owner that a program charges, can fund a new account. The cap is in `verify_intent`'s data and
    in the message.
 6. The snapshot needs `verify_intent`, so an intent without it has no guards, and its
@@ -1796,7 +1800,7 @@ versions add these parts:
 #[repr(C)] pub struct OutcomeV1 { pub name: PoolRefV1, pub condition: u8, pub outputs: RangeV1 }
 #[repr(C)] pub struct OutcomeOutputV1 { pub output: u8, pub path: PoolRefV1 }
 #[repr(C)] pub struct DeclarationsDocV1 { pub funder_slots: TableRefV1, pub account_kinds: TableRefV1, pub authorities: TableRefV1 }
-#[repr(C)] pub struct FunderSlotV1 { pub program: ValueRefV1, pub account: u8, pub data_prefix: PoolRefV1 }
+#[repr(C)] pub struct FunderSlotV1 { pub program: ValueRefV1, pub account: u8, pub data_prefix: PoolRefV1, pub prefund_lamports: PodU64 }
 #[repr(C)] pub struct AccountKindV1 { pub name: PoolRefV1, pub owner: ValueRefV1, pub discriminator: PoolRefV1, pub data_len: PodU16, pub authorities: RangeV1 }
 #[repr(C)] pub struct AuthorityV1 { pub offset: PodU16, pub tag: PoolRefV1 }
 #[repr(C)] pub struct StatedSignersDocV1 { pub program: ValueRefV1, pub seeds: RangeV1, pub first: u8 }

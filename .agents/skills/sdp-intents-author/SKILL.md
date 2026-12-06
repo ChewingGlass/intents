@@ -139,7 +139,8 @@ to copy. A new builder:
 - An output that a client keeps, such as a new multisig, states its `labelKind`.
 - Declare a `funderSlots` entry for each instruction of another program that takes the rent payer
   to fund a new account, such as Squads' `proposal_create` at account 3. A System or ATA create
-  needs none. Declare an `accountKinds` entry for each account of the program that holds a signer's
+  needs none. When the program funds an account above its rent-exempt minimum, as Whirlpool funds a
+  position, the slot states `"prefund": { "maxLamports" }` with the bound. Declare an `accountKinds` entry for each account of the program that holds a signer's
   authority at a fixed offset, such as a multisig's config authority or a position's owner, so
   rule 3 keeps it. State `setsAuthority` when the operation passes that authority on (DESIGN.md
   4.5).

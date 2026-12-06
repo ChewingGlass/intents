@@ -62,6 +62,7 @@ impl<'a> Recipe<'a> {
                 program: self.declared_program(slot.program)?,
                 data_prefix: implementation.text(slot.data_prefix)?,
                 account: slot.account,
+                prefund_lamports: slot.prefund_lamports.get(),
             })
         })
     }
