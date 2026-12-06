@@ -18,6 +18,14 @@ import {
 } from "react";
 
 import type { CommandContext } from "@/command/context";
+import {
+  enterResult,
+  FIRST,
+  type Highlight,
+  highlightedIndex,
+  highlightedRow,
+  steppedHighlight,
+} from "@/command/highlight";
 import { browse } from "@/command/history";
 import { acceptedPlacement, slotPlacement } from "@/command/jump";
 import type { Parsed, Placement, Role } from "@/command/parse";
@@ -50,7 +58,7 @@ interface Props {
 /// shown, where `-1` is the command being typed.
 interface BoxState {
   caret: number;
-  highlight: number;
+  highlight: Highlight;
   open: boolean;
   browsing: number;
   draft: string;
@@ -60,7 +68,7 @@ interface BoxState {
 
 const CLOSED: BoxState = {
   caret: 0,
-  highlight: -1,
+  highlight: FIRST,
   open: false,
   browsing: -1,
   draft: "",
@@ -129,7 +137,7 @@ function useCommandBox(props: Props) {
       ...current,
       caret: at,
       open: true,
-      highlight: -1,
+      highlight: FIRST,
       browsing: -1,
       chosen,
     }));
@@ -142,13 +150,16 @@ function useCommandBox(props: Props) {
   const atEnd = caret === props.text.length;
   // A whole command keeps the list closed so its preview shows, until a space asks for options.
   const resting = complete && atEnd && !/\s$/.test(props.text) && preview.kind !== "problem";
-  const listShown = box.open && phase === "draft" && hint.header !== null && !resting;
+  // After a landing the card under the bar matters more than the list of actions.
+  const landedShown = props.text === "" && props.landed !== null;
+  const listShown =
+    box.open && phase === "draft" && hint.header !== null && !resting && !landedShown;
 
   const write = (text: string, next: Partial<BoxState>) => {
     nextCaret.current = next.caret ?? text.length;
     setBox((current) => ({
       ...current,
-      highlight: -1,
+      highlight: FIRST,
       chosen: null,
       ...next,
       caret: nextCaret.current ?? 0,
@@ -182,7 +193,7 @@ function useCommandBox(props: Props) {
       ...current,
       caret: at,
       open: true,
-      highlight: -1,
+      highlight: FIRST,
       browsing: -1,
       chosen: null,
     }));
@@ -199,21 +210,19 @@ function useCommandBox(props: Props) {
     });
   };
 
-  const moveHighlight = (step: 1 | -1) => {
-    const count = hint.items.length;
+  const moveHighlight = (step: 1 | -1) =>
     setBox((current) => ({
       ...current,
-      highlight: Math.max(-1, Math.min(count - 1, current.highlight + step)),
+      highlight: steppedHighlight(current.highlight, hint.items.length, step),
     }));
-  };
 
   const ready = phase === "draft" && preview.kind === "ready";
   return {
     box,
     setBox,
     hint,
+    caret,
     atEnd,
-    complete,
     listShown,
     replace,
     pick,
@@ -233,10 +242,33 @@ function onArrow(event: KeyboardEvent<HTMLInputElement>, box: Box) {
   else box.moveHighlight(up ? -1 : 1);
 }
 
+/// A moved highlight wins over what Tab writes with no row chosen, and the preselected row comes last.
+function tabKey(box: Box, row: Suggestion | undefined, moved: boolean) {
+  const insert = (moved ? row?.insert : undefined) ?? box.hint.tab ?? row?.insert;
+  if (insert !== undefined) box.replace(insert);
+}
+
+const enterOf = (props: Props, box: Box) =>
+  enterResult({
+    text: props.text,
+    caret: box.caret,
+    hint: box.hint,
+    highlight: box.box.highlight,
+    listShown: box.listShown,
+    preview: props.flow.preview.kind,
+  });
+
+function enterKey(props: Props, box: Box) {
+  const result = enterOf(props, box);
+  if (result.kind === "insert") box.replace(result.insert);
+  else if (result.kind === "sign") props.flow.sign();
+}
+
 function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
   if (props.flow.phase !== "draft") return;
 
-  const highlighted = box.listShown ? box.hint.items[box.box.highlight] : undefined;
+  const { highlight } = box.box;
+  const highlighted = highlightedRow({ hint: box.hint, highlight, listShown: box.listShown });
   switch (event.key) {
     case "ArrowUp":
     case "ArrowDown":
@@ -245,16 +277,10 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
       if (event.shiftKey || props.text === "") return;
 
       event.preventDefault();
-      if (highlighted !== undefined) box.replace(highlighted.insert);
-      else if (box.hint.tab !== null) box.replace(box.hint.tab);
-      else if (box.listShown) box.moveHighlight(1);
-      return;
+      return tabKey(box, highlighted, highlight.kind === "moved");
     case "Enter":
       event.preventDefault();
-      if (highlighted !== undefined) box.replace(highlighted.insert);
-      else if (box.ready) props.flow.sign();
-      else if (!box.complete && box.hint.tab !== null) box.replace(box.hint.tab);
-      return;
+      return enterKey(props, box);
     case "Escape":
       event.preventDefault();
       props.onEscape();
@@ -276,13 +302,14 @@ export function CommandLine(props: Props) {
   const listId = useId();
   const overlay = useRef<HTMLDivElement>(null);
   const draft = props.flow.phase === "draft";
-  const highlighted = box.listShown ? box.box.highlight : -1;
+  const highlighted = box.listShown
+    ? highlightedIndex(box.box.highlight, box.hint.items.length)
+    : -1;
   const followScroll = (input: HTMLInputElement) => {
     if (overlay.current !== null) overlay.current.scrollLeft = input.scrollLeft;
   };
   const caretFrom = (input: HTMLInputElement) => input.selectionStart ?? input.value.length;
-  // After a landing the card under the bar matters more than the list of actions.
-  const listShown = box.listShown && !(props.text === "" && props.landed !== null);
+  const { listShown } = box;
   useFocusShortcut(props.inputRef);
 
   return (
@@ -323,7 +350,7 @@ export function CommandLine(props: Props) {
             }}
             onScroll={(event) => followScroll(event.currentTarget)}
             onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
-            onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: -1 }))}
+            onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: FIRST }))}
             onKeyDown={(event) => onKey(event, props, box)}
           />
         </div>
@@ -352,8 +379,11 @@ export function CommandLine(props: Props) {
           hint={box.hint}
           context={props.context}
           highlight={highlighted}
+          acceptKey={enterOf(props, box).kind === "insert" ? "Enter" : "Tab"}
           onPick={(item) => box.pick(item.insert)}
-          onHover={(index) => box.setBox((current) => ({ ...current, highlight: index }))}
+          onHover={(index) =>
+            box.setBox((current) => ({ ...current, highlight: { kind: "moved", index } }))
+          }
         />
       )}
     </div>
@@ -438,12 +468,13 @@ function SuggestionList(props: {
   hint: Hint;
   context: CommandContext;
   highlight: number;
+  /** The key that accepts the highlighted row, which the row names. */
+  acceptKey: "Enter" | "Tab";
   onPick: (item: Suggestion) => void;
   onHover: (index: number) => void;
 }) {
   const { header, items } = props.hint;
   const headerId = `${props.id}-header`;
-  const tabAt = props.highlight === -1 ? 0 : props.highlight;
 
   return (
     <div
@@ -479,9 +510,9 @@ function SuggestionList(props: {
             <span className="min-w-0 flex-1 truncate">{item.label}</span>
             <span className="min-w-0 truncate type-body-xs text-subtle">{item.detail}</span>
             <kbd
-              className={`shrink-0 rounded-xs border border-default px-1 type-body-xs text-subtle max-sm:hidden ${index === tabAt ? "" : "invisible"}`}
+              className={`shrink-0 rounded-xs border border-default px-1 type-body-xs text-subtle max-sm:hidden ${index === props.highlight ? "" : "invisible"}`}
             >
-              Tab
+              {props.acceptKey}
             </kbd>
           </button>
         ))}
