@@ -9,6 +9,7 @@ import { choicesFor } from "./choices";
 import { type CommandContext, topActing } from "./context";
 import { valuesPlacement } from "./jump";
 import type { Placement } from "./parse";
+import { rankedActions } from "./rank";
 
 export interface RowAddress {
   kind: "token" | "collectible";
@@ -54,11 +55,16 @@ function rowAction(action: Action, row: RowAddress, context: CommandContext): Ro
   return placement === null ? null : { action, placement, names };
 }
 
-/// The actions whose template has a slot that the row's address fills, in the order of `actions`.
+/// The actions whose template has a slot that the row's address fills, in the order of `actions`,
+/// which is the rank order by default.
 export function rowActions(
   row: RowAddress,
   context: CommandContext,
-  actions: Action[] = actionsIn(context.offered, context.scope.kind)
+  actions: Action[] = rankedActions(
+    actionsIn(context.offered, context.scope.kind),
+    context,
+    topActing(context)
+  )
 ): RowAction[] {
   return actions.flatMap((action) => {
     const offered = rowAction(action, row, context);

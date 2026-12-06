@@ -128,12 +128,14 @@ export function definition(id: string): InterfaceDefinition {
 export function testContext(
   overrides: Partial<WalletState> = {},
   scope: Scope = { kind: "wallet" },
-  matches: ReadonlyMap<string, readonly string[]> = new Map()
+  matches: ReadonlyMap<string, readonly string[]> = new Map(),
+  recent: readonly string[] = []
 ): CommandContext {
   return {
     wallet: testWallet({ offered: OFFERED, ...overrides }),
     offered: OFFERED,
     scope,
     matches,
+    recent,
   };
 }

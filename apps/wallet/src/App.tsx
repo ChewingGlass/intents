@@ -3,6 +3,7 @@ import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Placement } from "@/command/parse";
+import { recentInterfaces } from "@/command/rank";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
@@ -12,6 +13,7 @@ import {
   MULTISIGS_KEY,
   multisigKey,
   useBook,
+  useHistory,
   useMultisigs,
   useOffered,
   useValidators,
@@ -296,12 +298,14 @@ function WalletPage(props: {
   before: Holding[] | null;
 }) {
   const [started, setStarted] = useState<Placement | null>(null);
+  const history = useHistory(props.wallet.vault);
   const commands: RowCommands = {
     context: {
       wallet: props.wallet,
       offered: props.wallet.offered ?? NOTHING_OFFERED,
       scope: { kind: "wallet" },
       matches: new Map(),
+      recent: recentInterfaces(history.data?.pages.flatMap((page) => page.transactions) ?? []),
     },
     onStart: setStarted,
   };

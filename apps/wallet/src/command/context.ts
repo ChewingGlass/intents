@@ -17,6 +17,8 @@ export interface CommandContext {
   scope: Scope;
   /// The ids of the implementations that apply, by the interface's id, once the service answers.
   matches: ReadonlyMap<string, readonly string[]>;
+  /// The interfaces that the vault used, the most recent first, which the lists of actions rank first.
+  recent: readonly string[];
 }
 
 /// The address that signs for a command, what it holds, and the multisig that it acts in.

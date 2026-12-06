@@ -18,10 +18,12 @@ import { Card } from "@solana/ui/card";
 import { Suggestion } from "@solana/ui/suggestion";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import type { CommandContext, Scope } from "@/command/context";
+import { type CommandContext, type Scope, topActing } from "@/command/context";
 import { loadHistory, saveHistory, withCommand } from "@/command/history";
 import { commandAt, type Parsed, type Placement, parse } from "@/command/parse";
+import { rankedActions, recentInterfaces } from "@/command/rank";
 import { wordsOf } from "@/command/words";
+import { useHistory } from "@/devnet/queries";
 import type { Matches } from "@/fill/prepare";
 import { type Action, actionsIn } from "@/model/actions";
 import { capitalized } from "@/model/inputs";
@@ -74,11 +76,13 @@ function useCommand(props: Props) {
   const [matches, setMatches] = useState<Matches>(new Map());
   const [landed, setLanded] = useState<LandedCommand | null>(null);
   const input = useRef<HTMLInputElement>(null);
+  const vaultHistory = useHistory(props.wallet.vault);
   const context: CommandContext = {
     wallet: props.wallet,
     offered: props.wallet.offered ?? NOTHING_OFFERED,
     scope: props.scope,
     matches,
+    recent: recentInterfaces(vaultHistory.data?.pages.flatMap((page) => page.transactions) ?? []),
   };
   const parsed = parse(wordsOf(text), context);
   const flow = useFlow(parsed, context, (activity, command) => {
@@ -194,7 +198,11 @@ export function IntentPanel(props: Props) {
 
       {parsed.action === null && (
         <ActionChips
-          actions={actionsIn(context.offered, context.scope.kind)}
+          actions={rankedActions(
+            actionsIn(context.offered, context.scope.kind),
+            context,
+            topActing(context)
+          )}
           scope={props.scope}
           onStart={(action) => command.place(commandAt(action))}
         />

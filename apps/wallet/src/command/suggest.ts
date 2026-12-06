@@ -8,6 +8,7 @@ import { formatAmount } from "@/tokens";
 import { amountHolding, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
 import { optionAt, type Parsed, parseIn, type Role, typedKey } from "./parse";
+import { rankedActions } from "./rank";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
@@ -374,7 +375,7 @@ function implementationRows(
 /// keyword finds, then each that an implementation's name finds. A verb is written whole, so
 /// "create t" becomes "create token".
 function verbHint(typed: string, context: CommandContext, acting: Acting): Hinted {
-  const all = actionsIn(context.offered, acting.scope);
+  const all = rankedActions(actionsIn(context.offered, acting.scope), context, acting);
   const actions = all.filter((action) => startsWith(action.phrase.verb, typed));
   const others = all.filter((action) => !actions.includes(action));
   const searched =
