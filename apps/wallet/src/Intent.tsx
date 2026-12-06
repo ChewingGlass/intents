@@ -130,15 +130,13 @@ function xraySource(
 ): XRaySource | null {
   const { landed } = command;
   if (flow.preview.kind === "ready" && parsed.action !== null) {
-    const { definition } = parsed.action;
-    return { ready: flow.preview, definition, holdings: parsed.acting.holdings, landed: null };
+    return { ready: flow.preview, holdings: parsed.acting.holdings, landed: null };
   }
 
   if (landed === null || landed.definition === null || command.text !== "") return null;
 
   return {
     ready: landed.signed,
-    definition: landed.definition,
     holdings: landed.before,
     landed: { ...landed.run, signature: landed.signature, received: landed.received },
   };

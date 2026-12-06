@@ -1,25 +1,17 @@
-// "Show how this works": one command in three stages, read from the plan, the definitions, the signed
-// text and the guarantees, so no action has code here. The panel sets the dark mode of the design
-// system on itself, so it reads the same in both modes.
+// "Show how this works": one command in three stages, read from the plan, the signed text and the
+// guarantees, so no action has code here. The panel sets the dark mode of the design system on
+// itself, so it reads the same in both modes.
 
 import { RiCheckLine, RiCloseLine, RiShieldLine } from "@remixicon/react";
-import type {
-  ImplementationDefinition,
-  InterfaceDefinition,
-  PostCondition,
-} from "@sdp/intents-client/service";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Link } from "@solana/ui/link";
-import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect } from "react";
 
 import { short } from "@/addresses";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
-import { implementationDocument } from "@/devnet/documents";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
-import { type CoveredGuarantee, coveredGuarantees, type Naming } from "@/model/xray";
 import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import type { Holding } from "@/tokens";
@@ -27,33 +19,30 @@ import type { Holding } from "@/tokens";
 /// One command as the X-ray shows it: its preview, and once it landed, what the run returned.
 export interface XRaySource {
   ready: ReadyPreview;
-  definition: InterfaceDefinition;
   /// The holdings that name the command's tokens.
   holdings: readonly Holding[];
   landed: (Pick<LandedCommand, "signature" | "received"> & LandedRun) | null;
 }
 
-/// What every stage reads: the source, the implementation document once it is read, and the names.
+/// How the X-ray names an address, and the decimals of a mint when the page knows them.
+interface Naming {
+  name: (address: string) => string;
+  decimals: (mint: string) => number | null;
+}
+
+/// What every stage reads: the source and the names.
 interface Shown {
   source: XRaySource;
-  implementation: ImplementationDefinition | undefined;
   naming: Naming;
   named: (text: string) => string;
 }
 
 function useShown(source: XRaySource, wallet: WalletState): Shown {
-  const { chosen } = source.ready.matched;
-  const document = useQuery({
-    queryKey: ["implementation document", chosen.id, chosen.version],
-    queryFn: () => implementationDocument(chosen.id, chosen.version),
-    staleTime: Number.POSITIVE_INFINITY,
-  });
   const { holdings, ready } = source;
   const printed = inputAddresses(ready.planned.intent.inputs);
 
   return {
     source,
-    implementation: document.data,
     naming: {
       name: (address) => nameText(shownName(address, wallet, holdings)),
       decimals: (mint) => shownToken(mint, wallet, holdings, ready.decimals).decimals,
@@ -188,27 +177,13 @@ function Call(props: { call: string; request?: unknown; response?: unknown }) {
 
 /// The implementation is chosen before the intent is built, so its calls fold under the intent.
 function IntentStage({ shown }: { shown: Shown }) {
-  const { matched, planned } = shown.source.ready;
-  const { chosen } = matched;
+  const { planned } = shown.source.ready;
 
   return (
     <Stage
       number={1}
       lead="Form your intent and post it."
-      calls={
-        <>
-          <Call
-            call={`POST /v1/interfaces/${matched.interfaceId}/versions/${matched.version}/matches`}
-            request={matched.body}
-            response={{ implementations: matched.candidates }}
-          />
-          <Call
-            call={`GET /v1/implementations/${chosen.id}/versions/${chosen.version}`}
-            response={shown.implementation}
-          />
-          <Call call="POST /v1/intents" request={planned.request} response={planned.answer} />
-        </>
-      }
+      calls={<Call call="POST /v1/intents" request={planned.request} response={planned.answer} />}
     >
       <Code>{JSON.stringify(planned.intent, null, 2)}</Code>
     </Stage>
@@ -225,23 +200,6 @@ function Signed({ shown }: { shown: Shown }) {
   );
 }
 
-/// The guarantees with the onchain check that covers each, or each sentence alone when they do not
-/// line up with the documents' postconditions.
-function guaranteesOf(shown: Shown): CoveredGuarantee[] {
-  const conditions: PostCondition[] = [
-    ...shown.source.definition.postConditions,
-    ...(shown.implementation?.postConditions ?? []),
-  ];
-  const { guarantees } = shown.source.ready;
-  const covered =
-    shown.implementation === undefined ? null : coveredGuarantees(guarantees, conditions);
-
-  return (
-    covered ??
-    guarantees.map((sentence, condition) => ({ sentence, condition, coverage: "afterRun" }))
-  );
-}
-
 function Enforced({ shown }: { shown: Shown }) {
   const { landed, ready } = shown.source;
   const continued = {
@@ -253,22 +211,23 @@ function Enforced({ shown }: { shown: Shown }) {
   return (
     <Stage
       number={3}
-      lead="Kora turns the intent and your signature into a transaction and relays it to the chain."
+      lead="The service turns the intent and your signature into a transaction, and Kora relays it."
       calls={
         <Call call="POST /v1/intents/continue" request={continued} response={landed?.answer} />
       }
     >
       <span className="type-body-xs text-subtle">Checked onchain</span>
       <ul className="flex flex-col gap-xs">
-        {guaranteesOf(shown).map((guarantee) => (
-          <li key={guarantee.condition} className="flex items-start gap-xs type-body-sm">
+        {ready.guarantees.map((sentence, condition) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a guarantee's index is its postcondition's.
+          <li key={condition} className="flex items-start gap-xs type-body-sm">
             <Icon aria-hidden className="mt-0.5 size-icon-xs shrink-0 text-success" />
             <span className="flex min-w-0 flex-col wrap-anywhere">
               <span>
-                {shown.named(guarantee.sentence)}
+                {shown.named(sentence)}
                 {landed !== null && <span className="text-success"> · held</span>}
               </span>
-              <Measured shown={shown} condition={guarantee.condition} />
+              <Measured shown={shown} condition={condition} />
             </span>
           </li>
         ))}
