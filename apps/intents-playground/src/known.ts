@@ -36,8 +36,8 @@ export function programError(
   return `${program} refused it · ${PROGRAM_ERRORS[address]?.[code] ?? `custom error ${code}`}`;
 }
 
-/// The surfnet, as Solana Explorer reaches it from the browser.
-const CLUSTER = `cluster=custom&customUrl=${encodeURIComponent("http://localhost:8899")}`;
+/// The cluster's RPC, as Solana Explorer reaches it from the browser.
+const CLUSTER = `cluster=custom&customUrl=${encodeURIComponent(import.meta.env.VITE_PLAYGROUND_RPC)}`;
 
 export function explorerUrl(kind: "tx" | "address", value: string): string {
   return `https://explorer.solana.com/${kind}/${value}?${CLUSTER}`;

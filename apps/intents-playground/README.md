@@ -49,6 +49,15 @@ Each step runs in its own terminal, from the repository root.
    pnpm --filter intents-playground dev
    ```
 
+To browse the devnet registry instead, point the page at the devnet service and devnet's RPC:
+
+```sh
+VITE_PLAYGROUND_SERVICE=http://127.0.0.1:8790 VITE_PLAYGROUND_RPC=https://api.devnet.solana.com \
+  pnpm --filter intents-playground dev --port 5181
+```
+
+The page still lists the local wallet's keys, which hold nothing on devnet.
+
 `just idl` writes the IDL of each Anchor program, and `deploy-surfnet.mjs` places each IDL beside
 its program, so Solana Explorer decodes the registry's instructions and errors.
 

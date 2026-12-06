@@ -2,8 +2,8 @@
 
 import type { Snippet } from "@/components/Code";
 
-const SERVICE = "http://127.0.0.1:8787";
-const RPC = "http://127.0.0.1:8899";
+const SERVICE = import.meta.env.VITE_PLAYGROUND_SERVICE;
+const RPC = import.meta.env.VITE_PLAYGROUND_RPC;
 const WALLET = "http://127.0.0.1:8794";
 
 // A single quote ends the shell's quoted string, so each one closes, escapes, and reopens it.

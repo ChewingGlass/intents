@@ -1,5 +1,10 @@
 import { defineConfig } from "vite";
 
+/// `VITE_PLAYGROUND_SERVICE` and `VITE_PLAYGROUND_RPC` point the page at another service and its
+/// cluster. The page's code snippets and explorer links read the same values.
+const SERVICE = process.env.VITE_PLAYGROUND_SERVICE ?? "http://127.0.0.1:8787";
+const RPC = process.env.VITE_PLAYGROUND_RPC ?? "http://127.0.0.1:8899";
+
 // The service, the local wallet, and the surfnet run on their own ports. The dev server forwards
 // `/api` to the service, `/wallet` to the wallet, and `/rpc` to the surfnet, so the page needs no
 // CORS. The browser's verifier reads only `/rpc`.
@@ -10,6 +15,10 @@ import { defineConfig } from "vite";
 export default defineConfig({
   resolve: { alias: { "@": new URL("./src", import.meta.url).pathname } },
   esbuild: { jsx: "automatic" },
+  define: {
+    "import.meta.env.VITE_PLAYGROUND_SERVICE": JSON.stringify(SERVICE),
+    "import.meta.env.VITE_PLAYGROUND_RPC": JSON.stringify(RPC),
+  },
   server: {
     port: 5178,
     headers: {
@@ -18,7 +27,7 @@ export default defineConfig({
     },
     proxy: {
       "/api": {
-        target: "http://127.0.0.1:8787",
+        target: SERVICE,
         rewrite: (path) => path.replace(/^\/api/, ""),
       },
       "/wallet": {
@@ -26,7 +35,8 @@ export default defineConfig({
         rewrite: (path) => path.replace(/^\/wallet/, ""),
       },
       "/rpc": {
-        target: "http://127.0.0.1:8899",
+        target: RPC,
+        changeOrigin: true,
         rewrite: (path) => path.replace(/^\/rpc/, ""),
       },
       "/adapter": {
