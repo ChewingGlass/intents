@@ -702,8 +702,9 @@ implementation declares every other slot in `funderSlots` (spec 1.9), such as Sq
 `program` is an address or `{accounts.<name>}`, `dataPrefix` is hex, and an absent prefix matches
 every instruction of the program. A slot's `"prefund": { "maxLamports" }` bounds the lamports that its
 instruction puts above the rent-exempt minimums of the accounts that it creates. Whirlpool funds a
-position with a fixed 3,953,280 lamports on every cluster, so its open declares that bound. The
-planner counts the prefund as rent, up to the bound, so the rent cap holds it. The planner and `verify_intent` read the slots from the approved
+position of 216 bytes as an account of 440 bytes, so its open declares 3,953,280 lamports, the rent of
+440 bytes at the highest rate that a cluster charges. The planner counts the prefund as rent, up to
+the bound, so the rent cap holds it. The planner and `verify_intent` read the slots from the approved
 implementation that they verify, for each recipe that builds a span. A payer that is a signer input
 can stand anywhere. A builder places the rent payer with `Meta::rent_payer`, and the library refuses
 the placeholder in any other meta, such as one copied from a stored message.
