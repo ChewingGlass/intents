@@ -21,7 +21,7 @@ export function AddressRow({
 }: {
   label: string;
   address: string;
-  sub?: string;
+  sub?: string | undefined;
 }) {
   return (
     <div className="data-row">

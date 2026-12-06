@@ -30,7 +30,7 @@ interface Xark {
     circuit: Uint8Array,
     provingKey: Uint8Array,
     inputs: unknown,
-    options: { pool?: Pool }
+    options: { pool?: Pool | undefined }
   ) => ProofBundle;
   encodeInputs: (schema: string, inputs: string) => unknown;
   solanaProof: (proof: Uint8Array) => Uint8Array;

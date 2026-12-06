@@ -54,7 +54,7 @@
         "noImportCycles": "error"
       },
       "style": {
-        "noNonNullAssertion": "warn",
+        "noNonNullAssertion": "error",
         "useConst": "error",
         "noEnum": "error",
         "useImportType": "error",
