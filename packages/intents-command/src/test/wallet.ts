@@ -45,6 +45,7 @@ export function testWallet(overrides: Partial<CommandWallet> = {}): CommandWalle
       },
     ],
     stakes: [],
+    positions: [],
     multisigs: [],
     validators: [{ vote: VOTE, commission: 0 }],
     book: [{ name: "bob", address: BOB, kind: "person" }],

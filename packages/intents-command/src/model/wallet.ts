@@ -44,6 +44,15 @@ export interface StakeAccount {
   status: "activating" | "active" | "deactivating";
 }
 
+/// A held token that is itself a position, such as a liquidity position's mint. An input of
+/// `labelKind` takes it. `label` and `detail` say what its read reports.
+export interface HeldPosition {
+  mint: string;
+  labelKind: string;
+  label: string;
+  detail: string;
+}
+
 export interface CommandWallet {
   /// The bunker's vault, which holds the funds and acts for the owner.
   vault: string;
@@ -51,6 +60,7 @@ export interface CommandWallet {
   multisigs: Multisig[];
   validators: Validator[];
   stakes: StakeAccount[];
+  positions: HeldPosition[];
   /** The label book: the names that the signed texts print for addresses. */
   book: Contact[];
   /** What the registry offers, or `null` until the page reads it. */

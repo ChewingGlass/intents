@@ -3,12 +3,13 @@
 
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Offered } from "@sdp/intents-command/model/offered";
+import type { HeldPosition } from "@sdp/intents-command/model/wallet";
 
 import type { Collectible } from "@/data";
 import { readCollectibles } from "@/devnet/collectibles";
 import { createdAccounts } from "@/devnet/created";
 import { tokenBalances } from "@/devnet/holdings";
-import { placesOf, valuePositions } from "@/devnet/position-reads";
+import { heldPositions, placesOf, valuePositions } from "@/devnet/position-reads";
 import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { readStakes } from "@/devnet/stakes";
 import { tokenNames } from "@/devnet/token-names";
@@ -20,12 +21,14 @@ export interface VaultReading {
   earn: ValuedPosition[];
   stakes: StakePosition[];
   liquid: ValuedPosition[];
+  /// The held tokens that are positions themselves, such as a liquidity position's mint.
+  positions: HeldPosition[];
   collectibles: Collectible[];
 }
 
 /// The reads of the registry that `offered` lists name the tokens, value the positions and name the
 /// collectibles. A read of a place's token waits for nothing. The other reads wait for the balances,
-/// so they go to the service in one batch.
+/// so they go to the service in one batch, with the probes of the held tokens.
 export async function readVault(vault: string, offered: Offered): Promise<VaultReading> {
   const [held, balances, places] = await Promise.all([
     lamports(vault),
@@ -36,14 +39,17 @@ export async function readVault(vault: string, offered: Offered): Promise<VaultR
     offered,
     balances.map((balance) => balance.mint)
   );
-  const [stakes, assets, names, positions] = await Promise.all([
+  const shares = new Set(places.map((place) => place.shareMint));
+  const [stakes, assets, names, positions, heldTokens] = await Promise.all([
     readStakes(offered, vault),
     readCollectibles(offered, vault, createdAccounts(vault)),
     naming,
     valuePositions(places, vault, balances, naming),
+    heldPositions(offered, balances, shares, naming),
   ]);
+  const heldMints = new Set(heldTokens.map((position) => position.mint));
   const collectibleMints = names.collectibles.map((collectible) => collectible.asset);
-  const notHoldings = new Set([...positions.hidden, ...collectibleMints]);
+  const notHoldings = new Set([...positions.hidden, ...collectibleMints, ...heldMints]);
 
   const tokens = balances
     .filter((balance) => !notHoldings.has(balance.mint))
@@ -59,7 +65,10 @@ export async function readVault(vault: string, offered: Offered): Promise<VaultR
     holdings: [sol, ...tokens],
     earn: positions.earn,
     liquid: positions.liquid,
+    positions: heldTokens,
     stakes,
-    collectibles: [...assets, ...names.collectibles],
+    collectibles: [...assets, ...names.collectibles].filter(
+      (collectible) => !heldMints.has(collectible.asset)
+    ),
   };
 }

@@ -2,6 +2,11 @@
 // the held token with the label kind `position`, and one input names the place by its label kind.
 // The chosen organizations' lists name the places. A read of a place with no holding names the
 // place's token, which never changes, so this browser keeps it.
+//
+// A held token can also be a position itself, such as a liquidity position's mint, which no list
+// names. Each held token that is not known is probed once: the offered position reads that take a
+// mint run on it in one batch, and the service runs only the reads whose `applies` checks hold. This
+// browser keeps a token that no read applies to for a day, so a refresh probes only new holdings.
 
 import {
   amountMintOf,
@@ -10,10 +15,26 @@ import {
   type LabelEntry,
 } from "@sdp/intents-client/service";
 import type { Offered } from "@sdp/intents-command/model/offered";
+import type { HeldPosition } from "@sdp/intents-command/model/wallet";
+import {
+  heldPosition,
+  type PositionRead,
+  type Probe,
+  type Probed,
+  positionReads,
+  probePositions,
+} from "@sdp/intents-command/positions";
 import { z } from "zod";
 
 import type { TokenBalance } from "@/devnet/holdings";
-import { decimalAmount, type OfferedRead, readApplying, runRead, text } from "@/devnet/reads";
+import {
+  decimalAmount,
+  type OfferedRead,
+  readApplying,
+  runRead,
+  serviceReads,
+  text,
+} from "@/devnet/reads";
 import type { TokenNames } from "@/devnet/token-names";
 import type { ValuedPosition } from "@/positions";
 
@@ -201,4 +222,78 @@ export async function valuePositions(
     liquid: positions.filter((entry) => entry.card === "liquid").map((entry) => entry.position),
     hidden: new Set(hidden),
   };
+}
+
+/// How long this browser keeps a held token that no position read applies to.
+const NOT_A_POSITION_MS = 24 * 60 * 60 * 1000;
+
+const KeptProbe = z.union([
+  z.object({ position: z.literal(true), implementation: z.string() }),
+  z.object({ position: z.literal(false), at: z.number() }),
+]);
+
+const probeKey = (read: PositionRead, mint: string) =>
+  `held-position:${read.definition.id}@${read.definition.version}:${mint}`;
+
+function keptProbe(key: string): z.infer<typeof KeptProbe> | null {
+  try {
+    const parsed = KeptProbe.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function keepProbe(key: string, value: z.infer<typeof KeptProbe> | null): void {
+  try {
+    if (value === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // The page probes the token again after a reload.
+  }
+}
+
+/// The probe of one read and one held token, or none while this browser knows no read applies.
+function probeOf(read: PositionRead, mint: string, now: number): Probe | null {
+  const kept = keptProbe(probeKey(read, mint));
+  if (kept === null) return { read, mint };
+  if (kept.position) return { read, mint, implementation: kept.implementation };
+
+  return now - kept.at < NOT_A_POSITION_MS ? null : { read, mint };
+}
+
+/// Keeps what a probe found, and returns the position that it found, if any. A failed read keeps
+/// nothing, so the next refresh probes the token again.
+function keptPosition(probe: Probe, result: Probed | undefined, now: number) {
+  const key = probeKey(probe.read, probe.mint);
+  if (result?.kind === "position") {
+    keepProbe(key, { position: true, implementation: result.implementation });
+    return [{ probe, outputs: result.outputs }];
+  }
+
+  keepProbe(key, result?.kind === "none" ? { position: false, at: now } : null);
+  return [];
+}
+
+/// The held tokens that are positions themselves. `known` holds the tokens that are something else,
+/// such as a place's shares.
+export async function heldPositions(
+  offered: Offered,
+  balances: TokenBalance[],
+  known: ReadonlySet<string>,
+  names: Promise<TokenNames>
+): Promise<HeldPosition[]> {
+  const now = Date.now();
+  const held = balances.filter((balance) => balance.units > 0n && !known.has(balance.mint));
+  const probes = positionReads(offered).flatMap((read) =>
+    held.flatMap((balance) => probeOf(read, balance.mint, now) ?? [])
+  );
+  const probed = await probePositions(probes, serviceReads);
+
+  const found = probes.flatMap((probe, at) => keptPosition(probe, probed[at], now));
+  const named = await names;
+
+  return found.map(({ probe, outputs }) =>
+    heldPosition(probe.read, probe.mint, outputs, (mint) => named.info(mint, 0).symbol)
+  );
 }

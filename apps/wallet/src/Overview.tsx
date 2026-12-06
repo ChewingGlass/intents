@@ -1,4 +1,4 @@
-import { RiImageLine, RiStackLine } from "@remixicon/react";
+import { RiDropLine, RiImageLine, RiStackLine } from "@remixicon/react";
 import { formatAmount } from "@sdp/intents-command/model/holdings";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import { placeName } from "@sdp/intents-command/model/wallet";
@@ -74,9 +74,11 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
   );
 }
 
-/// Each stake and loan. The box undoes one: its stake account or its vault is a suggestion there.
-export function Positions(props: { wallet: WalletState }) {
-  if (props.wallet.stakes.length === 0 && props.wallet.earn.length === 0) return null;
+/// Each stake, loan and held position. The box undoes one: its stake account or its vault is a
+/// suggestion there. A held position's row starts the actions that take it.
+export function Positions(props: { wallet: WalletState; commands?: RowCommands }) {
+  const { stakes, earn, positions } = props.wallet;
+  if (stakes.length === 0 && earn.length === 0 && positions.length === 0) return null;
 
   return (
     <section className="flex flex-col gap-xs" aria-labelledby="positions">
@@ -118,6 +120,35 @@ export function Positions(props: { wallet: WalletState }) {
                 With {position.label} · <Address value={position.place} size="xs" />
               </List.Description>
             </List.Content>
+          </List.Item>
+        ))}
+        {positions.map((position) => (
+          <List.Item key={position.mint}>
+            <List.Media>
+              <Avatar.Root size="md" color="teal">
+                <RiDropLine aria-hidden />
+              </Avatar.Root>
+            </List.Media>
+            <List.Content>
+              <List.Title>
+                {position.label} · <Address value={position.mint} size="xs" />
+              </List.Title>
+              <List.Description className="wrap-anywhere">{position.detail}</List.Description>
+            </List.Content>
+            {props.commands !== undefined && (
+              <List.Actions>
+                <RowActions
+                  row={{
+                    kind: "position",
+                    address: position.mint,
+                    name: null,
+                    labelKind: position.labelKind,
+                  }}
+                  commands={props.commands}
+                  hintLabel={false}
+                />
+              </List.Actions>
+            )}
           </List.Item>
         ))}
       </List.Root>

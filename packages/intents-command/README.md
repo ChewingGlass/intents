@@ -7,7 +7,8 @@ suggests the next value, ranks the actions, and turns a complete command into an
 The package uses no browser API. All of its inputs are plain data in a `CommandContext`:
 
 - the offered definitions, implementations and lists (`Offered`);
-- the wallet as `CommandWallet`: holdings, the label book, multisigs, validators and stakes;
+- the wallet as `CommandWallet`: holdings, held positions, the label book, multisigs, validators
+  and stakes;
 - the interfaces that the vault used recently, from its history.
 
 A `CommandService` carries every call to the intents service. The caller builds it over
@@ -25,7 +26,7 @@ A `CommandService` carries every call to the intents service. The caller builds 
 | `rank(actions, context)`                             | The actions, recently used and fillable first                              |
 | `prepare(text, context, service, feePayer)`          | The intent of a complete command, or the problem that stops it             |
 | `fit(text, preparation, context, service, feePayer)` | The optional input that one listed choice fits, when nothing applies       |
-| `rowActions(row, context)`                           | The commands that a token's or a collectible's row starts                  |
+| `rowActions(row, context)`                           | The commands that a token's, a collectible's or a held position's row starts |
 
 The wallet's page also imports the modules under these functions by path, such as
 `@sdp/intents-command/suggest`.

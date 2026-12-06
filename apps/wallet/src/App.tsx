@@ -138,6 +138,7 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
     holdings: reading?.holdings ?? [],
     earn: reading?.earn ?? [],
     liquid: reading?.liquid ?? [],
+    positions: reading?.positions ?? [],
     stakes: reading?.stakes ?? [],
     validators: validators.data ?? [],
     collectibles: reading?.collectibles ?? [],
@@ -327,7 +328,7 @@ function WalletPage(props: {
       <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={props.wallet.holdings} before={props.before} commands={commands} />
-          <Positions wallet={props.wallet} />
+          <Positions wallet={props.wallet} commands={commands} />
           <Collectibles wallet={props.wallet} commands={commands} />
         </div>
         <ActivityList activity={props.activity} wallet={props.wallet} />

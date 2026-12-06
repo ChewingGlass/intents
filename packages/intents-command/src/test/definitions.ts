@@ -61,6 +61,7 @@ const Definition = z.object({
       name: z.string(),
       type: z.union([z.string(), ArrayType]),
       labelKind: z.string().exactOptional(),
+      display: z.object({ amount: z.object({ mint: z.string() }).exactOptional() }).exactOptional(),
     })
   ),
   display: z.string(),

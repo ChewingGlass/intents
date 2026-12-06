@@ -6,6 +6,8 @@
 // - `validator`: the cluster's vote accounts. No read lists them, because a recipe reads accounts
 //   and the cluster's validator set is no account.
 // - `multisig`: the person's own saved multisigs, a list that they chose.
+// - The label kind of a held position, such as `liquidity.position`: the held tokens that a
+//   position read applies to (`positions.ts`).
 
 import { short } from "#/model/addresses";
 import { formatAmount } from "#/model/holdings";
@@ -76,7 +78,21 @@ const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
     })),
 };
 
+function heldPositions(labelKind: string, { wallet }: LiveContext): LiveEntry[] {
+  return wallet.positions
+    .filter((position) => position.labelKind === labelKind)
+    .map((position) => ({
+      key: position.mint,
+      names: [],
+      label: position.label,
+      detail: position.detail,
+      value: position.mint,
+    }));
+}
+
 export function liveEntries(labelKind: string | null, context: LiveContext): LiveEntry[] {
-  const source = labelKind === null ? undefined : LIVE_SOURCES[labelKind];
-  return source === undefined ? [] : source(context);
+  if (labelKind === null) return [];
+
+  const source = LIVE_SOURCES[labelKind];
+  return [...(source === undefined ? [] : source(context)), ...heldPositions(labelKind, context)];
 }

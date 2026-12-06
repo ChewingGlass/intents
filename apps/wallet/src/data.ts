@@ -6,6 +6,7 @@ import type { KeptOutput } from "@sdp/intents-client/service";
 import { short } from "@sdp/intents-command/model/addresses";
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Offered } from "@sdp/intents-command/model/offered";
+import type { HeldPosition } from "@sdp/intents-command/model/wallet";
 
 import type { StakePosition, Validator, ValuedPosition } from "./positions";
 
@@ -64,6 +65,8 @@ export interface WalletState {
   earn: ValuedPosition[];
   /// The liquid staking tokens, valued in SOL by their pools' reads.
   liquid: ValuedPosition[];
+  /// The held tokens that are positions themselves, such as a liquidity position's mint.
+  positions: HeldPosition[];
   collectibles: Collectible[];
   multisigs: MultisigAccount[];
   /** The validators that devnet lists. */

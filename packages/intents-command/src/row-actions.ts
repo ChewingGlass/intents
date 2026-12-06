@@ -1,7 +1,8 @@
 // The actions that a row of the page offers for its address, from the offered interfaces only. A
-// token fills a slot that takes a mint. Any address fills a list of addresses that follows the
-// verb directly, as in "label <addresses> as <labels>". When a list of text follows that list, the
-// row's name fills it as a suggestion that the person can change.
+// token fills a slot that takes a mint of no other label kind. A held position fills a slot of its
+// own label kind. Any address fills a list of addresses that follows the verb directly, as in
+// "label <addresses> as <labels>". When a list of text follows that list, the row's name fills it as
+// a suggestion that the person can change.
 
 import { type Action, actionsIn } from "#/model/actions";
 import type { SlotStep } from "#/model/grammar";
@@ -11,12 +12,11 @@ import { valuesPlacement } from "./jump";
 import type { Placement } from "./parse";
 import { rankedActions } from "./rank";
 
-export interface RowAddress {
-  kind: "token" | "collectible";
+export type RowAddress = {
   address: string;
   /** The name that a text slot takes, or null when the row has no name of its own. */
   name: string | null;
-}
+} & ({ kind: "token" | "collectible" } | { kind: "position"; labelKind: string });
 
 export interface RowAction {
   action: Action;
@@ -30,10 +30,17 @@ const MINT_KIND = "mint";
 
 function fills(step: SlotStep, at: number, row: RowAddress): boolean {
   const { kind, list, labelKind } = step.type;
-  const takesMint = kind === "mint" || labelKind === MINT_KIND;
+  const takesMint = (kind === "mint" && labelKind === null) || labelKind === MINT_KIND;
   const takesAnyAddresses = at === 0 && kind === "address" && list && labelKind === null;
 
-  return (row.kind === "token" && takesMint) || takesAnyAddresses;
+  switch (row.kind) {
+    case "token":
+      return takesMint || takesAnyAddresses;
+    case "collectible":
+      return takesAnyAddresses;
+    case "position":
+      return labelKind === row.labelKind || takesAnyAddresses;
+  }
 }
 
 function rowAction(action: Action, row: RowAddress, context: CommandContext): RowAction | null {

@@ -58,6 +58,9 @@ export interface AppliedRead {
 
 const reads = new ReadBatch(service);
 
+/// One read in a batch, whose own error is the service's `ServiceError` with its code.
+export const serviceReads = { read: (read: BatchedRead) => reads.read(read) };
+
 /// The outputs of one read in a batch. A read's own error fails as a service call fails.
 export async function batchedRead(read: BatchedRead): Promise<AnsweredRead> {
   return serviceCall(() => reads.read(read));

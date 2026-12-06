@@ -1,5 +1,5 @@
-// The values a slot accepts, from its type and label kind only. A mint takes the acting holdings and
-// the organization's mints. An address takes the live entries, the organization's entries and the
+// The values a slot accepts, from its type and label kind only. A mint takes the acting holdings,
+// the live entries of its kind and the organization's mints. An address takes the live entries, the organization's entries and the
 // book's entries of its label kind, or the whole book when it has none. An amount takes `all` of a
 // held mint, and half of it.
 
@@ -74,10 +74,12 @@ function unique(choices: Choice[]): Choice[] {
   );
 }
 
-/// Every mint the page can name: the acting holdings and the organization's mints.
+/// Every mint the page can name: the acting holdings, the live entries of the slot's kind, such as
+/// held positions, and the organization's mints.
 export function knownMints(slot: SlotContext, kind: string | null): Choice[] {
   const held = slot.acting.holdings.map(holdingChoice);
-  return unique([...held, ...listEntries(slot, kind ?? "mint").map(listChoice)]);
+  const live = liveEntries(kind, liveContext(slot.context, slot.acting));
+  return unique([...held, ...live, ...listEntries(slot, kind ?? "mint").map(listChoice)]);
 }
 
 /// A mint that the action sends takes only what the acting address holds.

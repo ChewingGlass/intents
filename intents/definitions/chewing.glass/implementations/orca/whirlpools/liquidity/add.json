@@ -5,6 +5,9 @@
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.add@^1",
+  "reads": {
+    "position": "chewing.glass/orca.whirlpools.liquidity.position@^1"
+  },
   "annotations": {
     "release": "Whirlpool 8.0.0: increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. The builder refuses mints that are not the pool's two mints in order, and an owner that does not hold the position token."
   },

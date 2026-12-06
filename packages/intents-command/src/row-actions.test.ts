@@ -12,9 +12,13 @@ const ids = (row: Parameters<typeof rowActions>[0]) =>
 
 describe("rowActions", () => {
   it("offers a token every action with a mint slot, and no action without one", () => {
+    const takesToken = (labelKind: string | null) => labelKind === null || labelKind === "mint";
     const mintActions = actionsIn(context.offered, "wallet")
       .filter((action) =>
-        action.phrase.steps.some((step) => step.kind === "slot" && step.type.kind === "mint")
+        action.phrase.steps.some(
+          (step) =>
+            step.kind === "slot" && step.type.kind === "mint" && takesToken(step.type.labelKind)
+        )
       )
       .map((action) => action.id);
     expect(ids(usdc)).toEqual(expect.arrayContaining(mintActions));
@@ -28,6 +32,30 @@ describe("rowActions", () => {
     );
     expect(ids(usdc)).not.toContain("chewing.glass/stake.delegate");
     expect(ids(usdc)).not.toContain("chewing.glass/registry.approve");
+  });
+
+  it("offers a held position the actions of its kind, which a token does not get", () => {
+    const position = {
+      kind: "position" as const,
+      address: "PosiTion1111111111111111111111111111111111",
+      name: null,
+      labelKind: "liquidity.position",
+    };
+    expect(ids(position)).toEqual(
+      expect.arrayContaining([
+        "chewing.glass/liquidity.add",
+        "chewing.glass/liquidity.remove",
+        "chewing.glass/liquidity.collect",
+        "chewing.glass/liquidity.close",
+      ])
+    );
+    expect(ids(position)).not.toContain("chewing.glass/token.transfer");
+    expect(ids(usdc)).not.toContain("chewing.glass/liquidity.close");
+
+    const retire = rowActions(position, context).find(
+      (offered) => offered.action.id === "chewing.glass/liquidity.close"
+    );
+    expect(retire?.placement.text).toContain(position.address);
   });
 
   it("offers a collectible only the actions that take any addresses", () => {

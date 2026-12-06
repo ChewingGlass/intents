@@ -9,11 +9,14 @@
       "chewing.glass/orca.whirlpools.liquidity.add": ["1.0.0"]
     }
   },
+  "reads": [
+    { "name": "position", "interface": "chewing.glass/liquidity.position@^1", "inputs": { "position": "{inputs.position}" } }
+  ],
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "position", "type": "mint", "labelKind": "liquidity.position" },
-    { "name": "tokenA", "type": "mint", "labelKind": "mint" },
-    { "name": "tokenB", "type": "mint", "labelKind": "mint" },
+    { "name": "tokenA", "type": "mint", "from": "{reads.position.outputs.tokenA}" },
+    { "name": "tokenB", "type": "mint", "from": "{reads.position.outputs.tokenB}" },
     { "name": "maxA", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenA}" } } },
     { "name": "maxB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } } },
     { "name": "slippageBps", "type": "u16", "default": "100" }
