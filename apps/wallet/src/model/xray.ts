@@ -108,7 +108,8 @@ export function appliesText(check: AppliesCheck, naming: Naming): string {
 }
 
 /// `rebuild`: the registry builds the instructions again and refuses any difference, which keeps
-/// what they call. `afterRun`: the registry compares the accounts' state after the run with before.
+/// what they call. `afterRun`: the registry records the bounded values before the run, and
+/// `assert_intent` compares the accounts with that record after it.
 export type Coverage = "rebuild" | "afterRun";
 
 export interface CoveredGuarantee {

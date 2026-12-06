@@ -154,8 +154,8 @@ function Options(props: Props) {
         onChange={check("verifyIntent")}
       />
       <Switch
-        label="Lighthouse assertions"
-        sub="The chain asserts each guarantee after the instructions."
+        label="assert_intent"
+        sub="The registry checks each guarantee after the instructions. It needs verify_intent."
         checked={props.options.assertions}
         onChange={check("assertions")}
       />

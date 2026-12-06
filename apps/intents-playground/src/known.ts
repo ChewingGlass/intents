@@ -2,16 +2,14 @@
 // amounts. The chosen organizations' lists name programs, mints and vaults (`names.ts`).
 
 /// The custom errors that the playground's attacks end in, by program, then by code. The programs
-/// are SDP's registry and bunker, and the Lighthouse program that checks the postconditions.
+/// are SDP's registry, which also checks the postconditions, and the bunker.
 const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
   RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g: {
-    "0x1784":
-      "WrongAssertions: a Lighthouse instruction differs from what the postconditions assert",
+    "0x1784": "WrongAssert: assert_intent does not follow the instructions with the payer's snapshot",
     "0x1788": "WrongInstruction: an instruction differs from what the implementation builds",
     "0x178a": "WrongInstructionsHash: the instructions do not hash to the builder's hash",
-  },
-  L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95: {
-    "0x1771": "an assertion failed, so a guarantee does not hold",
+    "0x179d": "PostconditionFailed: a guarantee does not hold after the instructions",
+    "0x17ac": "SnapshotInSpan: an instruction names the guard snapshot of its segment",
   },
   BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC: {
     "0x1772": "WrongSignature: the signature is not the owner's signature of the text",

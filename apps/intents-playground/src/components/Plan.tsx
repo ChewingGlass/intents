@@ -82,8 +82,8 @@ export function ProposedAs({ step }: { step: SignStep }) {
 }
 
 /// Each instruction with its part of the segment: `verify_intent`, a built instruction, or an
-/// onchain check. Every other instruction after a `verify_intent` writes, checks or closes the
-/// segment's memory (`DESIGN.md`, 4.6).
+/// onchain check. The instruction after a segment's built instructions is its `assert_intent`
+/// (`DESIGN.md`, 4.6).
 export function Instructions({ step }: { step: SignStep }) {
   const entries = useListEntries();
   const part = (position: number) => {

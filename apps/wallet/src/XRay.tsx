@@ -1,6 +1,6 @@
 // "Show how this works": one command in four stages, read from the plan, the definitions, the signed
 // text and the guarantees, so no action has code here. The wallet acts through a bunker, so stage 4
-// states what the bunker and the registry's `check_intent_digest` and `check_intent_after` check.
+// states what the bunker and the registry's `check_intent_digest` and `assert_intent` check.
 
 import { RiCheckLine, RiCloseLine, RiCodeSSlashLine, RiShieldLine } from "@remixicon/react";
 import type {
@@ -422,7 +422,8 @@ function Enforced({ shown }: { shown: Shown }) {
           <Guarantees shown={shown} guarantees={sentences("rebuild")} />
         </Check>
         <Check held={landed !== null}>
-          After the vault runs them, the registry compares the accounts with their state before.
+          Before the vault runs them, the registry records the values that the guarantees bound.
+          After, it compares the accounts with that record.
           {covered === null ? (
             <Guarantees shown={shown} guarantees={unaligned(ready.guarantees)} />
           ) : (

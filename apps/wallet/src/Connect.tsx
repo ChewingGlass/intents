@@ -152,8 +152,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               See exactly what you sign
             </h1>
             <p className="type-body-lg text-subtle">
-              Pick what you want to do. Your wallet shows you what will happen onchain in plain
-              words, and the chain checks that the transaction does only that.
+              Pick what you want to do. Your wallet shows you in plain words what the transaction
+              does, and the registry checks its instructions and its guarantees onchain.
             </p>
           </div>
           {warmingUp ? (
