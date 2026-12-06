@@ -1425,7 +1425,8 @@ transaction with that many ephemeral signers, and the compact message accepts th
 the service or `sdp-intents prepare`, sets each new account that the request leaves out, and the
 person never names one (`sdp_intents_client::set_stated_signers`). Anyone who knows the next
 index can fund an ephemeral signer. The first stored check moves those lamports to the vault while
-Squads signs for the ephemeral signers, so a program that creates the account there still runs.
+Squads signs for the ephemeral signers, so a program that creates the account there still runs. The
+binding signer is one of them, so the registry finds it new when it writes the guards there.
 
 **Stable builds.** Each check builds its intent again when the transaction runs. A static recipe
 always builds the same instructions. A program recipe states `"stableBuild": true` (spec 1.5) when

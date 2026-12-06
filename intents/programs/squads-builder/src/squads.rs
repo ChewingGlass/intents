@@ -242,11 +242,13 @@ impl<'d> VaultTransaction<'d> {
         self.ephemeral_signer(address, BINDING_SIGNER)
     }
 
-    /// The transaction's ephemeral signers after the binding signer: the new accounts.
-    pub fn new_accounts(&self, address: &SpecAddress) -> Result<Vec<SpecAddress>, Refusal> {
+    /// The ephemeral signers of the transaction at `address`: the binding signer, then the new
+    /// accounts.
+    pub fn ephemeral_signers(&self, address: &SpecAddress) -> Result<EphemeralSigners, Refusal> {
         let count = u8::try_from(self.ephemeral_signer_bumps.len()).map_err(|_| Refusal::BadAccount)?;
+        let signers = (0..count).map(|index| self.ephemeral_signer(address, index)).collect::<Result<_, _>>()?;
 
-        (BINDING_SIGNER.saturating_add(1)..count).map(|index| self.ephemeral_signer(address, index)).collect()
+        Ok(EphemeralSigners(signers))
     }
 
     fn ephemeral_signer(&self, address: &SpecAddress, index: u8) -> Result<SpecAddress, Refusal> {
@@ -261,6 +263,16 @@ impl<'d> VaultTransaction<'d> {
         let seeds: [&[u8]; 4] = [SEED_PREFIX, self.multisig, SEED_VAULT, &[self.vault_index]];
 
         program_address(&seeds, self.vault_bump, &SQUADS_SPEC).ok_or(Refusal::BadAccount)
+    }
+}
+
+/// The addresses that Squads signs for only while it executes one transaction. Its one constructor,
+/// [`VaultTransaction::ephemeral_signers`], derives them from the transaction's seeds.
+pub struct EphemeralSigners(Vec<SpecAddress>);
+
+impl EphemeralSigners {
+    pub fn addresses(&self) -> &[SpecAddress] {
+        &self.0
     }
 }
 

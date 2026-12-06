@@ -7,9 +7,10 @@
 //! transaction. So the binding signer proves that the account that the check reads is the
 //! transaction that runs, and a check stored in another transaction of the vault cannot point here.
 //!
-//! Anyone can send lamports to a new account's address before the transaction runs, and a program
-//! that creates an account there then fails. So the first check moves those lamports to the vault.
-//! Squads signs for each new account while it executes the transaction, and only the vault gains.
+//! Anyone can send lamports to an ephemeral signer before the transaction runs. A program that
+//! creates an account there then fails, and the registry refuses a binding signer that holds
+//! lamports as the snapshot. So the first check moves those lamports to the vault. Squads signs for
+//! each ephemeral signer while it executes the transaction, and only the vault gains.
 //!
 //! When the intent keeps its assertions, `check_intent` writes the guards to the binding signer,
 //! which the vault funds and which Squads signs for only while it runs this transaction, and the
@@ -42,7 +43,7 @@ use squads_builder_layout::{BoundIntent, ExpandedCheck, StoredCheck};
 use crate::error::VerifyError;
 use crate::message::{LoadedInstruction, StoredMessage};
 use crate::segments::{coverage, Coverage};
-use crate::squads::{VaultTransaction, REGISTRY, SQUADS};
+use crate::squads::{EphemeralSigners, VaultTransaction, REGISTRY, SQUADS};
 
 const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
 const SYSTEM_SPEC: SpecAddress = SpecAddress([0; 32]);
@@ -90,7 +91,7 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     require!(ctx.accounts.binding.address().as_array() == &binding.0, VerifyError::NotBound);
 
     let vault = stored.vault().map_err(|_| VerifyError::NotTheVault)?;
-    let new_accounts = stored.new_accounts(&address).map_err(|_| VerifyError::WrongTransaction)?;
+    let ephemeral_signers = stored.ephemeral_signers(&address).map_err(|_| VerifyError::WrongTransaction)?;
     let message = StoredMessage::read(stored.message)
         .and_then(|message| message.load(tables))
         .map_err(|_| VerifyError::WrongTransaction)?;
@@ -112,7 +113,7 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     require!(payers.iter().all(|payer| payer.address().as_array() == &vault.0), VerifyError::NotTheVault);
 
     if step == 0 {
-        sweep(&new_accounts, &vault, &remaining)?;
+        sweep(&ephemeral_signers, &vault, &remaining)?;
     }
 
     let snapshot = checked.accounts.get(SNAPSHOT).ok_or(VerifyError::WrongAccount)?;
@@ -128,16 +129,16 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     call_check(checked.accounts, &check_data(&args, &checked.intent, &indexed)?)
 }
 
-/// Moves the lamports of each new account that someone funded to the vault. A new account that the
-/// message names without a signature, or a message without the System program, keeps them.
+/// Moves the lamports of each ephemeral signer that someone funded to the vault. An ephemeral signer
+/// that the message names without a signature, or a message without the System program, keeps them.
 #[allow(clippy::disallowed_methods, reason = "the sweep moves the lamports themselves, not a test of existence")]
-fn sweep(new_accounts: &[SpecAddress], vault: &SpecAddress, accounts: &[AccountView]) -> Result<()> {
+fn sweep(ephemeral_signers: &EphemeralSigners, vault: &SpecAddress, accounts: &[AccountView]) -> Result<()> {
     let find = |address: &SpecAddress| accounts.iter().find(|view| view.address().as_array() == &address.0);
     let (Some(vault), Some(system)) = (find(vault).filter(|view| view.is_writable()), find(&SYSTEM_SPEC)) else {
         return Ok(());
     };
 
-    for account in new_accounts.iter().filter_map(find) {
+    for account in ephemeral_signers.addresses().iter().filter_map(find) {
         let funded = account.lamports() > 0 && is_uninitialized(account);
 
         if funded && account.is_signer() && account.is_writable() {

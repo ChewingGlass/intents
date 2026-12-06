@@ -165,6 +165,28 @@ fn squads_runs_the_check_when_a_member_executes_directly() {
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
 
+/// Someone funds the binding signer before the execution. The registry writes the guards only to a
+/// binding signer with no lamports, so the first stored check moves them to the vault.
+#[test]
+fn a_funded_binding_signer_still_executes_and_the_vault_keeps_the_lamports() {
+    let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
+    let message = proposed(&mut setup, &member).unwrap();
+    let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
+    send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
+
+    let binding = solana(&message.binding(NEXT_INDEX, &setup).unwrap());
+    let dust = setup.svm.minimum_balance_for_rent_exemption(0);
+    setup.svm.airdrop(&binding, dust).unwrap();
+    let vault_before = lamports(&setup.svm, &setup.vault);
+
+    let execute = vote_plan(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey()).unwrap();
+    send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
+
+    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
+    assert_eq!(lamports(&setup.svm, &binding), 0);
+    assert_eq!(lamports(&setup.svm, &setup.vault), vault_before + dust - SOL);
+}
+
 /// The stored intent states a transfer of 1 SOL, and its implementation sends 2 SOL. The check
 /// passes, because the implementation builds those instructions. The guards that the check writes
 /// bound the vault's outflow to 1 SOL, so `assert_intent` fails the execution, from any client.
