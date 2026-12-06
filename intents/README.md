@@ -23,7 +23,7 @@ The protocol design is in [DESIGN.md](../packages/sdp-intents/DESIGN.md).
 | `service` | See the [service source guide](crates/service/README.md). |
 
 The other packages already separate their subjects or contain one small subject:
-`builder`, `bunker-proof`, `bunker-wire`, `check-call`, `engine`, `inner-intent`, `lighthouse`,
+`builder`, `bunker-proof`, `bunker-wire`, `check-call`, `engine`, `guards`, `inner-intent`,
 `private-earn-spike`, `prover-wasm`, `registry-client`, `render`, and `spec`.
 The binary readers retain their existing views and allocation rules.
 

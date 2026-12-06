@@ -115,8 +115,8 @@ Changes from step 2 that follow from these answers and from the build:
 - The Kamino calls are not written in the program. It runs any registry implementation as the
   buffer, through `check_intent` (DESIGN 4.7). The planner plans each inner intent from the
   spend's projected state (DESIGN 4.4).
-- Lighthouse refuses to run under CPI. The registry's `check_intent_after` evaluates the
-  postconditions' guards instead.
+- The registry's `check_intent` writes the postconditions' guards before the run, and
+  `assert_intent` evaluates them after it.
 - The program checks `ring_data_hash` although this rail does not need it, because the anonymous
   rail does.
 
