@@ -384,3 +384,24 @@ fn stated_signers_need_a_stated_intent_and_a_stated_payer() {
     assert_eq!(report.codes(), [Code::InvalidValue]);
     assert!(report.render("transfer.json", &text).contains("states no `intent` input"));
 }
+
+/// An owner hint can name an account of the recipe, which resolves after the recipe declares it.
+#[test]
+fn an_owner_hint_names_an_account_of_the_recipe() {
+    let named = |account: &str| {
+        let text = edit(SPL_TOKEN_TRANSFER, r#""account": "{inputs.mint}""#, &format!(r#""account": "{account}""#));
+
+        compile_implementation(&text, &catalog())
+    };
+
+    let compiled = named("{accounts.source}").unwrap();
+    let implementation = Implementation::parse(&compiled.bytes).unwrap();
+    let [hint, _] = implementation.applies().unwrap() else { panic!("two hints") };
+    let source = implementation.accounts().unwrap().iter().position(|account| {
+        account.address().is_ok_and(|address| matches!(address, sdp_intents_spec::AddressSource::Ata { .. }))
+    });
+
+    assert_eq!(ValueRef::try_from(hint.value).unwrap().source, ValueSource::Account);
+    assert_eq!(Some(usize::from(ValueRef::try_from(hint.value).unwrap().index)), source);
+    assert!(named("{accounts.nothing}").is_err());
+}

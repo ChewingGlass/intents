@@ -1,10 +1,11 @@
 //! `applies` hints: `{ "account", "owner", "discriminator" }`, `{ "value", "present" }`,
 //! `{ "value", "equals" }`, and from spec 1.8 `{ "value", "notEquals" }`, `{ "value", "atLeast" }` and
 //! `{ "value", "atMost" }`, whose bound is an integer in base units. Each takes an optional `message`
-//! that a client shows when the check fails.
+//! that a client shows when the check fails. An owner hint names an input or an account of the
+//! recipe, such as a PDA of the input.
 
 use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, ValueRefV1};
-use sdp_intents_spec::AppliesKind;
+use sdp_intents_spec::{AppliesKind, ValueRef, ValueSource};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -15,6 +16,13 @@ use crate::reference::{parse_value, Scope, ValueText};
 use crate::scope::{Allowed, Names};
 
 const DISCRIMINATOR_BYTES: usize = 8;
+
+/// An owner hint at `index` of the `applies` table that names the account `reference`.
+pub(super) struct AccountHint {
+    index: usize,
+    reference: String,
+    pointer: String,
+}
 
 /// A check and its message, or the default for none.
 struct Hint {
@@ -103,8 +111,43 @@ impl Build<'_, '_> {
         Some(self.pool.add(text.as_bytes()))
     }
 
+    /// Resolves the owner hints that name an account, after the recipe declares its accounts.
+    pub(super) fn resolve_account_hints(&mut self) {
+        let hints = core::mem::take(&mut self.account_hints);
+
+        for hint in hints {
+            let Ok(ValueText::Reference(reference)) = parse_value(&hint.reference) else { continue };
+            let names =
+                Names::new(self.schema, &self.account_names, Allowed { payers: false, accounts: true, builder: false });
+            let value = names.resolve(reference, &hint.pointer, self.sink).map(|resolved| resolved.value);
+
+            if let (Some(value), Some(applies)) = (value, self.applies.get_mut(hint.index)) {
+                applies.value = value;
+            }
+        }
+    }
+
+    /// An input, or an account that [`Self::resolve_account_hints`] resolves later.
+    fn read_owner_subject(&mut self, node: &Node<'_>) -> Option<ValueRefV1> {
+        let text = node.str(self.sink)?;
+
+        match reported(parse_value(text), node, self.sink)? {
+            ValueText::Reference(reference) if reference.scope == Scope::Accounts => {
+                let reference = text.to_owned();
+                self.account_hints.push(AccountHint {
+                    index: self.applies.len(),
+                    reference,
+                    pointer: node.pointer.clone(),
+                });
+
+                Some(ValueRefV1::from(ValueRef { source: ValueSource::Account, index: 0 }))
+            }
+            ValueText::Reference(_) | ValueText::Literal(_) => self.read_input(node),
+        }
+    }
+
     fn read_owner_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {
-        let value = object.required("account", self.sink).and_then(|account| self.read_input(&account));
+        let value = object.required("account", self.sink).and_then(|account| self.read_owner_subject(&account));
         let owner = object.required("owner", self.sink).and_then(|owner| self.read_literal_address(&owner));
         let discriminator = match object.field("discriminator") {
             Some(node) => Some(self.read_discriminator(&node)?),

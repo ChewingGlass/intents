@@ -444,7 +444,8 @@ SDP builders and static implementations stand in until a protocol ships its own 
 then deprecates them (4.10).
 
 **Selection.** A UI picks the implementation for an intent with `applies`: at most 4 hints, which
-all must hold. `prepare` and `verify_intent` enforce each hint.
+all must hold. An owner hint names an input or an account of the recipe, such as
+`{accounts.positionAccount}`, a PDA of the input. `prepare` and `verify_intent` enforce each hint.
 
 | Hint | Form |
 | :-- | :-- |

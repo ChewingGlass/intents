@@ -39,6 +39,7 @@ use crate::limits;
 use crate::reader::Sink;
 use crate::scope::Schema;
 use crate::writer::{AddressTable, Pool};
+use applies::AccountHint;
 
 pub(crate) use flow::SUBMITTERS;
 
@@ -70,6 +71,8 @@ struct Build<'c, 's> {
     applies: Vec<AppliesV1>,
     /// The message of each `applies` check, or the default for none (spec 1.8).
     applies_messages: Vec<PoolRefV1>,
+    /// The owner hints that name an account, which resolve once the recipe declares its accounts.
+    account_hints: Vec<AccountHint>,
     post_conditions: Vec<PostConditionV1>,
     output_bindings: Vec<OutputBindingV1>,
     names: Vec<NameV1>,
@@ -171,6 +174,7 @@ impl<'c, 's> Build<'c, 's> {
             instruction_accounts: Vec::new(),
             applies: Vec::new(),
             applies_messages: Vec::new(),
+            account_hints: Vec::new(),
             post_conditions: Vec::new(),
             output_bindings: Vec::new(),
             names: Vec::new(),

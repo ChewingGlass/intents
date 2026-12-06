@@ -45,6 +45,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
 
     let recipe = object.required("recipe", build.sink).and_then(|recipe| build.read_recipe(&recipe));
     build.resolve_event_programs();
+    build.resolve_account_hints();
 
     if let Some(landed) = object.field("landed") {
         build.read_landed(&landed);
