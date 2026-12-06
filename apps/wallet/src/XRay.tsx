@@ -1,13 +1,16 @@
 // "Show how this works": one command in four stages, read from the plan, the definitions, the signed
-// text and the guarantees, so no action has code here. The wallet acts through a bunker, so stage 4
-// states what the bunker and the registry's `check_intent_digest` and `assert_intent` check.
+// text and the guarantees, so no action has code here. The panel sets the dark mode of the design
+// system on itself, so it reads the same in both modes.
 
-import { RiCheckLine, RiCloseLine, RiCodeSSlashLine, RiShieldLine } from "@remixicon/react";
+import { RiCheckLine, RiCloseLine, RiShieldLine } from "@remixicon/react";
 import type {
   ImplementationDefinition,
   InterfaceDefinition,
   PostCondition,
 } from "@sdp/intents-client/service";
+import { Badge } from "@solana/ui/badge";
+import { Button } from "@solana/ui/button";
+import { Link } from "@solana/ui/link";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode, useEffect } from "react";
 
@@ -17,16 +20,7 @@ import { explorerTransaction } from "@/devnet/config";
 import { implementationDocument } from "@/devnet/documents";
 import { describeUnknown } from "@/devnet/errors";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
-import { withoutOrganization } from "@/model/actions";
-import { relayFee } from "@/model/text-lines";
-import {
-  appliesText,
-  type CoveredGuarantee,
-  compactJson,
-  coveredGuarantees,
-  inputRows,
-  type Naming,
-} from "@/model/xray";
+import { appliesText, type CoveredGuarantee, coveredGuarantees, type Naming } from "@/model/xray";
 import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import type { Holding } from "@/tokens";
@@ -93,100 +87,68 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
   return (
     <section
       aria-label="How this works"
-      className="flex w-[min(1320px,calc(100vw-32px))] flex-col gap-6 self-center rounded-[20px] bg-bk-xray-page p-6 text-[14px] leading-[1.5] text-bk-xray-text max-[600px]:p-4"
+      data-mode="dark"
+      className="flex flex-col gap-lg rounded-card bg-page p-xl text-strong shadow-elevation-2 max-sm:p-md"
     >
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-2">
-          <span className="inline-flex items-center gap-2 self-start rounded-full bg-bk-xray-chosen px-2.5 py-1 font-bk-mono text-[12px] text-bk-mint">
-            <RiCodeSSlashLine aria-hidden className="size-3.5" />
+      <header className="flex flex-wrap items-start justify-between gap-md">
+        <div className="flex min-w-0 flex-col gap-xs">
+          <Badge size="sm" tone="success" className="self-start">
             X-ray
-          </span>
-          <h2 className="m-0 font-bk-display text-[clamp(22px,3vw,32px)] leading-[1.15] font-semibold wrap-anywhere">
+          </Badge>
+          <h2 className="type-heading-lg wrap-anywhere">
             {shown.named(ready.planned.text.display.join("; "))}
           </h2>
-          <span className="text-bk-xray-subtle">
-            One command, from the words to what the chain enforces.
-          </span>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-md">
           {landed !== null && landed.signature !== "" && (
-            <a
-              href={explorerTransaction(landed.signature)}
-              className="bk-focus font-bk-mono text-[13px] text-bk-mint"
-            >
+            <Link href={explorerTransaction(landed.signature)} className="type-mono-sm">
               Landed {short(landed.signature)}
-            </a>
+            </Link>
           )}
-          <button
-            type="button"
+          <Button
+            variant="secondary"
+            size="sm"
+            startIcon={<RiCloseLine aria-hidden />}
+            onMouseDown={(event) => event.preventDefault()}
             onClick={props.onClose}
-            className="bk-focus inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border border-bk-xray-line px-3 text-[13px] text-bk-xray-text"
           >
-            <RiCloseLine aria-hidden className="size-4" />
-            Close <kbd className="font-bk-mono text-[11px] text-bk-xray-subtle">Esc</kbd>
-          </button>
+            Close <kbd className="type-mono-xs text-subtle">Esc</kbd>
+          </Button>
         </div>
       </header>
 
-      <div className="grid grid-cols-4 gap-4 max-[1100px]:grid-cols-2 max-[700px]:grid-cols-1">
+      <ol className="grid gap-md lg:grid-cols-2">
+        <IntentStage shown={shown} />
         <Matched shown={shown} />
-        <Promised shown={shown} />
         <Signed shown={shown} />
         <Enforced shown={shown} />
-      </div>
+      </ol>
     </section>
   );
 }
 
-function Stage(props: {
-  number: number;
-  title: string;
-  lead: string;
-  enforced?: boolean;
-  calls: ReactNode;
-  children: ReactNode;
-}) {
-  const tone = props.enforced
-    ? "bg-bk-xray-chosen border-bk-xray-chosen-line"
-    : "bg-bk-xray-card border-bk-xray-line";
-
+function Stage(props: { number: number; lead: string; calls?: ReactNode; children: ReactNode }) {
   return (
-    <section className={`flex min-w-0 flex-col gap-3.5 rounded-[16px] border p-5 ${tone}`}>
-      <div className="flex items-center gap-2.5">
-        <span className="flex size-[26px] shrink-0 items-center justify-center rounded-full bg-bk-xray-line font-bk-mono text-[12px] text-bk-mint">
+    <li className="flex min-w-0 flex-col gap-sm rounded-lg bg-elevated p-lg max-sm:p-md">
+      <div className="flex items-start gap-sm">
+        <span className="flex size-control-2xs shrink-0 items-center justify-center rounded-full bg-brand-subtle type-mono-xs text-brand">
           {props.number}
         </span>
-        <h3 className="m-0 text-[16px] font-semibold">{props.title}</h3>
+        <h3 className="type-body-md-strong">{props.lead}</h3>
       </div>
-      <p className="m-0 text-bk-xray-subtle">{props.lead}</p>
       {props.children}
-      <div className="mt-auto flex flex-col gap-2">{props.calls}</div>
-    </section>
-  );
-}
-
-function Well(props: { label: string; chosen?: boolean; children: ReactNode }) {
-  const tone = props.chosen
-    ? "bg-bk-xray-chosen border border-bk-xray-chosen-line"
-    : "bg-bk-xray-well";
-
-  return (
-    <div className={`flex min-w-0 flex-col gap-1.5 rounded-[10px] px-3 py-2.5 ${tone}`}>
-      <span className="text-[12px] text-bk-xray-subtle">{props.label}</span>
-      {props.children}
-    </div>
+      {props.calls !== undefined && (
+        <div className="mt-auto flex flex-col gap-xs">{props.calls}</div>
+      )}
+    </li>
   );
 }
 
 function Code(props: { children: string; label?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
-      {props.label !== undefined && (
-        <span className="text-[12px] text-bk-xray-subtle">
-          <Breakable text={props.label} />
-        </span>
-      )}
-      <pre className="m-0 max-h-96 overflow-auto rounded-[10px] bg-bk-xray-well p-3 font-bk-mono text-[11.5px] leading-[1.6] whitespace-pre-wrap text-bk-xray-code wrap-anywhere">
+    <div className="flex min-w-0 flex-col gap-2xs">
+      {props.label !== undefined && <span className="type-body-xs text-subtle">{props.label}</span>}
+      <pre className="max-h-96 overflow-auto rounded-item bg-sunken p-sm type-mono-xs whitespace-pre-wrap text-strong wrap-anywhere">
         {props.children}
       </pre>
     </div>
@@ -212,17 +174,14 @@ function Breakable(props: { text: string }) {
   );
 }
 
-/// A service or wallet call, folded until the person opens it.
-function Call(props: { call: string; request?: unknown; response?: unknown; note?: string }) {
+/// A service call, folded until the person opens it.
+function Call(props: { call: string; request?: unknown; response?: unknown }) {
   return (
-    <details className="group rounded-[10px] border border-bk-xray-line px-3 py-2">
-      <summary className="bk-focus cursor-pointer font-bk-mono text-[12px] text-bk-mint">
+    <details className="rounded-item border border-default px-sm py-xs">
+      <summary className="cursor-pointer type-mono-xs text-brand">
         <Breakable text={props.call} />
       </summary>
-      <div className="flex flex-col gap-2 pt-2">
-        {props.note !== undefined && (
-          <span className="text-[12px] text-bk-xray-subtle">{props.note}</span>
-        )}
+      <div className="flex flex-col gap-xs pt-xs">
         {props.request !== undefined && (
           <Code label="Request">{JSON.stringify(props.request, null, 2)}</Code>
         )}
@@ -234,245 +193,115 @@ function Call(props: { call: string; request?: unknown; response?: unknown; note
   );
 }
 
-function Matched({ shown }: { shown: Shown }) {
-  const { ready, definition } = shown.source;
-  const { matched, planned } = ready;
-  const rows = inputRows(definition, planned.intent.inputs, shown.naming);
-  const path = `/v1/interfaces/${matched.interfaceId}/versions/${matched.version}/matches`;
+function IntentStage({ shown }: { shown: Shown }) {
+  const { planned } = shown.source.ready;
 
   return (
     <Stage
       number={1}
-      title="The registry matches"
-      lead="The words fill the inputs of an interface. Each approved implementation states when it applies."
-      calls={
-        <Call
-          call={`POST ${path}`}
-          request={matched.body}
-          response={{ implementations: matched.candidates }}
-        />
-      }
+      lead="This is the intent."
+      calls={<Call call="POST /v1/intents" request={planned.request} response={planned.answer} />}
     >
-      <Well label="Interface">
-        <span className="font-bk-mono text-[13px]">
-          <Breakable text={`${definition.id}@${definition.version}`} />
-        </span>
-      </Well>
-      <Well label="Inputs">
-        <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 font-bk-mono text-[12px]">
-          {rows.map((row) => (
-            <div key={row.name} className="contents">
-              <dt className="text-bk-xray-subtle">{row.name}</dt>
-              <dd className="m-0 wrap-anywhere">
-                {row.value}
-                {row.source !== null && <span className="text-bk-mint"> · {row.source}</span>}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      </Well>
-      <Chosen shown={shown} />
+      <Code>{JSON.stringify(planned.intent, null, 2)}</Code>
     </Stage>
   );
 }
 
-function Chosen({ shown }: { shown: Shown }) {
-  const { chosen, candidates } = shown.source.ready.matched;
+function Matched({ shown }: { shown: Shown }) {
+  const { matched } = shown.source.ready;
+  const { chosen } = matched;
   const applies = shown.implementation?.applies ?? [];
-  const others = candidates.filter((candidate) => candidate.approved && candidate.id !== chosen.id);
   const why =
     shown.implementation === undefined
       ? shown.reading
       : applies.length === 0
-        ? "It states no applies check, so it applies to any inputs."
-        : `Applies because ${applies.map((check) => appliesText(check, shown.naming)).join(", and ")}.`;
-
-  return (
-    <Well label="Implementation" chosen>
-      <span className="font-bk-mono text-[13px] text-bk-mint">
-        <Breakable text={`${chosen.id}@${chosen.version}`} />
-      </span>
-      <span className="text-[13px]">{why}</span>
-      {others.length > 0 && (
-        <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[12px] text-bk-xray-subtle">
-          {others.map((candidate) => (
-            <li key={candidate.id} className="wrap-anywhere">
-              <span className="font-bk-mono">{withoutOrganization(candidate.id)}</span>:{" "}
-              {candidate.status === "applies"
-                ? "also applies"
-                : (candidate.failed?.message ?? candidate.reason ?? "does not apply")}
-            </li>
-          ))}
-        </ul>
-      )}
-    </Well>
-  );
-}
-
-/// The fields of a document that the stage shows, as the registry stores them.
-function promises(document: object, keys: string[]): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(document).filter(([key]) => keys.includes(key)));
-}
-
-function Promised({ shown }: { shown: Shown }) {
-  const { definition } = shown.source;
-  const { chosen } = shown.source.ready.matched;
-  const { implementation } = shown;
-  const documentPath = (kind: string, id: string, version: string) =>
-    `GET /v1/${kind}/${id}/versions/${version}`;
+        ? "It applies to any inputs."
+        : `It applies because ${applies.map((check) => appliesText(check, shown.naming)).join(", and ")}.`;
 
   return (
     <Stage
       number={2}
-      title="The definition promises"
-      lead="The interface states the guarantees. The implementation can add its own, such as the programs that it calls."
+      lead="The registry matches it to an implementation."
       calls={
         <>
           <Call
-            call={documentPath("interfaces", definition.id, definition.version)}
-            response={definition}
+            call={`POST /v1/interfaces/${matched.interfaceId}/versions/${matched.version}/matches`}
+            request={matched.body}
+            response={{ implementations: matched.candidates }}
           />
           <Call
-            call={documentPath("implementations", chosen.id, chosen.version)}
-            response={implementation}
+            call={`GET /v1/implementations/${chosen.id}/versions/${chosen.version}`}
+            response={shown.implementation}
           />
         </>
       }
     >
-      <Code label={`${definition.id}@${definition.version}`}>
-        {compactJson(promises(definition, ["display", "postConditions"]))}
-      </Code>
-      <Code label={`${chosen.id}@${chosen.version}`}>
-        {implementation === undefined
-          ? shown.reading
-          : compactJson({ postConditions: implementation.postConditions ?? [] })}
-      </Code>
-    </Stage>
-  );
-}
-
-function Signed({ shown }: { shown: Shown }) {
-  const { planned } = shown.source.ready;
-  const fee = relayFee(planned.text.text);
-  const relay =
-    fee === null
-      ? "A relay pays the network fee."
-      : `A relay pays the network fee. The vault pays the relay ${fee} in the same transaction.`;
-
-  return (
-    <Stage
-      number={3}
-      title="You sign the words"
-      lead={`Your wallet signs this text, not a transaction. ${relay}`}
-      calls={
-        <>
-          <Call call="POST /v1/intents" request={planned.request} response={planned.answer} />
-          <Call
-            call="signMessage"
-            note="Your wallet signs the text above as UTF-8 bytes. The page checks the signature before it sends it."
-          />
-        </>
-      }
-    >
-      <Code>{planned.text.text}</Code>
-    </Stage>
-  );
-}
-
-/// The guarantees with the onchain check that covers each, or null when they do not line up with
-/// the documents' postconditions.
-function guaranteesOf(shown: Shown): CoveredGuarantee[] | null {
-  const conditions: PostCondition[] = [
-    ...shown.source.definition.postConditions,
-    ...(shown.implementation?.postConditions ?? []),
-  ];
-
-  return shown.implementation === undefined
-    ? null
-    : coveredGuarantees(shown.source.ready.guarantees, conditions);
-}
-
-function Enforced({ shown }: { shown: Shown }) {
-  const { landed, ready } = shown.source;
-  const covered = guaranteesOf(shown);
-  const continued = {
-    progress: ready.planned.answer.progress,
-    signatures: [landed?.textSignature ?? "<your wallet's signature of the text>"],
-  };
-  const sentences = (coverage: CoveredGuarantee["coverage"]) =>
-    (covered ?? []).filter((guarantee) => guarantee.coverage === coverage);
-
-  return (
-    <Stage
-      number={4}
-      title="The chain enforces"
-      lead="Each check runs onchain, in the transaction that the relay sends."
-      enforced
-      calls={
-        <Call call="POST /v1/intents/continue" request={continued} response={landed?.answer} />
-      }
-    >
-      <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
-        <Check held={landed !== null}>
-          The bunker checks your wallet's signature over the text, the lane's nonce and the window.
-        </Check>
-        <Check held={landed !== null}>
-          The registry builds the instructions again from the signed intent and the published
-          definitions, and refuses any that differ.
-          <Guarantees shown={shown} guarantees={sentences("rebuild")} />
-        </Check>
-        <Check held={landed !== null}>
-          Before the vault runs them, the registry records the values that the guarantees bound.
-          After, it compares the accounts with that record.
-          {covered === null ? (
-            <Guarantees shown={shown} guarantees={unaligned(ready.guarantees)} />
-          ) : (
-            <Guarantees shown={shown} guarantees={sentences("afterRun")} />
-          )}
-        </Check>
-      </ul>
-      <div className="flex flex-col gap-1 rounded-[10px] bg-bk-xray-well p-3">
-        <span className="text-[12px] text-bk-xray-subtle">If any check fails</span>
-        <span>The transaction fails, and none of its instructions take effect.</span>
+      <div className="flex min-w-0 flex-col gap-2xs rounded-item border border-brand bg-brand-subtle p-sm">
+        <span className="type-mono-sm text-brand">
+          <Breakable text={`${chosen.id}@${chosen.version}`} />
+        </span>
+        <span className="type-body-sm">{why}</span>
       </div>
     </Stage>
   );
 }
 
-/// Sentences that no postcondition lines up with, shown without a coverage of their own.
-function unaligned(sentences: readonly string[]): CoveredGuarantee[] {
-  return sentences.map((sentence, condition) => ({ sentence, condition, coverage: "afterRun" }));
-}
-
-function Check(props: { held: boolean; children: ReactNode }) {
-  const Icon = props.held ? RiCheckLine : RiShieldLine;
-
+function Signed({ shown }: { shown: Shown }) {
   return (
-    <li className="flex items-start gap-2.5">
-      <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0 text-bk-mint" />
-      <div className="flex min-w-0 flex-col gap-1.5">{props.children}</div>
-    </li>
+    <Stage number={3} lead="It renders as the message you sign.">
+      <Code>{shown.source.ready.planned.text.text}</Code>
+    </Stage>
   );
 }
 
-/// Each guarantee, marked held once the transaction landed, with the amount that the landed
-/// outputs report for it.
-function Guarantees(props: { shown: Shown; guarantees: CoveredGuarantee[] }) {
-  const { landed } = props.shown.source;
-  if (props.guarantees.length === 0) return null;
+/// The guarantees with the onchain check that covers each, or each sentence alone when they do not
+/// line up with the documents' postconditions.
+function guaranteesOf(shown: Shown): CoveredGuarantee[] {
+  const conditions: PostCondition[] = [
+    ...shown.source.definition.postConditions,
+    ...(shown.implementation?.postConditions ?? []),
+  ];
+  const { guarantees } = shown.source.ready;
+  const covered =
+    shown.implementation === undefined ? null : coveredGuarantees(guarantees, conditions);
 
   return (
-    <ul className="m-0 flex list-none flex-col gap-1.5 border-s border-bk-xray-chosen-line ps-3 text-[13px] text-bk-xray-code">
-      {props.guarantees.map((guarantee) => (
-        <li key={guarantee.condition} className="flex flex-col wrap-anywhere">
-          <span>
-            {props.shown.named(guarantee.sentence)}
-            {landed !== null && <span className="text-bk-mint"> · held</span>}
-          </span>
-          <Measured shown={props.shown} condition={guarantee.condition} />
-        </li>
-      ))}
-    </ul>
+    covered ??
+    guarantees.map((sentence, condition) => ({ sentence, condition, coverage: "afterRun" }))
+  );
+}
+
+function Enforced({ shown }: { shown: Shown }) {
+  const { landed, ready } = shown.source;
+  const continued = {
+    progress: ready.planned.answer.progress,
+    signatures: [landed?.textSignature ?? "<your wallet's signature of the text>"],
+  };
+  const Icon = landed === null ? RiShieldLine : RiCheckLine;
+
+  return (
+    <Stage
+      number={4}
+      lead="The chain rebuilds the transaction and checks the guarantees."
+      calls={
+        <Call call="POST /v1/intents/continue" request={continued} response={landed?.answer} />
+      }
+    >
+      <ul className="flex flex-col gap-xs">
+        {guaranteesOf(shown).map((guarantee) => (
+          <li key={guarantee.condition} className="flex items-start gap-xs type-body-sm">
+            <Icon aria-hidden className="mt-0.5 size-icon-xs shrink-0 text-success" />
+            <span className="flex min-w-0 flex-col wrap-anywhere">
+              <span>
+                {shown.named(guarantee.sentence)}
+                {landed !== null && <span className="text-success"> · held</span>}
+              </span>
+              <Measured shown={shown} condition={guarantee.condition} />
+            </span>
+          </li>
+        ))}
+      </ul>
+    </Stage>
   );
 }
 
@@ -485,7 +314,7 @@ function Measured(props: { shown: Shown; condition: number }) {
   const { amount } = received;
   const name = props.shown.naming.name(amount.mint);
   return (
-    <span className="text-bk-mint">
+    <span className="text-success">
       Received {unitsQuantity(amount.units, amount.decimals)} {name}
     </span>
   );

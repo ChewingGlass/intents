@@ -3,6 +3,9 @@
 // command is edited in the bar, so the preview holds no form.
 
 import { RiCheckLine, RiCodeSSlashLine, RiScan2Line, RiShieldCheckLine } from "@remixicon/react";
+import { Button } from "@solana/ui/button";
+import { Card } from "@solana/ui/card";
+import { List } from "@solana/ui/list";
 import { useState } from "react";
 
 import type { CommandContext } from "@/command/context";
@@ -44,22 +47,21 @@ function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext): Row[] {
 
 function GiveGet(props: { rows: Row[] }) {
   return (
-    <div className="flex min-w-0 flex-[1_1_260px] flex-col overflow-hidden rounded-[14px] border border-bk-line">
-      {props.rows.map((row, index) => (
-        <div
-          key={`${row.movement.direction}-${row.movement.mintReference}`}
-          className={`flex items-center gap-3 px-4 py-3.5 ${index > 0 ? "border-t border-bk-line" : ""} ${row.movement.direction === "gets" ? "bg-bk-gets" : ""}`}
-        >
-          <TokenMark token={row.token} />
-          <div className="flex min-w-0 flex-col">
-            <span className="text-[13px] text-bk-subtle">{DIRECTION[row.movement.direction]}</span>
-            <span className="font-bk-display text-[22px] font-bold wrap-anywhere">
+    <List.Root aria-label="What the vault gives and gets" className="min-w-0">
+      {props.rows.map((row) => (
+        <List.Item key={`${row.movement.direction}-${row.movement.mintReference}`}>
+          <List.Media>
+            <TokenMark token={row.token} size="md" />
+          </List.Media>
+          <List.Content>
+            <List.Description>{DIRECTION[row.movement.direction]}</List.Description>
+            <List.Title className="type-body-lg-strong wrap-anywhere">
               {row.quantity} <Named name={row.name} />
-            </span>
-          </div>
-        </div>
+            </List.Title>
+          </List.Content>
+        </List.Item>
       ))}
-    </div>
+    </List.Root>
   );
 }
 
@@ -67,17 +69,16 @@ function GiveGet(props: { rows: Row[] }) {
 /// transaction fails unless each one holds.
 function Enforced(props: { guarantees: string[]; named: (text: string) => string }) {
   return (
-    <div className="flex min-w-0 flex-[1_1_320px] flex-col gap-2 rounded-[14px] bg-bk-vault px-4 py-3.5 text-bk-vault-text">
-      <div className="flex flex-wrap items-center gap-x-2">
-        <RiShieldCheckLine aria-hidden className="size-[18px] text-bk-mint" />
-        <span className="font-bold">Enforced onchain</span>
-        <span className="text-[13px] text-bk-vault-subtle">or the transaction fails</span>
-      </div>
-      <ul className="flex flex-col gap-2">
+    <div className="flex min-w-0 flex-col gap-xs">
+      <span className="flex items-center gap-2xs type-body-xs-strong text-subtle">
+        <RiShieldCheckLine aria-hidden className="size-icon-xs text-success" />
+        Enforced onchain
+      </span>
+      <ul className="flex flex-col gap-xs">
         {props.guarantees.map((guarantee) => (
-          <li key={guarantee} className="flex items-start gap-2 text-[13.5px]">
-            <RiCheckLine aria-hidden className="mt-[3px] size-[13px] shrink-0 text-bk-mint" />
-            <span className="min-w-0 wrap-anywhere">{props.named(guarantee)}</span>
+          <li key={guarantee} className="flex items-start gap-xs type-body-sm text-strong">
+            <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
+            <span className="cap-trim min-w-0 wrap-anywhere">{props.named(guarantee)}</span>
           </li>
         ))}
       </ul>
@@ -118,24 +119,26 @@ export function CommandPreview(props: {
   if (preview.kind !== "ready") return null;
 
   const rows = rowsOf(preview, props.parsed, props.context);
-  const toggle = textShown ? "Hide exactly what you sign" : "Show exactly what you sign";
+  const { wallet } = props.context;
+  const named = (text: string) => namedText(text, wallet, props.parsed.acting.holdings);
 
   return (
-    <section
-      aria-label="Preview"
-      className="flex flex-col gap-4 rounded-[18px] border border-bk-line bg-bk-surface p-5 max-[600px]:p-4"
-    >
-      <div className="flex flex-wrap items-start gap-4">
+    <Card.Root variant="elevated" size="sm" render={<section aria-label="Preview" />}>
+      <Card.Row className="flex-wrap">
+        <Card.Title className="wrap-anywhere">
+          {named(preview.planned.text.display.join("; "))}
+        </Card.Title>
+        <XRayToggle open={props.xray} onToggle={props.onXRay} />
+      </Card.Row>
+
+      <div className={`grid items-start gap-lg ${rows.length > 0 ? "md:grid-cols-2" : ""}`}>
         {rows.length > 0 && <GiveGet rows={rows} />}
-        <Enforced
-          guarantees={preview.guarantees}
-          named={(text) => namedText(text, props.context.wallet, props.parsed.acting.holdings)}
-        />
+        <Enforced guarantees={preview.guarantees} named={named} />
       </div>
 
       {textShown && (
-        <div className="flex flex-col gap-2">
-          <span className="text-[13px] font-medium text-bk-subtle">
+        <div className="flex flex-col gap-xs">
+          <span className="type-body-xs-strong text-subtle">
             {phase === "draft" ? "You sign" : "You signed"}
           </span>
           <TextBox text={preview.planned.text.text} />
@@ -148,46 +151,47 @@ export function CommandPreview(props: {
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-        <button
-          type="button"
+      <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
+        <Button
+          variant="ghost"
+          size="sm"
+          trim="start"
           aria-expanded={textShown}
-          className="bk-focus inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-[14px] font-medium text-bk-ink"
+          startIcon={<RiCodeSSlashLine aria-hidden />}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => setTextShown(!textShown)}
         >
-          <RiCodeSSlashLine aria-hidden className="size-4" />
-          {toggle}
-        </button>
-        <XRayToggle open={props.xray} onToggle={props.onXRay} />
-        <span className="text-[13px] text-bk-subtle">{metaLine(preview)}</span>
-        <span className="ms-auto text-[13px] text-bk-subtle max-[600px]:hidden">
+          {textShown ? "Hide exactly what you sign" : "Show exactly what you sign"}
+        </Button>
+        <span className="type-body-xs text-subtle">{metaLine(preview)}</span>
+        <span className="ms-auto type-body-xs text-subtle max-md:hidden">
           <Key>Enter</Key> signs · <Key>Esc</Key> {props.xray ? "closes the X-ray" : "clears"}
         </span>
       </div>
-    </section>
+    </Card.Root>
   );
 }
 
 /// Opens the X-ray of the command, or closes it. It keeps the focus in the command bar.
-export function XRayToggle(props: { open: boolean; onToggle: () => void; tone?: string }) {
+export function XRayToggle(props: { open: boolean; onToggle: () => void }) {
   return (
-    <button
-      type="button"
+    <Button
+      variant="ghost"
+      size="sm"
+      trim="end"
       aria-expanded={props.open}
-      className={`bk-focus inline-flex min-h-9 cursor-pointer items-center gap-1.5 text-[14px] font-medium ${props.tone ?? "text-bk-ink"}`}
+      startIcon={<RiScan2Line aria-hidden />}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onToggle}
     >
-      <RiScan2Line aria-hidden className="size-4" />
       {props.open ? "Hide how this works" : "Show how this works"}
-    </button>
+    </Button>
   );
 }
 
 function Key(props: { children: string }) {
   return (
-    <kbd className="rounded-[5px] border border-bk-line px-1.5 py-0.5 font-bk-mono text-[11px]">
+    <kbd className="rounded-xs border border-default px-1 type-body-xs text-subtle">
       {props.children}
     </kbd>
   );
@@ -195,11 +199,11 @@ function Key(props: { children: string }) {
 
 function RegistryEntry(entry: { interface: string; implementation: string }) {
   return (
-    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[12px]">
-      <dt className="text-bk-subtle">Interface</dt>
-      <dd className="font-bk-mono break-all">{entry.interface}</dd>
-      <dt className="text-bk-subtle">Implementation</dt>
-      <dd className="font-bk-mono break-all">{entry.implementation}</dd>
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-md gap-y-2xs type-body-xs">
+      <dt className="text-subtle">Interface</dt>
+      <dd className="type-mono-sm text-strong break-all">{entry.interface}</dd>
+      <dt className="text-subtle">Implementation</dt>
+      <dd className="type-mono-sm text-strong break-all">{entry.implementation}</dd>
     </dl>
   );
 }

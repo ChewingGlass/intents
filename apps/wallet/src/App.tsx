@@ -1,4 +1,5 @@
 import type { KeptOutput } from "@sdp/intents-client/service";
+import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { cancelUnsentTexts } from "@/devnet/cancel";
@@ -37,8 +38,8 @@ import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
-import { BalanceHero, Collectibles, Positions } from "./Overview";
-import { Header, hashOf, Page, type Route, routeOf } from "./Shell";
+import { BalanceCards, Collectibles, Positions } from "./Overview";
+import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
 import type { Holding } from "./tokens";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
@@ -216,8 +217,8 @@ function ConnectedApp(props: {
   };
 
   return (
-    <div className="flex min-h-dvh flex-col">
-      <Header
+    <div className="flex min-h-dvh max-md:flex-col">
+      <AppSidebar
         route={route}
         wallet={wallet}
         developer={developer}
@@ -227,7 +228,7 @@ function ConnectedApp(props: {
         onCancelTexts={() => cancelling.mutate()}
         onDisconnect={props.onDisconnect}
       />
-      <main className="mx-auto flex w-full max-w-[1040px] min-w-0 flex-1 flex-col gap-8 px-[clamp(16px,4vw,48px)] pt-10 pb-16 max-[600px]:pt-6">
+      <main className="flex min-w-0 flex-1 flex-col gap-xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
         <Notices
           vaultError={vaultError}
           cancel={
@@ -252,7 +253,7 @@ function ConnectedApp(props: {
         {multisig !== undefined && (
           <MultisigPage key={multisig.name} {...shared} multisig={multisig} />
         )}
-        <p className="mt-auto text-[13px] text-bk-muted">
+        <p className="mt-auto type-body-xs text-subtle">
           A devnet demo. Its programs are unaudited, so use it only with test tokens.
         </p>
       </main>
@@ -264,9 +265,9 @@ function Notices(props: { vaultError: string | null; cancel: string | null }) {
   return (
     <>
       {props.vaultError !== null && (
-        <p className="text-[13px] text-bk-danger">Devnet did not answer: {props.vaultError}</p>
+        <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
       )}
-      {props.cancel !== null && <p className="text-[13px] text-bk-subtle">{props.cancel}</p>}
+      {props.cancel !== null && <p className="type-body-xs text-subtle">{props.cancel}</p>}
     </>
   );
 }
@@ -284,8 +285,6 @@ function useCancel(session: Session, onLanded: (landed: Landed) => void) {
   });
 }
 
-const CARD = "flex min-w-0 flex-col gap-1 rounded-[16px] border border-bk-line bg-bk-surface p-5";
-
 function WalletPage(props: {
   developer: boolean;
   wallet: WalletState;
@@ -294,19 +293,20 @@ function WalletPage(props: {
   before: Holding[] | null;
 }) {
   return (
-    <>
-      <BalanceHero wallet={props.wallet} />
+    <Page
+      title="Wallet"
+      description={<Address value={props.wallet.vault} className="text-strong" />}
+    >
+      <BalanceCards wallet={props.wallet} />
       <IntentPanel {...props} scope={{ kind: "wallet" }} />
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 max-[600px]:grid-cols-1">
-        <section aria-label="Holdings" className={CARD}>
+      <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={props.wallet.holdings} before={props.before} />
           <Positions wallet={props.wallet} />
-        </section>
-        <section aria-label="Activity" className={CARD}>
-          <ActivityList activity={props.activity} wallet={props.wallet} />
-        </section>
+          <Collectibles wallet={props.wallet} />
+        </div>
+        <ActivityList activity={props.activity} wallet={props.wallet} />
       </div>
-      <Collectibles wallet={props.wallet} />
-    </>
+    </Page>
   );
 }

@@ -76,19 +76,19 @@ function ChipItem(props: {
 }) {
   const { chip } = props;
   const tone = props.active
-    ? "border-bk-brand bg-bk-brand-tint"
+    ? "border-brand bg-brand-subtle"
     : chip.value === ""
-      ? "border-dashed border-bk-line bg-bk-surface"
+      ? "border-dashed border-default"
       : props.problem
-        ? "border-bk-danger bg-bk-surface"
-        : "border-bk-line bg-bk-surface";
+        ? "border-danger"
+        : "border-default";
   const body = (
     <>
-      <span className={props.active ? "text-bk-brand-strong" : "text-bk-subtle"}>{chip.label}</span>
-      {chip.value !== "" && <span className="truncate">{shortened(chip.value)}</span>}
+      <span className="text-subtle">{chip.label}</span>
+      {chip.value !== "" && <span className="truncate text-strong">{shortened(chip.value)}</span>}
     </>
   );
-  const shape = `inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-[13px] ${tone}`;
+  const shape = `inline-flex max-w-full items-baseline gap-1 rounded-full border px-2 py-0.5 type-body-xs ${tone}`;
 
   return (
     <li aria-current={props.active ? "step" : undefined} className="max-w-full">
@@ -97,7 +97,7 @@ function ChipItem(props: {
       ) : (
         <button
           type="button"
-          className={`bk-focus cursor-pointer hover:border-bk-ink ${shape}`}
+          className={`cursor-pointer hover:border-default-hover focus-visible:focus-ring outline-none ${shape}`}
           onMouseDown={(event) => event.preventDefault()}
           onClick={props.onJump}
         >
@@ -112,7 +112,7 @@ function ChipItem(props: {
 function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
   const { phase, preview } = props.flow;
   const line = (spin: boolean, text: string) => (
-    <span role="status" className="ms-auto flex items-center gap-2 text-[13px] text-bk-brand">
+    <span role="status" className="ms-auto flex items-center gap-xs type-body-xs text-brand">
       {spin && <Spinner aria-hidden />}
       {text}
     </span>
@@ -176,10 +176,10 @@ export function SlotChips(props: {
   const jumps = draft && props.parsed.nested === null;
 
   return (
-    <div className="flex flex-col gap-1.5 px-1.5">
-      <div className="flex flex-wrap items-center gap-1.5">
-        <ul className="flex min-w-0 flex-wrap items-center gap-1.5" aria-label="Slots">
-          <li className="inline-flex items-center rounded-full bg-bk-ink px-2.5 py-1 text-[13px] font-medium text-bk-on-ink">
+    <div className="flex flex-col gap-2xs px-xs">
+      <div className="flex flex-wrap items-center gap-x-md gap-y-2xs">
+        <ul className="flex min-w-0 flex-wrap items-center gap-2xs" aria-label="Slots">
+          <li className="inline-flex items-center rounded-full bg-inverse px-2 py-0.5 type-body-xs-strong text-inverse-strong">
             {action.phrase.verb}
           </li>
           {chipsOf(props.parsed, props.context, "").map((chip) => (
@@ -200,7 +200,7 @@ export function SlotChips(props: {
       </div>
       {problems.length > 0 && (
         <ul
-          className="flex flex-col whitespace-pre-line text-[13px] text-bk-danger"
+          className="flex flex-col whitespace-pre-line type-body-xs text-danger"
           aria-live="polite"
         >
           {problems.map((line) => (

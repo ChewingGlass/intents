@@ -1,6 +1,8 @@
 // A token as the page shows it: a held token's name and image, else a chosen organization's label,
 // else its short address. The names are suggestions of the page. A signed text prints its own.
 
+import { Avatar } from "@solana/ui/avatar";
+
 import { short } from "@/addresses";
 import type { WalletState } from "@/data";
 import { useTokenImage } from "@/devnet/token-image";
@@ -50,34 +52,31 @@ export function Named(props: { name: ShownName }) {
 
   return (
     <>
-      {name.label} <span className="text-[0.7em] font-medium text-bk-subtle">({name.short})</span>
+      {name.label} <span className="type-body-xs text-subtle">({name.short})</span>
     </>
   );
 }
 
-const SIZES = {
-  sm: "size-[26px] text-[9px]",
-  md: "size-9 text-[11px]",
-} as const;
+const COLORS = ["emerald", "sky", "teal", "cyan", "pink", "indigo"] as const;
 
-/// The token's image, or its first letters on a tint until the image loads or when it has none.
+/// A fallback color that stays the same for a mint.
+function mintColor(mint: string): (typeof COLORS)[number] {
+  const sum = [...mint].reduce((total, character) => total + character.charCodeAt(0), 0);
+  return COLORS[sum % COLORS.length] ?? "indigo";
+}
+
+/// The token's image, or its first letters until the image loads or when it has none. Without a
+/// size, the avatar takes the size of the list row that holds it.
 export function TokenMark(props: {
-  token: Pick<ShownToken, "symbol" | "uri" | "image">;
-  size?: keyof typeof SIZES;
+  token: Pick<ShownToken, "mint" | "symbol" | "uri" | "image">;
+  size?: "xs" | "sm" | "md";
 }) {
   const image = useTokenImage(props.token);
-  const size = SIZES[props.size ?? "md"];
 
   return (
-    <span
-      aria-hidden
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-bk-brand-tint font-bold text-bk-brand-strong ${size}`}
-    >
-      {image === null ? (
-        props.token.symbol.slice(0, 3).toUpperCase()
-      ) : (
-        <img src={image} alt="" referrerPolicy="no-referrer" className="size-full object-cover" />
-      )}
-    </span>
+    <Avatar.Root size={props.size} color={mintColor(props.token.mint)} aria-hidden>
+      {image !== null && <Avatar.Image src={image} alt="" referrerPolicy="no-referrer" />}
+      <Avatar.Fallback>{props.token.symbol.slice(0, 2)}</Avatar.Fallback>
+    </Avatar.Root>
   );
 }

@@ -13,7 +13,10 @@ import {
   RiStackLine,
   RiUserAddLine,
 } from "@remixicon/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Badge } from "@solana/ui/badge";
+import { Card } from "@solana/ui/card";
+import { Suggestion } from "@solana/ui/suggestion";
+import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 
 import type { CommandContext, Scope } from "@/command/context";
 import { loadHistory, saveHistory, withCommand } from "@/command/history";
@@ -61,13 +64,6 @@ const FEATURED: Record<Scope["kind"], { id: string; icon: Icon }[]> = {
     { id: "chewing.glass/multisig.proposeAddMember", icon: RiUserAddLine },
   ],
 };
-
-/// The icon of a featured interface, for the activity rows.
-export function featuredIcon(interfaceId: string): Icon | undefined {
-  return Object.values(FEATURED)
-    .flat()
-    .find((entry) => entry.id === interfaceId)?.icon;
-}
 
 /// The command's text, the flow it drives, and the history of commands that landed.
 function useCommand(props: Props) {
@@ -160,7 +156,7 @@ export function IntentPanel(props: Props) {
   const shown = flow.phase !== "draft" || flow.preview.kind === "ready";
 
   return (
-    <section aria-label="Command" className="flex min-w-0 flex-col gap-2.5">
+    <section aria-label="Command" className="flex min-w-0 flex-col gap-sm">
       <CommandLine
         inputRef={command.input}
         text={command.text}
@@ -211,11 +207,8 @@ export function IntentPanel(props: Props) {
   );
 }
 
-const CHIP =
-  "bk-focus inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-full border border-bk-line bg-bk-surface px-3.5 text-[14px] text-bk-ink hover:border-bk-ink";
-
 /// One chip per featured action, then the other offered actions behind "More". A chip writes only
-/// the verb, so the person states every value.
+/// the verb, so the person states every value. A chip keeps the focus in the bar.
 function ActionChips(props: {
   actions: Action[];
   scope: Scope;
@@ -228,35 +221,34 @@ function ActionChips(props: {
   });
   const shown = new Set(featured.map((chip) => chip.action.id));
   const others = props.actions.filter((action) => !shown.has(action.id));
+  const keepFocus = (event: MouseEvent) => event.preventDefault();
   const chip = (action: Action, Shown: Icon | null) => (
-    <button
+    <Suggestion.Item
       key={action.id}
-      type="button"
-      className={CHIP}
-      onMouseDown={(event) => event.preventDefault()}
+      icon={Shown === null ? undefined : <Shown aria-hidden className="text-brand" />}
+      onMouseDown={keepFocus}
       onClick={() => props.onStart(action)}
     >
-      {Shown !== null && <Shown className="size-4 text-bk-brand" aria-hidden />}
       {capitalized(action.phrase.verb)}
-    </button>
+    </Suggestion.Item>
   );
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <Suggestion.Root aria-label="Actions">
       {featured.map(({ action, icon }) => chip(action, icon))}
       {more && others.map((action) => chip(action, null))}
       {others.length > 0 && (
-        <button
-          type="button"
-          className={`${CHIP} text-bk-subtle`}
+        <Suggestion.Item
+          icon={more ? undefined : <RiAddLine aria-hidden />}
           aria-expanded={more}
+          className="text-subtle"
+          onMouseDown={keepFocus}
           onClick={() => setMore(!more)}
         >
-          {!more && <RiAddLine className="size-4" aria-hidden />}
           {more ? "Fewer" : `More (${others.length})`}
-        </button>
+        </Suggestion.Item>
       )}
-    </div>
+    </Suggestion.Root>
   );
 }
 
@@ -268,17 +260,18 @@ function RegistryList(props: { wallet: WalletState }) {
     .sort();
 
   return (
-    <details className="rounded-[16px] border border-bk-line bg-bk-surface px-5 py-4">
-      <summary className="bk-focus cursor-pointer text-[14px] font-medium">
-        What the registry offers this vault · {implementations.length} implementations
-      </summary>
-      <ul className="mt-3 flex flex-col gap-1">
+    <Card.Root size="sm" variant="outlined">
+      <Card.Row>
+        <Card.Title>What the registry offers this vault</Card.Title>
+        <Badge tone="neutral">{implementations.length} implementations</Badge>
+      </Card.Row>
+      <ul className="flex flex-col gap-2xs">
         {implementations.map((implementation) => (
-          <li key={implementation} className="font-bk-mono text-[12px] break-all">
+          <li key={implementation} className="type-mono-sm text-strong break-all">
             {implementation}
           </li>
         ))}
       </ul>
-    </details>
+    </Card.Root>
   );
 }

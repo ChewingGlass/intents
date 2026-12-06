@@ -4,6 +4,8 @@
 // written by clicking alone.
 
 import { RiArrowRightLine } from "@remixicon/react";
+import { Button } from "@solana/ui/button";
+import { GROUP_LABEL, ITEM, LIST_VARS } from "@solana/ui/surfaces";
 import {
   type KeyboardEvent,
   type ReactNode,
@@ -266,8 +268,7 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
   }
 }
 
-const TYPE =
-  "font-bk-display text-[clamp(18px,2.4vw,22px)] leading-[1.3] font-medium py-3 max-[600px]:text-[17px]";
+const TYPE = "type-body-xl py-sm max-sm:type-body-lg";
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 export function CommandLine(props: Props) {
@@ -285,9 +286,9 @@ export function CommandLine(props: Props) {
   useFocusShortcut(props.inputRef);
 
   return (
-    <div className="flex flex-col gap-2.5">
-      <div className="flex min-h-[72px] items-center gap-3 rounded-[18px] border-[1.5px] border-bk-ink bg-bk-surface py-2 ps-[22px] pe-2 shadow-[0_1px_0_var(--bk-ink),0_12px_32px_rgba(17,17,19,0.08)] max-[600px]:min-h-[60px] max-[600px]:gap-2 max-[600px]:py-1.5 max-[600px]:ps-4 max-[600px]:pe-1.5">
-        <RiArrowRightLine aria-hidden className="size-[22px] shrink-0 max-[600px]:hidden" />
+    <div className="flex flex-col gap-sm">
+      <div className="flex min-h-18 items-center gap-sm rounded-floating border-[1.5px] border-content-strong bg-elevated py-xs ps-xl pe-xs shadow-elevation-2 max-sm:min-h-15 max-sm:py-2xs max-sm:ps-md max-sm:pe-2xs">
+        <RiArrowRightLine aria-hidden className="size-icon-md shrink-0 text-subtle max-sm:hidden" />
         <div className="relative min-w-0 flex-1">
           <Overlay
             ref={overlay}
@@ -309,7 +310,7 @@ export function CommandLine(props: Props) {
             readOnly={!draft}
             placeholder={props.placeholder}
             value={props.text}
-            className={`relative w-full border-0 bg-transparent text-bk-ink outline-none placeholder:text-bk-muted ${TYPE}`}
+            className={`relative w-full border-0 bg-transparent text-strong outline-none placeholder:text-muted ${TYPE}`}
             onChange={(event) =>
               box.type(event.currentTarget.value, caretFrom(event.currentTarget))
             }
@@ -326,7 +327,7 @@ export function CommandLine(props: Props) {
             onKeyDown={(event) => onKey(event, props, box)}
           />
         </div>
-        <kbd className="shrink-0 rounded-[6px] border border-bk-line bg-bk-page px-[7px] py-1 font-bk-mono text-[12px] text-bk-subtle max-[600px]:hidden">
+        <kbd className="shrink-0 rounded-xs border border-default bg-emphasized px-1.5 py-0.5 type-mono-xs text-subtle max-sm:hidden">
           {SHORTCUT}
         </kbd>
         <SignButton flow={props.flow} ready={box.ready} />
@@ -366,25 +367,25 @@ function SignButton(props: { flow: Flow; ready: boolean }) {
   const label = SIGN_LABEL[props.flow.phase];
 
   return (
-    <button
-      type="button"
+    <Button
+      size="xl"
       aria-label={label}
       disabled={!props.ready}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.flow.sign}
-      className="bk-focus flex min-h-[52px] shrink-0 cursor-pointer items-center justify-center rounded-[12px] bg-bk-brand px-[22px] text-[16px] font-bold text-[#fff] disabled:cursor-default disabled:bg-bk-ghost max-[600px]:min-h-12 max-[600px]:w-12 max-[600px]:p-0"
+      className="shrink-0 max-sm:w-control-xl max-sm:px-0"
     >
-      <span className="max-[600px]:hidden">{label}</span>
-      <RiArrowRightLine aria-hidden className="size-5 min-[601px]:hidden" />
-    </button>
+      <span className="max-sm:hidden">{label}</span>
+      <RiArrowRightLine aria-hidden className="sm:hidden" />
+    </Button>
   );
 }
 
 const ROLE_UNDERLINE: Record<Role["kind"], string> = {
-  verb: "decoration-bk-ghost",
+  verb: "decoration-(--content-muted)",
   word: "",
-  slot: "decoration-bk-ghost",
-  extra: "decoration-bk-danger decoration-wavy",
+  slot: "decoration-(--content-muted)",
+  extra: "decoration-(--content-feedback-danger) decoration-wavy",
 };
 
 /// The typed text drawn again, invisibly, so each word can carry an underline by its role and the
@@ -412,7 +413,7 @@ function Overlay(props: {
           <span key={word.start}>
             <span>{gaps[index]}</span>
             <span
-              className={`text-transparent underline decoration-2 underline-offset-6 ${active ? "decoration-bk-brand" : ROLE_UNDERLINE[role]}`}
+              className={`text-transparent underline decoration-2 underline-offset-6 ${active ? "decoration-(--content-brand)" : ROLE_UNDERLINE[role]}`}
             >
               {props.text.slice(word.start, word.end)}
             </span>
@@ -421,7 +422,7 @@ function Overlay(props: {
       })}
       <span className="text-transparent">{props.text.slice(words.at(-1)?.end ?? 0)}</span>
       {props.ghost && (
-        <span className="text-bk-ghost">
+        <span className="text-muted">
           {props.hint.completion}
           {props.hint.rest}
         </span>
@@ -445,11 +446,13 @@ function SuggestionList(props: {
   const tabAt = props.highlight === -1 ? 0 : props.highlight;
 
   return (
-    <div className="flex max-h-80 flex-col overflow-y-auto rounded-[16px] border border-bk-line bg-bk-surface p-2 shadow-[0_16px_48px_rgba(17,17,19,0.14)]">
+    <div
+      className={`${LIST_VARS} flex max-h-80 flex-col overflow-y-auto rounded-(--list-r) bg-floating p-(--list-pad) text-strong shadow-elevation-3 [--list-row-h:var(--size-control-lg)]`}
+    >
       {header !== null && (
-        <div id={headerId} className="px-2.5 pt-1.5 pb-2 text-[13px]">
-          <span className="font-bold">{header.label}</span>
-          {header.hint !== "" && <span className="text-bk-subtle"> — {header.hint}</span>}
+        <div id={headerId} className={GROUP_LABEL}>
+          <span className="text-strong">{header.label}</span>
+          {header.hint !== "" && <span> — {header.hint}</span>}
         </div>
       )}
       <div id={props.id} role="listbox" aria-labelledby={headerId} className="flex flex-col">
@@ -461,21 +464,22 @@ function SuggestionList(props: {
             role="option"
             tabIndex={-1}
             aria-selected={index === props.highlight}
-            className={`flex min-h-11 w-full cursor-pointer items-center gap-2.5 rounded-[10px] px-2.5 text-start ${index === props.highlight ? "bg-bk-highlight" : ""}`}
+            data-highlighted={index === props.highlight ? "" : undefined}
+            className={`${ITEM} w-full cursor-pointer text-start`}
             onMouseDown={(event) => event.preventDefault()}
             onMouseMove={() => props.onHover(index)}
             onClick={() => props.onPick(item)}
           >
             {item.mint !== undefined && (
               <TokenMark
-                size="sm"
+                size="xs"
                 token={shownToken(item.mint, props.context.wallet, props.context.wallet.holdings)}
               />
             )}
-            <span className="min-w-0 flex-1 truncate font-medium">{item.label}</span>
-            <span className="min-w-0 truncate text-[13px] text-bk-subtle">{item.detail}</span>
+            <span className="min-w-0 flex-1 truncate">{item.label}</span>
+            <span className="min-w-0 truncate type-body-xs text-subtle">{item.detail}</span>
             <kbd
-              className={`shrink-0 rounded-[5px] border border-bk-line px-1.5 py-0.5 font-bk-mono text-[11px] text-bk-subtle max-[600px]:hidden ${index === tabAt ? "" : "invisible"}`}
+              className={`shrink-0 rounded-xs border border-default px-1 type-body-xs text-subtle max-sm:hidden ${index === tabAt ? "" : "invisible"}`}
             >
               Tab
             </kbd>

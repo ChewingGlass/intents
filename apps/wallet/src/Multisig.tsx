@@ -1,6 +1,7 @@
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
+import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 
 import type { Landed } from "./data";
@@ -20,63 +21,60 @@ interface Props {
 /// the proposals list, and other members vote from their own wallets.
 export function MultisigPage(props: Props) {
   const { multisig } = props;
-  const waiting = waitingOnYou(multisig, props.wallet.vault);
 
   return (
     <Page
       title={multisig.name}
       description={
-        <span className="flex flex-wrap items-center gap-x-2">
-          Vault <Address value={multisig.vault} className="text-bk-ink" />
+        <span className="flex flex-col gap-2xs">
+          <span className="flex flex-wrap items-center gap-xs">
+            Vault <Address value={multisig.vault} className="text-strong" />
+          </span>
           <span>
-            · Each action becomes a proposal. It runs once {multisig.threshold} of{" "}
+            Each action becomes a proposal. It runs once {multisig.threshold} of{" "}
             {multisig.members.length} members approve it.
           </span>
         </span>
       }
     >
-      <section aria-label="Summary" className="flex flex-wrap gap-3">
-        <Summary
-          label="Approvals needed"
-          value={`${multisig.threshold} of ${multisig.members.length}`}
-        />
-        <Summary
-          label="Open proposals"
-          value={`${multisig.proposals.length}${waiting > 0 ? ` · ${waiting} waiting on you` : ""}`}
-        />
-        <Summary
-          label="In the vault"
-          value={
-            multisig.holdings
+      <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Summary">
+        <Card.Root size="sm">
+          <Card.Description>Approvals needed</Card.Description>
+          <Card.Value>
+            {multisig.threshold} of {multisig.members.length}
+          </Card.Value>
+          <Card.Description>Members vote from their own wallets</Card.Description>
+        </Card.Root>
+        <Card.Root size="sm">
+          <Card.Description>Open proposals</Card.Description>
+          <Card.Value>{multisig.proposals.length}</Card.Value>
+          <Card.Description>
+            {waitingOnYou(multisig, props.wallet.vault) > 0
+              ? `${waitingOnYou(multisig, props.wallet.vault)} waiting on you`
+              : "Nothing waiting on you"}
+          </Card.Description>
+        </Card.Root>
+        <Card.Root size="sm">
+          <Card.Description>In the vault</Card.Description>
+          <Card.Value>
+            {multisig.holdings
               .map((h) => `${h.amount.toLocaleString("en-US")} ${h.symbol}`)
-              .join(" · ") || "Empty"
-          }
-        />
+              .join(" · ") || "Empty"}
+          </Card.Value>
+          <Card.Description>Spent only by proposals</Card.Description>
+        </Card.Root>
       </section>
 
       <IntentPanel {...props} scope={{ kind: "multisig", name: multisig.name }} />
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(300px,1fr))] gap-6 max-[600px]:grid-cols-1">
-        <section aria-label="Proposals" className={CARD}>
-          <Proposals {...props} />
-        </section>
-        <section aria-label="Vault" className={CARD}>
+      <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
+        <Proposals {...props} />
+        <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={multisig.holdings} title="Vault" />
           <Members multisig={multisig} wallet={props.wallet} />
-        </section>
+        </div>
       </div>
     </Page>
-  );
-}
-
-const CARD = "flex min-w-0 flex-col gap-1 rounded-[16px] border border-bk-line bg-bk-surface p-5";
-
-function Summary(props: { label: string; value: string }) {
-  return (
-    <div className="flex min-w-[132px] flex-col gap-0.5 rounded-[12px] border border-bk-line bg-bk-surface px-4 py-3">
-      <span className="text-[13px] text-bk-subtle">{props.label}</span>
-      <span className="text-[18px] font-bold">{props.value}</span>
-    </div>
   );
 }
 
@@ -86,8 +84,8 @@ function capitalized(text: string): string {
 
 function Proposals(props: { multisig: MultisigAccount; wallet: WalletState }) {
   return (
-    <>
-      <h2 id="proposals" className="bk-heading mb-2">
+    <section className="flex flex-col gap-xs" aria-labelledby="proposals">
+      <h2 id="proposals" className="type-heading-xs text-strong">
         Proposals
       </h2>
       {props.multisig.proposals.length === 0 ? (
@@ -111,7 +109,7 @@ function Proposals(props: { multisig: MultisigAccount; wallet: WalletState }) {
           ))}
         </List.Root>
       )}
-    </>
+    </section>
   );
 }
 
@@ -131,8 +129,8 @@ function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: Wall
   ];
 
   return (
-    <>
-      <h2 id="members" className="bk-heading mt-4 mb-2">
+    <section className="flex flex-col gap-xs" aria-labelledby="members">
+      <h2 id="members" className="type-heading-xs text-strong">
         Members
       </h2>
       <List.Root aria-label="Members">
@@ -160,6 +158,6 @@ function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: Wall
           );
         })}
       </List.Root>
-    </>
+    </section>
   );
 }

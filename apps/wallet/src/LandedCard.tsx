@@ -3,6 +3,9 @@
 // so the card reads nothing of its own.
 
 import { RiCheckLine } from "@remixicon/react";
+import { Avatar } from "@solana/ui/avatar";
+import { Card } from "@solana/ui/card";
+import { Link } from "@solana/ui/link";
 
 import { short } from "@/addresses";
 import { type CommandContext, topActing } from "@/command/context";
@@ -36,43 +39,39 @@ export function LandedCard(props: {
   const promises = `${landed.promises} of ${landed.promises} ${landed.promises === 1 ? "promise" : "promises"} held onchain`;
 
   return (
-    <div
-      aria-live="polite"
-      className="flex flex-wrap items-center gap-x-5 gap-y-3.5 rounded-[18px] bg-bk-vault px-5 py-4 text-bk-vault-text"
-    >
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-bk-brand">
-        <RiCheckLine aria-hidden className="size-5 text-[#fff]" />
-      </span>
-      <div className="flex min-w-0 flex-[1_1_280px] flex-col gap-0.5">
-        <span className="font-bk-display text-[18px] font-bold wrap-anywhere">
-          {namedText(landed.display, context.wallet, landed.before, landed.addresses)}
-        </span>
-        <span className="text-[13px] text-bk-vault-subtle">
-          {[promises, ...aboveMinimum(landed, context)].join(" · ")}
-        </span>
+    <Card.Root variant="outlined" size="sm" aria-live="polite">
+      <div className="flex flex-wrap items-center gap-x-lg gap-y-sm">
+        <Avatar.Root size="md" color="green" aria-hidden>
+          <Avatar.Fallback>
+            <RiCheckLine />
+          </Avatar.Fallback>
+        </Avatar.Root>
+        <Card.Group className="min-w-0 flex-[1_1_280px]">
+          <Card.Title className="wrap-anywhere">
+            {namedText(landed.display, context.wallet, landed.before, landed.addresses)}
+          </Card.Title>
+          <Card.Description>
+            {[promises, ...aboveMinimum(landed, context)].join(" · ")}
+          </Card.Description>
+        </Card.Group>
+        {changes.length > 0 && (
+          <div className="flex flex-wrap gap-x-md gap-y-2xs type-body-sm text-strong tabular-nums">
+            {changes.map((change) => (
+              <span key={change.mint}>
+                {nameText(shownName(change.mint, context.wallet, landed.before))}{" "}
+                <span className="text-subtle">{formatAmount(change.before)} →</span>{" "}
+                {formatAmount(change.after)}
+              </span>
+            ))}
+          </div>
+        )}
+        {landed.signature !== "" && (
+          <Link href={explorerTransaction(landed.signature)} className="type-body-sm">
+            {short(landed.signature)}
+          </Link>
+        )}
+        {props.onXRay !== null && <XRayToggle open={props.xray} onToggle={props.onXRay} />}
       </div>
-      {changes.length > 0 && (
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px] tabular-nums">
-          {changes.map((change) => (
-            <span key={change.mint}>
-              {nameText(shownName(change.mint, context.wallet, landed.before))}{" "}
-              <span className="text-bk-vault-subtle">{formatAmount(change.before)} →</span>{" "}
-              {formatAmount(change.after)}
-            </span>
-          ))}
-        </div>
-      )}
-      {landed.signature !== "" && (
-        <a
-          href={explorerTransaction(landed.signature)}
-          className="bk-focus text-[13px] text-bk-mint"
-        >
-          {short(landed.signature)}
-        </a>
-      )}
-      {props.onXRay !== null && (
-        <XRayToggle open={props.xray} onToggle={props.onXRay} tone="text-bk-mint" />
-      )}
-    </div>
+    </Card.Root>
   );
 }
