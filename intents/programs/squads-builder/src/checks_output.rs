@@ -18,7 +18,8 @@ pub struct StoredChecks {
 
 impl StoredChecks {
     /// The text of a transaction with stored checks. It names the guarantees only when every
-    /// segment is guarded, and the rent only when the vault may spend some.
+    /// segment is guarded, and the rent cap only when the vault may spend some. The guards bound
+    /// every lamport that the vault loses beyond the stated outflows, rent or not.
     pub fn text(&self) -> String {
         let checked = match self.asserted {
             true => "the registry checks its instructions and guarantees again when it runs",
@@ -26,7 +27,7 @@ impl StoredChecks {
         };
         let rent = match self.rent_cap {
             0 => String::new(),
-            rent_cap => alloc::format!(", the vault spends at most {} SOL of rent for each intent", sol(rent_cap)),
+            rent_cap => alloc::format!(", the vault loses at most {} SOL more than each intent states", sol(rent_cap)),
         };
         let expiry = match self.expires_at {
             NO_EXPIRY => String::new(),

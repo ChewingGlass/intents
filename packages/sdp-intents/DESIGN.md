@@ -744,6 +744,17 @@ signer input other than the PDA is a new account:
    new signer. It answers the transaction, and the caller signs as the new key and sends it to
    `POST /v1/bunker/relay` with `signatures`. The gateway checks each signature before Kora signs.
 4. A Squads proposal names Squads' ephemeral signers (4.7.1).
+5. Onchain, a program that runs an intent as its PDA (`sdp-intents-inner-intent`) lets a key other
+   than the PDA sign the span only when its account is new before the span: no lamports, no data,
+   and owned by System (`FreshAccount`). A relayer's fee payer holds lamports, so its signature
+   never reaches the intent, and only the PDA or a new account pays the span's rent. `check_intent`
+   also refuses a builder's signer that is a payer, and lets a payer that is no signer input sit
+   only in a funder slot that funds only rent (F33), as `verify_intent` does.
+6. A relayer reads a relay with `Relay::parse`, which refuses the fee payer as a signer or a
+   writable account outside the places where the relay program takes a payer: an `open` or
+   `register_wallet` payer, a paid execute's payee, each check's fee payer, and the ring's payer
+   of a private execute (`sdp_intents_check_call::relay_payer`). The Kora gateway and the local
+   wallet both read relays so. The ring program passes an outer signature only to the ring's payer.
 
 A malicious service can name another address as a new account. The owner's text shows the address,
 and the client's key cannot sign for it. A key that the client generated signs only a transaction
@@ -1150,6 +1161,11 @@ The resolver checks canonical addresses, program ownership, account versions, an
 The gateway-to-Kora boundary carries an unsigned transaction. The gateway accepts only its configured payer and exact quote.
 Wallet setup uses a separate admission path that requires the exact canonical registration message.
 Setup cannot transfer user funds. An abusive local client can spend relay funds on new wallet registrations.
+An intent cannot spend the relayer's lamports. The bunker refuses a span signer other than the vault
+that is not a new account, and the gateway refuses the relayer outside its payer places (4.5).
+The quote counts each signer of the message's header, because the network charges each signature.
+Kora pays one bunker's rent, about 0.0032 SOL, for each paid execute with an `open`. The fee does
+not cover it, because the fee can be a token, which has no rate to SOL here.
 A compromised planner can propose misleading fees, but cannot change a signed fee or bypass the registry check.
 A compromised gateway can spend the local relay's funds within Kora's policies. It cannot debit a bunker without signed authorization.
 Signed text and transactions are public. Generated local keys and API keys stay in the ignored local test directory.
@@ -1200,16 +1216,25 @@ the flow's outcome, then each step's:
 propose Squads transaction 2 of <multisig> as <bunker vault>: release: 1: upgrade program <program> to the executable whose SHA-256 is <hash>, from buffer <buffer>; the verify record of the multisig's vault 0 names <repository> at commit <commit>; the buffer's lamports return to the multisig's vault 0, then 2: set the IDL of program <program> to ... bytes whose SHA-256 is <hash>, from metadata buffer <buffer>; the registry checks it again when it runs
 ```
 
-An approval or an execution names a stored transaction. Its `intent` output is the SHA-256 of
-that transaction's instructions in message form, where each account takes the union of its roles.
-The stored checks, the `verify_intent_v1` instructions of 4.7.1, change nothing, so the hash leaves
-them out. Its `checks` output says what checks the transaction when it runs: the registry, through
-those checks, or nothing.
+An approval or an execution names a stored transaction. Its `intent` output binds that
+transaction's instructions in message form, where each account takes the union of its roles, and
+what checks them when they run (`sdp_intents_engine::intent_output`):
+
+- nothing: `SHA-256(0 ‖ form)`;
+- one intent: `SHA-256(1 ‖ len ‖ intent ‖ form)`;
+- a flow: `SHA-256(2 ‖ steps ‖ form)`, where `steps` chains the flow's intent and each step as the
+  flow's build holds it.
+
+`form` is the SHA-256 of the message form. The stored checks, the `verify_intent_v1` instructions of
+4.7.1, are not in the form, because the bound intents stand for them. Its `checks` output says what
+checks the transaction when it runs: the registry, through those checks, or nothing.
 The transaction carries a witness: the intent that builds those instructions, and its accounts.
 `verify_intent` and `check_intent_message` build the witness as `check_intent` builds any intent,
-compare its message form with the output, and render its outcome where the message names the
-output. A stated flow's witness holds each step as a part, and the parts' instructions together
-must hash to the output.
+and accept it only when the output binds its instructions and either nothing or the witness itself.
+A stated flow's witness holds each step as a part, and the parts' instructions and steps together
+must give the output. So a witness that builds the stored instructions but is not what the stored
+checks verify does not match, and the vote never renders an intent that the execution does not
+check. The message renders the outcome where the message names the output.
 
 For a transaction that an intent proposed, the service takes the witness from the read that the
 interface names for the output (4.21): the intent that the first stored check holds, with the vault
@@ -1295,9 +1320,17 @@ registry.assert_intent            when the intent keeps its assertions
    an instruction of the segment after a check, or the registry's `assert_intent` after a segment
    whose check says so. That `assert_intent` names the vault and the binding signer. No
    instruction of a segment calls `squads-builder` or names the binding signer.
-4. Requires each role in the message to hold the builder's role. A raised write holds, and a raised
-   signature fails, except the vault's, which pays as a fee payer does.
-5. Calls `registry.check_intent` with the segment's instructions as data, as the bunker does. When
+4. Requires each role in the message to hold the builder's role. A raised signature fails, except
+   the vault's, which pays as a fee payer does. A raised write holds, and the check passes each
+   account to `check_intent` writable as the message makes it, so the registry guards the raised
+   write. The propose builder guards an account that one segment writes in every segment that
+   names it.
+5. Finds the intent that the check verifies with `BoundIntent::of` (`squads-builder-layout`), from
+   this check and the first one. A message without a flow holds one check, whose intent is whole.
+   When the first check holds a witness, each check holds a step of that flow. The check then
+   requires the flow's account to be the version account that the flow intent's implementation id
+   derives, and that implementation to be a flow, so a witness alone never makes a check a step.
+6. Calls `registry.check_intent` with the segment's instructions as data, as the bunker does. When
    the intent keeps its assertions, the registry writes the guards to the binding signer, which
    the vault funds, and `assert_intent` after the segment evaluates them and refunds the vault.
 
@@ -1315,15 +1348,18 @@ message. `ResolvedKeys` (`sdp-intents-message`) owns the two orders of a message
 A stated flow verifies each step as its own
 segment. The first check holds the flow's intent, each check holds its step as the flow's build
 holds it, and the check derives the step's intent from the flow's implementation version. A vote
-checks the steps' binding to the flow through its witness.
+binds the flow's intent and each step as the checks hold them, and checks the steps' binding to the
+flow through its witness.
 
 **Approval.** A vote checks the coverage of rule 3, and its `checks` output says that the registry
 checks the transaction's instructions, and its guarantees when every check keeps them, again when it
-runs. The vote hashes each segment with the roles that its check states, because a check raises the
-vault to a writable signer to fund the snapshot. The vote's witness is the intent that the first
-check holds. `multisig.approve` and `multisig.execute` name it as the `intent` output of the
-`multisig.storedIntent` read (4.21), which `squads.v4.storedIntent` serves, so the service fills it
-and a caller names none. A transaction without checks, such as one from the Squads app, needs the
+runs. The vote's `transaction` output binds the segments' instructions and the intent that each
+check verifies, from `BoundIntents` (4.7). Each account takes its role in the message, so a write
+that the message raises shows, except the vault's: a check raises the vault to a writable signer to
+fund the snapshot, so the vault takes the roles that the checks state. The vote's witness is the
+one check's intent, or the flow that the checks hold. `multisig.approve` and `multisig.execute`
+name it as the `intent` output of the `multisig.storedIntent` read (4.21), which
+`squads.v4.storedIntent` serves, so the service fills it and a caller names none. A transaction without checks, such as one from the Squads app, needs the
 caller's witness, and the text says that nothing checks it when it runs.
 
 **Proposer's options.** `multisig.propose` takes three optional inputs:
@@ -1335,9 +1371,10 @@ caller's witness, and the text says that nothing checks it when it runs.
   program loads from the first table that holds it. Each check names the tables, so that it can
   read the stored message. The builder refuses a table that loads no key, and a deactivated table,
   because its program closes it and the transaction then cannot run.
-- `rentCap`: the lamports that the vault may spend on new accounts in each segment, zero when it is
-  absent. Each check passes it to `check_intent` as the rent cap of the guards, and the texts state
-  it when it is above zero.
+- `rentCap`: the lamports that the vault may lose in each segment beyond what the intent states,
+  zero when it is absent. Each check passes it to `check_intent` as the rent cap of the guards,
+  which bound every lamport that the vault loses beyond the stated outflows, rent or not. The texts
+  state it in those words when it is above zero.
 
 **New accounts.** Squads signs for a vault transaction's ephemeral signers by seeds, and only while
 it executes that transaction. Signer 0 binds the checks. The stated intents' signer inputs other
@@ -1365,13 +1402,18 @@ only while it executes this transaction, so it needs no address search, and two 
 vault never share one. The stored `assert_intent` after the segment evaluates the guards and closes
 the account to the vault. The check requires that instruction, so a stored intent's guarantees hold
 whenever Squads executes it, from any client. The stored message holds the System program and the
-`assert_intent` of each segment, so a two-step release proposal grew from 4,033 bytes to 4,047.
+`assert_intent` of each segment, so a two-step release proposal grew from 4,033 bytes to 4,047. The
+IDL step's `assert_intent` also reads the accounts that the upgrade step writes, which Squads runs
+writable in both steps, so the proposal is 4,051 bytes.
 
 In LiteSVM an execution of a stored 1 SOL transfer costs about 174,800 compute units against 164,500
 in stage 1, in 1,661 bytes against 1,718, and 22 accounts against 23. The stored check costs 19,000
 units against 10,600: the guards take about 6,500 and the snapshot's creation 1,600. The stored
 `assert_intent` takes 930, and Squads' own work grows by about 4,500 for that instruction and its
 accounts. The execute intent's `assert_intent` takes 1,350 in place of 13,100 of assertions.
+Binding the checked intents and guarding raised writes add about 1,700 units to that execution, and
+about 3,000 with a lookup table. They add about 18,000 to a release's execution, about 4%, because
+its IDL step guards the two accounts that its upgrade step writes.
 
 **Not built.**
 
@@ -1392,7 +1434,10 @@ The tests (`squads/checked.rs`) execute directly through Squads, and refuse a st
 that the intent does not build, a check that reads another transaction of the vault, a check at
 another position, roles that differ from the builder's, a check after its expiry, an unstable
 build, and a stored intent whose instructions move more than its outflow, which `assert_intent`
-fails. A stored message that loads keys from a table executes, and a table that loads no key is
+fails. `squads/attacks.rs` holds the shapes that an audit proved, each refused: a check that
+verifies a carried intent under another witness, a witness that builds the instructions but is not
+what the checks verify, a stored message that raises a write that no check states, and the relay
+shapes of 4.5. A stored message that loads keys from a table executes, and a table that loads no key is
 refused (`squads/lookup.rs`). A release runs five frames deep under a bunker, in LiteSVM and on a
 mainnet fork (`e2e/squads.mjs`).
 
@@ -2558,12 +2603,14 @@ none for a static recipe. Cold, the documents and their organizations take 1 mor
 check's indexes 1 more. A program recipe's check adds 1 call for each builder round.
 
 **What an `intent` output builds.** From spec 1.11 a read's `intent` output can name a `bytes`
-output of the same read that holds the SHA-256 of the instructions in message form, and an address
-output that pays the intent's rent. `POST /v1/read` then builds the stated intent with that payer,
+output of the same read that holds an intent output (4.7.1), and an address output that pays the
+intent's rent. `POST /v1/read` then builds the stated intent with that payer,
 as a vote builds its witness, and adds `matches` to the intent's JSON: `true`, `false`, or `null`
 with `unchecked`, the reason that the build failed. A client names a stored transaction by its
-intent only when `matches` is `true`. The check is advisory as the read is, and a vote still builds
-its witness.
+intent only when `matches` is `true`, which also means that the stored checks verify that intent.
+The check is advisory as the read is, and a vote still builds its witness. The service takes a
+witness only from a read of an approved implementation, whatever `allowUnapproved` a direct read
+states.
 
 ```json
 { "name": "intent", "type": "intent", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}" }
