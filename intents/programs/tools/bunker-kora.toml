@@ -33,6 +33,12 @@ disallowed_accounts = []
 # The bunker enforces reimbursement. The local relay subsidizes account rent.
 type = "free"
 
+# A token create with metadata calls the Token-2022 metadata interface inside the bunker's span.
+# The registry refuses the fee payer as a signer of that span, so it can never be the metadata
+# authority or pay its rent.
+[validation.token_2022]
+allow_token_metadata_instructions = true
+
 [validation.fee_payer_policy.system]
 allow_transfer = true
 allow_create_account = true
