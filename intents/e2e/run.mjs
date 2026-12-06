@@ -33,7 +33,6 @@ import {
   call,
   fromBase58,
   cli,
-  cliOutcome,
   expect,
   intentsOf,
   keypair as keypairIn,
@@ -369,14 +368,6 @@ async function runEachVersion(name, request, signers, lookupTable) {
   expect(plan.transaction === undefined && plan.instructions.length > 0, `${name}: the plan holds instructions alone`);
   expect(plan.rpcCalls.getLatestBlockhash === 0, `${name}: the service read no blockhash`);
 
-  // A legacy message takes no lookup table, so a guarded SPL transfer with its recipient's inflow
-  // assertion does not fit one. The CLI says so.
-  const legacy = cliOutcome("verify", planPath, "--rpc", RPC, "--version", "legacy");
-  expect(
-    legacy.status !== 0 && legacy.stderr.includes("and the limit is 1232"),
-    `${name} as legacy: the CLI refuses a message that does not fit`,
-  );
-
   // The table loads every account of the plan that signs nothing and is no invoked program, so the
   // test does not depend on how many accounts an implementation names.
   const programs = new Set(plan.instructions.map((instruction) => instruction.programAddress));
@@ -386,7 +377,8 @@ async function runEachVersion(name, request, signers, lookupTable) {
     .map((account) => account.address);
   await setLookupTable(rpc, lookupTable, [...new Set(loadable)]);
 
-  const versions = [["0", "--lookup-table", lookupTable], ["1"]];
+  // A guarded SPL transfer fits a legacy message, which takes no lookup table.
+  const versions = [["legacy"], ["0", "--lookup-table", lookupTable], ["1"]];
 
   for (const [version, ...tables] of versions) {
     const compile = ["--rpc", RPC, "--version", version, ...tables];
@@ -552,7 +544,7 @@ try {
     },
   ]);
   await runEachVersion("transfer-instructions", transferRequest, [payer, sender], lookupTable);
-  expect((await tokenAmount(rpc, receiver.address, USDC)) - receivedBefore === 2_000_000n, "the receiver holds 1 USDC more for each version");
+  expect((await tokenAmount(rpc, receiver.address, USDC)) - receivedBefore === 3_000_000n, "the receiver holds 1 USDC more for each version");
 
   console.log("a Jupiter Lend deposit");
   const jupiterDeposit = await run(

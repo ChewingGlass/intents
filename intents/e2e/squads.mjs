@@ -157,8 +157,8 @@ const proposed = await send(
 );
 console.log(`  text: ${proposed.text}`);
 const VAULT_LABEL = "multisig vault 0";
-const refusesAfter = `the registry checks it again when it runs, and refuses it after ${new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z")}`;
-expect(proposed.text.includes(`propose Squads transaction ${index} of ${multisig} as your vault, expiry ${expiresAt}: `), "the text names the bunker's vault by the label of its own book");
+const refusesAfter = `the registry checks its instructions and guarantees again when it runs, and refuses it after ${new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z")}`;
+expect(proposed.text.includes(`propose Squads transaction ${index} of ${multisig} as your vault, expiry ${expiresAt}, rent cap in lamports none: `), "the text names the bunker's vault by the label of its own book");
 expect(proposed.text.includes(`transfer 0.1 SOL from ${VAULT_LABEL} to ${bob.address}; ${refusesAfter}\n\n`), "the text shows the transfer, with the vault by its label, and the expiry");
 
 const read = await call(SERVICE, "/v1/read", {
