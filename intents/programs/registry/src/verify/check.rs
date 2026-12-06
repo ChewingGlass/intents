@@ -21,6 +21,7 @@ use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
 use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
+use sdp_intents_inner_intent::FreshAccount;
 use sdp_intents_render::{printable, Name, RenderError, Values, OWN_VAULT_NAME};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
 use sdp_intents_spec::labels::{Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -356,7 +357,7 @@ fn write_guards(guards: &SegmentGuards<'_, '_>, fee_payer: &AccountView, snapsho
     require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
 
     let target = match snapshot.is_signer() {
-        true => snapshot::NewSnapshot::Fresh(snapshot::FreshAccount::new(snapshot)?),
+        true => snapshot::NewSnapshot::Fresh(FreshAccount::of(snapshot).ok_or(RegistryError::SnapshotNotNew)?),
         false => {
             let (address, bump) = snapshot::snapshot_address(fee_payer.address());
             require!(*snapshot.address() == address, RegistryError::WrongAccount);

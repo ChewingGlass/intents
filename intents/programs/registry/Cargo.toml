@@ -31,6 +31,7 @@ sdp-intents-builder = { path = "../../crates/builder" }
 sdp-intents-engine = { path = "../../crates/engine" }
 sdp-intents-render = { path = "../../crates/render" }
 sdp-intents-guards = { path = "../../crates/guards" }
+sdp-intents-inner-intent = { path = "../../crates/inner-intent" }
 sdp-intents-spec.workspace = true
 solana-instruction.workspace = true
 sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }

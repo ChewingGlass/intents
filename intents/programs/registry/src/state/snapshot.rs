@@ -6,6 +6,7 @@
 
 use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
+use sdp_intents_inner_intent::FreshAccount;
 use sdp_intents_spec::{account_fixed, SNAPSHOT_SEED};
 
 use crate::error::RegistryError;
@@ -46,34 +47,15 @@ pub fn snapshot_address(payer: &Address) -> (Address, u8) {
     Address::find_program_address(&[SNAPSHOT_SEED, payer.as_ref()], &crate::ID)
 }
 
-const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
-
 /// Where a snapshot is created: the payer's PDA, or a new account that signs, such as a Squads
 /// transaction's binding signer, which costs no address search.
 pub enum NewSnapshot<'v> {
     /// The PDA of `"snapshot"` and the payer, with its canonical bump. The System program refuses
     /// any other account, because the registry signs for it with the payer's seeds.
-    Pda {
-        account: &'v AccountView,
-        bump: u8,
-    },
+    Pda { account: &'v AccountView, bump: u8 },
+    /// A wallet that signs the transaction holds lamports, so it can never stand here and be closed
+    /// to the payer.
     Fresh(FreshAccount<'v>),
-}
-
-/// An account that signs and does not exist: no lamports, no data, and owned by System. A wallet
-/// that signs the transaction holds lamports, so it can never stand here and be closed to the payer.
-pub struct FreshAccount<'v>(&'v AccountView);
-
-impl<'v> FreshAccount<'v> {
-    pub fn new(account: &'v AccountView) -> Result<Self> {
-        let fresh = account.is_signer()
-            && account.lamports() == 0
-            && account.data_len() == 0
-            && account.owned_by(&SYSTEM_PROGRAM);
-        require!(fresh, RegistryError::SnapshotNotNew);
-
-        Ok(Self(account))
-    }
 }
 
 impl NewSnapshot<'_> {
@@ -91,7 +73,8 @@ impl NewSnapshot<'_> {
 
                 *account
             }
-            Self::Fresh(FreshAccount(account)) => {
+            Self::Fresh(fresh) => {
+                let account = fresh.view();
                 let lamports = Rent::get()?.try_minimum_balance(space)?;
                 let space = u64::try_from(space).map_err(|_| ProgramError::ArithmeticOverflow)?;
                 pinocchio_system::instructions::CreateAccount {
@@ -103,7 +86,7 @@ impl NewSnapshot<'_> {
                 }
                 .invoke()?;
 
-                *account
+                account
             }
         };
 

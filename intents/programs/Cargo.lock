@@ -2859,6 +2859,7 @@ dependencies = [
  "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-guards",
+ "sdp-intents-inner-intent",
  "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-program-testing",

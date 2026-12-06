@@ -9,21 +9,26 @@ use pinocchio::{AccountView, Address};
 
 use crate::InnerError;
 
-/// An account that is new before the span: it holds no lamports and no data, and the System
-/// program owns it. A transaction's fee payer holds lamports, so it is never one.
+/// An account that signs and is new: it holds no lamports and no data, and the System program owns
+/// it. A wallet that signs the transaction holds lamports, so it is never one. The registry writes a
+/// snapshot only to the payer's PDA or to one of these.
 #[derive(Clone, Copy)]
 pub struct FreshAccount<'a>(&'a AccountView);
 
 impl<'a> FreshAccount<'a> {
     #[allow(clippy::disallowed_methods, reason = "a new account is one that holds no lamports")]
     pub fn of(view: &'a AccountView) -> Option<Self> {
-        let new = view.lamports() == 0 && view.data_len() == 0 && view.owned_by(&SYSTEM_PROGRAM);
+        let fresh = view.is_signer() && view.lamports() == 0 && view.data_len() == 0 && view.owned_by(&SYSTEM_PROGRAM);
 
-        new.then_some(Self(view))
+        fresh.then_some(Self(view))
     }
 
     pub fn address(&self) -> &Address {
         self.0.address()
+    }
+
+    pub fn view(&self) -> &'a AccountView {
+        self.0
     }
 }
 
