@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { inputAddresses, namedText } from "@/names";
+import { inputAddresses, namedParts, namedText } from "@/names";
 import { OFFERED } from "@/test/definitions";
 import { BOB, testWallet, USDC_MINT } from "@/test/wallet";
 
@@ -47,5 +47,27 @@ describe("namedText", () => {
     const signature = `${DEV_USDC}${DEV_USDC}`;
     const text = `Landed in ${signature} and ${DEV_USDC.slice(0, 40)}`;
     expect(namedText(text, wallet)).toBe(text);
+  });
+});
+
+describe("namedParts", () => {
+  it("splits the text at each address that it names, with the name that the page shows", () => {
+    expect(namedParts(`Send 2 ${USDC_MINT} to ${BOB}.`, wallet)).toEqual([
+      { kind: "text", start: 0, text: "Send 2 " },
+      {
+        kind: "address",
+        start: 7,
+        address: USDC_MINT,
+        name: { kind: "suggested", label: "USDC", short: "4zMM…ncDU" },
+      },
+      { kind: "text", start: 7 + USDC_MINT.length, text: " to " },
+      {
+        kind: "address",
+        start: 11 + USDC_MINT.length,
+        address: BOB,
+        name: { kind: "own", label: "bob" },
+      },
+      { kind: "text", start: 11 + USDC_MINT.length + BOB.length, text: "." },
+    ]);
   });
 });

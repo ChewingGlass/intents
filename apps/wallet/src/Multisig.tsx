@@ -149,9 +149,15 @@ function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: Wall
                 </Avatar.Root>
               </List.Media>
               <List.Content>
-                <List.Title className="wrap-anywhere">{name}</List.Title>
+                <List.Title className="wrap-anywhere">
+                  {name === address ? <Address value={address} /> : name}
+                </List.Title>
                 <List.Description>
-                  {name === address ? "Not in your contacts" : <Address value={address} />}
+                  {name === address ? (
+                    "Not in your contacts"
+                  ) : (
+                    <Address value={address} size="xs" />
+                  )}
                 </List.Description>
               </List.Content>
             </List.Item>

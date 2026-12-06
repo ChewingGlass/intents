@@ -67,6 +67,38 @@ function addressOf(run: string, printed: readonly string[]): string | undefined 
   return matches.length === 1 ? matches[0] : undefined;
 }
 
+/// A run of text, or an address in it with the name that the page shows for it. `start` is the
+/// part's offset in the text, so it keys the part.
+export type NamedPart =
+  | { kind: "text"; start: number; text: string }
+  | { kind: "address"; start: number; address: string; name: ShownName };
+
+/// The text split at each address in it that `namedText` names, so the page can draw each address
+/// with a copy button.
+export function namedParts(
+  text: string,
+  wallet: Naming,
+  holdings: readonly Holding[] = [],
+  printed: readonly string[] = []
+): NamedPart[] {
+  const runs = [...text.matchAll(ADDRESS_RUN)].flatMap((match) => {
+    const address = addressOf(match[0], printed);
+    if (address === undefined) return [];
+
+    const name = shownName(address, wallet, holdings);
+    return [{ start: match.index, end: match.index + match[0].length, address, name }];
+  });
+  const gaps = runs.map((run, index) => text.slice(runs[index - 1]?.end ?? 0, run.start));
+  const between = runs.flatMap((run, index): NamedPart[] => [
+    { kind: "text", start: runs[index - 1]?.end ?? 0, text: gaps[index] ?? "" },
+    { kind: "address", start: run.start, address: run.address, name: run.name },
+  ]);
+  const end = runs.at(-1)?.end ?? 0;
+  const tail: NamedPart = { kind: "text", start: end, text: text.slice(end) };
+
+  return [...between, tail].filter((part) => part.kind === "address" || part.text !== "");
+}
+
 /// The text with each address in it named, such as a guarantee or a display, which name only what
 /// the signer's own book labels. A display writes an address short, so `printed` lists the intent's
 /// own addresses, and a short run that none of them writes stays as it is.
@@ -76,10 +108,9 @@ export function namedText(
   holdings: readonly Holding[] = [],
   printed: readonly string[] = []
 ): string {
-  return text.replace(ADDRESS_RUN, (run) => {
-    const address = addressOf(run, printed);
-    return address === undefined ? run : nameText(shownName(address, wallet, holdings));
-  });
+  return namedParts(text, wallet, holdings, printed)
+    .map((part) => (part.kind === "text" ? part.text : nameText(part.name)))
+    .join("");
 }
 
 /// The addresses among an intent's inputs, alone or in a list.

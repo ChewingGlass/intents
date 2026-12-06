@@ -6,6 +6,7 @@ import { Button } from "@solana/ui/button";
 import { Collapsible } from "@solana/ui/collapsible";
 import { Link } from "@solana/ui/link";
 import { Timeline } from "@solana/ui/timeline";
+import { Fragment } from "react";
 
 import { short } from "@/addresses";
 import type { Activity, WalletState } from "@/data";
@@ -15,7 +16,8 @@ import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { SCOPE_LABEL_KIND } from "@/model/live";
 import { withoutVersion } from "@/model/offered";
-import { inputAddresses, namedText } from "@/names";
+import { NamedText } from "@/NamedText";
+import { inputAddresses, namedParts } from "@/names";
 import { TextBox } from "@/SignedText";
 import { formatAmount } from "@/tokens";
 
@@ -77,7 +79,6 @@ export function ActivityList(props: { activity: Activity[]; wallet: WalletState 
 function HistoryItem(props: { entry: HistoryEntry; wallet: WalletState }) {
   const { entry } = props;
   const intents = entry.kind === "intents" ? entry.intents : [];
-  const title = titleOf(entry, props.wallet);
   const outcome =
     entry.status === "failed" ? `Failed: ${entry.error ?? "devnet refused it"}` : "Landed";
 
@@ -85,7 +86,9 @@ function HistoryItem(props: { entry: HistoryEntry; wallet: WalletState }) {
     <Timeline.Item status={entry.status === "failed" ? "failed" : "done"}>
       <Timeline.Indicator />
       <Timeline.Content>
-        <Timeline.Title className="wrap-anywhere">{title}</Timeline.Title>
+        <Timeline.Title className="wrap-anywhere">
+          <HistoryTitle entry={entry} wallet={props.wallet} />
+        </Timeline.Title>
         <Timeline.Description>
           {outcome} in{" "}
           <Link href={explorerTransaction(entry.signature)}>{short(entry.signature)}</Link>
@@ -139,18 +142,30 @@ function SignedTextOf(props: { intent: HistoryIntent }) {
 
 /// The displays that the service rendered, such as "Send 1 SOL to bob". An intent that names one of
 /// the person's multisigs starts with the multisig's name.
-function titleOf(entry: HistoryEntry, wallet: WalletState): string {
+function HistoryTitle(props: { entry: HistoryEntry; wallet: WalletState }) {
+  const { entry } = props;
   if (entry.kind === "other") return otherTitle(entry.lamportsChange);
 
-  return entry.intents.map((intent) => servedDisplay(intent, wallet)).join(", then ");
+  return entry.intents.map((intent, index) => (
+    <Fragment key={textKey(intent)}>
+      {index > 0 && ", then "}
+      <ServedDisplay intent={intent} wallet={props.wallet} />
+    </Fragment>
+  ));
 }
 
-function servedDisplay(intent: HistoryIntent, wallet: WalletState): string {
+function ServedDisplay(props: { intent: HistoryIntent; wallet: WalletState }) {
+  const { intent, wallet } = props;
   const display = intent.display ?? intent.interface ?? "An intent that the wallet cannot read";
   const multisig = multisigOf(intent, wallet);
+  const parts = namedParts(display, wallet, [], inputAddresses(intent.inputs ?? {}));
 
-  const named = namedText(display, wallet, [], inputAddresses(intent.inputs ?? {}));
-  return multisig === undefined ? named : `${multisig}: ${named}`;
+  return (
+    <>
+      {multisig !== undefined && `${multisig}: `}
+      <NamedText parts={parts} />
+    </>
+  );
 }
 
 /// The name of the multisig that an input of the intent's interface names, by the input's label kind.

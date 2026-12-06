@@ -1,8 +1,9 @@
+import { Address } from "@solana/ui/address";
 import { Change } from "@solana/ui/change";
 import { List } from "@solana/ui/list";
 
 import { TokenMark } from "./TokenMark";
-import { formatAmount, type Holding, holdingChanges } from "./tokens";
+import { formatAmount, type Holding, holdingChanges, SOL_MINT } from "./tokens";
 
 /// The vault's tokens. `before` is what it held before the last landing, so each row shows how its
 /// balance changed.
@@ -36,7 +37,15 @@ export function Holdings(props: {
                 </List.Media>
                 <List.Content>
                   <List.Title>{holding.name}</List.Title>
-                  <List.Description>{holding.symbol}</List.Description>
+                  <List.Description>
+                    {holding.symbol}
+                    {holding.mint !== SOL_MINT && (
+                      <>
+                        {" · "}
+                        <Address value={holding.mint} size="xs" />
+                      </>
+                    )}
+                  </List.Description>
                 </List.Content>
                 <List.End>
                   <List.Value>{formatAmount(holding.amount)}</List.Value>

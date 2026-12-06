@@ -10,7 +10,8 @@ import { Link } from "@solana/ui/link";
 import { short } from "@/addresses";
 import { type CommandContext, topActing } from "@/command/context";
 import { explorerTransaction } from "@/devnet/config";
-import { namedText, nameText, shownName } from "@/names";
+import { NamedText } from "@/NamedText";
+import { namedParts, nameText, shownName } from "@/names";
 import { XRayToggle } from "@/Preview";
 import { formatAmount, holdingChanges } from "@/tokens";
 import type { LandedCommand } from "./Flow";
@@ -48,7 +49,9 @@ export function LandedCard(props: {
         </Avatar.Root>
         <Card.Group className="min-w-0 flex-[1_1_280px]">
           <Card.Title className="wrap-anywhere">
-            {namedText(landed.display, context.wallet, landed.before, landed.addresses)}
+            <NamedText
+              parts={namedParts(landed.display, context.wallet, landed.before, landed.addresses)}
+            />
           </Card.Title>
           <Card.Description>
             {[promises, ...aboveMinimum(landed, context)].join(" · ")}

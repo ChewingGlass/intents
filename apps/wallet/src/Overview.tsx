@@ -1,10 +1,10 @@
 import { RiImageLine, RiStackLine } from "@remixicon/react";
+import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useTokenImage } from "@/devnet/token-image";
-import { short } from "./addresses";
 import { type Collectible, placeName, type WalletState } from "./data";
 import { capitalized } from "./model/inputs";
 import type { StakePosition, StakeStatus } from "./positions";
@@ -89,7 +89,10 @@ export function Positions(props: { wallet: WalletState }) {
             </List.Media>
             <List.Content>
               <List.Title>{format(stake.amount)} SOL staked</List.Title>
-              <List.Description>With {placeName(stake.vote, props.wallet)}</List.Description>
+              <List.Description>
+                With {placeName(stake.vote, props.wallet)} ·{" "}
+                <Address value={stake.account} size="xs" />
+              </List.Description>
             </List.Content>
             <List.End>
               <Badge tone={STATUS[stake.status].tone}>{STATUS[stake.status].label}</Badge>
@@ -107,7 +110,9 @@ export function Positions(props: { wallet: WalletState }) {
               <List.Title>
                 {format(position.value)} {position.symbol} lent
               </List.Title>
-              <List.Description>With {position.label}</List.Description>
+              <List.Description>
+                With {position.label} · <Address value={position.place} size="xs" />
+              </List.Description>
             </List.Content>
           </List.Item>
         ))}
@@ -133,7 +138,7 @@ export function Collectibles({ wallet }: { wallet: WalletState }) {
             <List.Content>
               <List.Title>{collectible.name}</List.Title>
               <List.Description>
-                {capitalized(collectible.source)} · {short(collectible.asset)}
+                {capitalized(collectible.source)} · <Address value={collectible.asset} size="xs" />
               </List.Description>
             </List.Content>
           </List.Item>
