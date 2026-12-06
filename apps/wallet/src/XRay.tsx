@@ -194,7 +194,7 @@ function IntentStage({ shown }: { shown: Shown }) {
   return (
     <Stage
       number={1}
-      lead="This is the intent."
+      lead="Form your intent and post it."
       calls={
         <>
           <Call
@@ -206,6 +206,7 @@ function IntentStage({ shown }: { shown: Shown }) {
             call={`GET /v1/implementations/${chosen.id}/versions/${chosen.version}`}
             response={shown.implementation}
           />
+          <Call call="POST /v1/intents" request={planned.request} response={planned.answer} />
         </>
       }
     >
@@ -218,11 +219,7 @@ function Signed({ shown }: { shown: Shown }) {
   const { planned } = shown.source.ready;
 
   return (
-    <Stage
-      number={2}
-      lead="We post it, and it renders as the message you sign."
-      calls={<Call call="POST /v1/intents" request={planned.request} response={planned.answer} />}
-    >
+    <Stage number={2} lead="Sign a human-readable form of it.">
       <Code>{planned.text.text}</Code>
     </Stage>
   );
@@ -256,11 +253,12 @@ function Enforced({ shown }: { shown: Shown }) {
   return (
     <Stage
       number={3}
-      lead="The chain rebuilds the transaction and checks the guarantees."
+      lead="Kora turns the intent and your signature into a transaction and relays it to the chain."
       calls={
         <Call call="POST /v1/intents/continue" request={continued} response={landed?.answer} />
       }
     >
+      <span className="type-body-xs text-subtle">Checked onchain</span>
       <ul className="flex flex-col gap-xs">
         {guaranteesOf(shown).map((guarantee) => (
           <li key={guarantee.condition} className="flex items-start gap-xs type-body-sm">
