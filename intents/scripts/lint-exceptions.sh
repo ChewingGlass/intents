@@ -4,8 +4,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# An attribute that rustfmt splits over several lines prints as one line.
 echo "Lint attributes in the Rust sources:"
-grep -rnE --include='*.rs' --exclude-dir=target '#!?\[(allow|expect)\(|cfg_attr\(.*\b(allow|expect)\(' crates programs || true
+find crates programs -name target -prune -o -name '*.rs' -print0 | sort -z | xargs -0 awk '
+  /#!?\[(allow|expect)\(|cfg_attr\(.*(allow|expect)\(/ { open = 1; text = ""; start = FNR }
+  open { line = $0; sub(/^[ \t]+/, "", line); text = text (text == "" ? "" : " ") line }
+  open && /\)\]/ { print FILENAME ":" start ": " text; open = 0 }
+'
 
 echo
 echo "Comments over the length budget:"
