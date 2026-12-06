@@ -92,6 +92,10 @@ pub enum EngineError {
     /// A computed output does not evaluate: a value of the wrong kind, an overflow, a division by
     /// zero, or an account that is not the Rent sysvar.
     Compute,
+    /// An `ensure` node's condition, the computed node `condition`, is zero.
+    EnsureFailed {
+        condition: u8,
+    },
 }
 
 impl From<SpecError> for EngineError {
@@ -140,6 +144,9 @@ impl fmt::Display for EngineError {
             Self::EventLayout => f.write_str("an event does not fit the layout that the implementation states"),
             Self::LandedOverflow => f.write_str("a landed output's value does not fit its type"),
             Self::Compute => f.write_str("a computed output does not evaluate"),
+            Self::EnsureFailed { condition } => {
+                write!(f, "the condition of an ensure, computed node {condition}, does not hold")
+            }
         }
     }
 }

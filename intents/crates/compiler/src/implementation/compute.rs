@@ -9,8 +9,10 @@
 //! | `{ "len": "{inputs.name}" }` | A string's length |
 //! | `{ "rent": { "bytes": e, "sysvar": "{accounts.rent}" } }` | A rent-exempt minimum |
 //! | `{ "add": [e, …] }`, `{ "mul": [e, …] }` | A sum or a product, left to right |
+//! | `{ "and": [e, …] }`, `{ "or": [e, …] }` | `1` or `0`, left to right (spec 1.12) |
 //! | `{ "sub" \| "div" \| "min" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
 //! | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
+//! | `{ "ensure": [condition, value] }` | `value` when the condition is not zero, else the read fails (spec 1.12) |
 
 use sdp_intents_spec::wire::{ComputeNodeV1, LiteralV1, ValueRefV1};
 use sdp_intents_spec::{BaseType, BinaryOp, ComputeNode, ValueRef, ValueSource, ValueType};
@@ -34,6 +36,11 @@ const FIELD_TYPES: [(&str, BaseType); 6] = [
 const U128: ValueType = ValueType { base: BaseType::U128, array: false };
 
 impl Build<'_, '_> {
+    /// Whether a node needs spec 1.12.
+    pub(super) fn ensures(&self) -> bool {
+        self.compute_nodes.iter().any(|entry| entry.node().is_ok_and(|node| node.needs_ensure_minor()))
+    }
+
     /// The node of one computed output.
     pub(super) fn read_expression(&mut self, node: &Node<'_>) -> Option<u8> {
         if let Some(text) = node.value.as_str() {
@@ -76,6 +83,8 @@ impl Build<'_, '_> {
             "rent" => self.rent(operand, pointer),
             "add" => self.chain(operand, BinaryOp::Add, pointer),
             "mul" => self.chain(operand, BinaryOp::Mul, pointer),
+            "and" => self.chain(operand, BinaryOp::And, pointer),
+            "or" => self.chain(operand, BinaryOp::Or, pointer),
             "sub" => self.operation(operand, 2, binary(BinaryOp::Sub), pointer),
             "div" => self.operation(operand, 2, binary(BinaryOp::Div), pointer),
             "min" => self.operation(operand, 2, binary(BinaryOp::Min), pointer),
@@ -100,10 +109,21 @@ impl Build<'_, '_> {
                 },
                 pointer,
             ),
+            "ensure" => self.operation(
+                operand,
+                2,
+                |operands| match operands {
+                    [condition, value] => Some(ComputeNode::Ensure { condition: *condition, value: *value }),
+                    _ => None,
+                },
+                pointer,
+            ),
             other => {
                 self.sink.push(
-                    Diagnostic::new(Code::InvalidValue, pointer, format!("`{other}` is not an operation"))
-                        .help("the operations are u8 to u128, address, len, rent, add, sub, mul, div, mulDiv, min, equals and select"),
+                    Diagnostic::new(Code::InvalidValue, pointer, format!("`{other}` is not an operation")).help(
+                        "the operations are u8 to u128, address, len, rent, add, sub, mul, div, mulDiv, min, \
+                             equals, and, or, select and ensure",
+                    ),
                 );
                 None
             }
@@ -131,7 +151,7 @@ impl Build<'_, '_> {
         self.node(node, pointer)
     }
 
-    /// A sum or a product of two or more operands, left to right.
+    /// A sum, a product, an `and` or an `or` of two or more operands, left to right.
     fn chain(&mut self, operand: &Node<'_>, op: BinaryOp, pointer: &str) -> Option<u8> {
         let operands = self.operands(operand)?;
         let [first, rest @ ..] = operands.as_slice() else { return None };

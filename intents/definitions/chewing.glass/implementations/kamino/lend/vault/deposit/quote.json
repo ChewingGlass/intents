@@ -1,12 +1,13 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.deposit.quote",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.deposit.quote@^1",
   "annotations": {
-    "layout": "klend-interface 0.6.0 Reserve: total_available_amount u64 at 224, borrowed_amount_sf u128 at 232, accumulated protocol, referrer and pending referrer fees u128 at 344, 360 and 376, collateral mint_total_supply u64 at 2592. Each _sf field is scaled by 2^60. The liquidity is the kamino builder's total_liquidity."
+    "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, total_available_amount u64 at 224, borrowed_amount_sf u128 at 232, accumulated protocol, referrer and pending referrer fees u128 at 344, 360 and 376, collateral mint_total_supply u64 at 2592. Each _sf field is scaled by 2^60. The liquidity is the kamino builder's total_liquidity.",
+    "asset": "SOL as the System program reads as wrapped SOL. The quote fails unless the asset is the reserve's liquidity mint."
   },
   "applies": [
     {
@@ -22,87 +23,118 @@
       {
         "name": "reserve",
         "address": "{inputs.vault}"
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
       }
     ],
     "outputs": {
       "minShares": {
-        "mulDiv": [
+        "ensure": [
           {
-            "mulDiv": [
-              "{inputs.amount}",
+            "equals": [
               {
-                "u64": {
-                  "account": "{accounts.reserve}",
-                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                  "offset": "2592"
-                }
-              },
-              {
-                "div": [
+                "select": [
                   {
-                    "sub": [
-                      {
-                        "add": [
-                          {
-                            "mul": [
-                              {
-                                "u64": {
-                                  "account": "{accounts.reserve}",
-                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                                  "offset": "224"
-                                }
-                              },
-                              "1152921504606846976"
-                            ]
-                          },
-                          {
-                            "u128": {
-                              "account": "{accounts.reserve}",
-                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                              "offset": "232"
-                            }
-                          }
-                        ]
-                      },
-                      {
-                        "add": [
-                          {
-                            "u128": {
-                              "account": "{accounts.reserve}",
-                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                              "offset": "344"
-                            }
-                          },
-                          {
-                            "u128": {
-                              "account": "{accounts.reserve}",
-                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                              "offset": "360"
-                            }
-                          },
-                          {
-                            "u128": {
-                              "account": "{accounts.reserve}",
-                              "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-                              "offset": "376"
-                            }
-                          }
-                        ]
-                      }
+                    "equals": [
+                      "{inputs.asset}",
+                      "{accounts.systemProgram}"
                     ]
                   },
-                  "1152921504606846976"
+                  "So11111111111111111111111111111111111111112",
+                  "{inputs.asset}"
                 ]
+              },
+              {
+                "address": {
+                  "account": "{accounts.reserve}",
+                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                  "offset": "128"
+                }
               }
             ]
           },
           {
-            "sub": [
-              "10000",
-              "{inputs.slippageBps}"
+            "mulDiv": [
+              {
+                "mulDiv": [
+                  "{inputs.amount}",
+                  {
+                    "u64": {
+                      "account": "{accounts.reserve}",
+                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                      "offset": "2592"
+                    }
+                  },
+                  {
+                    "div": [
+                      {
+                        "sub": [
+                          {
+                            "add": [
+                              {
+                                "mul": [
+                                  {
+                                    "u64": {
+                                      "account": "{accounts.reserve}",
+                                      "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                                      "offset": "224"
+                                    }
+                                  },
+                                  "1152921504606846976"
+                                ]
+                              },
+                              {
+                                "u128": {
+                                  "account": "{accounts.reserve}",
+                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                                  "offset": "232"
+                                }
+                              }
+                            ]
+                          },
+                          {
+                            "add": [
+                              {
+                                "u128": {
+                                  "account": "{accounts.reserve}",
+                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                                  "offset": "344"
+                                }
+                              },
+                              {
+                                "u128": {
+                                  "account": "{accounts.reserve}",
+                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                                  "offset": "360"
+                                }
+                              },
+                              {
+                                "u128": {
+                                  "account": "{accounts.reserve}",
+                                  "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+                                  "offset": "376"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      "1152921504606846976"
+                    ]
+                  }
+                ]
+              },
+              {
+                "sub": [
+                  "10000",
+                  "{inputs.slippageBps}"
+                ]
+              },
+              "10000"
             ]
-          },
-          "10000"
+          }
         ]
       }
     }

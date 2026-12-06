@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.3",
-  "reads": { "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1" },
+  "reads": { "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1" },
   "annotations": {
     "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that klend pays. The rent payer funds nothing."
   },

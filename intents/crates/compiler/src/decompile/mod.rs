@@ -45,6 +45,7 @@ use sdp_intents_spec::wire::DocumentIdV1;
 use sdp_intents_spec::Address;
 
 pub use circuit::decompile_circuit;
+pub use compute::decompile_expression;
 pub use error::DecompileError;
 pub use implementation::decompile_implementation;
 pub use intent::{decompile_intent, IntentDocumentBytes};

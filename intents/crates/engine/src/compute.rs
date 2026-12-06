@@ -1,6 +1,6 @@
 //! Evaluates a static read's computed outputs (`DESIGN.md`, 4.20). Each node runs once, in order,
-//! and keeps its value or its error. A node fails only when it uses a failed node, so a `Select`
-//! never fails on the branch that it does not take.
+//! and keeps its value or its error. A node fails only when it uses a failed node or is an `Ensure`
+//! whose condition is zero, so a `Select` never fails on the branch that it does not take.
 //!
 //! Offchain only: the table of values exceeds the SBF stack frame, and no program reads a quote.
 
@@ -76,6 +76,10 @@ impl<'r, C: Chain> Context<'r, C> {
             ComputeNode::Select { condition, then, otherwise } => {
                 earlier(if integer(condition)? != 0 { then } else { otherwise })
             }
+            ComputeNode::Ensure { condition, value } => match integer(condition)? {
+                0 => Err(EngineError::EnsureFailed { condition }),
+                _ => earlier(value),
+            },
         }
     }
 
@@ -205,6 +209,8 @@ fn binary(op: BinaryOp, left: u128, right: u128) -> Result<u128, EngineError> {
         BinaryOp::Div => left.checked_div(right),
         BinaryOp::Min => Some(left.min(right)),
         BinaryOp::Equals => Some(u128::from(left == right)),
+        BinaryOp::And => Some(u128::from(left != 0 && right != 0)),
+        BinaryOp::Or => Some(u128::from(left != 0 || right != 0)),
     };
 
     result.ok_or(EngineError::Compute)

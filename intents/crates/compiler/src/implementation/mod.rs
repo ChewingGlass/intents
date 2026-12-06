@@ -108,10 +108,11 @@ pub(crate) struct Later {
     pub(crate) spec_1_8: bool,
     pub(crate) spec_1_9: bool,
     pub(crate) spec_1_10: bool,
+    pub(crate) spec_1_12: bool,
 }
 
 impl Later {
-    /// Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
+    /// An `and`, an `or` or an `ensure` states spec 1.12. Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
     /// message, an `applies` bound or `notEquals`, or an `applies` message states spec 1.8. Read
     /// bindings state spec 1.7, computed outputs spec 1.6, and a stable build spec 1.5, which add
     /// them. An implementation with events, landed outputs, or outcomes states spec 1.3, which adds
@@ -119,6 +120,10 @@ impl Later {
     /// state spec 1.1, which adds their extension, and every other implementation states 1.0.
     pub(crate) fn spec(self, recipe: RecipeKind) -> &'static str {
         let extended = matches!(recipe, RecipeKind::Flow | RecipeKind::Shielded | RecipeKind::Read);
+
+        if self.spec_1_12 {
+            return spec_of_minor(12);
+        }
 
         if self.spec_1_10 {
             return spec_of_minor(10);

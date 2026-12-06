@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
     AppliesMessagesDocV1, BuildDocV1, ComputeDocV1, DeclarationsDocV1, DocumentIdV1, DocumentKind, FlowDocV1,
-    ImplementationDocV1, LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, BUILD_STABLE,
+    ImplementationDocV1, LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, BUILD_STABLE, ENSURE_MINOR,
 };
 
 use sdp_intents_spec::{
@@ -75,7 +75,8 @@ impl Build<'_, '_> {
             writer.extension(&read);
         }
 
-        let states_signers = self.stated_signers.is_some();
+        let ensures = self.ensures();
+        let states_signers = self.stated_signers.is_some() || ensures;
         let declares = self.declares() || self.sets_authority() || states_signers;
         let worded = self.guarantees() || declares;
         let computes = !self.computed_outputs.is_empty() || worded;
@@ -122,8 +123,12 @@ impl Build<'_, '_> {
             writer.declarations(&declarations);
         }
 
-        if let Some(signers) = self.stated_signers {
-            writer.stated_signers(&signers);
+        if states_signers {
+            writer.stated_signers(&self.stated_signers.unwrap_or_default());
+        }
+
+        if ensures {
+            writer.raise_minor(ENSURE_MINOR);
         }
 
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);

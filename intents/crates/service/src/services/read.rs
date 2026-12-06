@@ -9,8 +9,8 @@ use sdp_intents_chain::{CachedRpc, Freshness};
 use sdp_intents_client::fresh_address;
 use sdp_intents_client::json::from_base58;
 use sdp_intents_client::remote::{self, RemoteTransport};
-use sdp_intents_compiler::IdRange;
-use sdp_intents_engine::value_len;
+use sdp_intents_compiler::{decompile_expression, IdRange};
+use sdp_intents_engine::{value_len, EngineError};
 use sdp_intents_planner::{
     outputs_with_amounts_json, AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall,
 };
@@ -74,7 +74,7 @@ async fn read_with(
         intent: &compiled.bytes,
         funder,
     };
-    let result = run(service, request).await?;
+    let result = run(service, request, &body.implementation).await?;
 
     answer(service, &documents.interface, &documents.implementation, &result, funder).await
 }
@@ -200,13 +200,18 @@ pub(crate) fn funder(chain: &CachedRpc, named: Option<&str>) -> Result<Option<Fu
     }
 }
 
-async fn run(service: &Service, request: ReadRequest<'_>) -> Result<ReadResult, ServiceError> {
+/// `name` names the implementation in an error.
+async fn run(service: &Service, request: ReadRequest<'_>, name: &str) -> Result<ReadResult, ServiceError> {
     let chain = &service.chain;
+    let interface = request.interface;
+    let implementation = request.implementation;
     let mut reader = Reader::new(request, fresh_address())?;
     let mut accounts = AccountMap::default();
 
     for _ in 0..MAX_READ_ROUNDS {
-        match reader.next(&accounts)? {
+        let step = reader.next(&accounts).map_err(|error| read_failure(error, interface, implementation, name))?;
+
+        match step {
             ReadStep::Fetch(addresses) => {
                 let fetched = chain.accounts(&addresses, Freshness::Live).await?;
                 accounts.insert_fetched(&addresses, fetched);
@@ -218,6 +223,21 @@ async fn run(service: &Service, request: ReadRequest<'_>) -> Result<ReadResult, 
     }
 
     Err(ServiceError::refused("read", format!("the read needs more than {MAX_READ_ROUNDS} rounds")))
+}
+
+/// A failed `ensure` names the implementation and its condition as the JSON that states it. Any
+/// other error stays as it is.
+pub(crate) fn read_failure(error: PlanError, interface: &[u8], implementation: &[u8], name: &str) -> ServiceError {
+    let PlanError::Engine(EngineError::EnsureFailed { condition }) = error else {
+        return error.into();
+    };
+    let stated = decompile_expression(implementation, interface, condition).ok();
+    let text = stated.as_ref().map_or_else(|| format!("computed node {condition}"), Value::to_string);
+
+    ServiceError {
+        details: json!({ "implementation": name, "condition": stated }),
+        ..ServiceError::refused("ensureFailed", format!("{name} refuses the inputs: {text} does not hold"))
+    }
 }
 
 /// Calls a remote read's endpoint through the service's one transport. The reader checks that each

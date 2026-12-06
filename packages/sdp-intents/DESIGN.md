@@ -1657,7 +1657,9 @@ versions add these parts:
 
 Spec 1.10 adds `StatedSignersDocV1` after an implementation's declarations, and
 `InterfaceWitnessesV1` after an interface's keywords. Spec 1.11 adds `InterfaceIntentChecksV1` after
-the witness sources. Each `IntentCheckV1` holds three indexes into the read's own outputs.
+the witness sources. Each `IntentCheckV1` holds three indexes into the read's own outputs. Spec 1.12
+adds the compute nodes `13` to `15` and no part. An implementation that uses one writes every earlier
+part, empty when it has none.
 
 A document states the lowest minor version that holds its fields, so a document with no extension
 stays at 1.0.
@@ -1676,7 +1678,7 @@ stays at 1.0.
 | Interface flag | `1` settles later, `2` read |
 | Input flag | `1` signer, `2` optional, `4` no effect (spec 1.5) |
 | Input source | `1` from, `2` default, `3` new |
-| Compute node | `1` value, `2` field, `3` length, `4` rent, `5` add, `6` sub, `7` mul, `8` div, `9` mulDiv, `10` min, `11` equals, `12` select |
+| Compute node | `1` value, `2` field, `3` length, `4` rent, `5` add, `6` sub, `7` mul, `8` div, `9` mulDiv, `10` min, `11` equals, `12` select, `13` and, `14` or, `15` ensure (spec 1.12) |
 | Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `0x80` plus a code for an array |
 
 Only a program recipe's builder call can name source `7`. The compiler is deterministic: a
@@ -2596,9 +2598,18 @@ plans (4.21).
 | `{ "add": [a, b, …] }`, `{ "mul": […] }`, `{ "sub" \| "div" \| "min" \| "equals": [a, b] }` | Arithmetic on `u128`. An overflow, a negative result, or a division by zero fails the read. |
 | `{ "mulDiv": [a, b, c] }` | `a * b / c`, rounded down, with a 256-bit product |
 | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
+| `{ "and": [a, b, …] }`, `{ "or": [a, b, …] }` | `1` or `0`. A value that is not zero is true (spec 1.12). |
+| `{ "ensure": [condition, value] }` | `value` when the condition is not zero. Otherwise the read fails with `ensureFailed` (spec 1.12). |
 
 Each node runs once, in order, and a node names only earlier nodes. A node fails only when it uses a
-failed node, so a `select` does not fail on the branch that it does not take. Equal nodes share one
+failed node or is an `ensure` whose condition is zero, so a `select` does not fail on the branch that
+it does not take. A read that cannot price its inputs fails rather than answers. A client fills an
+input only from a choice whose reads answer (4.21), so a quote that prices any input fills a wrong
+one. `orca.whirlpools.swap.quote` 1.1.0 ensures that the sell and buy mints are the pool's two mints,
+and the Kamino Lend quotes 1.1.0 ensure that the asset is the reserve's liquidity mint. Each reads
+the System program as wrapped SOL. The service's error names the implementation and the condition as
+its JSON. A decimal string is a `u128` literal, so an expression names the System program, whose
+address is all digits, as an account. Equal nodes share one
 index. Only the offchain reader evaluates nodes. No program runs them, and no check reads them.
 
 A static output reads as many bytes as its type holds, so its type has a fixed size. The account

@@ -228,6 +228,12 @@ impl Writer {
         self.spec_minor = SUGGESTIONS_MINOR;
     }
 
+    /// A field that adds no part of the extension, such as a compute node of spec 1.12. A document
+    /// of that minor version writes every earlier part, empty when it has none.
+    pub fn raise_minor(&mut self, minor: u8) {
+        self.spec_minor = self.spec_minor.max(minor);
+    }
+
     /// A document states the lowest minor version that holds its fields, so the bytes of a document
     /// that uses no later field do not change.
     pub fn header(&mut self, kind: DocumentKind) -> DocumentHeaderV1 {

@@ -224,7 +224,8 @@ impl Documents<'_> {
                 | ComputeNode::Len(_)
                 | ComputeNode::Binary { .. }
                 | ComputeNode::MulDiv { .. }
-                | ComputeNode::Select { .. } => continue,
+                | ComputeNode::Select { .. }
+                | ComputeNode::Ensure { .. } => continue,
             };
 
             if addresses.get(account).is_some_and(|address| chain.account(address).is_none()) {

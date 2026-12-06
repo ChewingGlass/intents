@@ -15,8 +15,8 @@ pub const SPEC_MAJOR: u8 = 1;
 /// holds no message, and adds `applies` bounds and messages and output label kinds (4.1). 9 adds an
 /// implementation's funder slots and account kinds (4.5). 10 adds an interface's witness sources, a
 /// read's `intent` outputs, and an implementation's stated signers (4.21). 11 adds what a read's
-/// `intent` output builds (4.20).
-pub const SPEC_MINOR: u8 = 11;
+/// `intent` output builds (4.20). 12 adds a computed output's `and`, `or` and `ensure` (4.20).
+pub const SPEC_MINOR: u8 = 12;
 
 /// The minor version that adds each part of the extension area. A writer states the lowest one
 /// that holds its fields, and a reader reads a part only from its version.
@@ -32,6 +32,7 @@ pub const GUARANTEES_MINOR: u8 = 8;
 pub const DECLARATIONS_MINOR: u8 = 9;
 pub const NESTED_MINOR: u8 = 10;
 pub const CHECKS_MINOR: u8 = 11;
+pub const ENSURE_MINOR: u8 = 12;
 
 wire_code! {
     pub enum DocumentKind {

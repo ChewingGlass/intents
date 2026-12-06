@@ -153,7 +153,8 @@ mod tests {
 
 #[cfg(test)]
 mod computed_tests {
-    use sdp_intents_spec::{BinaryOp, ComputeNode, Implementation};
+    use sdp_intents_spec::wire::{DocumentHeaderV1, ENSURE_MINOR};
+    use sdp_intents_spec::{BinaryOp, ComputeNode, Implementation, SpecError};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
@@ -194,5 +195,44 @@ mod computed_tests {
 
             assert!(report.codes().contains(&Code::InvalidValue), "{to}");
         }
+    }
+
+    /// The Squads quote with its output guarded by an `ensure` over an `and` and an `or`.
+    fn ensured(spec: &str) -> String {
+        let mut json: serde_json::Value = serde_json::from_str(SQUADS_QUOTE).unwrap();
+        let output = json.pointer_mut("/recipe/outputs/transactionIndex").unwrap();
+        let condition = serde_json::json!({
+            "and": [{ "or": ["0", "1"] }, { "equals": ["{inputs.multisig}", "{accounts.multisig}"] }]
+        });
+        *output = serde_json::json!({ "ensure": [condition, output.take()] });
+        *json.get_mut("spec").unwrap() = spec.into();
+
+        json.to_string()
+    }
+
+    #[test]
+    fn an_ensure_needs_spec_1_12() {
+        let mut catalog = publishers();
+        catalog.compile_interface(QUOTE).unwrap();
+
+        let compiled = catalog.compile_implementation(&ensured("sdp-intents@1.12")).unwrap();
+        let implementation = Implementation::parse(&compiled.bytes).unwrap();
+        let output = *implementation.computed_outputs().unwrap().first().unwrap();
+        let nodes = implementation.compute_nodes().unwrap();
+
+        assert_eq!(implementation.spec_minor(), ENSURE_MINOR);
+        assert!(matches!(nodes[usize::from(output)].node().unwrap(), ComputeNode::Ensure { .. }));
+        assert!(catalog.compile_implementation(&ensured("sdp-intents@1.11")).is_err());
+    }
+
+    #[test]
+    fn a_reader_refuses_an_ensure_in_a_document_before_spec_1_12() {
+        let mut catalog = publishers();
+        catalog.compile_interface(QUOTE).unwrap();
+        let mut bytes = catalog.compile_implementation(&ensured("sdp-intents@1.12")).unwrap().bytes.clone();
+        let minor = core::mem::offset_of!(DocumentHeaderV1, spec_minor);
+        bytes[minor] = ENSURE_MINOR - 1;
+
+        assert_eq!(Implementation::parse(&bytes).err(), Some(SpecError::BadCode));
     }
 }

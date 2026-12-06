@@ -3,15 +3,27 @@
 
 use serde_json::Value;
 
-use sdp_intents_spec::{BaseType, BinaryOp, ComputeNode, SpecError, ValueSource};
+use sdp_intents_spec::{BaseType, BinaryOp, ComputeNode, Implementation, Interface, SpecError, ValueSource};
 
-use super::implementation::Document;
+use super::implementation::{account_names, Document};
 use super::json::object;
-use super::DecompileError;
+use super::names::Names;
+use super::{DecompileError, Organizations};
 
 /// The deepest expression that JSON writes. A node names only earlier nodes, so a tree is never
 /// deeper than the nodes.
 const MAX_DEPTH: usize = 64;
+
+/// Computed node `node` of an implementation as the JSON that compiles to it, such as the condition
+/// of an `ensure` that failed.
+pub fn decompile_expression(implementation: &[u8], interface: &[u8], node: u8) -> Result<Value, DecompileError> {
+    let view = Implementation::parse(implementation)?;
+    let interface = Interface::parse(interface)?;
+    let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?;
+    let organizations = Organizations::new();
+
+    Document { view, interface, names: &names, organizations: &organizations }.expression(node)
+}
 
 impl Document<'_, '_> {
     pub(super) fn expression(&self, node: u8) -> Result<Value, DecompileError> {
@@ -61,19 +73,22 @@ impl Document<'_, '_> {
                     ("sysvar", Value::from(self.names.account_reference(sysvar)?)),
                 ]),
             )]),
-            ComputeNode::Binary { op: op @ (BinaryOp::Add | BinaryOp::Mul), left, right } => {
-                object([(binary_key(op), operands(&self.chain_operands(op, left, right)?)?)])
-            }
+            ComputeNode::Binary {
+                op: op @ (BinaryOp::Add | BinaryOp::Mul | BinaryOp::And | BinaryOp::Or),
+                left,
+                right,
+            } => object([(binary_key(op), operands(&self.chain_operands(op, left, right)?)?)]),
             ComputeNode::Binary { op, left, right } => object([(binary_key(op), operands(&[left, right])?)]),
             ComputeNode::MulDiv { a, b, divisor } => object([("mulDiv", operands(&[a, b, divisor])?)]),
             ComputeNode::Select { condition, then, otherwise } => {
                 object([("select", operands(&[condition, then, otherwise])?)])
             }
+            ComputeNode::Ensure { condition, value } => object([("ensure", operands(&[condition, value])?)]),
         })
     }
 
-    /// The operands of a sum or a product, with a left operand of the same operation spread into
-    /// them, as `{ "add": [a, b, c] }` writes `a + b + c`.
+    /// The operands of a sum, a product, an `and` or an `or`, with a left operand of the same
+    /// operation spread into them, as `{ "add": [a, b, c] }` writes `a + b + c`.
     fn chain_operands(&self, op: BinaryOp, left: u8, right: u8) -> Result<Vec<u8>, DecompileError> {
         let nodes = self.view.compute_nodes()?;
         let mut operands = vec![right];
@@ -91,7 +106,8 @@ impl Document<'_, '_> {
                 | ComputeNode::Rent { .. }
                 | ComputeNode::Binary { .. }
                 | ComputeNode::MulDiv { .. }
-                | ComputeNode::Select { .. } => break,
+                | ComputeNode::Select { .. }
+                | ComputeNode::Ensure { .. } => break,
             }
         }
 
@@ -139,5 +155,7 @@ fn binary_key(op: BinaryOp) -> &'static str {
         BinaryOp::Div => "div",
         BinaryOp::Min => "min",
         BinaryOp::Equals => "equals",
+        BinaryOp::And => "and",
+        BinaryOp::Or => "or",
     }
 }

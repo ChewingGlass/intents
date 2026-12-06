@@ -64,8 +64,8 @@ pub use decimal::{
     MintAccount, MintDecimals,
 };
 pub use decompile::{
-    decompile_circuit, decompile_implementation, decompile_intent, decompile_interface, DecompileError,
-    IntentDocumentBytes, Organizations,
+    decompile_circuit, decompile_expression, decompile_implementation, decompile_intent, decompile_interface,
+    DecompileError, IntentDocumentBytes, Organizations,
 };
 pub use id::{parse_version, Id, IdRange};
 pub use implementation::{guarantee_text, CompiledImplementation};

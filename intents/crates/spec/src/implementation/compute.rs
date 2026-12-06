@@ -3,7 +3,8 @@
 //! one to quote a bound, such as a swap's minimum output, before it plans. Nothing onchain runs it.
 //!
 //! Spec 1.6 adds it. Its fixed part follows the build's fixed part in the extension area. A node
-//! names only nodes before it, so one pass in order evaluates every node.
+//! names only nodes before it, so one pass in order evaluates every node. Spec 1.12 adds `And`, `Or`
+//! and `Ensure`, so a read can refuse inputs that it cannot price.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -15,7 +16,9 @@ use super::wire::RecipeKind;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
 use crate::region::Region;
-use crate::{BaseType, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, ValueType, COMPUTE_MINOR};
+use crate::{
+    BaseType, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, ValueType, COMPUTE_MINOR, ENSURE_MINOR,
+};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -54,11 +57,14 @@ wire_code! {
         Min = 10,
         Equals = 11,
         Select = 12,
+        And = 13,
+        Or = 14,
+        Ensure = 15,
     }
 }
 
-/// An operation on two nodes. `Sub` and `Div` fail rather than wrap or divide by zero, and `Equals`
-/// is `1` or `0`.
+/// An operation on two nodes. `Sub` and `Div` fail rather than wrap or divide by zero. `Equals`,
+/// `And` and `Or` are `1` or `0`, and `And` and `Or` take a value that is not zero as true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BinaryOp {
     Add,
@@ -67,6 +73,8 @@ pub enum BinaryOp {
     Div,
     Min,
     Equals,
+    And,
+    Or,
 }
 
 /// A decoded [`ComputeNodeV1`]. Each `u8` names an earlier node.
@@ -105,6 +113,11 @@ pub enum ComputeNode {
         then: u8,
         otherwise: u8,
     },
+    /// `value` when `condition` is not zero. Otherwise the node fails.
+    Ensure {
+        condition: u8,
+        value: u8,
+    },
 }
 
 impl ComputeNodeV1 {
@@ -127,6 +140,7 @@ impl ComputeNodeV1 {
             ComputeNode::Select { condition, then, otherwise } => {
                 (ComputeOp::Select, 0, [condition, then, otherwise, 0, 0, 0])
             }
+            ComputeNode::Ensure { condition, value } => (ComputeOp::Ensure, 0, [condition, value, 0, 0, 0, 0]),
         };
 
         Self { op: op.into(), value_type, payload }
@@ -147,9 +161,15 @@ impl ComputeNodeV1 {
             ComputeOp::Rent => (ComputeNode::Rent { bytes: first, sysvar: second }, 2),
             ComputeOp::MulDiv => (ComputeNode::MulDiv { a: first, b: second, divisor: third }, 3),
             ComputeOp::Select => (ComputeNode::Select { condition: first, then: second, otherwise: third }, 3),
-            ComputeOp::Add | ComputeOp::Sub | ComputeOp::Mul | ComputeOp::Div | ComputeOp::Min | ComputeOp::Equals => {
-                (ComputeNode::Binary { op: binary_op(op)?, left: first, right: second }, 2)
-            }
+            ComputeOp::Ensure => (ComputeNode::Ensure { condition: first, value: second }, 2),
+            ComputeOp::Add
+            | ComputeOp::Sub
+            | ComputeOp::Mul
+            | ComputeOp::Div
+            | ComputeOp::Min
+            | ComputeOp::Equals
+            | ComputeOp::And
+            | ComputeOp::Or => (ComputeNode::Binary { op: binary_op(op)?, left: first, right: second }, 2),
         };
 
         let unused = self.payload.get(used..).unwrap_or_default();
@@ -169,6 +189,8 @@ fn binary_code(op: BinaryOp) -> ComputeOp {
         BinaryOp::Div => ComputeOp::Div,
         BinaryOp::Min => ComputeOp::Min,
         BinaryOp::Equals => ComputeOp::Equals,
+        BinaryOp::And => ComputeOp::And,
+        BinaryOp::Or => ComputeOp::Or,
     }
 }
 
@@ -180,12 +202,15 @@ fn binary_op(op: ComputeOp) -> Result<BinaryOp, SpecError> {
         ComputeOp::Div => Ok(BinaryOp::Div),
         ComputeOp::Min => Ok(BinaryOp::Min),
         ComputeOp::Equals => Ok(BinaryOp::Equals),
+        ComputeOp::And => Ok(BinaryOp::And),
+        ComputeOp::Or => Ok(BinaryOp::Or),
         ComputeOp::Value
         | ComputeOp::Field
         | ComputeOp::Len
         | ComputeOp::Rent
         | ComputeOp::MulDiv
-        | ComputeOp::Select => Err(SpecError::BadCode),
+        | ComputeOp::Select
+        | ComputeOp::Ensure => Err(SpecError::BadCode),
     }
 }
 
@@ -199,7 +224,13 @@ impl ComputeNode {
             Self::Binary { left, right, .. } => ([left, right, 0], 2),
             Self::MulDiv { a, b, divisor } => ([a, b, divisor], 3),
             Self::Select { condition, then, otherwise } => ([condition, then, otherwise], 3),
+            Self::Ensure { condition, value } => ([condition, value, 0], 2),
         }
+    }
+
+    /// Whether the node needs spec 1.12.
+    pub fn needs_ensure_minor(&self) -> bool {
+        matches!(self, Self::Ensure { .. } | Self::Binary { op: BinaryOp::And | BinaryOp::Or, .. })
     }
 }
 
@@ -235,7 +266,8 @@ impl<'a> Implementation<'a> {
     }
 
     /// Only a read computes. A read states its outputs as bytes or as nodes, never both. Each node
-    /// names earlier nodes and entries that exist, and a field has a fixed size.
+    /// names earlier nodes and entries that exist, a field has a fixed size, and a node of spec 1.12
+    /// needs a document of spec 1.12.
     pub(super) fn validate_compute(&self, counts: Counts) -> Result<(), SpecError> {
         let nodes = self.compute_nodes()?;
         let outputs = self.computed_outputs()?;
@@ -250,7 +282,16 @@ impl<'a> Implementation<'a> {
             return Err(SpecError::BadRecipe);
         }
 
-        nodes.iter().enumerate().try_for_each(|(position, node)| check_node(counts, position, &node.node()?))?;
+        let ensures = self.spec_minor() >= ENSURE_MINOR;
+
+        nodes.iter().enumerate().try_for_each(|(position, node)| {
+            let node = node.node()?;
+
+            match node.needs_ensure_minor() && !ensures {
+                true => Err(SpecError::BadCode),
+                false => check_node(counts, position, &node),
+            }
+        })?;
         outputs.iter().try_for_each(|node| check_index(*node, nodes.len()))
     }
 }
@@ -284,9 +325,11 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
             }
         }
         ComputeNode::Rent { sysvar, .. } => check_index(sysvar, counts.accounts),
-        ComputeNode::Len(_) | ComputeNode::Binary { .. } | ComputeNode::MulDiv { .. } | ComputeNode::Select { .. } => {
-            Ok(())
-        }
+        ComputeNode::Len(_)
+        | ComputeNode::Binary { .. }
+        | ComputeNode::MulDiv { .. }
+        | ComputeNode::Select { .. }
+        | ComputeNode::Ensure { .. } => Ok(()),
     }
 }
 
@@ -313,6 +356,9 @@ mod tests {
             ComputeNode::Binary { op: BinaryOp::Equals, left: 1, right: 2 },
             ComputeNode::MulDiv { a: 1, b: 2, divisor: 3 },
             ComputeNode::Select { condition: 1, then: 2, otherwise: 3 },
+            ComputeNode::Binary { op: BinaryOp::And, left: 1, right: 2 },
+            ComputeNode::Binary { op: BinaryOp::Or, left: 1, right: 2 },
+            ComputeNode::Ensure { condition: 1, value: 2 },
         ];
 
         for node in nodes {

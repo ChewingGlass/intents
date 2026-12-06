@@ -20,7 +20,7 @@ use sdp_intents_planner::{
 use sdp_intents_spec::Address;
 
 use crate::error::ServiceError;
-use crate::read::{answer, call_endpoint, funder};
+use crate::read::{answer, call_endpoint, funder, read_failure};
 use crate::registry::Document;
 use crate::requests::planning::ReadsRequest;
 use crate::Service;
@@ -37,7 +37,7 @@ static NOBODY: Address = Address([0; 32]);
 /// Where one read is in the rounds.
 enum Task<'a> {
     Selecting { fits: Vec<Fit<'a>>, start: ReadStart<'a> },
-    Reading { chosen: usize, reader: Box<Reader<'a>> },
+    Reading { loaded: &'a Loaded, chosen: usize, reader: Box<Reader<'a>> },
     Finished(Result<Finished, ServiceError>),
 }
 
@@ -224,7 +224,7 @@ impl<'a> Task<'a> {
                         Err(error) => Self::Finished(Err(error)),
                     };
                 }
-                Self::Reading { chosen, reader } => {
+                Self::Reading { loaded, chosen, reader } => {
                     return match reader.next(accounts) {
                         Ok(ReadStep::Fetch(addresses)) => Some(Need::Fetch(addresses)),
                         Ok(ReadStep::Simulate(simulation)) => Some(Need::Simulate(Box::new(simulation))),
@@ -234,7 +234,7 @@ impl<'a> Task<'a> {
                             None
                         }
                         Err(error) => {
-                            *self = Self::Finished(Err(error.into()));
+                            *self = Self::Finished(Err(chosen_read_failure(error, loaded, *chosen)));
                             None
                         }
                     };
@@ -280,7 +280,7 @@ impl<'a> ReadStart<'a> {
         };
 
         match Reader::new(request, self.scratch) {
-            Ok(reader) => Task::Reading { chosen, reader: Box::new(reader) },
+            Ok(reader) => Task::Reading { loaded: self.loaded, chosen, reader: Box::new(reader) },
             Err(error) => Task::Finished(Err(error.into())),
         }
     }
@@ -361,6 +361,15 @@ fn selected(loaded: &Loaded, fits: &[Fit<'_>]) -> Result<usize, ServiceError> {
                 format!("{} apply to the inputs", names.join(" and ")),
             ))
         }
+    }
+}
+
+fn chosen_read_failure(error: PlanError, loaded: &Loaded, chosen: usize) -> ServiceError {
+    match loaded.implementations.get(chosen) {
+        Some(implementation) => {
+            read_failure(error, &loaded.interface.bytes, &implementation.document.bytes, &implementation.reference)
+        }
+        None => error.into(),
     }
 }
 

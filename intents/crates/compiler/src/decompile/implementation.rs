@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1, DECLARATIONS_MINOR, GUARANTEES_MINOR};
+use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1, DECLARATIONS_MINOR, ENSURE_MINOR, GUARANTEES_MINOR};
 use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecError, ValueRef};
 use serde_json::Value;
 
@@ -17,6 +17,13 @@ pub(super) struct Document<'d, 'n> {
     pub(super) organizations: &'n Organizations,
 }
 
+pub(super) fn account_names(view: &Implementation<'_>) -> Result<Vec<String>, DecompileError> {
+    view.accounts()?
+        .iter()
+        .map(|account| view.text(account.name).map_err(DecompileError::from).and_then(utf8).map(str::to_owned))
+        .collect()
+}
+
 pub fn decompile_implementation(
     bytes: &[u8],
     interface: &[u8],
@@ -30,13 +37,7 @@ pub fn decompile_implementation(
         return Err(DecompileError::Unrepresentable("a literals table"));
     }
 
-    let accounts: Vec<String> = view
-        .accounts()?
-        .iter()
-        .map(|account| view.text(account.name).map_err(DecompileError::from).and_then(utf8).map(str::to_owned))
-        .collect::<Result<_, _>>()?;
-
-    let names = Names::new(&interface, accounts, view.addresses()?)?;
+    let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?;
     let document = Document { view, interface, names: &names, organizations };
     let spec_1_2 = !view.names()?.is_empty() || view.stated_payer()?.is_some();
     let spec_1_3 = !(view.events()?.is_empty() && view.landed()?.is_empty() && view.outcomes()?.is_empty());
@@ -46,7 +47,8 @@ pub fn decompile_implementation(
     let spec_1_8 = view.spec_minor() >= GUARANTEES_MINOR;
     let spec_1_9 = view.spec_minor() >= DECLARATIONS_MINOR;
     let spec_1_10 = view.stated_signers()?.is_some();
-    let later = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10 };
+    let spec_1_12 = view.spec_minor() >= ENSURE_MINOR;
+    let later = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10, spec_1_12 };
     let spec = later.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?

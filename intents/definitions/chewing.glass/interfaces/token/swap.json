@@ -9,9 +9,9 @@
     "approvals": {
       "chewing.glass/pumpFun.curve.swap.buy": ["1.0.3"],
       "chewing.glass/pumpFun.curve.swap.sell": ["1.0.3"],
-      "chewing.glass/orca.whirlpools.swap": ["1.0.3"],
-      "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.3"],
-      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.3"]
+      "chewing.glass/orca.whirlpools.swap": ["1.0.4"],
+      "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.4"],
+      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.4"]
     }
   },
   "reads": [
