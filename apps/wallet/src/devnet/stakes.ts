@@ -1,9 +1,10 @@
 // Staking on devnet: the validators to offer, and the vault's stake accounts.
 
+import type { Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
+
 import { listRead, readAny } from "@/devnet/reads";
 import { LAMPORTS_PER_SOL, rpc } from "@/devnet/rpc";
-import type { Offered } from "@/model/offered";
 import type { StakePosition, Validator } from "@/positions";
 
 const VALIDATORS_SHOWN = 6;

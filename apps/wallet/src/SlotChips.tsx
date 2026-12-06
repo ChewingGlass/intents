@@ -2,14 +2,15 @@
 // what Enter does now. The caret's slot is marked, so it is clear which value the list offers. A
 // click on a slot moves the caret there, so the slots fill in any order.
 
+import { choicesFor, resolvedValue } from "@sdp/intents-command/choices";
+import type { CommandContext } from "@sdp/intents-command/context";
+import { isAddress } from "@sdp/intents-command/model/addresses";
+import type { SlotStep } from "@sdp/intents-command/model/grammar";
+import type { Parsed, Role } from "@sdp/intents-command/parse";
+import { checked } from "@sdp/intents-command/problems";
 import { Spinner } from "@solana/ui/spinner";
 
-import { isAddress } from "@/addresses";
-import { choicesFor, resolvedValue } from "@/command/choices";
-import type { CommandContext } from "@/command/context";
-import type { Parsed, Role } from "@/command/parse";
-import { checked } from "@/command/problems";
-import type { SlotStep } from "@/model/grammar";
+import type { WalletState } from "@/data";
 import { nameText, shownName } from "@/names";
 import type { Flow } from "./Flow";
 
@@ -24,7 +25,7 @@ const shortened = (value: string) =>
 
 /// A value that names an address shows as the page names the address. Any other value shows as the
 /// command holds it.
-function shownValue(step: SlotStep, parsed: Parsed, context: CommandContext): string {
+function shownValue(step: SlotStep, parsed: Parsed, context: CommandContext<WalletState>): string {
   const value = parsed.values[step.key] ?? "";
   if (parsed.action === null || value === "") return value;
 
@@ -36,7 +37,7 @@ function shownValue(step: SlotStep, parsed: Parsed, context: CommandContext): st
 }
 
 /// The chips of a command and its nested command. A nested chip's key is `<intent key>/<key>`.
-function chipsOf(parsed: Parsed, context: CommandContext, prefix: string): Chip[] {
+function chipsOf(parsed: Parsed, context: CommandContext<WalletState>, prefix: string): Chip[] {
   const { action } = parsed;
   if (action === null) return [];
 
@@ -135,7 +136,7 @@ function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
 /// Each problem, named by its slot. The slot at the caret shows its problem only once it is left.
 function problemLines(
   parsed: Parsed,
-  context: CommandContext,
+  context: CommandContext<WalletState>,
   flow: Flow,
   active: Role | null
 ): string[] {
@@ -161,7 +162,7 @@ function problemLines(
 /// write a nested command again.
 export function SlotChips(props: {
   parsed: Parsed;
-  context: CommandContext;
+  context: CommandContext<WalletState>;
   flow: Flow;
   active: Role | null;
   onJump: (key: string) => void;

@@ -2,25 +2,26 @@
 // service plans the text and renders the guarantees, so the page renders nothing of its own.
 
 import type { Answer, InterfaceDefinition, TextStep } from "@sdp/intents-client/service";
+import type { CommandContext } from "@sdp/intents-command/context";
+import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
+import { type Matches, type MatchesCall, prepare } from "@sdp/intents-command/fill/prepare";
+import type { NewKey } from "@sdp/intents-command/fill/service";
+import type { Holding } from "@sdp/intents-command/model/holdings";
+import type { Parsed } from "@sdp/intents-command/parse";
+import { checked, isComplete } from "@sdp/intents-command/problems";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { CommandContext } from "@/command/context";
-import type { Parsed } from "@/command/parse";
-import { checked, isComplete } from "@/command/problems";
+import { commandService } from "@/devnet/command-service";
 import { rememberCreated } from "@/devnet/created";
 import { describeUnknown } from "@/devnet/errors";
 import { type Planned, plan, type Ran, run } from "@/devnet/intent";
 import { useLane } from "@/devnet/lanes";
 import { signOwnerText } from "@/devnet/owner";
 import { useDebounced } from "@/devnet/queries";
-import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
-import { type Fit, fitOf, needsFit, problemAfterFit } from "@/fill/fit";
-import { type Matches, type MatchesCall, prepare } from "@/fill/prepare";
 import { type LandedAmount, landedAmount, type Movement, movementsOf } from "@/model/movements";
 import { inputAddresses } from "@/names";
-import type { Holding } from "@/tokens";
 import { type Landed, landedOnDevnet } from "./data";
 
 /// How long the command must rest before the page asks the service for a plan.
@@ -126,7 +127,12 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
   const planned = useQuery({
     queryKey: ["plan", session.bunker.vault, lane, key],
     queryFn: async (): Promise<Planning> => {
-      const prepared = await prepare(parsed, context, session.bunker.relay.feePayer);
+      const prepared = await prepare(
+        parsed,
+        context,
+        commandService,
+        session.bunker.relay.feePayer
+      );
       if (prepared.kind === "problem") return prepared;
       if (lane === null)
         return { kind: "problem", key: "", message: "No lane is free.", matches: prepared.matches };
@@ -153,7 +159,7 @@ function useFit(parsed: Parsed, context: CommandContext, planning: ReturnType<ty
   const wanted = data?.kind === "problem" && needsFit(parsed, data);
   const found = useQuery({
     queryKey: ["fit", planning.key],
-    queryFn: () => fitOf(parsed, context, session.bunker.relay.feePayer),
+    queryFn: () => fitOf(parsed, context, commandService, session.bunker.relay.feePayer),
     enabled: wanted,
     staleTime: FIT_FRESH_MS,
     retry: false,

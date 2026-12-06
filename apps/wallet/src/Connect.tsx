@@ -6,6 +6,7 @@ import {
   RiShieldKeyholeLine,
   RiWallet3Line,
 } from "@remixicon/react";
+import { formatAmount } from "@sdp/intents-command/model/holdings";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Avatar } from "@solana/ui/avatar";
@@ -27,7 +28,6 @@ import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
 import { enableTestKey, registerKeptTestKey, TEST_KEY_NAME } from "@/devnet/test-key";
 import { ownerOf, walletClient } from "@/devnet/wallets";
-import { formatAmount } from "@/tokens";
 import { TextBox } from "./SignedText";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);

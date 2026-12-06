@@ -4,7 +4,7 @@
 
 import { base58 } from "@sdp/intents-client/encoding";
 
-import type { NewKey } from "@/devnet/send";
+import type { NewKey } from "@sdp/intents-command/fill/service";
 
 /// An Ed25519 key pair whose private key cannot be exported.
 export function generateKeyPair(): Promise<CryptoKeyPair> {

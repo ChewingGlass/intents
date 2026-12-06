@@ -1,0 +1,420 @@
+// The intent of a command, filled from the interface's declarations only (`DESIGN.md`, 4.21). The
+// acting address signs, a `new` signer gets a fresh key, a default fills what the command leaves
+// out, and each read fills its outputs. The service's matches pick the implementation, and the
+// implementation's read binding picks each read's implementation.
+
+import {
+  type BatchedRead,
+  type Candidate,
+  type InterfaceDefinition,
+  type InterfaceRead,
+  isReadAmount,
+} from "@sdp/intents-client/service";
+
+import type { SlotContext } from "#/choices";
+import type { CommandContext } from "#/context";
+import { type Action, caretRange, implementationName } from "#/model/actions";
+import { scopeFills, slotStep, VIA } from "#/model/grammar";
+import { type Input, referencedInput, roleOf } from "#/model/inputs";
+import { withoutVersion } from "#/model/offered";
+import { slotTypeOf } from "#/model/slot-type";
+import type { Parsed } from "#/parse";
+import type { CommandService, NewKey } from "./service";
+import { literalValue, placeholderValue, typedValue } from "./values";
+
+/// One entry of the body of `POST /v1/intents`.
+export interface IntentRequest {
+  interface: string;
+  implementation: string;
+  inputs: Record<string, unknown>;
+}
+
+export interface Prepared {
+  intent: IntentRequest;
+  newKeys: NewKey[];
+  /// The decimals of each mint that a read's amount reported, such as a swap's minimum.
+  decimals: Map<string, number>;
+  /// The service's matches of the command's own action, which chose its implementation.
+  matched: MatchesCall;
+}
+
+/// One `matches` call: the interface version, the body that the page sent, the candidates, and the
+/// one that the intent names.
+export interface MatchesCall {
+  interfaceId: string;
+  version: string;
+  body: { inputs: Record<string, unknown>; payers: { fee: string } };
+  candidates: Candidate[];
+  chosen: Candidate;
+}
+
+/// The implementations that apply, by the interface's id, which the box offers after `via`.
+export type Matches = Map<string, string[]>;
+
+/// `key` names the slot that the problem is about: `via`, or `read:<name>` for a read.
+export type Preparation =
+  | { kind: "ready"; prepared: Prepared; matches: Matches }
+  | { kind: "problem"; key: string; message: string; matches: Matches };
+
+/// A read that the chosen implementation waits for, as one entry of `POST /v1/reads`.
+export interface PendingRead {
+  read: InterfaceRead;
+  body: BatchedRead;
+}
+
+/// A command whose implementation applies: its inputs, and the reads that fill the rest.
+export interface Applied {
+  action: Action;
+  chosen: Candidate;
+  inputs: Inputs;
+  reads: PendingRead[];
+}
+
+class Problem extends Error {
+  constructor(
+    readonly key: string,
+    message: string
+  ) {
+    super(message);
+  }
+}
+
+type Inputs = Record<string, unknown>;
+
+const isApplied = (candidate: Candidate) => candidate.approved && candidate.status === "applies";
+
+/// One command's preparation: the context it reads, and what it gathers on the way.
+class Preparer {
+  readonly matches: Matches = new Map();
+  readonly calls = new Map<string, MatchesCall>();
+  readonly newKeys: NewKey[] = [];
+  readonly decimals = new Map<string, number>();
+
+  constructor(
+    readonly context: CommandContext,
+    readonly service: CommandService,
+    readonly feePayer: string
+  ) {}
+
+  /// `nested` marks a stated intent, which runs later for another signer. Its implementation's
+  /// stated signers stand in for each new key, so the page makes none.
+  async intentOf(parsed: Parsed, nested = false): Promise<IntentRequest> {
+    const { action, chosen, inputs, reads } = await this.applied(parsed, nested);
+    const outputs = await Promise.all(
+      reads.map(async (pending) => ({ read: pending.read, outputs: await this.answer(pending) }))
+    );
+
+    return {
+      interface: caretRange(action.id, action.version),
+      implementation: caretRange(chosen.id, chosen.version),
+      inputs: { ...inputs, ...readFilled(action, outputs) },
+    };
+  }
+
+  /// The implementation that applies to the command, its inputs, and the reads that fill the rest.
+  async applied(parsed: Parsed, nested = false): Promise<Applied> {
+    const { action } = parsed;
+    if (action === null) throw new Problem(VIA, "the command names no action");
+
+    const slot: SlotContext = {
+      context: this.context,
+      action,
+      values: parsed.values,
+      acting: parsed.acting,
+    };
+    const stated = await this.statedInputs(parsed, slot, nested);
+    const inputs = { ...stated, ...this.defaults(action, stated) };
+    const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
+    const converted = { ...inputs, ...chosen.inputs };
+    const reads = await this.pendingReads(action, chosen, converted, slot);
+
+    return { action, chosen, inputs: converted, reads };
+  }
+
+  /// Every input but the defaults: the acting address, new keys, typed values, the scope's value,
+  /// a nested intent, and a placeholder for each read's output.
+  private async statedInputs(parsed: Parsed, slot: SlotContext, nested: boolean): Promise<Inputs> {
+    const entries = await Promise.all(
+      slot.action.definition.inputs.map(async (input): Promise<[string, unknown] | null> => {
+        const value = await this.statedValue(input, parsed, slot, nested);
+        return value === undefined ? null : [input.name, value];
+      })
+    );
+
+    return Object.fromEntries(entries.filter((entry) => entry !== null));
+  }
+
+  /// The value of an input, or undefined for a default, which `defaults` fills.
+  private async statedValue(
+    input: Input,
+    parsed: Parsed,
+    slot: SlotContext,
+    nested: boolean
+  ): Promise<unknown> {
+    const role = roleOf(input);
+    const type = slotTypeOf(input);
+    const typed = parsed.values[input.name];
+
+    switch (role.kind) {
+      case "acting":
+        return parsed.acting.address;
+      case "newKey":
+        return nested ? null : this.freshKey();
+      case "read":
+        return type === null ? null : placeholderValue(type);
+      case "option":
+        if (typed === undefined) return role.fallback === null ? null : undefined;
+        return type === null
+          ? null
+          : typedValue(slotStep(input.name, input.name, type), typed, slot);
+      case "stated":
+        if (scopeFills(input, parsed.acting.scope)) return parsed.acting.multisig?.address ?? null;
+        if (type?.kind === "intent")
+          return parsed.nested === null ? null : this.intentOf(parsed.nested.parsed, true);
+        return type === null
+          ? null
+          : typedValue(slotStep(input.name, input.name, type), typed ?? "", slot);
+    }
+  }
+
+  private async freshKey(): Promise<string> {
+    const key = await this.service.newKey();
+    this.newKeys.push(key);
+    return key.address;
+  }
+
+  /// Each default that the command leaves out: a literal, or another input's value.
+  private defaults(action: Action, stated: Inputs): Inputs {
+    const entries = action.definition.inputs.flatMap((input) => {
+      const role = roleOf(input);
+      const type = slotTypeOf(input);
+      if (role.kind !== "option" || role.fallback === null || input.name in stated || type === null)
+        return [];
+
+      const other = typeof role.fallback === "string" ? referencedInput(role.fallback) : null;
+      const value = other === null ? literalValue(type, role.fallback) : stated[other];
+      return [[input.name, value] as const];
+    });
+
+    return Object.fromEntries(entries);
+  }
+
+  /// Asks the service which implementations apply, and keeps the call with the one chosen.
+  private async implementation(action: Action, inputs: Inputs, via: string): Promise<Candidate> {
+    const body = { inputs, payers: { fee: this.feePayer } };
+    const candidates = await this.service.matches(action.id, action.version, body);
+    const chosen = this.chosen(action, candidates, via);
+    this.calls.set(action.id, {
+      interfaceId: action.id,
+      version: action.version,
+      body,
+      candidates,
+      chosen,
+    });
+
+    return chosen;
+  }
+
+  /// The implementation that `via` names, or the one that applies.
+  private chosen(action: Action, candidates: Candidate[], via: string): Candidate {
+    const applied = candidates.filter(isApplied);
+    this.matches.set(
+      action.id,
+      applied.map((candidate) => candidate.id)
+    );
+
+    const spoken = via.toLowerCase().replaceAll("-", " ");
+    const named = applied.find(
+      (candidate) => candidate.id === via || implementationName(candidate.id, action.id) === spoken
+    );
+    if (via !== "" && named === undefined)
+      throw new Problem(VIA, `${via} does not apply to these values`);
+    if (named !== undefined) return named;
+
+    const [only, second] = applied;
+    const stated = candidates.find(
+      (candidate) =>
+        candidate.approved && candidate.failed?.input != null && candidate.failed.message != null
+    )?.failed;
+    if (only === undefined && stated?.input != null && stated.message != null)
+      throw new Problem(stated.input, stated.message);
+    if (only === undefined) {
+      const reasons = candidates.map(
+        (candidate) =>
+          `${implementationName(candidate.id, action.id)}: ${candidate.reason ?? candidate.status}`
+      );
+      throw new Problem(VIA, ["No implementation applies.", ...reasons].join("\n"));
+    }
+    if (second !== undefined)
+      throw new Problem(VIA, "Several implementations apply. Pick one with via.");
+
+    return only;
+  }
+
+  /// Each read that the interface declares, with the implementation that the chosen one binds.
+  private async pendingReads(
+    action: Action,
+    chosen: Candidate,
+    inputs: Inputs,
+    slot: SlotContext
+  ): Promise<PendingRead[]> {
+    const reads = action.definition.reads ?? [];
+    if (reads.length === 0) return [];
+
+    const document = await this.service.implementationDocument(chosen.id, chosen.version);
+    return Promise.all(
+      reads.map((read) => this.pendingRead(read, document.reads?.[read.name], inputs, slot))
+    );
+  }
+
+  private async pendingRead(
+    read: InterfaceRead,
+    bound: string | undefined,
+    inputs: Inputs,
+    slot: SlotContext
+  ): Promise<PendingRead> {
+    const definition = this.context.offered.definitions.get(withoutVersion(read.interface));
+    if (definition === undefined)
+      throw new Problem(`read:${read.name}`, `the registry offers no ${read.interface}`);
+
+    const readInputs = readInputsOf(read, definition, inputs, slot);
+    try {
+      const implementation = bound ?? (await this.readImplementation(read, definition, readInputs));
+      return { read, body: { interface: read.interface, implementation, inputs: readInputs } };
+    } catch (error) {
+      throw readProblem(read, error);
+    }
+  }
+
+  /// The read's outputs in base units. Its amounts' decimals join `decimals`.
+  private async answer(pending: PendingRead): Promise<Inputs> {
+    try {
+      const answer = await this.service.read(pending.body);
+      for (const value of Object.values(answer.outputs).filter(isReadAmount))
+        this.decimals.set(value.mint, value.decimals);
+
+      return Object.fromEntries(
+        Object.entries(answer.outputs).map(([name, value]) => [name, baseUnitsOf(value)])
+      );
+    } catch (error) {
+      throw readProblem(pending.read, error);
+    }
+  }
+
+  /// Without a binding, the one implementation of the read interface that applies.
+  private async readImplementation(
+    read: InterfaceRead,
+    definition: InterfaceDefinition,
+    inputs: Inputs
+  ) {
+    const candidates = await this.service.matches(definition.id, definition.version, {
+      inputs,
+      payers: { fee: this.feePayer },
+    });
+    const applied = candidates.filter(isApplied);
+    const [only] = applied;
+    if (only === undefined || applied.length > 1)
+      throw new Problem(
+        `read:${read.name}`,
+        `${applied.length} implementations of the ${read.name} read apply`
+      );
+
+    return caretRange(only.id, only.version);
+  }
+}
+
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+function readProblem(read: InterfaceRead, error: unknown): Problem {
+  return error instanceof Problem
+    ? error
+    : new Problem(`read:${read.name}`, `The ${read.name} read failed: ${errorText(error)}`);
+}
+
+/// Each input that a read's output fills.
+function readFilled(action: Action, answered: { read: InterfaceRead; outputs: Inputs }[]): Inputs {
+  const filled = action.definition.inputs.flatMap((input) => {
+    const role = roleOf(input);
+    if (role.kind !== "read") return [];
+
+    const output = answered.find((entry) => entry.read.name === role.read)?.outputs[role.output];
+    return [[input.name, output] as const];
+  });
+
+  return Object.fromEntries(filled);
+}
+
+/// The read's inputs: those the interface binds, then each unbound one from the command's option
+/// or the read interface's default.
+function readInputsOf(
+  read: InterfaceRead,
+  definition: InterfaceDefinition,
+  inputs: Inputs,
+  slot: SlotContext
+): Inputs {
+  const entries = definition.inputs.map((input): [string, unknown] => {
+    const bound = read.inputs[input.name];
+    const type = slotTypeOf(input);
+    if (bound !== undefined) {
+      const other = typeof bound === "string" ? referencedInput(bound) : null;
+      return [input.name, other === null || type === null ? bound : inputs[other]];
+    }
+
+    const typed = slot.values[`${read.name}.${input.name}`];
+    if (typed !== undefined && type !== null)
+      return [input.name, typedValue(slotStep(input.name, input.name, type), typed, slot)];
+
+    return [
+      input.name,
+      input.default === undefined || type === null ? null : literalValue(type, input.default),
+    ];
+  });
+
+  return Object.fromEntries(entries);
+}
+
+/// A read returns an amount with its decimals. An input takes its base units.
+function baseUnitsOf(value: unknown): unknown {
+  return typeof value === "object" && value !== null && "amount" in value ? value.amount : value;
+}
+
+/// The implementation that applies to the command and the reads it waits for, or null when none
+/// applies. It sends no read.
+export async function appliedCommand(
+  parsed: Parsed,
+  context: CommandContext,
+  service: CommandService,
+  feePayer: string
+): Promise<Applied | null> {
+  try {
+    return await new Preparer(context, service, feePayer).applied(parsed);
+  } catch (error) {
+    if (error instanceof Problem) return null;
+    throw error;
+  }
+}
+
+export async function prepare(
+  parsed: Parsed,
+  context: CommandContext,
+  service: CommandService,
+  feePayer: string
+): Promise<Preparation> {
+  const preparer = new Preparer(context, service, feePayer);
+
+  try {
+    const intent = await preparer.intentOf(parsed);
+    const matched = preparer.calls.get(parsed.action?.id ?? "");
+    if (matched === undefined) throw new Problem(VIA, "the command names no action");
+
+    const { newKeys, decimals } = preparer;
+    return {
+      kind: "ready",
+      prepared: { intent, newKeys, decimals, matched },
+      matches: preparer.matches,
+    };
+  } catch (error) {
+    if (!(error instanceof Problem)) throw error;
+    return { kind: "problem", key: error.key, message: error.message, matches: preparer.matches };
+  }
+}

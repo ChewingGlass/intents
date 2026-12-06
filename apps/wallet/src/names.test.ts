@@ -1,8 +1,10 @@
+import { OFFERED } from "@sdp/intents-command/test/definitions";
+import { BOB, USDC_MINT } from "@sdp/intents-command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import { inputAddresses, namedParts, namedText } from "@/names";
-import { OFFERED } from "@/test/definitions";
-import { BOB, testWallet, USDC_MINT } from "@/test/wallet";
+
+import { testWallet } from "@/test/wallet";
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const DEV_USDC = "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k";

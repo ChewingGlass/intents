@@ -3,18 +3,13 @@
 
 import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 import type { Plan } from "@sdp/intents-client/service";
+import type { NewKey } from "@sdp/intents-command/fill/service";
 
 import { service } from "@/devnet/config";
 import { DevnetError, fail } from "@/devnet/errors";
 import { serviceCall } from "@/devnet/service-call";
 
 export type ServiceTransaction = NonNullable<Plan["transaction"]>;
-
-/// A key that the page made for a new account, such as a coin's mint.
-export interface NewKey {
-  address: string;
-  sign: (message: Uint8Array) => Promise<Uint8Array>;
-}
 
 /// The bunker's `StaleNonce` (6004): another text on the lane ran first.
 const STALE_NONCE = "custom program error: 0x1774";

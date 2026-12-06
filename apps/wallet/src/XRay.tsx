@@ -3,18 +3,18 @@
 // itself, so it reads the same in both modes.
 
 import { RiCheckLine, RiCloseLine, RiShieldLine } from "@remixicon/react";
+import { short } from "@sdp/intents-command/model/addresses";
+import type { Holding } from "@sdp/intents-command/model/holdings";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Link } from "@solana/ui/link";
 import { Fragment, type ReactNode, useEffect } from "react";
 
-import { short } from "@/addresses";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
 import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
-import type { Holding } from "@/tokens";
 
 /// One command as the X-ray shows it: its preview, and once it landed, what the run returned.
 export interface XRaySource {

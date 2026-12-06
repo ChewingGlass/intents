@@ -2,14 +2,15 @@
 // read, and the symbol that a chosen organization's list suggests. A list's label goes first,
 // because a minter can name any token "USDC". No signed text prints either.
 
+import { implementationName } from "@sdp/intents-command/model/actions";
+import type { TokenInfo } from "@sdp/intents-command/model/holdings";
+import { labelsOfKind, type Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
 
 import type { Collectible } from "@/data";
 import { keepValue, keptValue } from "@/devnet/kept";
 import { offeredRead, readApplying } from "@/devnet/reads";
-import { implementationName } from "@/model/actions";
-import { labelsOfKind, type Offered } from "@/model/offered";
-import { SOL, SOL_MINT, type TokenInfo } from "@/tokens";
+import { SOL, SOL_MINT } from "@/tokens";
 
 /// A token's metadata changes rarely, so the page reads it again once a day.
 const METADATA_TTL_MS = 24 * 60 * 60 * 1000;

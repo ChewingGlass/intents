@@ -9,11 +9,12 @@ import {
   type InterfaceOutput,
   type LabelEntry,
 } from "@sdp/intents-client/service";
+import type { Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
+
 import type { TokenBalance } from "@/devnet/holdings";
 import { decimalAmount, type OfferedRead, readApplying, runRead, text } from "@/devnet/reads";
 import type { TokenNames } from "@/devnet/token-names";
-import type { Offered } from "@/model/offered";
 import type { ValuedPosition } from "@/positions";
 
 /// The label kind of a read's output that names the held token of a position.

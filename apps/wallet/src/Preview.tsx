@@ -3,17 +3,18 @@
 // command is edited in the bar, so the preview holds no form.
 
 import { RiCheckLine, RiCodeSSlashLine, RiScan2Line, RiShieldCheckLine } from "@remixicon/react";
+import type { CommandContext } from "@sdp/intents-command/context";
+import { implementationName } from "@sdp/intents-command/model/actions";
+import { capitalized } from "@sdp/intents-command/model/inputs";
+import { withoutVersion } from "@sdp/intents-command/model/offered";
+import type { Parsed } from "@sdp/intents-command/parse";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useState } from "react";
 
-import type { CommandContext } from "@/command/context";
-import type { Parsed } from "@/command/parse";
-import { implementationName } from "@/model/actions";
-import { capitalized } from "@/model/inputs";
+import type { WalletState } from "@/data";
 import type { Movement } from "@/model/movements";
-import { withoutVersion } from "@/model/offered";
 import { relayFee, validMinutes } from "@/model/text-lines";
 import { namedText, type ShownName, shownName } from "@/names";
 import type { Flow, Preview } from "./Flow";
@@ -32,7 +33,7 @@ interface Row {
 }
 
 /// The rows whose mint and bound an input holds. A mint that only an output names shows no row.
-function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext): Row[] {
+function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext<WalletState>): Row[] {
   return ready.movements.flatMap((movement) => {
     const { mint, bound } = movement;
     if (mint === null || bound === null) return [];
@@ -109,7 +110,7 @@ function metaLine(ready: Ready): string {
 export function CommandPreview(props: {
   parsed: Parsed;
   flow: Flow;
-  context: CommandContext;
+  context: CommandContext<WalletState>;
   developer: boolean;
   xray: boolean;
   onXRay: () => void;

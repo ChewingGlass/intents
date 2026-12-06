@@ -11,13 +11,13 @@ import {
   RiWallet3Fill,
   RiWallet3Line,
 } from "@remixicon/react";
+import { short } from "@sdp/intents-command/model/addresses";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
 import { Sidebar } from "@solana/ui/sidebar";
 import { type ReactNode, useState } from "react";
-import { short } from "./addresses";
 
 import type { MultisigAccount, WalletState } from "./data";
 

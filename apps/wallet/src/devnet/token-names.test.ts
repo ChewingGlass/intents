@@ -1,7 +1,7 @@
+import { COIN_MINT } from "@sdp/intents-command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import { tokenInfo } from "@/devnet/token-names";
-import { COIN_MINT } from "@/test/wallet";
 
 describe("tokenInfo", () => {
   const metadata = {

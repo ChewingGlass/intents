@@ -2,24 +2,24 @@
 // this session did on top until devnet lists it.
 
 import type { HistoryEntry, HistoryIntent } from "@sdp/intents-client/service";
+import { short } from "@sdp/intents-command/model/addresses";
+import { formatAmount } from "@sdp/intents-command/model/holdings";
+import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
+import { withoutVersion } from "@sdp/intents-command/model/offered";
 import { Button } from "@solana/ui/button";
 import { Collapsible } from "@solana/ui/collapsible";
 import { Link } from "@solana/ui/link";
 import { Timeline } from "@solana/ui/timeline";
 import { Fragment } from "react";
 
-import { short } from "@/addresses";
 import type { Activity, WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import { describeUnknown } from "@/devnet/errors";
 import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
-import { SCOPE_LABEL_KIND } from "@/model/live";
-import { withoutVersion } from "@/model/offered";
 import { NamedText } from "@/NamedText";
 import { inputAddresses, namedParts } from "@/names";
 import { TextBox } from "@/SignedText";
-import { formatAmount } from "@/tokens";
 
 export function ActivityList(props: { activity: Activity[]; wallet: WalletState }) {
   const history = useHistory(props.wallet.vault);

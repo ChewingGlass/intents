@@ -13,22 +13,24 @@ import {
   RiStackLine,
   RiUserAddLine,
 } from "@remixicon/react";
+import { rank } from "@sdp/intents-command";
+import type { CommandContext, Scope } from "@sdp/intents-command/context";
+import { fitPlacement, fitsOf, NO_FITS } from "@sdp/intents-command/fill/fit";
+import type { Matches } from "@sdp/intents-command/fill/prepare";
+import { withCommand } from "@sdp/intents-command/history";
+import { type Action, actionsIn } from "@sdp/intents-command/model/actions";
+import { capitalized } from "@sdp/intents-command/model/inputs";
+import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
+import { commandAt, type Parsed, type Placement, parse } from "@sdp/intents-command/parse";
+import { recentInterfaces } from "@sdp/intents-command/rank";
+import { wordsOf } from "@sdp/intents-command/words";
 import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { Suggestion } from "@solana/ui/suggestion";
 import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
 
-import { type CommandContext, type Scope, topActing } from "@/command/context";
-import { loadHistory, saveHistory, withCommand } from "@/command/history";
-import { commandAt, type Parsed, type Placement, parse } from "@/command/parse";
-import { rankedActions, recentInterfaces } from "@/command/rank";
-import { wordsOf } from "@/command/words";
+import { loadHistory, saveHistory } from "@/devnet/kept-history";
 import { useHistory } from "@/devnet/queries";
-import { fitPlacement, fitsOf, NO_FITS } from "@/fill/fit";
-import type { Matches } from "@/fill/prepare";
-import { type Action, actionsIn } from "@/model/actions";
-import { capitalized } from "@/model/inputs";
-import { NOTHING_OFFERED } from "@/model/offered";
 import { namedText } from "@/names";
 import { CommandLine } from "./CommandLine";
 import type { Landed, WalletState } from "./data";
@@ -80,7 +82,7 @@ function useCommand(props: Props) {
   const [landed, setLanded] = useState<LandedCommand | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const vaultHistory = useHistory(props.wallet.vault);
-  const context: CommandContext = {
+  const context: CommandContext<WalletState> = {
     wallet: props.wallet,
     offered: props.wallet.offered ?? NOTHING_OFFERED,
     scope: props.scope,
@@ -214,11 +216,7 @@ export function IntentPanel(props: Props) {
 
       {parsed.action === null && (
         <ActionChips
-          actions={rankedActions(
-            actionsIn(context.offered, context.scope.kind),
-            context,
-            topActing(context)
-          )}
+          actions={rank(actionsIn(context.offered, context.scope.kind), context)}
           scope={props.scope}
           onStart={(action) => command.place(commandAt(action))}
         />

@@ -1,8 +1,10 @@
 // The vault as the wallet shows it, read from devnet. A token that a read values is a position, and a
 // collectible token is a collectible. Neither is a holding.
 
-import type { Collectible } from "@/data";
+import type { Holding } from "@sdp/intents-command/model/holdings";
+import type { Offered } from "@sdp/intents-command/model/offered";
 
+import type { Collectible } from "@/data";
 import { readCollectibles } from "@/devnet/collectibles";
 import { createdAccounts } from "@/devnet/created";
 import { tokenBalances } from "@/devnet/holdings";
@@ -10,9 +12,8 @@ import { placesOf, valuePositions } from "@/devnet/position-reads";
 import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { readStakes } from "@/devnet/stakes";
 import { tokenNames } from "@/devnet/token-names";
-import type { Offered } from "@/model/offered";
 import type { StakePosition, ValuedPosition } from "@/positions";
-import { type Holding, SOL } from "@/tokens";
+import { SOL } from "@/tokens";
 
 export interface VaultReading {
   holdings: Holding[];

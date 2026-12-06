@@ -9,18 +9,14 @@ import {
   type LandedOutputs,
   type TextStep,
 } from "@sdp/intents-client/service";
+import type { IntentRequest } from "@sdp/intents-command/fill/prepare";
+import type { NewKey } from "@sdp/intents-command/fill/service";
 
 import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import { sleep } from "@/devnet/rpc";
-import { type NewKey, relayCoSigned, sending } from "@/devnet/send";
+import { relayCoSigned, sending } from "@/devnet/send";
 import { serviceCall } from "@/devnet/service-call";
-
-export interface IntentRequest {
-  interface: string;
-  implementation: string;
-  inputs: Record<string, unknown>;
-}
 
 /// A planned request whose next step is the owner's text.
 export interface Planned {

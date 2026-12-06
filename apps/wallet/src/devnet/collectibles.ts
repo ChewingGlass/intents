@@ -3,13 +3,13 @@
 // so the page reads the accounts that it created for the vault. One that someone else sends the
 // vault does not show.
 
+import type { Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
 
 import type { Collectible } from "@/data";
 import { keepValue, keptValue } from "@/devnet/kept";
 import { offeredRead, readApplying } from "@/devnet/reads";
 import { sourceName } from "@/devnet/token-names";
-import type { Offered } from "@/model/offered";
 
 /// An asset can change hands, so the page reads it again after ten minutes. An account that no
 /// implementation reads, such as a new mint, never becomes an asset, so that answer is kept for a year.

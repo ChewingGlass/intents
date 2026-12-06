@@ -50,6 +50,9 @@ importers:
       '@sdp/intents-client':
         specifier: workspace:*
         version: link:../../packages/intents-client
+      '@sdp/intents-command':
+        specifier: workspace:*
+        version: link:../../packages/intents-command
       '@sdp/intents-verifier':
         specifier: workspace:*
         version: link:../../packages/sdp-intents-verifier
@@ -120,6 +123,31 @@ importers:
       typescript:
         specifier: 6.0.3
         version: 6.0.3
+
+  packages/intents-command:
+    dependencies:
+      '@sdp/intents-client':
+        specifier: workspace:*
+        version: link:../intents-client
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@biomejs/biome':
+        specifier: 2.6.3
+        version: 2.6.3
+      '@types/node':
+        specifier: 26.6.5
+        version: 26.6.5
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+      vite:
+        specifier: 7.3.7
+        version: 7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.5)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0))
 
   packages/sdp-intents-verifier:
     devDependencies:

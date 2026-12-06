@@ -2,6 +2,8 @@
 // proposals, each named by what it does. The offered `multisig.state` and `multisig.proposals`
 // reads read the multisig, so the page decodes no account of the multisig program.
 
+import type { Holding } from "@sdp/intents-command/model/holdings";
+import { NOTHING_OFFERED, type Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
 
 import type { MultisigAccount, Proposal } from "@/data";
@@ -20,8 +22,7 @@ import {
 } from "@/devnet/reads";
 import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { tokenNames } from "@/devnet/token-names";
-import { NOTHING_OFFERED, type Offered } from "@/model/offered";
-import { type Holding, SOL } from "@/tokens";
+import { SOL } from "@/tokens";
 
 export type MultisigReading = Omit<MultisigAccount, "name">;
 

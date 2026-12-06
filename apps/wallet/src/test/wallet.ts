@@ -1,18 +1,9 @@
 // A wallet state for tests: a vault with SOL, USDC and a coin, one contact and one validator.
 
+import { BOB, COIN_MINT, USDC_MINT, VAULT, VOTE } from "@sdp/intents-command/test/wallet";
+
 import type { WalletState } from "@/data";
 import { SOL } from "@/tokens";
-
-// biome-ignore lint/security/noSecrets: a public devnet address.
-export const VAULT = "6cuXPRvrzWe27jcc8UJs48oHmvBMjRDYY3AZhucYxSHy";
-// biome-ignore lint/security/noSecrets: a public devnet address.
-export const BOB = "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE";
-// biome-ignore lint/security/noSecrets: a public devnet address.
-export const COIN_MINT = "EgnW7FZoiiRcZDEkRweBf3NPz3HkVDQ7TBLu4eiJ6s8a";
-// biome-ignore lint/security/noSecrets: a public devnet address.
-export const USDC_MINT = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
-// biome-ignore lint/security/noSecrets: a public devnet address.
-export const VOTE = "vgcDar2pryHvMgPkKaZfh8pQy4BJxv7SpwUG7zinWjG";
 
 export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
   return {

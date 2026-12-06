@@ -1,7 +1,7 @@
+import { definition } from "@sdp/intents-command/test/definitions";
+import { VAULT } from "@sdp/intents-command/test/wallet";
 import { describe, expect, it } from "vitest";
 
-import { definition } from "@/test/definitions";
-import { VAULT } from "@/test/wallet";
 import { SOL_MINT } from "@/tokens";
 import { landedAmount, movementsOf } from "./movements";
 

@@ -1,3 +1,4 @@
+import { formatAmount, type Holding } from "@sdp/intents-command/model/holdings";
 import { Address } from "@solana/ui/address";
 import { Change } from "@solana/ui/change";
 import { List } from "@solana/ui/list";
@@ -5,7 +6,7 @@ import { List } from "@solana/ui/list";
 import { shownName } from "./names";
 import { RowActions, type RowCommands } from "./RowActions";
 import { TokenMark } from "./TokenMark";
-import { formatAmount, type Holding, holdingChanges, SOL_MINT } from "./tokens";
+import { holdingChanges, SOL_MINT } from "./tokens";
 
 /// The vault's tokens. `before` is what it held before the last landing, so each row shows how its
 /// balance changed.

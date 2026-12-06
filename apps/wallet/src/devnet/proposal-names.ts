@@ -6,12 +6,12 @@
 // own text renders the whole intent. A transaction never changes after the multisig stores it, so
 // the page keeps each answer it reads.
 
+import { words } from "@sdp/intents-command/model/inputs";
+import type { Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
 
 import { DevnetError } from "@/devnet/errors";
 import { offeredRead, readAny } from "@/devnet/reads";
-import { words } from "@/model/inputs";
-import type { Offered } from "@/model/offered";
 
 const OUTSIDE_REGISTRY = "a transaction proposed outside the registry";
 

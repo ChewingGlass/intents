@@ -3,10 +3,11 @@
 
 import type { KeptOutput } from "@sdp/intents-client/service";
 
-import { short } from "./addresses";
-import type { Offered } from "./model/offered";
+import { short } from "@sdp/intents-command/model/addresses";
+import type { Holding } from "@sdp/intents-command/model/holdings";
+import type { Offered } from "@sdp/intents-command/model/offered";
+
 import type { StakePosition, Validator, ValuedPosition } from "./positions";
-import type { Holding } from "./tokens";
 
 export interface Contact {
   name: string;
@@ -122,17 +123,6 @@ export function named(name: string, wallet: WalletState): string {
   if (name === wallet.vault) return `your bunker vault (${wallet.vault})`;
   const entry = contact(name, wallet);
   return entry === undefined ? name : `${entry.name} (${entry.address})`;
-}
-
-/// A place, such as a validator or a vault, as the page names it: the signer's own label, then a
-/// chosen organization's list label, then the short address. No signed text prints a list label.
-export function placeName(address: string, wallet: Pick<WalletState, "book" | "offered">): string {
-  const own = wallet.book.find((entry) => entry.address === address)?.name;
-  const listed = [...(wallet.offered?.lists.values() ?? [])]
-    .flat()
-    .find((entry) => entry.address === address)?.label;
-
-  return own ?? listed ?? short(address);
 }
 
 /// A member, as the page shows them: you, a contact's name, or the whole address.

@@ -1,9 +1,11 @@
 // An address as the page names it outside a signed text. A suggested name carries the short address,
 // because anyone can give a token or a list entry any name.
 
-import { isAddress, short } from "@/addresses";
+import { isAddress, short } from "@sdp/intents-command/model/addresses";
+import type { Holding } from "@sdp/intents-command/model/holdings";
+
 import type { WalletState } from "@/data";
-import { type Holding, SOL_MINT } from "@/tokens";
+import { SOL_MINT } from "@/tokens";
 
 export type ShownName =
   | { kind: "own"; label: string }

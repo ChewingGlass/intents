@@ -1,10 +1,9 @@
 // A token's image, from the `image` field of its metadata JSON. The minter chose the JSON's address,
 // so the page fetches it with no credentials or referrer, and shows only an http or https image.
 
+import type { TokenInfo } from "@sdp/intents-command/model/holdings";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
-
-import type { TokenInfo } from "@/tokens";
 
 const FETCH_TIMEOUT_MS = 8000;
 const MetadataJson = z.object({ image: z.string() });

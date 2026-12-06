@@ -1,3 +1,4 @@
+import { isAddress, short } from "@sdp/intents-command/model/addresses";
 import { Address } from "@solana/ui/address";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
@@ -6,9 +7,9 @@ import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
+
 import { describeUnknown } from "@/devnet/errors";
 import { findMultisig } from "@/devnet/multisig-reading";
-import { isAddress, short } from "./addresses";
 
 import { type MultisigAccount, memberName, type WalletState } from "./data";
 import { Page } from "./Shell";

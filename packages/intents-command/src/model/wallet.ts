@@ -1,0 +1,72 @@
+// What a command reads of the wallet: the vault that acts, what it holds, its label book, the
+// multisigs it belongs to, and the places that its live values name. The wallet's own state holds
+// more, and a value of this shape is enough to read, check and prepare any command.
+
+import { short } from "./addresses";
+import type { Holding } from "./holdings";
+import type { Offered } from "./offered";
+
+export interface Contact {
+  name: string;
+  address: string;
+  /** The label's kind in the book, such as `wallet` or `vault`. */
+  kind: string;
+}
+
+/// An open proposal of a multisig, by its index.
+export interface Proposal {
+  index: number;
+  description: string;
+  /** Member addresses. The vault's address stands for the vault's owner. */
+  approvals: string[];
+}
+
+/// A multisig that the vault is a member of. The name is the person's own label for it.
+export interface Multisig {
+  name: string;
+  address: string;
+  vault: string;
+  threshold: number;
+  holdings: Holding[];
+  proposals: Proposal[];
+}
+
+export interface Validator {
+  vote: string;
+  commission: number;
+}
+
+export interface StakeAccount {
+  account: string;
+  /** The vote account that the stake delegates to. */
+  vote: string;
+  amount: number;
+  status: "activating" | "active" | "deactivating";
+}
+
+export interface CommandWallet {
+  /// The bunker's vault, which holds the funds and acts for the owner.
+  vault: string;
+  holdings: Holding[];
+  multisigs: Multisig[];
+  validators: Validator[];
+  stakes: StakeAccount[];
+  /** The label book: the names that the signed texts print for addresses. */
+  book: Contact[];
+  /** What the registry offers, or `null` until the page reads it. */
+  offered: Offered | null;
+}
+
+/// A place, such as a validator or a vault, as the page names it: the signer's own label, then a
+/// chosen organization's list label, then the short address. No signed text prints a list label.
+export function placeName(
+  address: string,
+  wallet: Pick<CommandWallet, "book" | "offered">
+): string {
+  const own = wallet.book.find((entry) => entry.address === address)?.name;
+  const listed = [...(wallet.offered?.lists.values() ?? [])]
+    .flat()
+    .find((entry) => entry.address === address)?.label;
+
+  return own ?? listed ?? short(address);
+}

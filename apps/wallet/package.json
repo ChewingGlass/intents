@@ -13,6 +13,7 @@
   "dependencies": {
     "@remixicon/react": "4.9.0",
     "@sdp/intents-client": "workspace:*",
+    "@sdp/intents-command": "workspace:*",
     "@sdp/intents-verifier": "workspace:*",
     "@solana/kit": "8.6.0",
     "@solana/kit-plugin-wallet": "0.23.0",

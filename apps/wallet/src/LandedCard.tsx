@@ -3,22 +3,24 @@
 // so the card reads nothing of its own.
 
 import { RiCheckLine } from "@remixicon/react";
+import { type CommandContext, topActing } from "@sdp/intents-command/context";
+import { short } from "@sdp/intents-command/model/addresses";
+import { formatAmount } from "@sdp/intents-command/model/holdings";
 import { Avatar } from "@solana/ui/avatar";
 import { Card } from "@solana/ui/card";
 import { Link } from "@solana/ui/link";
 
-import { short } from "@/addresses";
-import { type CommandContext, topActing } from "@/command/context";
+import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import { NamedText } from "@/NamedText";
 import { namedParts, nameText, shownName } from "@/names";
 import { XRayToggle } from "@/Preview";
-import { formatAmount, holdingChanges } from "@/tokens";
+import { holdingChanges } from "@/tokens";
 import type { LandedCommand } from "./Flow";
 import { unitsQuantity } from "./TokenMark";
 
 /// What each inflow received above its minimum, when the landed outputs report the amount.
-function aboveMinimum(landed: LandedCommand, context: CommandContext): string[] {
+function aboveMinimum(landed: LandedCommand, context: CommandContext<WalletState>): string[] {
   return landed.received.flatMap(({ movement, amount }) => {
     const minimum = movement.bound;
     if (minimum?.kind !== "units" || amount.units <= minimum.units) return [];
@@ -31,7 +33,7 @@ function aboveMinimum(landed: LandedCommand, context: CommandContext): string[] 
 
 export function LandedCard(props: {
   landed: LandedCommand;
-  context: CommandContext;
+  context: CommandContext<WalletState>;
   xray: boolean;
   onXRay: (() => void) | null;
 }) {

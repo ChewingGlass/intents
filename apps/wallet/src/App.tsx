@@ -1,9 +1,14 @@
 import type { KeptOutput } from "@sdp/intents-client/service";
+import { short } from "@sdp/intents-command/model/addresses";
+import type { Holding } from "@sdp/intents-command/model/holdings";
+import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
+import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
+import type { Placement } from "@sdp/intents-command/parse";
+import { recentInterfaces } from "@sdp/intents-command/rank";
 import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import type { Placement } from "@/command/parse";
-import { recentInterfaces } from "@/command/rank";
+
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
@@ -24,10 +29,7 @@ import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { walletClient } from "@/devnet/wallets";
-import { SCOPE_LABEL_KIND } from "@/model/live";
-import { NOTHING_OFFERED } from "@/model/offered";
 import { ActivityList } from "./Activity";
-import { short } from "./addresses";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
 import {
@@ -45,7 +47,6 @@ import { JoinMultisig } from "./MultisigJoin";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import type { RowCommands } from "./RowActions";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
-import type { Holding } from "./tokens";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {

@@ -1,15 +1,18 @@
 import { RiImageLine, RiStackLine } from "@remixicon/react";
+import { formatAmount } from "@sdp/intents-command/model/holdings";
+import { capitalized } from "@sdp/intents-command/model/inputs";
+import { placeName } from "@sdp/intents-command/model/wallet";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
+
 import { useTokenImage } from "@/devnet/token-image";
-import { type Collectible, placeName, type WalletState } from "./data";
-import { capitalized } from "./model/inputs";
+import type { Collectible, WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { RowActions, type RowCommands } from "./RowActions";
-import { formatAmount, SOL_MINT, solBalance } from "./tokens";
+import { SOL_MINT, solBalance } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
   activating: { label: "Activating", tone: "info" },

@@ -1,17 +1,18 @@
 import { RiMore2Line } from "@remixicon/react";
+import type { CommandContext } from "@sdp/intents-command/context";
+import type { Action } from "@sdp/intents-command/model/actions";
+import { capitalized } from "@sdp/intents-command/model/inputs";
+import type { Placement } from "@sdp/intents-command/parse";
+import { type RowAddress, rowActions } from "@sdp/intents-command/row-actions";
+import { templateOf } from "@sdp/intents-command/template";
 import { Button } from "@solana/ui/button";
 import { Menu } from "@solana/ui/menu";
 
-import type { CommandContext } from "@/command/context";
-import type { Placement } from "@/command/parse";
-import { type RowAddress, rowActions } from "@/command/row-actions";
-import { templateOf } from "@/command/template";
-import type { Action } from "@/model/actions";
-import { capitalized } from "@/model/inputs";
+import type { WalletState } from "@/data";
 
 /// What a row needs to start a command for its address in the bar.
 export interface RowCommands {
-  context: CommandContext;
+  context: CommandContext<WalletState>;
   onStart: (placement: Placement) => void;
 }
 

@@ -4,6 +4,22 @@
 // written by clicking alone.
 
 import { RiArrowRightLine } from "@remixicon/react";
+import { acceptedRow, replacedText } from "@sdp/intents-command/accept";
+import type { CommandContext } from "@sdp/intents-command/context";
+import {
+  enterResult,
+  FIRST,
+  type Highlight,
+  highlightedIndex,
+  highlightedRow,
+  steppedHighlight,
+} from "@sdp/intents-command/highlight";
+import { browse } from "@sdp/intents-command/history";
+import { slotPlacement } from "@sdp/intents-command/jump";
+import type { Parsed, Placement, Role } from "@sdp/intents-command/parse";
+import { checked, isComplete } from "@sdp/intents-command/problems";
+import { type Hint, hintAt, type Suggestion } from "@sdp/intents-command/suggest";
+import { wordsOf } from "@sdp/intents-command/words";
 import { Button } from "@solana/ui/button";
 import { GROUP_LABEL, ITEM, LIST_VARS } from "@solana/ui/surfaces";
 import {
@@ -17,21 +33,7 @@ import {
   useState,
 } from "react";
 
-import type { CommandContext } from "@/command/context";
-import {
-  enterResult,
-  FIRST,
-  type Highlight,
-  highlightedIndex,
-  highlightedRow,
-  steppedHighlight,
-} from "@/command/highlight";
-import { browse } from "@/command/history";
-import { acceptedPlacement, slotPlacement } from "@/command/jump";
-import type { Parsed, Placement, Role } from "@/command/parse";
-import { checked, isComplete } from "@/command/problems";
-import { type Hint, hintAt, type Suggestion } from "@/command/suggest";
-import { wordsOf } from "@/command/words";
+import type { WalletState } from "@/data";
 import type { Flow } from "./Flow";
 import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
@@ -40,7 +42,7 @@ interface Props {
   inputRef: RefObject<HTMLInputElement | null>;
   text: string;
   parsed: Parsed;
-  context: CommandContext;
+  context: CommandContext<WalletState>;
   flow: Flow;
   history: string[];
   /** A command written from outside the box, with where its caret goes. */
@@ -105,24 +107,6 @@ function useFocusShortcut(inputRef: RefObject<HTMLInputElement | null>) {
   }, [inputRef]);
 }
 
-/// The words after the caret without the filler words that an accepted row already ends with, such
-/// as the `for` of "sol for " before "for usdc". The row's first word is its value and always stays.
-function withoutRepeat(insert: string, after: string): string {
-  const inserted = wordsOf(insert).slice(1);
-  const following = wordsOf(after);
-  const lower = (text: string) => text.toLowerCase();
-  const overlap = [...inserted.keys()]
-    .map((index) => inserted.length - index)
-    .find((count) =>
-      inserted
-        .slice(-count)
-        .every((word, at) => lower(word.value) === lower(following[at]?.value ?? ""))
-    );
-  const last = overlap === undefined ? undefined : following[overlap - 1];
-
-  return last === undefined ? after : after.slice(last.end).trimStart();
-}
-
 /// The state of the box and what each key does.
 function useCommandBox(props: Props) {
   const [box, setBox] = useState(CLOSED);
@@ -167,25 +151,15 @@ function useCommandBox(props: Props) {
     props.onText(text);
   };
 
-  /// An empty insert, such as leaving the options out, also drops the space before the caret.
-  const replaced = (insert: string) => {
-    const typed = props.text.slice(0, hint.start);
-    const before = insert === "" ? typed.trimEnd() : typed;
-    const after = withoutRepeat(insert, props.text.slice(hint.end).trimStart());
-    return { text: before + insert + after, caret: before.length + insert.length };
-  };
+  const writeReplaced = (placement: Placement) =>
+    write(placement.text, { caret: placement.caret, open: true, browsing: -1 });
 
-  const replace = (insert: string) => {
-    const next = replaced(insert);
-    write(next.text, { caret: next.caret, open: true, browsing: -1 });
-  };
+  const replace = (insert: string) => writeReplaced(replacedText(props.text, hint, insert));
 
-  /// A click writes the whole command again, so the order of the clicks does not show in the text.
   const pick = (insert: string) => {
-    const filled = hint.active?.kind === "slot" ? hint.active.key : null;
-    const placed = acceptedPlacement(replaced(insert).text, filled, insert !== "", props.context);
-    if (placed === null) replace(insert);
-    else props.onPlace(placed);
+    const accepted = acceptedRow(props.text, hint, insert, props.context);
+    if (accepted.kind === "replaced") writeReplaced(accepted.placement);
+    else props.onPlace(accepted.placement);
   };
 
   const type = (text: string, at: number) => {
@@ -466,7 +440,7 @@ function Overlay(props: {
 function SuggestionList(props: {
   id: string;
   hint: Hint;
-  context: CommandContext;
+  context: CommandContext<WalletState>;
   highlight: number;
   /** The key that accepts the highlighted row, which the row names. */
   acceptKey: "Enter" | "Tab";

@@ -1,16 +1,17 @@
 // The page's reads of devnet and the service, as queries. A landed action invalidates the vault's
 // query, so the page reads what the action changed.
 
+import { NOTHING_OFFERED, type Offered } from "@sdp/intents-command/model/offered";
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import type { Contact } from "@/data";
 import { service } from "@/devnet/config";
 import { readMultisig } from "@/devnet/multisig-reading";
+import { discover } from "@/devnet/offered";
 import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
-import { discover, NOTHING_OFFERED, type Offered } from "@/model/offered";
 
 /// Only the owner's actions, which refresh the reads when they land, and incoming transfers change
 /// the vault. So the page reads it again each minute, and when the person comes back to the tab.

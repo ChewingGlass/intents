@@ -1,0 +1,58 @@
+import { describe, expect, it } from "vitest";
+
+import { actionsIn } from "#/model/actions";
+import { testContext } from "#/test/definitions";
+import { USDC_MINT } from "#/test/wallet";
+import { rowActions } from "./row-actions";
+
+const context = testContext();
+const usdc = { kind: "token" as const, address: USDC_MINT, name: "USDC" };
+const ids = (row: Parameters<typeof rowActions>[0]) =>
+  rowActions(row, context).map((offered) => offered.action.id);
+
+describe("rowActions", () => {
+  it("offers a token every action with a mint slot, and no action without one", () => {
+    const mintActions = actionsIn(context.offered, "wallet")
+      .filter((action) =>
+        action.phrase.steps.some((step) => step.kind === "slot" && step.type.kind === "mint")
+      )
+      .map((action) => action.id);
+    expect(ids(usdc)).toEqual(expect.arrayContaining(mintActions));
+    expect(ids(usdc)).toEqual(
+      expect.arrayContaining([
+        "chewing.glass/token.transfer",
+        "chewing.glass/token.swap",
+        "chewing.glass/token.burn",
+        "chewing.glass/labels.add",
+      ])
+    );
+    expect(ids(usdc)).not.toContain("chewing.glass/stake.delegate");
+    expect(ids(usdc)).not.toContain("chewing.glass/registry.approve");
+  });
+
+  it("offers a collectible only the actions that take any addresses", () => {
+    const collectible = { kind: "collectible" as const, address: USDC_MINT, name: "Glass One" };
+    expect(ids(collectible)).toContain("chewing.glass/labels.add");
+    expect(ids(collectible)).not.toContain("chewing.glass/token.transfer");
+  });
+
+  it("writes the token in its slot and puts the caret at the next empty slot", () => {
+    const send = rowActions(usdc, context).find(
+      (offered) => offered.action.id === "chewing.glass/token.transfer"
+    );
+    expect(send?.placement).toEqual({ text: "send usdc to ", caret: 13, slot: "to" });
+  });
+
+  it("fills a label with the row's name, and leaves it empty for a row without one", () => {
+    const label = (name: string | null) =>
+      rowActions({ ...usdc, name }, context).find(
+        (offered) => offered.action.id === "chewing.glass/labels.add"
+      );
+    expect(label("USDC")?.names).toBe(true);
+    expect(label("USDC")?.placement).toEqual({
+      text: `label ${USDC_MINT} as USDC`,
+      caret: `label ${USDC_MINT} as USDC`.length,
+    });
+    expect(label(null)?.placement.text).toBe(`label ${USDC_MINT} as `);
+  });
+});

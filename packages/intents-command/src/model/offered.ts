@@ -1,0 +1,40 @@
+// What the registry offers this vault: each interface with an approved implementation, its
+// definition, the approved implementations, and the organizations' lists that suggest values.
+
+import type { InterfaceDefinition, LabelEntry } from "@sdp/intents-client/service";
+
+export interface OfferedImplementation {
+  id: string;
+  version: string;
+}
+
+export interface Offered {
+  /// Each offered interface's definition, by id without a version, read interfaces too.
+  definitions: ReadonlyMap<string, InterfaceDefinition>;
+  /// The approved implementations of each interface, by the interface's id.
+  implementations: ReadonlyMap<string, readonly OfferedImplementation[]>;
+  /// The entries of each organization list that an interface names in `suggestions`.
+  lists: ReadonlyMap<string, readonly LabelEntry[]>;
+  /// Every organization that the registry lists, for the person to pick from.
+  organizations: string[];
+}
+
+export const NOTHING_OFFERED: Offered = {
+  definitions: new Map(),
+  implementations: new Map(),
+  lists: new Map(),
+  organizations: [],
+};
+
+/// "chewing.glass/token.transfer@1.0.0" as "chewing.glass/token.transfer".
+export function withoutVersion(reference: string): string {
+  return reference.split("@")[0] ?? reference;
+}
+
+/// The labels of the entries of `kind` in the chosen organizations' lists, by address. The first list
+/// that labels an address wins.
+export function labelsOfKind(offered: Offered, kind: string): Map<string, string> {
+  const entries = [...offered.lists.values()].flat().filter((entry) => entry.kind === kind);
+
+  return new Map(entries.reverse().map((entry) => [entry.address, entry.label]));
+}
