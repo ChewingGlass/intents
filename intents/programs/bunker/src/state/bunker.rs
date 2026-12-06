@@ -1,18 +1,28 @@
+use anchor_lang::accounts::Slab;
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{BunkerNonces, Lane, BUNKER_EPOCH_OFFSET, BUNKER_LANES_OFFSET, BUNKER_V1_LEN, LANES};
+use sdp_intents_bunker_text::{
+    BunkerNonces, Lane, ScopeEntry, ScopeMode, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET,
+    BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES, SCOPE_ENTRY_LEN,
+};
+
+use crate::BunkerError;
 
 pub const BUNKER_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_SEED;
 pub const VAULT_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_VAULT_SEED;
-pub const BUNKER_VERSION: u8 = 1;
+pub const BUNKER_VERSION: u8 = 2;
 /// `owner` is an Ed25519 key. A later kind can name a post-quantum key by its hash, and the bunker
 /// verifies a text by the kind that it records.
 pub const OWNER_ED25519: u8 = 0;
 
+/// A bunker's account: this header, then its scope's entries sorted by key.
+pub type Bunker = Slab<BunkerV2, ScopeEntry>;
+
 /// A bunker, at the PDA of `"bunker"` and its owner. Each text that the owner signs names the
-/// nonce of one lane (`sdp_intents_bunker_text::BunkerNonces`).
+/// nonce of one lane (`sdp_intents_bunker_text::BunkerNonces`). `scope_mode` is a
+/// `sdp_intents_bunker_text::ScopeMode`.
 #[account]
 #[repr(C)]
-pub struct BunkerV1 {
+pub struct BunkerV2 {
     pub owner: Address,
     pub version: u8,
     pub owner_kind: u8,
@@ -20,26 +30,36 @@ pub struct BunkerV1 {
     pub lanes: [[u8; 32]; LANES],
     pub bump: u8,
     pub vault_bump: u8,
-    pub reserved: [u8; 4],
+    pub scope_mode: u8,
+    pub reserved: [u8; 3],
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<BunkerV1>() == BUNKER_V1_LEN);
-    assert!(core::mem::align_of::<BunkerV1>() == 1);
-    assert!(core::mem::offset_of!(BunkerV1, owner) == 0);
-    assert!(core::mem::offset_of!(BunkerV1, version) == 32);
-    assert!(core::mem::offset_of!(BunkerV1, owner_kind) == 33);
-    assert!(core::mem::offset_of!(BunkerV1, epoch) == BUNKER_EPOCH_OFFSET);
-    assert!(core::mem::offset_of!(BunkerV1, lanes) == BUNKER_LANES_OFFSET);
-    assert!(core::mem::offset_of!(BunkerV1, bump) == 322);
-    assert!(core::mem::offset_of!(BunkerV1, vault_bump) == 323);
-    assert!(core::mem::offset_of!(BunkerV1, reserved) == 324);
+    assert!(core::mem::size_of::<BunkerV2>() == BUNKER_HEADER_LEN);
+    assert!(core::mem::align_of::<BunkerV2>() == 1);
+    assert!(core::mem::offset_of!(BunkerV2, owner) == 0);
+    assert!(core::mem::offset_of!(BunkerV2, version) == 32);
+    assert!(core::mem::offset_of!(BunkerV2, owner_kind) == 33);
+    assert!(core::mem::offset_of!(BunkerV2, epoch) == BUNKER_EPOCH_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV2, lanes) == BUNKER_LANES_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV2, bump) == 322);
+    assert!(core::mem::offset_of!(BunkerV2, vault_bump) == 323);
+    assert!(core::mem::offset_of!(BunkerV2, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV2, reserved) == 325);
+    assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
+    assert!(core::mem::align_of::<ScopeEntry>() == 1);
+    assert!(Bunker::space_for(0) == 8 + BUNKER_SCOPE_ENTRIES_OFFSET);
+    assert!(Bunker::space_for(2) == 8 + BUNKER_SCOPE_ENTRIES_OFFSET + 2 * SCOPE_ENTRY_LEN);
 };
 
-impl BunkerV1 {
-    /// The only bunker that this program reads: version 1, an Ed25519 owner, and zero reserved bytes.
+impl BunkerV2 {
+    /// The only bunker that this program reads: version 2, an Ed25519 owner, a known scope mode,
+    /// and zero reserved bytes.
     pub fn is_current(&self) -> bool {
-        self.version == BUNKER_VERSION && self.owner_kind == OWNER_ED25519 && self.reserved == [0; 4]
+        self.version == BUNKER_VERSION
+            && self.owner_kind == OWNER_ED25519
+            && ScopeMode::try_from(self.scope_mode).is_ok()
+            && self.reserved == [0; 3]
     }
 
     pub fn nonces(&self) -> BunkerNonces {
@@ -50,7 +70,11 @@ impl BunkerV1 {
         *lane.entry_mut(&mut self.lanes) = value;
     }
 
-    /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes.
+    pub fn scope_mode(&self) -> Result<ScopeMode> {
+        ScopeMode::try_from(self.scope_mode).map_err(|_| BunkerError::WrongVersion.into())
+    }
+
+    /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes and an open scope.
     pub fn opened(owner: Address, bunker: &Address, slot_hash: &[u8; 32], bump: u8, vault_bump: u8) -> Self {
         let nonces = BunkerNonces::opened(&sdp_intents_spec::Address(bunker.to_bytes()), slot_hash);
 
@@ -62,7 +86,8 @@ impl BunkerV1 {
             lanes: nonces.lanes,
             bump,
             vault_bump,
-            reserved: [0; 4],
+            scope_mode: ScopeMode::Open.get(),
+            reserved: [0; 3],
         }
     }
 }

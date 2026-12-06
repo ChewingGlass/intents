@@ -4168,6 +4168,8 @@ dependencies = [
 name = "sdp-intents-bunker-text"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
+ "proptest",
  "sdp-intents-render",
  "sdp-intents-spec",
  "solana-sha256-hasher 3.1.0",

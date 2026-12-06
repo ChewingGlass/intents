@@ -161,6 +161,12 @@ pub mod registry {
         instructions::authorize_intent(ctx, args)
     }
 
+    /// `authorize_intent` for a wallet that limits which intents it runs: a witness must match its
+    /// intent output with the checks that run with it, never as unchecked instructions.
+    pub fn authorize_checked_intent(ctx: &mut Context<CheckIntent>, args: AuthorizeIntentArgs<'_>) -> Result<()> {
+        instructions::authorize_checked_intent(ctx, args)
+    }
+
     /// The guards that `verify_intent` or a check wrote before the span, after it.
     pub fn assert_intent(ctx: &mut Context<AssertIntent>) -> Result<()> {
         instructions::assert_intent(ctx)

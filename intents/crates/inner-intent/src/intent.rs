@@ -54,6 +54,15 @@ pub struct CheckedDigest<'a> {
     pub digest: [u8; 32],
 }
 
+/// Which registry authorization a program asks for. `CheckedOnly` refuses a witness whose intent
+/// output nothing checks when it runs, such as a Squads transaction with no stored checks. The
+/// program picks it from its own state, never from the request.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OutputPolicy {
+    AnyWitness,
+    CheckedOnly,
+}
+
 pub struct PdaRentAllowance {
     pub payer: Address,
     pub max_lamports: u64,
@@ -131,6 +140,7 @@ impl<'a> InnerIntent<'a> {
         owner: &Address,
         signature: &[u8; 64],
         suffix: &[u8],
+        outputs: OutputPolicy,
     ) -> Result<CheckedIntent<'a>, ProgramError> {
         if self.check.get(..8) != Some(&discriminator(b"global:check_intent_digest")[..]) {
             return Err(InnerError::WrongCheck.into());
@@ -141,8 +151,12 @@ impl<'a> InnerIntent<'a> {
         }
 
         let length = u32::try_from(suffix.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
+        let instruction: &[u8] = match outputs {
+            OutputPolicy::AnyWitness => b"global:authorize_intent",
+            OutputPolicy::CheckedOnly => b"global:authorize_checked_intent",
+        };
         let data = [
-            &discriminator(b"global:authorize_intent")[..],
+            &discriminator(instruction)[..],
             self.check.get(8..).ok_or(InnerError::BadData)?,
             owner.as_ref(),
             signature,

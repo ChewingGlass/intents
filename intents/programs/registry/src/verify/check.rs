@@ -34,7 +34,7 @@ use crate::state::organization::OrganizationV1;
 use crate::state::{owned_data, snapshot, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
-use crate::verify::nested::Witnesses;
+use crate::verify::nested::{UncheckedOutputs, Witnesses};
 use crate::verify::{
     check_options, check_unexpired, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
     GuardPlace, SegmentLayout, StatedBumps,
@@ -58,7 +58,7 @@ pub fn check_intent(accounts: &CheckIntent, passed: &[AccountView], args: CheckA
     let checked =
         checked(witnesses.own, witnesses.stated_build, &args, documents, payers, CheckContext { accounts, target })?;
     witnesses.check_stated(&checked.recipe, &[])?;
-    witnesses.check(&checked.recipe, args.outputs, &[])?;
+    witnesses.check(&checked.recipe, args.outputs, &[], UncheckedOutputs::Allowed)?;
 
     checked.returned.map_or(Ok(()), |guards| returned(&guards, &[]))
 }
@@ -67,20 +67,27 @@ pub fn check_intent(accounts: &CheckIntent, passed: &[AccountView], args: CheckA
 /// returned guards when the check returns them ([`returned`]). Message accounts include the amount
 /// mints and the implementation publisher.
 pub fn check_intent_message(accounts: &CheckIntent, passed: &[AccountView], args: CheckArgs<'_>) -> Result<()> {
-    let part = checked_part(accounts, passed, args)?;
+    let part = checked_part(accounts, passed, args, UncheckedOutputs::Allowed)?;
 
     returned(&part.guards.unwrap_or_default(), part.text.as_bytes())
 }
 
 /// [`check_intent_message`] with the SHA-256 of the part in place of the part.
 pub fn check_intent_digest(accounts: &CheckIntent, passed: &[AccountView], args: CheckArgs<'_>) -> Result<()> {
-    let part = checked_part(accounts, passed, args)?;
+    let part = checked_part(accounts, passed, args, UncheckedOutputs::Allowed)?;
 
     returned(&part.guards.unwrap_or_default(), &anchor_lang::sha256(part.text.as_bytes()))
 }
 
-pub fn authorize_intent(accounts: &CheckIntent, passed: &[AccountView], args: AuthorizeIntentArgs<'_>) -> Result<()> {
-    let part = checked_part(accounts, passed, args.check)?;
+/// `unchecked` is `Refused` for a wallet that limits which intents it runs, because nothing at run
+/// time holds an unchecked output to the intent that its witness names.
+pub fn authorize_intent(
+    accounts: &CheckIntent,
+    passed: &[AccountView],
+    args: AuthorizeIntentArgs<'_>,
+    unchecked: UncheckedOutputs,
+) -> Result<()> {
+    let part = checked_part(accounts, passed, args.check, unchecked)?;
     brine_ed25519::verify_strict(&args.owner, &args.signature, &[part.text.as_bytes(), args.suffix])
         .map_err(|_| RegistryError::WrongAuthorization)?;
 
@@ -114,7 +121,12 @@ struct CheckedPart {
     guards: Option<Vec<u8>>,
 }
 
-fn checked_part(accounts: &CheckIntent, passed: &[AccountView], check: CheckArgs<'_>) -> Result<CheckedPart> {
+fn checked_part(
+    accounts: &CheckIntent,
+    passed: &[AccountView],
+    check: CheckArgs<'_>,
+    unchecked: UncheckedOutputs,
+) -> Result<CheckedPart> {
     let interface = accounts.interface_version.document()?;
     let implementation = accounts.implementation_version.document()?;
     let documents = [&*interface, &*implementation];
@@ -134,7 +146,7 @@ fn checked_part(accounts: &CheckIntent, passed: &[AccountView], check: CheckArgs
         .into_iter()
         .chain(names(&recipe, &chain)?)
         .collect();
-    let intents = witnesses.check(&recipe, check.outputs, &labeled)?;
+    let intents = witnesses.check(&recipe, check.outputs, &labeled, unchecked)?;
     let stated_intent = witnesses.check_stated(&recipe, &labeled)?;
     let organization = organization_name(own, &recipe.implementation().id().publisher)?;
     let values = Values {

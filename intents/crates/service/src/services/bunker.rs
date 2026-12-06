@@ -51,10 +51,33 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
         "opened": account.is_some(),
         "lanes": lanes,
         "epochNonce": nonces.map(|nonces| nonces.epoch_nonce().text()),
+        "scope": account.as_ref().map(|account| scope_json(&account.data)).transpose()?,
         "walletRegistered": lookup.as_ref().is_some_and(|lookup| lookup.owner == bunker::BUNKER_PROGRAM
             && bunker::wallet_lookup_owner(&lookup.data) == Some(owner)),
         "relay": service.bunker_relay.as_ref().map(|relay| relay.quote()),
     }))
+}
+
+/// The scope's mode and its entries by name, in the bunker's key order.
+fn scope_json(data: &[u8]) -> Result<Value, ServiceError> {
+    let scope = bunker::StoredScope::parse(data).ok_or_else(|| refused("the bunker's scope does not parse"))?;
+    let entries = scope
+        .entries
+        .iter()
+        .map(|entry| entry.name().map(|name| json!({ "name": name, "kind": entry.kind })))
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| refused("a scope entry's name is not UTF-8"))?;
+
+    Ok(json!({ "mode": scope_mode_name(scope.mode), "entries": entries }))
+}
+
+pub(crate) fn scope_mode_name(mode: bunker::ScopeMode) -> &'static str {
+    match mode {
+        bunker::ScopeMode::Open => "open",
+        bunker::ScopeMode::Scoped => "scoped",
+        bunker::ScopeMode::NarrowOnly => "narrowOnly",
+        bunker::ScopeMode::Frozen => "frozen",
+    }
 }
 
 /// Bunker requests use the vault's book and fund rent from the vault unless another payer is explicit.

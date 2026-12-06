@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 
-use crate::state::{BunkerV1, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED, WALLET_LOOKUP_VERSION};
+use crate::state::{Bunker, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED, WALLET_LOOKUP_VERSION};
 use crate::BunkerError;
 
 #[derive(Accounts)]
@@ -9,7 +9,7 @@ pub struct RegisterWallet {
     pub payer: Signer,
     #[account(seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
-    pub bunker: Account<BunkerV1>,
+    pub bunker: Bunker,
     #[account(seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,
     #[account(init, payer = payer, seeds = [WALLET_LOOKUP_SEED, vault.address().as_ref()], bump)]

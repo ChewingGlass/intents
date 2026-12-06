@@ -15,13 +15,13 @@ use crate::svm::send_plan;
 use crate::upgrade::{compiled, publish_program_documents, Release};
 
 /// The release flow's intent, and its steps' intents, with the vault as the authority.
-struct ReleaseIntents {
+pub(super) struct ReleaseIntents {
     flow: Documents,
     steps: Vec<Vec<u8>>,
     release: Release,
 }
 
-fn release_setup(setup: &mut Setup) -> Result<ReleaseIntents, Failure> {
+pub(super) fn release_setup(setup: &mut Setup) -> Result<ReleaseIntents, Failure> {
     publish_program_documents(&mut setup.svm, &setup.organization)?;
     let release = Release::place(&mut setup.svm, &setup.vault)?;
     // The loader refuses to upgrade a program in the slot that deployed it.
@@ -54,7 +54,7 @@ fn release_setup(setup: &mut Setup) -> Result<ReleaseIntents, Failure> {
 }
 
 /// The proposal of the release at the next index by `setup.voter`.
-fn propose_release(setup: &Setup, intents: &ReleaseIntents, fee_payer: &Address) -> Result<Plan, Failure> {
+pub(super) fn propose_release(setup: &Setup, intents: &ReleaseIntents, fee_payer: &Address) -> Result<Plan, Failure> {
     propose_release_with(setup, intents, fee_payer, &ProposalOptions::default())
 }
 
@@ -70,7 +70,7 @@ fn propose_release_with(
     propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, &intents.steps, options)
 }
 
-fn vote_on_release(setup: &Setup, intents: &ReleaseIntents, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
+pub(super) fn vote_on_release(setup: &Setup, intents: &ReleaseIntents, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
     let witness = Witness {
         interface: &intents.flow.interface,

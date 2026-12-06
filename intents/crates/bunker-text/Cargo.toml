@@ -8,8 +8,12 @@ publish.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+bytemuck.workspace = true
 sdp-intents-render = { path = "../render" }
 sdp-intents-spec = { path = "../spec" }
+
+[dev-dependencies]
+proptest.workspace = true
 
 # `solana-sha256-hasher` hashes with the syscall in a program, and with `sha2` elsewhere.
 [target.'cfg(target_os = "solana")'.dependencies]

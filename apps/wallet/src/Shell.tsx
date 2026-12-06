@@ -2,6 +2,8 @@ import {
   RiAddLine,
   RiContactsBook3Fill,
   RiContactsBook3Line,
+  RiFilter3Fill,
+  RiFilter3Line,
   RiForbidLine,
   RiLogoutBoxRLine,
   RiShieldKeyholeFill,
@@ -11,6 +13,7 @@ import {
   RiWallet3Fill,
   RiWallet3Line,
 } from "@remixicon/react";
+import type { ScopeMode } from "@sdp/intents-client/service";
 import { short } from "@sdp/intents-command/model/addresses";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
@@ -18,6 +21,7 @@ import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
 import { Sidebar } from "@solana/ui/sidebar";
 import { type ReactNode, useState } from "react";
+import { SCOPE_MODE_LABEL } from "@/devnet/scope";
 
 import type { MultisigAccount, WalletState } from "./data";
 
@@ -25,10 +29,12 @@ const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
 const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
 const TeamIcon = icon(RiTeamLine, RiTeamFill);
+const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
 
 export type Route =
   | { page: "wallet" }
   | { page: "contacts" }
+  | { page: "scope" }
   | { page: "join" }
   | { page: "multisig"; name: string };
 
@@ -38,7 +44,7 @@ export function hashOf(route: Route): string {
 
 export function routeOf(hash: string): Route | null {
   if (hash.startsWith("#ms-")) return { page: "multisig", name: decodeURIComponent(hash.slice(4)) };
-  if (hash === "#wallet" || hash === "#contacts" || hash === "#join")
+  if (hash === "#wallet" || hash === "#contacts" || hash === "#scope" || hash === "#join")
     return { page: hash.slice(1) } as Route;
   return null;
 }
@@ -53,6 +59,8 @@ export function waitingOnYou(multisig: MultisigAccount, vault: string): number {
 interface SidebarProps {
   route: Route;
   wallet: WalletState;
+  /** The vault's scope mode, or `null` while it loads. */
+  scopeMode: ScopeMode | null;
   developer: boolean;
   onDeveloper: (on: boolean) => void;
   /** The registry organizations whose actions the page offers. */
@@ -119,6 +127,15 @@ export function AppSidebar(props: SidebarProps) {
           <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
             <ContactsIcon />
             Contacts
+          </Sidebar.Item>
+          <Sidebar.Item href="#scope" selected={is({ page: "scope" })}>
+            <ScopeIcon />
+            Scope
+            {props.scopeMode !== null && props.scopeMode !== "open" && (
+              <Badge size="sm" tone="warning">
+                {SCOPE_MODE_LABEL[props.scopeMode]}
+              </Badge>
+            )}
           </Sidebar.Item>
         </Sidebar.Group>
 

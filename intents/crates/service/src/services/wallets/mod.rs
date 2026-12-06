@@ -1,6 +1,7 @@
 mod bunker;
 pub use bunker::BunkerOwners;
 pub(crate) mod cancel;
+pub(crate) mod scope;
 pub(crate) mod settings;
 mod signed;
 

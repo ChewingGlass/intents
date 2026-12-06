@@ -9,8 +9,16 @@ extern crate alloc;
 
 mod nonce;
 mod policy;
+mod scope;
 pub use nonce::{
-    BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, BUNKER_EPOCH_OFFSET, BUNKER_LANES_OFFSET, BUNKER_V1_LEN, LANES,
+    BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET,
+    BUNKER_SCOPE_MODE_OFFSET, LANES,
+};
+pub use scope::{
+    bunker_account_len, bunker_scope_text, candidate_keys, implementation_key, interface_key, organization_key,
+    organization_name_hash, permits, ExactVersion, ScopeEdit, ScopeEntry, ScopeError,
+    ScopeKind, ScopeMode, ScopeRent, ScopeRule, StoredScope, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET,
+    SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
 };
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,

@@ -102,16 +102,30 @@ impl<'a> Witnesses<'a> {
 
     /// Checks each witness against its intent output, and returns each witness's message in order,
     /// with the outer message's `names`.
-    pub fn check(&self, recipe: &Recipe<'_>, outputs: &[u8], names: &[Name]) -> Result<Vec<String>> {
+    pub fn check(
+        &self,
+        recipe: &Recipe<'_>,
+        outputs: &[u8],
+        names: &[Name],
+        unchecked: UncheckedOutputs,
+    ) -> Result<Vec<String>> {
         let expected = intent_outputs(recipe, outputs).map_err(|_| RegistryError::WrongOutputs)?;
         require!(expected.len() == self.witnesses.len(), RegistryError::WrongWitness);
 
-        expected.iter().zip(&self.witnesses).map(|(output, witness)| witness.check(output, names)).collect()
+        expected.iter().zip(&self.witnesses).map(|(output, witness)| witness.check(output, names, unchecked)).collect()
     }
 }
 
+/// Whether a witness may match an intent output that nothing checks when it runs, such as a
+/// transaction from the Squads app. `authorize_checked_intent` refuses one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum UncheckedOutputs {
+    Allowed,
+    Refused,
+}
+
 impl Witness<'_> {
-    fn check(&self, output: &[u8; 32], names: &[Name]) -> Result<String> {
+    fn check(&self, output: &[u8; 32], names: &[Name], unchecked: UncheckedOutputs) -> Result<String> {
         let [interface_index, implementation_index, interface_version, implementation_version, rest @ ..] =
             self.accounts
         else {
@@ -146,10 +160,10 @@ impl Witness<'_> {
             Some(steps) => CheckedBy::Flow { intent: self.intent, steps },
         };
         let output_of = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by).map_err(refused);
-        require!(
-            output_of(&checked_by)? == *output || output_of(&CheckedBy::Nothing)? == *output,
-            RegistryError::WitnessDiffers
-        );
+        if output_of(&checked_by)? != *output {
+            require!(output_of(&CheckedBy::Nothing)? == *output, RegistryError::WitnessDiffers);
+            require!(unchecked == UncheckedOutputs::Allowed, RegistryError::UncheckedOutput);
+        }
 
         Ok(message)
     }

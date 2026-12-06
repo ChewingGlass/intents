@@ -30,7 +30,7 @@ use pinocchio::Address;
 
 pub use error::InnerError;
 pub use fresh::FreshAccount;
-pub use intent::{CheckedDigest, CheckedIntent, CheckedText, InnerIntent, PdaRentAllowance};
+pub use intent::{CheckedDigest, CheckedIntent, CheckedText, InnerIntent, OutputPolicy, PdaRentAllowance};
 pub use recent::{slot_hash, SLOT_HASHES};
 pub use signer::{PdaSigner, RentPolicy, SignedTextPolicy};
 

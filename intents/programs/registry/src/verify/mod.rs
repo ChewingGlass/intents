@@ -50,6 +50,7 @@ use position::BuiltSpan;
 use roles::{CheckedRoles, SpanPayers};
 
 pub use check::*;
+pub use nested::UncheckedOutputs;
 pub use guards::{assert_guards, assert_intent};
 
 /// Where a check's guards wait between the check and their evaluation, as
@@ -182,7 +183,7 @@ pub fn verify_intent(
     };
     let guards = verified?;
     witnesses.check_stated(&recipe, &[])?;
-    witnesses.check(&recipe, args.outputs, &[])?;
+    witnesses.check(&recipe, args.outputs, &[], nested::UncheckedOutputs::Allowed)?;
 
     // The System program writes the fee payer, which the implementation's table can hold.
     drop(chain);

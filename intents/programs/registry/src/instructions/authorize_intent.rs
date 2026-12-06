@@ -14,5 +14,12 @@ pub struct AuthorizeIntentArgs<'a> {
 pub fn authorize_intent(ctx: &mut Context<CheckIntent>, args: AuthorizeIntentArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::authorize_intent(&ctx.accounts, &passed, args)
+    verify::authorize_intent(&ctx.accounts, &passed, args, verify::UncheckedOutputs::Allowed)
+}
+
+/// `authorize_intent` that also refuses a witness whose intent output nothing checks when it runs.
+pub fn authorize_checked_intent(ctx: &mut Context<CheckIntent>, args: AuthorizeIntentArgs<'_>) -> Result<()> {
+    let passed = ctx.remaining_accounts();
+
+    verify::authorize_intent(&ctx.accounts, &passed, args, verify::UncheckedOutputs::Refused)
 }

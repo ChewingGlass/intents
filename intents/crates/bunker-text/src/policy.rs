@@ -72,7 +72,7 @@ impl MessageWindow {
 
     /// `Valid: <date> <time> to <time> UTC`, with the second date only when the window crosses a
     /// day.
-    fn text(self) -> String {
+    pub(crate) fn text(self) -> String {
         let (from, to) = (DateTime::of(self.issued_at), DateTime::of(self.expires_at));
 
         match from.date == to.date {

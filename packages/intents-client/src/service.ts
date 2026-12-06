@@ -507,7 +507,21 @@ export interface Bunker {
   lanes: BunkerLane[];
   /// The nonce that a settings change or a cancel of every text names, or `null` before `open`.
   epochNonce: string | null;
+  /// The intents that the vault runs, or `null` before `open`.
+  scope: BunkerScope | null;
   relay?: RelayQuote | null;
+}
+
+/// How the owner can change a scope. A mode only moves to a later one in this list.
+export const SCOPE_MODES = ["open", "scoped", "narrowOnly", "frozen"] as const;
+export type ScopeMode = (typeof SCOPE_MODES)[number];
+
+/// A bunker's scope: under `open` every intent runs, and otherwise only an intent whose every
+/// implementation an entry permits. Each entry is a rule such as
+/// `interface:chewing.glass/token.transfer@^1`, in the bunker's key order.
+export interface BunkerScope {
+  mode: ScopeMode;
+  entries: { name: string; kind: number }[];
 }
 
 /// The relay's quote: Kora's fee payer, and what the vault pays for each signature of a relayed
@@ -731,6 +745,23 @@ export function serviceClient(base: string) {
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
       }>(`/v1/wallets/${vault}/settings`, { kind: "submit", authorization, signature }),
+    /// A change of the vault's scope: names to add and remove, and the mode after the change.
+    prepareScope: (
+      vault: string,
+      change: { add: string[]; remove: string[]; mode: ScopeMode },
+      feePayer: string | null
+    ) =>
+      send<{ kind: "sign"; text: string; authorization: unknown }>(`/v1/wallets/${vault}/scope`, {
+        kind: "prepare",
+        ...change,
+        ...relayOrFeePayer(feePayer),
+      }),
+    submitScope: (vault: string, authorization: unknown, signature: string) =>
+      send<{
+        kind: "done";
+        signature: string | null;
+        transaction: NonNullable<Plan["transaction"]> | null;
+      }>(`/v1/wallets/${vault}/scope`, { kind: "submit", authorization, signature }),
     /// `lane` is `null` to cancel every text that has not run.
     prepareCancel: (vault: string, lane: number | null, feePayer: string | null) =>
       send<{

@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_inner_intent::REGISTRY;
 
 use crate::execution::Execution;
-use crate::state::{BunkerV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 use crate::BunkerError;
 
 #[derive(Accounts)]
@@ -10,7 +10,7 @@ pub struct ExecuteCompact {
     // allow-unsigned-write: the registry checks the owner's signature before the lane moves.
     #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
-    pub bunker: Account<BunkerV1>,
+    pub bunker: Bunker,
     #[account(mut, seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,
     #[account(address = REGISTRY @ BunkerError::WrongAccount)]

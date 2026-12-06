@@ -10,11 +10,13 @@ use sdp_intents_spec::Address;
 /// The lanes of a bunker, and so the texts that can wait to run at one time.
 pub const LANES: usize = 8;
 
-/// Where `BunkerV1` (`programs/bunker`) holds the epoch and the lanes, and its size, all without its
-/// 8-byte discriminator. The program asserts each one at compile time.
+/// Where `BunkerV2` (`programs/bunker`) holds the epoch, the lanes and the scope's mode, and the
+/// size of that header, all without its 8-byte discriminator. The program asserts each one at
+/// compile time.
 pub const BUNKER_EPOCH_OFFSET: usize = 34;
 pub const BUNKER_LANES_OFFSET: usize = 66;
-pub const BUNKER_V1_LEN: usize = 328;
+pub const BUNKER_SCOPE_MODE_OFFSET: usize = 324;
+pub const BUNKER_HEADER_LEN: usize = 328;
 
 const LANE_NONCE_TAG: &[u8] = b"sdp-bunker/nonce";
 const EPOCH_NONCE_TAG: &[u8] = b"sdp-bunker/epoch-nonce";

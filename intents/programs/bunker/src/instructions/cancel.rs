@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_cancel_text, CancelScope};
 
-use crate::state::{BunkerV1, BUNKER_SEED, VAULT_SEED};
+use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED};
 use crate::{BunkerError, CLUSTER};
 
 /// Anyone can send the owner's signed cancel. It stops the texts that name the nonce it moves:
@@ -11,7 +11,7 @@ pub struct Cancel {
     // allow-unsigned-write: the handler verifies the owner's signature of the cancel text.
     #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
-    pub bunker: Account<BunkerV1>,
+    pub bunker: Bunker,
     #[account(seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,
 }

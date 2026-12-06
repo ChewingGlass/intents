@@ -16,6 +16,7 @@ mod execution;
 mod fee;
 mod instructions;
 mod policy;
+mod scope_check;
 mod state;
 
 pub use error::BunkerError;
@@ -23,7 +24,7 @@ pub use fee::RelayFeeArgs;
 pub use instructions::*;
 /// The refusals of the intent that the vault runs, from 7000.
 pub use sdp_intents_inner_intent::InnerError;
-pub use state::{BunkerV1, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+pub use state::{Bunker, BunkerV2, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 
 declare_id!("BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC");
 
@@ -40,6 +41,10 @@ pub mod bunker {
 
     pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs) -> Result<()> {
         Configure::handler(ctx, &args)
+    }
+
+    pub fn scope(ctx: &mut Context<Scope>, args: ScopeArgs) -> Result<()> {
+        Scope::handler(ctx, &args)
     }
 
     pub fn cancel(ctx: &mut Context<Cancel>, args: CancelArgs) -> Result<()> {

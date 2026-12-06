@@ -4,12 +4,15 @@
 mod cancel;
 mod compact;
 mod relayed;
+mod scope;
 mod settings;
 pub use cancel::cancel_call;
 pub use sdp_intents_bunker_text::{
     BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
     LANES,
 };
+pub use scope::{scope_call, ScopeChange};
+pub use sdp_intents_bunker_text::{ScopeEntry, ScopeMode, ScopeRule, StoredScope};
 pub use settings::{settings_call, Settings};
 mod wallet;
 
@@ -30,13 +33,15 @@ use sdp_intents_spec::{AccountRole, Address};
 
 pub use sdp_intents_bunker_text::BUNKER_PROGRAM;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
+/// The name of the bunker's account type, whose Anchor discriminator starts its data.
+pub const BUNKER_ACCOUNT: &str = "BunkerV2";
 /// `SysvarS1otHashes111111111111111111111111111`, which `open` reads to seed the bunker's epoch.
 const SLOT_HASHES: Address = Address([
     6, 167, 213, 23, 25, 47, 10, 175, 198, 242, 101, 227, 251, 119, 204, 122, 218, 130, 197, 41, 208, 190, 59, 19, 110,
     45, 0, 85, 32, 0, 0, 0,
 ]);
 
-/// A bunker's account holds an 8-byte discriminator before `BunkerV1`.
+/// A bunker's account holds an 8-byte discriminator before `BunkerV2`.
 const EPOCH_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_EPOCH_OFFSET;
 const LANES_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_LANES_OFFSET;
 /// Canonical rendering, signature verification, and CPI add to the measured top-level plan cost.
@@ -66,7 +71,7 @@ pub fn addresses(owner: &Address) -> Result<BunkerAddresses, String> {
 
 /// The nonces that a bunker's account holds, or `None` when the bytes are not a bunker's.
 pub fn nonces(account_data: &[u8]) -> Option<BunkerNonces> {
-    if account_data.get(..8)? != account_discriminator("BunkerV1") {
+    if account_data.get(..8)? != account_discriminator(BUNKER_ACCOUNT) {
         return None;
     }
 

@@ -16,4 +16,16 @@ pub enum BunkerError {
     BadLane,
     #[msg("The bunker is not a version that this instruction reads")]
     WrongVersion,
+    #[msg("The intent runs an implementation that no entry of the vault's scope permits")]
+    OutOfScope,
+    #[msg("The scope's mode does not allow this change")]
+    ScopeLocked,
+    #[msg("A scope name is not a canonical org:, interface: or impl: rule")]
+    BadScopeName,
+    #[msg("A scope name is longer than the 94 bytes that an entry holds")]
+    ScopeNameTooLong,
+    #[msg("The text adds an entry that the scope holds, removes one that it does not hold, or names one twice")]
+    ScopeEntryConflict,
+    #[msg("The scope text changes nothing")]
+    NoScopeChange,
 }

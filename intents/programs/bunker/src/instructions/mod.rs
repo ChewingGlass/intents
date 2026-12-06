@@ -1,7 +1,9 @@
 mod cancel;
 mod configure;
+mod scope;
 pub use cancel::*;
 pub use configure::*;
+pub use scope::*;
 pub mod execute_compact;
 pub mod execute_compact_with_fee;
 pub mod open;

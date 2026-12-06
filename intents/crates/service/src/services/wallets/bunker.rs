@@ -18,6 +18,8 @@ pub(super) struct Identity {
     pub owner: Address,
     pub nonces: bunker::BunkerNonces,
     pub maximum: bunker::MessageAge,
+    /// The bunker account's data, which holds its scope.
+    pub state: Vec<u8>,
 }
 
 /// The owner of each vault that the service has seen. A vault is a program address of its owner,
@@ -86,7 +88,7 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
     let maximum = sdp_intents_client::bunker::wallet_maximum(&lookup.data)
         .ok_or_else(|| refused("the wallet policy is invalid"))?;
 
-    Ok(Identity { owner, nonces, maximum })
+    Ok(Identity { owner, nonces, maximum, state: control.data.clone() })
 }
 
 pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Value, ServiceError> {

@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::RecentSlot;
 use sdp_intents_inner_intent::SLOT_HASHES;
 
-use crate::state::{BunkerV1, BUNKER_SEED, VAULT_SEED};
+use crate::state::{Bunker, BunkerV2, BUNKER_SEED, VAULT_SEED};
 use crate::BunkerError;
 
 /// Anyone can open a bunker for an owner, because only the owner's signed text moves its funds.
@@ -14,7 +14,7 @@ pub struct Open {
     #[account(mut)]
     pub payer: Signer,
     #[account(init, payer = payer, seeds = [BUNKER_SEED, _owner.as_ref()], bump)]
-    pub bunker: Account<BunkerV1>,
+    pub bunker: Bunker,
     pub system_program: Program<System>,
     #[account(address = SLOT_HASHES @ BunkerError::WrongAccount)]
     pub slot_hashes: UncheckedAccount,
@@ -30,7 +30,7 @@ impl Open {
         };
 
         let address = *ctx.accounts.bunker.address();
-        *ctx.accounts.bunker = BunkerV1::opened(owner, &address, &slot_hash, ctx.bumps.bunker, vault_bump);
+        *ctx.accounts.bunker = BunkerV2::opened(owner, &address, &slot_hash, ctx.bumps.bunker, vault_bump);
 
         Ok(())
     }

@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_settings_text, MessageAge};
 
-use crate::state::{BunkerV1, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+use crate::state::{Bunker, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 use crate::{policy, BunkerError, CLUSTER};
 
 #[derive(Accounts)]
@@ -9,7 +9,7 @@ pub struct Configure {
     // allow-unsigned-write: the owner signs the new policy and the epoch's nonce.
     #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
-    pub bunker: Account<BunkerV1>,
+    pub bunker: Bunker,
     #[account(seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,
     // allow-unsigned-write: the handler verifies the controlling owner's text signature.

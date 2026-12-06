@@ -26,6 +26,7 @@ import {
   vaultKey,
 } from "@/devnet/queries";
 import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
+import { useBunkerScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { walletClient } from "@/devnet/wallets";
@@ -46,6 +47,7 @@ import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import type { RowCommands } from "./RowActions";
+import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
@@ -213,6 +215,7 @@ function ConnectedApp(props: {
   };
   const shared = { developer, wallet, onLanded };
   const cancelling = useCancel(session, onLanded);
+  const scope = useBunkerScope(session.owner.account.address);
   const multisig =
     route.page === "multisig" ? wallet.multisigs.find((m) => m.name === route.name) : undefined;
   const reading = route.page === "multisig" && readingMultisigs.includes(route.name);
@@ -227,6 +230,7 @@ function ConnectedApp(props: {
       <AppSidebar
         route={route}
         wallet={wallet}
+        scopeMode={scope?.mode ?? null}
         developer={developer}
         onDeveloper={setDeveloper}
         organizations={organizations}
@@ -247,6 +251,7 @@ function ConnectedApp(props: {
         />
         {route.page === "wallet" && <WalletPage {...shared} activity={activity} before={before} />}
         {route.page === "contacts" && <ContactsPage {...shared} />}
+        {route.page === "scope" && <ScopePage onLanded={onLanded} />}
         {reading && route.page === "multisig" && (
           <Page title={route.name} description="Reading it from devnet…">
             {null}

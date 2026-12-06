@@ -1,0 +1,367 @@
+//! A bunker's scope against real intents: a send, a paid send, a Squads vote and proposal, and a
+//! stated or witnessed flow. The bunker checks every implementation version account that the
+//! registry reads, and a scoped bunker refuses a witness that nothing checks when it runs.
+
+use anchor_v2_testing::{Keypair, Signer};
+use registry::RegistryError;
+use sdp_intents_check_call::bunker::{scope_call, RelayFee, ScopeChange, ScopeMode, ScopeRule, StoredScope};
+use sdp_intents_planner::Plan;
+use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
+
+use super::release::{propose_release, release_setup, vote_on_release};
+use super::*;
+use crate::intents::spec_address;
+use crate::svm::lamports;
+
+const RENT_SYSVAR: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
+
+const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
+const APPROVE: &str = "interface:chewing.glass/multisig.approve@^1";
+const PROPOSE: &str = "interface:chewing.glass/multisig.propose@^1";
+
+/// The exact entry of a definition: `impl:<id>@<version>`.
+fn exact(definition: &str) -> String {
+    let field = |name: &str| {
+        let (_, rest) = definition.split_once(&format!("\"{name}\": \"")).unwrap_or_default();
+        rest.split_once('"').map(|(value, _)| value.to_owned()).unwrap_or_default()
+    };
+
+    format!("impl:{}@{}", field("id"), field("version"))
+}
+
+/// The owner changes the bunker's scope through the relayer.
+fn set_scope(
+    setup: &mut Setup,
+    owner: &Keypair,
+    relayer: &Keypair,
+    add: &[&str],
+    remove: &[&str],
+    mode: ScopeMode,
+) -> Result<(), Failure> {
+    let owner_address = spec_address(&owner.pubkey());
+    let bunker = bunker_call::addresses(&owner_address).map_err(failure)?.bunker;
+    let data = setup.svm.get_account(&solana(&bunker)).ok_or_else(|| failure("no bunker".to_owned()))?.data;
+    let entries = StoredScope::parse(&data).ok_or_else(|| failure("no scope".to_owned()))?.entries.len();
+    let nonce = bunker_call::nonces(&data).ok_or_else(|| failure("no nonces".to_owned()))?.epoch_nonce();
+    let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
+        .map_err(|error| failure(error.to_string()))?;
+    let window = bunker_call::MessageWindow::new(now, now.saturating_add(60), now, bunker_call::MessageAge::DEFAULT)
+        .map_err(|_| failure("no window".to_owned()))?;
+    let (add, remove) = (rules(add)?, rules(remove)?);
+    let rent_sysvar = setup.svm.get_account(&RENT_SYSVAR).ok_or_else(|| failure("no rent".to_owned()))?.data;
+    let change = ScopeChange {
+        owner: &owner_address,
+        nonce,
+        cluster: "mainnet",
+        window,
+        add: &add,
+        remove: &remove,
+        mode,
+        entries,
+        rent_sysvar: &rent_sysvar,
+    };
+    let call = scope_call(&change).map_err(failure)?;
+
+    send_signed(setup, owner, relayer, &call, &call.text.clone())
+}
+
+fn rules<'a>(names: &[&'a str]) -> Result<Vec<ScopeRule<'a>>, Failure> {
+    names.iter().map(|name| ScopeRule::parse(name).map_err(|error| failure(format!("{error:?}")))).collect()
+}
+
+/// A bunker whose vault holds 3 SOL, with `permissions` in the multisig.
+fn scoped_bunker(permissions: u8) -> Result<(Setup, Keypair, Keypair), Failure> {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, permissions)?;
+    let vault = setup.voter;
+    setup.svm.airdrop(&vault, 2 * SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+
+    Ok((setup, owner, relayer))
+}
+
+/// The plan of a 1 SOL send from the vault to `to` by `implementation`.
+fn send_plan_of(setup: &Setup, relayer: &Keypair, transfer: Transfer, to: &Address) -> Result<Plan, Failure> {
+    let vault = setup.voter;
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+             "implementation": "chewing.glass/{}@^1",
+             "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#,
+        transfer.name()
+    );
+    let documents = compile(
+        &setup.organization,
+        definitions::TOKEN_TRANSFER,
+        transfer.implementation(),
+        &intent,
+        &relayer.pubkey(),
+    )?;
+
+    prepare_for_voter(setup, &documents, &[], &[])
+}
+
+/// The owner's signed send of 1 SOL to a new account, and that account's balance after.
+fn send_one(setup: &mut Setup, owner: &Keypair, relayer: &Keypair, transfer: Transfer) -> Result<u64, Failure> {
+    let to = Address::new_unique();
+    let plan = send_plan_of(setup, relayer, transfer, &to)?;
+    let call = bunker_call(setup, &plan, owner)?;
+    send_signed(setup, owner, relayer, &call, &call.text.clone())?;
+
+    Ok(lamports(&setup.svm, &to))
+}
+
+#[test]
+fn each_kind_of_entry_permits_the_send_and_another_entry_refuses_it() {
+    let system_transfer = exact(definitions::SYSTEM_TRANSFER);
+    let permitting = ["org:chewing.glass", TRANSFER, system_transfer.as_str()];
+    let refusing =
+        ["org:ore.com", "interface:chewing.glass/token.transfer@^2", "impl:chewing.glass/system.token.transfer@1.0.0", APPROVE];
+
+    for entry in permitting {
+        let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+        set_scope(&mut setup, &owner, &relayer, &[entry], &[], ScopeMode::Scoped).unwrap();
+        assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL, "{entry}");
+    }
+
+    for entry in refusing {
+        let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+        set_scope(&mut setup, &owner, &relayer, &[entry], &[], ScopeMode::Scoped).unwrap();
+        let failed = send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap_err();
+        assert!(failed.is(bunker::BunkerError::OutOfScope), "{entry}: {failed}");
+    }
+}
+
+/// An open scope runs every intent whatever its entries hold. A scope with no entries runs none.
+#[test]
+fn open_runs_everything_and_an_empty_scope_runs_nothing() {
+    let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &["org:ore.com"], &[], ScopeMode::Open).unwrap();
+    assert_eq!(send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap(), SOL);
+
+    set_scope(&mut setup, &owner, &relayer, &[], &["org:ore.com"], ScopeMode::Scoped).unwrap();
+    let failed = send_one(&mut setup, &owner, &relayer, Transfer::Static).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+}
+
+/// The ids come from the registry's version accounts. A copy of an in-scope version account at an
+/// address that the registry does not own refuses, and an extra in-scope version account beside
+/// the real one does not hide it.
+#[test]
+fn a_version_account_that_the_registry_does_not_own_never_passes() {
+    let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+    let in_scope = exact(TEST_BUILDER_TRANSFER);
+    set_scope(&mut setup, &owner, &relayer, &[in_scope.as_str()], &[], ScopeMode::Scoped).unwrap();
+
+    let to = Address::new_unique();
+    let builder = send_plan_of(&setup, &relayer, Transfer::Builder, &to).unwrap();
+    let builder_call = bunker_call(&mut setup, &builder, &owner).unwrap();
+    let builder_version = version_account(&builder_call).unwrap();
+    let plan = send_plan_of(&setup, &relayer, Transfer::Static, &to).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let real = version_account(&call).unwrap();
+
+    let forged = Address::new_unique();
+    let mut account = setup.svm.get_account(&solana(&builder_version)).unwrap();
+    account.owner = Address::new_unique();
+    setup.svm.set_account(forged, account).unwrap();
+    let mut spoofed = call.clone();
+    replace_account(&mut spoofed, &real, &spec_address(&forged));
+    let failed = send_signed(&mut setup, &owner, &relayer, &spoofed, &call.text).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::WrongAccount), "{failed}");
+
+    let mut extra = call.clone();
+    let execute = extra.instructions.last_mut().unwrap();
+    execute.accounts.push(sdp_intents_planner::AccountMeta { address: builder_version, role: sdp_intents_spec::AccountRole::Readonly });
+    let failed = send_signed(&mut setup, &owner, &relayer, &extra, &call.text).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+    assert_eq!(lamports(&setup.svm, &to), 0);
+}
+
+/// The implementation version account of the execute, at the check's sixth account.
+fn version_account(call: &BunkerCall) -> Result<sdp_intents_spec::Address, Failure> {
+    let execute = call.instructions.last().ok_or_else(|| failure("no execute".to_owned()))?;
+    execute.accounts.get(4 + 5).map(|meta| meta.address).ok_or_else(|| failure("no version".to_owned()))
+}
+
+fn replace_account(call: &mut BunkerCall, from: &sdp_intents_spec::Address, to: &sdp_intents_spec::Address) {
+    call.instructions.iter_mut().flat_map(|instruction| &mut instruction.accounts).for_each(|meta| {
+        if meta.address == *from {
+            meta.address = *to;
+        }
+    });
+}
+
+/// The paid execute checks the scope as the plain execute does.
+#[test]
+fn the_paid_execute_checks_the_scope() {
+    let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+    let fee = RelayFee {
+        mint: sdp_intents_spec::Address([0; 32]),
+        amount: core::num::NonZeroU64::new(5_000).unwrap(),
+        recipient: spec_address(&relayer.pubkey()),
+    };
+    let paid = |setup: &mut Setup, owner: &Keypair, relayer: &Keypair| {
+        let to = Address::new_unique();
+        let plan = send_plan_of(setup, relayer, Transfer::Static, &to)?;
+        let owner_address = spec_address(&owner.pubkey());
+        let bunker = bunker_call::addresses(&owner_address).map_err(failure)?.bunker;
+        let state = BunkerState {
+            owner: &owner_address,
+            nonces: setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data)),
+            lane: bunker_call::Lane::L0,
+            cluster: "mainnet",
+            issued_at: u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
+                .map_err(|error| failure(error.to_string()))?,
+            maximum: bunker_call::MessageAge::DEFAULT,
+        };
+        let call = BunkerCall::from_plan_with_fee(&plan, &state, Some(&fee), None).map_err(failure)?;
+        send_signed(setup, owner, relayer, &call, &call.text.clone())?;
+
+        Ok::<_, Failure>(lamports(&setup.svm, &to))
+    };
+
+    set_scope(&mut setup, &owner, &relayer, &[APPROVE], &[], ScopeMode::Scoped).unwrap();
+    let failed = paid(&mut setup, &owner, &relayer).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+
+    set_scope(&mut setup, &owner, &relayer, &[TRANSFER], &[], ScopeMode::Scoped).unwrap();
+    assert_eq!(paid(&mut setup, &owner, &relayer).unwrap(), SOL);
+}
+
+/// A scoped member proposes and approves a stored transfer, because both the vote and the stored
+/// intent are in its scope.
+#[test]
+fn a_scoped_member_proposes_and_approves_an_in_scope_transfer() {
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[PROPOSE, APPROVE, TRANSFER], &[], ScopeMode::Frozen).unwrap();
+
+    let plan = propose_plan(&setup, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+
+    let plan = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(APPROVED));
+}
+
+/// The vote is in scope, but the transfer that the proposal stores is built by another
+/// implementation. Proposing it refuses, and approving it after an open bunker proposed it refuses.
+#[test]
+fn a_scoped_member_refuses_an_out_of_scope_stored_intent() {
+    let static_transfer = exact(definitions::SYSTEM_TRANSFER);
+    let scope = [PROPOSE, APPROVE, static_transfer.as_str()];
+
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &scope, &[], ScopeMode::Scoped).unwrap();
+    let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
+
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
+    let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &scope, &[], ScopeMode::Scoped).unwrap();
+
+    let vote = vote_plan_of(&setup, Vote::Approve, NEXT_INDEX, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &vote, &owner).unwrap();
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+}
+
+/// The setup's first transaction holds raw instructions with no stored check. An open bunker
+/// approves it with a transfer as its witness. A scoped bunker refuses it, because nothing holds
+/// the instructions to that transfer when they run.
+#[test]
+fn a_scoped_member_refuses_a_raw_proposal() {
+    let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[APPROVE, TRANSFER], &[], ScopeMode::Scoped).unwrap();
+
+    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    assert!(call.text.contains(NOT_CHECKED), "{}", call.text);
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(RegistryError::UncheckedOutput), "{failed}");
+    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(ACTIVE));
+
+    let (mut open, owner, relayer) = scoped_bunker(VOTE).unwrap();
+    let plan = vote_plan(&open, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut open, &plan, &owner).unwrap();
+    send_signed(&mut open, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(proposal_status(&open, TRANSACTION_INDEX), Some(APPROVED));
+}
+
+const RELEASE: &str = "interface:chewing.glass/program.release@^1";
+const UPGRADE: &str = "interface:chewing.glass/program.upgrade@^1";
+const SET_IDL: &str = "interface:chewing.glass/program.setIdl@^1";
+
+/// A stated flow and a witnessed flow are in scope only when the flow and each step are. A scope
+/// without the IDL step refuses the proposal and the vote.
+#[test]
+fn a_flow_with_one_out_of_scope_step_is_refused() {
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE | EXECUTE).unwrap();
+    let intents = release_setup(&mut setup).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[PROPOSE, APPROVE, RELEASE, UPGRADE], &[], ScopeMode::Scoped).unwrap();
+
+    let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+
+    set_scope(&mut setup, &owner, &relayer, &[SET_IDL], &[], ScopeMode::Scoped).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+
+    set_scope(&mut setup, &owner, &relayer, &[], &[SET_IDL], ScopeMode::NarrowOnly).unwrap();
+    let vote = vote_on_release(&setup, &intents, Vote::Approve, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &vote, &owner).unwrap();
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+}
+
+/// The compute and the size of a bunker send under an open scope, 10 entries, and 500 entries.
+/// Run with `cargo test -p registry --test registry measure_scoped -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_scoped_bunker_send() {
+    for size in [0usize, 10, 500] {
+        let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+        let names: Vec<String> = (0..size.saturating_sub(1))
+            .map(|index| format!("impl:chewing.glass/scope.filler{index}@1.0.0"))
+            .chain((size > 0).then(|| TRANSFER.to_owned()))
+            .collect();
+        for chunk in names.chunks(10) {
+            let add: Vec<&str> = chunk.iter().map(String::as_str).collect();
+            set_scope(&mut setup, &owner, &relayer, &add, &[], ScopeMode::Scoped).unwrap();
+        }
+
+        let to = Address::new_unique();
+        let plan = send_plan_of(&setup, &relayer, Transfer::Static, &to).unwrap();
+        let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+        let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
+        let transaction =
+            bunker_call::signed_transaction(&call, &signature, &spec_address(&relayer.pubkey())).unwrap();
+        let bytes = sdp_intents_program_testing::v1_size(&transaction).unwrap();
+        let sent = sdp_intents_program_testing::send_instructions(
+            &mut setup.svm,
+            &spec_address(&relayer.pubkey()),
+            &transaction.instructions,
+            &[&relayer],
+        )
+        .unwrap();
+        assert_eq!(lamports(&setup.svm, &to), SOL);
+        report_scoped(size, sent.compute_units_consumed, bytes);
+    }
+}
+
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
+fn report_scoped(entries: usize, units: u64, bytes: usize) {
+    let mode = if entries == 0 { "open".to_owned() } else { format!("{entries} entries") };
+    println!("MEASURE bunker send, scope {mode}: {units} CU, {bytes} bytes");
+}

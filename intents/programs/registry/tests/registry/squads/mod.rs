@@ -17,6 +17,7 @@ mod new_account;
 mod propose;
 mod relay_fee;
 mod release;
+mod scope;
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;

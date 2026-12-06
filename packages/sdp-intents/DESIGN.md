@@ -1481,6 +1481,149 @@ shapes of 4.5. A stored message that loads keys from a table executes, and a tab
 refused (`squads/lookup.rs`). A release runs five frames deep under a bunker, in LiteSVM and on a
 mainnet fork (`e2e/squads.mjs`).
 
+#### 4.7.2 Bunker scope
+
+A bunker's owner can limit the vault to a list of intents, and lock the list so that it never
+widens again. The vault then acts as a very explicit multisig of one.
+
+**Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV2, ScopeEntry>`. The header is the
+fixed part: the owner, version 2, the owner's kind, the epoch, the eight lanes, two bumps,
+`scope_mode`, and 3 reserved bytes that must be zero. `const` assertions pin each offset and the
+328-byte size. A `u32` count and the entries follow, sorted by key. Each entry is 128 bytes:
+
+```rust
+#[repr(C)] pub struct ScopeEntry { pub kind: u8, pub key: [u8; 32], pub name_len: u8, pub name: [u8; 94] }
+```
+
+The name is the rule in readable form, so the wallet lists the scope without a lookup. A longer name
+is refused (`ScopeNameTooLong`). The IDL of a slab shows only its header. The service's
+`GET /v1/bunker/{owner}` and the wallet decode the entries.
+
+**Entries.** A rule has one canonical text, and a text in another form is refused:
+
+| Rule | Permits |
+| :-- | :-- |
+| `org:<organization>` | Every implementation that the organization publishes |
+| `interface:<organization>/<name>@^<major>` | Every implementation of the interface at that major version |
+| `impl:<organization>/<name>@<major>.<minor>.<patch>` | One implementation version |
+
+The key is SHA-256 of `sdp-bunker/scope/v1`, the kind byte (1, 2 or 3), the organization's registry
+account (`["org", SHA-256 of the organization]`), the SHA-256 of the name, and the version rule as
+little-endian `u16`s. An organization rule stops after the account. These are the values that a
+registry version account holds, so the check reads no name. `crates/bunker-text/src/scope` pins the
+bytes in a test.
+
+**Check.** Under any mode but open, each execute, paid or not, checks before the registry renders:
+
+1. The bunker reads every account of the check that the registry owns and that holds an
+   `ImplementationV1` discriminator. The registry reads an implementation only from such an account
+   among the accounts that its caller passes. So this covers the intent's own implementation, a
+   flow's, each step's, each stated intent's, each witness's, and each step of a witnessed flow.
+2. For each one, the candidates are the implementation's organization, the interface that it
+   implements at that major version, and the implementation itself. The ids come from the version
+   account, never from the request.
+3. A binary search over the entries finds a candidate, or the execute fails with `OutOfScope`.
+4. The bunker then calls `authorize_checked_intent` in place of `authorize_intent`. It refuses a
+   witness that matches its intent output only as instructions that nothing checks when they run
+   (`UncheckedOutput`), such as a Squads transaction from the Squads app. Nothing would then hold the
+   instructions to the intent that the witness names.
+
+The check over-approximates. A version account that an intent only names, such as the version that
+`registry.remove` closes, must also be in the scope. A scope therefore refuses more, never less.
+
+**Nesting.** Every intent of the tree must pass, outer and inner. A Squads vote binds the stored
+intents that its witness names, and a proposal states its intent, so a scope of
+`{multisig.approve@^1, token.transfer@^1}` lets the vault approve only proposals whose stored intents
+are transfers. A proposal that stores a Kamino deposit fails with `OutOfScope`. A raw proposal with no
+stored check fails with `UncheckedOutput`. A Squads configuration change is an interface of its own,
+such as `multisig.proposeAddMember`, so the scope names it as any other intent. A flow passes only
+when the flow and each step pass.
+
+**Editing.** The `scope` instruction takes names to add and to remove, the mode after the change,
+the window, and the owner's signature. `crates/bunker-text` renders the text that the program and
+every client sign:
+
+```
+change the scope of vault <vault> and cancel every unexecuted text
+remove: org:ore.com
+add: interface:chewing.glass/token.transfer@^1
+add: impl:chewing.glass/orca.whirlpools.swap@1.0.4
+mode: narrow only. Only the intents in the scope run. Entries can only be removed.
+The scope then has 2 entries.
+Rent: up to 0.00089088 SOL from your vault
+
+Network: Devnet
+Nonce: <epoch nonce>
+Valid: <date> <from> to <to> UTC
+```
+
+The bunker parses each name, derives its organization's account, and hashes the key itself. No
+caller supplies a key, so a key and its name always agree, and the stored list is what the owner
+read. A text with no entries outside open mode says `The scope then has no entries, so the vault
+runs no intent.` A large scope takes several texts. Each text names the epoch's nonce and moves it,
+as `configure` does, so it cannot replay and it cancels every unsent text. An add of a held entry,
+a removal of a missing one, or a text that changes nothing fails.
+
+`POST /v1/wallets/{vault}/scope` prepares and submits the text with the two request kinds of the
+settings route. Kora sponsors the fee as it sponsors `configure`. The service checks the mode and
+each entry before the owner signs. The wallet's Scope page, beside Wallet and Contacts in the
+sidebar, lists the entries by name with the mode and changes them. The sidebar item shows the mode
+when it is not open.
+
+**Rent.** The slab resizes to its entries. The vault pays the shortfall of rent by a System transfer
+that it signs, and the slab's `refund` returns a surplus to the vault. The account always holds its
+rent-exempt balance. The text states the rent: up to the growth from the vault, or at least the
+shrink back to it. The relayer never pays: a relayer that paid for an add could have its rent
+refunded to the vault by a later removal.
+
+**Ratchet.**
+
+| Mode | The owner can |
+| :-- | :-- |
+| Open | change anything. Every intent runs. This is the default. |
+| Scoped | add and remove entries |
+| Narrow only | remove entries |
+| Frozen | change nothing, ever |
+
+A mode moves only to a later one in this table, and may skip one. A text adds and removes under the
+current mode, then sets the new mode, so one text can fill the list and lock it.
+
+**What scope does not cover.** A cancel stays allowed in every mode, because it only revokes unsent
+texts. Wallet registration and the settings change of the maximum message age stay allowed too.
+
+**Costs.** A bunker send of 1 SOL, measured in LiteSVM (`squads/scope.rs`):
+
+| Scope | Compute | Transaction |
+| :-- | --: | --: |
+| Open | 116,795 CU | 788 bytes |
+| 10 entries | 117,805 CU | 788 bytes |
+| 500 entries | 117,882 CU | 788 bytes |
+
+The check costs about 1,000 CU, and the search grows with the logarithm of the entries. It adds no
+transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which the vault pays.
+
+**Threat model.** This is a Critical change under SDLC §2: it changes onchain custody logic.
+
+| Threat | Control | Test |
+| :-- | :-- | :-- |
+| An intent outside the scope runs | Every implementation version account must pass | `each_kind_of_entry_permits_the_send_and_another_entry_refuses_it` |
+| A request claims in-scope ids | The ids come only from registry-owned version accounts | `a_version_account_that_the_registry_does_not_own_never_passes` |
+| An extra in-scope account hides an out-of-scope one | The check reads every implementation account | the same test |
+| A nested step or a stored intent is out of scope | Stated intents, witnesses and flow steps pass the same check | `a_flow_with_one_out_of_scope_step_is_refused`, `a_scoped_member_refuses_an_out_of_scope_stored_intent` |
+| A raw Squads proposal runs without its intent's checks | `authorize_checked_intent` refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
+| The paid relay path skips the check | Both executes share `Execution::run_compact` | `the_paid_execute_checks_the_scope` |
+| A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `every_stored_key_is_the_hash_of_its_name`, `a_name_other_than_the_signed_one_is_refused` |
+| A mode loosens, or a locked list grows | The ratchet in `ScopeMode::may_become`, `may_add` and `may_remove` | `a_mode_never_moves_to_a_looser_one`, `narrow_only_removes_and_never_adds`, `frozen_refuses_everything_but_cancel` |
+| A scope text replays | Each text moves the epoch | `a_replayed_scope_text_is_refused` |
+| Rent drains the relayer or strands the vault | The vault pays and receives rent, and the account stays rent-exempt | `the_vault_pays_and_gets_back_the_rent_of_500_entries` |
+| The search misses a held key | Binary search equals a linear scan for random scopes | `binary_search_equals_a_linear_scan` |
+
+| Dependency | Fails | Lies or goes stale | Disappears |
+| :-- | :-- | :-- | :-- |
+| Registry version accounts | The execute fails | The registry writes a version once, so its ids cannot change | No intent of that version runs |
+| Rent sysvar | The text differs and the signature fails | The bunker reads it at execution | The scope cannot change |
+| The service's prepare | No text to sign | The bunker renders the text again and checks the signature | The owner cannot change the scope through it |
+
 ### 4.8 Versions and compatibility
 
 Interfaces and implementations use semver, and a version is published once. An intent can name a
@@ -3000,6 +3143,7 @@ Production is a separate project with its own design document.
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
 | Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |
 | A stated flow and a witnessed flow in Squads v4, and `check_intent_digest` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
+| Bunker scope (4.7.2) | In LiteSVM, a scoped bunker sends, proposes and approves only in-scope intents. An out-of-scope send, stored intent or flow step fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, and every forbidden mode change with `ScopeLocked` (`programs/bunker/tests/scope.rs`, `squads/scope.rs`). |
 | A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a bunker creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
 | Labels (4.5): books, lists, `labels.add`, hints, and spec 1.4 suggestions | In LiteSVM, a transfer prints a label that `labels.add` set, and a bunker's Squads vote reads its stored transaction in the vault's labels and lands. Another book, or a label changed after signing, fails (`programs/registry/tests/registry/labels.rs`, `squads/labels.rs`). |

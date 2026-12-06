@@ -3,12 +3,12 @@ use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, Lane, LaneNonce
 use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy};
 
 use crate::policy;
-use crate::state::{BunkerV1, VAULT_SEED};
+use crate::state::{Bunker, VAULT_SEED};
 use crate::CompactExecuteArgs;
 use crate::{BunkerError, CLUSTER};
 
 pub(crate) struct Execution<'a> {
-    pub bunker: &'a mut Account<BunkerV1>,
+    pub bunker: &'a mut Bunker,
     pub wallet_lookup: &'a UncheckedAccount,
     pub vault_bump: u8,
 }
@@ -22,6 +22,7 @@ impl Execution<'_> {
     ) -> Result<()> {
         let nonce = self.current_nonce(args)?;
         let check = crate::compact::expand(args.invocation, remaining)?;
+        let outputs = crate::scope_check::check(self.bunker, remaining)?;
         let owner = self.bunker.owner;
         let bump = [self.vault_bump];
         let vault_seeds = [VAULT_SEED, owner.as_ref(), &bump];
@@ -32,7 +33,7 @@ impl Execution<'_> {
         let maximum = policy::maximum(self.wallet_lookup.account(), &owner)?;
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee);
-        let checked = inner.authorized(&owner, &args.signature, suffix.as_bytes())?;
+        let checked = inner.authorized(&owner, &args.signature, suffix.as_bytes(), outputs)?;
         self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));
 
         checked.run()

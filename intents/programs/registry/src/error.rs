@@ -136,4 +136,6 @@ pub enum RegistryError {
     SnapshotTooLarge,
     #[msg("A snapshot account that signs must be new: no lamports, no data, and owned by System")]
     SnapshotNotNew,
+    #[msg("A witness matches its intent output only as instructions that nothing checks when they run")]
+    UncheckedOutput,
 }
