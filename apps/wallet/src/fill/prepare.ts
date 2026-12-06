@@ -4,6 +4,7 @@
 // implementation's read binding picks each read's implementation.
 
 import {
+  type BatchedRead,
   type Candidate,
   type InterfaceDefinition,
   type InterfaceRead,
@@ -18,6 +19,7 @@ import { implementationDocument } from "@/devnet/documents";
 import { describeUnknown } from "@/devnet/errors";
 import type { IntentRequest } from "@/devnet/intent";
 import { newKey } from "@/devnet/new-key";
+import { batchedRead } from "@/devnet/reads";
 import type { NewKey } from "@/devnet/send";
 import { serviceCall } from "@/devnet/service-call";
 import { type Action, caretRange, implementationName } from "@/model/actions";
@@ -54,6 +56,20 @@ export type Preparation =
   | { kind: "ready"; prepared: Prepared; matches: Matches }
   | { kind: "problem"; key: string; message: string; matches: Matches };
 
+/// A read that the chosen implementation waits for, as one entry of `POST /v1/reads`.
+export interface PendingRead {
+  read: InterfaceRead;
+  body: BatchedRead;
+}
+
+/// A command whose implementation applies: its inputs, and the reads that fill the rest.
+export interface Applied {
+  action: Action;
+  chosen: Candidate;
+  inputs: Inputs;
+  reads: PendingRead[];
+}
+
 class Problem extends Error {
   constructor(
     readonly key: string,
@@ -82,6 +98,20 @@ class Preparer {
   /// `nested` marks a stated intent, which runs later for another signer. Its implementation's
   /// stated signers stand in for each new key, so the page makes none.
   async intentOf(parsed: Parsed, nested = false): Promise<IntentRequest> {
+    const { action, chosen, inputs, reads } = await this.applied(parsed, nested);
+    const outputs = await Promise.all(
+      reads.map(async (pending) => ({ read: pending.read, outputs: await this.answer(pending) }))
+    );
+
+    return {
+      interface: caretRange(action.id, action.version),
+      implementation: caretRange(chosen.id, chosen.version),
+      inputs: { ...inputs, ...readFilled(action, outputs) },
+    };
+  }
+
+  /// The implementation that applies to the command, its inputs, and the reads that fill the rest.
+  async applied(parsed: Parsed, nested = false): Promise<Applied> {
     const { action } = parsed;
     if (action === null) throw new Problem(VIA, "the command names no action");
 
@@ -95,13 +125,9 @@ class Preparer {
     const inputs = { ...stated, ...this.defaults(action, stated) };
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
     const converted = { ...inputs, ...chosen.inputs };
-    const read = await this.reads(action, chosen, converted, slot);
+    const reads = await this.pendingReads(action, chosen, converted, slot);
 
-    return {
-      interface: caretRange(action.id, action.version),
-      implementation: caretRange(chosen.id, chosen.version),
-      inputs: { ...converted, ...read },
-    };
+    return { action, chosen, inputs: converted, reads };
   }
 
   /// Every input but the defaults: the acting address, new keys, typed values, the scope's value,
@@ -224,41 +250,28 @@ class Preparer {
     return only;
   }
 
-  /// The outputs of each read, as the inputs that they fill.
-  private async reads(
+  /// Each read that the interface declares, with the implementation that the chosen one binds.
+  private async pendingReads(
     action: Action,
     chosen: Candidate,
     inputs: Inputs,
     slot: SlotContext
-  ): Promise<Inputs> {
+  ): Promise<PendingRead[]> {
     const reads = action.definition.reads ?? [];
-    if (reads.length === 0) return {};
+    if (reads.length === 0) return [];
 
     const document = await implementationDocument(chosen.id, chosen.version);
-    const outputs = await Promise.all(
-      reads.map(async (read) => ({
-        read,
-        outputs: await this.readOutputs(read, document.reads?.[read.name], inputs, slot),
-      }))
+    return Promise.all(
+      reads.map((read) => this.pendingRead(read, document.reads?.[read.name], inputs, slot))
     );
-
-    const filled = action.definition.inputs.flatMap((input) => {
-      const role = roleOf(input);
-      if (role.kind !== "read") return [];
-
-      const output = outputs.find((entry) => entry.read.name === role.read)?.outputs[role.output];
-      return [[input.name, output] as const];
-    });
-
-    return Object.fromEntries(filled);
   }
 
-  private async readOutputs(
+  private async pendingRead(
     read: InterfaceRead,
     bound: string | undefined,
     inputs: Inputs,
     slot: SlotContext
-  ) {
+  ): Promise<PendingRead> {
     const definition = this.context.offered.definitions.get(withoutVersion(read.interface));
     if (definition === undefined)
       throw new Problem(`read:${read.name}`, `the registry offers no ${read.interface}`);
@@ -266,9 +279,16 @@ class Preparer {
     const readInputs = readInputsOf(read, definition, inputs, slot);
     try {
       const implementation = bound ?? (await this.readImplementation(read, definition, readInputs));
-      const answer = await serviceCall(() =>
-        service.read({ interface: read.interface, implementation, inputs: readInputs })
-      );
+      return { read, body: { interface: read.interface, implementation, inputs: readInputs } };
+    } catch (error) {
+      throw readProblem(read, error);
+    }
+  }
+
+  /// The read's outputs in base units. Its amounts' decimals join `decimals`.
+  private async answer(pending: PendingRead): Promise<Inputs> {
+    try {
+      const answer = await batchedRead(pending.body);
       for (const value of Object.values(answer.outputs).filter(isReadAmount))
         this.decimals.set(value.mint, value.decimals);
 
@@ -276,11 +296,7 @@ class Preparer {
         Object.entries(answer.outputs).map(([name, value]) => [name, baseUnitsOf(value)])
       );
     } catch (error) {
-      if (error instanceof Problem) throw error;
-      throw new Problem(
-        `read:${read.name}`,
-        `The ${read.name} read failed: ${describeUnknown(error)}`
-      );
+      throw readProblem(pending.read, error);
     }
   }
 
@@ -303,6 +319,25 @@ class Preparer {
 
     return caretRange(only.id, only.version);
   }
+}
+
+function readProblem(read: InterfaceRead, error: unknown): Problem {
+  return error instanceof Problem
+    ? error
+    : new Problem(`read:${read.name}`, `The ${read.name} read failed: ${describeUnknown(error)}`);
+}
+
+/// Each input that a read's output fills.
+function readFilled(action: Action, answered: { read: InterfaceRead; outputs: Inputs }[]): Inputs {
+  const filled = action.definition.inputs.flatMap((input) => {
+    const role = roleOf(input);
+    if (role.kind !== "read") return [];
+
+    const output = answered.find((entry) => entry.read.name === role.read)?.outputs[role.output];
+    return [[input.name, output] as const];
+  });
+
+  return Object.fromEntries(filled);
 }
 
 /// The read's inputs: those the interface binds, then each unbound one from the command's option
@@ -337,6 +372,21 @@ function readInputsOf(
 /// A read returns an amount with its decimals. An input takes its base units.
 function baseUnitsOf(value: unknown): unknown {
   return typeof value === "object" && value !== null && "amount" in value ? value.amount : value;
+}
+
+/// The implementation that applies to the command and the reads it waits for, or null when none
+/// applies. It sends no read.
+export async function appliedCommand(
+  parsed: Parsed,
+  context: CommandContext,
+  feePayer: string
+): Promise<Applied | null> {
+  try {
+    return await new Preparer(context, feePayer).applied(parsed);
+  } catch (error) {
+    if (error instanceof Problem) return null;
+    throw error;
+  }
 }
 
 export async function prepare(

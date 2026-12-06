@@ -305,6 +305,7 @@ function WalletPage(props: {
       offered: props.wallet.offered ?? NOTHING_OFFERED,
       scope: { kind: "wallet" },
       matches: new Map(),
+      fits: new Map(),
       recent: recentInterfaces(history.data?.pages.flatMap((page) => page.transactions) ?? []),
     },
     onStart: setStarted,

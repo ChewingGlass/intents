@@ -24,6 +24,7 @@ import { commandAt, type Parsed, type Placement, parse } from "@/command/parse";
 import { rankedActions, recentInterfaces } from "@/command/rank";
 import { wordsOf } from "@/command/words";
 import { useHistory } from "@/devnet/queries";
+import { fitPlacement, fitsOf, NO_FITS } from "@/fill/fit";
 import type { Matches } from "@/fill/prepare";
 import { type Action, actionsIn } from "@/model/actions";
 import { capitalized } from "@/model/inputs";
@@ -74,6 +75,8 @@ function useCommand(props: Props) {
   const [seen, setSeen] = useState<Placement | null>(null);
   const [history, setHistory] = useState(loadHistory);
   const [matches, setMatches] = useState<Matches>(new Map());
+  const [fits, setFits] = useState<CommandContext["fits"]>(NO_FITS);
+  const placedFits = useRef(new Set<string>());
   const [landed, setLanded] = useState<LandedCommand | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const vaultHistory = useHistory(props.wallet.vault);
@@ -82,6 +85,7 @@ function useCommand(props: Props) {
     offered: props.wallet.offered ?? NOTHING_OFFERED,
     scope: props.scope,
     matches,
+    fits,
     recent: recentInterfaces(vaultHistory.data?.pages.flatMap((page) => page.transactions) ?? []),
   };
   const parsed = parse(wordsOf(text), context);
@@ -97,6 +101,18 @@ function useCommand(props: Props) {
   });
 
   useEffect(() => setMatches(flow.matches), [flow.matches]);
+
+  // A fit writes each command once, so a value that the person removes stays removed.
+  const found = flow.fit;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per fit.
+  useEffect(() => {
+    setFits(fitsOf(found?.fit));
+    if (found === null || placedFits.current.has(found.command)) return;
+
+    placedFits.current.add(found.command);
+    const placement = fitPlacement(parsed, found.fit, context);
+    if (placement !== null) place(placement);
+  }, [found?.command, found?.fit]);
 
   // A landed command clears the box for the next one. The landed card stays under the box.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per landing.

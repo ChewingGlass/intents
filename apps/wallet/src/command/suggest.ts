@@ -5,7 +5,7 @@
 import { type Action, actionsIn, implementationName } from "@/model/actions";
 import { type OptionStep, type SlotStep, type Step, VIA } from "@/model/grammar";
 import { formatAmount } from "@/tokens";
-import { amountHolding, choicesFor, type SlotContext } from "./choices";
+import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
 import { optionAt, type Parsed, parseIn, type Role, typedKey } from "./parse";
 import { rankedActions } from "./rank";
@@ -258,8 +258,8 @@ function optionsHint(
   };
 }
 
-/// The value of an option whose words precede the caret: its slot's choices, and "none" for an
-/// input that may be left out.
+/// The value of an option whose words precede the caret: the choices that fit the command first,
+/// then "none" for an input that may be left out, then the other choices.
 function optionValueHint(
   caret: CaretWord,
   raw: string,
@@ -271,14 +271,16 @@ function optionValueHint(
       ? [{ key: "none", names: [], label: "none", detail: "leave it out", value: "" }]
       : [];
   const choices = choicesFor(option.slot, slot);
-  const items = [...none, ...choices]
+  const fitting = slot.context.fits.get(option.slot.key) ?? [];
+  const fits = (choice: Choice) => fitting.includes(choice.key);
+  const items = [...choices.filter(fits), ...none, ...choices.filter((choice) => !fits(choice))]
     .filter((choice) => offers(caret.typed, choice.key, choice.label, ...choice.names))
     .map((choice) => ({
       id: `${option.slot.key}-${choice.key}`,
       insert: `${typedKey(choice.key, choices) ?? quoted(choice.key)} `,
       word: choice.key,
       label: choice.label,
-      detail: choice.detail,
+      detail: fits(choice) ? `fits · ${choice.detail}` : choice.detail,
     }));
   const typed = caret.typed !== "";
 

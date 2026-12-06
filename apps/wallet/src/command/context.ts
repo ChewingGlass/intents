@@ -17,6 +17,8 @@ export interface CommandContext {
   scope: Scope;
   /// The ids of the implementations that apply, by the interface's id, once the service answers.
   matches: ReadonlyMap<string, readonly string[]>;
+  /// The choices that fit each optional input, by the slot's key, once the wallet tried them.
+  fits: ReadonlyMap<string, readonly string[]>;
   /// The interfaces that the vault used, the most recent first, which the lists of actions rank first.
   recent: readonly string[];
 }

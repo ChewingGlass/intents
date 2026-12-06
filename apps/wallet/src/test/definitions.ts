@@ -76,7 +76,13 @@ const Definition = z.object({
   keywords: z.array(z.string()).optional(),
   postConditions: z.array(z.looseObject({ message: z.string().optional() })),
 });
-const Implementation = z.object({ id: z.string(), version: z.string(), implements: z.string() });
+const Implementation = z.object({
+  id: z.string(),
+  version: z.string(),
+  implements: z.string(),
+  applies: z.array(z.record(z.string(), z.unknown())).optional(),
+  reads: z.record(z.string(), z.string()).optional(),
+});
 const List = z.object({
   id: z.string(),
   labels: z.array(z.object({ address: z.string(), label: z.string(), kind: z.string() })),
@@ -112,6 +118,11 @@ function lists(): Map<string, LabelEntry[]> {
   );
 }
 
+/// Each implementation with its `applies` checks and its read bindings.
+export const IMPLEMENTATION_DOCUMENTS = Object.values(IMPLEMENTATIONS).map((file) =>
+  Implementation.parse(file)
+);
+
 export const OFFERED: Offered = {
   definitions: DEFINITIONS,
   implementations: implementations(),
@@ -129,13 +140,15 @@ export function testContext(
   overrides: Partial<WalletState> = {},
   scope: Scope = { kind: "wallet" },
   matches: ReadonlyMap<string, readonly string[]> = new Map(),
-  recent: readonly string[] = []
+  recent: readonly string[] = [],
+  offered: Offered = OFFERED
 ): CommandContext {
   return {
-    wallet: testWallet({ offered: OFFERED, ...overrides }),
-    offered: OFFERED,
+    wallet: testWallet({ offered, ...overrides }),
+    offered,
     scope,
     matches,
+    fits: new Map(),
     recent,
   };
 }

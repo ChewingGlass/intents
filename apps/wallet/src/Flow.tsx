@@ -16,6 +16,7 @@ import { signOwnerText } from "@/devnet/owner";
 import { useDebounced } from "@/devnet/queries";
 import type { NewKey } from "@/devnet/send";
 import { useSession } from "@/devnet/session-context";
+import { type Fit, fitOf, needsFit, problemAfterFit } from "@/fill/fit";
 import { type Matches, type MatchesCall, prepare } from "@/fill/prepare";
 import { type LandedAmount, landedAmount, type Movement, movementsOf } from "@/model/movements";
 import { inputAddresses } from "@/names";
@@ -26,6 +27,8 @@ import { type Landed, landedOnDevnet } from "./data";
 const PLAN_DEBOUNCE_MS = 500;
 /// A plan's text stays valid for minutes, so a planned preview holds for this long.
 const PLAN_FRESH_MS = 30_000;
+/// Which choices fit a command changes only when the registry or the chain changes.
+const FIT_FRESH_MS = 60_000;
 
 export type Phase = "draft" | "signing" | "landing" | "done";
 
@@ -79,6 +82,8 @@ export interface Flow {
   preview: Preview;
   /// The implementations that the service found to apply, by the interface's id.
   matches: Matches;
+  /// The optional input that fits the command, once the wallet tried its choices.
+  fit: FoundFit | null;
   signature: string | undefined;
   /** Signs once the preview is ready. Returns whether signing started. */
   sign: () => boolean;
@@ -93,6 +98,12 @@ function fingerprint(parsed: Parsed): string {
 }
 
 const EMPTY_MATCHES: Matches = new Map();
+
+/// A fit and the fingerprint of the command that it fits.
+export interface FoundFit {
+  command: string;
+  fit: Fit;
+}
 
 type Planning =
   | { kind: "problem"; key: string; message: string; matches: Matches }
@@ -132,17 +143,42 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
     retry: false,
   });
 
-  return { planned, complete, settled };
+  return { planned, complete, settled, key };
 }
 
-function previewOf(planning: ReturnType<typeof usePlanning>, parsed: Parsed): Preview {
+/// The fit of a command that no implementation applies to, kept by the command's values.
+function useFit(parsed: Parsed, context: CommandContext, planning: ReturnType<typeof usePlanning>) {
+  const session = useSession();
+  const data = planning.planned.data;
+  const wanted = data?.kind === "problem" && needsFit(parsed, data);
+  const found = useQuery({
+    queryKey: ["fit", planning.key],
+    queryFn: () => fitOf(parsed, context, session.bunker.relay.feePayer),
+    enabled: wanted,
+    staleTime: FIT_FRESH_MS,
+    retry: false,
+  });
+
+  return { wanted, found };
+}
+
+function previewOf(
+  planning: ReturnType<typeof usePlanning>,
+  fitting: ReturnType<typeof useFit>,
+  parsed: Parsed
+): Preview {
   const { planned, complete, settled } = planning;
   if (!complete) return { kind: "incomplete" };
   if (planned.isError) return { kind: "failed", message: describeUnknown(planned.error) };
   if (!settled || planned.data === undefined) return { kind: "planning" };
 
   const { data } = planned;
-  if (data.kind === "problem") return { kind: "problem", key: data.key, message: data.message };
+  const fit = fitting.wanted ? fitting.found : null;
+  if (data.kind === "problem" && fit?.isPending) return { kind: "planning" };
+  if (data.kind === "problem") {
+    const problem = fit?.data === undefined ? data : problemAfterFit(parsed, fit.data, data);
+    return { kind: "problem", key: problem.key, message: problem.message };
+  }
 
   const guarantees = data.planned.text.guarantees.flat();
   const movements =
@@ -238,7 +274,9 @@ export function useFlow(
 ): Flow {
   const { signing, phase } = useSigning(onLanded);
   const planning = usePlanning(parsed, context, phase === "draft");
-  const preview = previewOf(planning, parsed);
+  const fitting = useFit(parsed, context, planning);
+  const preview = previewOf(planning, fitting, parsed);
+  const fit = fitting.wanted ? fitting.found.data : undefined;
 
   return {
     phase,
@@ -246,6 +284,7 @@ export function useFlow(
       ? { kind: "failed", message: describeUnknown(signing.error) }
       : preview,
     matches: planning.planned.data?.matches ?? EMPTY_MATCHES,
+    fit: fit === undefined ? null : { command: planning.key, fit },
     signature: signing.data?.signature,
     sign: () => {
       if (preview.kind !== "ready" || phase !== "draft") return false;

@@ -106,7 +106,7 @@ const missingAnswer = () => new Error("the service answered fewer reads than it 
 const asError = (error: unknown) => (error instanceof Error ? error : new Error(String(error)));
 
 /// The outputs of one read in a batch. A read's own error fails as a service call fails.
-async function answered(read: BatchedRead): Promise<AnsweredRead> {
+export async function batchedRead(read: BatchedRead): Promise<AnsweredRead> {
   return serviceCall(async () => {
     const answer = await batched(read);
     if ("error" in answer)
@@ -127,7 +127,7 @@ export async function readApplying(
   const { id, version } = read.definition;
 
   try {
-    const answer = await answered({ interface: caretRange(id, version), inputs });
+    const answer = await batchedRead({ interface: caretRange(id, version), inputs });
     const [chosenId = "", chosenVersion = ""] = answer.implementation.split("@");
     return { outputs: answer.outputs, implementation: caretRange(chosenId, chosenVersion) };
   } catch (error) {
@@ -158,7 +158,7 @@ export async function runRead(
   inputs: ReadOutputs
 ): Promise<ReadOutputs> {
   const { id, version } = read.definition;
-  const answer = await answered({ interface: caretRange(id, version), implementation, inputs });
+  const answer = await batchedRead({ interface: caretRange(id, version), implementation, inputs });
 
   return answer.outputs;
 }

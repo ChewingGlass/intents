@@ -121,6 +121,16 @@ export function slotPlacement(
   return placement(parsed, context, { kind: "slot", key });
 }
 
+/// The command with the option `key` opened after it, and the caret where its value goes.
+export function optionPlacement(
+  parsed: Parsed,
+  key: string,
+  context: CommandContext
+): Placement | null {
+  const option = parsed.action?.phrase.options.find((entry) => entry.slot.key === key);
+  return option === undefined ? null : placement(parsed, context, { kind: "option", option });
+}
+
 /// The first empty slot after `filled`, or else the first empty slot from the start.
 function nextEmpty(steps: Step[], values: Parsed["values"], filled: string | null): string | null {
   const slots = steps.flatMap((step) => (step.kind === "slot" ? [step] : []));

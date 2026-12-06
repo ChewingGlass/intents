@@ -36,6 +36,10 @@ what the command leaves out, and each read that the interface declares fills its
 service's matches pick the implementation, or the command names one after `via`. The implementation
 binds the read implementation of each read. The service renders the text and the guarantees.
 
+When no implementation applies, the wallet tries the listed choices of each optional input that the
+command leaves out (`src/fill/fit.ts`). A choice fits when an implementation applies with it and each
+read answers. The wallet writes one fitting choice into the command, and marks several in the list.
+
 Suggestions come from the input's type and label kind: the held tokens and the organization's lists,
 the label book, and one table of live entries for validators, stake accounts, multisigs and
 proposals (`src/model/live.ts`).
