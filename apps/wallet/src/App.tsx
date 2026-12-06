@@ -2,6 +2,7 @@ import type { KeptOutput } from "@sdp/intents-client/service";
 import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
+import type { Placement } from "@/command/parse";
 import { cancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
@@ -22,6 +23,7 @@ import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { walletClient } from "@/devnet/wallets";
 import { SCOPE_LABEL_KIND } from "@/model/live";
+import { NOTHING_OFFERED } from "@/model/offered";
 import { ActivityList } from "./Activity";
 import { short } from "./addresses";
 import { Connect } from "./Connect";
@@ -39,6 +41,7 @@ import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
+import type { RowCommands } from "./RowActions";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
 import type { Holding } from "./tokens";
 
@@ -292,18 +295,29 @@ function WalletPage(props: {
   activity: Activity[];
   before: Holding[] | null;
 }) {
+  const [started, setStarted] = useState<Placement | null>(null);
+  const commands: RowCommands = {
+    context: {
+      wallet: props.wallet,
+      offered: props.wallet.offered ?? NOTHING_OFFERED,
+      scope: { kind: "wallet" },
+      matches: new Map(),
+    },
+    onStart: setStarted,
+  };
+
   return (
     <Page
       title="Wallet"
       description={<Address value={props.wallet.vault} className="text-strong" />}
     >
       <BalanceCards wallet={props.wallet} />
-      <IntentPanel {...props} scope={{ kind: "wallet" }} />
+      <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} />
       <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
-          <Holdings holdings={props.wallet.holdings} before={props.before} />
+          <Holdings holdings={props.wallet.holdings} before={props.before} commands={commands} />
           <Positions wallet={props.wallet} />
-          <Collectibles wallet={props.wallet} />
+          <Collectibles wallet={props.wallet} commands={commands} />
         </div>
         <ActivityList activity={props.activity} wallet={props.wallet} />
       </div>

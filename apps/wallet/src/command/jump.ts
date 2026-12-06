@@ -6,7 +6,7 @@
 import type { Action } from "@/model/actions";
 import type { OptionStep, SlotStep, Step } from "@/model/grammar";
 import { choicesFor, type SlotContext } from "./choices";
-import type { CommandContext } from "./context";
+import { type CommandContext, topActing } from "./context";
 import { optionAt, type Parsed, type Placement, parse, typedKey } from "./parse";
 import { quoted, wordsOf } from "./words";
 
@@ -127,6 +127,20 @@ function nextEmpty(steps: Step[], values: Parsed["values"], filled: string | nul
   const from = slots.findIndex((step) => step.key === filled) + 1;
   const ordered = [...slots.slice(from), ...slots.slice(0, from)];
   return ordered.find((step) => (values[step.key] ?? "") === "")?.key ?? null;
+}
+
+/// The command of `action` with `values`, written in typed words, with the caret at the next empty
+/// slot after `filled`, or else at the end.
+export function valuesPlacement(
+  action: Action,
+  values: Parsed["values"],
+  filled: string,
+  context: CommandContext
+): Placement | null {
+  const acting = topActing(context);
+  const parsed: Parsed = { action, values, nested: null, acting, roles: [], next: 0 };
+  const key = nextEmpty(action.phrase.steps, values, filled);
+  return placement(parsed, context, key === null ? null : { kind: "slot", key });
 }
 
 /// The command after a click on a row wrote `text`. The caret goes after the option words that end

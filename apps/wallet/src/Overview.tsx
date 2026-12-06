@@ -8,6 +8,7 @@ import { useTokenImage } from "@/devnet/token-image";
 import { type Collectible, placeName, type WalletState } from "./data";
 import { capitalized } from "./model/inputs";
 import type { StakePosition, StakeStatus } from "./positions";
+import { RowActions, type RowCommands } from "./RowActions";
 import { formatAmount, SOL_MINT, solBalance } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
@@ -121,7 +122,13 @@ export function Positions(props: { wallet: WalletState }) {
   );
 }
 
-export function Collectibles({ wallet }: { wallet: WalletState }) {
+export function Collectibles({
+  wallet,
+  commands,
+}: {
+  wallet: WalletState;
+  commands?: RowCommands;
+}) {
   if (wallet.collectibles.length === 0) return null;
 
   return (
@@ -141,6 +148,15 @@ export function Collectibles({ wallet }: { wallet: WalletState }) {
                 {capitalized(collectible.source)} · <Address value={collectible.asset} size="xs" />
               </List.Description>
             </List.Content>
+            {commands !== undefined && (
+              <List.Actions>
+                <RowActions
+                  row={{ kind: "collectible", address: collectible.asset, name: collectible.name }}
+                  commands={commands}
+                  hintLabel={false}
+                />
+              </List.Actions>
+            )}
           </List.Item>
         ))}
       </List.Root>
