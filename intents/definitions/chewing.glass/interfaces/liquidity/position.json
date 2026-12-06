@@ -1,0 +1,80 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.position",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.position": [
+        "1.0.0"
+      ]
+    }
+  },
+  "read": true,
+  "suggestions": "chewing.glass/assets",
+  "inputs": [
+    {
+      "name": "position",
+      "type": "mint",
+      "labelKind": "liquidity.position"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "amountA",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.tokenA}"
+        }
+      }
+    },
+    {
+      "name": "amountB",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.tokenB}"
+        }
+      }
+    },
+    {
+      "name": "lowerPrice",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.tokenB}"
+        }
+      }
+    },
+    {
+      "name": "upperPrice",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.tokenB}"
+        }
+      }
+    },
+    {
+      "name": "inRange",
+      "type": "bool"
+    },
+    {
+      "name": "tokenA",
+      "type": "mint"
+    },
+    {
+      "name": "tokenB",
+      "type": "mint"
+    },
+    {
+      "name": "token",
+      "type": "mint",
+      "labelKind": "position"
+    }
+  ],
+  "display": "State of liquidity position {inputs.position}",
+  "postConditions": []
+}

@@ -1,0 +1,38 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.open",
+  "version": "1.0.0",
+  "suggestions": "chewing.glass/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.open": ["1.0.0"]
+    }
+  },
+  "reads": [
+    { "name": "quote", "interface": "chewing.glass/liquidity.open.quote@^1", "inputs": { "pool": "{inputs.pool}", "tokenA": "{inputs.tokenA}", "tokenB": "{inputs.tokenB}" } }
+  ],
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "position", "type": "mint", "signer": true, "new": true },
+    { "name": "pool", "type": "address", "labelKind": "pool" },
+    { "name": "tokenA", "type": "mint", "labelKind": "mint" },
+    { "name": "tokenB", "type": "mint", "labelKind": "mint" },
+    { "name": "maxA", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenA}" } } },
+    { "name": "maxB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } } },
+    { "name": "lowerPrice", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } } },
+    { "name": "upperPrice", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } } },
+    { "name": "slippageBps", "type": "u16", "default": "100" },
+    { "name": "minPositionTokens", "type": "u64", "from": "{reads.quote.outputs.minPositionTokens}" }
+  ],
+  "outputs": [],
+  "display": "Open liquidity position in {inputs.pool} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}, priced from {inputs.lowerPrice} to {inputs.upperPrice}",
+  "keywords": ["lp", "provide liquidity", "liquidity", "pool", "market make"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenA}", "max": "{inputs.maxA}" } },
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenB}", "max": "{inputs.maxB}" } },
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.position}", "min": "{inputs.minPositionTokens}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ]
+}

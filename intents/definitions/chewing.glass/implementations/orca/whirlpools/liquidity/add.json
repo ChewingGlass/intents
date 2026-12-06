@@ -1,0 +1,83 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.add",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.add@^1",
+  "annotations": {
+    "release": "Whirlpool 8.0.0: increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. The builder refuses mints that are not the pool's two mints in order, and an owner that does not hold the position token."
+  },
+  "message": "add liquidity to Orca Whirlpool position {inputs.position} of {inputs.owner}: deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price",
+  "recipe": {
+    "kind": "program",
+    "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+    "accounts": [
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "position",
+        "address": "{inputs.position}"
+      },
+      {
+        "name": "positionAccount",
+        "address": {
+          "pda": {
+            "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "seeds": [
+              {
+                "value": "position",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.position}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "tokenA",
+        "address": "{inputs.tokenA}"
+      },
+      {
+        "name": "tokenB",
+        "address": "{inputs.tokenB}"
+      }
+    ],
+    "data": [
+      {
+        "value": "faaadb741a5ebb09",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.maxA}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.maxB}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.slippageBps}",
+        "encoding": "u16le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+        "11111111111111111111111111111111",
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      ]
+    }
+  ]
+}

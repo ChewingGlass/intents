@@ -1,0 +1,50 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.position",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.position@^1",
+  "annotations": {
+    "value": "The amounts are what the liquidity holds at the pool's price, rounded down as a withdrawal rounds them. A price is in base units of token B for one whole token A. Wrapped SOL reads as the System program. The fees that the position owes are the outputs of orca.whirlpools.liquidity.collect.quote."
+  },
+  "message": "Orca Whirlpool position {inputs.position} holds about {outputs.amountA} of {outputs.tokenA} and {outputs.amountB} of {outputs.tokenB} in price range {outputs.lowerPrice} to {outputs.upperPrice}, in range {outputs.inRange}",
+  "recipe": {
+    "kind": "program",
+    "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+    "accounts": [
+      {
+        "name": "position",
+        "address": "{inputs.position}"
+      },
+      {
+        "name": "positionAccount",
+        "address": {
+          "pda": {
+            "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "seeds": [
+              {
+                "value": "position",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.position}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "data": [
+      {
+        "value": "3d099bf64da208b6",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  }
+}

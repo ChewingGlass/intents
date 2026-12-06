@@ -1,0 +1,50 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.collect.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.collect.quote@^1",
+  "annotations": {
+    "fees": "The fees at the position's checkpoint and the fee growth inside its range since then, as collect_fees_quote of orca_whirlpools_core computes them. Fees only grow until a collect. Wrapped SOL reads as the System program."
+  },
+  "message": "quote fees {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} owed by Orca Whirlpool position {inputs.position}",
+  "recipe": {
+    "kind": "program",
+    "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+    "accounts": [
+      {
+        "name": "position",
+        "address": "{inputs.position}"
+      },
+      {
+        "name": "positionAccount",
+        "address": {
+          "pda": {
+            "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "seeds": [
+              {
+                "value": "position",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.position}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "data": [
+      {
+        "value": "e94c04d88f59d6d1",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  }
+}

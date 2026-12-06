@@ -1,0 +1,87 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.remove",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.remove@^1",
+  "reads": {
+    "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1"
+  },
+  "annotations": {
+    "release": "Whirlpool 8.0.0: decrease_liquidity_v2 of the share of the position's liquidity, with minA and minB as the program's minimums. Fees stay in the position until a collect."
+  },
+  "message": "withdraw {inputs.shareBps} bps of liquidity of Orca Whirlpool position {inputs.position} as {inputs.tokenA} and {inputs.tokenB} to {inputs.owner}",
+  "recipe": {
+    "kind": "program",
+    "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+    "accounts": [
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "position",
+        "address": "{inputs.position}"
+      },
+      {
+        "name": "positionAccount",
+        "address": {
+          "pda": {
+            "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "seeds": [
+              {
+                "value": "position",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.position}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "tokenA",
+        "address": "{inputs.tokenA}"
+      },
+      {
+        "name": "tokenB",
+        "address": "{inputs.tokenB}"
+      }
+    ],
+    "data": [
+      {
+        "value": "96bf99bcfedbd0af",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.shareBps}",
+        "encoding": "u16le"
+      },
+      {
+        "value": "{inputs.minA}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.minB}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+        "11111111111111111111111111111111",
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+      ]
+    }
+  ]
+}

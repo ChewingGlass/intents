@@ -1,0 +1,100 @@
+{
+  "spec": "sdp-intents@1.9",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.open",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.open@^1",
+  "reads": {
+    "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1"
+  },
+  "annotations": {
+    "release": "Whirlpool 8.0.0: open_position_with_token_extensions with Orca's token metadata, then increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. initialize_dynamic_tick_array, idempotent, creates each tick array of the range that does not exist.",
+    "range": "A price is in base units of token B for one whole token A. The lower price rounds down and the upper price rounds up to the pool's tick spacing, so the position's range holds the typed range.",
+    "rent": "The rent payer funds the position, the position mint, the position token account and each new tick array. A SOL side moves through the owner's temporary wrapped SOL account, which the owner funds and the transaction closes."
+  },
+  "applies": [
+    {
+      "account": "{inputs.pool}",
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+    }
+  ],
+  "message": "open Orca Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, price range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to pool tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price",
+  "recipe": {
+    "kind": "program",
+    "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+    "accounts": [
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "position",
+        "address": "{inputs.position}"
+      },
+      {
+        "name": "pool",
+        "address": "{inputs.pool}"
+      },
+      {
+        "name": "tokenA",
+        "address": "{inputs.tokenA}"
+      },
+      {
+        "name": "tokenB",
+        "address": "{inputs.tokenB}"
+      }
+    ],
+    "data": [
+      {
+        "value": "e5d49e377d3008e1",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.lowerPrice}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.upperPrice}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.maxA}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.maxB}",
+        "encoding": "u64le"
+      },
+      {
+        "value": "{inputs.slippageBps}",
+        "encoding": "u16le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+        "11111111111111111111111111111111",
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      ]
+    }
+  ],
+  "funderSlots": [
+    {
+      "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "dataPrefix": "d42f5f5c726683fa",
+      "account": "0"
+    },
+    {
+      "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "dataPrefix": "2921a5c878e78e32",
+      "account": "1"
+    }
+  ]
+}

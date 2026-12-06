@@ -1,0 +1,75 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.collect",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.collect@^1",
+  "reads": {
+    "quote": "chewing.glass/orca.whirlpools.liquidity.collect.quote@^1"
+  },
+  "annotations": {
+    "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2. Rewards stay in the position."
+  },
+  "message": "collect fees of Orca Whirlpool position {inputs.position} in {inputs.tokenA} and {inputs.tokenB} to {inputs.owner}",
+  "recipe": {
+    "kind": "program",
+    "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+    "accounts": [
+      {
+        "name": "owner",
+        "address": "{inputs.owner}"
+      },
+      {
+        "name": "position",
+        "address": "{inputs.position}"
+      },
+      {
+        "name": "positionAccount",
+        "address": {
+          "pda": {
+            "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "seeds": [
+              {
+                "value": "position",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.position}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "name": "tokenA",
+        "address": "{inputs.tokenA}"
+      },
+      {
+        "name": "tokenB",
+        "address": "{inputs.tokenB}"
+      }
+    ],
+    "data": [
+      {
+        "value": "71119824a87ad759",
+        "encoding": "hex"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "invokesOnly": [
+        "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+        "11111111111111111111111111111111",
+        "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "spec": "sdp-intents@1.12",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.open.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.open.quote@^1",
+  "annotations": {
+    "tokens": "Whirlpool 8.0.0: token_mint_a at 101 and token_mint_b at 181. SOL as the System program reads as wrapped SOL. The quote fails unless token A and token B are the pool's two mints in that order. An open mints one position token."
+  },
+  "applies": [
+    {
+      "account": "{inputs.pool}",
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+    }
+  ],
+  "message": "quote {outputs.minPositionTokens} position token for Orca pool {inputs.pool} of {inputs.tokenA} and {inputs.tokenB}",
+  "recipe": {
+    "kind": "read",
+    "accounts": [
+      {
+        "name": "pool",
+        "address": "{inputs.pool}"
+      },
+      {
+        "name": "systemProgram",
+        "address": "11111111111111111111111111111111"
+      }
+    ],
+    "outputs": {
+      "minPositionTokens": {
+        "ensure": [
+          {
+            "and": [
+              {
+                "equals": [
+                  {
+                    "select": [
+                      {
+                        "equals": [
+                          "{inputs.tokenA}",
+                          "{accounts.systemProgram}"
+                        ]
+                      },
+                      "So11111111111111111111111111111111111111112",
+                      "{inputs.tokenA}"
+                    ]
+                  },
+                  {
+                    "address": {
+                      "account": "{accounts.pool}",
+                      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                      "offset": "101"
+                    }
+                  }
+                ]
+              },
+              {
+                "equals": [
+                  {
+                    "select": [
+                      {
+                        "equals": [
+                          "{inputs.tokenB}",
+                          "{accounts.systemProgram}"
+                        ]
+                      },
+                      "So11111111111111111111111111111111111111112",
+                      "{inputs.tokenB}"
+                    ]
+                  },
+                  {
+                    "address": {
+                      "account": "{accounts.pool}",
+                      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+                      "offset": "181"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "1"
+        ]
+      }
+    }
+  }
+}

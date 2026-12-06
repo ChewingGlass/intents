@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.close",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.close": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "position", "type": "mint", "labelKind": "liquidity.position" }
+  ],
+  "outputs": [],
+  "display": "Retire liquidity position {inputs.position}",
+  "keywords": ["close position", "burn position"],
+  "postConditions": [
+    { "closes": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ]
+}

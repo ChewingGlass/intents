@@ -1,0 +1,30 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.add",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.add": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "position", "type": "mint", "labelKind": "liquidity.position" },
+    { "name": "tokenA", "type": "mint", "labelKind": "mint" },
+    { "name": "tokenB", "type": "mint", "labelKind": "mint" },
+    { "name": "maxA", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenA}" } } },
+    { "name": "maxB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } } },
+    { "name": "slippageBps", "type": "u16", "default": "100" }
+  ],
+  "outputs": [],
+  "display": "Add liquidity to {inputs.position} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}",
+  "keywords": ["lp", "increase liquidity", "top up"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenA}", "max": "{inputs.maxA}" } },
+    { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenB}", "max": "{inputs.maxB}" } },
+    { "noOutflow": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ]
+}

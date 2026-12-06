@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.open.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.open.quote": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "pool", "type": "address" },
+    { "name": "tokenA", "type": "mint" },
+    { "name": "tokenB", "type": "mint" }
+  ],
+  "outputs": [
+    { "name": "minPositionTokens", "type": "u64" }
+  ],
+  "display": "Quote liquidity position in {inputs.pool} for {inputs.tokenA} and {inputs.tokenB}",
+  "postConditions": []
+}

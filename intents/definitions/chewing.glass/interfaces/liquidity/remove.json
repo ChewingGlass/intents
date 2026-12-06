@@ -1,0 +1,33 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.remove",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.remove": ["1.0.0"]
+    }
+  },
+  "reads": [
+    { "name": "quote", "interface": "chewing.glass/liquidity.remove.quote@^1", "inputs": { "position": "{inputs.position}", "shareBps": "{inputs.shareBps}" } }
+  ],
+  "inputs": [
+    { "name": "owner", "type": "address", "signer": true },
+    { "name": "position", "type": "mint", "labelKind": "liquidity.position" },
+    { "name": "shareBps", "type": "u16" },
+    { "name": "tokenA", "type": "mint", "from": "{reads.quote.outputs.tokenA}" },
+    { "name": "tokenB", "type": "mint", "from": "{reads.quote.outputs.tokenB}" },
+    { "name": "minA", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenA}" } }, "from": "{reads.quote.outputs.minA}" },
+    { "name": "minB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } }, "from": "{reads.quote.outputs.minB}" }
+  ],
+  "outputs": [],
+  "display": "Reduce liquidity of {inputs.position} by {inputs.shareBps} bps for at least {inputs.minA} {inputs.tokenA} and {inputs.minB} {inputs.tokenB}",
+  "keywords": ["remove liquidity", "withdraw liquidity", "decrease liquidity"],
+  "postConditions": [
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenA}", "min": "{inputs.minA}" } },
+    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenB}", "min": "{inputs.minB}" } },
+    { "noOutflow": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
+    { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ]
+}

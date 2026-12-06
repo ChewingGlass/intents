@@ -1,0 +1,24 @@
+{
+  "spec": "sdp-intents@1.1",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.collect.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.collect.quote": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "position", "type": "mint" }
+  ],
+  "outputs": [
+    { "name": "minA", "type": "u64", "display": { "amount": { "mint": "{outputs.tokenA}" } } },
+    { "name": "minB", "type": "u64", "display": { "amount": { "mint": "{outputs.tokenB}" } } },
+    { "name": "tokenA", "type": "mint" },
+    { "name": "tokenB", "type": "mint" }
+  ],
+  "display": "Quote fees of {inputs.position}",
+  "postConditions": []
+}

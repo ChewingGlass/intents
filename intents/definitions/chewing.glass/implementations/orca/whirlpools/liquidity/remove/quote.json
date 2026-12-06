@@ -1,0 +1,58 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.liquidity.remove.quote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/liquidity.remove.quote@^1",
+  "annotations": {
+    "price": "The amounts of the share of the liquidity at the pool's price, rounded down, less the slippage. Wrapped SOL reads as the System program. The builder refuses a mint that is not a Whirlpool position."
+  },
+  "message": "quote at least {outputs.minA} of {outputs.tokenA} and {outputs.minB} of {outputs.tokenB} for {inputs.shareBps} bps of Orca Whirlpool position {inputs.position}, less {inputs.slippageBps} bps",
+  "recipe": {
+    "kind": "program",
+    "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+    "accounts": [
+      {
+        "name": "position",
+        "address": "{inputs.position}"
+      },
+      {
+        "name": "positionAccount",
+        "address": {
+          "pda": {
+            "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "seeds": [
+              {
+                "value": "position",
+                "encoding": "utf8"
+              },
+              {
+                "value": "{inputs.position}",
+                "encoding": "address"
+              }
+            ]
+          }
+        }
+      }
+    ],
+    "data": [
+      {
+        "value": "a03ff57bba36138c",
+        "encoding": "hex"
+      },
+      {
+        "value": "{inputs.shareBps}",
+        "encoding": "u16le"
+      },
+      {
+        "value": "{inputs.slippageBps}",
+        "encoding": "u16le"
+      },
+      {
+        "value": "{builder.bumps}",
+        "encoding": "borsh"
+      }
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/liquidity.remove.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.liquidity.remove.quote": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "position", "type": "mint" },
+    { "name": "shareBps", "type": "u16" },
+    { "name": "slippageBps", "type": "u16", "default": "100" }
+  ],
+  "outputs": [
+    { "name": "minA", "type": "u64", "display": { "amount": { "mint": "{outputs.tokenA}" } } },
+    { "name": "minB", "type": "u64", "display": { "amount": { "mint": "{outputs.tokenB}" } } },
+    { "name": "tokenA", "type": "mint" },
+    { "name": "tokenB", "type": "mint" }
+  ],
+  "display": "Quote liquidity reduction of {inputs.position} by {inputs.shareBps} bps",
+  "postConditions": []
+}
