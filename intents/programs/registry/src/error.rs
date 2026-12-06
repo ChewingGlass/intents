@@ -132,4 +132,6 @@ pub enum RegistryError {
     PayerOutsideFunderSlot,
     #[msg("The signature does not authorize the canonical intent text and wallet context")]
     WrongAuthorization,
+    #[msg("The guards and the check's return data exceed 1,024 bytes: pass the snapshot account")]
+    SnapshotTooLarge,
 }

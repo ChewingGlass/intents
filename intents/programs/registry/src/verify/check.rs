@@ -35,7 +35,7 @@ use crate::verify::guards::SegmentGuards;
 use crate::verify::nested::Witnesses;
 use crate::verify::{
     check_options, check_unexpired, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
-    StatedBumps,
+    GuardPlace, SegmentLayout, StatedBumps,
 };
 
 /// The accounts and the built instructions of a check.
@@ -50,47 +50,79 @@ pub fn check_intent(accounts: &CheckIntent, passed: &[AccountView], args: CheckA
     let implementation = accounts.implementation_version.document()?;
     let documents = [&*interface, &*implementation];
     let (fee_payer, rent_payer) = payers(accounts);
+    let (target, passed) = GuardTarget::split(passed, &args.layout)?;
     let witnesses = Witnesses::split(passed, args.nested)?;
     let payers = Payers { fee: &fee_payer, rent: &rent_payer };
-    let recipe = checked(witnesses.own, witnesses.stated_build, &args, documents, payers, accounts)?;
-    witnesses.check_stated(&recipe, &[])?;
+    let checked =
+        checked(witnesses.own, witnesses.stated_build, &args, documents, payers, CheckContext { accounts, target })?;
+    witnesses.check_stated(&checked.recipe, &[])?;
+    witnesses.check(&checked.recipe, args.outputs, &[])?;
 
-    witnesses.check(&recipe, args.outputs, &[]).map(drop)
+    checked.returned.map_or(Ok(()), |guards| returned(&guards, &[]))
 }
 
-/// The return data contains the checked intent text with its implementation identity.
-/// Message accounts include the amount mints and the implementation publisher.
+/// The return data contains the checked intent text with its implementation identity, after the
+/// returned guards when the check returns them ([`returned`]). Message accounts include the amount
+/// mints and the implementation publisher.
 pub fn check_intent_message(accounts: &CheckIntent, passed: &[AccountView], args: CheckArgs<'_>) -> Result<()> {
-    set_return_data(checked_part(accounts, passed, args)?.as_bytes());
+    let part = checked_part(accounts, passed, args)?;
 
-    Ok(())
+    returned(&part.guards.unwrap_or_default(), part.text.as_bytes())
 }
 
-/// [`check_intent_message`] with the SHA-256 of the part as the return data, which holds at most
-/// 1,024 bytes.
+/// [`check_intent_message`] with the SHA-256 of the part in place of the part.
 pub fn check_intent_digest(accounts: &CheckIntent, passed: &[AccountView], args: CheckArgs<'_>) -> Result<()> {
-    set_return_data(&anchor_lang::sha256(checked_part(accounts, passed, args)?.as_bytes()));
+    let part = checked_part(accounts, passed, args)?;
 
-    Ok(())
+    returned(&part.guards.unwrap_or_default(), &anchor_lang::sha256(part.text.as_bytes()))
 }
 
 pub fn authorize_intent(accounts: &CheckIntent, passed: &[AccountView], args: AuthorizeIntentArgs<'_>) -> Result<()> {
     let part = checked_part(accounts, passed, args.check)?;
-    brine_ed25519::verify_strict(&args.owner, &args.signature, &[part.as_bytes(), args.suffix])
+    brine_ed25519::verify_strict(&args.owner, &args.signature, &[part.text.as_bytes(), args.suffix])
         .map_err(|_| RegistryError::WrongAuthorization)?;
+
+    part.guards.map_or(Ok(()), |guards| returned(&guards, &[]))
+}
+
+/// The most return data that a program can set.
+const MAX_RETURN_DATA: usize = 1_024;
+
+/// Sets the return data to the returned guards, then `payload`. The guards are a `u16` length and
+/// the bytes, and none returned is a length of zero. A check with no guards to return and no
+/// payload sets nothing.
+fn returned(guards: &[u8], payload: &[u8]) -> Result<()> {
+    if guards.is_empty() {
+        set_return_data(payload);
+
+        return Ok(());
+    }
+
+    let len = u16::try_from(guards.len()).map_err(|_| RegistryError::SnapshotTooLarge)?;
+    let data = [&len.to_le_bytes()[..], guards, payload].concat();
+    require!(data.len() <= MAX_RETURN_DATA, RegistryError::SnapshotTooLarge);
+    set_return_data(&data);
 
     Ok(())
 }
 
-fn checked_part(accounts: &CheckIntent, passed: &[AccountView], check: CheckArgs<'_>) -> Result<String> {
+/// The intent's part of the message, and the guards that the check returns.
+struct CheckedPart {
+    text: String,
+    guards: Option<Vec<u8>>,
+}
+
+fn checked_part(accounts: &CheckIntent, passed: &[AccountView], check: CheckArgs<'_>) -> Result<CheckedPart> {
     let interface = accounts.interface_version.document()?;
     let implementation = accounts.implementation_version.document()?;
     let documents = [&*interface, &*implementation];
     let (fee_payer, rent_payer) = payers(accounts);
+    let (target, passed) = GuardTarget::split(passed, &check.layout)?;
     let witnesses = Witnesses::split(passed, check.nested)?;
     let own = witnesses.own;
     let payers = Payers { fee: &fee_payer, rent: &rent_payer };
-    let recipe = checked(own, witnesses.stated_build, &check, documents, payers, accounts)?;
+    let Checked { recipe, returned } =
+        checked(own, witnesses.stated_build, &check, documents, payers, CheckContext { accounts, target })?;
 
     let chain = PassedAccounts::borrow(own)?;
 
@@ -114,7 +146,39 @@ fn checked_part(accounts: &CheckIntent, passed: &[AccountView], check: CheckArgs
     };
     let part = values.message(&organization).map_err(not_rendered)?;
 
-    Ok(part.text())
+    Ok(CheckedPart { text: part.text(), guards: returned })
+}
+
+/// Where a check writes its guards: the snapshot account, which comes first among the remaining
+/// accounts with the System program, or the return data.
+enum GuardTarget<'v> {
+    Off,
+    Account(&'v AccountView),
+    Returned,
+}
+
+impl<'v> GuardTarget<'v> {
+    /// The target that the layout names, and the remaining accounts after the snapshot's.
+    fn split(passed: &'v [AccountView], layout: &SegmentLayout) -> Result<(Self, &'v [AccountView])> {
+        match layout.guards {
+            GuardPlace::Off => Ok((Self::Off, passed)),
+            GuardPlace::Returned => Ok((Self::Returned, passed)),
+            GuardPlace::Account => {
+                let [snapshot, system, rest @ ..] = passed else { return Err(RegistryError::WrongAccount.into()) };
+                require!(*system.address() == SYSTEM_PROGRAM, RegistryError::WrongAccount);
+
+                Ok((Self::Account(snapshot), rest))
+            }
+        }
+    }
+}
+
+const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
+
+/// The recipe that a check resolved, and the guards that it returns to the calling program.
+struct Checked<'d> {
+    recipe: Recipe<'d>,
+    returned: Option<Vec<u8>>,
 }
 
 /// The implementation's names. Each address derives here, so each label comes from the approved
@@ -192,8 +256,9 @@ fn checked<'d>(
     args: &CheckArgs<'d>,
     documents: [&'d [u8]; 2],
     payers: Payers<'d>,
-    accounts: &CheckIntent,
-) -> Result<Recipe<'d>> {
+    context: CheckContext<'_>,
+) -> Result<Checked<'d>> {
+    let accounts = context.accounts;
     check_unexpired(args.layout.expires_at)?;
 
     let options = check_options(args.intent)?;
@@ -249,39 +314,42 @@ fn checked<'d>(
     allowed.extend(builder_signers);
     check_signers(&parts.built, passed, &allowed)?;
     check_guarded(&parts, passed, payers.fee, options.assertions)?;
-    require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
 
-    if options.assertions {
-        write_guards(&recipe, &parts, passed, args, accounts)?;
-    }
-
-    Ok(recipe)
-}
-
-/// Writes the guards to the fee payer's snapshot, as `verify_intent` does. No built instruction may
-/// name the snapshot, so only `assert_intent` reads it.
-fn write_guards(
-    recipe: &Recipe<'_>,
-    parts: &Parts<'_>,
-    passed: &[AccountView],
-    args: &CheckArgs<'_>,
-    accounts: &CheckIntent,
-) -> Result<()> {
     let named = named(&parts.built, passed)?;
-    let snapshot = accounts.snapshot.account();
-    let snapshot_address = spec_address(snapshot.address());
-    require!(named.iter().all(|meta| meta.address != snapshot_address), RegistryError::SnapshotInSpan);
-
-    let fee_payer = accounts.fee_payer.account();
-    require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
-
     let guards = SegmentGuards {
-        recipe,
+        recipe: &recipe,
         outputs: args.outputs,
         named: &named,
         guarded: parts.guarded,
         rent_cap: args.layout.rent_cap,
     };
+    let returned = match (context.target, options.assertions) {
+        (GuardTarget::Off, false) => None,
+        (GuardTarget::Returned, true) => Some(guards.snapshot()?),
+        (GuardTarget::Account(snapshot), true) => {
+            write_guards(&guards, accounts.fee_payer.account(), snapshot)?;
+            None
+        }
+        (GuardTarget::Off, true) | (GuardTarget::Returned | GuardTarget::Account(_), false) => {
+            return Err(RegistryError::WrongSegmentLayout.into())
+        }
+    };
+
+    Ok(Checked { recipe, returned })
+}
+
+/// The accounts of a check, and where it writes its guards.
+struct CheckContext<'v> {
+    accounts: &'v CheckIntent,
+    target: GuardTarget<'v>,
+}
+
+/// Writes the guards to the fee payer's snapshot, as `verify_intent` does. No built instruction may
+/// name the snapshot, so only `assert_intent` reads it.
+fn write_guards(guards: &SegmentGuards<'_, '_>, fee_payer: &AccountView, snapshot: &AccountView) -> Result<()> {
+    let snapshot_address = spec_address(snapshot.address());
+    require!(guards.named.iter().all(|meta| meta.address != snapshot_address), RegistryError::SnapshotInSpan);
+    require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
 
     snapshot::write(fee_payer, snapshot, &guards.snapshot()?)
 }

@@ -133,7 +133,7 @@ pub fn unguarded(svm: &LiteSVM, built: u8, rent_cap: u64) -> SegmentLayout {
     let now = data.get(32..40).and_then(|timestamp| timestamp.try_into().ok()).map_or(0, i64::from_le_bytes);
     let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS);
 
-    SegmentLayout { rent_cap, guarded_accounts: 0, built, asserted: false, expires_at }
+    SegmentLayout { rent_cap, guarded_accounts: 0, built, guards: registry::GuardPlace::Off, expires_at }
 }
 
 /// The number of instructions of a plan with no onchain checks, which holds only the built ones.

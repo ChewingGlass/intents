@@ -5,16 +5,19 @@ use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
+use sdp_intents_spec::verify_args::SnapshotPlace;
 use sdp_intents_spec::ASSERT_INTENT;
 
 use crate::check_data::CheckData;
 use crate::{discriminator, InnerError, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
-/// The check's fee payer, rent payer, two indexes, two versions, guard snapshot, and System program.
-const CHECK_FIXED_ACCOUNTS: usize = 8;
-/// The check's fee payer, which funds the guard snapshot, and the snapshot.
+/// The check's fee payer, rent payer, two indexes, and two versions.
+const CHECK_FIXED_ACCOUNTS: usize = 6;
+/// The check's fee payer, which funds a guard snapshot account, and that account, which the System
+/// program follows. A check that returns its guards names neither of the last two.
 const FEE_PAYER: usize = 0;
 const SNAPSHOT: usize = 6;
+const SNAPSHOT_ACCOUNTS: usize = 2;
 
 /// An intent that a PDA may run once the registry checks it.
 pub struct InnerIntent<'a> {
@@ -24,9 +27,19 @@ pub struct InnerIntent<'a> {
     signer: PdaSigner<'a>,
 }
 
-/// An intent that the registry checked, which only [`CheckedIntent::run`] consumes.
+/// An intent that the registry checked, which only [`CheckedIntent::run`] consumes, with the guards
+/// that the check returned when it returns them.
 #[must_use = "a checked intent does nothing until it runs"]
-pub struct CheckedIntent<'a>(InnerIntent<'a>);
+pub struct CheckedIntent<'a> {
+    intent: InnerIntent<'a>,
+    guards: Vec<u8>,
+}
+
+/// What a check returned: its guards, when it returns them, and its own return data.
+struct Returned {
+    guards: Vec<u8>,
+    payload: Vec<u8>,
+}
 
 /// The intent's part of the message, as `check_intent_message` renders it.
 pub struct CheckedText<'a> {
@@ -88,26 +101,28 @@ impl<'a> InnerIntent<'a> {
     /// Calls `check_intent` with the check's data.
     pub fn check(self) -> Result<CheckedIntent<'a>, ProgramError> {
         self.call_named_check(b"global:check_intent")?;
+        let guards = self.returned(false)?.guards;
 
-        Ok(CheckedIntent(self))
+        Ok(CheckedIntent { intent: self, guards })
     }
 
     /// Calls `check_intent_message` with the check's data, and returns the intent's part of the
     /// message that the registry rendered.
     pub fn checked_text(self) -> Result<CheckedText<'a>, ProgramError> {
         self.call_named_check(b"global:check_intent_message")?;
-        let text = registry_return()?.to_vec();
+        let Returned { guards, payload: text } = self.returned(true)?;
 
-        Ok(CheckedText { intent: CheckedIntent(self), text })
+        Ok(CheckedText { intent: CheckedIntent { intent: self, guards }, text })
     }
 
     /// Calls `check_intent_digest` with the check's data, and returns the SHA-256 of the intent's
     /// part of the message that the registry rendered, as [`Self::checked_text`] renders it.
     pub fn checked_digest(self) -> Result<CheckedDigest<'a>, ProgramError> {
         self.call_named_check(b"global:check_intent_digest")?;
-        let digest = registry_return()?.try_into().map_err(|_| InnerError::NoText)?;
+        let Returned { guards, payload } = self.returned(true)?;
+        let digest = payload.try_into().map_err(|_| InnerError::NoText)?;
 
-        Ok(CheckedDigest { intent: CheckedIntent(self), digest })
+        Ok(CheckedDigest { intent: CheckedIntent { intent: self, guards }, digest })
     }
 
     pub fn authorized(
@@ -135,8 +150,35 @@ impl<'a> InnerIntent<'a> {
         ]
         .concat();
         self.call_registry(&data)?;
+        let guards = self.returned(false)?.guards;
 
-        Ok(CheckedIntent(self))
+        Ok(CheckedIntent { intent: self, guards })
+    }
+
+    /// The check's return data, split into the guards that it returns and its own data. A check that
+    /// returns no guards and no data of its own returns nothing to read.
+    fn returned(&self, has_payload: bool) -> Result<Returned, InnerError> {
+        if self.data.place != SnapshotPlace::Returned {
+            let payload = if has_payload { registry_return()? } else { Vec::new() };
+
+            return Ok(Returned { guards: Vec::new(), payload });
+        }
+
+        let data = registry_return()?;
+        let (len, rest) = data.split_first_chunk::<2>().ok_or(InnerError::BadData)?;
+        let (guards, payload) =
+            rest.split_at_checked(usize::from(u16::from_le_bytes(*len))).ok_or(InnerError::BadData)?;
+
+        Ok(Returned { guards: guards.to_vec(), payload: payload.to_vec() })
+    }
+
+    /// Where the accounts that the instructions name by index start: after the snapshot accounts
+    /// when the check writes its guards to the snapshot account.
+    fn indexed_start(&self) -> usize {
+        match self.data.place {
+            SnapshotPlace::Account => CHECK_FIXED_ACCOUNTS.saturating_add(SNAPSHOT_ACCOUNTS),
+            SnapshotPlace::Off | SnapshotPlace::Returned => CHECK_FIXED_ACCOUNTS,
+        }
     }
 
     fn call_named_check(&self, name: &[u8]) -> ProgramResult {
@@ -151,7 +193,8 @@ impl<'a> InnerIntent<'a> {
         let metas: Vec<InstructionAccount<'_>> = (0..)
             .zip(self.accounts)
             .map(|(at, view)| {
-                let writes = (at == FEE_PAYER || at == SNAPSHOT) && view.is_writable();
+                let snapshot = at == SNAPSHOT && self.data.place == SnapshotPlace::Account;
+                let writes = (at == FEE_PAYER || snapshot) && view.is_writable();
 
                 InstructionAccount::new(view.address(), writes, view.is_signer())
             })
@@ -190,27 +233,30 @@ impl<'a> InnerIntent<'a> {
 }
 
 impl CheckedIntent<'_> {
-    /// Runs the checked instructions as the PDA, then `assert_intent` when the check wrote guards.
+    /// Runs the checked instructions as the PDA, then evaluates the guards that the check wrote or
+    /// returned.
     pub fn run(self) -> ProgramResult {
-        let intent = self.0;
-        let indexed = intent.accounts.get(CHECK_FIXED_ACCOUNTS..).ok_or(InnerError::WrongAccount)?;
+        let intent = &self.intent;
+        let indexed = intent.accounts.get(intent.indexed_start()..).ok_or(InnerError::WrongAccount)?;
 
         for instruction in IndexedInstructions::parse(intent.data.instructions).map_err(|_| InnerError::BadData)? {
             let instruction = instruction.map_err(|_| InnerError::BadData)?;
             intent.invoke(&instruction, indexed)?;
         }
 
-        match intent.data.asserted {
-            true => intent.assert(indexed),
-            false => Ok(()),
+        let guarded = indexed.get(intent.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
+
+        match intent.data.place {
+            SnapshotPlace::Off => Ok(()),
+            SnapshotPlace::Account => intent.assert_snapshot(guarded),
+            SnapshotPlace::Returned => assert_guards(&self.guards, guarded),
         }
     }
 }
 
 impl InnerIntent<'_> {
-    /// `assert_intent` with the fee payer, the snapshot, and the guarded accounts.
-    fn assert(&self, indexed: &[AccountView]) -> ProgramResult {
-        let guarded = indexed.get(self.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
+    /// `assert_intent` with the fee payer, the snapshot account, and the guarded accounts.
+    fn assert_snapshot(&self, guarded: &[AccountView]) -> ProgramResult {
         let payer = self.accounts.get(FEE_PAYER).ok_or(InnerError::WrongAccount)?;
         let snapshot = self.accounts.get(SNAPSHOT).ok_or(InnerError::WrongAccount)?;
         let views: Vec<AccountView> = [*payer, *snapshot].into_iter().chain(guarded.iter().copied()).collect();
@@ -220,6 +266,17 @@ impl InnerIntent<'_> {
 
         invoke_signed_with_slice(&instruction, &views, &[])
     }
+}
+
+/// `assert_guards` with the guards that the check returned, and the guarded accounts.
+fn assert_guards(guards: &[u8], guarded: &[AccountView]) -> ProgramResult {
+    let len = u32::try_from(guards.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
+    let data = [&discriminator(b"global:assert_guards")[..], &len, guards].concat();
+    let metas: Vec<InstructionAccount<'_>> =
+        guarded.iter().map(|view| InstructionAccount::new(view.address(), false, false)).collect();
+    let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data: &data };
+
+    invoke_signed_with_slice(&instruction, guarded, &[])
 }
 
 /// What the registry returned, which must come from the registry itself.

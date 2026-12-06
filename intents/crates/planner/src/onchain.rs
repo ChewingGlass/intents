@@ -19,6 +19,8 @@ pub(crate) const PLACEHOLDER_RENT_CAP: u64 = u64::MAX;
 pub(crate) struct OnchainChecks {
     pub(crate) verify: Option<Instruction>,
     pub(crate) assert: Option<Instruction>,
+    /// The bytes of the guards that `verify_intent` writes.
+    pub(crate) guards_len: usize,
 }
 
 pub(crate) struct OnchainInputs<'o, 'a> {
@@ -57,15 +59,16 @@ impl OnchainInputs<'_, '_> {
         let guarded = if options.assertions { guarded_addresses(named.iter().copied(), fee_payer) } else { Vec::new() };
         let signers = span_signers(named, fee_payer);
 
-        if options.assertions {
-            self.check_guards(&guarded, &signers)?;
-        }
+        let guards_len = match options.assertions {
+            true => self.guards_len(&guarded, &signers)?,
+            false => 0,
+        };
 
         let counts = SegmentCounts { built: count(self.built.instructions.len())?, asserted: options.assertions };
         let verify = options.verify_intent.then(|| self.verify_instruction(&guarded, counts)).transpose()?;
         let assert = options.assertions.then(|| assert_intent(fee_payer, &guarded)).transpose()?;
 
-        Ok(OnchainChecks { verify, assert })
+        Ok(OnchainChecks { verify, assert, guards_len })
     }
 
     /// A builder's roles come from its instructions, and a static recipe has none. The intent goes
@@ -103,8 +106,9 @@ impl OnchainInputs<'_, '_> {
         verify.instruction(self.recipe)
     }
 
-    /// Builds the guards that `verify_intent` writes, so a plan that the registry refuses fails here.
-    fn check_guards(&self, guarded: &[Address], signers: &[Address]) -> Result<(), PlanError> {
+    /// The length of the guards that `verify_intent` writes. It builds them, so a plan that the
+    /// registry refuses fails here.
+    fn guards_len(&self, guarded: &[Address], signers: &[Address]) -> Result<usize, PlanError> {
         let accounts = guarded
             .iter()
             .map(|address| {
@@ -127,7 +131,9 @@ impl OnchainInputs<'_, '_> {
             signers,
         };
 
-        guard.snapshot().map(drop).map_err(PlanError::Guard)
+        let snapshot = guard.snapshot().and_then(|snapshot| snapshot.encode()).map_err(PlanError::Guard)?;
+
+        Ok(snapshot.len())
     }
 }
 

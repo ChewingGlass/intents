@@ -6,7 +6,9 @@ use crate::state::index::IndexAccount;
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
 use crate::verify::{self, SegmentLayout};
 
-/// The accounts of `check_intent` and its variants. `verify::check` gives the remaining accounts.
+/// The accounts of `check_intent` and its variants. `verify::check` gives the remaining accounts,
+/// which start with the fee payer's snapshot and the System program when the guards go to the
+/// snapshot account.
 #[derive(Accounts)]
 pub struct CheckIntent {
     pub fee_payer: Signer,
@@ -21,10 +23,6 @@ pub struct CheckIntent {
     pub implementation_index: IndexAccount,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
-    /// The fee payer's guard snapshot (`state::snapshot`), which the check creates when the intent
-    /// keeps its assertions. The fee payer and the snapshot are then writable.
-    pub snapshot: UncheckedAccount,
-    pub system_program: Program<System>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]

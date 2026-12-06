@@ -1,8 +1,10 @@
 use core::ops::Range;
 
+use sdp_intents_spec::verify_args::SnapshotPlace;
+
 use crate::InnerError;
 
-/// The rent cap before the counts and the asserted flag of `SegmentLayout`, and the expiry after
+/// The rent cap before the counts and the snapshot place of `SegmentLayout`, and the expiry after
 /// them.
 const RENT_CAP_LEN: usize = 8;
 const LAYOUT_COUNTS_LEN: usize = 3;
@@ -14,8 +16,8 @@ pub(crate) struct CheckData<'a> {
     pub(crate) expires_at: u64,
     chain_len: usize,
     guarded: usize,
-    /// Whether the check writes the guards, which `assert_intent` evaluates after the run.
-    pub(crate) asserted: bool,
+    /// Where the check puts the guards, which the run evaluates after the instructions.
+    pub(crate) place: SnapshotPlace,
     pub(crate) instructions: &'a [u8],
     /// The book whose labels the message prints, which [`crate::SignedTextPolicy`] judges.
     pub(crate) book: Option<[u8; 32]>,
@@ -35,13 +37,9 @@ impl<'a> CheckData<'a> {
 
         let rent_cap_lamports =
             u64::from_le_bytes(*reader.take(RENT_CAP_LEN)?.first_chunk::<RENT_CAP_LEN>().ok_or(InnerError::BadData)?);
-        let [guarded, _built, asserted] =
+        let [guarded, _built, place] =
             *reader.take(LAYOUT_COUNTS_LEN)?.first_chunk::<LAYOUT_COUNTS_LEN>().ok_or(InnerError::BadData)?;
-        let asserted = match asserted {
-            0 => false,
-            1 => true,
-            _ => return Err(InnerError::BadData),
-        };
+        let place = SnapshotPlace::from_byte(place).ok_or(InnerError::BadData)?;
         let expires_at = u64::from_le_bytes(*reader.take(8)?.first_chunk::<8>().ok_or(InnerError::BadData)?);
         let [chain_len] = *reader.take(1)?.first_chunk::<1>().ok_or(InnerError::BadData)?;
         let instructions = reader.vec()?;
@@ -62,7 +60,7 @@ impl<'a> CheckData<'a> {
             expires_at,
             chain_len: usize::from(chain_len),
             guarded: usize::from(guarded),
-            asserted,
+            place,
             instructions,
             book,
         })

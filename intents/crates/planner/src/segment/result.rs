@@ -92,6 +92,7 @@ impl<'a> SegmentPlanner<'a> {
                 labels: checking.labels,
                 signer_inputs: checking.signer_inputs,
                 kept_outputs: crate::plan::kept_outputs(self.recipe.interface(), &checking.built.outputs),
+                guards_len: onchain.guards_len,
             },
             onchain,
             frozen: checking.built.frozen,

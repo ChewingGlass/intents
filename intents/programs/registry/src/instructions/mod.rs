@@ -7,6 +7,7 @@
 pub mod add_labels;
 pub mod approve_implementation;
 pub mod approve_version;
+pub mod assert_guards;
 pub mod assert_intent;
 pub mod authorize_intent;
 pub mod build_approve_v1;
@@ -47,6 +48,7 @@ pub mod write_buffer;
 pub use add_labels::*;
 pub use approve_implementation::*;
 pub use approve_version::*;
+pub use assert_guards::*;
 pub use assert_intent::*;
 pub use authorize_intent::*;
 pub use build_approve_v1::*;

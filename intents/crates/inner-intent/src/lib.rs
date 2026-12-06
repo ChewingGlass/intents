@@ -1,10 +1,11 @@
 //! An intent that a program runs as its PDA (`DESIGN.md`, 4.7). The registry's `check_intent`, or
 //! `check_intent_message`, proves that the instructions are what the implementation builds for the
-//! intent, and writes the guards of its postconditions to the fee payer's snapshot. The program then
-//! runs them in order, and signs only for its PDA. Last, `assert_intent` evaluates the guards. The
-//! bunker and SDP's ring program both run intents so.
+//! intent, and returns the guards of its postconditions, or writes them to the fee payer's snapshot
+//! account. The program then runs them in order, and signs only for its PDA. Last, `assert_guards`
+//! or `assert_intent` evaluates the guards. The bunker and SDP's ring program both run intents so.
 //!
-//! The accounts are the check's, in its order: eight fixed accounts, then the accounts that the
+//! The accounts are the check's, in its order: six fixed accounts, the snapshot account and the
+//! System program when the check writes the guards there, then the accounts that the
 //! instructions name by index, then any account that only the registry reads. The check's data is
 //! the registry instruction's data as it is, and the instructions are its last argument.
 //!

@@ -948,9 +948,13 @@ because a PDA signs only by CPI.
 intent's instructions for a PDA, such as the ring program of 4.17, calls `check_intent` with the
 built instructions as data, each account an index into its own accounts, and the other arguments of
 `verify_intent`. It checks static and program recipes. When the intent keeps its assertions, the
-check writes the guards to its fee payer's snapshot as `verify_intent` does, and the caller calls
-`assert_intent` after it runs the instructions. No built instruction may name the snapshot. A built
-signer must be a payer, a signer input, or an account that the builder creates.
+check returns the guards to the caller, before the check's own return data, as a `u16` length and
+the bytes. The caller runs the instructions, then passes the guards back to `assert_guards`. A caller
+that passes other bytes weakens only its own check. When the guards and the check's own data exceed
+the 1,024 bytes of return data, the client names the fee payer's snapshot and the System program
+after the six fixed accounts instead (`check-call`), the check writes the guards there as
+`verify_intent` does, and the caller calls `assert_intent`. No built instruction may name the
+snapshot. A built signer must be a payer, a signer input, or an account that the builder creates.
 
 **Bunker.** A bunker (`programs/bunker`) is the simplest such wallet. Its one owner signs text in
 place of transactions, and a browser wallet shows the text as it signs. The vault, a PDA
@@ -1360,7 +1364,9 @@ stored `assert_intent` after the segment evaluates them and closes the snapshot 
 check requires that instruction, so a stored intent's guarantees hold whenever Squads executes it,
 from any client. The snapshot exists only inside one execution, so two transactions of the vault
 never share one. The stored message holds the snapshot, the System program, and the `assert_intent`
-of each segment, so a two-step release proposal grew from under 4,050 bytes to 4,085.
+of each segment, so a two-step release proposal grew from under 4,050 bytes to 4,085. In LiteSVM an
+execution of a stored 1 SOL transfer costs 176,600 compute units, 12,100 more than stage 1, in
+1,696 bytes, 22 fewer, and 23 accounts, the same.
 
 **Not built.**
 

@@ -12,15 +12,18 @@ use sdp_intents_planner::{
     AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
 };
 use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_spec::verify_args::VerifyArgsView;
+use sdp_intents_spec::verify_args::{SnapshotPlace, VerifyArgsView};
 use sdp_intents_spec::{AccountRole, Address};
 
 use crate::bunker::{meta, vec_bytes};
 use crate::text;
 
-/// `verify_intent`'s instructions sysvar, fee payer, rent payer, two indexes, two versions, the
-/// guard snapshot, and the System program.
+/// `verify_intent`'s instructions sysvar, fee payer, rent payer, two indexes, and two versions, then
+/// the guard snapshot and the System program.
+const VERIFY_CHECK_ACCOUNTS: usize = 7;
 const VERIFY_FIXED_ACCOUNTS: usize = 9;
+/// The most return data that a program can set, which holds the guards a check returns.
+const MAX_RETURN_DATA: usize = 1_024;
 
 /// A plan of one intent that is not a step of a flow, with its `verify_intent` and arguments.
 pub struct CheckablePlan<'p> {
@@ -74,6 +77,9 @@ pub struct CheckCall {
     pub expires_at: u64,
     pub rent_cap_lamports: u64,
     pub new_signers: Vec<NewSigner>,
+    /// Where the check puts the guards. `Account` adds the snapshot account and the System program,
+    /// because the guards and the check's own return data exceed the 1,024 bytes of return data.
+    pub guards: SnapshotPlace,
 }
 
 /// A signer input other than the PDA. Its key signs the outer transaction, so the account it names
@@ -109,7 +115,13 @@ impl CheckCall {
         let instructions = &plan.transaction.instructions;
         let verify = instructions.get(position).ok_or("no verify_intent")?;
 
-        let fixed = verify.accounts.get(1..VERIFY_FIXED_ACCOUNTS).ok_or("verify_intent has too few accounts")?;
+        let payload = payload_len(instruction, intent);
+        let place = snapshot_place(arguments.layout.snapshot_place(), intent.guards_len, payload);
+        let fixed_end = match place {
+            SnapshotPlace::Account => VERIFY_FIXED_ACCOUNTS,
+            SnapshotPlace::Off | SnapshotPlace::Returned => VERIFY_CHECK_ACCOUNTS,
+        };
+        let fixed = verify.accounts.get(1..fixed_end).ok_or("verify_intent has too few accounts")?;
         let tail = verify.accounts.get(VERIFY_FIXED_ACCOUNTS..).ok_or("verify_intent has too few accounts")?;
         let witnesses = arguments.witness_accounts().map_err(text)?;
         let witness_start = tail.len().checked_sub(witnesses).ok_or("the witnesses are wrong")?;
@@ -128,7 +140,7 @@ impl CheckCall {
             &vec_bytes(arguments.outputs)?,
             &vec_bytes(arguments.bumps)?,
             &vec_bytes(arguments.builder_bumps)?,
-            arguments.layout.as_bytes(),
+            &arguments.layout.with_snapshot_place(place),
             &[u8::try_from(chain_len).map_err(text)?],
             &vec_bytes(&indexed.bytes)?,
             &vec_bytes(arguments.nested)?,
@@ -170,7 +182,31 @@ impl CheckCall {
             expires_at: arguments.layout.expires_at(),
             rent_cap_lamports: arguments.layout.rent_cap_lamports(),
             new_signers,
+            guards: place,
         })
+    }
+}
+
+/// Where the check puts the guards: in its return data while they fit with what the check returns
+/// itself, and in the fee payer's snapshot account otherwise, which costs two more accounts.
+/// `verified` is the place that `verify_intent` states.
+fn snapshot_place(verified: Option<SnapshotPlace>, guards_len: usize, payload_len: usize) -> SnapshotPlace {
+    let returned = 2usize.saturating_add(guards_len).saturating_add(payload_len);
+
+    match verified {
+        Some(SnapshotPlace::Account) if returned <= MAX_RETURN_DATA => SnapshotPlace::Returned,
+        Some(SnapshotPlace::Account) => SnapshotPlace::Account,
+        Some(place @ (SnapshotPlace::Off | SnapshotPlace::Returned)) => place,
+        None => SnapshotPlace::Off,
+    }
+}
+
+/// The bytes that `instruction` returns besides the guards.
+fn payload_len(instruction: CheckInstruction, intent: &sdp_intents_planner::PlannedIntent) -> usize {
+    match instruction {
+        CheckInstruction::CheckIntent => 0,
+        CheckInstruction::CheckIntentMessage => intent.text.len(),
+        CheckInstruction::CheckIntentDigest => 32,
     }
 }
 
@@ -234,6 +270,18 @@ mod tests {
 
     fn input(name: &str, address: Address, existed: bool) -> SignerInput {
         SignerInput { name: name.to_owned(), address, existed }
+    }
+
+    /// Guards that fit the return data with the check's own data go there, and larger ones go to
+    /// the snapshot account. An intent without guards keeps none.
+    #[test]
+    fn the_guards_go_to_the_return_data_while_they_fit() {
+        let account = Some(SnapshotPlace::Account);
+
+        assert_eq!(snapshot_place(account, 300, 32), SnapshotPlace::Returned);
+        assert_eq!(snapshot_place(account, 990, 32), SnapshotPlace::Returned);
+        assert_eq!(snapshot_place(account, 991, 32), SnapshotPlace::Account);
+        assert_eq!(snapshot_place(Some(SnapshotPlace::Off), 0, 32), SnapshotPlace::Off);
     }
 
     /// The vault signs by seeds, so only the mint signs the outer transaction.

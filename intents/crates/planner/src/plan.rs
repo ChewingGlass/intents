@@ -62,6 +62,9 @@ pub struct PlannedIntent {
     pub signer_inputs: Vec<SignerInput>,
     /// Each output that names a label kind, with its value, so a client can keep the account.
     pub kept_outputs: Vec<KeptOutput>,
+    /// The bytes of the guards that the registry writes or returns, zero when the intent keeps no
+    /// assertions. A program's check returns them only while they fit its return data.
+    pub guards_len: usize,
 }
 
 /// An output that the interface gives a label kind, such as a new multisig, and its value as text.

@@ -19,7 +19,7 @@ extern crate alloc;
 
 pub use error::RegistryError;
 pub use instructions::*;
-pub use verify::SegmentLayout;
+pub use verify::{GuardPlace, SegmentLayout};
 
 declare_id!("RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g");
 
@@ -164,6 +164,12 @@ pub mod registry {
     /// The guards that `verify_intent` or a check wrote before the span, after it.
     pub fn assert_intent(ctx: &mut Context<AssertIntent>) -> Result<()> {
         instructions::assert_intent(ctx)
+    }
+
+    /// The guards that a check returned to the calling program, after the program ran the
+    /// instructions.
+    pub fn assert_guards(ctx: &mut Context<AssertGuards>, args: AssertGuardsArgs<'_>) -> Result<()> {
+        instructions::assert_guards(ctx, args)
     }
 
     pub fn build_approve_v1(ctx: &mut Context<BuildRegistryChangeV1>, args: BuildApprovalV1Args<'_>) -> Result<()> {

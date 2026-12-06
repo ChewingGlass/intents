@@ -50,10 +50,21 @@ use position::BuiltSpan;
 use roles::{CheckedRoles, SpanPayers};
 
 pub use check::*;
-pub use guards::assert_intent;
+pub use guards::{assert_guards, assert_intent};
 
-/// The rent cap, the counts of the accounts and the instructions of the segment, whether
-/// `assert_intent` ends it, and the expiry.
+/// Where a check's guards wait between the check and their evaluation, as
+/// `sdp_intents_spec::verify_args::SnapshotPlace` reads the byte. `Account` is the fee payer's
+/// snapshot, which `assert_intent` evaluates. `Returned` is the check's return data, which the
+/// calling program passes to `assert_guards`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
+pub enum GuardPlace {
+    Off,
+    Account,
+    Returned,
+}
+
+/// The rent cap, the counts of the accounts and the instructions of the segment, where its guards
+/// wait, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct SegmentLayout {
     /// The most that the rent payer spends on new accounts in the segment.
@@ -61,9 +72,9 @@ pub struct SegmentLayout {
     /// The guarded accounts, which end the accounts of the instruction.
     pub guarded_accounts: u8,
     pub built: u8,
-    /// Whether the intent keeps its assertions, so that `assert_intent` follows the built
-    /// instructions.
-    pub asserted: bool,
+    /// Where the guards wait for `assert_intent`. `verify_intent` takes `Account` when the intent
+    /// keeps its assertions, and `Off` when it turns them off.
+    pub guards: GuardPlace,
     /// The Unix time after which `verify_intent` refuses to run. The message shows it, so a signer
     /// knows how long the signed transaction can land.
     pub expires_at: u64,
@@ -189,7 +200,8 @@ impl SegmentEnds<'_, '_> {
     /// and the layout must state it.
     fn built(&self, sysvar: &SysvarInstructions, len: usize) -> Result<BuiltSpan> {
         require!(usize::from(self.layout.built) == len, RegistryError::WrongSegmentLayout);
-        require!(self.layout.asserted == self.options.assertions, RegistryError::WrongSegmentLayout);
+        let place = if self.options.assertions { GuardPlace::Account } else { GuardPlace::Off };
+        require!(self.layout.guards == place, RegistryError::WrongSegmentLayout);
 
         let snapshot = self.options.assertions.then_some(self.accounts.snapshot.address());
 

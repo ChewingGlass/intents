@@ -54,11 +54,20 @@ pub fn assert_intent(payer: &AccountView, snapshot: &SnapshotAccount, passed: &[
     let (mut view, mut recipient) = (*snapshot.account(), *payer);
     close(&mut view, &mut recipient)?;
 
-    let views = core::iter::once(payer).chain(passed);
+    evaluate(&bytes, core::iter::once(payer).chain(passed))
+}
+
+/// Evaluates guards that a check returned to its calling program, which passes them back. A caller
+/// that passes other bytes changes only its own check.
+pub fn assert_guards(snapshot: &[u8], passed: &[AccountView]) -> Result<()> {
+    evaluate(snapshot, passed.iter())
+}
+
+fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {
     let data = views.clone().map(AccountView::try_borrow).collect::<core::result::Result<Vec<Ref<'_, [u8]>>, _>>()?;
     let after: Vec<GuardedAccount<'_>> = views.zip(&data).map(|(view, data)| guarded(view, data)).collect();
 
-    SnapshotView::parse(&bytes).and_then(|view| view.holds(&after)).map_err(|error| {
+    SnapshotView::parse(snapshot).and_then(|view| view.holds(&after)).map_err(|error| {
         msg!("assert_intent: {}", error);
         RegistryError::PostconditionFailed.into()
     })
