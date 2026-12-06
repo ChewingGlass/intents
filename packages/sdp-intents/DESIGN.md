@@ -1756,7 +1756,9 @@ pub struct VersionIndexV1 {
    unless the version's trust tier (4.16) is worse than the highest approved version's. A flow's
    tier is the worst tier of its steps, which other documents hold, so the flow only states it.
    The policy never approves a flow version, and the approve authority approves each one. The
-   service refuses a later step version above the stated tier.
+   service refuses a later step version above the stated tier. An approve authority that turns on
+   `approve_new_versions` trusts the implementation's publisher to ship later versions with no new
+   review. This is an accepted authority.
 5. A range resolves to the highest version that is not above the head. A version above the head is
    reachable only by its exact version, so a publisher can test before `set_head`.
 6. `remove` closes a version account and keeps its entry, and `publish` refuses a version that
