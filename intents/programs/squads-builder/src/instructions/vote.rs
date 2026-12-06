@@ -1,8 +1,9 @@
 //! A vote on a stored transaction: an approval or an execution. A vault transaction's vote outputs
-//! the transaction as an intent output: the SHA-256 of its instructions in message form, which the
-//! registry checks the witness against, and what checks it when it runs. A transaction with stored
-//! checks hashes only its segments' instructions, because the checks change nothing. A config
-//! transaction's vote outputs the change in words.
+//! the transaction as an intent output (`sdp_intents_engine::intent_output`), which the registry
+//! checks the witness against, and what checks it when it runs. A transaction with stored checks
+//! binds its segments' instructions and the intent that each check verifies, so a witness matches
+//! only the intents that the execution checks. A config transaction's vote outputs the change in
+//! words.
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
@@ -10,13 +11,13 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, Meta};
 use sdp_intents_spec::Address as SpecAddress;
-use squads_builder_layout::NO_EXPIRY;
+use squads_builder_layout::{BoundIntents, StoredCheck, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::config::{ConfigTransaction, MembersChange};
 use crate::message::{LoadedMessage, StoredMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::segments::{coverage, read_checks, Coverage, ReadCheck};
+use crate::segments::{coverage, Coverage, ReadChecks};
 use crate::squads::{
     multisig_len, Multisig, Proposal, VaultTransaction, ACTIVE, APPROVED, CONFIG_TRANSACTION_EXECUTE, EXECUTE,
     PROPOSAL_APPROVE, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
@@ -83,19 +84,21 @@ impl Vote {
                 require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
                 let transaction = SpecAddress(accounts.transaction.address().to_bytes());
                 let binding = stored.binding_signer(&transaction).ok();
+                let vault = stored.vault()?;
                 let Some(message) = loaded(build, StoredMessage::read(stored.message)?)? else { return Ok(()) };
                 let instructions = message.instructions()?;
 
                 match coverage(&instructions, binding.as_ref())? {
                     Coverage::Bare => {
-                        build.output(&message.instructions_hash(0..instructions.len())?);
+                        build.output(&message.bare_output()?);
                         build.output_bytes(checks_output::not_checked().as_bytes())?;
                     }
                     Coverage::Checked(segments) => {
-                        let checks = read_checks(&instructions, &segments)?;
+                        let read = ReadChecks::read(&instructions, &segments)?;
+                        let checks = read.checks()?;
                         let stored = unexpired(&checks)?;
-                        let spans: alloc::vec::Vec<_> = checks.into_iter().map(|check| check.stated).collect();
-                        build.output(&message.stated_instructions_hash(&spans)?);
+                        let bound = BoundIntents::of(&checks).map_err(|_| Refusal::BadCheck)?;
+                        build.output(&message.checked_output(&read.stated(&checks)?, &vault, &bound.checked_by())?);
                         build.output_bytes(stored.text().as_bytes())?;
                     }
                 }
@@ -225,7 +228,7 @@ fn executable(settings: &Multisig, proposal: &Proposal<'_>) -> core::result::Res
 /// What the stored checks share, with the earliest expiry, which must be in the future. The
 /// registry refuses a segment after its check's expiry, so the transaction cannot run after the
 /// earliest one.
-fn unexpired(checks: &[ReadCheck]) -> core::result::Result<checks_output::StoredChecks, Stop> {
+fn unexpired(checks: &[StoredCheck<'_>]) -> core::result::Result<checks_output::StoredChecks, Stop> {
     let first = checks_output::StoredChecks { expires_at: NO_EXPIRY, rent_cap: 0, asserted: true };
     let shared = checks.iter().fold(first, |shared, check| checks_output::StoredChecks {
         expires_at: shared.expires_at.min(check.expires_at),

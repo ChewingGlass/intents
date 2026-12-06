@@ -23,7 +23,7 @@ fn proposed(setup: &mut Setup, member: &Keypair) -> Result<Compact, Failure> {
 }
 
 /// The proposer stores `message` at `index` with one ephemeral signer, and approves it.
-fn store_and_approve(setup: &mut Setup, index: u64, message: &Compact) -> Result<(), Failure> {
+pub(super) fn store_and_approve(setup: &mut Setup, index: u64, message: &Compact) -> Result<(), Failure> {
     let multisig = spec_address(&setup.multisig);
     let proposer = spec_address(&setup.proposer.pubkey());
     let stored = VaultTransaction { multisig: &multisig, index, proposer: &proposer, instructions: &[] };
@@ -36,7 +36,12 @@ fn store_and_approve(setup: &mut Setup, index: u64, message: &Compact) -> Result
 }
 
 /// Executes the transaction at `index` directly through Squads, with no intent.
-fn execute_directly(setup: &mut Setup, index: u64, message: &Compact, member: &Keypair) -> Result<(), Failure> {
+pub(super) fn execute_directly(
+    setup: &mut Setup,
+    index: u64,
+    message: &Compact,
+    member: &Keypair,
+) -> Result<(), Failure> {
     let keys = message.keys_for(&[spec_address(&setup.vault), message.binding(index, setup)?])?;
     let execute = squads::execute(&spec_address(&setup.multisig), index, &spec_address(&member.pubkey()), &keys)
         .map_err(failure)?;
@@ -99,7 +104,7 @@ fn failure_of(error: impl std::fmt::Display) -> Failure {
 
 /// The registry and the Squads builder both number their errors from 6000, so a test names the
 /// program whose error it expects. The failure's text holds the program logs.
-fn failed_in(failed: &Failure, program: &Address) -> bool {
+pub(super) fn failed_in(failed: &Failure, program: &Address) -> bool {
     failed.to_string().contains(&format!("Program {program} failed"))
 }
 
@@ -304,15 +309,15 @@ fn the_builder_refuses_a_build_that_is_not_stable() {
 /// A vault transaction's message in Squads' compact form, as `vault_transaction_create` takes it.
 #[derive(Clone)]
 pub(super) struct Compact {
-    keys: Vec<MessageKey>,
-    instructions: Vec<CompactInstruction>,
+    pub(super) keys: Vec<MessageKey>,
+    pub(super) instructions: Vec<CompactInstruction>,
 }
 
 #[derive(Clone)]
-struct CompactInstruction {
-    program: u8,
-    accounts: Vec<u8>,
-    data: Vec<u8>,
+pub(super) struct CompactInstruction {
+    pub(super) program: u8,
+    pub(super) accounts: Vec<u8>,
+    pub(super) data: Vec<u8>,
 }
 
 /// A stored check's fields, owned so a test can change them.
@@ -385,7 +390,7 @@ impl Compact {
     }
 
     /// The message with the keys in the order that `squads_message` gives them.
-    fn encode(&self, signers: &[SpecAddress]) -> Result<Vec<u8>, Failure> {
+    pub(super) fn encode(&self, signers: &[SpecAddress]) -> Result<Vec<u8>, Failure> {
         let resolved = self.resolved()?;
 
         squads_message(&resolved, signers).map(|message| message.bytes).map_err(|error| failure(format!("{error:?}")))
@@ -415,14 +420,14 @@ impl Compact {
     }
 
     /// The binding signer of the transaction at `index`.
-    fn binding(&self, index: u64, setup: &Setup) -> Result<SpecAddress, Failure> {
+    pub(super) fn binding(&self, index: u64, setup: &Setup) -> Result<SpecAddress, Failure> {
         let transaction = squads::transaction_address(&spec_address(&setup.multisig), index).map_err(failure)?;
 
         squads::ephemeral_signer_address(&transaction, 0).map_err(failure)
     }
 
     /// The message with each check reading the transaction at `index`, and its binding signer.
-    fn at_index(&self, index: u64, setup: &Setup) -> Result<Self, Failure> {
+    pub(super) fn at_index(&self, index: u64, setup: &Setup) -> Result<Self, Failure> {
         let multisig = spec_address(&setup.multisig);
         let [from, to] = [NEXT_INDEX, index].map(|index| squads::transaction_address(&multisig, index));
         let [from, to] = [from.map_err(failure)?, to.map_err(failure)?];

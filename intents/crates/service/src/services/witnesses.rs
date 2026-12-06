@@ -4,7 +4,8 @@
 //! binding, so a vote needs no witness from its caller.
 //!
 //! A read proves nothing. The planner builds the witness and compares its instructions with the
-//! output, and `verify_intent` does so again onchain, so a wrong read makes the plan fail.
+//! output, and `verify_intent` does so again onchain, so a wrong read makes the plan fail. The
+//! service runs the read only with an approved implementation (`read::approved`).
 //!
 //! RPC: the intent's documents, which planning reads anyway, at most one read of organizations
 //! that the documents do not name, then the read's own calls (`read.rs`).
@@ -103,8 +104,9 @@ impl Described {
     async fn witness(&self, service: &Service, intent: &Value, output: &Value) -> Result<Value, ServiceError> {
         let name = output.get("name").and_then(Value::as_str).unwrap_or_default();
         let source = self.source(intent, output)?;
-        let answer =
-            crate::read::read(service, &source.request).await.map_err(|error| needs_witness(name, &error.message))?;
+        let answer = crate::read::approved(service, &source.request)
+            .await
+            .map_err(|error| needs_witness(name, &error.message))?;
         let outputs = answer.get("outputs").and_then(Value::as_object);
         let stated = outputs.and_then(|outputs| outputs.get(&source.intent)).and_then(Value::as_object);
         let payer = outputs.and_then(|outputs| outputs.get(&source.rent_payer)).cloned();

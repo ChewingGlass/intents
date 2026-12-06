@@ -198,8 +198,10 @@ async function completeRedeem(waiting, admin, amount) {
     Buffer.from([1, keys.indexOf(HASTRA_MINT_PROGRAM), accounts.length, ...accounts, instructionData.length]),
     instructionData,
   ]);
-  const sent = await wallet("/send", { message: message.toString("base64"), unverified: [0] });
-  expect(sent.signature !== undefined, "Hastra's administrator completes the request");
+  // The administrator's key signs an instruction that no intent proves, so the request states the
+  // wallet's development override, and the answer names it.
+  const sent = await wallet("/send", { message: message.toString("base64"), unverified: [0], unverifiedSigners: true });
+  expect(sent.signature !== undefined && sent.override === "unverifiedSigners", "Hastra's administrator completes the request");
 }
 
 /// Whether the wallet refuses to send the first step of `answer`, with a message that holds `reason`.

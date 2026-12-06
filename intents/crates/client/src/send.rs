@@ -142,9 +142,12 @@ mod tests {
     fn execute(program: Address, owner: &Address, fee_payer: &Keypair, mint: &Keypair) -> Instruction {
         let bunker = crate::bunker::addresses(owner).unwrap();
         let meta = |address: Address, role| sdp_intents_planner::AccountMeta { address, role };
+        let readonly = |address: Address| meta(address, sdp_intents_spec::AccountRole::Readonly);
         let accounts = vec![
             meta(bunker.bunker, sdp_intents_spec::AccountRole::Writable),
             meta(bunker.vault, sdp_intents_spec::AccountRole::Writable),
+            readonly(Address([6; 32])),
+            readonly(Address([7; 32])),
             meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];

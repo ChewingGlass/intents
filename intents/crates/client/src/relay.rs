@@ -6,8 +6,11 @@
 //! fee payer then signs.
 //!
 //! Another key can sign a relay instruction, such as the new mint of a launch. The relayer's wallet
-//! never signs for it: the caller that generated the key adds its signature.
+//! never signs for it: the caller that generated the key adds its signature. The fee payer signs or
+//! is writable only where the relay program takes a payer, so its key never reaches the intent that
+//! the program runs. The programs refuse that onchain too (`sdp-intents-inner-intent`).
 
+use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -39,6 +42,17 @@ impl Relay {
             .position(|instruction| !instruction.is_budget() && !calls_relay_program(instruction))
         {
             return Err(ClientError::Relay(format!("instruction {position} calls no relay program")));
+        }
+
+        if let Some((position, at)) = transaction.instructions.iter().enumerate().find_map(|(position, instruction)| {
+            let relayed = calls_relay_program(instruction);
+
+            relayed.then(|| misplaced_fee_payer(instruction, &transaction.fee_payer)).flatten().map(|at| (position, at))
+        }) {
+            return Err(ClientError::Relay(format!(
+                "instruction {position} names the fee payer as a signer or writable at account {at}, where its \
+                 program takes no payer"
+            )));
         }
 
         let co_signers = transaction
@@ -108,16 +122,31 @@ fn signs(meta: &AccountMeta) -> bool {
 mod tests {
     use sdp_intents_planner::Budget;
 
+    use sdp_intents_registry_client::instruction_discriminator;
+
     use super::*;
 
     const FEE_PAYER: Address = Address([1; 32]);
     const OTHER: Address = Address([2; 32]);
+    const BUNKER: Address = Address([3; 32]);
+
+    fn meta(address: Address, role: AccountRole) -> AccountMeta {
+        AccountMeta { address, role }
+    }
 
     fn instruction(program: Address, signer: Address) -> Instruction {
+        Instruction { program, accounts: vec![meta(signer, AccountRole::WritableSigner)], data: vec![] }
+    }
+
+    /// A compact bunker execute whose check names `check` from its fee payer on, after the four
+    /// fixed accounts.
+    fn execute(check: &[AccountMeta]) -> Instruction {
+        let fixed = [BUNKER, OTHER, OTHER, OTHER].map(|address| meta(address, AccountRole::Readonly));
+
         Instruction {
-            program,
-            accounts: vec![AccountMeta { address: signer, role: AccountRole::WritableSigner }],
-            data: vec![],
+            program: BUNKER_PROGRAM,
+            accounts: fixed.into_iter().chain(check.iter().cloned()).collect(),
+            data: instruction_discriminator("execute_compact").to_vec(),
         }
     }
 
@@ -127,7 +156,7 @@ mod tests {
 
     #[test]
     fn reads_a_bunker_execute_paid_by_the_fee_payer() {
-        let relayed = transaction(vec![instruction(BUNKER_PROGRAM, FEE_PAYER)]);
+        let relayed = transaction(vec![execute(&[meta(FEE_PAYER, AccountRole::WritableSigner)])]);
 
         assert_eq!(Relay::parse(&relayed).unwrap().map(|relay| *relay.fee_payer()), Some(FEE_PAYER));
     }
@@ -143,7 +172,8 @@ mod tests {
     #[test]
     fn refuses_an_instruction_beside_a_relay_instruction() {
         let token_program = Address([6; 32]);
-        let appended = transaction(vec![instruction(BUNKER_PROGRAM, FEE_PAYER), instruction(token_program, FEE_PAYER)]);
+        let check = [meta(FEE_PAYER, AccountRole::WritableSigner)];
+        let appended = transaction(vec![execute(&check), instruction(token_program, FEE_PAYER)]);
 
         assert!(Relay::parse(&appended).is_err());
     }
@@ -152,17 +182,31 @@ mod tests {
     /// alone, so the key is a co-signer.
     #[test]
     fn reads_another_key_of_a_relay_instruction_as_a_co_signer() {
-        let execute = Instruction {
-            program: BUNKER_PROGRAM,
-            accounts: vec![
-                AccountMeta { address: FEE_PAYER, role: AccountRole::WritableSigner },
-                AccountMeta { address: OTHER, role: AccountRole::WritableSigner },
-            ],
-            data: vec![],
-        };
-        let relay = Relay::parse(&transaction(vec![execute])).unwrap().unwrap();
+        let check = [meta(FEE_PAYER, AccountRole::WritableSigner), meta(OTHER, AccountRole::WritableSigner)];
+        let relay = Relay::parse(&transaction(vec![execute(&check)])).unwrap().unwrap();
 
         assert_eq!(*relay.fee_payer(), FEE_PAYER);
         assert_eq!(relay.co_signers(), [OTHER]);
+    }
+
+    /// The relayer pays only where the program takes a payer. An intent that names it as the rent
+    /// payer, as a signer input such as a transfer's source, or as an account that it writes, is
+    /// refused, and so is an instruction of a relay program that takes no payer.
+    #[test]
+    fn refuses_the_fee_payer_where_the_program_takes_no_payer() {
+        let paying = meta(FEE_PAYER, AccountRole::WritableSigner);
+        let shapes = [
+            ("the check's rent payer", execute(&[paying, paying])),
+            ("a transfer's source", execute(&[paying, meta(OTHER, AccountRole::Writable), paying])),
+            ("a written account", execute(&[paying, meta(FEE_PAYER, AccountRole::Writable)])),
+            (
+                "another instruction",
+                Instruction { data: instruction_discriminator("configure").to_vec(), ..execute(&[paying]) },
+            ),
+        ];
+
+        for (shape, relayed) in shapes {
+            assert!(Relay::parse(&transaction(vec![relayed])).is_err(), "{shape}");
+        }
     }
 }

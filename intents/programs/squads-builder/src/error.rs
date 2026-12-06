@@ -17,4 +17,6 @@ pub enum VerifyError {
     WrongAccount,
     #[msg("The check's data does not parse")]
     BadData,
+    #[msg("The first check's witness names an implementation that is not a flow")]
+    NotAFlow,
 }

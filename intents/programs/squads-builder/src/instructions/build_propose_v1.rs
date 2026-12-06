@@ -10,7 +10,7 @@ use sdp_intents_builder::{Build, BuildError, Meta};
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
-use crate::compile::{compile, StoredAccounts, StoredFlow, StoredProposal};
+use crate::compile::{compile, guard_raised_writes, StoredAccounts, StoredFlow, StoredProposal};
 use crate::message::active_table_addresses;
 use crate::refusal::{finish, Refusal, Stop};
 use crate::squads::{
@@ -106,7 +106,8 @@ impl Proposed<'_> {
         let vault = sdp_intents_spec::Address(vault.to_bytes());
         let expires_at = self.expires_at()?;
 
-        let Some(stated) = self.stated_segments(build, &vault)? else { return Ok(()) };
+        let Some(mut stated) = self.stated_segments(build, &vault)? else { return Ok(()) };
+        guard_raised_writes(&mut stated.segments, &vault);
         let table_accounts = self.table_accounts()?;
         let tables = table_accounts
             .iter()

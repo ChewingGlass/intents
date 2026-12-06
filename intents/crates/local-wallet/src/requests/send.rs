@@ -10,6 +10,10 @@ pub(crate) struct SendRequest {
     pub message: Vec<u8>,
     #[serde(default)]
     pub unverified: Vec<usize>,
+    /// A development override: an instruction that no segment proves may name a key of the wallet
+    /// as a signer. The answer names the override.
+    #[serde(default, rename = "unverifiedSigners")]
+    pub unverified_signers: bool,
     #[serde(default, deserialize_with = "intents")]
     pub intents: Vec<Vec<u8>>,
     #[serde(default, deserialize_with = "presigned")]

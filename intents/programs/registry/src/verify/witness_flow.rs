@@ -29,14 +29,20 @@ use crate::verify::check::not_rendered;
 use crate::verify::nested::{Part, StepOf};
 use crate::verify::{refused, registry};
 
-pub(crate) fn check(
+/// The flow's message, and each step's intent as the witness holds it, which the intent output binds.
+pub(crate) struct CheckedFlow<'s> {
+    pub(crate) message: String,
+    pub(crate) steps: Vec<&'s [u8]>,
+}
+
+pub(crate) fn check<'s>(
     flow: &Part<'_>,
-    steps: &[u8],
+    steps: &'s [u8],
     built: &[IndexedInstruction<'_>],
     accounts: &[AccountView],
     rent_payer: &AccountView,
     names: &[Name],
-) -> Result<String> {
+) -> Result<CheckedFlow<'s>> {
     let [interface_index, implementation_index, interface_version, implementation_version] = flow.fixed;
     let bare =
         flow.chain.is_empty() && flow.outputs.is_empty() && flow.bumps.is_empty() && flow.builder_bumps.is_empty();
@@ -65,6 +71,7 @@ pub(crate) fn check(
     let mut reader = Steps(steps);
     let mut remaining = built;
     let mut messages = Vec::new();
+    let mut tagged_steps = Vec::new();
 
     for position in 0..named.len() {
         let step = reader.step()?;
@@ -95,6 +102,7 @@ pub(crate) fn check(
         let step_of = StepOf { flow: *implementation, flow_intent: *recipe.intent(), step: position_byte };
 
         messages.push(part.check(slice, accounts, rent_payer, Some(&step_of), names)?);
+        tagged_steps.push(step.intent);
     }
 
     require!(remaining.is_empty() && reader.0.is_empty(), RegistryError::WrongWitness);
@@ -104,7 +112,7 @@ pub(crate) fn check(
     let template = implementation.message().map_err(|error| refused(error.into()))?;
     let outcome = values.render(template, Column::Message).map_err(not_rendered)?;
 
-    Ok(sdp_intents_render::flow_text(&outcome, &messages))
+    Ok(CheckedFlow { message: sdp_intents_render::flow_text(&outcome, &messages), steps: tagged_steps })
 }
 
 /// One step's header and arguments.

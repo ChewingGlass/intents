@@ -5201,6 +5201,7 @@ dependencies = [
  "pinocchio",
  "sdp-intents-builder",
  "sdp-intents-engine",
+ "sdp-intents-guards",
  "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-program-testing",

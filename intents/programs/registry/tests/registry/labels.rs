@@ -146,7 +146,8 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
         user.pubkey()
     );
     let intent = labels_catalog.compile_intent(&add).unwrap().bytes;
-    let documents = Documents { interface, implementation, intent, fee_payer: spec_address(&user.pubkey()) };
+    let payer = spec_address(&user.pubkey());
+    let documents = Documents { interface, implementation, intent, fee_payer: payer, rent_payer: payer };
     let plan = prepare(&svm, &documents).unwrap();
     assert!(plan.message.contains(&format!("label {treasury} as Treasury, of kinds wallet")), "{}", plan.message);
     send_plan(&mut svm, &plan, &[&user]).unwrap();

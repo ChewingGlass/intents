@@ -169,8 +169,10 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
 /// `verify_intent` and its `assert_intent`. The bunker's compact invocation references its accounts. A
 /// table holds each key of the stored message in one byte.
 /// The plain proposal also holds the payer's lamport guard, so its margin is smaller. The stored
-/// message holds the System program and an `assert_intent` after each step.
-const PLAIN_PROPOSAL_BUDGET: usize = 4_050;
+/// message holds the System program and an `assert_intent` after each step. The `assert_intent`
+/// after the IDL step also reads the accounts that the upgrade step writes, because Squads runs
+/// that step with them writable too.
+const PLAIN_PROPOSAL_BUDGET: usize = 4_055;
 const BUNKER_PROPOSAL_BUDGET: usize = 4_000;
 /// A plain proposal whose stored message loads every key that it can from one table.
 const TABLE_PROPOSAL_BUDGET: usize = 3_600;
@@ -200,4 +202,37 @@ fn a_release_proposal_fits_a_v1_transaction_with_a_margin() {
     let with_table = propose_release_with(&setup, &intents, &relayer.pubkey(), &options).unwrap();
     let table_size = sdp_intents_program_testing::v1_size(&with_table.transaction).unwrap();
     assert!(table_size <= TABLE_PROPOSAL_BUDGET, "{table_size}");
+}
+
+/// The sizes of the two-step release proposal, plain, under a bunker, and with a table, and the
+/// compute of its plain proposal and execution. Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_release_proposal() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
+    let intents = release_setup(&mut setup).unwrap();
+    let relayer_address = spec_address(&relayer.pubkey());
+
+    let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let signed = bunker_call::signed_transaction(&call, &[0; 64], &relayer_address).unwrap();
+    println!(
+        "MEASURE release proposal under a bunker: {} bytes",
+        sdp_intents_program_testing::v1_size(&signed).unwrap()
+    );
+    let plain = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
+    println!("MEASURE release proposal: {} bytes", sdp_intents_program_testing::v1_size(&plain.transaction).unwrap());
+
+    let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
+    let intents = release_setup(&mut setup).unwrap();
+    let plan = propose_release(&setup, &intents, &member.pubkey()).unwrap();
+    let sent = send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+    println!("MEASURE release proposal: {} CU", sent.compute_units_consumed);
+    let approve = vote_on_release(&setup, &intents, Vote::Approve, &member.pubkey()).unwrap();
+    send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
+    let execute = vote_on_release(&setup, &intents, Vote::Execute, &member.pubkey()).unwrap();
+    let sent = send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
+    let size = sdp_intents_program_testing::v1_size(&execute.transaction).unwrap();
+    println!("MEASURE release execute: {} CU, {size} bytes", sent.compute_units_consumed);
 }

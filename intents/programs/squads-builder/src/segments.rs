@@ -9,7 +9,7 @@ use core::ops::Range;
 
 use sdp_intents_spec::AccountRole;
 use sdp_intents_spec::{Address, ASSERT_INTENT, REGISTRY_PROGRAM};
-use squads_builder_layout::{ExpandedCheck, StoredSegment};
+use squads_builder_layout::{ExpandedCheck, StoredCheck, StoredSegment};
 
 use crate::message::{LoadedInstruction, StatedSpan};
 use crate::refusal::Refusal;
@@ -83,28 +83,43 @@ fn is_assert_intent(instruction: &LoadedInstruction<'_>) -> bool {
     instruction.program == REGISTRY_PROGRAM && instruction.data == ASSERT_INTENT
 }
 
-/// What one stored check states, read once: its segment with the builder's roles, its expiry,
-/// its rent cap, and whether it keeps its assertions.
-pub struct ReadCheck {
-    pub stated: StatedSpan,
-    pub expires_at: u64,
-    pub rent_cap: u64,
-    pub asserted: bool,
+/// Each segment's check, expanded once, for what a vote says and for the intent output that a
+/// witness matches.
+pub struct ReadChecks {
+    expanded: Vec<ExpandedCheck>,
+    spans: Vec<Range<usize>>,
 }
 
-/// Each segment's check, read once, for a hash that a witness matches and for what a vote says.
-pub fn read_checks(instructions: &[LoadedInstruction<'_>], segments: &[Segment]) -> Result<Vec<ReadCheck>, Refusal> {
-    segments
-        .iter()
-        .map(|segment| {
-            let check = instructions.get(segment.check).ok_or(Refusal::BadCheck)?;
-            let accounts: Vec<Address> = check.accounts.iter().map(|key| key.address).collect();
-            let expanded = ExpandedCheck::read(check.data, &accounts).map_err(|_| Refusal::BadCheck)?;
-            let check = expanded.check().map_err(|_| Refusal::BadCheck)?;
-            let roles = check.roles.iter().map(|role| AccountRole::try_from(*role).map_err(|_| Refusal::BadCheck));
-            let stated = StatedSpan { span: segment.span.clone(), roles: roles.collect::<Result<Vec<_>, _>>()? };
+impl ReadChecks {
+    pub fn read(instructions: &[LoadedInstruction<'_>], segments: &[Segment]) -> Result<Self, Refusal> {
+        let expanded = segments
+            .iter()
+            .map(|segment| {
+                let check = instructions.get(segment.check).ok_or(Refusal::BadCheck)?;
+                let accounts: Vec<Address> = check.accounts.iter().map(|key| key.address).collect();
 
-            Ok(ReadCheck { stated, expires_at: check.expires_at, rent_cap: check.rent_cap, asserted: check.asserted })
-        })
-        .collect()
+                ExpandedCheck::read(check.data, &accounts).map_err(|_| Refusal::BadCheck)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let spans = segments.iter().map(|segment| segment.span.clone()).collect();
+
+        Ok(Self { expanded, spans })
+    }
+
+    pub fn checks(&self) -> Result<Vec<StoredCheck<'_>>, Refusal> {
+        self.expanded.iter().map(|expanded| expanded.check().map_err(|_| Refusal::BadCheck)).collect()
+    }
+
+    /// Each segment with the roles that its check states.
+    pub fn stated(&self, checks: &[StoredCheck<'_>]) -> Result<Vec<StatedSpan>, Refusal> {
+        self.spans
+            .iter()
+            .zip(checks)
+            .map(|(span, check)| {
+                let roles = check.roles.iter().map(|role| AccountRole::try_from(*role).map_err(|_| Refusal::BadCheck));
+
+                Ok(StatedSpan { span: span.clone(), roles: roles.collect::<Result<Vec<_>, _>>()? })
+            })
+            .collect()
+    }
 }

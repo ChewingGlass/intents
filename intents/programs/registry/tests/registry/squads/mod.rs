@@ -6,11 +6,13 @@
 
 mod administration;
 mod approve;
+mod attacks;
 mod checked;
 mod config;
 mod execute;
 mod labels;
 mod lookup;
+mod measure;
 mod new_account;
 mod propose;
 mod relay_fee;
@@ -133,7 +135,13 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
         (
             "token.transfer",
             definitions::TOKEN_TRANSFER,
-            &[definitions::SYSTEM_TRANSFER, TEST_BUILDER_TRANSFER, TEST_BUILDER_PAID_TRANSFER, OVERDRAWN_TRANSFER],
+            &[
+                definitions::SYSTEM_TRANSFER,
+                definitions::SPL_TOKEN_TRANSFER,
+                TEST_BUILDER_TRANSFER,
+                TEST_BUILDER_PAID_TRANSFER,
+                OVERDRAWN_TRANSFER,
+            ],
         ),
         ("multisig.approve", definitions::MULTISIG_APPROVE, &[definitions::SQUADS_V4_APPROVE]),
         ("multisig.execute", definitions::MULTISIG_EXECUTE, &[definitions::SQUADS_V4_EXECUTE]),
@@ -325,7 +333,7 @@ fn stated_text(interface: &str, implementation: &str, inputs: &str) -> String {
 
 /// The proposal by `setup.voter` at the next index of `transaction`, from [`stated_text`], with the
 /// proposer's `options`. `catalog` holds the documents of the stated intent. `fee_payer` pays the
-/// fee and the rent.
+/// fee, and the voter pays the rent: a bunker's relayer never pays a bunker's rent.
 fn propose(
     setup: &Setup,
     mut catalog: Catalog,
@@ -352,7 +360,8 @@ fn propose(
     );
     catalog.compile_interface(definitions::MULTISIG_PROPOSE).map_err(report)?;
     catalog.compile_implementation(definitions::SQUADS_V4_PROPOSE).map_err(report)?;
-    let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, fee_payer);
+    let documents = Documents::from_compiled(catalog.compile_intent(&intent).map_err(report)?, fee_payer)
+        .with_rent_payer(&setup.voter);
 
     prepare_for_voter(setup, &documents, &[], stated_steps)
 }
@@ -439,14 +448,16 @@ fn proposal_status(setup: &Setup, index: u64) -> Option<u8> {
 }
 
 /// A multisig whose voter is the vault of `owner`'s bunker, with `permissions`, and a relayer that
-/// pays for the bunker's calls. The relayer opens the bunker and registers its wallet, as the
-/// service's setup does, because a bunker opens before its first text.
+/// pays the fees of the bunker's calls. The vault holds 1 SOL for rent. The relayer opens the bunker
+/// and registers its wallet, as the service's setup does, because a bunker opens before its first
+/// text.
 fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
     let owner_address = spec_address(&owner.pubkey());
     let bunker = bunker_call::addresses(&owner_address).map_err(failure)?;
     let mut setup = setup(&solana(&bunker.vault), permissions)?;
     setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
     let relayer = funded(&mut setup.svm, SOL)?;
+    setup.svm.airdrop(&solana(&bunker.vault), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
     let opening =
         bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner_address, false).map_err(failure)?;

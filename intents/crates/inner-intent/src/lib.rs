@@ -11,7 +11,9 @@
 //!
 //! A program gets an [`InnerIntent`] only from [`InnerIntent::as_pda`], which applies the payer
 //! rule and the program's [`SignedTextPolicy`]. It runs the instructions only from a
-//! [`CheckedIntent`], which only a registry check returns.
+//! [`CheckedIntent`], which only a registry check returns. A key other than the PDA signs the span only
+//! when it names a [`FreshAccount`], so a relayer's signature never reaches it. A rent payer funds an
+//! account only by signing, so only the PDA or a new account pays the span's rent.
 
 #![no_std]
 
@@ -19,6 +21,7 @@ extern crate alloc;
 
 mod check_data;
 mod error;
+mod fresh;
 mod intent;
 mod recent;
 mod signer;
@@ -26,6 +29,7 @@ mod signer;
 use pinocchio::Address;
 
 pub use error::InnerError;
+pub use fresh::FreshAccount;
 pub use intent::{CheckedDigest, CheckedIntent, CheckedText, InnerIntent, PdaRentAllowance};
 pub use recent::{slot_hash, SLOT_HASHES};
 pub use signer::{PdaSigner, RentPolicy, SignedTextPolicy};

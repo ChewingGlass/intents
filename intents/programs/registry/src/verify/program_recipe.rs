@@ -59,7 +59,8 @@ pub fn call<'a>(
 }
 
 /// Calls the builder with the accounts of its last round in `extra_accounts`. Each output that the
-/// implementation binds must be the address of its account.
+/// implementation binds must be the address of its account. A builder's signer is an account that
+/// the builder creates, so it is never a payer, whose key signs for other reasons.
 pub(crate) fn call_with<'a>(
     recipe: &Recipe<'_>,
     chain: &PassedAccounts<'a>,
@@ -75,6 +76,10 @@ pub(crate) fn call_with<'a>(
 
     let hashed = HashedReady::parse(return_data.as_slice()).map_err(|_| RegistryError::BadBuilderResult)?;
     recipe.check_bound_outputs(hashed.outputs).map_err(|_| RegistryError::WrongOutputs)?;
+
+    let payers = recipe.payers();
+    let pays = |signer: &sdp_intents_spec::Address| signer == payers.fee || signer == payers.rent;
+    require!(!hashed.signers.iter().any(pays), RegistryError::UnexpectedSigner);
 
     Ok(Hashed {
         num_instructions: usize::from(hashed.fixed.num_instructions),

@@ -17,6 +17,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use pinocchio::cpi::set_return_data;
+use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
 use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
@@ -24,7 +25,7 @@ use sdp_intents_render::{printable, Name, RenderError, Values, OWN_VAULT_NAME};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
 use sdp_intents_spec::labels::{Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use sdp_intents_spec::wire::PodU16;
-use sdp_intents_spec::{account_fixed, Address as SpecAddress, RecipeKind};
+use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::{AuthorizeIntentArgs, CheckArgs, CheckIntent};
@@ -309,11 +310,13 @@ fn checked<'d>(
     // implementation's table can hold it.
     drop(chain);
 
-    let mut allowed = signer_inputs(&recipe)?;
-    allowed.extend([*payers.fee, *payers.rent]);
-    allowed.extend(builder_signers);
+    let signers = signer_inputs(&recipe)?;
+    check_payer_slots(&recipe, &parts.built, passed, payers, &signers)?;
+    let allowed: Vec<SpecAddress> =
+        signers.into_iter().chain([*payers.fee, *payers.rent]).chain(builder_signers).collect();
     let named = named(&parts.built, passed)?;
     check_signers(&named, &allowed)?;
+    let named = raise_writes(named, &parts.built, passed, payers)?;
     check_guarded(&parts, &named, payers.fee, options.assertions)?;
 
     let guards = SegmentGuards {
@@ -408,6 +411,95 @@ fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
 
         Ok(())
     })
+}
+
+/// A payer that is no signer input sits only in a funder slot, and a System funder slot spends at
+/// most the rent of what it funds, as `verify_intent` requires (F33). So no built instruction can
+/// take that payer's lamports for anything but rent.
+fn check_payer_slots(
+    recipe: &Recipe<'_>,
+    built: &[IndexedInstruction<'_>],
+    passed: &[AccountView],
+    payers: Payers<'_>,
+    signer_inputs: &[SpecAddress],
+) -> Result<()> {
+    let guarded: Vec<SpecAddress> =
+        [*payers.fee, *payers.rent].into_iter().filter(|payer| !signer_inputs.contains(payer)).collect();
+
+    if guarded.is_empty() {
+        return Ok(());
+    }
+
+    let slots = recipe.funder_slots().collect::<core::result::Result<Vec<_>, _>>().map_err(refused)?;
+
+    for (position, instruction) in built.iter().enumerate() {
+        let program = address(passed, instruction.program)?;
+
+        for (index, meta) in instruction.accounts.iter().enumerate() {
+            if !guarded.contains(&address(passed, meta.account)?) {
+                continue;
+            }
+
+            let slot = is_funder_slot(&slots, &program, instruction.data, index);
+            require!(slot && funds_rent_only(built, passed, position)?, RegistryError::PayerOutsideFunderSlot);
+        }
+    }
+
+    Ok(())
+}
+
+/// Whether the built instruction at `position` spends at most the rent of what it funds. Another
+/// program than System sets the lamports of what it creates itself.
+fn funds_rent_only(built: &[IndexedInstruction<'_>], passed: &[AccountView], position: usize) -> Result<bool> {
+    let call_of = |position: usize| -> Result<Option<(Vec<SpecAddress>, &[u8])>> {
+        let Some(instruction) = built.get(position) else { return Ok(None) };
+
+        if address(passed, instruction.program)? != SpecAddress(SYSTEM_PROGRAM.to_bytes()) {
+            return Ok(None);
+        }
+
+        let accounts = instruction.accounts.iter().map(|meta| address(passed, meta.account)).collect::<Result<_>>()?;
+
+        Ok(Some((accounts, instruction.data)))
+    };
+    let Some((accounts, data)) = call_of(position)? else { return Ok(true) };
+    let next = position.checked_add(1).map(call_of).transpose()?.flatten();
+    let call = SystemCall { data, accounts: &accounts };
+    let next_call = next.as_ref().map(|(accounts, data)| SystemCall { data, accounts });
+
+    let Some(funding) = system_funding(call, next_call) else { return Ok(false) };
+    let space = usize::try_from(funding.space).map_err(|_| RegistryError::PayerOutsideFunderSlot)?;
+    let rent = Rent::get()?.try_minimum_balance(space).map_err(|_| RegistryError::PayerOutsideFunderSlot)?;
+
+    Ok(funding.lamports <= rent)
+}
+
+/// Each account with the role that the instructions run with. The caller passes an account
+/// writable when it runs the instructions with that account writable, as Squads does for every
+/// account that the stored message makes writable. So a write that the caller raises is guarded as
+/// if the instructions named it writable. A payer is writable to pay, and is not raised.
+fn raise_writes(
+    named: Vec<Meta>,
+    built: &[IndexedInstruction<'_>],
+    passed: &[AccountView],
+    payers: Payers<'_>,
+) -> Result<Vec<Meta>> {
+    let views =
+        built.iter().flat_map(|instruction| instruction.accounts).map(|meta| passed.get(usize::from(meta.account)));
+
+    named
+        .into_iter()
+        .zip(views)
+        .map(|(meta, view)| {
+            let view = view.ok_or(RegistryError::WrongInstruction)?;
+            let payer = meta.address == *payers.fee || meta.address == *payers.rent;
+
+            match view.is_writable() && !payer {
+                true => Ok(Meta { address: meta.address, role: meta.role.union(AccountRole::Writable) }),
+                false => Ok(meta),
+            }
+        })
+        .collect()
 }
 
 /// The address of each required signer input.
