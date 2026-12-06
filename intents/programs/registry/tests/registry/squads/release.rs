@@ -203,3 +203,36 @@ fn a_release_proposal_fits_a_v1_transaction_with_a_margin() {
     let table_size = sdp_intents_program_testing::v1_size(&with_table.transaction).unwrap();
     assert!(table_size <= TABLE_PROPOSAL_BUDGET, "{table_size}");
 }
+
+/// The sizes of the two-step release proposal, plain, under a bunker, and with a table, and the
+/// compute of its plain proposal and execution. Run with `--ignored --nocapture`.
+#[test]
+#[ignore]
+fn measure_release_proposal() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, INITIATE).unwrap();
+    let intents = release_setup(&mut setup).unwrap();
+    let relayer_address = spec_address(&relayer.pubkey());
+
+    let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let signed = bunker_call::signed_transaction(&call, &[0; 64], &relayer_address).unwrap();
+    println!(
+        "MEASURE release proposal under a bunker: {} bytes",
+        sdp_intents_program_testing::v1_size(&signed).unwrap()
+    );
+    let plain = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
+    println!("MEASURE release proposal: {} bytes", sdp_intents_program_testing::v1_size(&plain.transaction).unwrap());
+
+    let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
+    let intents = release_setup(&mut setup).unwrap();
+    let plan = propose_release(&setup, &intents, &member.pubkey()).unwrap();
+    let sent = send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
+    println!("MEASURE release proposal: {} CU", sent.compute_units_consumed);
+    let approve = vote_on_release(&setup, &intents, Vote::Approve, &member.pubkey()).unwrap();
+    send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
+    let execute = vote_on_release(&setup, &intents, Vote::Execute, &member.pubkey()).unwrap();
+    let sent = send_plan(&mut setup.svm, &execute, &[&member]).unwrap();
+    let size = sdp_intents_program_testing::v1_size(&execute.transaction).unwrap();
+    println!("MEASURE release execute: {} CU, {size} bytes", sent.compute_units_consumed);
+}

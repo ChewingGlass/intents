@@ -6,11 +6,13 @@
 
 mod administration;
 mod approve;
+mod attacks;
 mod checked;
 mod config;
 mod execute;
 mod labels;
 mod lookup;
+mod measure;
 mod new_account;
 mod propose;
 mod relay_fee;
@@ -133,7 +135,13 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
         (
             "token.transfer",
             definitions::TOKEN_TRANSFER,
-            &[definitions::SYSTEM_TRANSFER, TEST_BUILDER_TRANSFER, TEST_BUILDER_PAID_TRANSFER, OVERDRAWN_TRANSFER],
+            &[
+                definitions::SYSTEM_TRANSFER,
+                definitions::SPL_TOKEN_TRANSFER,
+                TEST_BUILDER_TRANSFER,
+                TEST_BUILDER_PAID_TRANSFER,
+                OVERDRAWN_TRANSFER,
+            ],
         ),
         ("multisig.approve", definitions::MULTISIG_APPROVE, &[definitions::SQUADS_V4_APPROVE]),
         ("multisig.execute", definitions::MULTISIG_EXECUTE, &[definitions::SQUADS_V4_EXECUTE]),
