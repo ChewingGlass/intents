@@ -345,13 +345,24 @@ struct CheckContext<'v> {
 }
 
 /// Writes the guards to the fee payer's snapshot, as `verify_intent` does. No built instruction may
-/// name the snapshot, so only `assert_intent` reads it.
+/// name the snapshot, so only `assert_intent` reads it. A snapshot that signs is a new account,
+/// such as a Squads transaction's binding signer, and any other is the fee payer's PDA.
 fn write_guards(guards: &SegmentGuards<'_, '_>, fee_payer: &AccountView, snapshot: &AccountView) -> Result<()> {
     let snapshot_address = spec_address(snapshot.address());
     require!(guards.named.iter().all(|meta| meta.address != snapshot_address), RegistryError::SnapshotInSpan);
     require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
 
-    snapshot::write(fee_payer, snapshot, &guards.snapshot()?)
+    let target = match snapshot.is_signer() {
+        true => snapshot::NewSnapshot::Fresh(snapshot::FreshAccount::new(snapshot)?),
+        false => {
+            let (address, bump) = snapshot::snapshot_address(fee_payer.address());
+            require!(*snapshot.address() == address, RegistryError::WrongAccount);
+
+            snapshot::NewSnapshot::Pda { account: snapshot, bump }
+        }
+    };
+
+    target.write(fee_payer, &guards.snapshot()?)
 }
 
 /// Each instruction that the engine builds for a static recipe must equal the passed one: the

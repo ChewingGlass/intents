@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 use sdp_intents_spec::wire::DocumentKind;
+use sdp_intents_spec::SNAPSHOT_SEED;
 
 use crate::error::RegistryError;
 use crate::state::index::IndexAccount;
@@ -26,8 +27,9 @@ pub struct VerifyIntent {
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
     /// The fee payer's guard snapshot (`state::snapshot`), which `verify_intent` creates when the
-    /// intent keeps its assertions. Its address is checked where it is written.
-    #[account(mut)]
+    /// intent keeps its assertions. Only the PDA is accepted, so the snapshot is never an account
+    /// that holds a signer's lamports.
+    #[account(mut, seeds = [SNAPSHOT_SEED, fee_payer.address().as_ref()], bump)]
     pub snapshot: UncheckedAccount,
     pub system_program: Program<System>,
 }
@@ -56,5 +58,5 @@ pub struct VerifyArgs<'a> {
 pub fn verify_intent(ctx: &mut Context<VerifyIntent>, args: VerifyArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::verify_intent(&ctx.accounts, &passed, args)
+    verify::verify_intent(&ctx.accounts, ctx.bumps.snapshot, &passed, args)
 }

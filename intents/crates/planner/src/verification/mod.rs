@@ -35,6 +35,9 @@ const FEE_PAYER: usize = 1;
 const RENT_PAYER: usize = 2;
 const INTERFACE_VERSION: usize = 5;
 const IMPLEMENTATION_VERSION: usize = 6;
+const SNAPSHOT: usize = 7;
+/// `assert_intent` names the snapshot's payer, then the snapshot.
+const ASSERT_SNAPSHOT: usize = 1;
 
 /// What the verifier needs next.
 #[derive(Debug)]

@@ -13,6 +13,7 @@ mod labels;
 mod orca;
 mod plans;
 mod registry_client;
+mod snapshot;
 mod squads;
 mod svm;
 mod token;

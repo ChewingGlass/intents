@@ -30,6 +30,9 @@ pub enum VerifyError {
     FlowIntentUnknown(usize),
     /// The account is not the registry's version account of the document that the intent names.
     NotAVersion(Address),
+    /// The `verify_intent` at this position, or its `assert_intent`, names a snapshot account other
+    /// than the fee payer's snapshot PDA.
+    WrongSnapshot(usize),
 }
 
 impl From<PlanError> for VerifyError {
@@ -60,6 +63,9 @@ impl core::fmt::Display for VerifyError {
                 "the verify_intent at {position} holds a blanked flow intent, and the caller knows none that it blanks"
             ),
             Self::NotAVersion(address) => write!(f, "{} is not the version account of its document", base58(address)),
+            Self::WrongSnapshot(position) => {
+                write!(f, "the segment of the verify_intent at {position} names another snapshot than the fee payer's")
+            }
         }
     }
 }

@@ -2,10 +2,14 @@ use sdp_intents_engine::{blank_private_inputs, Chain};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, Implementation, Intent, Interface};
 
-use crate::registry::{verify_intent_discriminator, version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
+use crate::registry::{
+    snapshot_address, verify_intent_discriminator, version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN,
+};
 use crate::{Instruction, PlanError, Transaction};
 
-use super::{DecodedVerify, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION};
+use super::{
+    DecodedVerify, VerifyError, ASSERT_SNAPSHOT, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, SNAPSHOT,
+};
 /// Every `verify_intent` of the transaction, in order. No segment may hold another `verify_intent`.
 pub(super) fn decode_all(transaction: &Transaction) -> Result<Vec<DecodedVerify<'_>>, VerifyError> {
     let discriminator = verify_intent_discriminator();
@@ -72,9 +76,13 @@ fn decode<'t>(
         return Err(VerifyError::BadSegment(position));
     }
 
-    if asserted && !transaction.instructions.get(built_end).is_some_and(is_assert_intent) {
+    let assert = transaction.instructions.get(built_end).filter(|assert| is_assert_intent(assert));
+
+    if asserted && assert.is_none() {
         return Err(VerifyError::BadSegment(position));
     }
+
+    check_snapshot(transaction, position, instruction, assert)?;
 
     Ok(DecodedVerify {
         position,
@@ -89,6 +97,26 @@ fn decode<'t>(
         segment: position..end,
         built: built_start..built_end,
     })
+}
+
+/// `verify_intent` and its `assert_intent` name the fee payer's snapshot PDA. The registry writes
+/// and closes the snapshot, so any other account there is one that the segment could close to the
+/// payer.
+fn check_snapshot(
+    transaction: &Transaction,
+    position: usize,
+    verify: &Instruction,
+    assert: Option<&Instruction>,
+) -> Result<(), VerifyError> {
+    let expected = snapshot_address(&transaction.fee_payer)?;
+    let names_snapshot = |instruction: &Instruction, at: usize| {
+        instruction.accounts.get(at).is_some_and(|meta| meta.address == expected)
+    };
+
+    match names_snapshot(verify, SNAPSHOT) && assert.is_none_or(|assert| names_snapshot(assert, ASSERT_SNAPSHOT)) {
+        true => Ok(()),
+        false => Err(VerifyError::WrongSnapshot(position)),
+    }
 }
 
 /// The registry's `assert_intent`, which ends a segment whose intent keeps its assertions.
