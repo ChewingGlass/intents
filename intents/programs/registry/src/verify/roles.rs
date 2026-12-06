@@ -6,7 +6,7 @@
 //! A raised write lets the span change the account, so the account is guarded as if the span named
 //! it writable. A raised signature lets the span use a key's authority that its stated roles never
 //! show, and that no postcondition of this intent bounds, so it fails. Only [`CheckedRoles::check`]
-//! builds the roles that the assertions guard, so no guarded set comes from roles that the sysvar
+//! builds the roles that the guards bound, so no guarded set comes from roles that the sysvar
 //! did not confirm.
 
 use alloc::vec::Vec;
@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
-use sdp_intents_lighthouse::Meta;
+use sdp_intents_guards::Meta;
 use sdp_intents_spec::{AccountRole, Address};
 
 use crate::error::RegistryError;

@@ -1,4 +1,4 @@
-//! Which values the assertions guard, and the least change that each may show. A value is guarded
+//! Which values the guards bound, and the least change that each may show. A value is guarded
 //! when a postcondition bounds it and the span can change it.
 //!
 //! The span can change an account only when a built instruction names it writable, or when it is
@@ -444,8 +444,8 @@ impl GuardInputs<'_> {
         }
     }
 
-    /// An outflow or an inflow of a token is bounded on one account, because Lighthouse cannot
-    /// sum the changes of several.
+    /// An outflow or an inflow of a token is bounded on one account. A guard holds one account's
+    /// change and does not sum the changes of several.
     fn check_single_accounts(&self) -> Result<(), GuardError> {
         let several = self.conditions.iter().any(|condition| match *condition {
             Condition::Outflow { from, mint, .. } if mint != SOL => self.holdings(&from, &mint) > 1,

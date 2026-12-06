@@ -21,6 +21,10 @@ pub struct CheckIntent {
     pub implementation_index: IndexAccount,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
+    /// The fee payer's guard snapshot (`state::snapshot`), which the check creates when the intent
+    /// keeps its assertions. The fee payer and the snapshot are then writable.
+    pub snapshot: UncheckedAccount,
+    pub system_program: Program<System>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]

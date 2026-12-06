@@ -1,6 +1,6 @@
 //! The postconditions of an intent, the interface's then the implementation's, with their values
 //! resolved, then the standing rule of `DESIGN.md`, 4.5, rule 3: no authority of a signer input's
-//! accounts changes. The planner checks them in simulation, and the Lighthouse assertions check them
+//! accounts changes. The planner checks them in simulation, and the registry's guards check them
 //! onchain, so both read them from here.
 
 use sdp_intents_spec::wire::PostConditionV1;

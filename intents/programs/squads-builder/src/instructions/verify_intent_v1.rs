@@ -11,10 +11,14 @@
 //! that creates an account there then fails. So the first check moves those lamports to the vault.
 //! Squads signs for each new account while it executes the transaction, and only the vault gains.
 //!
+//! When the intent keeps its assertions, `check_intent` writes the guards to the vault's snapshot,
+//! and the registry's `assert_intent` after the segment evaluates them. The check requires that
+//! instruction, so a stored intent's guarantees hold whenever Squads executes it.
+//!
 //! The accounts are the transaction, the binding signer, the registry, the stored message's lookup
 //! tables, a stated flow's implementation version, then the accounts of `check_intent`: the vault as
-//! both payers, the two indexes, the two versions, the chain, the guarded accounts, and every other
-//! account that the segment names.
+//! both payers, the two indexes, the two versions, the vault's snapshot, the System program, the
+//! chain, the guarded accounts, and every other account that the segment names.
 
 use alloc::vec::Vec;
 
@@ -25,20 +29,23 @@ use sdp_intents_builder::account::is_uninitialized;
 use sdp_intents_render::stated_step_intent;
 use sdp_intents_spec::builder::{IndexedHeaderV1, IndexedMetaV1, StepIntent};
 use sdp_intents_spec::wire::PodU16;
-use sdp_intents_spec::{AccountRole, Address as SpecAddress, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
+use sdp_intents_spec::{AccountRole, Address as SpecAddress, VERSION_HEADER_LEN};
 use squads_builder_layout::{ExpandedCheck, StoredCheck};
 
 use crate::error::VerifyError;
 use crate::message::{LoadedInstruction, StoredMessage};
 use crate::segments::{coverage, Coverage};
-use crate::squads::{VaultTransaction, SQUADS};
+use crate::squads::{VaultTransaction, REGISTRY, SQUADS};
 
-const REGISTRY: Address = Address::new_from_array(REGISTRY_PROGRAM.0);
 const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
 const SYSTEM_SPEC: SpecAddress = SpecAddress([0; 32]);
 const TRANSFER: u32 = 2;
-/// The vault as the fee payer and the rent payer, then the two indexes and the two versions.
-const CHECK_FIXED_ACCOUNTS: usize = 6;
+/// The vault as the fee payer and the rent payer, the two indexes, the two versions, the vault's
+/// snapshot, and the System program.
+const CHECK_FIXED_ACCOUNTS: usize = 8;
+/// The vault as the fee payer, which funds the snapshot, and the snapshot.
+const FEE_PAYER: usize = 0;
+const SNAPSHOT: usize = 6;
 /// The Anchor discriminator of the registry's `check_intent`.
 const CHECK_INTENT: [u8; 8] = [144, 135, 86, 67, 86, 27, 82, 192];
 
@@ -100,6 +107,11 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     if step == Some(0) {
         sweep(&new_accounts, &vault, &remaining)?;
     }
+
+    let snapshot = checked.accounts.get(SNAPSHOT).ok_or(VerifyError::WrongAccount)?;
+    let assert = segment.assert.and_then(|at| instructions.get(at));
+    require!(assert.is_some() == args.asserted, VerifyError::Uncovered);
+    require!(assert.is_none_or(|assert| asserts(assert, &vault, snapshot)), VerifyError::WrongAccount);
 
     let built = instructions.get(segment.span.clone()).ok_or(VerifyError::Uncovered)?;
     let passed = checked.accounts.get(CHECK_FIXED_ACCOUNTS..).ok_or(VerifyError::WrongAccount)?;
@@ -233,16 +245,24 @@ impl Segment<'_, '_> {
     }
 }
 
-/// `check_intent`'s data: the stored check's fields, a layout with no snapshots and no checks, and
-/// the indexed instructions. A stored intent has no witnesses and no labels.
+/// Whether the stored `assert_intent` returns the snapshot's rent to the vault and evaluates the
+/// snapshot that `check_intent` writes.
+fn asserts(assert: &LoadedInstruction<'_>, vault: &SpecAddress, snapshot: &AccountView) -> bool {
+    let [payer, named, ..] = assert.accounts.as_slice() else { return false };
+
+    payer.address == *vault && named.address.0 == snapshot.address().to_bytes()
+}
+
+/// `check_intent`'s data: the stored check's fields, its layout, and the indexed instructions. A
+/// stored intent has no witnesses and no labels.
 fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Result<Vec<u8>> {
     let vec = |bytes: &[u8]| -> Result<Vec<u8>> {
         let len = u32::try_from(bytes.len()).map_err(|_| VerifyError::BadData)?;
 
         Ok([&len.to_le_bytes()[..], bytes].concat())
     };
-    let rent_cap = 0u64.to_le_bytes();
-    let counts = [args.guarded, 0, args.built, 0];
+    let rent_cap = args.rent_cap.to_le_bytes();
+    let counts = [args.guarded, args.built, u8::from(args.asserted)];
 
     Ok([
         &CHECK_INTENT[..],
@@ -261,10 +281,17 @@ fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Res
     .concat())
 }
 
-/// Every account is readonly, and the vault keeps the signature that Squads gave it.
+/// The vault keeps the signature that Squads gave it. Only the vault and the snapshot are writable,
+/// so that the registry can create the snapshot.
 fn call_check(accounts: &[AccountView], data: &[u8]) -> Result<()> {
-    let metas: Vec<InstructionAccount<'_>> =
-        accounts.iter().map(|view| InstructionAccount::new(view.address(), false, view.is_signer())).collect();
+    let metas: Vec<InstructionAccount<'_>> = (0..)
+        .zip(accounts)
+        .map(|(at, view)| {
+            let writes = (at == FEE_PAYER || at == SNAPSHOT) && view.is_writable();
+
+            InstructionAccount::new(view.address(), writes, view.is_signer())
+        })
+        .collect();
     let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data };
 
     invoke_with_slice(&instruction, accounts)

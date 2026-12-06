@@ -68,7 +68,8 @@ impl Published {
     }
 
     /// `verify_intent` for `documents` with no guarded accounts: the payers, the registry's accounts,
-    /// the implementation's account table, then `extra_accounts`, the accounts of a builder's last round.
+    /// the fee payer's snapshot, the System program, the implementation's account table, then
+    /// `extra_accounts`, the accounts of a builder's last round.
     /// `builder_roles` holds the builder's role of each account of its instructions, and is empty for
     /// a static recipe.
     pub fn verify_instruction(
@@ -90,6 +91,11 @@ impl Published {
             accounts.interface_version,
             accounts.implementation_version,
         ];
+        let snapshot = registry::state::snapshot::snapshot_address(&fee_payer).0;
+        let snapshot = [
+            AccountMeta { address: spec_address(&snapshot), role: AccountRole::Writable },
+            AccountMeta { address: sdp_intents_spec::Address::default(), role: AccountRole::Readonly },
+        ];
         let implementation = implementation_accounts(svm, documents)?;
         let bumps = implementation.bumps;
         let implementation = implementation.addresses;
@@ -108,7 +114,12 @@ impl Published {
 
         Ok(Instruction {
             program: spec_address(&registry::ID),
-            accounts: fixed.iter().chain(&implementation).chain(extra_accounts).map(readonly).collect(),
+            accounts: fixed
+                .iter()
+                .map(readonly)
+                .chain(snapshot)
+                .chain(implementation.iter().chain(extra_accounts).map(readonly))
+                .collect(),
             data,
         })
     }
@@ -122,7 +133,7 @@ pub fn unguarded(svm: &LiteSVM, built: u8, rent_cap: u64) -> SegmentLayout {
     let now = data.get(32..40).and_then(|timestamp| timestamp.try_into().ok()).map_or(0, i64::from_le_bytes);
     let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS);
 
-    SegmentLayout { rent_cap, guarded_accounts: 0, snapshots: 0, built, checks: 0, expires_at }
+    SegmentLayout { rent_cap, guarded_accounts: 0, built, asserted: false, expires_at }
 }
 
 /// The number of instructions of a plan with no onchain checks, which holds only the built ones.

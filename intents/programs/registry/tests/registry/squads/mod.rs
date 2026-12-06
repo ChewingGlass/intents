@@ -31,6 +31,8 @@ use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
 
 const TEST_BUILDER_TRANSFER: &str = include_str!("../../../../test-builder/fixtures/test-builder-transfer.json");
 /// A program recipe that states no stable build.
+/// A static transfer that sends 2 SOL whatever amount the intent states, so its guards fail.
+const OVERDRAWN_TRANSFER: &str = include_str!("overdrawn-transfer.json");
 const TEST_BUILDER_PAID_TRANSFER: &str =
     include_str!("../../../../test-builder/fixtures/test-builder-paid-transfer.json");
 const SQUADS_BUILDER: &[u8] = include_bytes!("../../../../target/deploy/squads_builder.so");
@@ -49,7 +51,7 @@ const NEXT_INDEX: u64 = 2;
 /// How a message names the multisig's vault, from the Squads implementations' names.
 const VAULT_LABEL: &str = "multisig vault 0";
 /// What a vote says checks a stored transaction when it runs: its stored checks, or nothing.
-const CHECKED: &str = "the registry checks it again when it runs";
+const CHECKED: &str = "the registry checks its instructions and guarantees again when it runs";
 const NOT_CHECKED: &str = "nothing checks it when it runs";
 
 struct Setup {
@@ -131,7 +133,7 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
         (
             "token.transfer",
             definitions::TOKEN_TRANSFER,
-            &[definitions::SYSTEM_TRANSFER, TEST_BUILDER_TRANSFER, TEST_BUILDER_PAID_TRANSFER],
+            &[definitions::SYSTEM_TRANSFER, TEST_BUILDER_TRANSFER, TEST_BUILDER_PAID_TRANSFER, OVERDRAWN_TRANSFER],
         ),
         ("multisig.approve", definitions::MULTISIG_APPROVE, &[definitions::SQUADS_V4_APPROVE]),
         ("multisig.execute", definitions::MULTISIG_EXECUTE, &[definitions::SQUADS_V4_EXECUTE]),
@@ -188,12 +190,14 @@ const CONFIG_PAIRS: [(&str, &str); 6] = [
 ];
 
 /// How the vault's transfer is built: by the static `system.token.transfer`, or by the test builder,
-/// whose first round asks for an extra account. The paid transfer's build is not stable.
+/// whose first round asks for an extra account. The paid transfer's build is not stable. The
+/// overdrawn transfer sends 2 SOL whatever it states.
 #[derive(Clone, Copy)]
 enum Transfer {
     Static,
     Builder,
     UnstableBuilder,
+    Overdrawn,
 }
 
 impl Transfer {
@@ -202,6 +206,7 @@ impl Transfer {
             Self::Static => "system.token.transfer",
             Self::Builder => "test-builder-transfer",
             Self::UnstableBuilder => "test-builder-paid-transfer",
+            Self::Overdrawn => "system.token.overdrawnTransfer",
         }
     }
 
@@ -210,6 +215,7 @@ impl Transfer {
             Self::Static => definitions::SYSTEM_TRANSFER,
             Self::Builder => TEST_BUILDER_TRANSFER,
             Self::UnstableBuilder => TEST_BUILDER_PAID_TRANSFER,
+            Self::Overdrawn => OVERDRAWN_TRANSFER,
         }
     }
 }

@@ -81,7 +81,7 @@ pub use interface::{
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::CheckKind;
 pub use refs::{ValueRef, ValueSource};
-pub use registry::{is_id_part, version_seeds, REGISTRY_PROGRAM, VERSION_HEADER_LEN};
+pub use registry::{is_id_part, version_seeds, ASSERT_INTENT, REGISTRY_PROGRAM, SNAPSHOT_SEED, VERSION_HEADER_LEN};
 pub use role::AccountRole;
 pub use template::{Placeholder, Template, TemplatePart, TemplateScope};
 pub use value_type::{BaseType, ValueType};

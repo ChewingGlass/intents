@@ -14,7 +14,7 @@ use squads_builder_layout::ExpandedCheck;
 use crate::instructions::vote::loaded;
 use crate::message::StoredMessage;
 use crate::refusal::{finish, Refusal, Stop};
-use crate::segments::{coverage, Coverage};
+use crate::segments::{coverage, stated_spans, Coverage};
 use crate::squads::{VaultTransaction, SQUADS};
 
 #[derive(Accounts)]
@@ -71,8 +71,7 @@ fn read_stored_intent(
     build.output_bytes(check.witness_intent())?;
     build.output(&vault.0);
 
-    let spans = segments.into_iter().flat_map(|segment| segment.span);
-    build.output_bytes(&message.instructions_hash(spans)?)?;
+    build.output_bytes(&message.stated_instructions_hash(&stated_spans(&instructions, &segments)?)?)?;
 
     Ok(())
 }

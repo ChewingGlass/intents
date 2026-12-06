@@ -55,18 +55,18 @@ pub(crate) struct VerifyIntent<'v> {
 }
 
 /// The instructions of a segment after `verify_intent`, which `verify_intent` checks, so a signer
-/// can read the segment from the data.
+/// can read the segment from the data: the built instructions, then `assert_intent` when `asserted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SegmentCounts {
-    pub(crate) snapshots: u8,
     pub(crate) built: u8,
-    pub(crate) checks: u8,
+    pub(crate) asserted: bool,
 }
 
 impl VerifyIntent<'_> {
     /// The accounts are the instructions sysvar, the fee payer, the rent payer, the two indexes, the
-    /// two version accounts, the implementation's account table, the extra accounts, and the guarded
-    /// accounts. Each one is readonly, but a guarded account that a later segment writes.
+    /// two version accounts, the fee payer's guard snapshot, the System program, the implementation's
+    /// account table, the extra accounts, and the guarded accounts. Each one is readonly, but the
+    /// snapshot, which `verify_intent` writes, and a guarded account that a later segment writes.
     pub(crate) fn instruction(&self, recipe: &Recipe<'_>) -> Result<Instruction, PlanError> {
         let payers = recipe.payers();
         let [interface_index, implementation_index, interface_version, implementation_version] =
@@ -104,11 +104,12 @@ impl VerifyIntent<'_> {
             true => AccountMeta { address: *address, role: AccountRole::Writable },
             false => readonly(*address),
         });
+        let snapshot = AccountMeta { address: snapshot_address(payers.fee)?, role: AccountRole::Writable };
         let accounts = registry
             .into_iter()
-            .chain(table)
-            .chain(self.extra_accounts.iter().copied())
             .map(readonly)
+            .chain([snapshot, readonly(crate::programs::SYSTEM_PROGRAM)])
+            .chain(table.into_iter().chain(self.extra_accounts.iter().copied()).map(readonly))
             .chain(guarded)
             .chain(
                 flow_accounts
@@ -124,7 +125,8 @@ impl VerifyIntent<'_> {
 
     /// The Anchor discriminator, then each argument in borsh: the intent, the builder roles, and the
     /// outputs as a `u32` length and the bytes, then the layout: the rent cap, the count of guarded
-    /// accounts, the counts of the segment, and the expiry, then the flow context and the witnesses,
+    /// accounts, the count of built instructions, the asserted flag, and the expiry, then the flow
+    /// context and the witnesses,
     /// each as a `Vec<u8>`. The witnesses are their count, then each one, or nothing.
     fn data(&self, stated_intents: usize) -> Result<Vec<u8>, PlanError> {
         let length = |bytes: &[u8]| u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()));
@@ -149,7 +151,7 @@ impl VerifyIntent<'_> {
             &length(self.builder_bumps)?.to_le_bytes(),
             self.builder_bumps,
             &self.rent_cap.to_le_bytes(),
-            &[guarded, self.counts.snapshots, self.counts.built, self.counts.checks],
+            &[guarded, self.counts.built, u8::from(self.counts.asserted)],
             &self.expires_at.to_le_bytes(),
             &length(self.flow)?.to_le_bytes(),
             self.flow,
@@ -158,6 +160,27 @@ impl VerifyIntent<'_> {
         ]
         .concat())
     }
+}
+
+/// `assert_intent`: the fee payer, which takes the snapshot's rent back, the snapshot, and the
+/// guarded accounts, which the guards read after the span.
+pub(crate) fn assert_intent(fee_payer: &Address, guarded: &[Address]) -> Result<Instruction, PlanError> {
+    let fixed = [
+        AccountMeta { address: *fee_payer, role: AccountRole::WritableSigner },
+        AccountMeta { address: snapshot_address(fee_payer)?, role: AccountRole::Writable },
+    ];
+    let guarded = guarded.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
+
+    Ok(Instruction {
+        program: REGISTRY_PROGRAM,
+        accounts: fixed.into_iter().chain(guarded).collect(),
+        data: sdp_intents_spec::ASSERT_INTENT.to_vec(),
+    })
+}
+
+/// The registry's guard snapshot of `payer`.
+pub(crate) fn snapshot_address(payer: &Address) -> Result<Address, PlanError> {
+    sdp_intents_registry_client::snapshot_address(payer).map_err(|_| PlanError::NoRegistryAddress)
 }
 
 /// The nested intents as `verify_intent` takes them: the count of witnesses, each one, then the

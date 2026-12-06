@@ -851,8 +851,8 @@ try {
     (error) => error.message,
   );
   await fetch("http://127.0.0.1:8791/mode", { method: "POST", body: JSON.stringify({ malicious: false }) });
-  // The segment's Lighthouse assertions fail in the planner's simulation, as they would onchain.
-  const assertionFailed = refused?.includes("Program L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95 failed") === true;
+  // The segment's `assert_intent` fails in the planner's simulation, as it would onchain.
+  const assertionFailed = refused?.includes("assert_intent: a postcondition does not hold") === true;
   expect(assertionFailed || refused?.includes("breaks a guarantee") === true, "the service refuses it: the assertions fail");
 
   console.log("a private transfer through the privacy ring");

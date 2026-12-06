@@ -4,6 +4,8 @@ pub use sdp_intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 pub use sdp_intents_engine::ASSOCIATED_TOKEN_PROGRAM;
 use sdp_intents_spec::Address;
 
+pub(crate) const SYSTEM_PROGRAM: Address = Address([0; 32]);
+
 /// `SysvarC1ock11111111111111111111111111111111`.
 pub(crate) const CLOCK_SYSVAR: Address = Address([
     6, 167, 213, 23, 24, 199, 116, 201, 40, 86, 99, 152, 105, 29, 94, 182, 139, 94, 184, 163, 155, 75, 109, 92, 115,

@@ -16,7 +16,6 @@
     { "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "label": "Token-2022", "kind": "program" },
     { "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL", "label": "Associated Token", "kind": "program" },
     { "address": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr", "label": "Memo", "kind": "program" },
-    { "address": "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95", "label": "Lighthouse", "kind": "program" },
     { "address": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g", "label": "Registry", "kind": "program" },
     { "address": "BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC", "label": "Bunker", "kind": "program" },
     { "address": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9", "label": "Jupiter Lend", "kind": "program" },

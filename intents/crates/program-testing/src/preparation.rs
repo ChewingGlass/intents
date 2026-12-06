@@ -23,7 +23,7 @@ pub fn prepare_stated(svm: &LiteSVM, documents: &Documents, stated_steps: &[Vec<
 }
 
 /// The instructions that the implementation built for the plan's first intent, without `verify_intent` and
-/// the Lighthouse instructions around them.
+/// `assert_intent` around them.
 pub fn built(plan: &Plan) -> &[Instruction] {
     plan.intents.first().and_then(|intent| plan.transaction.instructions.get(intent.span.clone())).unwrap_or_default()
 }

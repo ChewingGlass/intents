@@ -1,45 +1,43 @@
-//! The Lighthouse assertions that guard an intent's postconditions onchain. The planner adds them
-//! to each segment, and `verify_intent` builds them again and compares them byte for byte. So both
-//! build them from the same inputs: the resolved postconditions, the accounts that the span can
-//! change with their state before the span, the rent cap, and the memory account.
+//! The guards of an intent's postconditions. A guard bounds a value of an account that the span can
+//! change. `verify_intent` builds the guards from the account state before the span and writes them
+//! as a [`Snapshot`] to the registry. `assert_intent` evaluates the snapshot against the state after
+//! the span, and the planner builds the same snapshot to refuse a plan that the registry refuses.
 //!
 //! ```text
-//! [verify_intent] [snapshot × S] [built × N] [assertion × M, then close memory]
+//! [verify_intent: write the snapshot] [built × N] [assert_intent: evaluate it, then close it]
 //! ```
 //!
-//! A snapshot copies a guarded value into Lighthouse memory. An assertion fails the transaction
-//! unless the value changed by at least its bound since the snapshot. The bounds come from the
-//! postconditions and the rent cap only, not from a simulation, so a program can build them too.
+//! The bounds come from the postconditions and the rent cap only, not from a simulation, so a
+//! program can build them too.
 //!
 //! Limits, which the planner and `verify_intent` both refuse:
 //!
-//! 1. A token outflow or inflow is bounded on one token account of the owner. Lighthouse cannot sum
-//!    the changes of several, so an owner with two accounts of one mint in the span fails.
+//! 1. A token outflow or inflow is bounded on one token account of the owner, so an owner with two
+//!    accounts of one mint in the span fails.
 //! 2. A token inflow to an owner with no account of the mint must reach the owner's associated
 //!    token account, which the span creates.
-//! 3. `invokesOnly` has no account state, so no assertion checks it.
+//! 3. `invokesOnly` has no account state, so no guard checks it.
 
 #![no_std]
 
 extern crate alloc;
 
-mod assertions;
 mod controlled;
-mod evaluate;
+mod guard;
 mod guards;
-mod wire;
+mod snapshot;
 
 use core::fmt;
 
 use alloc::vec::Vec;
 
 use sdp_intents_engine::EngineError;
-use sdp_intents_spec::Address;
+use sdp_intents_spec::{AccountRole, Address};
 
-pub use assertions::{Assertions, Guard};
 pub use controlled::{declared_authorities_hold, KeptAuthorities};
+pub use guard::Guard;
 pub use guards::GuardedAccount;
-pub use wire::{LighthouseInstruction, Memory, Meta, LIGHTHOUSE_PROGRAM};
+pub use snapshot::{Snapshot, SnapshotView};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuardError {
@@ -48,13 +46,15 @@ pub enum GuardError {
     SeveralAccounts,
     /// No guarded account can receive a bounded inflow.
     NoInflowAccount,
-    /// A bound does not fit in the assertion's integer.
+    /// A bound does not fit in its integer.
     Overflow,
     /// A guarded value changed by less than its bound allows, or an authority changed.
     Violated,
     /// An inflow names a token account that a `closes` postcondition closes, which then holds
     /// nothing.
     InflowToClosed,
+    /// The snapshot's bytes do not parse.
+    BadSnapshot,
 }
 
 impl From<EngineError> for GuardError {
@@ -69,14 +69,22 @@ impl fmt::Display for GuardError {
             Self::Engine(error) => write!(f, "{error}"),
             Self::SeveralAccounts => f.write_str("an owner has more than one token account of a bounded mint"),
             Self::NoInflowAccount => f.write_str("no account that the span changes can receive the inflow"),
-            Self::Overflow => f.write_str("a bound does not fit in a Lighthouse assertion"),
+            Self::Overflow => f.write_str("a bound does not fit in its integer"),
             Self::Violated => f.write_str("a postcondition does not hold after the span"),
             Self::InflowToClosed => f.write_str("an inflow names a token account that the span closes"),
+            Self::BadSnapshot => f.write_str("the guard snapshot does not parse"),
         }
     }
 }
 
 impl core::error::Error for GuardError {}
+
+/// An account of an instruction, with its role.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Meta {
+    pub address: Address,
+    pub role: AccountRole,
+}
 
 /// The accounts that sign in the span, each once: every account that an instruction names as a
 /// signer, and the fee payer.

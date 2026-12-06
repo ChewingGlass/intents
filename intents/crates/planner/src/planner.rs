@@ -119,10 +119,8 @@ impl<'a> Planner<'a> {
         let mut segments = request
             .intents
             .iter()
-            .zip(0u8..)
-            .map(|(documents, memory_id)| {
-                let place =
-                    SegmentPlace { memory_id, scratch, labels: request.labels, display_names: request.display_names };
+            .map(|documents| {
+                let place = SegmentPlace { scratch, labels: request.labels, display_names: request.display_names };
 
                 SegmentPlanner::new(*documents, request.payers, request.priority_fee_lamports, place)
             })
@@ -351,11 +349,10 @@ impl<'a> Planner<'a> {
             self.instructions.push(verify);
             self.instructions.len().saturating_sub(1)
         });
-        self.instructions.extend(onchain.snapshots);
         let start = self.instructions.len();
         self.instructions.extend(segment.built);
         let end = self.instructions.len();
-        self.instructions.extend(onchain.checks);
+        self.instructions.extend(onchain.assert);
 
         let new_signatures: Vec<_> = segment
             .signatures
@@ -430,7 +427,6 @@ impl<'a> Planner<'a> {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_lighthouse::LIGHTHOUSE_PROGRAM;
     use sdp_intents_spec::AccountRole;
 
     use super::*;
@@ -616,32 +612,34 @@ mod tests {
         );
     }
 
-    /// The segment snapshots the fee payer's lamports and the sender's token account, and asserts
-    /// around the two built instructions, in its one simulation. The payer loses at most the rent cap.
-    /// The outflow adds one assertion, and rule 3 adds three on the sender's authorities. The
-    /// implementation's inflow adds four on the recipient's new token account (its amount, its owner,
-    /// no delegate, and no close authority), and the signing fee payer adds its frame.
+    /// `verify_intent` writes the guards before the two built instructions, and `assert_intent`
+    /// evaluates them after, in the segment's one simulation.
     #[test]
     fn assertions_guard_the_segment() {
         let documents = Compiled::compile(
             include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
-            &include_str!("../../../fixtures/intents/spl-token-transfer.json").replace(r#""assertions": false, "#, ""),
+            &include_str!("../../../fixtures/intents/spl-token-transfer.json")
+                .replace(r#""assertions": false, "verifyIntent": false"#, ""),
         );
         let mut planner = Planner::new(&request(&[&documents], 5_000), SCRATCH).unwrap();
         let mut accounts = chain();
 
         let guarded = spl_final_simulation(&mut planner, &mut accounts);
         let programs: Vec<_> = guarded.transaction.instructions.iter().map(|instruction| instruction.program).collect();
-        let lighthouse = |count| vec![LIGHTHOUSE_PROGRAM; count];
-        let built = vec![account(ASSOCIATED_TOKEN), account(TOKEN_PROGRAM)];
-        assert_eq!(programs, [lighthouse(2), built, lighthouse(11)].concat());
+        let registry = crate::registry::REGISTRY_PROGRAM;
+        assert_eq!(programs, [registry, account(ASSOCIATED_TOKEN), account(TOKEN_PROGRAM), registry]);
+        assert_eq!(
+            guarded.transaction.instructions.last().map(|assert| assert.data.as_slice()),
+            Some(&sdp_intents_spec::ASSERT_INTENT[..])
+        );
 
         planner.simulated(spl_result(400_000_000, SOL - 15_000 - ATA_RENT)).unwrap();
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
 
-        assert_eq!(plan.intents[0].span, 2..4);
-        assert_eq!(plan.transaction.instructions.len(), 15);
-        assert!(plan.message.contains("Checked: guarantees\nRent: up to 0.00203928 SOL"));
+        assert_eq!(plan.intents[0].span, 1..3);
+        assert_eq!(plan.transaction.instructions.len(), 4);
+        assert!(plan.message.contains("\nRent: up to 0.00203928 SOL"), "{}", plan.message);
+        assert!(!plan.message.contains("Checked:"), "a fully checked intent states no checks");
     }
 
     fn builder_planner(documents: &Compiled) -> (Planner<'_>, AccountMap) {

@@ -127,7 +127,7 @@ fn refuses_an_answer_that_transfers_rent_from_the_fee_payer() {
 }
 
 /// The endpoint's answer also assigns the sender to another program. The transfer meets every
-/// postcondition, so only the frame guard on the signing sender refuses it, in Lighthouse (F3).
+/// postcondition, so only the frame guard on the signing sender refuses it, in `assert_intent` (F3).
 #[test]
 fn refuses_an_answer_that_assigns_the_sender() {
     let setup = setup().unwrap();
@@ -144,9 +144,8 @@ fn refuses_an_answer_that_assigns_the_sender() {
 
     let refused = plan(&setup, SOL, RemoteAnswer::instructions(vec![transfer, assign], Vec::new())).unwrap_err();
 
-    // A multi assertion fails with 6400 plus the index of the assertion that fails. The owner is
-    // the frame's first assertion.
-    assert!(refused.error.contains("Custom(6400)"), "{}", refused.error);
+    let failed = anchor_lang::Error::from(RegistryError::PostconditionFailed);
+    assert!(refused.error.contains(&format!("{failed:?}")), "{}", refused.error);
 }
 
 /// A plan of a recipe that takes instructions consumes no provider's transaction, so it proves
@@ -363,12 +362,12 @@ fn a_declared_authority_of_the_sender_does_not_change() {
 
     let refused = plan(&setup, SOL, transfer_and_pass(&setup)).unwrap_err();
 
-    // Lighthouse fails a failed assertion with 6001, `AssertionFailed`.
-    assert!(refused.error.contains("Custom(6001)"), "{}", refused.error);
+    let failed = anchor_lang::Error::from(RegistryError::PostconditionFailed);
+    assert!(refused.error.contains(&format!("{failed:?}")), "{}", refused.error);
 }
 
-/// `setsAuthority` names the change, so the authority passes to the receiver, and Lighthouse checks
-/// that it names the receiver after the span.
+/// `setsAuthority` names the change, so the authority passes to the receiver, and `assert_intent`
+/// checks that it names the receiver after the span.
 #[test]
 fn a_sets_authority_passes_the_declared_authority() {
     let mut setup = kind_setup(true).unwrap();
@@ -378,11 +377,6 @@ fn a_sets_authority_passes_the_declared_authority() {
 
     let organization = setup.svm.get_account(&setup.published.organization.address).unwrap();
     assert_eq!(organization.data.get(8..40), Some(&setup.to.pubkey().to_bytes()[..]));
-    let key_check = plan.transaction.instructions.iter().any(|instruction| {
-        instruction.data.first() == Some(&2)
-            && instruction.data.windows(32).any(|key| key == setup.to.pubkey().to_bytes())
-    });
-    assert!(key_check, "an AssertAccountData names the receiver");
 }
 
 /// A transaction that calls another program in the built span fails onchain, even when the planner
@@ -409,9 +403,7 @@ fn the_assertions_refuse_a_larger_amount() {
 
     let failed = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap_err();
 
-    let lighthouse_failed =
-        failed.logs.iter().any(|line| line.starts_with("Program L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95 failed"));
-    assert!(lighthouse_failed, "{failed}");
+    assert!(failed.is(RegistryError::PostconditionFailed), "{failed}");
 }
 
 #[test]
@@ -535,7 +527,7 @@ mod frozen {
         let setup = setup().unwrap();
         let transfer = system_transfer(&setup.from.pubkey(), &setup.to.pubkey(), SOL);
 
-        let refused = prepare(&setup, r#"{ "verifyIntent": false }"#, answer(&setup, vec![transfer], &[])).unwrap();
+        let refused = prepare(&setup, "{}", answer(&setup, vec![transfer], &[])).unwrap();
 
         assert!(matches!(refused, Err(PlanError::RemoteTransaction(_))), "{refused:?}");
     }

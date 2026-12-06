@@ -199,7 +199,7 @@ fn refuses_payer_registry_and_implementation_accounts_that_do_not_fit_the_intent
     assert!(failed.is(RegistryError::FeePayerNotSigner), "{failed}");
 
     let mut other_recipient = verified.verify.clone();
-    other_recipient.accounts[8].address = sdp_intents_spec::Address([9; 32]);
+    other_recipient.accounts[10].address = sdp_intents_spec::Address([9; 32]);
     let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, other_recipient), &signers).unwrap_err();
     assert!(failed.is(RegistryError::WrongRecipeAccount), "{failed}");
 

@@ -22,6 +22,12 @@ pub const BUFFER_SEED: &[u8] = b"buffer";
 pub const INTERFACE_SEED: &[u8] = b"interface";
 pub const IMPLEMENTATION_SEED: &[u8] = b"implementation";
 pub const CIRCUIT_SEED: &[u8] = b"circuit";
+/// The registry's guard snapshot of one payer. `verify_intent` creates it before a span and
+/// `assert_intent` closes it after the span, in the same transaction.
+pub const SNAPSHOT_SEED: &[u8] = b"snapshot";
+
+/// The Anchor discriminator of `assert_intent`, which takes no arguments.
+pub const ASSERT_INTENT: [u8; 8] = [138, 143, 152, 190, 131, 250, 66, 189];
 
 /// The seeds of the version account of `id`, before the bump. An intent has no version account.
 pub fn version_seeds(kind: DocumentKind, id: &DocumentIdV1) -> Option<[&[u8]; 6]> {

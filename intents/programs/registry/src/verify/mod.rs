@@ -1,9 +1,11 @@
 //! `verify_intent`: proves in the transaction that its segment is what the implementation builds for the
-//! intent, guarded by the assertions of its postconditions, so a signer needs only the transaction
-//! bytes. [`position`] gives where the segment is.
+//! intent, guarded by its postconditions, so a signer needs only the transaction bytes. It writes the
+//! guards to the fee payer's snapshot, and `assert_intent` after the span evaluates them ([`guards`]).
+//! [`position`] gives where the segment is.
 //!
 //! The accounts are the instructions sysvar, the fee payer, the rent payer, the two indexes, the
-//! two version accounts, every account of the implementation's account table in order, for a program
+//! two version accounts, the fee payer's snapshot, the System program, every account of the
+//! implementation's account table in order, for a program
 //! recipe the accounts of the builder's last `MoreAccounts` round, then the guarded accounts, and
 //! for a flow's step, last, the flow's implementation version and its two indexes.
 //!
@@ -17,9 +19,9 @@
 //! find the segment, so `verify_intent` refuses any that differ from what it derives. An intent
 //! output also needs its witness ([`nested`]), whose accounts end the accounts.
 
-mod assertions;
 mod chain;
 mod check;
+mod guards;
 mod nested;
 mod position;
 mod program_recipe;
@@ -32,34 +34,36 @@ mod static_recipe;
 mod witness_flow;
 
 use alloc::vec::Vec;
-use core::ops::Range;
 
 use anchor_lang::prelude::*;
 use sdp_intents_engine::{EngineError, Payers, Recipe, Resolution};
+use sdp_intents_guards::guarded_addresses;
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{AccountRole, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::{VerifyArgs, VerifyIntent};
-use crate::state::{spec_address, version};
-use assertions::SegmentAssertions;
+use crate::state::{snapshot, spec_address, version};
 use chain::PassedAccounts;
+use guards::SegmentGuards;
 use position::BuiltSpan;
 use roles::{CheckedRoles, SpanPayers};
 
 pub use check::*;
+pub use guards::assert_intent;
 
-/// The rent cap, the counts of the accounts and the instructions of the segment, and the expiry.
+/// The rent cap, the counts of the accounts and the instructions of the segment, whether
+/// `assert_intent` ends it, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct SegmentLayout {
     /// The most that the rent payer spends on new accounts in the segment.
     pub rent_cap: u64,
     /// The guarded accounts, which end the accounts of the instruction.
     pub guarded_accounts: u8,
-    pub snapshots: u8,
     pub built: u8,
-    /// The assertions and the close of memory.
-    pub checks: u8,
+    /// Whether the intent keeps its assertions, so that `assert_intent` follows the built
+    /// instructions.
+    pub asserted: bool,
     /// The Unix time after which `verify_intent` refuses to run. The message shows it, so a signer
     /// knows how long the signed transaction can land.
     pub expires_at: u64,
@@ -112,8 +116,7 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
     let span_payers = SpanPayers { fee: payers.fee, guarded: &guarded_payers, slots: &funder_slots };
 
     let first = position::first_after(sysvar)?;
-    let snapshots = position::span(sysvar, first, usize::from(layout.snapshots))?;
-    let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, snapshots };
+    let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts };
 
     // A read lands nothing, so no transaction verifies one.
     require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
@@ -143,7 +146,7 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
             ends.end(sysvar, &roles, args.outputs, &built)
         }
         // A shielded spend is built by the spender's client, so it is checked as a remote recipe's
-        // instructions are: only the programs of `invokesOnly`, and the assertions.
+        // instructions are: only the programs of `invokesOnly`, and the guards.
         RecipeKind::Remote | RecipeKind::Shielded => {
             require!(options.assertions, RegistryError::RemoteNeedsAssertions);
             remote_recipe::check_outputs(&recipe, args.outputs)?;
@@ -161,10 +164,13 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
             Err(RegistryError::WrongRecipeKind.into())
         }
     };
-    verified.map(drop)?;
+    let guards = verified?;
     witnesses.check_stated(&recipe, &[])?;
+    witnesses.check(&recipe, args.outputs, &[])?;
 
-    witnesses.check(&recipe, args.outputs, &[]).map(drop)
+    // The System program writes the fee payer, which the implementation's table can hold.
+    drop(chain);
+    guards.map_or(Ok(()), |guards| snapshot::write(accounts.fee_payer.account(), accounts.snapshot.account(), &guards))
 }
 
 /// What the end of a segment depends on besides its built instructions.
@@ -173,56 +179,55 @@ struct SegmentEnds<'v, 'a> {
     recipe: &'v Recipe<'a>,
     guarded: &'v [AccountView],
     layout: SegmentLayout,
-    snapshots: Range<usize>,
+    /// The position after `verify_intent`, where the built instructions start.
+    first: usize,
+    accounts: &'v VerifyIntent,
 }
 
 impl SegmentEnds<'_, '_> {
-    /// The built span after the snapshots. `len` comes from the implementation or the builder, and the
-    /// layout must state it.
+    /// The built span after `verify_intent`. `len` comes from the implementation or the builder,
+    /// and the layout must state it.
     fn built(&self, sysvar: &SysvarInstructions, len: usize) -> Result<BuiltSpan> {
         require!(usize::from(self.layout.built) == len, RegistryError::WrongSegmentLayout);
+        require!(self.layout.asserted == self.options.assertions, RegistryError::WrongSegmentLayout);
 
-        let memory =
-            assertions::memory(sysvar, &self.snapshots)?.map(|memory| Address::new_from_array(memory.address.0));
+        let snapshot = self.options.assertions.then_some(self.accounts.snapshot.address());
 
-        BuiltSpan::new(sysvar, self.snapshots.end, len, memory.as_ref())
+        BuiltSpan::new(sysvar, self.first, len, snapshot)
     }
 
-    /// The position after the segment: after the assertions, or after the built instructions when
-    /// the intent turns assertions off.
+    /// The guards that `verify_intent` writes once it releases the accounts that it reads, after it
+    /// checks that `assert_intent` evaluates them. `None` when the intent turns assertions off.
     fn end(
         &self,
         sysvar: &SysvarInstructions,
         roles: &CheckedRoles,
         outputs: &[u8],
         built: &BuiltSpan,
-    ) -> Result<usize> {
+    ) -> Result<Option<Vec<u8>>> {
         let built = built.range();
 
         if !self.options.assertions {
             require!(self.guarded.is_empty(), RegistryError::WrongGuardedAccounts);
 
-            let layout = self.layout;
-            require!(layout.snapshots == 0 && layout.checks == 0, RegistryError::WrongSegmentLayout);
-
-            return Ok(built.end);
+            return Ok(None);
         }
 
-        let assertions = SegmentAssertions {
-            sysvar,
+        let fee_payer = self.recipe.payers().fee;
+        let expected = guarded_addresses(roles.named().iter().copied(), fee_payer);
+        let passed: Vec<_> = self.guarded.iter().map(|view| spec_address(view.address())).collect();
+        require!(passed == expected, RegistryError::WrongGuardedAccounts);
+
+        let guards = SegmentGuards {
             recipe: self.recipe,
             outputs,
-            roles,
+            named: roles.named(),
             guarded: self.guarded,
             rent_cap: self.layout.rent_cap,
-            snapshots: self.snapshots.clone(),
-            built,
         };
-        let end = assertions.verify()?;
-        let checks = end.checked_sub(built.end).ok_or(ProgramError::ArithmeticOverflow)?;
-        require!(usize::from(self.layout.checks) == checks, RegistryError::WrongSegmentLayout);
+        position::check_assert(sysvar, built.end, self.accounts.snapshot.address())?;
 
-        Ok(end)
+        guards.snapshot().map(Some)
     }
 }
 

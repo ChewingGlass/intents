@@ -5,7 +5,7 @@
 //! `execute` passes the owner's spend to the pool's `ring_transact`, then runs an inner intent as
 //! the buffer. The spend's withdrawal pays the buffer, and its deposit pays a new note of the
 //! owner from the buffer, such as a note of the vault's shares. The registry's `check_intent` and
-//! `check_intent_after` check the inner intent, and no token account of the buffer may end the call
+//! `assert_intent` check the inner intent, and no token account of the buffer may end the call
 //! lower. A user's position is a note, so the program keeps no state for any owner.
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]

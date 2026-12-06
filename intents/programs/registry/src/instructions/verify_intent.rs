@@ -25,6 +25,11 @@ pub struct VerifyIntent {
     pub implementation_index: IndexAccount,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
+    /// The fee payer's guard snapshot (`state::snapshot`), which `verify_intent` creates when the
+    /// intent keeps its assertions. Its address is checked where it is written.
+    #[account(mut)]
+    pub snapshot: UncheckedAccount,
+    pub system_program: Program<System>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]

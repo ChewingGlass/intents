@@ -100,7 +100,10 @@ fn a_member_proposes_approves_and_executes_a_release() {
     let intents = release_setup(&mut setup).unwrap();
 
     let plan = propose_release(&setup, &intents, &member.pubkey()).unwrap();
-    let proposed = format!("propose Squads transaction 2 of {} as {}, expiry none: ", setup.multisig, setup.voter);
+    let proposed = format!(
+        "propose Squads transaction 2 of {} as {}, expiry none, rent cap in lamports none: ",
+        setup.multisig, setup.voter
+    );
     assert!(plan.message.contains(&proposed), "{}", plan.message);
     release_text(&intents).iter().for_each(|text| assert!(plan.message.contains(text), "{}", plan.message));
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
@@ -163,10 +166,11 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
 /// Each send refuses a transaction over the 4,096 bytes of a v1 transaction. These budgets keep a
 /// margin under that limit. The stored transaction holds a check before each step, with the flow's
 /// intent and each step's outputs. The plain proposal also holds the propose intent's
-/// `verify_intent` and its assertions. The bunker's compact invocation references its accounts. A
+/// `verify_intent` and its `assert_intent`. The bunker's compact invocation references its accounts. A
 /// table holds each key of the stored message in one byte.
-/// The plain proposal also holds the payer's lamport guard, so its margin is smaller.
-const PLAIN_PROPOSAL_BUDGET: usize = 4_050;
+/// The plain proposal also holds the payer's lamport guard, and the stored message holds the vault's
+/// snapshot, the System program, and an `assert_intent` after each step, so its margin is smaller.
+const PLAIN_PROPOSAL_BUDGET: usize = 4_090;
 const BUNKER_PROPOSAL_BUDGET: usize = 4_000;
 /// A plain proposal whose stored message loads every key that it can from one table.
 const TABLE_PROPOSAL_BUDGET: usize = 3_600;

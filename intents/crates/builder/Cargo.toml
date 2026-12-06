@@ -9,17 +9,17 @@ publish.workspace = true
 rust-version.workspace = true
 
 # Each feature compiles a module only into the builders that use it, so the others build to the same
-# bytes. `stated-intent` guards a stated intent with Lighthouse and binds a flow's steps as the
-# renderer does.
+# bytes. `stated-intent` names the guarded accounts of a stated intent and binds a flow's steps as
+# the renderer does.
 [features]
-stated-intent = ["dep:sdp-intents-lighthouse", "dep:sdp-intents-render"]
+stated-intent = ["dep:sdp-intents-guards", "dep:sdp-intents-render"]
 token2022 = []
 
 [dependencies]
 bytemuck.workspace = true
 pinocchio.workspace = true
 sdp-intents-engine = { path = "../engine" }
-sdp-intents-lighthouse = { path = "../lighthouse", optional = true }
+sdp-intents-guards = { path = "../guards", optional = true }
 sdp-intents-render = { path = "../render", optional = true }
 sdp-intents-spec.workspace = true
 solana-instruction.workspace = true

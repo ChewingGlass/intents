@@ -1,21 +1,23 @@
 //! Squads' compact message of a proposal's instructions (`squads_builder_layout::squads_message`). Each
-//! intent of the proposal is one segment: its `verify_intent_v1`, then its instructions
-//! (`DESIGN.md`, 4.7.1).
+//! intent of the proposal is one segment: its `verify_intent_v1`, then its instructions, then the
+//! registry's `assert_intent` when the intent keeps its assertions (`DESIGN.md`, 4.7.1).
 
 use alloc::vec::Vec;
 
 use sdp_intents_builder::stated::{BuiltInstruction, CheckedSegment};
-use sdp_intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
+use sdp_intents_spec::{AccountRole, Address, ASSERT_INTENT, REGISTRY_PROGRAM};
 use squads_builder_layout::{squads_message_with_tables, LookupTable, SquadsMessageError, StoredCheck};
 
 use crate::refusal::Refusal;
 
-/// The accounts that every stored check names: the transaction, its binding signer, and the vault.
-/// The stored message's other signers are the new accounts, Squads' ephemeral signers 1, 2, and so on.
+/// The accounts that every stored check names: the transaction, its binding signer, the vault, and
+/// the vault's guard snapshot in the registry. The stored message's other signers are the new
+/// accounts, Squads' ephemeral signers 1, 2, and so on.
 pub struct StoredAccounts {
     pub(crate) transaction: Address,
     pub(crate) binding: Address,
     pub(crate) vault: Address,
+    pub(crate) snapshot: Address,
     pub(crate) new_accounts: Vec<Address>,
 }
 
@@ -27,11 +29,13 @@ pub struct StoredFlow<'f> {
 }
 
 /// What every stored check of one proposal shares. `expires_at` is the proposer's expiry, or
-/// `NO_EXPIRY`. The stored message loads keys from `tables`, and each check names them to read it.
+/// `NO_EXPIRY`, and `rent_cap` the most that the vault spends on new accounts in each segment. The
+/// stored message loads keys from `tables`, and each check names them to read it.
 pub struct StoredProposal<'p> {
     pub(crate) accounts: StoredAccounts,
     pub(crate) flow: Option<StoredFlow<'p>>,
     pub(crate) expires_at: u64,
+    pub(crate) rent_cap: u64,
     pub(crate) tables: &'p [LookupTable<'p>],
 }
 
@@ -43,6 +47,10 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
         let at = u8::try_from(stored.len()).map_err(|_| Refusal::TooLarge)?;
         stored.push(stored_check(segment, at, proposal, position == 0)?);
         stored.extend(segment.instructions.iter().cloned());
+
+        if segment.asserted {
+            stored.push(assert_intent(segment, &proposal.accounts));
+        }
     }
 
     let accounts = &proposal.accounts;
@@ -79,10 +87,12 @@ fn stored_check(
     let check = StoredCheck {
         at,
         built: u8::try_from(segment.instructions.len()).map_err(|_| Refusal::TooLarge)?,
+        asserted: segment.asserted,
         tables: u8::try_from(proposal.tables.len()).map_err(|_| Refusal::TooLarge)?,
         chain_len: u8::try_from(segment.chain.len()).map_err(|_| Refusal::TooLarge)?,
         guarded: u8::try_from(segment.guarded.len()).map_err(|_| Refusal::TooLarge)?,
         expires_at: proposal.expires_at,
+        rent_cap: proposal.rent_cap,
         roles: &roles,
         intent: &segment.intent,
         outputs: &segment.outputs,
@@ -93,13 +103,15 @@ fn stored_check(
     let readonly = |address: &Address| (*address, AccountRole::Readonly);
     let own =
         [readonly(&accounts.transaction), (accounts.binding, AccountRole::ReadonlySigner), readonly(&REGISTRY_PROGRAM)];
-    let payers = [(accounts.vault, AccountRole::ReadonlySigner); 2];
+    let payers = [(accounts.vault, AccountRole::WritableSigner), (accounts.vault, AccountRole::ReadonlySigner)];
+    let snapshot = [(accounts.snapshot, AccountRole::Writable), readonly(&SYSTEM_PROGRAM)];
     let passed: Vec<(Address, AccountRole)> = own
         .into_iter()
         .chain(proposal.tables.iter().map(|table| readonly(&table.address)))
         .chain(flow.map(|flow| readonly(&flow.implementation)))
         .chain(payers)
         .chain(segment.indexes_and_versions.iter().map(readonly))
+        .chain(snapshot)
         .chain(segment.chain.iter().chain(&segment.guarded).map(readonly))
         .chain(segment.others().iter().map(readonly))
         .collect();
@@ -112,3 +124,18 @@ fn stored_check(
         accounts: passed,
     })
 }
+
+/// The registry's `assert_intent` after a segment: the vault takes the snapshot's rent back, and
+/// the guards read the guarded accounts.
+fn assert_intent(segment: &CheckedSegment, accounts: &StoredAccounts) -> BuiltInstruction {
+    let fixed = [(accounts.vault, AccountRole::WritableSigner), (accounts.snapshot, AccountRole::Writable)];
+    let guarded = segment.guarded.iter().map(|address| (*address, AccountRole::Readonly));
+
+    BuiltInstruction {
+        program: REGISTRY_PROGRAM,
+        accounts: fixed.into_iter().chain(guarded).collect(),
+        data: ASSERT_INTENT.to_vec(),
+    }
+}
+
+const SYSTEM_PROGRAM: Address = Address([0; 32]);

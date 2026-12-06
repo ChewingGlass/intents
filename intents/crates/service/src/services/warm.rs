@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use sdp_intents_chain::{Admitted, CachedRpc, Follower, Freshness, ProgramAccount};
-use sdp_intents_lighthouse::LIGHTHOUSE_PROGRAM;
 use sdp_intents_registry_client::{IndexView, INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, Implementation};
@@ -91,7 +90,7 @@ pub async fn warm(follower: &Follower, chain: &CachedRpc, listing: &RegistryList
         .chain(&indexes)
         .map(|listed| listed.address)
         .chain(fixed.into_iter().flatten())
-        .chain([LIGHTHOUSE_PROGRAM, REGISTRY_PROGRAM])
+        .chain([REGISTRY_PROGRAM])
         .collect();
     followed.sort_unstable_by_key(|address| address.0);
     followed.dedup();

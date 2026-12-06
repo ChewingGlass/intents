@@ -4,7 +4,7 @@
 //! step with the layout.
 //!
 //! The data is Anchor's 8-byte discriminator, then in borsh: `intent`, `builder_roles`, `outputs`,
-//! `bumps`, `builder_bumps` as `Vec<u8>`, the 20-byte segment layout, then `flow` and `nested` as
+//! `bumps`, `builder_bumps` as `Vec<u8>`, the 19-byte segment layout, then `flow` and `nested` as
 //! `Vec<u8>`.
 
 use crate::SpecError;
@@ -12,13 +12,13 @@ use crate::SpecError;
 /// Anchor's instruction discriminator.
 pub const DISCRIMINATOR_LEN: usize = 8;
 
-/// `rent_cap: u64`, the four counts, then `expires_at: u64`.
-pub const SEGMENT_LAYOUT_LEN: usize = 8 + 4 + 8;
+/// `rent_cap: u64`, the counts of guarded accounts and built instructions, `asserted: bool`, then
+/// `expires_at: u64`.
+pub const SEGMENT_LAYOUT_LEN: usize = 8 + 3 + 8;
 
 const GUARDED_AT: usize = 8;
-const SNAPSHOTS_AT: usize = 9;
-const BUILT_AT: usize = 10;
-const CHECKS_AT: usize = 11;
+const BUILT_AT: usize = 9;
+const ASSERTED_AT: usize = 10;
 
 /// `verify_intent`'s arguments, borrowed from its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -35,8 +35,8 @@ pub struct VerifyArgsView<'a> {
     pub nested: &'a [u8],
 }
 
-/// The segment layout of `verify_intent`: the rent cap, the guarded accounts, the snapshots, the
-/// built instructions, the checks, and the expiry.
+/// The segment layout of `verify_intent`: the rent cap, the guarded accounts, the built
+/// instructions, whether `assert_intent` follows them, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SegmentLayoutView<'a> {
     bytes: &'a [u8; SEGMENT_LAYOUT_LEN],
@@ -108,35 +108,19 @@ impl<'a> SegmentLayoutView<'a> {
         self.count(GUARDED_AT)
     }
 
-    pub fn snapshots(&self) -> u8 {
-        self.count(SNAPSHOTS_AT)
-    }
-
     pub fn built(&self) -> u8 {
         self.count(BUILT_AT)
     }
 
-    pub fn checks(&self) -> u8 {
-        self.count(CHECKS_AT)
+    /// Whether `assert_intent` follows the built instructions. Borsh writes `true` as 1.
+    pub fn asserted(&self) -> bool {
+        self.count(ASSERTED_AT) == 1
     }
 
     pub fn expires_at(&self) -> u64 {
         let [.., a, b, c, d, e, f, g, h] = *self.bytes;
 
         u64::from_le_bytes([a, b, c, d, e, f, g, h])
-    }
-
-    /// The layout with no snapshots and no checks, as a call by CPI states it: Lighthouse refuses
-    /// to run under CPI, so the call checks the postconditions after the CPI in their place.
-    pub fn without_lighthouse(&self) -> [u8; SEGMENT_LAYOUT_LEN] {
-        let mut layout = *self.bytes;
-        [SNAPSHOTS_AT, CHECKS_AT].into_iter().for_each(|at| {
-            if let Some(count) = layout.get_mut(at) {
-                *count = 0;
-            }
-        });
-
-        layout
     }
 
     fn count(&self, at: usize) -> u8 {
@@ -177,8 +161,8 @@ mod tests {
     fn reads_each_argument_in_place() {
         let mut layout = [0u8; SEGMENT_LAYOUT_LEN];
         layout[..8].copy_from_slice(&2_039_280u64.to_le_bytes());
-        layout[GUARDED_AT..=CHECKS_AT].copy_from_slice(&[3, 2, 4, 5]);
-        layout[12..].copy_from_slice(&77u64.to_le_bytes());
+        layout[GUARDED_AT..=ASSERTED_AT].copy_from_slice(&[3, 4, 1]);
+        layout[11..].copy_from_slice(&77u64.to_le_bytes());
         let bytes = data([b"intent", b"", b"out", b"b", b"bb", b"", &[0, 0]], layout);
         let args = VerifyArgsView::parse(&bytes).unwrap();
 
@@ -186,13 +170,10 @@ mod tests {
             (args.intent, args.outputs, args.bumps, args.builder_bumps),
             (&b"intent"[..], &b"out"[..], &b"b"[..], &b"bb"[..])
         );
-        assert_eq!(
-            [args.layout.guarded(), args.layout.snapshots(), args.layout.built(), args.layout.checks()],
-            [3, 2, 4, 5]
-        );
+        assert_eq!([args.layout.guarded(), args.layout.built()], [3, 4]);
+        assert!(args.layout.asserted());
         assert_eq!(args.layout.expires_at(), 77);
         assert_eq!(args.layout.rent_cap_lamports(), 2_039_280);
-        assert_eq!(args.layout.without_lighthouse()[SNAPSHOTS_AT..=CHECKS_AT], [0, 4, 0]);
         assert!(!args.is_flow_step());
         assert_eq!(args.witness_accounts(), Ok(0));
 
@@ -212,7 +193,7 @@ mod tests {
         #[test]
         fn written_arguments_read_back(
             parts in proptest::array::uniform7(proptest::collection::vec(any::<u8>(), 0..24)),
-            layout in proptest::array::uniform20(any::<u8>()),
+            layout in proptest::array::uniform19(any::<u8>()),
         ) {
             let [intent, roles, outputs, bumps, builder_bumps, flow, nested] = &parts;
             let bytes = data([intent, roles, outputs, bumps, builder_bumps, flow, nested], layout);

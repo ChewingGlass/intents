@@ -3,12 +3,13 @@
 //! runs it, and a vote and the service read it.
 //!
 //! The data is the discriminator, then one borsh `Vec<u8>`, the instruction's one argument. The
-//! argument is `at` and `built`, so a reader finds every segment of a message without reading the
-//! rest, then the body with each 32-byte value that is one of the check's accounts replaced by a
-//! reference to it (`sdp_intents_bunker_wire::reference_accounts`). The body is `tables`,
-//! `chain_len`, and `guarded`, one byte each, and `expires_at`, a `u64`. Then come the span's roles,
-//! the intent, the outputs, the bumps, the builder's bumps, and the witness, each a `u16` length and
-//! its bytes. Squads' compact message bounds an instruction's data by a `u16`.
+//! argument is `at`, `built`, and the flags, so a reader finds every segment of a message without
+//! reading the rest, then the body with each 32-byte value that is one of the check's accounts
+//! replaced by a reference to it (`sdp_intents_bunker_wire::reference_accounts`). The body is
+//! `tables`, `chain_len`, and `guarded`, one byte each, `expires_at`, a `u64`, and `rent_cap`, a
+//! `u64` that only a check with [`RENT_CAP`] holds. Then come the span's roles, the intent, the
+//! outputs, the bumps, the builder's bumps, and the witness, each a `u16` length and its bytes.
+//! Squads' compact message bounds an instruction's data by a `u16`.
 
 use alloc::vec::Vec;
 
@@ -19,6 +20,12 @@ use sdp_intents_spec::Address;
 pub const VERIFY_STORED_INTENT: [u8; 8] = [229, 58, 26, 117, 21, 172, 90, 185];
 /// The `expires_at` of a check whose proposer set no expiry. `check_intent` never refuses it.
 pub const NO_EXPIRY: u64 = u64::MAX;
+
+/// The flag of a check whose intent keeps its assertions, so `assert_intent` follows its segment.
+pub const ASSERTED: u8 = 1;
+/// The flag of a check that holds a rent cap. A check without it has a rent cap of zero, and a
+/// proposal stays 8 bytes shorter for each check.
+pub const RENT_CAP: u8 = 2;
 
 /// The stored check data does not parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,12 +38,17 @@ pub struct StoredCheck<'a> {
     pub at: u8,
     /// The instructions of the segment, which follow the check.
     pub built: u8,
+    /// Whether the registry's `assert_intent` follows the segment, because the intent keeps its
+    /// assertions.
+    pub asserted: bool,
     /// The lookup tables of the stored message among the check's accounts, after its fixed ones.
     pub tables: u8,
     pub chain_len: u8,
     pub guarded: u8,
     /// The Unix time after which `check_intent` refuses the segment, or [`NO_EXPIRY`].
     pub expires_at: u64,
+    /// The most that the vault spends on new accounts in the segment.
+    pub rent_cap: u64,
     /// The builder's role of each account of the segment, in order.
     pub roles: &'a [u8],
     /// The segment's intent, or a stated flow's step as the flow's build holds it.
@@ -49,19 +61,28 @@ pub struct StoredCheck<'a> {
     pub witness: &'a [u8],
 }
 
-/// The position and the length of a stored check's segment, from its data with the discriminator.
+/// The position and the length of a stored check's segment, and whether `assert_intent` follows
+/// it, from its data with the discriminator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoredSegment {
     pub at: u8,
     pub built: u8,
+    pub asserted: bool,
 }
 
 impl StoredSegment {
     /// `None` when `data` is no stored check.
     pub fn of(data: &[u8]) -> Option<Self> {
-        let [at, built, ..] = *argument(data).ok()? else { return None };
+        let [at, built, flags, ..] = *argument(data).ok()? else { return None };
 
-        Some(Self { at, built })
+        Some(Self { at, built, asserted: checked_flags(flags).ok()? & ASSERTED != 0 })
+    }
+}
+
+fn checked_flags(flags: u8) -> Result<u8, BadStoredCheck> {
+    match flags & !(ASSERTED | RENT_CAP) {
+        0 => Ok(flags),
+        _ => Err(BadStoredCheck),
     }
 }
 
@@ -82,6 +103,7 @@ fn argument(data: &[u8]) -> Result<&[u8], BadStoredCheck> {
 pub struct ExpandedCheck {
     at: u8,
     built: u8,
+    flags: u8,
     body: Vec<u8>,
 }
 
@@ -93,23 +115,32 @@ impl ExpandedCheck {
 
     /// Reads the instruction's one argument, without its length.
     pub fn read_argument(argument: &[u8], accounts: &[Address]) -> Result<Self, BadStoredCheck> {
-        let ([at, built], encoded) = argument.split_first_chunk::<2>().ok_or(BadStoredCheck)?;
+        let ([at, built, flags], encoded) = argument.split_first_chunk::<3>().ok_or(BadStoredCheck)?;
         let body = expand_references(encoded, accounts).map_err(|_| BadStoredCheck)?;
 
-        Ok(Self { at: *at, built: *built, body })
+        Ok(Self { at: *at, built: *built, flags: checked_flags(*flags)?, body })
     }
 
     pub fn check(&self) -> Result<StoredCheck<'_>, BadStoredCheck> {
         let ([tables, chain_len, guarded], rest) = self.body.split_first_chunk::<3>().ok_or(BadStoredCheck)?;
         let (expires_at, rest) = rest.split_first_chunk::<8>().ok_or(BadStoredCheck)?;
+        let (rent_cap, rest) = match self.flags & RENT_CAP {
+            0 => (0, rest),
+            _ => rest
+                .split_first_chunk::<8>()
+                .map(|(cap, rest)| (u64::from_le_bytes(*cap), rest))
+                .ok_or(BadStoredCheck)?,
+        };
         let mut reader = Reader(rest);
         let check = StoredCheck {
             at: self.at,
             built: self.built,
+            asserted: self.flags & ASSERTED != 0,
             tables: *tables,
             chain_len: *chain_len,
             guarded: *guarded,
             expires_at: u64::from_le_bytes(*expires_at),
+            rent_cap,
             roles: reader.vec()?,
             intent: reader.vec()?,
             outputs: reader.vec()?,
@@ -128,7 +159,12 @@ impl ExpandedCheck {
 impl<'a> StoredCheck<'a> {
     /// The instruction's data. `accounts` are the instruction's accounts, in order.
     pub fn write(&self, accounts: &[Address]) -> Result<Vec<u8>, BadStoredCheck> {
-        let fixed = [&[self.tables, self.chain_len, self.guarded][..], &self.expires_at.to_le_bytes()].concat();
+        let rent_cap = match self.rent_cap {
+            0 => Vec::new(),
+            rent_cap => rent_cap.to_le_bytes().to_vec(),
+        };
+        let fixed =
+            [&[self.tables, self.chain_len, self.guarded][..], &self.expires_at.to_le_bytes(), &rent_cap].concat();
         let lists = [self.roles, self.intent, self.outputs, self.bumps, self.builder_bumps, self.witness];
         let body = lists.iter().try_fold(fixed, |mut body, list| {
             let len = u16::try_from(list.len()).map_err(|_| BadStoredCheck)?;
@@ -138,7 +174,13 @@ impl<'a> StoredCheck<'a> {
             Ok(body)
         })?;
         let encoded = reference_accounts(&body, accounts).map_err(|_| BadStoredCheck)?;
-        let argument = [&[self.at, self.built][..], &encoded].concat();
+        let flags = match (self.asserted, self.rent_cap) {
+            (true, 0) => ASSERTED,
+            (true, _) => ASSERTED | RENT_CAP,
+            (false, 0) => 0,
+            (false, _) => RENT_CAP,
+        };
+        let argument = [&[self.at, self.built, flags][..], &encoded].concat();
         let len = u32::try_from(argument.len()).map_err(|_| BadStoredCheck)?;
 
         Ok([&VERIFY_STORED_INTENT[..], &len.to_le_bytes(), &argument].concat())
@@ -178,10 +220,12 @@ mod tests {
         StoredCheck {
             at: 2,
             built: 3,
+            asserted: true,
             tables: 1,
             chain_len: 4,
             guarded: 0,
             expires_at: 1_700_000_000,
+            rent_cap: 2_039_280,
             roles: &[0, 3, 1],
             intent: &[9; 5],
             outputs: &ACCOUNT.0,
@@ -208,7 +252,7 @@ mod tests {
         let expanded = ExpandedCheck::read(&data, &[ACCOUNT]).unwrap();
 
         assert_eq!(expanded.check(), Ok(check()));
-        assert_eq!(StoredSegment::of(&data), Some(StoredSegment { at: 2, built: 3 }));
+        assert_eq!(StoredSegment::of(&data), Some(StoredSegment { at: 2, built: 3, asserted: true }));
         assert_eq!(check().witness_intent(), &[8; 2]);
         assert!(data.len() < check().write(&[]).unwrap().len());
     }
@@ -227,6 +271,8 @@ mod tests {
     #[test]
     fn arbitrary_bytes_never_panic() {
         let data = check().write(&[ACCOUNT]).unwrap();
+        let no_rent = StoredCheck { rent_cap: 0, asserted: false, ..check() };
+        assert_eq!(round_trip(&no_rent.write(&[ACCOUNT]).unwrap()), no_rent.write(&[ACCOUNT]));
 
         for end in 0..data.len() {
             let _ = round_trip(&data[..end]);

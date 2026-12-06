@@ -135,7 +135,6 @@ impl From<PlanError> for ServiceError {
             | PlanError::NoIntents
             | PlanError::NoInstructions
             | PlanError::NoRegistryAddress
-            | PlanError::NoMemoryAddress
             | PlanError::Guard(_)
             | PlanError::ReadInterface
             | PlanError::NotARead

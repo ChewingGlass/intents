@@ -41,13 +41,17 @@ fn decode<'t>(
     let outputs = data.bytes().ok_or_else(bad)?;
     let bumps = data.bytes().ok_or_else(bad)?;
     data.bytes().ok_or_else(bad)?;
-    let Some((rent_cap, [_guarded, snapshots, built, checks, rest @ ..])) = data.0.split_first_chunk::<8>() else {
+    let Some((rent_cap, [_guarded, built, asserted, rest @ ..])) = data.0.split_first_chunk::<8>() else {
         return Err(bad());
     };
 
     let rent_cap = u64::from_le_bytes(*rent_cap);
     let (expires_at, rest) = rest.split_first_chunk::<8>().ok_or_else(bad)?;
-    let (snapshots, built, checks) = (*snapshots, *built, *checks);
+    let asserted = match *asserted {
+        0 => false,
+        1 => true,
+        _ => return Err(bad()),
+    };
     let mut flow_reader = Reader(rest);
     let flow = flow_reader.bytes().ok_or_else(bad)?;
     let nested = flow_reader.bytes().ok_or_else(bad)?;
@@ -60,12 +64,15 @@ fn decode<'t>(
         return Err(VerifyError::WrongFeePayer(position));
     }
 
-    let start = position.checked_add(1).ok_or_else(bad)?;
-    let built_start = start.checked_add(usize::from(snapshots)).ok_or_else(bad)?;
-    let built_end = built_start.checked_add(usize::from(built)).ok_or_else(bad)?;
-    let end = built_end.checked_add(usize::from(checks)).ok_or_else(bad)?;
+    let built_start = position.checked_add(1).ok_or_else(bad)?;
+    let built_end = built_start.checked_add(usize::from(*built)).ok_or_else(bad)?;
+    let end = built_end.checked_add(usize::from(asserted)).ok_or_else(bad)?;
 
     if end > transaction.instructions.len() {
+        return Err(VerifyError::BadSegment(position));
+    }
+
+    if asserted && !transaction.instructions.get(built_end).is_some_and(is_assert_intent) {
         return Err(VerifyError::BadSegment(position));
     }
 
@@ -82,6 +89,11 @@ fn decode<'t>(
         segment: position..end,
         built: built_start..built_end,
     })
+}
+
+/// The registry's `assert_intent`, which ends a segment whose intent keeps its assertions.
+fn is_assert_intent(instruction: &Instruction) -> bool {
+    instruction.program == REGISTRY_PROGRAM && instruction.data == sdp_intents_spec::ASSERT_INTENT
 }
 
 /// An intent with no input blanked, and which of its inputs its implementation keeps private.

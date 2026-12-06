@@ -161,10 +161,9 @@ pub mod registry {
         instructions::authorize_intent(ctx, args)
     }
 
-    /// The postconditions of an intent that `check_intent` checked, after the calling program ran
-    /// its instructions.
-    pub fn check_intent_after(ctx: &mut Context<CheckIntent>, args: CheckAfterArgs<'_>) -> Result<()> {
-        instructions::check_intent_after(ctx, args)
+    /// The guards that `verify_intent` or a check wrote before the span, after it.
+    pub fn assert_intent(ctx: &mut Context<AssertIntent>) -> Result<()> {
+        instructions::assert_intent(ctx)
     }
 
     pub fn build_approve_v1(ctx: &mut Context<BuildRegistryChangeV1>, args: BuildApprovalV1Args<'_>) -> Result<()> {

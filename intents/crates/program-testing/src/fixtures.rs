@@ -15,15 +15,9 @@ pub fn fixture_program(crate_dir: &str, file: &str) -> Result<Vec<u8>, String> {
         .map_err(|error| format!("cannot read {}: {error}. Run `just fetch-programs` in intents.", path.display()))
 }
 
-/// A LiteSVM that checks no signatures, as a simulation over RPC with `sigVerify` off, with
-/// Lighthouse at its mainnet address for the assertions.
+/// A LiteSVM that checks no signatures, as a simulation over RPC with `sigVerify` off.
 pub fn svm() -> Result<LiteSVM, String> {
-    let mut svm = LiteSVM::new().with_sigverify(false);
-    let lighthouse = fixture_program(env!("CARGO_MANIFEST_DIR"), "lighthouse.so")?;
-    let address = solana_address(sdp_intents_lighthouse::LIGHTHOUSE_PROGRAM);
-    svm.add_program(address, &lighthouse).map_err(|error| format!("{error:?}"))?;
-
-    Ok(svm)
+    Ok(LiteSVM::new().with_sigverify(false))
 }
 
 /// The account at `address` in `svm`. A chain that holds no registry answers for `chewing.glass`

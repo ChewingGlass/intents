@@ -9,6 +9,7 @@ use sdp_intents_spec::Address as SpecAddress;
 use crate::refusal::Refusal;
 
 pub const SQUADS: Address = Address::from_str_const("SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf");
+pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY_PROGRAM.0);
 
 /// `proposal_approve` with no memo.
 pub const PROPOSAL_APPROVE: [u8; 9] = [0x90, 0x25, 0xa4, 0x88, 0xbc, 0xd8, 0x2a, 0xf8, 0];

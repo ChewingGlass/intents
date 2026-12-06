@@ -65,9 +65,8 @@ fn renders_the_message_of_a_plan_of_two_intents() {
     let verified_spans: Vec<_> = verified.intents.iter().map(|intent| intent.built.clone()).collect();
     let planned_spans: Vec<_> = plan.intents.iter().map(|intent| intent.span.clone()).collect();
     assert_eq!(verified_spans, planned_spans);
-    // Each SOL transfer's segment: `verify_intent`, two snapshots, the transfer, two checks, the
-    // signing sender's frame, and the close.
-    assert_eq!(verified.intents.iter().map(|intent| intent.verify).collect::<Vec<_>>(), [0, 8]);
+    // Each SOL transfer's segment: `verify_intent`, the transfer, and `assert_intent`.
+    assert_eq!(verified.intents.iter().map(|intent| intent.verify).collect::<Vec<_>>(), [0, 3]);
     assert_eq!(verified.intents.last().map(|intent| intent.segment.end), Some(plan.transaction.instructions.len()));
     assert!(verified.unverified.is_empty());
 }
@@ -132,7 +131,7 @@ fn an_intent_without_verify_intent_is_not_in_the_message() {
     assert_ne!(verified.message, plan.message);
     assert_eq!(verified.message.matches("chewing.glass/system.token.transfer@1.0.1").count(), 1);
     assert!(!verified.message.contains("||"));
-    assert_eq!(verified.unverified, (8..plan.transaction.instructions.len()).collect::<Vec<_>>());
+    assert_eq!(verified.unverified, (3..plan.transaction.instructions.len()).collect::<Vec<_>>());
 }
 
 /// The documents come from the registry's version accounts, so an account in their place that is
@@ -168,9 +167,9 @@ fn verify_intent_refuses_a_layout_or_outputs_that_lie() {
     let mut other_outputs = plan.clone();
     let data = &mut other_outputs.transaction.instructions[verify_position].data;
     // The SOL transfer's implementation has no program address and no builder, so both bump vectors are
-    // empty: 4 bytes each before the 20-byte layout, the 4-byte empty flow context, and the 4-byte
+    // empty: 4 bytes each before the 19-byte layout, the 4-byte empty flow context, and the 4-byte
     // empty witnesses.
-    let bumps = data.len() - 4 - 20 - 4 - 4 - 4;
+    let bumps = data.len() - 4 - 19 - 4 - 4 - 4;
     let outputs = bumps - 4;
     let rest = data.split_off(bumps);
     data.truncate(outputs);

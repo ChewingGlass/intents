@@ -18,8 +18,9 @@ use sdp_intents_spec::{AccountRole, Address};
 use crate::bunker::{meta, vec_bytes};
 use crate::text;
 
-/// `verify_intent`'s instructions sysvar, fee payer, rent payer, two indexes, and two versions.
-const VERIFY_FIXED_ACCOUNTS: usize = 7;
+/// `verify_intent`'s instructions sysvar, fee payer, rent payer, two indexes, two versions, the
+/// guard snapshot, and the System program.
+const VERIFY_FIXED_ACCOUNTS: usize = 9;
 
 /// A plan of one intent that is not a step of a flow, with its `verify_intent` and arguments.
 pub struct CheckablePlan<'p> {
@@ -127,7 +128,7 @@ impl CheckCall {
             &vec_bytes(arguments.outputs)?,
             &vec_bytes(arguments.bumps)?,
             &vec_bytes(arguments.builder_bumps)?,
-            &arguments.layout.without_lighthouse(),
+            arguments.layout.as_bytes(),
             &[u8::try_from(chain_len).map_err(text)?],
             &vec_bytes(&indexed.bytes)?,
             &vec_bytes(arguments.nested)?,
@@ -136,6 +137,7 @@ impl CheckCall {
         .concat();
 
         let fee_payer = plan.transaction.fee_payer;
+        let snapshot = sdp_intents_registry_client::snapshot_address(&fee_payer).map_err(text)?;
         let named = fixed.iter().map(|meta| meta.address).chain(indexed.addresses.iter().copied());
         let named: Vec<Address> = named.collect();
         let signs = |address: &Address| *address == fee_payer || new_signers.iter().any(|new| new.address == *address);
@@ -150,7 +152,7 @@ impl CheckCall {
         let accounts = named
             .into_iter()
             .map(|address| {
-                let writable = role_in(segment, &address).writable() || address == fee_payer;
+                let writable = role_in(segment, &address).writable() || address == fee_payer || address == snapshot;
 
                 meta(address, role(writable, signs(&address)))
             })
@@ -206,12 +208,11 @@ fn option_bytes(bytes: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The built instructions, after the snapshots that follow `verify_intent` at `position`.
-/// Lighthouse refuses to run under CPI, so the call leaves the snapshots and the assertions out,
-/// and `check_intent_after` checks the postconditions in their place.
+/// The built instructions, which follow `verify_intent` at `position`. The calling program runs
+/// them and then calls `assert_intent` itself.
 fn built_span(arguments: &VerifyArgsView<'_>, position: usize) -> Result<core::ops::Range<usize>, String> {
-    let (snapshots, built) = (usize::from(arguments.layout.snapshots()), usize::from(arguments.layout.built()));
-    let first = position.checked_add(1).and_then(|first| first.checked_add(snapshots)).ok_or("overflow")?;
+    let built = usize::from(arguments.layout.built());
+    let first = position.checked_add(1).ok_or("overflow")?;
 
     Ok(first..first.checked_add(built).ok_or("overflow")?)
 }

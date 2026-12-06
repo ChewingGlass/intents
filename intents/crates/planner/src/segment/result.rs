@@ -59,7 +59,6 @@ impl<'a> SegmentPlanner<'a> {
             rent_cap,
             expires_at: self.expires_at,
             flow: &self.flow,
-            memory_id: self.memory_id,
             stated_build: self.stated_build.as_deref(),
             stated_steps: self.stated_steps,
             written_later: &self.written_later,
@@ -115,19 +114,17 @@ impl<'a> SegmentPlanner<'a> {
     }
 
     /// The payers, each account of the implementation that resolved, the mints and organizations that the
-    /// message reads, the segment's Lighthouse memory, and the clock, which every simulation reads.
+    /// message reads, and the clock, which every simulation reads.
     pub(super) fn known_accounts(&self) -> Result<Vec<Address>, PlanError> {
         let payers = self.recipe.payers();
         let resolved = self.recipe.resolved_addresses().copied();
         let values = Values::new(&self.recipe, &NoAccounts);
-        let memory = sdp_intents_lighthouse::Memory::find(payers.fee, self.memory_id).map(|memory| memory.address);
 
         Ok([*payers.fee, *payers.rent]
             .into_iter()
             .chain(resolved)
             .chain(values.input_mints()?)
             .chain(values.publishers())
-            .chain(memory)
             .chain([crate::programs::CLOCK_SYSVAR])
             .chain(self.labels)
             .collect())

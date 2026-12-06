@@ -1,11 +1,10 @@
 //! Where the instructions are that `verify_intent` checks.
 //!
 //! `verify_intent` is a top-level instruction, and its segment is the instructions right after it:
-//! the Lighthouse snapshots, the built instructions, then the Lighthouse assertions. Its layout
-//! states each count, and the counts must be the ones that the implementation, the builder, and the
-//! postconditions give. So a signer finds each intent's instructions from the `verify_intent`
-//! instructions alone. Instructions outside
-//! every segment are unverified, and the signer reads them as they are.
+//! the built instructions, then `assert_intent` when the intent keeps its assertions. Its layout
+//! states both, and they must be the ones that the implementation, the builder, and the intent's
+//! options give. So a signer finds each intent's instructions from the `verify_intent` instructions
+//! alone. Instructions outside every segment are unverified, and the signer reads them as they are.
 //!
 //! `verify_intent` runs before its segment, so a builder that it calls reads the state that the
 //! simulation read: the state after the instructions before `verify_intent`.
@@ -22,25 +21,19 @@ use crate::state::spec_address;
 const TRANSACTION_LEVEL_STACK_HEIGHT: usize = 1;
 
 /// The built instructions of a segment. [`BuiltSpan::new`] is its one constructor, and it refuses
-/// an instruction that can write the segment's Lighthouse memory: a Lighthouse instruction, or one
-/// that names the memory account and could pass it to Lighthouse by CPI. The memory holds the
-/// snapshots that the assertions compare against, so a span that rewrites them passes any bound.
+/// an instruction that names the segment's guard snapshot. Only the registry writes the snapshot,
+/// and a program can pass it to the registry by CPI only when its own instruction names it.
 pub struct BuiltSpan(Range<usize>);
 
 impl BuiltSpan {
-    /// `memory` is the address that the segment's snapshots write, or `None` with no snapshots.
-    pub fn new(sysvar: &SysvarInstructions, first: usize, len: usize, memory: Option<&Address>) -> Result<Self> {
+    /// `snapshot` is the account that the segment's guards go to, or `None` with no guards.
+    pub fn new(sysvar: &SysvarInstructions, first: usize, len: usize, snapshot: Option<&Address>) -> Result<Self> {
         let range = span(sysvar, first, len)?;
 
-        for position in range.clone() {
-            let instruction = sysvar.load_instruction_at(position)?;
-            let lighthouse = instruction.get_program_id().as_ref() == sdp_intents_lighthouse::LIGHTHOUSE_PROGRAM.0;
-            let names_memory = match memory {
-                Some(memory) => names(&instruction, memory)?,
-                None => false,
-            };
-
-            require!(!lighthouse && !names_memory, RegistryError::GuardMemoryInSpan);
+        if let Some(snapshot) = snapshot {
+            for position in range.clone() {
+                require!(!names(&sysvar.load_instruction_at(position)?, snapshot)?, RegistryError::SnapshotInSpan);
+            }
         }
 
         Ok(Self(range))
@@ -59,6 +52,20 @@ fn names(instruction: &IntrospectedInstruction<'_>, address: &Address) -> Result
     }
 
     Ok(false)
+}
+
+/// Fails unless the instruction at `position` is the registry's `assert_intent` with `snapshot` as
+/// its snapshot, so the guards that `verify_intent` writes are evaluated after the span.
+pub fn check_assert(sysvar: &SysvarInstructions, position: usize, snapshot: &Address) -> Result<()> {
+    require!(position < sysvar.num_instructions(), RegistryError::SpanPastEnd);
+
+    let instruction = sysvar.load_instruction_at(position)?;
+    let asserts = *instruction.get_program_id() == crate::ID
+        && instruction.get_instruction_data() == sdp_intents_spec::ASSERT_INTENT
+        && instruction.get_instruction_account_at(1).is_ok_and(|account| account.key == *snapshot);
+    require!(asserts, RegistryError::WrongAssert);
+
+    Ok(())
 }
 
 /// Fails unless `verify_intent` runs as a top-level instruction.
@@ -96,7 +103,7 @@ pub fn named(
     sysvar: &SysvarInstructions,
     range: &Range<usize>,
     mut roles: impl Iterator<Item = sdp_intents_spec::AccountRole>,
-) -> Result<alloc::vec::Vec<sdp_intents_lighthouse::Meta>> {
+) -> Result<alloc::vec::Vec<sdp_intents_guards::Meta>> {
     let mut named = alloc::vec::Vec::new();
 
     for position in range.clone() {
@@ -106,7 +113,7 @@ pub fn named(
             let address = spec_address(&instruction.get_instruction_account_at(account)?.key);
             let role = roles.next().ok_or(RegistryError::WrongBuilderRoles)?;
 
-            named.push(sdp_intents_lighthouse::Meta { address, role });
+            named.push(sdp_intents_guards::Meta { address, role });
         }
     }
 

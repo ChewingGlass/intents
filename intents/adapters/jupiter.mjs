@@ -1,6 +1,6 @@
 // The Jupiter swap wrapper: an endpoint for remote recipes (DESIGN.md, 4.16) that asks Jupiter's
 // public API for a route. Neither the service nor the signer trusts it. The planner simulates what
-// it returns, and Lighthouse asserts the intent's postconditions onchain.
+// it returns, and the registry's `assert_intent` checks the intent's postconditions onchain.
 //
 //   node adapters/jupiter.mjs            listens on 127.0.0.1:8791
 //
@@ -28,7 +28,7 @@ let malicious = false;
 
 /// The answer to each recent call, by its body. A CLI and a service that plan one intent send the
 /// same call seconds apart, and Jupiter's public API limits its rate. The planner checks a reused
-/// answer as it checks any answer, and Lighthouse bounds what it can do.
+/// answer as it checks any answer, and the registry's guards bound what it can do.
 const ANSWER_LIFETIME_MS = 15_000;
 const recent = new Map();
 

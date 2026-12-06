@@ -1,7 +1,7 @@
 //! The sentence of each postcondition. The spec words each kind from its arguments, so no document
 //! can state more than its check covers (`DESIGN.md`, 4.1, "Guarantees").
 //!
-//! Each sentence states only what Lighthouse and `check_intent_after` check. A bound holds on the
+//! Each sentence states only what the registry's guards check (`sdp-intents-guards`). A bound holds on the
 //! accounts that the intent's instructions can change, so a sentence about the state of accounts,
 //! such as a delegate, names the accounts that the intent writes.
 
@@ -239,7 +239,7 @@ impl<C: Chain> Values<'_, '_, C> {
         self.label(address).map_or_else(|| base58(address), str::to_string)
     }
 
-    /// Other programs, such as Lighthouse, also run at the top level of the transaction, so the
+    /// Other programs, such as the registry, also run at the top level of the transaction, so the
     /// sentence names the intent's instructions.
     fn invokes_only(&self, check: &PostConditionV1) -> Result<String, RenderError> {
         let addresses = self.recipe.implementation().addresses()?;

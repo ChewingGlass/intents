@@ -6,7 +6,7 @@ use alloc::boxed::Box;
 use alloc::vec::Vec;
 
 use sdp_intents_engine::{index_address, Payers, Recipe, Resolution};
-use sdp_intents_lighthouse::{guarded_addresses, Meta};
+use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, RecipeKind};
 
@@ -222,6 +222,7 @@ impl SegmentParts {
             ],
             chain: self.chain,
             guarded,
+            asserted: options.assertions,
             builder: self.builder,
             instructions: self.instructions,
         }))

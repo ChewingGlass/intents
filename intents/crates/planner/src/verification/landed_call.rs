@@ -77,7 +77,7 @@ const CALLS: [(&str, CallKind); 5] = [
 ];
 
 impl<'d> LandedCall<'d> {
-    /// `None` for a call that holds no intent, such as `check_intent_after`. `accounts` are the
+    /// `None` for a call that holds no intent, such as `assert_intent`. `accounts` are the
     /// call's accounts in order.
     pub fn parse(data: &'d [u8], accounts: &[Address]) -> Result<Option<Self>, VerifyError> {
         let kind =
@@ -127,7 +127,7 @@ impl<'d> LandedCall<'d> {
         let outputs = reader.bytes().ok_or_else(bad)?;
         let bumps = reader.bytes().ok_or_else(bad)?;
         let _builder_bumps = reader.bytes().ok_or_else(bad)?;
-        let layout = reader.array::<20>().ok_or_else(bad)?;
+        let layout = reader.array::<{ sdp_intents_spec::verify_args::SEGMENT_LAYOUT_LEN }>().ok_or_else(bad)?;
         let _chain_len = reader.array::<1>().ok_or_else(bad)?;
         let _instructions = reader.bytes().ok_or_else(bad)?;
         let nested = reader.bytes().ok_or_else(bad)?;

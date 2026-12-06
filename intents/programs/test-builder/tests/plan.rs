@@ -65,7 +65,7 @@ fn plans_a_builder_transfer_in_two_rounds_and_sends_it() {
     let transfer =
         format!("chewing.glass/test-builder-transfer@1.0.0\n\ntransfer 2 SOL from {}", wallets.from.pubkey());
     assert!(plan.message.starts_with(&transfer), "{}", plan.message);
-    assert!(plan.message.contains("\n\nChecked: guarantees\n"), "{}", plan.message);
+    assert!(plan.message.contains("\n\nChecked: none (simulation only)\n"), "{}", plan.message);
     assert_eq!(plan.intents[0].builder.map(|program| program.0), Some(test_builder::id().to_bytes()));
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();

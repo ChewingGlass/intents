@@ -24,7 +24,8 @@ pub struct IntentDocV1 {
 }
 
 /// The intent options. The checks default to on, so the flags store the opt-outs and a zero byte is
-/// the default.
+/// the default. `verify_intent` writes the guards that `assert_intent` evaluates, so an intent without
+/// `verify_intent` has no assertions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IntentOptions {
     pub assertions: bool,
@@ -49,7 +50,9 @@ impl IntentOptions {
             return Err(SpecError::BadCode);
         }
 
-        Ok(Self { assertions: flags & NO_ASSERTIONS == 0, verify_intent: flags & NO_VERIFY_INTENT == 0 })
+        let verify_intent = flags & NO_VERIFY_INTENT == 0;
+
+        Ok(Self { assertions: verify_intent && flags & NO_ASSERTIONS == 0, verify_intent })
     }
 }
 
@@ -70,6 +73,14 @@ mod tests {
         let options = IntentOptions { assertions: false, verify_intent: false };
         assert_eq!(IntentOptions::from_flags(options.to_flags()), Ok(options));
         assert_eq!(IntentOptions::from_flags(8), Err(SpecError::BadCode));
+    }
+
+    /// The guards need `verify_intent`, so turning it off turns them off too.
+    #[test]
+    fn no_verify_intent_means_no_assertions() {
+        let unverified = IntentOptions::from_flags(NO_VERIFY_INTENT).unwrap();
+
+        assert_eq!(unverified, IntentOptions { assertions: false, verify_intent: false });
     }
 
     /// The bit that once waived approval is refused, so no intent can turn the check off (F44).

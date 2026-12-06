@@ -1,28 +1,25 @@
-//! `check_intent` and `check_intent_after`: `verify_intent` for instructions that a program runs by
-//! CPI (`DESIGN.md`, 4.7). A program that signs for a PDA calls `check_intent` with the instructions
-//! as data, runs them, then calls `check_intent_after` with the guarded accounts' state from before
-//! it ran them. Lighthouse refuses to run under CPI, so `check_intent_after` evaluates the
-//! postconditions' guards itself, with the bounds that the Lighthouse assertions encode.
-//! `check_intent_message` also returns the intent's part of the message, for a program that acts
-//! for a signed message, and `check_intent_digest` returns its SHA-256.
+//! `check_intent`: `verify_intent` for instructions that a program runs by CPI (`DESIGN.md`, 4.7). A
+//! program that signs for a PDA calls `check_intent` with the instructions as data, runs them, then
+//! calls `assert_intent`. When the intent keeps its assertions, the check writes the guards to the
+//! fee payer's snapshot, as `verify_intent` does. `check_intent_message` also returns the intent's
+//! part of the message, for a program that acts for a signed message, and `check_intent_digest`
+//! returns its SHA-256.
 //!
 //! The remaining accounts are the implementation's table and the builder's last round
 //! (`chain_len`), then the guarded accounts, then any other account that the instructions name.
-//! The instructions name each account by its index in them ([`IndexedInstructions`]), and are the
-//! built instructions only, so the layout counts no snapshots and no checks. A static or a program
-//! recipe is checked. The caller signs for a PDA, so a built signer must be a payer, a signer
-//! input, or an account that the builder creates.
+//! The instructions name each account by its index in them ([`IndexedInstructions`]). A static or a
+//! program recipe is checked. The caller signs for a PDA, so a built signer must be a payer, a
+//! signer input, or an account that the builder creates.
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use pinocchio::account::Ref;
 use pinocchio::cpi::set_return_data;
 use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
-use sdp_intents_lighthouse::{guarded_addresses, span_signers, Guard, GuardedAccount, Memory, Meta};
+use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_render::{printable, Name, RenderError, Values, OWN_VAULT_NAME};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
 use sdp_intents_spec::labels::{Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -32,8 +29,9 @@ use sdp_intents_spec::{account_fixed, Address as SpecAddress, RecipeKind};
 use crate::error::RegistryError;
 use crate::instructions::{AuthorizeIntentArgs, CheckArgs, CheckIntent};
 use crate::state::organization::OrganizationV1;
-use crate::state::{owned_data, spec_address};
+use crate::state::{owned_data, snapshot, spec_address};
 use crate::verify::chain::PassedAccounts;
+use crate::verify::guards::SegmentGuards;
 use crate::verify::nested::Witnesses;
 use crate::verify::{
     check_options, check_unexpired, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
@@ -242,13 +240,50 @@ fn checked<'d>(
         | RecipeKind::RemoteOutputs => return Err(RegistryError::WrongRecipeKind.into()),
     };
 
+    // The System program writes the fee payer when the check writes the guards, and the
+    // implementation's table can hold it.
+    drop(chain);
+
     let mut allowed = signer_inputs(&recipe)?;
     allowed.extend([*payers.fee, *payers.rent]);
     allowed.extend(builder_signers);
     check_signers(&parts.built, passed, &allowed)?;
     check_guarded(&parts, passed, payers.fee, options.assertions)?;
+    require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
+
+    if options.assertions {
+        write_guards(&recipe, &parts, passed, args, accounts)?;
+    }
 
     Ok(recipe)
+}
+
+/// Writes the guards to the fee payer's snapshot, as `verify_intent` does. No built instruction may
+/// name the snapshot, so only `assert_intent` reads it.
+fn write_guards(
+    recipe: &Recipe<'_>,
+    parts: &Parts<'_>,
+    passed: &[AccountView],
+    args: &CheckArgs<'_>,
+    accounts: &CheckIntent,
+) -> Result<()> {
+    let named = named(&parts.built, passed)?;
+    let snapshot = accounts.snapshot.account();
+    let snapshot_address = spec_address(snapshot.address());
+    require!(named.iter().all(|meta| meta.address != snapshot_address), RegistryError::SnapshotInSpan);
+
+    let fee_payer = accounts.fee_payer.account();
+    require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
+
+    let guards = SegmentGuards {
+        recipe,
+        outputs: args.outputs,
+        named: &named,
+        guarded: parts.guarded,
+        rent_cap: args.layout.rent_cap,
+    };
+
+    snapshot::write(fee_payer, snapshot, &guards.snapshot()?)
 }
 
 /// Each instruction that the engine builds for a static recipe must equal the passed one: the
@@ -332,62 +367,12 @@ pub(super) fn not_rendered(error: RenderError) -> anchor_lang::Error {
     RegistryError::BadMessage.into()
 }
 
-/// The postconditions from `before`, each guarded account's owner, lamports, and data before the
-/// caller ran the instructions, to the guarded accounts as they are now.
-pub fn check_intent_after(
-    accounts: &CheckIntent,
-    passed: &[AccountView],
-    args: CheckArgs<'_>,
-    before: &[u8],
-) -> Result<()> {
-    let options = check_options(args.intent)?;
-    let parts = parts(passed, &args)?;
-    let (fee_payer, rent_payer) = payers(accounts);
-    check_guarded(&parts, passed, &fee_payer, options.assertions)?;
-
-    if !options.assertions {
-        return Ok(());
-    }
-
-    let interface = accounts.interface_version.document()?;
-    let implementation = accounts.implementation_version.document()?;
-    let payers = Payers { fee: &fee_payer, rent: &rent_payer };
-    let mut recipe = Recipe::parse_published(&interface, &implementation, args.intent, payers).map_err(refused)?;
-    recipe.state_bumps(args.bumps).map_err(refused)?;
-    resolve(&mut recipe, &PassedAccounts::borrow(parts.chain)?)?;
-
-    let before = snapshot(parts.guarded, before)?;
-    let data =
-        parts.guarded.iter().map(AccountView::try_borrow).collect::<core::result::Result<Vec<Ref<'_, [u8]>>, _>>()?;
-    let after: Vec<GuardedAccount<'_>> =
-        parts.guarded.iter().zip(&data).map(|(view, data)| guarded(view, data)).collect();
-    let signers = span_signers(named(&parts.built, passed)?, &fee_payer);
-    let guard = Guard {
-        recipe: &recipe,
-        outputs: args.outputs,
-        accounts: &before,
-        rent_cap: args.layout.rent_cap,
-        memory: NO_MEMORY,
-        signers: &signers,
-    };
-
-    guard.holds(&after).map_err(|error| {
-        msg!("check_intent_after: {}", error);
-        RegistryError::PostconditionFailed.into()
-    })
-}
-
-/// No Lighthouse memory: the guards run in the registry.
-pub(super) const NO_MEMORY: Memory = Memory { address: SpecAddress([0; 32]), id: 0, bump: 0 };
-
 fn payers(accounts: &CheckIntent) -> (SpecAddress, SpecAddress) {
     (spec_address(accounts.fee_payer.address()), spec_address(accounts.rent_payer.address()))
 }
 
 fn parts<'v>(passed: &'v [AccountView], args: &CheckArgs<'v>) -> Result<Parts<'v>> {
     let layout = &args.layout;
-    require!(layout.snapshots == 0 && layout.checks == 0, RegistryError::WrongSegmentLayout);
-
     let chain_len = usize::from(args.chain_len);
     let guarded_end =
         chain_len.checked_add(usize::from(layout.guarded_accounts)).ok_or(ProgramError::ArithmeticOverflow)?;
@@ -415,40 +400,6 @@ fn check_guarded(parts: &Parts<'_>, passed: &[AccountView], fee_payer: &SpecAddr
     require!(addresses == expected, RegistryError::WrongGuardedAccounts);
 
     Ok(())
-}
-
-/// Each guarded account's owner, lamports, a `u16` data length, and its data, in order.
-pub(super) fn snapshot<'b>(guarded: &[AccountView], mut bytes: &'b [u8]) -> Result<Vec<GuardedAccount<'b>>> {
-    let accounts = guarded
-        .iter()
-        .map(|view| {
-            let (owner, rest) = bytes.split_first_chunk::<32>().ok_or(RegistryError::BadSnapshot)?;
-            let (lamports, rest) = rest.split_first_chunk::<8>().ok_or(RegistryError::BadSnapshot)?;
-            let (len, rest) = rest.split_first_chunk::<2>().ok_or(RegistryError::BadSnapshot)?;
-            let (data, rest) =
-                rest.split_at_checked(usize::from(u16::from_le_bytes(*len))).ok_or(RegistryError::BadSnapshot)?;
-            bytes = rest;
-
-            Ok(GuardedAccount {
-                address: spec_address(view.address()),
-                owner: SpecAddress(*owner),
-                lamports: u64::from_le_bytes(*lamports),
-                data,
-            })
-        })
-        .collect::<Result<Vec<_>>>()?;
-    require!(bytes.is_empty(), RegistryError::BadSnapshot);
-
-    Ok(accounts)
-}
-
-pub(super) fn guarded<'d>(view: &AccountView, data: &'d [u8]) -> GuardedAccount<'d> {
-    GuardedAccount {
-        address: spec_address(view.address()),
-        owner: spec_address(view.owner()),
-        lamports: view.lamports(),
-        data,
-    }
 }
 
 fn address(passed: &[AccountView], index: u8) -> Result<SpecAddress> {

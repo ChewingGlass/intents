@@ -42,8 +42,8 @@ pub enum RegistryError {
     SpanPastEnd,
     #[msg("The intent turns off verifyIntent")]
     VerificationOff,
-    #[msg("A Lighthouse instruction differs from what the postconditions assert")]
-    WrongAssertions,
+    #[msg("The instruction after the span is not assert_intent with the fee payer's snapshot")]
+    WrongAssert,
     #[msg("The implementation refuses the intent")]
     RecipeRefused,
     #[msg("An account differs from the one that the implementation derives at its place")]
@@ -68,7 +68,7 @@ pub enum RegistryError {
     FeePayerNotSigner,
     #[msg("The guarded accounts are not the accounts that the span can change")]
     WrongGuardedAccounts,
-    #[msg("Lighthouse cannot assert the postconditions of the intent")]
+    #[msg("The registry cannot guard the postconditions of the intent")]
     AssertionsRefused,
     #[msg("The layout states other counts than the segment holds")]
     WrongSegmentLayout,
@@ -92,7 +92,7 @@ pub enum RegistryError {
     WrongReplacement,
     #[msg("The intent is not the flow's step at its position, with the inputs that the flow binds")]
     NotTheFlowStep,
-    #[msg("A postcondition of the intent does not hold after the instructions that check_intent checked")]
+    #[msg("A postcondition of the intent does not hold after its instructions")]
     PostconditionFailed,
     #[msg("The snapshot of the guarded accounts does not parse")]
     BadSnapshot,
@@ -124,8 +124,8 @@ pub enum RegistryError {
     WrongLabelHint,
     #[msg("The lists of addresses, labels, and kinds differ in length")]
     UnevenLabels,
-    #[msg("A built instruction calls Lighthouse or names the segment's Lighthouse memory, which holds its snapshots")]
-    GuardMemoryInSpan,
+    #[msg("A built instruction names the guard snapshot of the segment")]
+    SnapshotInSpan,
     #[msg("A minor version of an interface moves or changes an input, an output, or a postcondition of another")]
     IncompatibleVersion,
     #[msg("A built instruction names a payer outside a funder slot, where it could pay more than rent")]

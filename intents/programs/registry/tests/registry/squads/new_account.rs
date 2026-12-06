@@ -157,7 +157,7 @@ fn a_bunker_creates_an_account_whose_key_its_caller_generated() {
 
 /// The new account holds lamports before the plan, so a key that the caller generated may not be its
 /// only key. The call is refused before the owner reads any text. The account stays a System account,
-/// so Lighthouse's owner guard lets the simulation pass.
+/// so the frame guard on its owner lets the simulation pass.
 #[test]
 fn a_bunker_refuses_a_new_signer_whose_account_exists() {
     let owner = Keypair::new();

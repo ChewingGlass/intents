@@ -79,8 +79,10 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     );
 
     let plan = propose_approval(&setup, &member.pubkey()).unwrap();
-    let proposed =
-        format!("propose Squads transaction 2 of {} as {}, expiry none: {approval}", setup.multisig, setup.voter);
+    let proposed = format!(
+        "propose Squads transaction 2 of {} as {}, expiry none, rent cap in lamports none: {approval}",
+        setup.multisig, setup.voter
+    );
     assert!(plan.message.contains(&proposed), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
 

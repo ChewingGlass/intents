@@ -45,7 +45,6 @@ impl<'a> SegmentPlanner<'a> {
             stated_steps: documents.stated_steps,
             digests,
             priority_fee_lamports,
-            memory_id: place.memory_id,
             funder,
             written_later: Vec::new(),
             expires_at: 0,
@@ -155,8 +154,8 @@ impl<'a> SegmentPlanner<'a> {
         }
     }
 
-    /// A remote segment's guarantees hold only when Lighthouse asserts them, unless the intent turns
-    /// every onchain check off and trusts the endpoint.
+    /// A remote segment's guarantees hold only when `assert_intent` checks them, unless the intent
+    /// turns every onchain check off and trusts the endpoint.
     pub(super) fn call_remote(&mut self) -> Result<SegmentStep, PlanError> {
         let options = self.recipe.intent().options()?;
 
@@ -172,7 +171,7 @@ impl<'a> SegmentPlanner<'a> {
     }
 
     /// A shielded spend is built by the caller, which holds the spender's keys. `verify_intent` cannot
-    /// rebuild it, so its guarantees hold onchain only when Lighthouse asserts them, as for a remote
+    /// rebuild it, so its guarantees hold onchain only when `assert_intent` checks them, as for a remote
     /// recipe.
     pub(super) fn call_shielded<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
         let options = self.recipe.intent().options()?;

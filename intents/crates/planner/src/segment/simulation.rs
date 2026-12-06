@@ -127,13 +127,8 @@ impl<'a> SegmentPlanner<'a> {
         let before: Vec<Account> = observe.iter().map(|address| snapshot_of(earlier.chain, address)).collect();
         let onchain = self.onchain_checks(&built, &observe, &before, PLACEHOLDER_RENT_CAP)?;
 
-        let instructions = earlier
-            .instructions
-            .iter()
-            .chain(&onchain.verify)
-            .chain(&onchain.snapshots)
-            .chain(&built.instructions)
-            .chain(&onchain.checks);
+        let instructions =
+            earlier.instructions.iter().chain(&onchain.verify).chain(&built.instructions).chain(&onchain.assert);
         let transaction = match &built.frozen {
             Some(frozen) => frozen.transaction.clone(),
             None => self.transaction(instructions),

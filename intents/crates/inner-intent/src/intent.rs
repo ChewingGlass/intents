@@ -5,15 +5,16 @@ use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
+use sdp_intents_spec::ASSERT_INTENT;
 
 use crate::check_data::CheckData;
 use crate::{discriminator, InnerError, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
-/// The check's fee payer, rent payer, two indexes, and two versions.
-const CHECK_FIXED_ACCOUNTS: usize = 6;
-/// The guards read no byte past a token account's Token-2022 account type, at 165
-/// (`crates/lighthouse/src/guards.rs`). A guarded account can be far larger.
-const GUARDED_PREFIX: usize = 166;
+/// The check's fee payer, rent payer, two indexes, two versions, guard snapshot, and System program.
+const CHECK_FIXED_ACCOUNTS: usize = 8;
+/// The check's fee payer, which funds the guard snapshot, and the snapshot.
+const FEE_PAYER: usize = 0;
+const SNAPSHOT: usize = 6;
 
 /// An intent that a PDA may run once the registry checks it.
 pub struct InnerIntent<'a> {
@@ -147,8 +148,14 @@ impl<'a> InnerIntent<'a> {
     }
 
     fn call_registry(&self, data: &[u8]) -> ProgramResult {
-        let metas: Vec<InstructionAccount<'_>> =
-            self.accounts.iter().map(|view| InstructionAccount::new(view.address(), false, view.is_signer())).collect();
+        let metas: Vec<InstructionAccount<'_>> = (0..)
+            .zip(self.accounts)
+            .map(|(at, view)| {
+                let writes = (at == FEE_PAYER || at == SNAPSHOT) && view.is_writable();
+
+                InstructionAccount::new(view.address(), writes, view.is_signer())
+            })
+            .collect();
         let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data };
 
         invoke_signed_with_slice(&instruction, self.accounts, &[])
@@ -183,27 +190,35 @@ impl<'a> InnerIntent<'a> {
 }
 
 impl CheckedIntent<'_> {
-    /// Runs the checked instructions as the PDA, then `check_intent_after`.
+    /// Runs the checked instructions as the PDA, then `assert_intent` when the check wrote guards.
     pub fn run(self) -> ProgramResult {
         let intent = self.0;
         let indexed = intent.accounts.get(CHECK_FIXED_ACCOUNTS..).ok_or(InnerError::WrongAccount)?;
-        let guarded = indexed.get(intent.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
-        let before = snapshot(guarded)?;
 
         for instruction in IndexedInstructions::parse(intent.data.instructions).map_err(|_| InnerError::BadData)? {
             let instruction = instruction.map_err(|_| InnerError::BadData)?;
             intent.invoke(&instruction, indexed)?;
         }
 
-        let after_data = [
-            &discriminator(b"global:check_intent_after")[..],
-            intent.check.get(8..).ok_or(InnerError::BadData)?,
-            &u32::try_from(before.len()).map_err(|_| InnerError::BadData)?.to_le_bytes(),
-            &before,
-        ]
-        .concat();
+        match intent.data.asserted {
+            true => intent.assert(indexed),
+            false => Ok(()),
+        }
+    }
+}
 
-        intent.call_registry(&after_data)
+impl InnerIntent<'_> {
+    /// `assert_intent` with the fee payer, the snapshot, and the guarded accounts.
+    fn assert(&self, indexed: &[AccountView]) -> ProgramResult {
+        let guarded = indexed.get(self.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
+        let payer = self.accounts.get(FEE_PAYER).ok_or(InnerError::WrongAccount)?;
+        let snapshot = self.accounts.get(SNAPSHOT).ok_or(InnerError::WrongAccount)?;
+        let views: Vec<AccountView> = [*payer, *snapshot].into_iter().chain(guarded.iter().copied()).collect();
+        let metas: Vec<InstructionAccount<'_>> =
+            (0..).zip(&views).map(|(at, view)| InstructionAccount::new(view.address(), at < 2, false)).collect();
+        let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data: &ASSERT_INTENT };
+
+        invoke_signed_with_slice(&instruction, &views, &[])
     }
 }
 
@@ -213,20 +228,4 @@ fn registry_return() -> Result<Vec<u8>, InnerError> {
         Some(returned) if *returned.program_id() == REGISTRY => Ok(returned.as_slice().to_vec()),
         _ => Err(InnerError::NoText),
     }
-}
-
-/// Each guarded account's owner, lamports, a `u16` data length, and the first [`GUARDED_PREFIX`]
-/// bytes of its data, as `check_intent_after` reads them.
-fn snapshot(guarded: &[AccountView]) -> Result<Vec<u8>, ProgramError> {
-    guarded.iter().try_fold(Vec::new(), |mut bytes, view| {
-        let data = view.try_borrow()?;
-        let prefix = data.get(..GUARDED_PREFIX).unwrap_or(&data);
-        let len = u16::try_from(prefix.len()).map_err(|_| InnerError::BadData)?;
-        bytes.extend_from_slice(view.owner().as_ref());
-        bytes.extend_from_slice(&view.lamports().to_le_bytes());
-        bytes.extend_from_slice(&len.to_le_bytes());
-        bytes.extend_from_slice(prefix);
-
-        Ok(bytes)
-    })
 }

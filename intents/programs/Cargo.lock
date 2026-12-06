@@ -2857,7 +2857,7 @@ dependencies = [
  "sdp-intents-check-call",
  "sdp-intents-compiler",
  "sdp-intents-engine",
- "sdp-intents-lighthouse",
+ "sdp-intents-guards",
  "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
@@ -2928,7 +2928,7 @@ dependencies = [
  "bytemuck",
  "pinocchio",
  "sdp-intents-engine",
- "sdp-intents-lighthouse",
+ "sdp-intents-guards",
  "sdp-intents-render",
  "sdp-intents-spec",
  "solana-address 2.7.0",
@@ -2998,6 +2998,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdp-intents-guards"
+version = "0.1.0"
+dependencies = [
+ "sdp-intents-engine",
+ "sdp-intents-spec",
+ "solana-address 2.7.0",
+]
+
+[[package]]
 name = "sdp-intents-idl"
 version = "0.1.0"
 dependencies = [
@@ -3014,15 +3023,6 @@ dependencies = [
  "sdp-intents-spec",
  "solana-address 2.7.0",
  "solana-sha256-hasher 3.1.0",
-]
-
-[[package]]
-name = "sdp-intents-lighthouse"
-version = "0.1.0"
-dependencies = [
- "sdp-intents-engine",
- "sdp-intents-spec",
- "solana-address 2.7.0",
 ]
 
 [[package]]
@@ -3048,7 +3048,7 @@ dependencies = [
  "base64 0.23.1",
  "bs58",
  "sdp-intents-engine",
- "sdp-intents-lighthouse",
+ "sdp-intents-guards",
  "sdp-intents-registry-client",
  "sdp-intents-render",
  "sdp-intents-spec",
@@ -3065,7 +3065,6 @@ dependencies = [
  "bs58",
  "litesvm",
  "sdp-intents-compiler",
- "sdp-intents-lighthouse",
  "sdp-intents-message",
  "sdp-intents-planner",
  "sdp-intents-registry-client",

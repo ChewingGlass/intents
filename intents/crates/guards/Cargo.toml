@@ -1,6 +1,6 @@
 [package]
-name = "sdp-intents-lighthouse"
-description = "The Lighthouse assertions that guard an SDP intent's postconditions onchain"
+name = "sdp-intents-guards"
+description = "The guards of an SDP intent's postconditions: the snapshot that verify_intent writes, and the evaluator that assert_intent runs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

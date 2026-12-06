@@ -116,7 +116,7 @@ impl DeclaredGuard {
         kept && passed
     }
 
-    /// The bytes that a snapshot copies, or none for a changed key with no tag.
+    /// The bytes that the snapshot copies, or none for a changed key with no tag.
     pub(crate) fn kept(&self) -> Option<Range<u16>> {
         match self.to {
             None => Some(self.tag.start..self.key().saturating_add(KEY_BYTES)),
@@ -134,7 +134,7 @@ pub struct KeptAuthorities<'k> {
 }
 
 /// Whether each declared authority of `before` that names an owner of `kept` holds in `after`, the
-/// same account after the span. The planner checks a simulation with it, as the assertions check
+/// same account after the span. The planner checks a simulation with it, as `assert_intent` checks
 /// the chain.
 pub fn declared_authorities_hold(
     kinds: &[DeclaredKind<'_>],

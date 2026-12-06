@@ -7,12 +7,14 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
 use sdp_intents_builder::{Build, BuildError, Meta};
+use sdp_intents_spec::SNAPSHOT_SEED;
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::compile::{compile, StoredAccounts, StoredFlow, StoredProposal};
 use crate::message::active_table_addresses;
 use crate::refusal::{finish, Refusal, Stop};
+use crate::squads::REGISTRY;
 use crate::squads::{
     Multisig, BINDING_SIGNER, INITIATE, PROPOSAL_CREATE, SEED_EPHEMERAL_SIGNER, SEED_PREFIX, SQUADS,
     VAULT_TRANSACTION_CREATE,
@@ -34,14 +36,16 @@ pub struct BuildProposeV1 {
 
 /// `intent` is the stated intent's document, which names the interface and the implementation in
 /// the version accounts. `expires_at` is the Unix time after which the stored checks refuse to run.
-/// The stored message loads keys from `lookup_tables`. `stated_build` is the planner's build of a
-/// program recipe.
+/// The stored message loads keys from `lookup_tables`. `rent_cap` is the most that the vault spends
+/// on new accounts in each segment, zero when it is absent. `stated_build` is the planner's build of
+/// a program recipe.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct BuildProposeV1Args<'a> {
     pub transaction_index: u64,
     pub intent: &'a [u8],
     pub expires_at: Option<u64>,
     pub lookup_tables: Option<Vec<[u8; 32]>>,
+    pub rent_cap: Option<u64>,
     pub stated_build: &'a [u8],
     pub bumps: &'a [u8],
 }
@@ -116,6 +120,7 @@ impl Proposed<'_> {
             .collect::<core::result::Result<Vec<_>, Refusal>>()?;
         let transaction = accounts.transaction.address();
         let binding = ephemeral_signer(build, transaction, BINDING_SIGNER)?;
+        let snapshot = build.program_address(&[SNAPSHOT_SEED, &vault.0], &REGISTRY)?;
         let ephemeral_signers = u8::try_from(stated.new_accounts.len())
             .ok()
             .and_then(|count| count.checked_add(1))
@@ -130,14 +135,21 @@ impl Proposed<'_> {
                 transaction: sdp_intents_spec::Address(transaction.to_bytes()),
                 binding: sdp_intents_spec::Address(binding.to_bytes()),
                 vault,
+                snapshot: sdp_intents_spec::Address(snapshot.to_bytes()),
                 new_accounts: stated.new_accounts,
             },
             flow: stated.flow.then_some(flow),
             expires_at,
+            rent_cap: self.args.rent_cap.unwrap_or_default(),
             tables: &tables,
         };
         let message = compile(&stated.segments, &proposal)?;
-        build.output_bytes(checks_output::checked(expires_at).as_bytes())?;
+        let stored = checks_output::StoredChecks {
+            expires_at,
+            rent_cap: proposal.rent_cap,
+            asserted: stated.segments.iter().all(|segment| segment.asserted),
+        };
+        build.output_bytes(stored.text().as_bytes())?;
 
         self.emit(build, &message, ephemeral_signers)
     }

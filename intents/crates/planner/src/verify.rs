@@ -11,7 +11,7 @@ use crate::{Account, Instruction, PlanError};
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
 use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER};
 use sdp_intents_engine::{DeclaredKind, Rent};
-use sdp_intents_lighthouse::{declared_authorities_hold, GuardedAccount, KeptAuthorities};
+use sdp_intents_guards::{declared_authorities_hold, GuardedAccount, KeptAuthorities};
 use sdp_intents_render::{Table, Values};
 
 /// The rent-exempt minimum of `len` bytes at the cluster's rent. A length past `u64` is no account.

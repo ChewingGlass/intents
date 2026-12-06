@@ -82,7 +82,8 @@ fn a_proposal_stores_checks_and_instructions_that_load_keys_from_a_table() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let plain = propose_plan(&setup, &member.pubkey()).unwrap();
     let stored = Compact::of_plan(&plain).unwrap();
-    let programs = [solana(&sdp_intents_spec::Address(squads_builder::ID.to_bytes())), Address::default()];
+    let programs =
+        [solana(&sdp_intents_spec::Address(squads_builder::ID.to_bytes())), Address::default(), registry::ID];
     let loadable: Vec<Address> = stored
         .keys()
         .iter()

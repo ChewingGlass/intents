@@ -8,7 +8,7 @@ use core::ops::Range;
 use anchor_lang::prelude::*;
 use pinocchio::sysvars::instructions::IntrospectedInstruction;
 use sdp_intents_engine::{BuiltInstruction, Chain, Recipe};
-use sdp_intents_lighthouse::Meta;
+use sdp_intents_guards::Meta;
 
 use crate::error::RegistryError;
 use crate::verify::refused;

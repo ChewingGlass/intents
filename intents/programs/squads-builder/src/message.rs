@@ -202,14 +202,44 @@ impl<'d> LoadedMessage<'d> {
 
     /// The SHA-256 of the instructions at `positions` in message form.
     pub fn instructions_hash(&self, positions: impl Iterator<Item = usize>) -> Result<[u8; 32], Refusal> {
+        self.hash(positions.map(|position| (position, None)))
+    }
+
+    /// [`Self::instructions_hash`] with the roles that the stored checks state in place of the
+    /// message's roles. A check raises the vault's role in the message, because the vault funds the
+    /// guard snapshot, so a witness hashes its instructions with the builder's roles.
+    pub fn stated_instructions_hash(&self, segments: &[StatedSpan]) -> Result<[u8; 32], Refusal> {
+        let positions = segments.iter().flat_map(|segment| {
+            let mut roles = segment.roles.as_slice();
+
+            segment.span.clone().map(move |position| {
+                let count = self.instructions.get(position).map_or(0, |instruction| instruction.accounts.len());
+                let (own, rest) = roles.split_at_checked(count).unwrap_or((&[], &[]));
+                roles = rest;
+
+                (position, Some(own))
+            })
+        });
+
+        self.hash(positions)
+    }
+
+    fn hash<'r>(
+        &self,
+        positions: impl Iterator<Item = (usize, Option<&'r [AccountRole]>)>,
+    ) -> Result<[u8; 32], Refusal> {
         let resolved = positions
-            .map(|position| {
+            .map(|(position, roles)| {
                 let instruction = self.instructions.get(position).ok_or(Refusal::BadAccount)?;
                 let program = self.keys.get(instruction.program).ok_or(Refusal::BadAccount)?.address;
+                let stated = roles.is_none_or(|roles| roles.len() == instruction.accounts.len());
 
-                Ok(Resolved { keys: &self.keys, program, instruction })
+                match stated {
+                    true => Ok(Resolved { keys: &self.keys, program, instruction, roles }),
+                    false => Err(Refusal::BadCheck),
+                }
             })
-            .collect::<Result<Vec<Resolved<'_, '_>>, Refusal>>()?;
+            .collect::<Result<Vec<Resolved<'_, '_, '_>>, Refusal>>()?;
         let mut bytes = Vec::new();
         message_form(&resolved, |piece| bytes.extend_from_slice(piece)).map_err(|_| Refusal::BadAccount)?;
 
@@ -237,13 +267,21 @@ pub struct LoadedInstruction<'d> {
 }
 
 /// A stored instruction with the keys that resolve its indexes.
-struct Resolved<'k, 'd> {
+/// The instructions of one segment, and the role of each of their accounts that its check states.
+pub struct StatedSpan {
+    pub span: core::ops::Range<usize>,
+    pub roles: Vec<AccountRole>,
+}
+
+struct Resolved<'k, 'd, 'r> {
     keys: &'k ResolvedKeys,
     program: Address,
     instruction: &'k StoredInstruction<'d>,
+    /// The roles in place of the message's, or `None` for the message's.
+    roles: Option<&'r [AccountRole]>,
 }
 
-impl MessageInstruction for Resolved<'_, '_> {
+impl MessageInstruction for Resolved<'_, '_, '_> {
     fn program(&self) -> Address {
         self.program
     }
@@ -254,8 +292,12 @@ impl MessageInstruction for Resolved<'_, '_> {
 
     fn account(&self, index: usize) -> Option<(Address, AccountRole)> {
         let key = self.keys.get(*self.instruction.accounts.get(index)?)?;
+        let role = match self.roles {
+            Some(roles) => *roles.get(index)?,
+            None => key.role,
+        };
 
-        Some((key.address, key.role))
+        Some((key.address, role))
     }
 
     fn data(&self) -> &[u8] {

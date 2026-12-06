@@ -4293,7 +4293,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "sdp-intents-lighthouse"
+name = "sdp-intents-guards"
 version = "0.1.0"
 dependencies = [
  "bs58",
@@ -4349,7 +4349,7 @@ dependencies = [
  "bytemuck",
  "sdp-intents-compiler",
  "sdp-intents-engine",
- "sdp-intents-lighthouse",
+ "sdp-intents-guards",
  "sdp-intents-registry-client",
  "sdp-intents-render",
  "sdp-intents-spec",
@@ -4460,7 +4460,6 @@ dependencies = [
  "sdp-intents-client",
  "sdp-intents-compiler",
  "sdp-intents-engine",
- "sdp-intents-lighthouse",
  "sdp-intents-planner",
  "sdp-intents-private-earn-spike",
  "sdp-intents-registry-client",
