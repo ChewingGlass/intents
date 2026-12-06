@@ -169,8 +169,10 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
 /// `verify_intent` and its `assert_intent`. The bunker's compact invocation references its accounts. A
 /// table holds each key of the stored message in one byte.
 /// The plain proposal also holds the payer's lamport guard, so its margin is smaller. The stored
-/// message holds the System program and an `assert_intent` after each step.
-const PLAIN_PROPOSAL_BUDGET: usize = 4_050;
+/// message holds the System program and an `assert_intent` after each step. The `assert_intent`
+/// after the IDL step also reads the accounts that the upgrade step writes, because Squads runs
+/// that step with them writable too.
+const PLAIN_PROPOSAL_BUDGET: usize = 4_055;
 const BUNKER_PROPOSAL_BUDGET: usize = 4_000;
 /// A plain proposal whose stored message loads every key that it can from one table.
 const TABLE_PROPOSAL_BUDGET: usize = 3_600;

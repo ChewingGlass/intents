@@ -50,8 +50,7 @@ const TRANSFER: u32 = 2;
 /// The vault as the fee payer and the rent payer, the two indexes, the two versions, the vault's
 /// snapshot, and the System program.
 const CHECK_FIXED_ACCOUNTS: usize = 8;
-/// The vault as the fee payer, which funds the snapshot, and the snapshot, the binding signer.
-const FEE_PAYER: usize = 0;
+/// The snapshot, the binding signer.
 const SNAPSHOT: usize = 6;
 /// The Anchor discriminator of the registry's `check_intent`.
 const CHECK_INTENT: [u8; 8] = [144, 135, 86, 67, 86, 27, 82, 192];
@@ -249,8 +248,9 @@ impl Segment<'_, '_> {
     }
 
     /// The builder's roles, once each holds in the message. Squads gives each account its role in
-    /// the whole message, so a write that another instruction raises holds here too. A raised
-    /// signature fails, except the vault's: the vault pays for the segment, as a fee payer does.
+    /// the whole message, so a write that another instruction raises holds here too, and
+    /// [`call_check`] passes it so the registry guards it. A raised signature fails, except the
+    /// vault's: the vault pays for the segment, as a fee payer does.
     fn stated_roles(&self) -> Result<Vec<AccountRole>> {
         let keys = self.built.iter().flat_map(|instruction| &instruction.accounts);
         let roles = self.roles.iter().map(|role| AccountRole::try_from(*role).map_err(|_| VerifyError::BadData));
@@ -307,16 +307,13 @@ fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Res
     .concat())
 }
 
-/// The vault keeps the signature that Squads gave it. Only the vault and the snapshot are writable,
-/// so that the registry can create the snapshot.
+/// The vault keeps the signature that Squads gave it. Each account keeps the write that the stored
+/// message gives it, because Squads runs the segment with that role, so the registry guards a write
+/// that the message raises.
 fn call_check(accounts: &[AccountView], data: &[u8]) -> Result<()> {
-    let metas: Vec<InstructionAccount<'_>> = (0..)
-        .zip(accounts)
-        .map(|(at, view)| {
-            let writes = (at == FEE_PAYER || at == SNAPSHOT) && view.is_writable();
-
-            InstructionAccount::new(view.address(), writes, view.is_signer())
-        })
+    let metas: Vec<InstructionAccount<'_>> = accounts
+        .iter()
+        .map(|view| InstructionAccount::new(view.address(), view.is_writable(), view.is_signer()))
         .collect();
     let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data };
 

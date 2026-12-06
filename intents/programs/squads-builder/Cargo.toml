@@ -23,6 +23,7 @@ bytemuck.workspace = true
 pinocchio.workspace = true
 sdp-intents-builder = { path = "../../crates/builder", features = ["stated-intent"] }
 sdp-intents-engine = { path = "../../crates/engine" }
+sdp-intents-guards = { path = "../../crates/guards" }
 sdp-intents-message = { path = "../../crates/message", default-features = false }
 sdp-intents-render = { path = "../../crates/render" }
 sdp-intents-spec.workspace = true

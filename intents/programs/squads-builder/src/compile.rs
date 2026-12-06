@@ -5,6 +5,7 @@
 use alloc::vec::Vec;
 
 use sdp_intents_builder::stated::{BuiltInstruction, CheckedSegment};
+use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_spec::{AccountRole, Address, ASSERT_INTENT, REGISTRY_PROGRAM};
 use squads_builder_layout::{squads_message_with_tables, LookupTable, SquadsMessageError, StoredCheck};
 
@@ -67,6 +68,30 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
             | SquadsMessageError::TooManyInstructions
             | SquadsMessageError::DataTooLong,
         ) => Err(Refusal::TooLarge),
+    }
+}
+
+/// Each segment's guarded accounts with the roles that Squads runs it with. Squads gives each
+/// account its role in the whole message, so an account that one segment writes is writable in
+/// every segment, and `check_intent` guards it there too. The vault pays, so its role is not raised.
+pub fn guard_raised_writes(segments: &mut [CheckedSegment], vault: &Address) {
+    let written: Vec<Address> = segments
+        .iter()
+        .flat_map(CheckedSegment::named)
+        .filter(|(address, role)| role.writable() && address != vault)
+        .map(|(address, _)| address)
+        .collect();
+
+    for segment in segments.iter_mut().filter(|segment| segment.asserted) {
+        let named = segment.named().map(|(address, role)| {
+            let role = match written.contains(&address) {
+                true => role.union(AccountRole::Writable),
+                false => role,
+            };
+
+            Meta { address, role }
+        });
+        segment.guarded = guarded_addresses(named.collect::<Vec<_>>(), vault);
     }
 }
 
