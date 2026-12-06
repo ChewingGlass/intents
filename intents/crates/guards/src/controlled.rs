@@ -1,92 +1,110 @@
-//! Accounts other than token accounts that a key controls through an authority field: a mint, a
-//! stake account, a nonce account, a program's data account, and the account kinds that the
-//! implementation declares. Rule 3 keeps every authority of a signer input, so these fields of an
-//! account whose authority is a signer input must not change. Token accounts have their own guard,
-//! which also bounds the amount.
-//!
-//! The native fields leave out what a normal use changes: a mint's supply, a stake account's state
-//! and delegation, a nonce, and a program's executable and deploy slot. A declared field is one key
-//! and its tag, and a `setsAuthority` postcondition can name the key that it then holds.
+//! Accounts other than token accounts that a key controls through an authority field: the native
+//! kinds of `kinds.rs`, and the account kinds that the implementation declares. Rule 3 keeps every
+//! authority of a signer input, so these fields of an account whose authority is a signer input
+//! must not change. Token accounts have their own guard, which also bounds the amount. A declared
+//! field is one key and its tag, and a `setsAuthority` postcondition can name the key that it then
+//! holds.
 
 use core::ops::Range;
 
 use alloc::vec::Vec;
 
+use sdp_intents_engine::token::{CLOSE_AUTHORITY_TAG, OWNER};
 use sdp_intents_engine::DeclaredKind;
-use sdp_intents_spec::token::is_mint;
 use sdp_intents_spec::{Address, KEY_BYTES};
 
 use crate::guards::GuardedAccount;
+use crate::kinds::{authorities, key_at, AccountState};
 use crate::GuardError;
 
-/// `Stake11111111111111111111111111111111111111`.
-const STAKE_PROGRAM: Address = Address([
-    6, 161, 216, 23, 145, 55, 84, 42, 152, 52, 55, 189, 254, 42, 122, 178, 85, 127, 83, 92, 138, 120, 114, 43, 104,
-    164, 157, 192, 0, 0, 0, 0,
-]);
-/// `BPFLoaderUpgradeab1e11111111111111111111111`.
-const UPGRADEABLE_LOADER: Address = Address([
-    2, 168, 246, 145, 78, 136, 161, 176, 226, 16, 21, 62, 247, 99, 174, 43, 0, 194, 185, 61, 22, 193, 36, 210, 192, 83,
-    122, 16, 4, 128, 0, 0,
-]);
-const SYSTEM_PROGRAM: Address = Address([0; 32]);
+/// The byte ranges of `account` that keep their value because an authority there names an owner in
+/// `fixed`, each once.
+pub(crate) fn kept_ranges(
+    state: AccountState,
+    account: &GuardedAccount<'_>,
+    fixed: &[Address],
+) -> Result<Vec<Range<u16>>, GuardError> {
+    let held = authorities(state, account.data)?
+        .into_iter()
+        .filter(|authority| fixed.iter().any(|owner| authority.names(account.data, owner)));
 
-const STAKE_LEN: usize = 200;
-const NONCE_LEN: usize = 80;
-/// `UpgradeableLoaderState::ProgramData`.
-const PROGRAM_DATA_TAG: [u8; 4] = [3, 0, 0, 0];
-/// The `COption` tag of an SPL mint's authority that is set.
-const COPTION_SOME: [u8; 4] = [1, 0, 0, 0];
+    Ok(held.fold(Vec::new(), |mut kept, authority| {
+        if !kept.contains(&authority.kept) {
+            kept.push(authority.kept);
+        }
 
-/// A field of an account that must keep its bytes, and where the keys in it are.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct AuthorityField {
-    pub(crate) bytes: Range<u16>,
-    /// The tag that must precede a key for the key to be set, at the start of `bytes`.
-    pub(crate) set_tag: Option<&'static [u8]>,
-    pub(crate) keys: &'static [u16],
+        kept
+    }))
 }
 
-/// A mint's authority and freeze authority, each a `COption` of a 4-byte tag and the key.
-const MINT_FIELDS: &[AuthorityField] = &[
-    AuthorityField { bytes: 0..36, set_tag: Some(&COPTION_SOME), keys: &[4] },
-    AuthorityField { bytes: 46..82, set_tag: Some(&COPTION_SOME), keys: &[50] },
-];
-/// A stake account's staker, withdrawer, and lockup with its custodian.
-const STAKE_FIELDS: &[AuthorityField] = &[AuthorityField { bytes: 12..124, set_tag: None, keys: &[12, 44, 92] }];
-/// A nonce account's authority.
-const NONCE_FIELDS: &[AuthorityField] = &[AuthorityField { bytes: 8..40, set_tag: None, keys: &[8] }];
-/// A program data account's upgrade authority: an `Option` of a 1-byte tag and the key.
-const PROGRAM_DATA_FIELDS: &[AuthorityField] = &[AuthorityField { bytes: 12..45, set_tag: Some(&[1]), keys: &[13] }];
-
-/// The authority fields of `account`, or none when its kind holds none.
-pub(crate) fn authority_fields(account: &GuardedAccount<'_>) -> &'static [AuthorityField] {
+/// The keys that can take the lamports of `account`: a token account's close authority, or its
+/// owner when it names none, and each set key of a native kind that can withdraw or close it. A
+/// declared kind does not say which of its keys can, so each of its set keys counts.
+pub(crate) fn withdrawers(
+    state: AccountState,
+    account: &GuardedAccount<'_>,
+    kinds: &[DeclaredKind<'_>],
+) -> Result<Vec<Address>, GuardError> {
     let data = account.data;
 
-    if is_mint(&account.owner, data) {
-        MINT_FIELDS
-    } else if account.owner == STAKE_PROGRAM && data.len() == STAKE_LEN {
-        STAKE_FIELDS
-    } else if account.owner == SYSTEM_PROGRAM && data.len() == NONCE_LEN {
-        NONCE_FIELDS
-    } else if account.owner == UPGRADEABLE_LOADER && data.get(..4) == Some(&PROGRAM_DATA_TAG[..]) {
-        PROGRAM_DATA_FIELDS
-    } else {
-        &[]
+    match state {
+        AccountState::Token { .. } => {
+            let close_set = data.get(CLOSE_AUTHORITY_TAG).is_some_and(|tag| tag != [0; 4]);
+            let key = match close_set {
+                true => key_at(data, offset(CLOSE_AUTHORITY_TAG.end)?),
+                false => key_at(data, offset(OWNER.start)?),
+            };
+
+            Ok(key.into_iter().collect())
+        }
+        AccountState::Declared => declared_keys(account, kinds),
+        AccountState::Nonce
+        | AccountState::Stake
+        | AccountState::Mint
+        | AccountState::ProgramData
+        | AccountState::Buffer
+        | AccountState::LookupTable
+        | AccountState::Vote => Ok(authorities(state, data)?
+            .into_iter()
+            .filter(|authority| authority.withdraws)
+            .filter(|authority| {
+                let start = usize::from(authority.kept.start);
+                authority.set_tag.is_none_or(|tag| data.get(start..).is_some_and(|rest| rest.starts_with(tag)))
+            })
+            .filter_map(|authority| key_at(data, authority.key))
+            .filter(|key| key.0 != [0; 32])
+            .collect()),
+        AccountState::Absent | AccountState::Wallet | AccountState::Loader | AccountState::Unknown => Ok(Vec::new()),
     }
 }
 
-/// Whether `key` is a set authority in one of `fields` of `data`.
-pub(crate) fn names_authority(fields: &[AuthorityField], data: &[u8], key: &Address) -> bool {
-    fields.iter().any(|field| {
-        let start = usize::from(field.bytes.start);
-        let set = field.set_tag.is_none_or(|tag| data.get(start..).is_some_and(|rest| rest.starts_with(tag)));
+/// The keys that can take the lamports of `account`, as the lamport guards count them. The planner
+/// sums a key's SOL with it, as `assert_intent` does.
+pub fn sol_controllers(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
+    let declared = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
 
-        set && field.keys.iter().any(|at| {
-            let at = usize::from(*at);
-            data.get(at..).and_then(|rest| rest.get(..32)) == Some(&key.0[..])
-        })
+    withdrawers(AccountState::of(account, declared), account, kinds)
+}
+
+/// Each set key of each declared kind that `account` matches.
+fn declared_keys(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Vec<Address>, GuardError> {
+    let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
+
+    matching.flat_map(DeclaredKind::authorities).try_fold(Vec::new(), |mut keys, authority| {
+        let authority = authority?;
+        let tag_start = usize::from(authority.bytes().start);
+        let set = account.data.get(tag_start..).is_some_and(|rest| rest.starts_with(authority.tag));
+
+        if let Some(key) = key_at(account.data, authority.offset).filter(|_| set) {
+            keys.push(key);
+        }
+
+        Ok(keys)
     })
+}
+
+fn offset(at: usize) -> Result<u16, GuardError> {
+    u16::try_from(at).map_err(|_| GuardError::Overflow)
 }
 
 /// A declared authority key of `address` that names an owner whose authorities rule 3 keeps. Its
@@ -172,43 +190,4 @@ pub(crate) fn declared_guards(
 
         Ok(guards)
     })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_program_constants_are_their_addresses() {
-        let address = |text: &str| Address(solana_address::Address::from_str_const(text).to_bytes());
-
-        assert_eq!(STAKE_PROGRAM, address("Stake11111111111111111111111111111111111111"));
-        assert_eq!(UPGRADEABLE_LOADER, address("BPFLoaderUpgradeab1e11111111111111111111111"));
-    }
-
-    #[test]
-    fn finds_a_set_authority_of_each_kind() {
-        let key = Address([7; 32]);
-        let mut mint = [0u8; 82];
-        mint[..4].copy_from_slice(&COPTION_SOME);
-        mint[4..36].copy_from_slice(&key.0);
-        let mut unset_mint = mint;
-        unset_mint[0] = 0;
-        let mut program_data = [0u8; 45];
-        program_data[..4].copy_from_slice(&PROGRAM_DATA_TAG);
-        program_data[12] = 1;
-        program_data[13..45].copy_from_slice(&key.0);
-        let mut nonce = [0u8; 80];
-        nonce[8..40].copy_from_slice(&key.0);
-
-        let token = sdp_intents_spec::token::TOKEN_PROGRAM;
-        let account = |owner, data| GuardedAccount { address: Address([1; 32]), owner, lamports: 1, data };
-        let held = |account: GuardedAccount<'_>| names_authority(authority_fields(&account), account.data, &key);
-
-        assert!(held(account(token, &mint)));
-        assert!(!held(account(token, &unset_mint)));
-        assert!(held(account(UPGRADEABLE_LOADER, &program_data)));
-        assert!(held(account(SYSTEM_PROGRAM, &nonce)));
-        assert!(!held(account(Address([9; 32]), &nonce)));
-    }
 }

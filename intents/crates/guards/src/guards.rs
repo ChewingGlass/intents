@@ -22,13 +22,13 @@ use sdp_intents_engine::token::{
 use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
 use sdp_intents_spec::Address;
 
-use crate::controlled::{
-    authority_fields, declared_guards, names_authority, AuthorityField, DeclaredGuard, KeptAuthorities,
-};
+use crate::controlled::{declared_guards, kept_ranges, DeclaredGuard, KeptAuthorities};
+use crate::fresh::{FreshGuard, NewDelegation, SupplyGuard};
+use crate::kinds::AccountState;
 use crate::GuardError;
 
 /// The System program's address names SOL as a mint.
-const SOL: Address = Address([0; 32]);
+pub(crate) const SOL: Address = Address([0; 32]);
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
 /// An account that the span can change, with its state before the span.
@@ -42,6 +42,9 @@ pub struct GuardedAccount<'a> {
 
 /// The guarded values, in the order of the guarded accounts.
 pub(crate) struct Guards {
+    /// The owners whose authorities rule 3 keeps, which every fresh account guard reads.
+    pub(crate) owners: Vec<Address>,
+    pub(crate) delegations: Vec<NewDelegation>,
     pub(crate) lamports: Vec<LamportGuard>,
     pub(crate) tokens: Vec<TokenGuard>,
     pub(crate) new_accounts: Vec<NewAccountGuard>,
@@ -49,6 +52,8 @@ pub(crate) struct Guards {
     pub(crate) authorities: Vec<AuthorityGuard>,
     pub(crate) declared: Vec<DeclaredGuard>,
     pub(crate) closed: Vec<ClosedGuard>,
+    pub(crate) supplies: Vec<SupplyGuard>,
+    pub(crate) fresh: Vec<FreshGuard>,
 }
 
 /// A token account that a `closes` postcondition closes. It ends with no lamports, so it holds
@@ -58,10 +63,10 @@ pub(crate) struct ClosedGuard {
 }
 
 /// An account that is not a token account, whose authority fields hold an owner whose authorities
-/// rule 3 keeps. Each field keeps its bytes.
+/// rule 3 keeps. Each range keeps its bytes.
 pub(crate) struct AuthorityGuard {
     pub(crate) address: Address,
-    pub(crate) fields: &'static [AuthorityField],
+    pub(crate) kept: Vec<core::ops::Range<u16>>,
 }
 
 /// A System account that signs in the span, with its data length before the span.
@@ -70,8 +75,10 @@ pub(crate) struct FrameGuard {
     pub(crate) data_len: u64,
 }
 
+/// A floor on the SOL of `members`, the change of their sum. One member is an account's own
+/// lamports. Several are a key's SOL: its own account and the accounts whose lamports it can take.
 pub(crate) struct LamportGuard {
-    pub(crate) address: Address,
+    pub(crate) members: Vec<Address>,
     pub(crate) min_change: i128,
 }
 
@@ -103,9 +110,9 @@ pub(crate) struct NewAccountGuard {
 
 /// What a token account holds, read from its data.
 #[derive(Clone, Copy)]
-struct Holding {
-    mint: Address,
-    authority: Address,
+pub(crate) struct Holding {
+    pub(crate) mint: Address,
+    pub(crate) authority: Address,
 }
 
 pub(crate) struct GuardInputs<'g> {
@@ -126,15 +133,9 @@ impl GuardInputs<'_> {
         self.check_no_inflow_to_closed()?;
         self.check_refunds_guarded()?;
 
-        let lamports = self
-            .accounts
-            .iter()
-            .filter_map(|account| {
-                self.lamport_bound(&account.address)
-                    .map(|bound| bound.map(|min_change| LamportGuard { address: account.address, min_change }))
-                    .transpose()
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let states = self.states();
+        let fixed = self.fixed_owners();
+        let lamports = self.lamport_guards(&states)?;
         let tokens = self
             .accounts
             .iter()
@@ -145,21 +146,79 @@ impl GuardInputs<'_> {
         let closed = self
             .accounts
             .iter()
-            .filter(|account| holding(account).is_some_and(|held| self.closes(&held)))
+            .filter(|account| self.closed_by_condition(account))
             .map(|account| ClosedGuard { address: account.address })
             .collect();
         let new_accounts = self.new_account_guards()?;
         let frames = self.frame_guards()?;
-        let fixed = self.fixed_owners();
-        let authorities = self.authority_guards(&fixed);
+        let authorities = self.authority_guards_of(&states, &fixed)?;
         let declared = self.declared_guards(&fixed)?;
+        let supplies = self.supply_guards(&states, &fixed)?;
+        let fresh = self.fresh_guards(&states, &fixed, &new_accounts)?;
 
-        Ok(Guards { lamports, tokens, new_accounts, frames, authorities, declared, closed })
+        Ok(Guards {
+            delegations: self.new_delegations(&fixed)?,
+            owners: fixed,
+            lamports,
+            tokens,
+            new_accounts,
+            frames,
+            authorities,
+            declared,
+            closed,
+            supplies,
+            fresh,
+        })
+    }
+
+    /// The guards of rule 3 alone: the authorities of each native kind, the supply of each mint of a
+    /// kept key, and the accounts that held nothing. An inflow that no account can receive leaves
+    /// its new account to the fresh account guard.
+    pub(crate) fn authority_guards(&self) -> Result<Guards, GuardError> {
+        let states = self.states();
+        let fixed = self.fixed_owners();
+        let new_accounts = self.new_account_guards().unwrap_or_default();
+
+        Ok(Guards {
+            delegations: self.new_delegations(&fixed)?,
+            lamports: Vec::new(),
+            tokens: Vec::new(),
+            new_accounts: Vec::new(),
+            frames: Vec::new(),
+            authorities: self.authority_guards_of(&states, &fixed)?,
+            declared: Vec::new(),
+            closed: Vec::new(),
+            supplies: self.supply_guards(&states, &fixed)?,
+            fresh: self.fresh_guards(&states, &fixed, &new_accounts)?,
+            owners: fixed,
+        })
+    }
+
+    /// The state of each guarded account before the span, in order.
+    pub(crate) fn states(&self) -> Vec<AccountState> {
+        self.accounts
+            .iter()
+            .map(|account| {
+                let declared = self.kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
+
+                AccountState::of(account, declared)
+            })
+            .collect()
+    }
+
+    /// Whether `account` is a token account that a `closes` postcondition closes.
+    pub(crate) fn closed_by_condition(&self, account: &GuardedAccount<'_>) -> bool {
+        self.closes_any() && holding(account).is_some_and(|held| self.closes(&held))
+    }
+
+    /// Whether any `closes` postcondition holds, which spares a scan of the accounts when none does.
+    pub(crate) fn closes_any(&self) -> bool {
+        self.conditions.iter().any(|condition| matches!(condition, Condition::Closes { .. }))
     }
 
     /// The owners whose authorities rule 3 keeps: each signer input, and each owner that a
     /// `noAuthorityChange` names.
-    fn fixed_owners(&self) -> Vec<Address> {
+    pub(crate) fn fixed_owners(&self) -> Vec<Address> {
         self.conditions
             .iter()
             .filter_map(|condition| match *condition {
@@ -201,16 +260,20 @@ impl GuardInputs<'_> {
         })
     }
 
-    fn authority_guards(&self, fixed: &[Address]) -> Vec<AuthorityGuard> {
-        self.accounts
-            .iter()
-            .filter_map(|account| {
-                let fields = authority_fields(account);
-                let held = fixed.iter().any(|owner| names_authority(fields, account.data, owner));
+    fn authority_guards_of(
+        &self,
+        states: &[AccountState],
+        fixed: &[Address],
+    ) -> Result<Vec<AuthorityGuard>, GuardError> {
+        self.accounts.iter().zip(states).try_fold(Vec::new(), |mut guards, (account, state)| {
+            let kept = kept_ranges(*state, account, fixed)?;
 
-                held.then_some(AuthorityGuard { address: account.address, fields })
-            })
-            .collect()
+            if !kept.is_empty() {
+                guards.push(AuthorityGuard { address: account.address, kept });
+            }
+
+            Ok(guards)
+        })
     }
 
     fn frame_guards(&self) -> Result<Vec<FrameGuard>, GuardError> {
@@ -227,53 +290,8 @@ impl GuardInputs<'_> {
             .collect()
     }
 
-    /// The least lamport change of `address`: the strictest bound of every SOL postcondition on it,
-    /// or the payer's own bound when no postcondition bounds a payer.
-    fn lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
-        let stated = self.stated_lamport_bound(address)?;
-        let payer = address == self.payers.rent || address == self.payers.fee;
-
-        match (stated, payer) {
-            (None, true) => Ok(Some(negate(u128::from(self.rent_allowance(address)))?)),
-            (stated, _) => Ok(stated),
-        }
-    }
-
-    fn rent_allowance(&self, address: &Address) -> u64 {
-        if address == self.payers.rent {
-            self.rent_cap
-        } else {
-            0
-        }
-    }
-
-    /// The bound that the postconditions state, raised by the lamports of the token accounts of
-    /// `address` that a `closes` postcondition closes, which must come back to it.
-    fn stated_lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
-        let reclaimed = self.reclaimed_lamports(address)?;
-        let bound = self.postcondition_lamport_bound(address)?;
-
-        match (bound, reclaimed) {
-            (bound, 0) => Ok(bound),
-            (bound, reclaimed) => {
-                let base = bound.unwrap_or(negate(u128::from(self.rent_allowance(address)))?);
-
-                Ok(Some(base.checked_add(i128::from(reclaimed)).ok_or(GuardError::Overflow)?))
-            }
-        }
-    }
-
-    /// The lamports before the span of the token accounts of `owner` that a `closes` postcondition
-    /// closes.
-    fn reclaimed_lamports(&self, owner: &Address) -> Result<u64, GuardError> {
-        self.accounts
-            .iter()
-            .filter(|account| holding(account).is_some_and(|held| held.authority == *owner && self.closes(&held)))
-            .try_fold(0u64, |sum, account| sum.checked_add(account.lamports).ok_or(GuardError::Overflow))
-    }
-
     /// Whether a `closes` postcondition closes the token account that `held` describes.
-    fn closes(&self, held: &Holding) -> bool {
+    pub(crate) fn closes(&self, held: &Holding) -> bool {
         self.conditions.iter().any(
             |condition| matches!(*condition, Condition::Closes { from, mint } if from == held.authority && mint == held.mint),
         )
@@ -304,36 +322,6 @@ impl GuardInputs<'_> {
             true => Err(GuardError::InflowToClosed),
             false => Ok(()),
         }
-    }
-
-    fn postcondition_lamport_bound(&self, address: &Address) -> Result<Option<i128>, GuardError> {
-        let allowance = self.rent_allowance(address);
-        let sol_outflow = self.conditions.iter().any(|condition| is_outflow(condition, address, &SOL));
-
-        self.conditions.iter().try_fold(None, |bound, condition| {
-            let next = match *condition {
-                Condition::Outflow { from, mint, max } if from == *address && mint == SOL => {
-                    Some(negate(add(max, allowance)?)?)
-                }
-                Condition::NoOtherOutflows { from } if from == *address && !sol_outflow => {
-                    Some(negate(u128::from(allowance))?)
-                }
-                Condition::Inflow { to, mint, min } if to == *address && mint == SOL => {
-                    Some(signed(min)?.checked_sub(i128::from(allowance)).ok_or(GuardError::Overflow)?)
-                }
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. }
-                | Condition::SetsAuthority { .. } => None,
-            };
-
-            Ok(stricter(bound, next))
-        })
     }
 
     fn token_guard(&self, address: &Address, held: Holding) -> Result<Option<TokenGuard>, GuardError> {
@@ -472,7 +460,7 @@ impl GuardInputs<'_> {
         self.accounts.iter().filter_map(holding).filter(|held| held.authority == *owner && held.mint == *mint).count()
     }
 
-    fn guarded(&self, address: &Address) -> bool {
+    pub(crate) fn guarded(&self, address: &Address) -> bool {
         self.accounts.iter().any(|account| account.address == *address)
     }
 }
@@ -480,7 +468,7 @@ impl GuardInputs<'_> {
 /// The mint and the owner of a token account. A blank account holds nothing, so it gets the
 /// guards of an account that does not exist, which keeps a plan's guards when someone creates the
 /// account after planning.
-fn holding(account: &GuardedAccount<'_>) -> Option<Holding> {
+pub(crate) fn holding(account: &GuardedAccount<'_>) -> Option<Holding> {
     if !is_token_account(&account.owner, account.data) || is_blank_token_account(&account.owner, account.data) {
         return None;
     }
@@ -490,26 +478,26 @@ fn holding(account: &GuardedAccount<'_>) -> Option<Holding> {
     Some(Holding { mint: address(MINT)?, authority: address(OWNER)? })
 }
 
-fn is_outflow(condition: &Condition, address: &Address, of: &Address) -> bool {
+pub(crate) fn is_outflow(condition: &Condition, address: &Address, of: &Address) -> bool {
     matches!(condition, Condition::Outflow { from, mint, .. } if from == address && mint == of)
 }
 
 /// Every bound must hold, so the strictest is the greatest.
-fn stricter(bound: Option<i128>, next: Option<i128>) -> Option<i128> {
+pub(crate) fn stricter(bound: Option<i128>, next: Option<i128>) -> Option<i128> {
     match (bound, next) {
         (Some(bound), Some(next)) => Some(bound.max(next)),
         (bound, next) => bound.or(next),
     }
 }
 
-fn add(value: u128, allowance: u64) -> Result<u128, GuardError> {
+pub(crate) fn add(value: u128, allowance: u64) -> Result<u128, GuardError> {
     value.checked_add(u128::from(allowance)).ok_or(GuardError::Overflow)
 }
 
-fn signed(value: u128) -> Result<i128, GuardError> {
+pub(crate) fn signed(value: u128) -> Result<i128, GuardError> {
     i128::try_from(value).map_err(|_| GuardError::Overflow)
 }
 
-fn negate(value: u128) -> Result<i128, GuardError> {
+pub(crate) fn negate(value: u128) -> Result<i128, GuardError> {
     signed(value)?.checked_neg().ok_or(GuardError::Overflow)
 }

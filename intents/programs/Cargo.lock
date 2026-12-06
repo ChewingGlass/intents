@@ -2850,6 +2850,7 @@ dependencies = [
  "bunker",
  "bytemuck",
  "pinocchio",
+ "pinocchio-system",
  "program-builder",
  "sdp-intents-builder",
  "sdp-intents-bunker-text",

@@ -24,6 +24,9 @@ testnet = []
 anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
+# A plain `CreateAccount`, which fails on an account that holds lamports. Anchor's helper allows a
+# prefund, which would take over an existing wallet.
+pinocchio-system = "=0.6.1"
 sdp-intents-builder = { path = "../../crates/builder" }
 sdp-intents-engine = { path = "../../crates/engine" }
 sdp-intents-render = { path = "../../crates/render" }

@@ -80,7 +80,12 @@ pub struct SegmentLayout {
     pub expires_at: u64,
 }
 
-pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: VerifyArgs<'_>) -> Result<()> {
+pub fn verify_intent(
+    accounts: &VerifyIntent,
+    snapshot_bump: u8,
+    passed: &[AccountView],
+    args: VerifyArgs<'_>,
+) -> Result<()> {
     let witnesses = nested::Witnesses::split(passed, args.nested)?;
     let passed = witnesses.own;
     let sysvar = &accounts.instructions;
@@ -181,7 +186,9 @@ pub fn verify_intent(accounts: &VerifyIntent, passed: &[AccountView], args: Veri
 
     // The System program writes the fee payer, which the implementation's table can hold.
     drop(chain);
-    guards.map_or(Ok(()), |guards| snapshot::write(accounts.fee_payer.account(), accounts.snapshot.account(), &guards))
+    let snapshot = snapshot::NewSnapshot::Pda { account: accounts.snapshot.account(), bump: snapshot_bump };
+
+    guards.map_or(Ok(()), |guards| snapshot.write(accounts.fee_payer.account(), &guards))
 }
 
 /// What the end of a segment depends on besides its built instructions.

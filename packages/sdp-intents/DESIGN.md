@@ -156,8 +156,8 @@ WebAssembly verifier. A sentence states only what the registry's guards check (`
 | `outflow` | `At most {max} {mint} leaves {from}`, then `, plus account rent` for SOL of the rent payer |
 | `inflow` | `At least {min} {mint} arrives in {to}`, then `, less account rent` for SOL of the rent payer |
 | `noOutflow` | `No {mint} leaves {from}`, then `, except account rent` for SOL of the rent payer |
-| `noOtherOutflows` | `No other SOL or token leaves {from}`. `other` shows when an `outflow` or a `closes` names `from`. Then `, except account rent` for the rent payer, and for a signer input `, and its token accounts keep their owner, delegate and close authority` by rule 3 (4.5) |
-| `noAuthorityChange` | `{account} keeps its mint, stake, nonce and upgrade authorities, and its token accounts keep their owner, delegate and close authority`. The implementation's account kinds join the list, such as `upgrade and Squads multisig authorities`, and ` that this intent does not pass on` follows when it states `setsAuthority` |
+| `noOtherOutflows` | `No other SOL or token leaves {from}, nor SOL from an account that it can withdraw or close`. `other` shows when an `outflow` or a `closes` names `from`. Then `, except account rent` for the rent payer, and for a signer input `, and its token accounts keep their owner, delegate and close authority` by rule 3 (4.5) |
+| `noAuthorityChange` | `{account} keeps its mint, stake, nonce, upgrade, lookup table and vote authorities, and its token accounts keep their owner, delegate and close authority`. The implementation's account kinds join the list, such as `upgrade and Squads multisig authorities`, and ` that this intent does not pass on` follows when it states `setsAuthority` |
 | `invokesOnly` | `The intent's top-level instructions call only {programs}`. A known program reads as its name, such as `the System program` |
 | `delegates` | `{to} may take at most {max} {mint} from each {from} account that this intent writes` |
 | `noDelegate` | `No delegate may take {mint} from {from} accounts that this intent writes` |
@@ -672,12 +672,15 @@ inputs.
 `verify` simulates the final transaction and checks:
 
 1. Each postcondition of the interface and the implementation.
-2. `noOtherOutflows`: no balance of a signer input goes down except as a postcondition allows.
+2. `noOtherOutflows`: no balance of a signer input goes down except as a postcondition allows. A
+   key's SOL includes the SOL of each account that it can withdraw or close (rule 3).
 3. No owner, delegate, or close authority of a signer input's token accounts changes, with no
    postcondition needed. `delegates` and `noDelegate` (4.15) are the only exceptions. No
-   authority of a mint, a stake account, a nonce account, a program's data account, or an account
-   kind that the implementation declares changes either. `setsAuthority` is the only exception
-   for a declared kind.
+   authority of a mint, a Token-2022 mint extension, a stake account, a nonce account, a
+   program's data account, a buffer, a lookup table, a vote account, or an account kind that the
+   implementation declares changes either. `setsAuthority` is the only exception for a declared
+   kind. The span cannot use a signer input's authority to create a token account that escapes
+   it, or to mint past the stated inflows (**New accounts and mints**).
 4. The fee payer loses at most the fee, a bundle's tip, the rent cap, and the SOL that an outflow
    postcondition lets it send.
 5. No instruction names a payer or a signer input, except as the fee payer, in a funder slot, or
@@ -750,6 +753,36 @@ and the client's key cannot sign for it. A key that the client generated signs o
 that runs the owner's approved text, and nothing else. So the service cannot use the key to create
 the account for someone else.
 
+**Authority over SOL.** A key can take the lamports of an account that it can withdraw or close:
+a nonce account's authority, a stake account's withdrawer, a token account's close authority or,
+with none, its owner, a program's data account's or a buffer's upgrade authority, a lookup table's
+authority, a vote account's withdrawer, and a Token-2022 mint's close authority. A declared kind
+does not say which of its keys can, so each of its set keys counts. An outflow bound,
+`noOtherOutflows` and a payer's bound limit the change of the key's lamports and the SOL of those
+guarded accounts together, less the amount of a native token account, which the token guards
+bound. So the span cannot move a signer's SOL out through a nonce withdrawal, a stake withdrawal,
+or a close to another key. An inflow bound limits the key's own lamports, because SOL that moves
+between its own accounts arrives nowhere. A token account that a `closes` names is in no sum: its
+own guard requires no lamports, and its owner's bound rises by them.
+
+**New accounts and mints.** The guards come from the accounts that the span can write, not from
+what the instructions claim to do:
+
+1. A guarded account that holds nothing before the span can end as a token account: one with no
+   lamports, a System account with no data that does not sign, or a blank token account. If it
+   ends owned by a signer input, it has no close authority, and no delegate unless a `delegates`
+   of that owner and mint names it, for at most its `max`. If it ends owned by another key, it is
+   not the associated token account of a signer input under either token program. A blank
+   account of a signer input keeps that owner. An inflow's new account has its own stricter guard.
+2. A mint whose mint authority is a signer input before the span, or a new mint whose authority is
+   one after it, ends with a supply of at most its supply before plus the inflows of that mint
+   that the postconditions state.
+3. An authority guard of a native kind passes when the account closes, because the SOL rule counts
+   where its lamports go.
+
+The rule reads the authority before and after the span, not during it. A new mint that a signer
+input controls in the span and passes to another key before the span ends has no supply ceiling.
+
 **Assertions.** The registry checks the postconditions onchain. `sdp-intents-guards` builds the
 guards and evaluates them, so the planner, `verify_intent`, a program's `check_intent`, and
 `assert_intent` share one evaluator.
@@ -759,11 +792,16 @@ guards and evaluates them, so the planner, `verify_intent`, a program's `check_i
    an account writable in every instruction, so the span can write those too.
 2. Before the built instructions, `verify_intent` writes the guards to the fee payer's snapshot,
    the registry PDA of `"snapshot"` and the payer. Each guard holds its value before the span:
-   a lamport or token amount floor, or the bytes of a field that must keep its value. The fields
-   are a token account's owner, delegate, and close authority, the authority fields of a mint, a
-   stake account, a nonce account, or a program's data account whose authority is a signer input,
-   and the tag and key of a declared authority that a signer input holds, at any offset (rule 3).
-   A key that `setsAuthority` names keeps only its tag, and its guard names the new key.
+   a lamport floor of one account or of a key's SOL, a token amount floor, a supply ceiling, the
+   rules of a new account, or the bytes of a field that must keep its value. The fields are a
+   token account's owner, delegate, and close authority, the authority fields of a mint and its
+   Token-2022 extensions, a stake account, a nonce account, a program's data account, a buffer, a
+   lookup table, or a vote account whose authority is a signer input, and the tag and key of a
+   declared authority that a signer input holds, at any offset (rule 3). A key that
+   `setsAuthority` names keeps only its tag, and its guard names the new key. `verify_intent`
+   accepts only the payer's PDA as the snapshot. A check also accepts a new account that signs:
+   no lamports, no data, and owned by System. A plain System create makes it, so a wallet that
+   signs the transaction can never be the snapshot that `assert_intent` closes to the payer.
 3. `assert_intent` comes right after the built instructions. It returns the snapshot's rent to
    the payer, then fails unless each value moved within its bound. A new ATA holds at least its
    inflow, its owner, and no delegate or close authority. A System account that exists and signs
@@ -772,7 +810,8 @@ guards and evaluates them, so the planner, `verify_intent`, a program's `check_i
    the snapshot and after the refund, so no bound counts that rent.
 4. No built instruction names the snapshot, so only the registry writes it. The snapshot exists
    only between `verify_intent` and `assert_intent`, so a second segment of the payer creates it
-   again, and one that is still open stops the next one.
+   again, and one that is still open stops the next one. The signer's verifier refuses a
+   `verify_intent` or an `assert_intent` that names another snapshot than the fee payer's PDA.
 5. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, and
    no more than the rent payer loses in the simulation, less its fee. Another signer, such as an
    owner that a program charges, can fund a new account. The cap is in `verify_intent`'s data and
@@ -912,9 +951,9 @@ bump that it tries.
 
 **Cost.** `verify_intent` reads the registry's documents without the checks of `parse`, which
 `publish` already ran. It builds the implementation's instructions once, and the guards with the
-snapshot. In LiteSVM, an SPL Token transfer to a receiver without an ATA costs 55,400 to 56,900
-compute units and 1,018 bytes in all: `verify_intent` 38,200 to 41,200, the snapshot's creation
-included, and `assert_intent` 1,743.
+snapshot. In LiteSVM, an SPL Token transfer to a receiver without an ATA costs 52,500 to 60,700
+compute units and 1,017 bytes in all: `verify_intent` 37,000 to 39,200, the snapshot's creation
+included, and `assert_intent` 1,863. The range comes from the address searches of new keys.
 
 **Signer.** A signer renders the message, the flow part included, from the transaction and the
 registry, never from the service. The planner's `verify_transaction` does it with no IO,
@@ -2942,8 +2981,11 @@ Not built:
       transport checks it at each call.
     - the implementation id in a witness's and a nested intent's text.
     - one evaluator of the postconditions. `verify_intent`, `check_intent`, and `assert_intent`
-      share `sdp-intents-guards`, and the planner builds the same guards, but its simulation check
-      is its own code.
+      share `sdp-intents-guards`, and the planner builds the same guards. Its simulation check
+      evaluates rule 3's guards with the same evaluator, and sums a key's SOL with the same
+      account kinds, but its amount checks are its own code.
+    - a strict guard for an account of a program that the code does not know. Rule 3 keeps an
+      authority only where a native kind or a declared kind places it.
     - the Token-2022 extension state of the float's token accounts.
     - a derivation message in SDP's own domain. The private bunker signs Privacy Rings' message, so
       its signature also derives the owner's Privacy Rings keys.

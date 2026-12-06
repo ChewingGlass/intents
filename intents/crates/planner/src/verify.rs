@@ -11,7 +11,10 @@ use crate::{Account, Instruction, PlanError};
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, FunderSlot, SystemCall};
 use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER};
 use sdp_intents_engine::{DeclaredKind, Rent};
-use sdp_intents_guards::{declared_authorities_hold, GuardedAccount, KeptAuthorities};
+use sdp_intents_guards::{
+    declared_authorities_hold, sol_controllers, sol_held, span_signers, Guard, GuardError, GuardedAccount,
+    KeptAuthorities, Meta,
+};
 use sdp_intents_render::{Table, Values};
 
 /// The rent-exempt minimum of `len` bytes at the cluster's rent. A length past `u64` is no account.
@@ -89,6 +92,10 @@ fn token_account(account: &Account) -> Option<TokenAccount> {
     })
 }
 
+fn guarded(address: Address, account: &Account) -> GuardedAccount<'_> {
+    GuardedAccount { address, owner: account.owner, lamports: account.lamports, data: &account.data }
+}
+
 /// Verification reads accounts from the snapshots, never through the chain. The values that it
 /// reads are addresses and amounts, which need no account data.
 pub(crate) struct Verification<'v, 'a> {
@@ -140,6 +147,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     pub(crate) fn check(&self, guarantees: &[String]) -> Result<(), PlanError> {
         self.check_payers()?;
         self.check_signer_authorities()?;
+        self.check_kept_authorities()?;
 
         let conditions = self.conditions()?;
 
@@ -163,7 +171,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         let rent_payer = *payers.rent;
         let fee_payer_allowance = self.payer_allowance(&fee_payer).saturating_add(self.sol_outflow(&fee_payer)?);
 
-        let fee_payer_loss = self.lamport_loss(&fee_payer);
+        let fee_payer_loss = self.sol_loss(&fee_payer)?;
 
         if fee_payer_loss > fee_payer_allowance {
             return Err(PlanError::CheckFailed(format!(
@@ -172,7 +180,7 @@ impl<'v, 'a> Verification<'v, 'a> {
         }
 
         let rent_payer_allowance = self.payer_allowance(&rent_payer).saturating_add(self.sol_outflow(&rent_payer)?);
-        let rent_payer_loss = self.lamport_loss(&rent_payer);
+        let rent_payer_loss = self.sol_loss(&rent_payer)?;
 
         if rent_payer_loss > rent_payer_allowance {
             return Err(PlanError::CheckFailed(format!(
@@ -250,6 +258,39 @@ impl<'v, 'a> Verification<'v, 'a> {
         Ok(())
     }
 
+    /// The guards of rule 3 that `assert_intent` evaluates, with the same evaluator: the authorities
+    /// of each native kind, the supply of each mint of a signer, and the accounts that held nothing.
+    fn check_kept_authorities(&self) -> Result<(), PlanError> {
+        let named = self.instructions.iter().flat_map(|instruction| {
+            instruction.accounts.iter().map(|meta| Meta { address: meta.address, role: meta.role })
+        });
+        let signers = span_signers(named, self.values.recipe.payers().fee);
+        let before: Vec<GuardedAccount<'_>> =
+            self.snapshots.iter().map(|snapshot| guarded(snapshot.address, &snapshot.before)).collect();
+        let after: Vec<GuardedAccount<'_>> =
+            self.snapshots.iter().map(|snapshot| guarded(snapshot.address, &snapshot.after)).collect();
+        let guard = Guard {
+            recipe: self.values.recipe,
+            outputs: self.values.outputs,
+            accounts: &before,
+            rent_cap: 0,
+            signers: &signers,
+        };
+
+        guard.authorities_hold(&after).map_err(|error| match error {
+            GuardError::Violated => PlanError::CheckFailed(
+                "an authority that a signer holds changes, a new token account escapes its owner, or a mint grows past its inflows"
+                    .into(),
+            ),
+            other @ (GuardError::Engine(_)
+            | GuardError::SeveralAccounts
+            | GuardError::NoInflowAccount
+            | GuardError::Overflow
+            | GuardError::InflowToClosed
+            | GuardError::BadSnapshot) => PlanError::Guard(other),
+        })
+    }
+
     /// The account and the new key of each `setsAuthority`.
     fn passed_authorities(&self, all: &[Condition<'_>]) -> Result<Vec<(Address, Address)>, PlanError> {
         all.iter()
@@ -300,7 +341,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             CheckKind::Outflow => {
                 let max = self.values.integer(third?)?;
 
-                Ok(self.outflow(&address(first)?, &address(second)?) <= max)
+                Ok(self.outflow(&address(first)?, &address(second)?)? <= max)
             }
             CheckKind::Inflow => {
                 let min = self.values.integer(third?)?;
@@ -321,19 +362,19 @@ impl<'v, 'a> Verification<'v, 'a> {
                 Ok(self.delegates(&address(first)?, &address(second)?, Some(&to), max))
             }
             CheckKind::NoDelegate => Ok(self.delegates(&address(first)?, &address(second)?, None, 0)),
-            CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?) == 0),
+            CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?)? == 0),
             CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
             CheckKind::SetsAuthority => self.declared_authorities_hold(&[(address(first)?, address(second)?)]),
         }
     }
 
     /// What `from` loses of `mint`. A SOL outflow leaves out what `from` pays as a payer.
-    fn outflow(&self, from: &Address, mint: &Address) -> u128 {
+    fn outflow(&self, from: &Address, mint: &Address) -> Result<u128, PlanError> {
         if *mint == Address::default() {
-            return u128::from(self.lamport_loss(from).saturating_sub(self.payer_allowance(from)));
+            return Ok(u128::from(self.sol_loss(from)?.saturating_sub(self.payer_allowance(from))));
         }
 
-        u128::try_from(self.token_change(from, mint).saturating_neg()).unwrap_or(0)
+        Ok(u128::try_from(self.token_change(from, mint).saturating_neg()).unwrap_or(0))
     }
 
     fn inflow(&self, to: &Address, mint: &Address) -> u128 {
@@ -371,7 +412,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             allowed_mints.push(mint);
         }
 
-        let lamports_hold = u128::from(self.lamport_loss(from)) <= sol_allowed;
+        let lamports_hold = u128::from(self.sol_loss(from)?) <= sol_allowed;
         let tokens_hold = self
             .token_accounts_of(from)
             .filter(|mint| !allowed_mints.contains(mint))
@@ -555,6 +596,48 @@ impl<'v, 'a> Verification<'v, 'a> {
         self.snapshots.iter().filter(closed).map(|snapshot| snapshot.before.lamports).fold(0, u64::saturating_add)
     }
 
+    /// What `address` loses of its SOL: its own lamports, and the SOL of each account whose lamports
+    /// it can withdraw or close, other than a token account that a `closes` names. `assert_intent`
+    /// bounds the same sum.
+    fn sol_loss(&self, address: &Address) -> Result<u64, PlanError> {
+        let closes = self.closes_conditions();
+        let named_by_closes = |account: &Account| {
+            token_account(account).is_some_and(|token| closes.contains(&(token.authority, token.mint)))
+        };
+        let others = self.snapshots.iter().filter(|snapshot| snapshot.address != *address).try_fold(
+            0i128,
+            |change, snapshot| {
+                let before = guarded(snapshot.address, &snapshot.before);
+                let controls = sol_controllers(&before, &self.account_kinds).map_err(PlanError::Guard)?;
+
+                if !controls.contains(address) || named_by_closes(&snapshot.before) {
+                    return Ok::<_, PlanError>(change);
+                }
+
+                let after = guarded(snapshot.address, &snapshot.after);
+
+                Ok(change.saturating_add(i128::from(sol_held(&after))).saturating_sub(i128::from(sol_held(&before))))
+            },
+        )?;
+        let own = self.snapshot(address).map_or(0, |snapshot| {
+            i128::from(snapshot.after.lamports).saturating_sub(i128::from(snapshot.before.lamports))
+        });
+
+        Ok(u64::try_from(own.saturating_add(others).saturating_neg()).unwrap_or(0))
+    }
+
+    /// The owner and the mint of each `closes`.
+    fn closes_conditions(&self) -> Vec<(Address, Address)> {
+        let Ok(conditions) = self.values.recipe.conditions(self.values.outputs) else { return Vec::new() };
+
+        conditions
+            .filter_map(|condition| match condition {
+                Ok(EngineCondition::Closes { from, mint }) => Some((from, mint)),
+                Ok(_) | Err(_) => None,
+            })
+            .collect()
+    }
+
     fn lamport_loss(&self, address: &Address) -> u64 {
         self.snapshot(address).map_or(0, |snapshot| snapshot.before.lamports.saturating_sub(snapshot.after.lamports))
     }
@@ -689,7 +772,7 @@ mod tests {
             [
                 format!("At most 0.25 SOL leaves {FROM}, plus account rent"),
                 format!(
-                    "No other SOL or token leaves {FROM}, except account rent, and its token accounts keep their owner, delegate and close authority"
+                    "No other SOL or token leaves {FROM}, nor SOL from an account that it can withdraw or close, except account rent, and its token accounts keep their owner, delegate and close authority"
                 ),
                 "The intent's top-level instructions call only the System program and the Associated Token program"
                     .to_owned(),

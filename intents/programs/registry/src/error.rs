@@ -134,4 +134,6 @@ pub enum RegistryError {
     WrongAuthorization,
     #[msg("The guards and the check's return data exceed 1,024 bytes: pass the snapshot account")]
     SnapshotTooLarge,
+    #[msg("A snapshot account that signs must be new: no lamports, no data, and owned by System")]
+    SnapshotNotNew,
 }

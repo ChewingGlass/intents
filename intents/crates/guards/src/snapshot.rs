@@ -3,7 +3,9 @@
 //! `assert_intent` evaluates it against the accounts after the span with no recipe.
 //!
 //! allow-verbose: the registry writes these bytes and reads them back, so the layout is a wire format.
-//! The bytes are [`VERSION`], the count of accounts, and each account's address. Then come the
+//! The bytes are [`VERSION`], the count of accounts, and each account's address. Then come the count
+//! of kept keys and each key, which every [`Kind::FreshAccount`] check reads, and the count of new
+//! delegations and each one: its owner, its mint, its delegate, and a `u64` most. Then come the
 //! checks, each a [`Kind`] byte, the index of its account, and the payload that the kind gives.
 //! Integers are little endian. A check that copies bytes copies only the field that a guard reads:
 //! an owner, a delegate, a close authority, or an authority field at any offset.
@@ -16,10 +18,12 @@ use sdp_intents_engine::token::{
 };
 use sdp_intents_spec::Address;
 
-use crate::guards::{GuardedAccount, Guards, TokenGuard};
+use crate::fresh::{FreshRules, NewDelegation, SUPPLY};
+use crate::guards::{GuardedAccount, Guards, LamportGuard, TokenGuard};
+use crate::lamports::sol_held;
 use crate::GuardError;
 
-pub const VERSION: u8 = 1;
+pub const VERSION: u8 = 2;
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// The `COption` tag of a set key in a token account.
@@ -38,7 +42,8 @@ enum Kind {
     TokenAccount,
     /// An `i128` floor of the token amount. A closed account holds zero.
     TokenAmountAtLeast,
-    /// A `u16` offset, a `u16` length, and the bytes there. A closed account passes.
+    /// A `u16` offset, a `u16` length, and the bytes there. A closed account passes, because the
+    /// lamport guards count where its lamports went.
     TokenBytes,
     /// A `u16` offset, and a `u64` ceiling of the integer there. A closed account passes.
     TokenAtMost,
@@ -46,6 +51,12 @@ enum Kind {
     NewTokenAccount,
     /// A `u16` offset, a `u16` length, and the bytes there.
     Bytes,
+    /// An `i128` floor of the SOL that this account and others hold together, a `u8` count of the
+    /// others, and each one's index.
+    LamportSumAtLeast,
+    /// An account that held nothing: a `u8` flag, the key that keeps owning it when the flag is 1,
+    /// and the `u64` most that it may mint if it ends a mint.
+    FreshAccount,
 }
 
 impl Kind {
@@ -60,6 +71,8 @@ impl Kind {
             Self::TokenAtMost,
             Self::NewTokenAccount,
             Self::Bytes,
+            Self::LamportSumAtLeast,
+            Self::FreshAccount,
         ]
         .into_iter()
         .find(|kind| u8::from(*kind) == byte)
@@ -78,6 +91,8 @@ impl From<Kind> for u8 {
             Kind::TokenAtMost => 7,
             Kind::NewTokenAccount => 8,
             Kind::Bytes => 9,
+            Kind::LamportSumAtLeast => 10,
+            Kind::FreshAccount => 11,
         }
     }
 }
@@ -94,10 +109,14 @@ enum Check<'a> {
     TokenAtMost { offset: u16, max: u64 },
     NewTokenAccount { min: u64, owner: Address },
     Bytes { offset: u16, bytes: &'a [u8] },
+    LamportSumAtLeast { floor: i128, others: &'a [u8] },
+    FreshAccount { kept_owner: Option<Address>, supply: u64 },
 }
 
 impl Check<'_> {
-    fn holds(&self, account: &GuardedAccount<'_>) -> bool {
+    /// Whether the check holds for `account` after the span. `view` gives the snapshot's addresses
+    /// and kept keys, and `after` every account, for a check that reads several.
+    fn holds(&self, account: &GuardedAccount<'_>, view: &SnapshotView<'_>, after: &[GuardedAccount<'_>]) -> bool {
         let data = account.data;
         let closed = account.lamports == 0 || data.is_empty();
 
@@ -124,6 +143,19 @@ impl Check<'_> {
                     && data.get(DELEGATE_TAG) == Some(&NONE[..])
                     && data.get(CLOSE_AUTHORITY_TAG) == Some(&NONE[..])
             }
+            Self::LamportSumAtLeast { floor, others } => {
+                let other = |index: &u8| view.account(*index, after).map(|other| i128::from(sol_held(other)));
+                let sum =
+                    others.iter().try_fold(i128::from(sol_held(account)), |sum, index| sum.checked_add(other(index)?));
+
+                sum.is_some_and(|sum| sum >= floor)
+            }
+            Self::FreshAccount { kept_owner, supply } => {
+                let delegations = view.delegations();
+                let rules = FreshRules { owners: &view.owners(), delegations: &delegations };
+
+                rules.hold(account, kept_owner.as_ref(), supply)
+            }
         }
     }
 }
@@ -140,19 +172,20 @@ fn u64_at(data: &[u8], offset: usize) -> Option<u64> {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
     addresses: Vec<Address>,
+    owners: Vec<Address>,
+    delegations: Vec<NewDelegation>,
     checks: Vec<u8>,
 }
 
 impl Snapshot {
     /// The checks of `guards`, with the values of `before`, the guarded accounts before the span.
     pub(crate) fn of(guards: &Guards, before: &[GuardedAccount<'_>]) -> Result<Self, GuardError> {
-        let mut snapshot = Self::default();
+        let mut snapshot =
+            Self { owners: guards.owners.clone(), delegations: guards.delegations.clone(), ..Self::default() };
         let find = |address: &Address| before.iter().find(|account| account.address == *address);
 
         for guard in &guards.lamports {
-            let account = find(&guard.address).ok_or(GuardError::Violated)?;
-            let floor = i128::from(account.lamports).checked_add(guard.min_change).ok_or(GuardError::Overflow)?;
-            snapshot.push(&guard.address, Kind::LamportsAtLeast, &floor.to_le_bytes())?;
+            snapshot.lamports(guard, before)?;
         }
 
         for guard in &guards.tokens {
@@ -171,8 +204,8 @@ impl Snapshot {
         for guard in &guards.authorities {
             let account = find(&guard.address).ok_or(GuardError::Violated)?;
 
-            for field in guard.fields {
-                snapshot.kept(Kind::Bytes, account, field.bytes.clone())?;
+            for kept in &guard.kept {
+                snapshot.kept(Kind::TokenBytes, account, kept.clone())?;
             }
         }
 
@@ -192,7 +225,41 @@ impl Snapshot {
             snapshot.push(&guard.address, Kind::SystemFrame, &guard.data_len.to_le_bytes())?;
         }
 
+        for guard in &guards.supplies {
+            let ceiling = [&offset(SUPPLY.start)?.to_le_bytes()[..], &guard.max.to_le_bytes()].concat();
+            snapshot.push(&guard.address, Kind::TokenAtMost, &ceiling)?;
+        }
+
+        for guard in &guards.fresh {
+            let owner = guard.kept_owner.map_or(alloc::vec![0], |owner| [&[1][..], &owner.0].concat());
+            let payload = [&owner[..], &guard.supply.to_le_bytes()].concat();
+            snapshot.push(&guard.address, Kind::FreshAccount, &payload)?;
+        }
+
         Ok(snapshot)
+    }
+
+    /// One account's lamport floor, or the floor of the SOL that several hold together.
+    fn lamports(&mut self, guard: &LamportGuard, before: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
+        let find = |address: &Address| before.iter().find(|account| account.address == *address);
+        let (first, others) = guard.members.split_first().ok_or(GuardError::Violated)?;
+
+        if others.is_empty() {
+            let account = find(first).ok_or(GuardError::Violated)?;
+            let floor = i128::from(account.lamports).checked_add(guard.min_change).ok_or(GuardError::Overflow)?;
+
+            return self.push(first, Kind::LamportsAtLeast, &floor.to_le_bytes());
+        }
+
+        let held = guard.members.iter().try_fold(0i128, |sum, member| {
+            let account = find(member).ok_or(GuardError::Violated)?;
+            sum.checked_add(i128::from(sol_held(account))).ok_or(GuardError::Overflow)
+        })?;
+        let floor = held.checked_add(guard.min_change).ok_or(GuardError::Overflow)?;
+        let indices = others.iter().map(|other| self.index(other)).collect::<Result<Vec<u8>, _>>()?;
+        let count = u8::try_from(indices.len()).map_err(|_| GuardError::Overflow)?;
+
+        self.push(first, Kind::LamportSumAtLeast, &[&floor.to_le_bytes()[..], &[count], &indices].concat())
     }
 
     /// A token account that existed before the span: it stays a token account or closes, and its
@@ -247,6 +314,15 @@ impl Snapshot {
     }
 
     fn push(&mut self, address: &Address, kind: Kind, payload: &[u8]) -> Result<(), GuardError> {
+        let index = self.index(address)?;
+        self.checks.extend_from_slice(&[u8::from(kind), index]);
+        self.checks.extend_from_slice(payload);
+
+        Ok(())
+    }
+
+    /// The index of `address` among the addresses, which adds it when it is new.
+    fn index(&mut self, address: &Address) -> Result<u8, GuardError> {
         let index = match self.addresses.iter().position(|known| known == address) {
             Some(index) => index,
             None => {
@@ -254,18 +330,37 @@ impl Snapshot {
                 self.addresses.len().saturating_sub(1)
             }
         };
-        let index = u8::try_from(index).map_err(|_| GuardError::Overflow)?;
-        self.checks.extend_from_slice(&[u8::from(kind), index]);
-        self.checks.extend_from_slice(payload);
 
-        Ok(())
+        u8::try_from(index).map_err(|_| GuardError::Overflow)
     }
 
+    /// The bytes, each part copied whole: a program pays for each byte that an iterator chain
+    /// yields.
     pub fn encode(&self) -> Result<Vec<u8>, GuardError> {
-        let count = u8::try_from(self.addresses.len()).map_err(|_| GuardError::Overflow)?;
-        let addresses = self.addresses.iter().flat_map(|address| address.0);
+        let count = |len: usize| u8::try_from(len).map_err(|_| GuardError::Overflow);
+        let mut bytes = Vec::with_capacity(self.encoded_len());
+        bytes.extend_from_slice(&[VERSION, count(self.addresses.len())?]);
+        self.addresses.iter().for_each(|address| bytes.extend_from_slice(&address.0));
+        bytes.push(count(self.owners.len())?);
+        self.owners.iter().for_each(|owner| bytes.extend_from_slice(&owner.0));
+        bytes.push(count(self.delegations.len())?);
 
-        Ok([VERSION, count].into_iter().chain(addresses).chain(self.checks.iter().copied()).collect())
+        for delegation in &self.delegations {
+            [&delegation.from.0[..], &delegation.mint.0, &delegation.to.0, &delegation.max.to_le_bytes()]
+                .iter()
+                .for_each(|part| bytes.extend_from_slice(part));
+        }
+
+        bytes.extend_from_slice(&self.checks);
+
+        Ok(bytes)
+    }
+
+    fn encoded_len(&self) -> usize {
+        let keys = self.addresses.len().saturating_add(self.owners.len()).saturating_mul(KEY_LEN);
+        let delegations = self.delegations.len().saturating_mul(DELEGATION_LEN);
+
+        keys.saturating_add(delegations).saturating_add(self.checks.len()).saturating_add(4)
     }
 }
 
@@ -277,21 +372,50 @@ fn offset(at: usize) -> Result<u16, GuardError> {
 #[derive(Clone, Copy, Debug)]
 pub struct SnapshotView<'a> {
     addresses: &'a [[u8; KEY_LEN]],
+    owners: &'a [[u8; KEY_LEN]],
+    delegations: &'a [[u8; DELEGATION_LEN]],
     checks: &'a [u8],
 }
 
 const KEY_LEN: usize = 32;
+/// A new delegation's owner, mint, and delegate, and its `u64` most.
+const DELEGATION_LEN: usize = 3 * KEY_LEN + 8;
 
 impl<'a> SnapshotView<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, GuardError> {
-        let Some(([VERSION, count], rest)) = bytes.split_first_chunk::<2>() else {
+        let Some(([VERSION], rest)) = bytes.split_first_chunk::<1>() else {
             return Err(GuardError::BadSnapshot);
         };
-        let addresses_len = usize::from(*count).checked_mul(KEY_LEN).ok_or(GuardError::BadSnapshot)?;
-        let (addresses, checks) = rest.split_at_checked(addresses_len).ok_or(GuardError::BadSnapshot)?;
-        let (addresses, []) = addresses.as_chunks::<KEY_LEN>() else { return Err(GuardError::BadSnapshot) };
+        let (addresses, rest) = counted::<KEY_LEN>(rest)?;
+        let (owners, rest) = counted::<KEY_LEN>(rest)?;
+        let (delegations, checks) = counted::<DELEGATION_LEN>(rest)?;
 
-        Ok(Self { addresses, checks })
+        Ok(Self { addresses, owners, delegations, checks })
+    }
+
+    /// The account at `index` among the addresses, from `after`.
+    fn account<'v, 'b>(&self, index: u8, after: &'v [GuardedAccount<'b>]) -> Option<&'v GuardedAccount<'b>> {
+        let address = self.addresses.get(usize::from(index))?;
+
+        after.iter().find(|account| account.address.0 == *address)
+    }
+
+    fn owners(&self) -> Vec<Address> {
+        self.owners.iter().map(|owner| Address(*owner)).collect()
+    }
+
+    fn delegations(&self) -> Vec<NewDelegation> {
+        self.delegations
+            .iter()
+            .filter_map(|bytes| {
+                let (from, rest) = bytes.split_first_chunk::<KEY_LEN>()?;
+                let (mint, rest) = rest.split_first_chunk::<KEY_LEN>()?;
+                let (to, max) = rest.split_first_chunk::<KEY_LEN>()?;
+                let max = u64::from_le_bytes(*max.first_chunk::<8>()?);
+
+                Some(NewDelegation { from: Address(*from), mint: Address(*mint), to: Address(*to), max })
+            })
+            .collect()
     }
 
     /// The addresses that the checks read, which `assert_intent` must be passed.
@@ -308,7 +432,7 @@ impl<'a> SnapshotView<'a> {
             rest = next.rest;
             let account = after.iter().find(|candidate| candidate.address.0 == *next.account);
 
-            if !account.is_some_and(|account| next.check.holds(account)) {
+            if !account.is_some_and(|account| next.check.holds(account, self, after)) {
                 return Err(GuardError::Violated);
             }
         }
@@ -337,6 +461,21 @@ impl<'a> SnapshotView<'a> {
             Kind::TokenAtMost => Check::TokenAtMost { offset: reader.u16()?, max: reader.u64()? },
             Kind::NewTokenAccount => Check::NewTokenAccount { min: reader.u64()?, owner: Address(*reader.array()?) },
             Kind::Bytes => Check::Bytes { offset: reader.u16()?, bytes: reader.field()? },
+            Kind::LamportSumAtLeast => {
+                let floor = reader.i128()?;
+                let count = usize::from(*reader.array::<1>()?.first().ok_or(GuardError::BadSnapshot)?);
+
+                Check::LamportSumAtLeast { floor, others: reader.take(count)? }
+            }
+            Kind::FreshAccount => {
+                let kept_owner = match reader.array::<1>()? {
+                    [0] => None,
+                    [1] => Some(Address(*reader.array::<KEY_LEN>()?)),
+                    [_] => return Err(GuardError::BadSnapshot),
+                };
+
+                Check::FreshAccount { kept_owner, supply: reader.u64()? }
+            }
         };
 
         Ok(Some(Next { account, check, rest: reader.0 }))
@@ -376,11 +515,26 @@ impl<'a> Reader<'a> {
     /// A `u16` length, then that many bytes.
     fn field(&mut self) -> Result<&'a [u8], GuardError> {
         let len = usize::from(self.u16()?);
+
+        self.take(len)
+    }
+
+    fn take(&mut self, len: usize) -> Result<&'a [u8], GuardError> {
         let (bytes, rest) = self.0.split_at_checked(len).ok_or(GuardError::BadSnapshot)?;
         self.0 = rest;
 
         Ok(bytes)
     }
+}
+
+/// A `u8` count, then that many items of `N` bytes, and the bytes after them.
+fn counted<const N: usize>(bytes: &[u8]) -> Result<(&[[u8; N]], &[u8]), GuardError> {
+    let (count, rest) = bytes.split_first().ok_or(GuardError::BadSnapshot)?;
+    let len = usize::from(*count).checked_mul(N).ok_or(GuardError::BadSnapshot)?;
+    let (items, rest) = rest.split_at_checked(len).ok_or(GuardError::BadSnapshot)?;
+    let (items, []) = items.as_chunks::<N>() else { return Err(GuardError::BadSnapshot) };
+
+    Ok((items, rest))
 }
 
 #[cfg(test)]
@@ -402,7 +556,9 @@ mod tests {
     }
 
     fn holds(check: Check<'_>, account: &GuardedAccount<'_>) -> bool {
-        check.holds(account)
+        let empty = Snapshot::default().encode().unwrap();
+
+        check.holds(account, &SnapshotView::parse(&empty).unwrap(), &[*account])
     }
 
     #[test]
