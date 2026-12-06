@@ -173,6 +173,13 @@ impl<'d> Reader<'d> {
         Some(array)
     }
 
+    pub(super) fn take(&mut self, len: usize) -> Option<&'d [u8]> {
+        let (taken, rest) = self.0.split_at_checked(len)?;
+        self.0 = rest;
+
+        Some(taken)
+    }
+
     /// A borsh `Vec<u8>`.
     pub(super) fn bytes(&mut self) -> Option<&'d [u8]> {
         let (len, rest) = self.0.split_first_chunk::<4>()?;
