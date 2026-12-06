@@ -148,7 +148,7 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
         ("multisig.execute", definitions::MULTISIG_EXECUTE, &[definitions::SQUADS_V4_EXECUTE]),
         ("multisig.propose", definitions::MULTISIG_PROPOSE, &[definitions::SQUADS_V4_PROPOSE]),
     ];
-    let config: Vec<(String, String, String)> = CONFIG_PAIRS
+    let config: Vec<(String, String, String)> = FILED_PAIRS
         .iter()
         .map(|(interface, implementation)| {
             Ok((
@@ -188,8 +188,10 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
     Ok(organization)
 }
 
-/// The config change interfaces and their Squads implementations.
-const CONFIG_PAIRS: [(&str, &str); 6] = [
+/// The interfaces that the tests read from the definitions, with their Squads implementations: the
+/// config changes and the rejection.
+const FILED_PAIRS: [(&str, &str); 7] = [
+    ("multisig.reject", "squads.v4.reject"),
     ("multisig.approveConfig", "squads.v4.approveConfig"),
     ("multisig.executeConfig", "squads.v4.executeConfig"),
     ("multisig.proposeAddMember", "squads.v4.proposeAddMember"),

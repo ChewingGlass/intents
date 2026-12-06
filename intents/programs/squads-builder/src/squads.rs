@@ -13,6 +13,8 @@ pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY
 
 /// `proposal_approve` with no memo.
 pub const PROPOSAL_APPROVE: [u8; 9] = [0x90, 0x25, 0xa4, 0x88, 0xbc, 0xd8, 0x2a, 0xf8, 0];
+/// `proposal_reject` with no memo.
+pub const PROPOSAL_REJECT: [u8; 9] = [0xf3, 0x3e, 0x86, 0x9c, 0xe6, 0x6a, 0xf6, 0x87, 0];
 pub const VAULT_TRANSACTION_EXECUTE: [u8; 8] = [0xc2, 0x08, 0xa1, 0x57, 0x99, 0xa4, 0x19, 0xab];
 pub const VAULT_TRANSACTION_CREATE: [u8; 8] = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3];
 pub const PROPOSAL_CREATE: [u8; 8] = [0xdc, 0x3c, 0x49, 0xe0, 0x1e, 0x6c, 0x4f, 0x9f];
@@ -316,6 +318,19 @@ mod tests {
         assert!(threshold.contains(&funder_slot(&CONFIG_TRANSACTION_CREATE, 3)));
         assert!(threshold.contains(&funder_slot(&PROPOSAL_CREATE, 3)));
         assert!(execute_config.contains(&funder_slot(&CONFIG_TRANSACTION_EXECUTE, 4)));
+    }
+
+    /// Each vote's discriminator is the first 8 bytes of the SHA-256 of its Squads instruction name.
+    #[test]
+    fn the_vote_discriminators_name_their_squads_instructions() {
+        let discriminator = |name: &str| {
+            let digest = solana_sha256_hasher::hash(alloc::format!("global:{name}").as_bytes()).to_bytes();
+            digest.get(..8).map(<[u8]>::to_vec).unwrap_or_default()
+        };
+
+        assert_eq!(PROPOSAL_APPROVE.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_approve")));
+        assert_eq!(PROPOSAL_REJECT.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_reject")));
+        assert_eq!([PROPOSAL_APPROVE.last(), PROPOSAL_REJECT.last()], [Some(&0), Some(&0)]);
     }
 
     #[test]

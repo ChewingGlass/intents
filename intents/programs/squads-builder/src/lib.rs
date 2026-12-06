@@ -56,6 +56,12 @@ pub mod squads_builder {
         instructions::vote::handler(ctx, Vote::ApproveConfig, args)
     }
 
+    /// Squads' `proposal_reject` takes a vault and a config transaction alike, so one rejection
+    /// serves both.
+    pub fn build_reject_v1(ctx: &mut Context<BuildVoteV1>, args: BuildVoteV1Args<'_>) -> Result<()> {
+        instructions::vote::handler(ctx, Vote::Reject, args)
+    }
+
     pub fn verify_intent_v1(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Args<'_>) -> Result<()> {
         instructions::verify_intent_v1::handler(ctx, args)
     }

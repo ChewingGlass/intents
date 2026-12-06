@@ -1,9 +1,10 @@
-//! A vote on a stored transaction: an approval or an execution. A vault transaction's vote outputs
+//! A vote on a stored transaction: an approval, a rejection or an execution. A vault transaction's vote outputs
 //! the transaction as an intent output (`sdp_intents_engine::intent_output`), which the registry
 //! checks the witness against, and what checks it when it runs. A transaction with stored checks
 //! binds its segments' instructions and the intent that each check verifies, so a witness matches
 //! only the intents that the execution checks. A config transaction's vote outputs the change in
-//! words.
+//! words. A rejection outputs nothing: it names the proposal by its multisig and index, and
+//! authorizes nothing that the transaction holds, so it reads neither kind of transaction.
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
@@ -20,10 +21,10 @@ use crate::refusal::{finish, Refusal, Stop};
 use crate::segments::{coverage, Coverage, ReadChecks};
 use crate::squads::{
     multisig_len, Multisig, Proposal, VaultTransaction, ACTIVE, APPROVED, CONFIG_TRANSACTION_EXECUTE, EXECUTE,
-    PROPOSAL_APPROVE, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
+    PROPOSAL_APPROVE, PROPOSAL_REJECT, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
 };
 
-/// The accounts of an approval and an execution.
+/// The accounts of an approval, a rejection and an execution.
 #[derive(Accounts)]
 pub struct BuildVoteV1 {
     pub multisig: UncheckedAccount,
@@ -51,6 +52,8 @@ pub(crate) enum Vote {
     ExecuteTransaction,
     ApproveConfig,
     ExecuteConfig,
+    /// A rejection of a vault or a config transaction.
+    Reject,
 }
 
 impl Vote {
@@ -67,7 +70,9 @@ impl Vote {
         require_ours(ours(proposal.multisig) && proposal.transaction_index == transaction_index)?;
 
         match self {
-            Self::ApproveTransaction | Self::ApproveConfig => approvable(&settings, &proposal, transaction_index)?,
+            Self::ApproveTransaction | Self::ApproveConfig | Self::Reject => {
+                approvable(&settings, &proposal, transaction_index)?
+            }
             Self::ExecuteTransaction => executable(&settings, &proposal)?,
             Self::ExecuteConfig => {
                 executable(&settings, &proposal)?;
@@ -79,6 +84,7 @@ impl Vote {
         }
 
         match self {
+            Self::Reject => self.emit(build, accounts, &[]),
             Self::ApproveTransaction | Self::ExecuteTransaction => {
                 let stored = VaultTransaction::read(&data.transaction)?;
                 require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
@@ -114,7 +120,7 @@ impl Vote {
                     Self::ExecuteConfig => {
                         config_funding(&settings, data.multisig.len(), stored.members_change, accounts.member.address())
                     }
-                    Self::ApproveTransaction | Self::ExecuteTransaction | Self::ApproveConfig => None,
+                    Self::ApproveTransaction | Self::ExecuteTransaction | Self::ApproveConfig | Self::Reject => None,
                 };
 
                 self.emit(build, accounts, funding.as_ref().map_or(&[], |funding| funding.as_slice()))
@@ -133,6 +139,10 @@ impl Vote {
             Self::ApproveTransaction | Self::ApproveConfig => (
                 alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
                 &PROPOSAL_APPROVE,
+            ),
+            Self::Reject => (
+                alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
+                &PROPOSAL_REJECT,
             ),
             Self::ExecuteTransaction => {
                 let fixed = [

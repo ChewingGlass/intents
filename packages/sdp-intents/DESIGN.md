@@ -1539,6 +1539,13 @@ stored check fails with `UncheckedOutput`. A Squads configuration change is an i
 such as `multisig.proposeAddMember`, so the scope names it as any other intent. A flow passes only
 when the flow and each step pass.
 
+**Rejection.** `multisig.reject` (`squads.v4.reject`, Squads' `proposal_reject`) has no intent
+output, so its check reads no stored intent and the scope check does not recurse into one. A
+rejection authorizes nothing that the proposal holds. A vault whose scope holds
+`multisig.reject@^1` can reject any proposal, also one that it cannot approve. The builder keeps the
+checks of an approval: the proposal belongs to the named multisig and index, it is active and not
+stale, and the member can vote. One rejection serves a vault and a config transaction alike.
+
 **Editing.** The `scope` instruction takes names to add and to remove, the mode after the change,
 the window, and the owner's signature. `crates/bunker-text` renders the text that the program and
 every client sign:
@@ -1611,6 +1618,7 @@ transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which 
 | An extra in-scope account hides an out-of-scope one | The check reads every implementation account | the same test |
 | A nested step or a stored intent is out of scope | Stated intents, witnesses and flow steps pass the same check | `a_flow_with_one_out_of_scope_step_is_refused`, `a_scoped_member_refuses_an_out_of_scope_stored_intent` |
 | A raw Squads proposal runs without its intent's checks | `authorize_checked_intent` refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
+| A rejection is taken as an approval | A rejection has no intent output and authorizes nothing. An approval of the same proposal still checks the stored intents. | `a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve`, `a_rejection_names_its_proposal_and_refuses_a_closed_one` |
 | The paid relay path skips the check | Both executes share `Execution::run_compact` | `the_paid_execute_checks_the_scope` |
 | A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `every_stored_key_is_the_hash_of_its_name`, `a_name_other_than_the_signed_one_is_refused` |
 | A mode loosens, or a locked list grows | The ratchet in `ScopeMode::may_become`, `may_add` and `may_remove` | `a_mode_never_moves_to_a_looser_one`, `narrow_only_removes_and_never_adds`, `frozen_refuses_everything_but_cancel` |

@@ -11,6 +11,7 @@ use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 use super::release::{propose_release, release_setup, vote_on_release};
 use super::*;
 use crate::intents::spec_address;
+use crate::intents::read;
 use crate::svm::lamports;
 
 const RENT_SYSVAR: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
@@ -293,6 +294,77 @@ fn a_scoped_member_refuses_a_raw_proposal() {
     let call = bunker_call(&mut open, &plan, &owner).unwrap();
     send_signed(&mut open, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&open, TRANSACTION_INDEX), Some(APPROVED));
+}
+
+const REJECT: &str = "interface:chewing.glass/multisig.reject@^1";
+
+/// The rejection by `setup.voter` of the transaction at `index`. It has no witness.
+fn reject_plan(setup: &Setup, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.reject@^1",
+             "implementation": "chewing.glass/squads.v4.reject@^1",
+             "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
+        setup.voter, setup.multisig,
+    );
+    let interface = read("interfaces/multisig.reject")?;
+    let implementation = read("implementations/squads.v4.reject")?;
+    let documents = compile(&setup.organization, &interface, &implementation, &intent, fee_payer)?;
+
+    prepare_for_voter(setup, &documents, &[], &[])
+}
+
+/// Whether the proposal at `index` lists the voter among its rejections or approvals.
+fn proposal_names_voter(setup: &Setup, index: u64) -> bool {
+    let multisig = spec_address(&setup.multisig);
+    let Ok(proposal) = squads::proposal_address(&multisig, index) else { return false };
+    let data = setup.svm.get_account(&solana(&proposal)).map(|account| account.data).unwrap_or_default();
+
+    data.windows(32).any(|window| window == setup.voter.as_ref())
+}
+
+/// A rejection authorizes nothing that the proposal holds, so its check reads no stored intent. A
+/// vault whose scope holds the rejection rejects a proposal whose stored transfer is out of its
+/// scope, and the same vault cannot approve that proposal.
+#[test]
+fn a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve() {
+    let static_transfer = exact(definitions::SYSTEM_TRANSFER);
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
+    let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    let scope = [APPROVE, REJECT, static_transfer.as_str()];
+    set_scope(&mut setup, &owner, &relayer, &scope, &[], ScopeMode::Frozen).unwrap();
+
+    let vote = vote_plan_of(&setup, Vote::Approve, NEXT_INDEX, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &vote, &owner).unwrap();
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+    assert!(!proposal_names_voter(&setup, NEXT_INDEX));
+
+    let reject = reject_plan(&setup, NEXT_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &reject, &owner).unwrap();
+    let rejects = format!("\nreject Squads transaction {NEXT_INDEX} of {} as {}", setup.multisig, setup.voter);
+    assert!(call.text.contains(&rejects), "{}", call.text);
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert!(proposal_names_voter(&setup, NEXT_INDEX));
+}
+
+/// A rejection names its proposal by the multisig and the index, and a stale or closed proposal
+/// refuses as an approval does. The raw first transaction, which a scoped vault cannot approve,
+/// takes a rejection too.
+#[test]
+fn a_rejection_names_its_proposal_and_refuses_a_closed_one() {
+    let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[REJECT], &[], ScopeMode::Scoped).unwrap();
+
+    let reject = reject_plan(&setup, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &reject, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert!(proposal_names_voter(&setup, TRANSACTION_INDEX));
+
+    approve_as_proposer(&mut setup).unwrap();
+    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
+    assert!(reject_plan(&setup, TRANSACTION_INDEX, &relayer.pubkey()).is_err());
 }
 
 const RELEASE: &str = "interface:chewing.glass/program.release@^1";
