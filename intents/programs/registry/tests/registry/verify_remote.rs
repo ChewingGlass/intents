@@ -209,10 +209,10 @@ const DECLARED_SLOT: &str = r#"{
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
   "postConditions": [
-    { "invokesOnly": ["11111111111111111111111111111111", "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"] },
+    { "invokesOnly": ["11111111111111111111111111111111", "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"] },
     { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } }
   ],
-  "funderSlots": [{ "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g", "account": "0" }]
+  "funderSlots": [{ "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "account": "0" }]
 }"#;
 
 /// The transfer, then a book for the sender that the fee payer, the rent payer here, funds.
@@ -272,7 +272,7 @@ fn a_declared_funder_slot_funds_a_new_account() {
 fn an_undeclared_funder_slot_is_refused() {
     let undeclared = DECLARED_SLOT
         .replace(
-            ",\n  \"funderSlots\": [{ \"program\": \"RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g\", \"account\": \"0\" }]",
+            ",\n  \"funderSlots\": [{ \"program\": \"RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky\", \"account\": \"0\" }]",
             "",
         )
         .replace("sdp-intents@1.9", "sdp-intents@1.8");
@@ -313,10 +313,10 @@ fn declared_kind(sets: bool) -> Result<&'static str, Failure> {
     "accounts": [{{ "name": "organization", "address": "{organization}" }}]
   }},
   "postConditions": [{sets}
-    {{ "invokesOnly": ["11111111111111111111111111111111", "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"] }},
+    {{ "invokesOnly": ["11111111111111111111111111111111", "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"] }},
     {{ "inflow": {{ "to": "{{inputs.to}}", "mint": "{{inputs.mint}}", "min": "{{inputs.amount}}" }} }}
   ],
-  "accountKinds": [{{ "name": "registry organization", "owner": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g", "discriminator": "b3a21bf07a359981", "authorities": [{{ "offset": "8" }}] }}]
+  "accountKinds": [{{ "name": "registry organization", "owner": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "discriminator": "b3a21bf07a359981", "authorities": [{{ "offset": "8" }}] }}]
 }}"#
     );
 

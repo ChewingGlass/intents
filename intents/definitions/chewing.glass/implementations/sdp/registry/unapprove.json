@@ -8,7 +8,7 @@
   "message": "unapprove {inputs.implementation} for {inputs.interface} as {inputs.authority}; approved versions after: {outputs.approved}",
   "recipe": {
     "kind": "program",
-    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "accounts": [
       {
         "name": "authority",
@@ -37,7 +37,7 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
   ]

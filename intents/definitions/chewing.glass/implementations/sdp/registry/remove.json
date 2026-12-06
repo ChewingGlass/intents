@@ -8,7 +8,7 @@
   "message": "remove {outputs.kind} {inputs.document} as {inputs.authority}: it no longer plans, it cannot be published again, and its rent goes to {inputs.authority}",
   "recipe": {
     "kind": "program",
-    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "accounts": [
       {
         "name": "authority",
@@ -33,7 +33,7 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
   ]

@@ -16,7 +16,7 @@
         "writable": true,
         "address": {
           "pda": {
-            "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+            "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
             "seeds": [
               { "value": "labels", "encoding": "utf8" },
               { "value": "{inputs.owner}", "encoding": "address" },
@@ -28,7 +28,7 @@
     ],
     "instructions": [
       {
-        "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+        "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
         "accounts": ["recipient", "owner", "owner", "book"],
         "data": [
           { "value": "e4e5ab571b2056ee", "encoding": "hex" },
@@ -39,9 +39,9 @@
     ]
   },
   "postConditions": [
-    { "invokesOnly": ["RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"] }
+    { "invokesOnly": ["RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"] }
   ],
   "funderSlots": [
-    { "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g", "account": "0" }
+    { "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky", "account": "0" }
   ]
 }

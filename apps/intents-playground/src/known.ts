@@ -4,7 +4,7 @@
 /// The custom errors that the playground's attacks end in, by program, then by code. The programs
 /// are SDP's registry, which also checks the postconditions, and the bunker.
 const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
-  RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g: {
+  RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky: {
     "0x1784": "WrongAssert: assert_intent does not follow the instructions with the payer's snapshot",
     "0x1788": "WrongInstruction: an instruction differs from what the implementation builds",
     "0x178a": "WrongInstructionsHash: the instructions do not hash to the builder's hash",

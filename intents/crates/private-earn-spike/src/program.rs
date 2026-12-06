@@ -10,7 +10,7 @@ use crate::inner::CheckCall;
 
 pub const PROGRAM: Address = Address::new_from_array(sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM.0);
 pub const POOL: Address = Address::from_str_const("ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW");
-pub const REGISTRY: Address = Address::from_str_const("RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g");
+pub const REGISTRY: Address = Address::from_str_const("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 pub const SYSTEM: Address = Address::from_str_const("11111111111111111111111111111111");
 const UPGRADEABLE_LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
 

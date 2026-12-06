@@ -21,7 +21,7 @@ pub use error::RegistryError;
 pub use instructions::*;
 pub use verify::{GuardPlace, SegmentLayout};
 
-declare_id!("RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g");
+declare_id!("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 
 /// The genesis hash of the cluster that this deployment serves, by the build's feature.
 #[cfg(feature = "devnet")]

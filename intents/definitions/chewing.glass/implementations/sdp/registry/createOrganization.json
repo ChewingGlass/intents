@@ -8,7 +8,7 @@
   "message": "create the organization {inputs.name} with the authority {inputs.authority}, as {inputs.creator}",
   "recipe": {
     "kind": "program",
-    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "stableBuild": true,
     "accounts": [
       {
@@ -38,13 +38,13 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
   ],
   "funderSlots": [
     {
-      "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
       "dataPrefix": "3cadb1277a1744b9",
       "account": "0"
     }

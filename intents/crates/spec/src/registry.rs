@@ -5,10 +5,10 @@
 use crate::wire::{DocumentIdV1, DocumentKind};
 use crate::Address;
 
-/// `RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g`.
+/// `RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky`.
 pub const REGISTRY_PROGRAM: Address = Address([
-    6, 80, 140, 191, 236, 102, 225, 115, 63, 114, 194, 219, 87, 41, 19, 217, 245, 115, 138, 208, 35, 179, 177, 12, 69,
-    52, 34, 174, 79, 79, 196, 13,
+    6, 80, 140, 185, 97, 17, 64, 6, 239, 197, 219, 248, 75, 207, 199, 241, 198, 102, 20, 255, 208, 205, 75, 90, 162,
+    211, 162, 71, 45, 146, 86, 62,
 ]);
 
 /// A version account holds an 8-byte discriminator, the version, and the publish slot, then the

@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn the_constant_is_the_registry() {
-        assert_eq!(bs58::encode(REGISTRY_PROGRAM.0).into_string(), "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g");
+        assert_eq!(bs58::encode(REGISTRY_PROGRAM.0).into_string(), "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
     }
 
     #[test]

@@ -8,7 +8,7 @@
   "message": "set approval policy of interface {inputs.interface} as {inputs.authority}, approving new versions {inputs.approveNewVersions}, to: {outputs.policy}; in place of: {outputs.previous}",
   "recipe": {
     "kind": "program",
-    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "stableBuild": true,
     "accounts": [
       {
@@ -38,7 +38,7 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
   ]

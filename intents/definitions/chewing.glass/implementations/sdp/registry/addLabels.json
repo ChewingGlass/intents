@@ -8,7 +8,7 @@
   "message": "label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in list {inputs.list} of {inputs.organization}, as {inputs.authority}",
   "recipe": {
     "kind": "program",
-    "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+    "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
     "stableBuild": true,
     "accounts": [
       {
@@ -50,13 +50,13 @@
   "postConditions": [
     {
       "invokesOnly": [
-        "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g"
+        "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
       ]
     }
   ],
   "funderSlots": [
     {
-      "program": "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g",
+      "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
       "dataPrefix": "880dca9679708eff",
       "account": "0"
     }

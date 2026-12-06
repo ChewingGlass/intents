@@ -5,7 +5,7 @@ upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 
 | Program | Address |
 | :-- | :-- |
-| registry | `RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g` |
+| registry | `RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky` |
 | bunker | `BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC` |
 | squads-builder | `Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr` |
 | token-2022-builder | `Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp` |

@@ -18,9 +18,9 @@ export const JUPITER_USDT_VAULT = "F7tLdeF2YZZex9MR8HgGggyFiz7UU2UgUube2tmfwNPE"
 export const JUPITER_SHARES = "Cmn4v2wipYV41dkakDvCgFJpxhtaaKt11NyWV8pjSE8A";
 export const KAMINO_USDC_VAULT = "HDsayqAsDWy3QvANGqh2yNraqcD8Fnjgh73Mhb3WRS5E";
 export const KAMINO_USDC_SHARES = "7D8C5pDFxug58L9zkwK7bCiDg4kD4AygzbcZUmf5usHS";
-export const REGISTRY = "RegioizeT7GLF4w7NvnoxFiBxNwGDL4rVm8a4HV5D8g";
+export const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
 /// The registry address of the organization `chewing.glass`.
-export const ORGANIZATION = "AG653dL5rDYPXqakARFBW2yvZSCDKyUUvf5NLbfeFqZY";
+export const ORGANIZATION = "6sXmTFU4gHqWSxUT7LAwdU7RmHkDJVq6rnG6LbdRHXo7";
 /// The receiving wallet of the stand-in provider, which `testProvider.vault.requestDeposit` pins.
 export const PROVIDER_WALLET = "ProviderWa11et11111111111111111111111111111";
 
