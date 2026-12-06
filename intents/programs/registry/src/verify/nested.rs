@@ -1,9 +1,11 @@
-//! Witnesses of intent outputs. An intent output is the SHA-256 of the instructions that the recipe's
-//! accounts hold, such as a multisig's stored transaction, in message form. Its witness is the intent
-//! that should build them. The registry builds the witness as `check_intent` builds any intent,
-//! compares its instructions in message form with the output, and renders its message, so a signer
-//! reads what the accounts hold. A witness's own instructions do not run here, so its postconditions
-//! are not checked, and its message is its outcome only.
+//! Witnesses of intent outputs. An intent output binds the instructions that the recipe's accounts
+//! hold, such as a multisig's stored transaction, and what checks them when they run
+//! (`sdp_intents_engine::intent_output`). Its witness is the intent that should build them. The
+//! registry builds the witness as `check_intent` builds any intent, and compares the output with
+//! the witness's instructions and either nothing or the witness itself as what checks them. A flow
+//! witness's steps are as the stored checks hold them. It renders the witness's message, so a
+//! signer reads what the accounts hold and what checks it. A witness's own instructions do not run
+//! here, so its postconditions are not checked, and its message is its outcome only.
 //!
 //! A stated intent input is checked in `stated.rs`.
 //!
@@ -20,7 +22,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use sdp_intents_engine::{message_form, MessageInstruction, Payers, Recipe};
+use sdp_intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction, Payers, Recipe};
 use sdp_intents_render::{intent_outputs, Column, Name, Values};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
 use sdp_intents_spec::wire::DocumentKind;
@@ -129,13 +131,25 @@ impl Witness<'_> {
             chain: rest.get(..usize::from(self.chain_len)).ok_or(RegistryError::WrongWitness)?,
         };
 
-        let message = match self.steps.is_empty() {
-            true => part.check(&built, rest, rent_payer, None, names)?,
-            false => crate::verify::witness_flow::check(&part, self.steps, &built, rest, rent_payer, names)?,
-        };
+        let form_hash = message_form_hash(&built, rest)?;
 
-        let form = message_form_hash(&built, rest)?;
-        require!(form == *output, RegistryError::WitnessDiffers);
+        let (message, checked) = match self.steps.is_empty() {
+            true => (part.check(&built, rest, rent_payer, None, names)?, None),
+            false => {
+                let flow = crate::verify::witness_flow::check(&part, self.steps, &built, rest, rent_payer, names)?;
+
+                (flow.message, Some(flow.steps))
+            }
+        };
+        let checked_by = match &checked {
+            None => CheckedBy::Intent(self.intent),
+            Some(steps) => CheckedBy::Flow { intent: self.intent, steps },
+        };
+        let output_of = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by).map_err(refused);
+        require!(
+            output_of(&checked_by)? == *output || output_of(&CheckedBy::Nothing)? == *output,
+            RegistryError::WitnessDiffers
+        );
 
         Ok(message)
     }

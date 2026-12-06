@@ -13,7 +13,7 @@ use alloc::vec::Vec;
 use pinocchio::account::AccountView;
 use pinocchio::address::Address as ProgramAddress;
 use sdp_intents_builder::Meta;
-use sdp_intents_engine::{message_form, MessageInstruction};
+use sdp_intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction};
 use sdp_intents_message::{MessageKey, ResolvedKeys, TableLookup};
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -200,15 +200,23 @@ impl<'d> LoadedMessage<'d> {
             .collect()
     }
 
-    /// The SHA-256 of the instructions at `positions` in message form.
-    pub fn instructions_hash(&self, positions: impl Iterator<Item = usize>) -> Result<[u8; 32], Refusal> {
-        self.hash(positions.map(|position| (position, None)))
+    /// The intent output of a message that nothing checks when it runs: every instruction with its
+    /// role in the message.
+    pub fn bare_output(&self) -> Result<[u8; 32], Refusal> {
+        let form_hash = self.form_hash((0..self.instructions.len()).map(|position| (position, None)), None)?;
+
+        intent_output(&form_hash, &CheckedBy::Nothing).map_err(|_| Refusal::BadCheck)
     }
 
-    /// [`Self::instructions_hash`] with the roles that the stored checks state in place of the
-    /// message's roles. A check raises the vault's role in the message, because the vault funds the
-    /// guard snapshot, so a witness hashes its instructions with the builder's roles.
-    pub fn stated_instructions_hash(&self, segments: &[StatedSpan]) -> Result<[u8; 32], Refusal> {
+    /// The intent output of the segments that `checked_by` checks. Each account holds its role in
+    /// the message, so a write that the message raises shows. The vault holds the role that the
+    /// checks state, because a check raises the vault to fund the guard snapshot.
+    pub fn checked_output(
+        &self,
+        segments: &[StatedSpan],
+        vault: &Address,
+        checked_by: &CheckedBy<'_>,
+    ) -> Result<[u8; 32], Refusal> {
         let positions = segments.iter().flat_map(|segment| {
             let mut roles = segment.roles.as_slice();
 
@@ -220,22 +228,25 @@ impl<'d> LoadedMessage<'d> {
                 (position, Some(own))
             })
         });
+        let form_hash = self.form_hash(positions, Some(vault))?;
 
-        self.hash(positions)
+        intent_output(&form_hash, checked_by).map_err(|_| Refusal::BadCheck)
     }
 
-    fn hash<'r>(
+    fn form_hash<'r>(
         &self,
         positions: impl Iterator<Item = (usize, Option<&'r [AccountRole]>)>,
+        vault: Option<&Address>,
     ) -> Result<[u8; 32], Refusal> {
         let resolved = positions
             .map(|(position, roles)| {
                 let instruction = self.instructions.get(position).ok_or(Refusal::BadAccount)?;
                 let program = self.keys.get(instruction.program).ok_or(Refusal::BadAccount)?.address;
                 let stated = roles.is_none_or(|roles| roles.len() == instruction.accounts.len());
+                let vault_role = roles.zip(vault.copied());
 
                 match stated {
-                    true => Ok(Resolved { keys: &self.keys, program, instruction, roles }),
+                    true => Ok(Resolved { keys: &self.keys, program, instruction, vault_role }),
                     false => Err(Refusal::BadCheck),
                 }
             })
@@ -277,8 +288,8 @@ struct Resolved<'k, 'd, 'r> {
     keys: &'k ResolvedKeys,
     program: Address,
     instruction: &'k StoredInstruction<'d>,
-    /// The roles in place of the message's, or `None` for the message's.
-    roles: Option<&'r [AccountRole]>,
+    /// The roles that a check states, of which only the vault's replaces its role in the message.
+    vault_role: Option<(&'r [AccountRole], Address)>,
 }
 
 impl MessageInstruction for Resolved<'_, '_, '_> {
@@ -292,9 +303,9 @@ impl MessageInstruction for Resolved<'_, '_, '_> {
 
     fn account(&self, index: usize) -> Option<(Address, AccountRole)> {
         let key = self.keys.get(*self.instruction.accounts.get(index)?)?;
-        let role = match self.roles {
-            Some(roles) => *roles.get(index)?,
-            None => key.role,
+        let role = match self.vault_role {
+            Some((roles, vault)) if key.address == vault => *roles.get(index)?,
+            Some(_) | None => key.role,
         };
 
         Some((key.address, role))

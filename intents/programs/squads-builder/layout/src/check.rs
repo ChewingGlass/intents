@@ -58,8 +58,7 @@ pub struct StoredCheck<'a> {
     pub outputs: &'a [u8],
     pub bumps: &'a [u8],
     pub builder_bumps: &'a [u8],
-    /// A stated flow's intent, in its first segment, or empty. Each step's check derives its
-    /// intent from it, and a vote takes it as its witness.
+    /// A stated flow's intent, in its first segment, or empty (`BoundIntent`).
     pub witness: &'a [u8],
 }
 
@@ -184,14 +183,6 @@ impl<'a> StoredCheck<'a> {
 
         Ok([&VERIFY_STORED_INTENT[..], &len.to_le_bytes(), &argument].concat())
     }
-
-    /// The intent that a vote's witness is, from the first check of a message.
-    pub fn witness_intent(&self) -> &'a [u8] {
-        match self.witness.is_empty() {
-            true => self.intent,
-            false => self.witness,
-        }
-    }
 }
 
 struct Reader<'a>(&'a [u8]);
@@ -252,7 +243,6 @@ mod tests {
 
         assert_eq!(expanded.check(), Ok(check()));
         assert_eq!(StoredSegment::of(&data), Some(StoredSegment { at: 2, built: 3, asserted: true }));
-        assert_eq!(check().witness_intent(), &[8; 2]);
         assert!(data.len() < check().write(&[]).unwrap().len());
     }
 

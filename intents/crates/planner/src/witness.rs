@@ -1,15 +1,18 @@
 //! The witness of each intent output: the intent that the recipe's accounts hold, such as a
 //! multisig's stored transaction. The planner resolves and builds it as it does any intent, with
-//! its rent payer as both payers, and refuses it unless its instructions in message form hash to
-//! the output. `verify_intent` checks the witness again (`programs/registry/src/verify/nested.rs`).
-//! A witness's instructions do not run in the plan, so the planner simulates only its builder.
+//! its rent payer as both payers, and refuses it unless the output binds its instructions and,
+//! when the stored transaction holds checks, the witness as what checks them. `verify_intent`
+//! checks the witness again (`programs/registry/src/verify/nested.rs`). A witness's instructions do
+//! not run in the plan, so the planner simulates only its builder.
 //!
 //! A witness of a flow holds each step as a part, and the stored transaction holds the parts'
 //! instructions in order (`programs/registry/src/verify/witness_flow.rs`).
 
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_engine::{message_form, Chain, MessageInstruction, Payers, Recipe, Resolution};
+use sdp_intents_engine::{
+    intent_output, message_form, Chain, CheckedBy, MessageInstruction, Payers, Recipe, Resolution,
+};
 use sdp_intents_render::{intent_outputs, Column, Name, Values};
 use sdp_intents_spec::builder::{CARRIED, DERIVED};
 use sdp_intents_spec::{AccountRole, Address, Intent, RecipeKind};
@@ -225,8 +228,9 @@ impl<'a> WitnessPlanner<'a> {
         }
     }
 
-    /// Whether the built parts are a witness whose instructions hash to the output. A part that
-    /// holds an intent output or names a signer cannot be a witness.
+    /// Whether the built parts are a witness of the output: its instructions, and either nothing or
+    /// the witness as what checks them (`sdp_intents_engine::intent_output`). A part that holds an
+    /// intent output or names a signer cannot be a witness.
     pub(crate) fn builds_expected(&self) -> Result<bool, PlanError> {
         let rent_payer = self.witness.rent_payer;
         let stored = self.parts.iter().map(PartPlan::stored).collect::<Result<Vec<_>, _>>()?;
@@ -243,7 +247,19 @@ impl<'a> WitnessPlanner<'a> {
             }
         }
 
-        Ok(message_form_hash(&stored.concat())? == self.expected)
+        let form_hash = message_form_hash(&stored.concat())?;
+        let tagged_steps = (0u8..)
+            .zip(self.parts.iter().filter(|_| self.flow))
+            .map(|(position, part)| tagged_step_intent(self.witness, position, &part.intent))
+            .collect::<Result<Vec<_>, _>>()?;
+        let steps: Vec<&[u8]> = tagged_steps.iter().map(Vec::as_slice).collect();
+        let checked_by = match self.flow {
+            false => CheckedBy::Intent(self.witness.intent),
+            true => CheckedBy::Flow { intent: self.witness.intent, steps: &steps },
+        };
+        let output = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by);
+
+        Ok(output(&checked_by)? == self.expected || output(&CheckedBy::Nothing)? == self.expected)
     }
 
     /// Fetches the accounts that the witness's message reads, then compares and encodes it.

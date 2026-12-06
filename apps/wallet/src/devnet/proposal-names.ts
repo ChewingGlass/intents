@@ -1,9 +1,10 @@
 // What a stored vault transaction does: the display of the intent that the offered
 // `multisig.storedIntent` read returns, such as "Send 1 SOL to bob", or its interface's name when
 // the display does not render (`DESIGN.md`, 4.7.1). The read says whether the intent builds the
-// stored instructions (spec 1.11). Only a match names the transaction by the intent. Otherwise the
-// text says that the transaction only states it. A vote's own text renders the whole intent. A
-// transaction never changes after the multisig stores it, so the page keeps each answer it reads.
+// stored instructions and is what the stored checks verify (spec 1.11). Only a match names the
+// transaction by the intent. Otherwise the text says that the transaction only states it. A vote's
+// own text renders the whole intent. A transaction never changes after the multisig stores it, so
+// the page keeps each answer it reads.
 
 import { z } from "zod";
 
@@ -29,7 +30,7 @@ function named(stored: z.infer<typeof StoredIntent>): string {
     case true:
       return stated;
     case false:
-      return `states ${stated}, but its stored transaction differs`;
+      return `states ${stated}, but its stored transaction or its checks differ`;
     default:
       return `states ${stated} (checked at execute)`;
   }

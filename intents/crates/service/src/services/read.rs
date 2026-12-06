@@ -32,7 +32,25 @@ const MAX_READ_ROUNDS: usize = 10;
 /// A body of `{ "interface", "implementation", "inputs", "allowUnapproved", "funder" }`. `funder`
 /// names an account that pays a builder simulation, which a service that simulates over RPC needs.
 pub async fn read(service: &Service, body: &crate::requests::planning::ReadRequest) -> Result<Value, ServiceError> {
-    let reference = reference(body)?;
+    read_with(service, body, body.allow_unapproved).await
+}
+
+/// [`read`] with an approved implementation alone, whatever the body states. A plan takes a witness
+/// or a stated input only from such a read, so an unapproved implementation never names what a
+/// signer approves.
+pub(crate) async fn approved(
+    service: &Service,
+    body: &crate::requests::planning::ReadRequest,
+) -> Result<Value, ServiceError> {
+    read_with(service, body, false).await
+}
+
+async fn read_with(
+    service: &Service,
+    body: &crate::requests::planning::ReadRequest,
+    allow_unapproved: bool,
+) -> Result<Value, ServiceError> {
+    let reference = reference(body, allow_unapproved)?;
     let documents = Registry { chain: &service.chain }
         .intent_documents(core::slice::from_ref(&reference))
         .await?
@@ -156,11 +174,14 @@ fn stated_outputs<'o>(interface: &Interface<'_>, values: &[&'o [u8]]) -> Result<
     Ok(stated)
 }
 
-fn reference(body: &crate::requests::planning::ReadRequest) -> Result<IntentReference, ServiceError> {
+fn reference(
+    body: &crate::requests::planning::ReadRequest,
+    allow_unapproved: bool,
+) -> Result<IntentReference, ServiceError> {
     Ok(IntentReference {
         interface: IdRange::parse(&body.interface).map_err(ServiceError::invalid_request)?,
         implementation: IdRange::parse(&body.implementation).map_err(ServiceError::invalid_request)?,
-        allow_unapproved: body.allow_unapproved,
+        allow_unapproved,
     })
 }
 
