@@ -68,6 +68,11 @@ impl PositionV1 {
         TickRange { lower: i32::from_le_bytes(self.tick_lower_index), upper: i32::from_le_bytes(self.tick_upper_index) }
     }
 
+    /// The reward amount that the position owes at `index`, as of its last update.
+    pub fn reward_owed(&self, index: usize) -> u64 {
+        self.reward_infos.get(index).map_or(0, |reward| u64::from_le_bytes(reward.amount_owed))
+    }
+
     /// Whether `close_position` accepts the position: no liquidity, no fees owed, and no rewards owed.
     pub fn is_empty(&self) -> bool {
         self.liquidity() == 0

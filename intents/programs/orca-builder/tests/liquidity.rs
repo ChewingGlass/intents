@@ -11,11 +11,12 @@ use sdp_intents_planner::PlanError;
 use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, read, send, spl_token_account, Documents};
 use solana_address::Address;
 
-use common::{balance, prepare, token_address, Wallets, USDC, WHIRLPOOL};
+use common::{balance, prepare, token_address, Holdings, Wallets, POOL as USDC_USDT_POOL, USDC, USDT, WHIRLPOOL};
 use orca_builder::Refusal;
 use sdp_intents_builder::refusal::Refusal as _;
 
 const SOL_USDC_POOL: Address = Address::from_str_const("Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE");
+const TOKEN_PROGRAM: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const SYSTEM_PROGRAM: Address = Address::from_str_const("11111111111111111111111111111111");
 const TOKEN_2022: Address = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
 const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
@@ -128,6 +129,7 @@ fn compile(documents: [&str; 2], id: &str, inputs: &str, fee_payer: &Address) ->
 }
 
 struct Open {
+    pool: Address,
     token_a: Address,
     token_b: Address,
     max_a: u64,
@@ -136,22 +138,26 @@ struct Open {
 }
 
 /// USDC binds: 10 USDC in the range buys liquidity that holds well under 1 SOL.
-const SOL_AND_USDC: Open =
-    Open { token_a: SYSTEM_PROGRAM, token_b: USDC, max_a: SOL, max_b: 10 * USDC_UNIT, range: NEAR };
+const SOL_AND_USDC: Open = Open {
+    pool: SOL_USDC_POOL,
+    token_a: SYSTEM_PROGRAM,
+    token_b: USDC,
+    max_a: SOL,
+    max_b: 10 * USDC_UNIT,
+    range: NEAR,
+};
 
-/// The owner pays the rent of an open, as a bunker's vault does. The Whirlpool program funds the new
-/// position above its rent-exempt minimum, and the planner counts only that minimum as rent for any
-/// other rent payer (`an_open_that_another_key_funds_exceeds_the_rent_cap`). The owner's SOL outflow
-/// bound covers the rest.
+/// The owner pays the rent of an open, as a bunker's vault does.
 fn open_documents(wallets: &Wallets, position: &Address, open: &Open) -> Result<Documents, String> {
     Ok(open_documents_paid_by(wallets, position, open)?.with_rent_payer(&wallets.owner.pubkey()))
 }
 
 fn open_documents_paid_by(wallets: &Wallets, position: &Address, open: &Open) -> Result<Documents, String> {
     let inputs = format!(
-        r#""owner": "{}", "position": "{position}", "pool": "{SOL_USDC_POOL}", "tokenA": "{}", "tokenB": "{}",
+        r#""owner": "{}", "position": "{position}", "pool": "{}", "tokenA": "{}", "tokenB": "{}",
            "maxA": "{}", "maxB": "{}", "lowerPrice": "{}", "upperPrice": "{}", "slippageBps": 100, "minPositionTokens": "1""#,
         wallets.owner.pubkey(),
+        open.pool,
         open.token_a,
         open.token_b,
         open.max_a,
@@ -225,6 +231,12 @@ fn u64_at(bytes: &[u8], offset: usize) -> Result<u64, String> {
     Ok(u64::from_le_bytes(*chunk))
 }
 
+fn u128_at(bytes: &[u8], offset: usize) -> Result<u128, String> {
+    let chunk = bytes.get(offset..).and_then(|rest| rest.first_chunk::<16>()).ok_or("no u128 there")?;
+
+    Ok(u128::from_le_bytes(*chunk))
+}
+
 fn address_at(bytes: &[u8], offset: usize) -> Result<Address, String> {
     let chunk = bytes.get(offset..).and_then(|rest| rest.first_chunk::<32>()).ok_or("no address there")?;
 
@@ -232,7 +244,7 @@ fn address_at(bytes: &[u8], offset: usize) -> Result<Address, String> {
 }
 
 /// `liquidity.position`: the amounts, the prices of the range, whether the price is in it, both
-/// mints and the position mint.
+/// mints, the position mint, the pool, the liquidity and the fees.
 struct PositionRead {
     amount_a: u64,
     amount_b: u64,
@@ -242,6 +254,10 @@ struct PositionRead {
     token_a: Address,
     token_b: Address,
     token: Address,
+    pool: Address,
+    liquidity: u128,
+    fees_a: u64,
+    fees_b: u64,
 }
 
 fn read_position(svm: &LiteSVM, wallets: &Wallets, position: &Address) -> Result<PositionRead, String> {
@@ -257,6 +273,10 @@ fn read_position(svm: &LiteSVM, wallets: &Wallets, position: &Address) -> Result
         token_a: address_at(&outputs, 33)?,
         token_b: address_at(&outputs, 65)?,
         token: address_at(&outputs, 97)?,
+        pool: address_at(&outputs, 129)?,
+        liquidity: u128_at(&outputs, 161)?,
+        fees_a: u64_at(&outputs, 177)?,
+        fees_b: u64_at(&outputs, 185)?,
     })
 }
 
@@ -358,6 +378,8 @@ fn a_position_opens_grows_earns_shrinks_and_closes() {
     let opened = read_position(&svm, &wallets, &position).unwrap();
     assert!(opened.in_range);
     assert_eq!((opened.token_a, opened.token_b, opened.token), (SYSTEM_PROGRAM, USDC, position));
+    assert_eq!((opened.pool, opened.fees_a, opened.fees_b), (SOL_USDC_POOL, 0, 0));
+    assert!(opened.liquidity > 0);
     assert!(opened.lower_price <= NEAR.lower && opened.upper_price >= NEAR.upper, "the range holds the typed range");
     assert!(opened.amount_a > 0 && opened.amount_a < spent_sol, "the owner also paid the rent");
     assert!(opened.amount_b + 2 >= spent_usdc && opened.amount_b <= spent_usdc);
@@ -371,6 +393,8 @@ fn a_position_opens_grows_earns_shrinks_and_closes() {
     let fees = collect_quote(&svm, &wallets, &position).unwrap();
     assert!(fees.min_a > 0, "the swap paid the position a fee in SOL");
     assert_eq!(fees.min_b, 0);
+    let earned = read_position(&svm, &wallets, &position).unwrap();
+    assert_eq!((earned.fees_a, earned.fees_b), (fees.min_a, fees.min_b), "the read owes what the quote collects");
 
     let half = remove_quote(&svm, &wallets, &position, 5_000).unwrap();
     let usdc_before = balance(&svm, &owner, &USDC).unwrap();
@@ -429,16 +453,100 @@ fn a_range_below_the_price_holds_only_usdc() {
     assert!(read.amount_b + 2 >= 10 * USDC_UNIT);
 }
 
-/// Whirlpool funds a new position above its rent-exempt minimum. The planner's rent cap counts only
-/// the minimum, so a rent payer other than the owner loses more than the cap allows.
+/// Whirlpool funds a new position above its rent-exempt minimum. The open slot's prefund lets a rent
+/// payer other than the owner fund it.
 #[test]
-fn an_open_that_another_key_funds_exceeds_the_rent_cap() {
-    let Setup { svm, wallets } = setup(100 * USDC_UNIT).unwrap();
+fn an_open_that_another_key_funds_lands() {
+    let Setup { mut svm, wallets } = setup(100 * USDC_UNIT).unwrap();
+    let position = Keypair::new();
+    let documents = open_documents_paid_by(&wallets, &position.pubkey(), &SOL_AND_USDC).unwrap();
+    let plan = prepare(&svm, &documents).unwrap().plan;
 
-    let result = prepare(&svm, &open_documents_paid_by(&wallets, &Keypair::new().pubkey(), &SOL_AND_USDC).unwrap());
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner, &position]).unwrap();
 
-    let Err(PlanError::CheckFailed(reason)) = result else { panic!("the plan passes: {:?}", result.map(|_| ())) };
-    assert!(reason.starts_with("the fee payer loses"), "{reason}");
+    let nft_account = position_token_account(&wallets.owner.pubkey(), &position.pubkey()).unwrap();
+    assert_eq!(token_amount(&svm, &nft_account).unwrap(), 1);
+}
+
+/// A pool without SOL: the rent payer funds the position, and the owner pays only USDC and USDT.
+#[test]
+fn an_open_of_two_tokens_that_another_key_funds_lands() {
+    let holdings = Holdings { usdc: 100 * USDC_UNIT, usdt: 100 * USDC_UNIT };
+    let common::Setup { mut svm, wallets } = common::setup(holdings).unwrap();
+    let owner = wallets.owner.pubkey();
+    let position = Keypair::new();
+    let range = Range { lower: 990_000, upper: 1_010_000 };
+    let open = Open {
+        pool: USDC_USDT_POOL,
+        token_a: USDC,
+        token_b: USDT,
+        max_a: 10 * USDC_UNIT,
+        max_b: 10 * USDC_UNIT,
+        range,
+    };
+    let plan = prepare(&svm, &open_documents_paid_by(&wallets, &position.pubkey(), &open).unwrap()).unwrap().plan;
+
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner, &position]).unwrap();
+
+    let nft_account = position_token_account(&owner, &position.pubkey()).unwrap();
+    assert_eq!(token_amount(&svm, &nft_account).unwrap(), 1);
+    assert_eq!(lamports(&svm, &owner), 0, "the owner holds no SOL and pays none");
+}
+
+/// The fixture's ORCA reward of the SOL/USDC pool, set to emit, with a vault that can pay it.
+fn emit_orca_reward(svm: &mut LiteSVM) -> Result<Address, String> {
+    const ORCA: Address = Address::from_str_const("orcaEKTdK7LKz57vaAYr9QeNsVEPfiu6QeMU1kektZE");
+    const ORCA_VAULT: Address = Address::from_str_const("21yVeQh9dMDFxcgAxo7pSKBiBUeb2UmHgrf9fobEX4x9");
+    const EMISSIONS_X64: core::ops::Range<usize> = 365..381;
+    const SUPPLY: u64 = 1 << 62;
+
+    let mut pool = svm.get_account(&SOL_USDC_POOL).ok_or("no pool")?;
+    let emissions = pool.data.get_mut(EMISSIONS_X64).ok_or("no reward")?;
+    emissions.copy_from_slice(&[[0; 8], 1_000_000_000_000u64.to_le_bytes()].concat());
+    svm.set_account(SOL_USDC_POOL, pool).map_err(debug)?;
+
+    let mint_data = [&[0; 36][..], &SUPPLY.to_le_bytes(), &[6, 1], &[0; 36]].concat();
+    let mint = solana_account::Account {
+        lamports: SOL,
+        data: mint_data,
+        owner: TOKEN_PROGRAM,
+        executable: false,
+        rent_epoch: 0,
+    };
+    svm.set_account(ORCA, mint).map_err(debug)?;
+    svm.set_account(ORCA_VAULT, spl_token_account(&ORCA, &SOL_USDC_POOL, SUPPLY)).map_err(debug)?;
+
+    Ok(ORCA)
+}
+
+fn advance_clock(svm: &mut LiteSVM, seconds: i64) {
+    let mut clock = svm.get_sysvar::<solana_clock::Clock>();
+    clock.unix_timestamp = clock.unix_timestamp.saturating_add(seconds);
+    svm.set_sysvar(&clock);
+}
+
+/// A pool whose reward emits pays it to a position. The collect after the last decrease takes it, so
+/// the position can retire.
+#[test]
+fn a_retire_collects_the_rewards_of_an_emitting_pool() {
+    let Setup { mut svm, wallets } = setup(100 * USDC_UNIT).unwrap();
+    let owner = wallets.owner.pubkey();
+    let orca = emit_orca_reward(&mut svm).unwrap();
+    let position = open_position(&mut svm, &wallets, &SOL_AND_USDC).unwrap();
+
+    advance_clock(&mut svm, 3_600);
+    let rest = remove_quote(&svm, &wallets, &position, 10_000).unwrap();
+    land(&mut svm, &wallets, &remove_documents(&wallets, &position, 10_000, &rest).unwrap()).unwrap();
+
+    let state = svm.get_account(&position_account(&position)).unwrap();
+    assert!(u64_at(&state.data, 160).unwrap() > 0, "the decrease updated the reward that the position owes");
+
+    let fees = collect_quote(&svm, &wallets, &position).unwrap();
+    land(&mut svm, &wallets, &collect_documents(&wallets, &position, &fees).unwrap()).unwrap();
+    assert!(balance(&svm, &owner, &orca).unwrap() > 0, "the collect paid the reward");
+
+    land(&mut svm, &wallets, &close_documents(&wallets, &position).unwrap()).unwrap();
+    assert_eq!(lamports(&svm, &position_account(&position)), 0, "the position closed");
 }
 
 #[test]

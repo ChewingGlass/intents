@@ -13,7 +13,8 @@
 //! - The System program as a mint is SOL, which the builder wraps and unwraps around the swap.
 //!
 //! A position is a Whirlpool position at its own position mint, which the holder owns. The builders
-//! open one with a deposit, add to it, withdraw a share of it, collect its fees, and close it. The
+//! open one with a deposit, add to it, withdraw a share of it, collect its fees and rewards, and close
+//! it. The
 //! reads value a position and quote the bounds of a withdrawal and of a collect (`liquidity`).
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
@@ -29,6 +30,7 @@ mod observed;
 mod position;
 mod price;
 mod refusal;
+mod rewards;
 mod share;
 mod ticks;
 mod u256;

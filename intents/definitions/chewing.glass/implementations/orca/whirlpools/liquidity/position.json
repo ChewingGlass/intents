@@ -1,13 +1,21 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.position",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.position@^1",
   "annotations": {
-    "value": "The amounts are what the liquidity holds at the pool's price, rounded down as a withdrawal rounds them. A price is in base units of token B for one whole token A. Wrapped SOL reads as the System program. The fees that the position owes are the outputs of orca.whirlpools.liquidity.collect.quote."
+    "value": "The amounts are what the liquidity holds at the pool's price, rounded down as a withdrawal rounds them. A price is in base units of token B for one whole token A. Wrapped SOL reads as the System program. The fees are what the position owes now, which a collect pays at least."
   },
+  "applies": [
+    {
+      "account": "{accounts.positionAccount}",
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "discriminator": "aabc8fe47a40f7d0",
+      "message": "This is not an Orca Whirlpool position"
+    }
+  ],
   "message": "Orca Whirlpool position {inputs.position} holds about {outputs.amountA} of {outputs.tokenA} and {outputs.amountB} of {outputs.tokenB} in price range {outputs.lowerPrice} to {outputs.upperPrice}, in range {outputs.inRange}",
   "recipe": {
     "kind": "program",

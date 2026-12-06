@@ -73,6 +73,32 @@
       "name": "token",
       "type": "mint",
       "labelKind": "position"
+    },
+    {
+      "name": "pool",
+      "type": "address"
+    },
+    {
+      "name": "liquidity",
+      "type": "u128"
+    },
+    {
+      "name": "feesA",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.tokenA}"
+        }
+      }
+    },
+    {
+      "name": "feesB",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{outputs.tokenB}"
+        }
+      }
     }
   ],
   "display": "State of liquidity position {inputs.position}",

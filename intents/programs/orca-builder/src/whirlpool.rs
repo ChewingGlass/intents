@@ -1,5 +1,5 @@
-//! The head of a Whirlpool pool account, in the layout of `orca_whirlpools_client` 8.0.0. The account
-//! holds the reward state after `fee_growth_global_b`, which the builder does not read.
+//! A Whirlpool pool account, in the layout of `orca_whirlpools_client` 8.0.0. Most builders read only
+//! its head. A collect also reads the reward state after `fee_growth_global_b`.
 
 use bytemuck::{Pod, Zeroable};
 use pinocchio::address::Address;
@@ -41,6 +41,57 @@ const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, token_mint_b) == 18
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, fee_growth_global_a) == 165);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, token_vault_b) == 213);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, fee_growth_global_b) == 245);
+
+/// One reward of a pool. A reward with no mint is not initialized.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct WhirlpoolRewardV1 {
+    pub mint: [u8; 32],
+    pub vault: [u8; 32],
+    pub extension: [u8; 32],
+    pub emissions_per_second_x64: [u8; 16],
+    pub growth_global_x64: [u8; 16],
+}
+
+/// The whole pool account: the head, then the reward state.
+#[repr(C)]
+#[derive(Clone, Copy, Pod, Zeroable)]
+pub struct WhirlpoolV1 {
+    pub head: WhirlpoolHeadV1,
+    pub reward_last_updated_timestamp: [u8; 8],
+    pub reward_infos: [WhirlpoolRewardV1; REWARDS],
+}
+
+pub const REWARDS: usize = 3;
+
+const _: () = assert!(core::mem::size_of::<WhirlpoolRewardV1>() == 128);
+const _: () = assert!(core::mem::offset_of!(WhirlpoolRewardV1, emissions_per_second_x64) == 96);
+const _: () = assert!(core::mem::size_of::<WhirlpoolV1>() == 653);
+const _: () = assert!(core::mem::align_of::<WhirlpoolV1>() == 1);
+const _: () = assert!(core::mem::offset_of!(WhirlpoolV1, reward_infos) == 269);
+
+impl ProgramAccount for WhirlpoolV1 {
+    const OWNER: Address = WHIRLPOOL_PROGRAM;
+    const DISCRIMINATOR: [u8; 8] = WhirlpoolHeadV1::DISCRIMINATOR;
+}
+
+impl WhirlpoolRewardV1 {
+    pub fn mint(&self) -> Address {
+        Address::new_from_array(self.mint)
+    }
+
+    pub fn vault(&self) -> Address {
+        Address::new_from_array(self.vault)
+    }
+
+    pub fn initialized(&self) -> bool {
+        self.mint != [0; 32]
+    }
+
+    pub fn emits(&self) -> bool {
+        self.emissions_per_second_x64 != [0; 16]
+    }
+}
 
 impl ProgramAccount for WhirlpoolHeadV1 {
     const OWNER: Address = WHIRLPOOL_PROGRAM;

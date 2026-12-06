@@ -9,9 +9,9 @@
     "quote": "chewing.glass/orca.whirlpools.liquidity.collect.quote@^1"
   },
   "annotations": {
-    "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2. Rewards stay in the position."
+    "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2, then collect_reward_v2 for each initialized reward that the position owes or that emits while it holds liquidity. A decrease updates what the position owes, so a collect after the last decrease pays every reward. The owner's token account of a reward is created when it is missing."
   },
-  "message": "collect fees of Orca Whirlpool position {inputs.position} in {inputs.tokenA} and {inputs.tokenB} to {inputs.owner}",
+  "message": "collect fees and rewards of Orca Whirlpool position {inputs.position} in {inputs.tokenA}, {inputs.tokenB} and the pool's reward tokens to {inputs.owner}",
   "recipe": {
     "kind": "program",
     "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
@@ -68,6 +68,7 @@
         "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
         "11111111111111111111111111111111",
         "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
         "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
       ]
     }

@@ -11,7 +11,7 @@
   "annotations": {
     "release": "Whirlpool 8.0.0: open_position_with_token_extensions with Orca's token metadata, then increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. initialize_dynamic_tick_array, idempotent, creates each tick array of the range that does not exist.",
     "range": "A price is in base units of token B for one whole token A. The lower price rounds down and the upper price rounds up to the pool's tick spacing, so the position's range holds the typed range.",
-    "rent": "The rent payer funds the position, the position mint, the position token account and each new tick array. A SOL side moves through the owner's temporary wrapped SOL account, which the owner funds and the transaction closes."
+    "rent": "The rent payer funds the position, the position mint, the position token account and each new tick array. Whirlpool funds the position account with 3,953,280 lamports, the rent-exempt minimum of 440 bytes at the rent before SIMD-0194, on every cluster. The prefund of the open slot bounds what that puts above the cluster's minimum. A SOL side moves through the owner's temporary wrapped SOL account, which the owner funds and the transaction closes."
   },
   "applies": [
     {
@@ -89,7 +89,10 @@
     {
       "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
       "dataPrefix": "d42f5f5c726683fa",
-      "account": "0"
+      "account": "0",
+      "prefund": {
+        "maxLamports": "3953280"
+      }
     },
     {
       "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",

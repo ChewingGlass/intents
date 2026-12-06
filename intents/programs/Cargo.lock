@@ -2386,7 +2386,9 @@ dependencies = [
  "sdp-intents-builder",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
+ "solana-account",
  "solana-address 2.7.0",
+ "solana-clock 4.0.0",
  "solana-sha256-hasher 3.1.0",
 ]
 

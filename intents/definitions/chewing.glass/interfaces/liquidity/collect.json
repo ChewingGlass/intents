@@ -21,8 +21,8 @@
     { "name": "minB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } }, "from": "{reads.quote.outputs.minB}" }
   ],
   "outputs": [],
-  "display": "Collect fees of {inputs.position}, at least {inputs.minA} {inputs.tokenA} and {inputs.minB} {inputs.tokenB}",
-  "keywords": ["claim fees", "harvest"],
+  "display": "Collect fees and rewards of {inputs.position}, at least {inputs.minA} {inputs.tokenA} and {inputs.minB} {inputs.tokenB} in fees",
+  "keywords": ["claim fees", "claim rewards", "harvest"],
   "postConditions": [
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenA}", "min": "{inputs.minA}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenB}", "min": "{inputs.minB}" } },
