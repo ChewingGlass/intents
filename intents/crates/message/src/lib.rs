@@ -10,6 +10,7 @@
 //! holds only [`ResolvedKeys`], which needs neither `std` nor a Solana crate, so a program uses it.
 
 #![cfg_attr(not(feature = "solana"), no_std)]
+#![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
 extern crate alloc;
 

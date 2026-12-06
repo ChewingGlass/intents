@@ -114,6 +114,15 @@ pub enum SimulateIn {
     Rpc,
 }
 
+impl SimulateIn {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Process => "Process",
+            Self::Rpc => "Rpc",
+        }
+    }
+}
+
 /// An account that a listing returned.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProgramAccount {

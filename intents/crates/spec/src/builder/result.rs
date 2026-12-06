@@ -261,11 +261,11 @@ mod tests {
 
         let first = ready.instructions().unwrap().next().unwrap().unwrap();
         assert_eq!(first.program, &Address([1; 32]));
-        assert_eq!(first.accounts.get(1).unwrap().role(), Ok(AccountRole::ReadonlySigner));
+        assert_eq!(first.accounts[1].role(), Ok(AccountRole::ReadonlySigner));
         assert_eq!(first.data, [12, 0]);
         assert_eq!(ready.instructions().unwrap().count(), 2);
 
-        let truncated = section.get(..section.len() - 1).unwrap();
+        let truncated = &section[..section.len() - 1];
         assert_eq!(ReadyInstructions::until_end(&section).filter(Result::is_ok).count(), 2);
         assert_eq!(ReadyInstructions::until_end(truncated).last().unwrap().err(), Some(SpecError::Truncated));
     }

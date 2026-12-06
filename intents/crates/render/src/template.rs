@@ -143,12 +143,12 @@ pub fn base58(address: &Address) -> String {
         for digit in digits.iter_mut() {
             let value = (*digit << 8) | carry;
             *digit = value % 58;
-            carry = value / 58;
+            carry = value.div_euclid(58);
         }
 
         while carry > 0 {
             digits.push(carry % 58);
-            carry /= 58;
+            carry = carry.div_euclid(58);
         }
     }
 

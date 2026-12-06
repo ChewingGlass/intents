@@ -193,7 +193,7 @@ mod tests {
         assert_eq!(implementation.instruction_accounts(instruction).unwrap(), &[0, 1]);
         assert_eq!(implementation.text(discriminator).unwrap(), &[2, 0, 0, 0]);
         assert_eq!(
-            segments.get(1).unwrap().decode(),
+            segments[1].decode(),
             Ok(Segment::Reference {
                 value: ValueRef { source: ValueSource::Input, index: 3 },
                 encoding: Encoding::U64Le
@@ -205,7 +205,7 @@ mod tests {
     fn refuses_a_document_cut_short() {
         let bytes = Fixture::system_transfer().build();
 
-        assert!(Implementation::parse(bytes.get(..bytes.len().saturating_sub(1)).unwrap()).is_err());
+        assert!(Implementation::parse(&bytes[..bytes.len().saturating_sub(1)]).is_err());
     }
 
     #[test]

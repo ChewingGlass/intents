@@ -544,7 +544,7 @@ mod tests {
         let documents = documents();
         let recipe = documents.recipe();
         let data = [withdraw_event(60, 40, 7, 22), vec![0]].concat();
-        let short = withdraw_event(60, 40, 7, 22).get(..20).unwrap().to_vec();
+        let short = withdraw_event(60, 40, 7, 22)[..20].to_vec();
 
         for data in [data, short] {
             let events = [Emitted { program: address(KVAULT), data: &data, from_log: false }];

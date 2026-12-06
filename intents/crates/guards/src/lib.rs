@@ -19,6 +19,7 @@
 //! 3. `invokesOnly` has no account state, so no guard checks it.
 
 #![no_std]
+#![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
 extern crate alloc;
 

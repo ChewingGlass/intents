@@ -3,6 +3,7 @@
 //! Expansion constructs the existing registry check ABI. Inner instructions remain in the invocation.
 
 #![no_std]
+#![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
 extern crate alloc;
 

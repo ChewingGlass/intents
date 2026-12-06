@@ -313,7 +313,7 @@ mod tests {
     #[test]
     fn refuses_an_amount_display_whose_mint_is_not_a_mint() {
         let mut fixture = InterfaceFixture::token_transfer();
-        fixture.inputs.get_mut(3).unwrap().amount_mint = ValueRefV1 { source: 1, index: 1 };
+        fixture.inputs[3].amount_mint = ValueRefV1 { source: 1, index: 1 };
 
         assert_eq!(Interface::parse(&fixture.build()).err(), Some(SpecError::BadIndex));
     }

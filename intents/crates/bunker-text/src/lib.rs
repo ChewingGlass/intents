@@ -3,6 +3,7 @@
 //! program, the ring program, and each client build the same text from these functions.
 
 #![no_std]
+#![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
 extern crate alloc;
 

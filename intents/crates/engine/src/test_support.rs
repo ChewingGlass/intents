@@ -91,7 +91,7 @@ impl Chain for MapChain {
 /// An SPL Token mint with 6 decimals. The decimals are byte 44.
 pub(crate) fn mint_data(decimals: u8) -> Vec<u8> {
     let mut data = vec![0; 82];
-    *data.get_mut(44).unwrap() = decimals;
+    data[44] = decimals;
 
     data
 }
@@ -115,7 +115,7 @@ pub(crate) fn resolve_with_fetches<'a>(
         assert!(fetches <= 4, "resolution does not converge");
 
         for address in missing.addresses() {
-            let (owner, data) = source.accounts.get(address).unwrap().clone();
+            let (owner, data) = source.accounts[address].clone();
             chain.insert(*address, owner, data);
         }
     }

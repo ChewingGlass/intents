@@ -687,7 +687,7 @@ mod tests {
 
         planner.simulated(more_accounts(&[hook])).unwrap();
         let second = simulation(planner.next(&accounts).unwrap());
-        let call = second.transaction.instructions.get(1).unwrap();
+        let call = &second.transaction.instructions[1];
         assert_eq!(call.accounts.get(5), Some(&AccountMeta { address: hook, role: AccountRole::Readonly }));
 
         planner.simulated(ready_with_rent_payer()).unwrap();

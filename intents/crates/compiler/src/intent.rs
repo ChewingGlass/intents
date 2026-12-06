@@ -219,7 +219,7 @@ mod tests {
         let report = compile_intent(&text, &full_catalog()).unwrap_err();
 
         assert_eq!(report.codes(), [Code::MissingKey, Code::UnknownKey]);
-        assert_eq!(report.diagnostics.get(1).unwrap().help.as_deref(), Some("did you mean `amount`?"));
+        assert_eq!(report.diagnostics[1].help.as_deref(), Some("did you mean `amount`?"));
     }
 
     #[test]

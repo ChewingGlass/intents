@@ -181,10 +181,12 @@ async fn run(args: Args) -> Result<(), String> {
         .await
         .map_err(|error| format!("cannot listen on {}: {error}", args.listen))?;
     eprintln!(
-        "sdp-intents-service on http://{} over {} and {}, simulating in {simulate_in:?}, with {endpoints:?} endpoints",
+        "sdp-intents-service on http://{} over {} and {}, simulating in {}, with {} endpoints",
         args.listen,
         host_of(&args.rpc),
-        host_of(&ws)
+        host_of(&ws),
+        simulate_in.name(),
+        endpoints.name(),
     );
 
     axum::serve(listener, router(service))

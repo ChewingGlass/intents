@@ -35,7 +35,7 @@ pub struct Warmed {
 }
 
 /// Reads the registry, then again every [`REFRESH`], for as long as the service runs.
-pub async fn keep_warm(follower: Follower, chain: CachedRpc, listing: &RegistryListing) {
+pub async fn keep_warm(follower: Follower, chain: CachedRpc, listing: &RegistryListing) -> ! {
     loop {
         let wait = match warm(&follower, &chain, listing).await {
             Ok(warm) => {

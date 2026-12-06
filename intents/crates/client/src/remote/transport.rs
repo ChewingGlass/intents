@@ -38,6 +38,13 @@ pub enum EndpointPolicy {
 }
 
 impl EndpointPolicy {
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Public => "Public",
+            Self::Local => "Local",
+        }
+    }
+
     /// `Local` when the cluster's RPC is on this machine, and `Public` otherwise. The RPC is the
     /// operator's choice, and a document never sets it.
     pub fn for_cluster(rpc_url: &str) -> Self {

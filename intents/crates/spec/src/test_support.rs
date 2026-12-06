@@ -294,7 +294,7 @@ impl Writer {
     }
 
     fn finish<T: Pod>(mut self, fixed: &T) -> Vec<u8> {
-        self.bytes.get_mut(..self.fixed_len).unwrap().copy_from_slice(bytes_of(fixed));
+        self.bytes[..self.fixed_len].copy_from_slice(bytes_of(fixed));
 
         self.bytes
     }

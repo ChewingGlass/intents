@@ -276,7 +276,7 @@ mod tests {
         let cases = [(123_456_789u128, 987_654_321u128, 1_000u128), (u64::MAX.into(), 3, 7), (0, 5, 3)];
 
         for (a, b, divisor) in cases {
-            assert_eq!(mul_div(a, b, divisor), Ok(a * b / divisor));
+            assert_eq!(mul_div(a, b, divisor), Ok((a * b).div_euclid(divisor)));
         }
     }
 

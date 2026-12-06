@@ -187,7 +187,7 @@ mod tests {
 
         assert_eq!(call.program, &address("Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp"));
         assert!(accounts_of(&call).iter().all(|account| account.role == Readonly));
-        assert_eq!(accounts_of(&call).get(3).unwrap().address, &find_ata(FROM, mint, TOKEN_2022_PROGRAM));
+        assert_eq!(accounts_of(&call)[3].address, &find_ata(FROM, mint, TOKEN_2022_PROGRAM));
         assert_eq!(
             data_of(&call),
             [&[0xbd, 0x1c, 0x9a, 0xdb, 0x8c, 0xa2, 0x62, 0x3c][..], &100_000_000u64.to_le_bytes(), &[0], &[0; 4]]

@@ -247,7 +247,7 @@ mod tests {
         let mut inserted = InterfaceFixture::token_transfer();
         let note = input(&mut inserted, b"note", true);
         inserted.inputs.insert(0, note);
-        inserted.inputs.get_mut(4).unwrap().amount_mint = ValueRefV1 { source: ValueSource::Input.into(), index: 3 };
+        inserted.inputs[4].amount_mint = ValueRefV1 { source: ValueSource::Input.into(), index: 3 };
         assert_eq!(follows(&earlier, &at_minor(inserted, 1)), Err(CompatError::Inputs));
 
         let mut required = InterfaceFixture::token_transfer();

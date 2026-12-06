@@ -16,14 +16,13 @@ pub fn field(bytes: &[u8; 32]) -> Field {
 }
 
 /// `a + b` in the field.
-// A field's addition is modulo its prime, so it cannot overflow.
-#[allow(clippy::arithmetic_side_effects)]
+#[allow(clippy::arithmetic_side_effects, reason = "field addition is modulo the prime, so it cannot overflow")]
 pub fn add(a: &[u8; 32], b: &[u8; 32]) -> Result<[u8; 32], String> {
     be_bytes(field(a) + field(b))
 }
 
 /// `a - b` in the field.
-#[allow(clippy::arithmetic_side_effects)]
+#[allow(clippy::arithmetic_side_effects, reason = "field subtraction is modulo the prime, so it cannot overflow")]
 pub fn sub(a: &[u8; 32], b: &[u8; 32]) -> Result<[u8; 32], String> {
     be_bytes(field(a) - field(b))
 }

@@ -115,7 +115,7 @@ impl fmt::Display for EngineError {
             }
             Self::AppliesFailed { applies } => write!(f, "applies check {applies} does not hold"),
             Self::UnusedInput { input } => write!(f, "input {input} is present, and the recipe does not read it"),
-            Self::WrongRecipe { expected } => write!(f, "the call needs a {expected:?} recipe"),
+            Self::WrongRecipe { expected } => write!(f, "the call needs a {} recipe", expected.name()),
             Self::TooManyAccounts => f.write_str("the builder call holds more than 64 accounts"),
             Self::PayerAccount => f.write_str("a builder asked for a payer as an account"),
             Self::WrongOwner { account } => write!(f, "account {account} has another owner"),

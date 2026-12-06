@@ -27,6 +27,7 @@
 //! `packages/sdp-intents/DESIGN.md`, sections 4.2 and 4.9.
 
 #![cfg_attr(not(test), no_std)]
+#![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
 mod account;
 mod address;

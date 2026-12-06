@@ -29,6 +29,13 @@ macro_rules! wire_code {
                     $(Self::$variant => $value,)+
                 }
             }
+
+            /// The name of the variant.
+            pub const fn name(self) -> &'static str {
+                match self {
+                    $(Self::$variant => stringify!($variant),)+
+                }
+            }
         }
 
         impl From<$name> for u8 {

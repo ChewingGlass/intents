@@ -41,8 +41,9 @@ fn an_instruction_that_does_not_fit_fails_the_compile() {
     let wide = instruction.replace(r#"["from", "to"]"#, &format!("[{}]", vec![r#""from""#; 256].join(", ")));
     let instructions = [instruction, &wide, instruction, instruction].join(", ");
     let text = SYSTEM_TRANSFER.replacen(
-        &SYSTEM_TRANSFER
-            [SYSTEM_TRANSFER.find(r#""instructions": ["#).unwrap()..SYSTEM_TRANSFER.find("]\n  },").unwrap()],
+        SYSTEM_TRANSFER
+            .get(SYSTEM_TRANSFER.find(r#""instructions": ["#).unwrap()..SYSTEM_TRANSFER.find("]\n  },").unwrap())
+            .unwrap(),
         &format!(r#""instructions": [{instructions}"#),
         1,
     );
@@ -61,7 +62,7 @@ fn a_writable_input_that_no_text_shows_is_refused() {
     let silent = edit(SYSTEM_TRANSFER, "SOL from {inputs.from} to {inputs.to}", "SOL from {inputs.from}");
     let no_guarantee = |text: &str| {
         let start = text.find(r#""postConditions""#).unwrap();
-        let unguarded = format!("{}}}", text[..start].trim_end().trim_end_matches(','));
+        let unguarded = format!("{}}}", text.split_at(start).0.trim_end().trim_end_matches(','));
 
         unguarded.replace("sdp-intents@1.8", "sdp-intents@1.0")
     };
@@ -134,14 +135,11 @@ fn compiles_the_spl_token_transfer() {
     let compiled = compile_implementation(SPL_TOKEN_TRANSFER, &catalog()).unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
     let instructions = implementation.instructions().unwrap();
-    let transfer_data = implementation.instruction_segments(instructions.get(1).unwrap()).unwrap();
+    let transfer_data = implementation.instruction_segments(&instructions[1]).unwrap();
 
     assert_eq!(instructions.len(), 2);
     assert!(matches!(implementation.accounts().unwrap().get(6).unwrap().address(), Ok(AddressSource::Ata { .. })));
-    assert_eq!(
-        transfer_data.get(2).unwrap().decode(),
-        Ok(Segment::AccountBytes { account: 3, owner: 0, offset: 44, length: 1 })
-    );
+    assert_eq!(transfer_data[2].decode(), Ok(Segment::AccountBytes { account: 3, owner: 0, offset: 44, length: 1 }));
 }
 
 #[test]

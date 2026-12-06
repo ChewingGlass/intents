@@ -37,7 +37,9 @@ impl Shielded {
             .map_err(|cause| error("register")(&cause))?
         {
             StrictRegistration::Written(_) | StrictRegistration::Current => Ok(()),
-            _ => Err(ShieldedError("the registry holds other shielded keys for this wallet".to_owned())),
+            StrictRegistration::Mismatch => {
+                Err(ShieldedError("the registry holds other shielded keys for this wallet".to_owned()))
+            }
         }
     }
 

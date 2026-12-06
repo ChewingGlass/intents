@@ -79,7 +79,7 @@ impl PartPlan {
 
         match recipe.resolve(chain)? {
             Resolution::Missing(_) => Err(PlanError::Unresolved),
-            _ => Ok(recipe),
+            Resolution::Complete => Ok(recipe),
         }
     }
 

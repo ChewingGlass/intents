@@ -60,6 +60,13 @@ enum Protocol {
 }
 
 impl Protocol {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Kamino => "Kamino",
+            Self::JupiterLend => "JupiterLend",
+        }
+    }
+
     fn implementations(self) -> [&'static str; 2] {
         match self {
             Self::Kamino => ["kamino.vault.deposit", "kamino.vault.withdraw"],
@@ -108,7 +115,7 @@ enum Direction {
 fn round_trip(protocol: Protocol) -> Result<(), String> {
     let run = Run::new(protocol)?;
     let asset = run.token(protocol.asset())?;
-    println!("{protocol:?}: shield {AMOUNT} units of {} for {}", asset.mint, run.owner.address());
+    println!("{}: shield {AMOUNT} units of {} for {}", protocol.name(), asset.mint, run.owner.address());
     shield(&run, &asset)?;
 
     let paid_in = Legs { withdrawals: vec![leg(&asset, AMOUNT)], deposits: Vec::new() };

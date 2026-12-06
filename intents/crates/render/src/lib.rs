@@ -5,6 +5,7 @@
 //! The crate allocates, and has no IO, so it builds for a program.
 
 #![no_std]
+#![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
 
 extern crate alloc;
 

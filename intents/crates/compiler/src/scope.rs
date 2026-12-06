@@ -333,6 +333,6 @@ mod tests {
 
         let diagnostics = sink.into_diagnostics();
         assert_eq!(diagnostics.first().unwrap().help.as_deref(), Some("did you mean `{inputs.amount}`?"));
-        assert_eq!(diagnostics.get(1).unwrap().code, Code::ReferenceNotAllowed);
+        assert_eq!(diagnostics[1].code, Code::ReferenceNotAllowed);
     }
 }

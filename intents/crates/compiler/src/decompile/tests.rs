@@ -300,7 +300,7 @@ fn an_unknown_publisher_or_another_interface_is_an_error() {
 fn bytes_that_do_not_parse_are_an_error() {
     let tree = compile_tree();
     let interface = &tree.interfaces.first().unwrap().bytes;
-    let cut = interface.get(..interface.len().saturating_sub(1)).unwrap();
+    let cut = &interface[..interface.len().saturating_sub(1)];
 
     assert_eq!(decompile_interface(cut, &organizations()), Err(DecompileError::Spec(SpecError::LengthMismatch)));
     assert_eq!(
