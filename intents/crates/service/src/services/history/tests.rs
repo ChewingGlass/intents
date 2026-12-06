@@ -1,5 +1,5 @@
-//! Recorded devnet transactions of the bunker vault `51Yo…39bQ`: a send of 0.001 SOL that the owner
-//! signed, and a plain transfer in. `send-accounts.json` holds each account that the text renders
+//! Recorded devnet transactions of the bunker vault `8PwU…BwNY`: a send of 0.001 SOL that the owner
+//! signed, with Kora's relay fee, and a plain transfer in. `send-accounts.json` holds each account that the text renders
 //! from, as devnet held it after the send.
 
 use std::collections::BTreeMap;
@@ -25,8 +25,8 @@ const SEND: &str = include_str!("fixtures/send.json");
 const SEND_ACCOUNTS: &str = include_str!("fixtures/send-accounts.json");
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
 const TRANSFER_IN_SIGNATURE: &str =
-    "5FYfKS13qwNDetBmsvY1W6uqSFpCjCdBXi9LZKUErkgb5FwUp7ugdtS61PehDQeVCm8ekoWBPY4VcHM2XjzEJJY2";
-const VAULT: &str = "51Yom5JDGfGs2T7py2qrbVkdiDm64pcDz8JoBeT739bQ";
+    "4Cewfxcow8qEq47WQfrEDqzc5ybwCY3mQNekzfm9byNrAPVfSXoJRJrjT2agywk4kFky2P2WUryEupWG4BGX6tXG";
+const VAULT: &str = "8PwUXk88gGLT6CUbrfQmbRb47pzSwNYjA193USQFBwNY";
 const RECIPIENT: &str = "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE";
 
 fn vault() -> Address {
@@ -89,7 +89,7 @@ fn a_bunker_transaction_carries_its_intent_in_an_inner_authorization() {
     let suffix = String::from_utf8_lossy(call.authorization.as_ref().unwrap().suffix).into_owned();
 
     assert!(suffix.contains("Network: Devnet"), "{suffix}");
-    assert_eq!(read.lamports_change, Some(-1_000_000));
+    assert_eq!(read.lamports_change, Some(-1_005_000), "the send and the relay's fee");
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn renders_the_text_that_the_owner_signed() {
     let signed = SignedText::of(&rendered.text, call.authorization.as_ref());
 
     assert_eq!(signed.verified, Some(true));
-    assert!(signed.text.starts_with("chewing.glass/system.token.transfer@1.0.0\n\n"), "{}", signed.text);
+    assert!(signed.text.starts_with("chewing.glass/system.token.transfer@1.0.1\n\n"), "{}", signed.text);
     assert!(signed.text.contains(&format!("transfer 0.001 SOL from your vault to {RECIPIENT}")), "{}", signed.text);
     assert_eq!(rendered.display, "Send 0.001 SOL to devn…MMkE");
 }
