@@ -11,13 +11,14 @@
 //! that creates an account there then fails. So the first check moves those lamports to the vault.
 //! Squads signs for each new account while it executes the transaction, and only the vault gains.
 //!
-//! When the intent keeps its assertions, `check_intent` writes the guards to the vault's snapshot,
-//! and the registry's `assert_intent` after the segment evaluates them. The check requires that
+//! When the intent keeps its assertions, `check_intent` writes the guards to the binding signer,
+//! which the vault funds and which Squads signs for only while it runs this transaction, and the
+//! registry's `assert_intent` after the segment evaluates them. The check requires that
 //! instruction, so a stored intent's guarantees hold whenever Squads executes it.
 //!
 //! The accounts are the transaction, the binding signer, the registry, the stored message's lookup
 //! tables, a stated flow's implementation version, then the accounts of `check_intent`: the vault as
-//! both payers, the two indexes, the two versions, the vault's snapshot, the System program, the
+//! both payers, the two indexes, the two versions, the binding signer as the snapshot, the System program, the
 //! chain, the guarded accounts, and every other account that the segment names.
 
 use alloc::vec::Vec;
@@ -43,7 +44,7 @@ const TRANSFER: u32 = 2;
 /// The vault as the fee payer and the rent payer, the two indexes, the two versions, the vault's
 /// snapshot, and the System program.
 const CHECK_FIXED_ACCOUNTS: usize = 8;
-/// The vault as the fee payer, which funds the snapshot, and the snapshot.
+/// The vault as the fee payer, which funds the snapshot, and the snapshot, the binding signer.
 const FEE_PAYER: usize = 0;
 const SNAPSHOT: usize = 6;
 /// The Anchor discriminator of the registry's `check_intent`.
@@ -109,6 +110,7 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     }
 
     let snapshot = checked.accounts.get(SNAPSHOT).ok_or(VerifyError::WrongAccount)?;
+    require!(!args.asserted || snapshot.address().as_array() == &binding.0, VerifyError::WrongAccount);
     let assert = segment.assert.and_then(|at| instructions.get(at));
     require!(assert.is_some() == args.asserted, VerifyError::Uncovered);
     require!(assert.is_none_or(|assert| asserts(assert, &vault, snapshot)), VerifyError::WrongAccount);

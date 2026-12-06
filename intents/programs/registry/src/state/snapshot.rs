@@ -1,5 +1,6 @@
-//! The guard snapshot of one payer, at the PDA of `"snapshot"` and the payer. `verify_intent`, or a
-//! check that a program calls before it runs an intent, creates it before the span. `assert_intent`
+//! The guard snapshot of one payer, at the PDA of `"snapshot"` and the payer, or at a new account
+//! that signs. `verify_intent`, or a check that a program calls before it runs an intent, creates it
+//! before the span. `assert_intent`
 //! evaluates it and closes it after the span, in the same transaction. The account holds the payer,
 //! then the snapshot's bytes (`sdp_intents_guards::Snapshot`).
 
@@ -46,15 +47,22 @@ pub fn snapshot_address(payer: &Address) -> (Address, u8) {
 }
 
 /// Creates the snapshot of `payer` at `account`, which `payer` funds, and writes `bytes`. The
-/// System program refuses an account that exists already, so a snapshot that no `assert_intent`
-/// closed stops the next one.
+/// account is the payer's PDA, or a new account that signs, such as a Squads transaction's binding
+/// signer, which costs no address search. The System program refuses an account that exists already,
+/// so a snapshot that no `assert_intent` closed stops the next one.
 pub fn write(payer: &AccountView, account: &AccountView, bytes: &[u8]) -> Result<()> {
-    let (address, bump) = snapshot_address(payer.address());
-    require!(*account.address() == address, RegistryError::WrongAccount);
-
     let space = FIXED_LEN.checked_add(bytes.len()).ok_or(ProgramError::ArithmeticOverflow)?;
-    let seeds: [&[u8]; 3] = [SNAPSHOT_SEED, payer.address().as_ref(), &[bump]];
-    anchor_lang::create_account_signed(payer, account, space, &crate::ID, &seeds)?;
+
+    match account.is_signer() {
+        true => anchor_lang::create_account(payer, account, space, &crate::ID)?,
+        false => {
+            let (address, bump) = snapshot_address(payer.address());
+            require!(*account.address() == address, RegistryError::WrongAccount);
+
+            let seeds: [&[u8]; 3] = [SNAPSHOT_SEED, payer.address().as_ref(), &[bump]];
+            anchor_lang::create_account_signed(payer, account, space, &crate::ID, &seeds)?;
+        }
+    }
 
     let mut view = *account;
     let mut data = view.try_borrow_mut()?;

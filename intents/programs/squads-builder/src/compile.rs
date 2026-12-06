@@ -10,14 +10,14 @@ use squads_builder_layout::{squads_message_with_tables, LookupTable, SquadsMessa
 
 use crate::refusal::Refusal;
 
-/// The accounts that every stored check names: the transaction, its binding signer, the vault, and
-/// the vault's guard snapshot in the registry. The stored message's other signers are the new
-/// accounts, Squads' ephemeral signers 1, 2, and so on.
+/// The accounts that every stored check names: the transaction, its binding signer, and the vault.
+/// The binding signer also holds the guard snapshot while a segment runs, because Squads signs for it
+/// only while it executes the transaction. The stored message's other signers are the new accounts,
+/// Squads' ephemeral signers 1, 2, and so on.
 pub struct StoredAccounts {
     pub(crate) transaction: Address,
     pub(crate) binding: Address,
     pub(crate) vault: Address,
-    pub(crate) snapshot: Address,
     pub(crate) new_accounts: Vec<Address>,
 }
 
@@ -104,7 +104,7 @@ fn stored_check(
     let own =
         [readonly(&accounts.transaction), (accounts.binding, AccountRole::ReadonlySigner), readonly(&REGISTRY_PROGRAM)];
     let payers = [(accounts.vault, AccountRole::WritableSigner), (accounts.vault, AccountRole::ReadonlySigner)];
-    let snapshot = [(accounts.snapshot, AccountRole::Writable), readonly(&SYSTEM_PROGRAM)];
+    let snapshot = [(accounts.binding, AccountRole::WritableSigner), readonly(&SYSTEM_PROGRAM)];
     let passed: Vec<(Address, AccountRole)> = own
         .into_iter()
         .chain(proposal.tables.iter().map(|table| readonly(&table.address)))
@@ -126,10 +126,11 @@ fn stored_check(
 }
 
 /// The registry's `assert_intent` after a segment: the vault takes the snapshot's rent back, and
-/// the guards read the guarded accounts.
+/// the guards read the guarded accounts. The vault comes first, so the guarded accounts leave it out.
 fn assert_intent(segment: &CheckedSegment, accounts: &StoredAccounts) -> BuiltInstruction {
-    let fixed = [(accounts.vault, AccountRole::WritableSigner), (accounts.snapshot, AccountRole::Writable)];
-    let guarded = segment.guarded.iter().map(|address| (*address, AccountRole::Readonly));
+    let fixed = [(accounts.vault, AccountRole::WritableSigner), (accounts.binding, AccountRole::WritableSigner)];
+    let guarded = segment.guarded.iter().filter(|address| **address != accounts.vault);
+    let guarded = guarded.map(|address| (*address, AccountRole::Readonly));
 
     BuiltInstruction {
         program: REGISTRY_PROGRAM,

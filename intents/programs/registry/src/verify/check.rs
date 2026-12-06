@@ -312,10 +312,10 @@ fn checked<'d>(
     let mut allowed = signer_inputs(&recipe)?;
     allowed.extend([*payers.fee, *payers.rent]);
     allowed.extend(builder_signers);
-    check_signers(&parts.built, passed, &allowed)?;
-    check_guarded(&parts, passed, payers.fee, options.assertions)?;
-
     let named = named(&parts.built, passed)?;
+    check_signers(&named, &allowed)?;
+    check_guarded(&parts, &named, payers.fee, options.assertions)?;
+
     let guards = SegmentGuards {
         recipe: &recipe,
         outputs: args.outputs,
@@ -391,8 +391,8 @@ pub(super) fn compare_static(
 /// The caller signs each instruction for a PDA, so an account that a built instruction names as a
 /// signer must be a payer, a signer input, or an account that the builder creates. Otherwise a PDA
 /// that no postcondition guards could sign.
-fn check_signers(built: &[IndexedInstruction<'_>], passed: &[AccountView], allowed: &[SpecAddress]) -> Result<()> {
-    named(built, passed)?.iter().filter(|meta| meta.role.signer()).try_for_each(|meta| {
+fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
+    named.iter().filter(|meta| meta.role.signer()).try_for_each(|meta| {
         require!(allowed.contains(&meta.address), RegistryError::UnexpectedSigner);
 
         Ok(())
@@ -459,9 +459,9 @@ fn parts<'v>(passed: &'v [AccountView], args: &CheckArgs<'v>) -> Result<Parts<'v
 
 /// The guarded accounts are the ones that the built instructions can change, as `verify_intent`
 /// guards them, and none when the intent turns the assertions off.
-fn check_guarded(parts: &Parts<'_>, passed: &[AccountView], fee_payer: &SpecAddress, assertions: bool) -> Result<()> {
+fn check_guarded(parts: &Parts<'_>, named: &[Meta], fee_payer: &SpecAddress, assertions: bool) -> Result<()> {
     let expected = match assertions {
-        true => guarded_addresses(named(&parts.built, passed)?, fee_payer),
+        true => guarded_addresses(named.iter().copied(), fee_payer),
         false => Vec::new(),
     };
     let addresses: Vec<_> = parts.guarded.iter().map(|view| spec_address(view.address())).collect();

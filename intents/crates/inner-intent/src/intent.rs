@@ -255,11 +255,12 @@ impl CheckedIntent<'_> {
 }
 
 impl InnerIntent<'_> {
-    /// `assert_intent` with the fee payer, the snapshot account, and the guarded accounts.
+    /// `assert_intent` with the fee payer, the snapshot account, and the other guarded accounts.
     fn assert_snapshot(&self, guarded: &[AccountView]) -> ProgramResult {
         let payer = self.accounts.get(FEE_PAYER).ok_or(InnerError::WrongAccount)?;
         let snapshot = self.accounts.get(SNAPSHOT).ok_or(InnerError::WrongAccount)?;
-        let views: Vec<AccountView> = [*payer, *snapshot].into_iter().chain(guarded.iter().copied()).collect();
+        let guarded = guarded.iter().filter(|view| view.address() != payer.address()).copied();
+        let views: Vec<AccountView> = [*payer, *snapshot].into_iter().chain(guarded).collect();
         let metas: Vec<InstructionAccount<'_>> =
             (0..).zip(&views).map(|(at, view)| InstructionAccount::new(view.address(), at < 2, false)).collect();
         let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data: &ASSERT_INTENT };

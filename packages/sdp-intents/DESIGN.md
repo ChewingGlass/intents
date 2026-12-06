@@ -1293,12 +1293,12 @@ registry.assert_intent            when the intent keeps its assertions
    another transaction of the vault stores cannot read this one.
 3. Requires that every instruction of the message is a check at the position that its data names,
    an instruction of the segment after a check, or the registry's `assert_intent` after a segment
-   whose check says so. That `assert_intent` names the vault and the vault's snapshot. No
+   whose check says so. That `assert_intent` names the vault and the binding signer. No
    instruction of a segment calls `squads-builder` or names the binding signer.
 4. Requires each role in the message to hold the builder's role. A raised write holds, and a raised
    signature fails, except the vault's, which pays as a fee payer does.
 5. Calls `registry.check_intent` with the segment's instructions as data, as the bunker does. When
-   the intent keeps its assertions, the registry writes the guards to the vault's snapshot, which
+   the intent keeps its assertions, the registry writes the guards to the binding signer, which
    the vault funds, and `assert_intent` after the segment evaluates them and refunds the vault.
 
 The registry stays the only verifier, and `squads-builder` holds no copy of its code. The registry
@@ -1306,8 +1306,9 @@ trusts `squads-builder` to read the stored message faithfully. Bunker → Squads
 registry → builder is five frames, the limit. A top-level execute is four. A stated intent whose
 builder is `squads-builder` reenters it, so the propose builder refuses it (`reentersBuilder`).
 
-**Wire.** The check's argument is its position, its segment's length, and its flags (asserted, and
-whether it holds a rent cap), then a body in the form of
+**Wire.** The check's argument is its position, then its segment's length in the low 6 bits of a
+byte whose top 2 bits are its flags (asserted, and whether it holds a rent cap), then a body in the
+form of
 `sdp-intents-bunker-wire`, which references the check's accounts (`StoredCheck`,
 `squads-builder-layout`). That library, which `squads-builder` owns, also writes Squads' compact
 message. `ResolvedKeys` (`sdp-intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `check_intent`.
@@ -1358,15 +1359,19 @@ live state. The flag weakens no check: a false claim makes the check fail when t
 `bpf.program.upgrade`, `pmp.program.setIdl`, and `sdp.registry.approve` state it.
 
 **Stage 2: guarantees.** Stage 1 checks instructions and outputs. Stage 2 checks the
-postconditions too. The check's `check_intent` writes the guards to the vault's snapshot, the
-registry PDA of `"snapshot"` and the vault, as `verify_intent` writes the fee payer's (4.5). The
-stored `assert_intent` after the segment evaluates them and closes the snapshot to the vault. The
-check requires that instruction, so a stored intent's guarantees hold whenever Squads executes it,
-from any client. The snapshot exists only inside one execution, so two transactions of the vault
-never share one. The stored message holds the snapshot, the System program, and the `assert_intent`
-of each segment, so a two-step release proposal grew from under 4,050 bytes to 4,085. In LiteSVM an
-execution of a stored 1 SOL transfer costs 176,600 compute units, 12,100 more than stage 1, in
-1,696 bytes, 22 fewer, and 23 accounts, the same.
+postconditions too. The check's `check_intent` writes the guards to the binding signer, which the
+vault funds, as `verify_intent` writes the fee payer's snapshot (4.5). Squads signs for that account
+only while it executes this transaction, so it needs no address search, and two transactions of the
+vault never share one. The stored `assert_intent` after the segment evaluates the guards and closes
+the account to the vault. The check requires that instruction, so a stored intent's guarantees hold
+whenever Squads executes it, from any client. The stored message holds the System program and the
+`assert_intent` of each segment, so a two-step release proposal grew from 4,033 bytes to 4,047.
+
+In LiteSVM an execution of a stored 1 SOL transfer costs about 174,800 compute units against 164,500
+in stage 1, in 1,661 bytes against 1,718, and 22 accounts against 23. The stored check costs 19,000
+units against 10,600: the guards take about 6,500 and the snapshot's creation 1,600. The stored
+`assert_intent` takes 930, and Squads' own work grows by about 4,500 for that instruction and its
+accounts. The execute intent's `assert_intent` takes 1,350 in place of 13,100 of assertions.
 
 **Not built.**
 

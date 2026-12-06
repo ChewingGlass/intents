@@ -7,14 +7,12 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::stated::{build_stated, CheckedSegment, Resolved, Stating, Versions, ViewChain};
 use sdp_intents_builder::{Build, BuildError, Meta};
-use sdp_intents_spec::SNAPSHOT_SEED;
 use squads_builder_layout::{LookupTable, NO_EXPIRY};
 
 use crate::checks_output;
 use crate::compile::{compile, StoredAccounts, StoredFlow, StoredProposal};
 use crate::message::active_table_addresses;
 use crate::refusal::{finish, Refusal, Stop};
-use crate::squads::REGISTRY;
 use crate::squads::{
     Multisig, BINDING_SIGNER, INITIATE, PROPOSAL_CREATE, SEED_EPHEMERAL_SIGNER, SEED_PREFIX, SQUADS,
     VAULT_TRANSACTION_CREATE,
@@ -120,7 +118,6 @@ impl Proposed<'_> {
             .collect::<core::result::Result<Vec<_>, Refusal>>()?;
         let transaction = accounts.transaction.address();
         let binding = ephemeral_signer(build, transaction, BINDING_SIGNER)?;
-        let snapshot = build.program_address(&[SNAPSHOT_SEED, &vault.0], &REGISTRY)?;
         let ephemeral_signers = u8::try_from(stated.new_accounts.len())
             .ok()
             .and_then(|count| count.checked_add(1))
@@ -135,7 +132,6 @@ impl Proposed<'_> {
                 transaction: sdp_intents_spec::Address(transaction.to_bytes()),
                 binding: sdp_intents_spec::Address(binding.to_bytes()),
                 vault,
-                snapshot: sdp_intents_spec::Address(snapshot.to_bytes()),
                 new_accounts: stated.new_accounts,
             },
             flow: stated.flow.then_some(flow),

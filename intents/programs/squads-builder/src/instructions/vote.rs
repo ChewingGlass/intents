@@ -10,13 +10,13 @@ use pinocchio::account::Ref;
 use sdp_intents_builder::programs::SYSTEM;
 use sdp_intents_builder::{Build, Meta};
 use sdp_intents_spec::Address as SpecAddress;
-use squads_builder_layout::{ExpandedCheck, NO_EXPIRY};
+use squads_builder_layout::NO_EXPIRY;
 
 use crate::checks_output;
 use crate::config::{ConfigTransaction, MembersChange};
-use crate::message::{LoadedInstruction, LoadedMessage, StoredMessage};
+use crate::message::{LoadedMessage, StoredMessage};
 use crate::refusal::{finish, Refusal, Stop};
-use crate::segments::{coverage, stated_spans, Coverage, Segment};
+use crate::segments::{coverage, read_checks, Coverage, ReadCheck};
 use crate::squads::{
     multisig_len, Multisig, Proposal, VaultTransaction, ACTIVE, APPROVED, CONFIG_TRANSACTION_EXECUTE, EXECUTE,
     PROPOSAL_APPROVE, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
@@ -92,8 +92,10 @@ impl Vote {
                         build.output_bytes(checks_output::not_checked().as_bytes())?;
                     }
                     Coverage::Checked(segments) => {
-                        let stored = unexpired(&instructions, &segments)?;
-                        build.output(&message.stated_instructions_hash(&stated_spans(&instructions, &segments)?)?);
+                        let checks = read_checks(&instructions, &segments)?;
+                        let stored = unexpired(&checks)?;
+                        let spans: alloc::vec::Vec<_> = checks.into_iter().map(|check| check.stated).collect();
+                        build.output(&message.stated_instructions_hash(&spans)?);
                         build.output_bytes(stored.text().as_bytes())?;
                     }
                 }
@@ -223,29 +225,13 @@ fn executable(settings: &Multisig, proposal: &Proposal<'_>) -> core::result::Res
 /// What the stored checks share, with the earliest expiry, which must be in the future. The
 /// registry refuses a segment after its check's expiry, so the transaction cannot run after the
 /// earliest one.
-fn unexpired(
-    instructions: &[LoadedInstruction<'_>],
-    segments: &[Segment],
-) -> core::result::Result<checks_output::StoredChecks, Stop> {
-    let stored = |segment: &Segment| {
-        let check = instructions.get(segment.check).ok_or(Refusal::BadCheck)?;
-        let accounts: alloc::vec::Vec<SpecAddress> = check.accounts.iter().map(|key| key.address).collect();
-        let expanded = ExpandedCheck::read(check.data, &accounts).map_err(|_| Refusal::BadCheck)?;
-        let check = expanded.check().map_err(|_| Refusal::BadCheck)?;
-
-        Ok::<_, Refusal>(checks_output::StoredChecks {
-            expires_at: check.expires_at,
-            rent_cap: check.rent_cap,
-            asserted: check.asserted,
-        })
-    };
-    let all = |shared: checks_output::StoredChecks, next: checks_output::StoredChecks| checks_output::StoredChecks {
-        expires_at: shared.expires_at.min(next.expires_at),
-        rent_cap: shared.rent_cap.max(next.rent_cap),
-        asserted: shared.asserted && next.asserted,
-    };
+fn unexpired(checks: &[ReadCheck]) -> core::result::Result<checks_output::StoredChecks, Stop> {
     let first = checks_output::StoredChecks { expires_at: NO_EXPIRY, rent_cap: 0, asserted: true };
-    let shared = segments.iter().map(stored).try_fold(first, |shared, next| next.map(|next| all(shared, next)))?;
+    let shared = checks.iter().fold(first, |shared, check| checks_output::StoredChecks {
+        expires_at: shared.expires_at.min(check.expires_at),
+        rent_cap: shared.rent_cap.max(check.rent_cap),
+        asserted: shared.asserted && check.asserted,
+    });
     let now = u64::try_from(Clock::get()?.unix_timestamp).map_err(|_| Refusal::Expired)?;
 
     match shared.expires_at > now {

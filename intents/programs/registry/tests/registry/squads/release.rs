@@ -168,9 +168,9 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
 /// intent and each step's outputs. The plain proposal also holds the propose intent's
 /// `verify_intent` and its `assert_intent`. The bunker's compact invocation references its accounts. A
 /// table holds each key of the stored message in one byte.
-/// The plain proposal also holds the payer's lamport guard, and the stored message holds the vault's
-/// snapshot, the System program, and an `assert_intent` after each step, so its margin is smaller.
-const PLAIN_PROPOSAL_BUDGET: usize = 4_090;
+/// The plain proposal also holds the payer's lamport guard, so its margin is smaller. The stored
+/// message holds the System program and an `assert_intent` after each step.
+const PLAIN_PROPOSAL_BUDGET: usize = 4_050;
 const BUNKER_PROPOSAL_BUDGET: usize = 4_000;
 /// A plain proposal whose stored message loads every key that it can from one table.
 const TABLE_PROPOSAL_BUDGET: usize = 3_600;

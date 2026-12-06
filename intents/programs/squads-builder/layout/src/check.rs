@@ -3,8 +3,8 @@
 //! runs it, and a vote and the service read it.
 //!
 //! The data is the discriminator, then one borsh `Vec<u8>`, the instruction's one argument. The
-//! argument is `at`, `built`, and the flags, so a reader finds every segment of a message without
-//! reading the rest, then the body with each 32-byte value that is one of the check's accounts
+//! argument is `at`, then `built` in the low 6 bits of one byte with the flags in the top 2, so a
+//! reader finds every segment of a message without reading the rest, then the body with each 32-byte value that is one of the check's accounts
 //! replaced by a reference to it (`sdp_intents_bunker_wire::reference_accounts`). The body is
 //! `tables`, `chain_len`, and `guarded`, one byte each, `expires_at`, a `u64`, and `rent_cap`, a
 //! `u64` that only a check with [`RENT_CAP`] holds. Then come the span's roles, the intent, the
@@ -22,10 +22,12 @@ pub const VERIFY_STORED_INTENT: [u8; 8] = [229, 58, 26, 117, 21, 172, 90, 185];
 pub const NO_EXPIRY: u64 = u64::MAX;
 
 /// The flag of a check whose intent keeps its assertions, so `assert_intent` follows its segment.
-pub const ASSERTED: u8 = 1;
+pub const ASSERTED: u8 = 0x40;
 /// The flag of a check that holds a rent cap. A check without it has a rent cap of zero, and a
 /// proposal stays 8 bytes shorter for each check.
-pub const RENT_CAP: u8 = 2;
+pub const RENT_CAP: u8 = 0x80;
+/// The bits of the byte that hold `built`, so a segment holds at most 63 instructions.
+const BUILT: u8 = 0x3f;
 
 /// The stored check data does not parse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -73,16 +75,9 @@ pub struct StoredSegment {
 impl StoredSegment {
     /// `None` when `data` is no stored check.
     pub fn of(data: &[u8]) -> Option<Self> {
-        let [at, built, flags, ..] = *argument(data).ok()? else { return None };
+        let [at, packed, ..] = *argument(data).ok()? else { return None };
 
-        Some(Self { at, built, asserted: checked_flags(flags).ok()? & ASSERTED != 0 })
-    }
-}
-
-fn checked_flags(flags: u8) -> Result<u8, BadStoredCheck> {
-    match flags & !(ASSERTED | RENT_CAP) {
-        0 => Ok(flags),
-        _ => Err(BadStoredCheck),
+        Some(Self { at, built: packed & BUILT, asserted: packed & ASSERTED != 0 })
     }
 }
 
@@ -115,10 +110,10 @@ impl ExpandedCheck {
 
     /// Reads the instruction's one argument, without its length.
     pub fn read_argument(argument: &[u8], accounts: &[Address]) -> Result<Self, BadStoredCheck> {
-        let ([at, built, flags], encoded) = argument.split_first_chunk::<3>().ok_or(BadStoredCheck)?;
+        let ([at, packed], encoded) = argument.split_first_chunk::<2>().ok_or(BadStoredCheck)?;
         let body = expand_references(encoded, accounts).map_err(|_| BadStoredCheck)?;
 
-        Ok(Self { at: *at, built: *built, flags: checked_flags(*flags)?, body })
+        Ok(Self { at: *at, built: packed & BUILT, flags: packed & !BUILT, body })
     }
 
     pub fn check(&self) -> Result<StoredCheck<'_>, BadStoredCheck> {
@@ -180,7 +175,11 @@ impl<'a> StoredCheck<'a> {
             (false, 0) => 0,
             (false, _) => RENT_CAP,
         };
-        let argument = [&[self.at, self.built, flags][..], &encoded].concat();
+        let built = match self.built & !BUILT {
+            0 => self.built,
+            _ => return Err(BadStoredCheck),
+        };
+        let argument = [&[self.at, built | flags][..], &encoded].concat();
         let len = u32::try_from(argument.len()).map_err(|_| BadStoredCheck)?;
 
         Ok([&VERIFY_STORED_INTENT[..], &len.to_le_bytes(), &argument].concat())

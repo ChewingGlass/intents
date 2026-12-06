@@ -163,13 +163,15 @@ impl VerifyIntent<'_> {
 }
 
 /// `assert_intent`: the fee payer, which takes the snapshot's rent back, the snapshot, and the
-/// guarded accounts, which the guards read after the span.
+/// guarded accounts, which the guards read after the span. The fee payer comes first, so the guarded
+/// accounts leave it out.
 pub(crate) fn assert_intent(fee_payer: &Address, guarded: &[Address]) -> Result<Instruction, PlanError> {
     let fixed = [
         AccountMeta { address: *fee_payer, role: AccountRole::WritableSigner },
         AccountMeta { address: snapshot_address(fee_payer)?, role: AccountRole::Writable },
     ];
-    let guarded = guarded.iter().map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
+    let guarded = guarded.iter().filter(|address| *address != fee_payer);
+    let guarded = guarded.map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
 
     Ok(Instruction {
         program: REGISTRY_PROGRAM,
