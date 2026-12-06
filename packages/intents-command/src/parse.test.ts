@@ -34,6 +34,10 @@ describe("parse", () => {
     expect(parsed.roles.map((role) => role.kind)).toEqual(["verb", "slot", "slot", "word", "slot"]);
   });
 
+  it("reads a value that a trailing comma ends", () => {
+    expect(read("send 5 usdc, to bob,").values).toEqual({ amount: "5", mint: "USDC", to: "bob" });
+  });
+
   it("takes the longest verb, so send all is not send", () => {
     expect(read("send all usdc to bob").action?.id).toBe("chewing.glass/token.transferAll");
   });

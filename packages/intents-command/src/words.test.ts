@@ -22,6 +22,18 @@ describe("wordsOf", () => {
     expect(values('memo note="hello there" x')).toEqual(["memo", "note=hello there", "x"]);
   });
 
+  it("reads a comma as a separator, except inside a number or quotes", () => {
+    expect(values("swap 1 sol for devUSDC,")).toEqual(["swap", "1", "sol", "for", "devUSDC"]);
+    expect(values("usdc,sol, bonk")).toEqual(["usdc", "sol", "bonk"]);
+    expect(values('send 1,000 usdc memo "a, b"')).toEqual([
+      "send",
+      "1,000",
+      "usdc",
+      "memo",
+      "a, b",
+    ]);
+  });
+
   it("runs an open quote to the end", () => {
     const words = wordsOf('launch "My Co');
     expect(words.map((word) => word.value)).toEqual(["launch", "My Co"]);
@@ -34,6 +46,7 @@ describe("quoted", () => {
     expect(quoted("Bunker Coin")).toBe('"Bunker Coin"');
     expect(quoted("")).toBe('""');
     expect(quoted("BNKR")).toBe("BNKR");
+    expect(quoted("a,b")).toBe('"a,b"');
   });
 });
 
