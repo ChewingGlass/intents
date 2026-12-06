@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use sdp_intents_chain::{CachedRpc, Freshness};
+use sdp_intents_client::json::from_base58;
 use sdp_intents_client::message::LandedKeys;
 use sdp_intents_compiler::{mint_decimals, MintAccount};
 use sdp_intents_planner::{landed_json, landed_mints, landed_outputs, LandedIntent, LandedTransaction};
@@ -52,6 +53,8 @@ pub async fn landed_route(
 pub async fn landed(service: &Service, plan: &Value, signature: &str) -> Result<Option<LandedRecord>, ServiceError> {
     let Some(answer) = service.chain.landed_with_meta(signature).await? else { return Ok(None) };
     let transaction = read(&answer)?;
+    service.chain.forget_written(&written(&answer)?, transaction.slot);
+
     let planned = planned_intents(plan)?;
     let documents = documents(&service.chain, &planned).await?;
     let shared = planned.len() > 1;
@@ -91,6 +94,12 @@ pub async fn landed(service: &Service, plan: &Value, signature: &str) -> Result<
 
 /// A `getTransaction` answer, read by the keys and the programs of its own message.
 pub(crate) fn read(answer: &Value) -> Result<LandedTransaction, ServiceError> {
+    let keys = landed_keys(answer)?;
+
+    LandedTransaction::read(answer, keys.landed_message()).map_err(|reason| ServiceError::refused("landed", reason))
+}
+
+fn landed_keys(answer: &Value) -> Result<LandedKeys, ServiceError> {
     let encoded = answer
         .pointer("/transaction/0")
         .and_then(Value::as_str)
@@ -98,9 +107,22 @@ pub(crate) fn read(answer: &Value) -> Result<LandedTransaction, ServiceError> {
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(encoded)
         .map_err(|error| ServiceError::refused("landed", format!("the landed transaction is not base64: {error}")))?;
-    let keys = LandedKeys::read(&bytes).map_err(|error| ServiceError::refused("landed", error.to_string()))?;
 
-    LandedTransaction::read(answer, keys.landed_message()).map_err(|reason| ServiceError::refused("landed", reason))
+    LandedKeys::read(&bytes).map_err(|error| ServiceError::refused("landed", error.to_string()))
+}
+
+/// The accounts that a landed transaction can write: its static writable keys, and the writable
+/// keys that its lookup tables loaded.
+fn written(answer: &Value) -> Result<Vec<Address>, ServiceError> {
+    let loaded =
+        answer.pointer("/meta/loadedAddresses/writable").and_then(Value::as_array).map_or(&[][..], Vec::as_slice);
+    let loaded = loaded
+        .iter()
+        .map(|key| key.as_str().and_then(from_base58))
+        .collect::<Option<Vec<Address>>>()
+        .ok_or_else(|| ServiceError::refused("landed", "a loaded address is not base58"))?;
+
+    Ok(landed_keys(answer)?.written.into_iter().chain(loaded).collect())
 }
 
 /// An intent of a plan's JSON: its document, its outputs, and its span.

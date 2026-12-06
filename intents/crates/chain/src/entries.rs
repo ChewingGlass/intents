@@ -64,6 +64,12 @@ impl Entries {
         }
     }
 
+    pub(crate) fn remove(&mut self, address: &Address) {
+        if let Some(removed) = self.held.remove(address) {
+            self.bytes = self.bytes.saturating_sub(weight(&removed.observed));
+        }
+    }
+
     /// Once the entries that the follower does not keep pass the capacity, evicts them down to three
     /// quarters of it. The next check waits for another quarter, so that kept entries past the
     /// capacity do not make each insert scan.

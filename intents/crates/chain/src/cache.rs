@@ -10,7 +10,9 @@ use std::sync::{Arc, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use futures_util::future::{self, BoxFuture, FutureExt as _, Shared};
+use solana_account_decoder_client_types::{UiAccount, UiAccountEncoding};
 use solana_commitment_config::CommitmentConfig;
+use solana_rpc_client_api::config::RpcAccountInfoConfig;
 
 use sdp_intents_client::rpc;
 use sdp_intents_planner::Account;
@@ -78,6 +80,9 @@ pub(crate) struct State {
     entries: Entries,
     pending: HashMap<Address, Pending>,
     pub(crate) follows: Follows,
+    /// The highest slot of a landed transaction that the cache learned of. Each fetch asks the RPC
+    /// for a state at that slot or later, and no older answer is stored.
+    landed_slot: u64,
 }
 
 /// The answer of one `getMultipleAccounts` call or more. `slot` is the lowest context slot.
@@ -93,6 +98,7 @@ impl State {
             entries: Entries::new(limits.entry_bytes),
             pending: HashMap::new(),
             follows: Follows::new(limits.follows),
+            landed_slot: 0,
         }
     }
 
@@ -109,8 +115,13 @@ impl State {
         fresh.then(|| entry.account.clone())
     }
 
-    /// A late fetch cannot replace a higher slot or a later read from the same slot.
+    /// A late fetch cannot replace a higher slot or a later read from the same slot, and no read
+    /// older than the last landing that the cache learned of is stored.
     pub(crate) fn store(&mut self, address: Address, observed: Observed) {
+        if observed.slot < self.landed_slot {
+            return;
+        }
+
         if self.entries.read(&address).is_some_and(|stored| {
             stored.slot > observed.slot || stored.slot == observed.slot && stored.read_at > observed.read_at
         }) {
@@ -138,6 +149,19 @@ impl State {
 }
 
 impl CachedRpc {
+    /// Drops what the cache holds of `written`, which a transaction that landed at `slot` wrote. A
+    /// fetch in flight does not answer a later request for them, and each later fetch reads the
+    /// cluster at `slot` or later.
+    pub fn forget_written(&self, written: &[Address], slot: u64) {
+        let mut state = self.inner.state();
+        state.landed_slot = state.landed_slot.max(slot);
+
+        written.iter().for_each(|address| {
+            state.entries.remove(address);
+            state.pending.remove(address);
+        });
+    }
+
     /// A confirmed write can create an account that the cache still records as absent.
     pub async fn accounts_after_write(&self, addresses: &[Address]) -> Result<Vec<Option<Account>>, ChainError> {
         let fetched = self.inner.fetch_unbudgeted(addresses).await?;
@@ -237,10 +261,18 @@ impl Inner {
     pub(crate) async fn fetch(&self, permit: Permit, addresses: &[Address]) -> Result<Fetched, ChainError> {
         let client = self.rpc.client(permit);
         let read_at = Instant::now();
+        let landed_slot = self.state().landed_slot;
+        let config = RpcAccountInfoConfig {
+            encoding: Some(UiAccountEncoding::Base64Zstd),
+            data_slice: None,
+            commitment: Some(CommitmentConfig::processed()),
+            min_context_slot: (landed_slot > 0).then_some(landed_slot),
+        };
         let calls = addresses.chunks(MAX_ACCOUNTS_PER_FETCH).map(|chunk| {
             let keys: Vec<solana_address::Address> = chunk.iter().copied().map(rpc::solana_address).collect();
+            let config = config.clone();
 
-            async move { client.get_multiple_accounts_with_commitment(&keys, CommitmentConfig::processed()).await }
+            async move { client.get_multiple_ui_accounts_with_config(&keys, config).await }
         });
         let responses = future::try_join_all(calls).await?;
 
@@ -248,14 +280,8 @@ impl Inner {
         let accounts = responses
             .into_iter()
             .flat_map(|response| response.value)
-            .map(|account| {
-                account.map(|account| Account {
-                    owner: Address(account.owner.to_bytes()),
-                    lamports: account.lamports,
-                    data: account.data,
-                })
-            })
-            .collect();
+            .map(|account| account.map(|account| decoded(&account)).transpose())
+            .collect::<Result<_, _>>()?;
 
         Ok(Fetched { slot, read_at, accounts })
     }
@@ -296,6 +322,13 @@ async fn fetch_and_store(
     state.store_fetched(&addresses, &fetched);
 
     Ok(Arc::new(fetched.accounts))
+}
+
+fn decoded(account: &UiAccount) -> Result<Account, ChainError> {
+    let account =
+        account.to_account().ok_or_else(|| ChainError::Decode("an account's data does not decode".to_owned()))?;
+
+    Ok(Account { owner: Address(account.owner.to_bytes()), lamports: account.lamports, data: account.data })
 }
 
 fn short_answer() -> ChainError {
@@ -350,6 +383,25 @@ mod tests {
         assert!(refreshed.first().unwrap().is_some());
         rpc.inner.state().store(address, absent);
         assert_eq!(rpc.accounts(&[address], Freshness::Live).await.unwrap(), refreshed);
+        assert_eq!(rpc.calls().get_multiple_accounts, 1);
+    }
+
+    /// A landing drops the cached copies of what it wrote, so the next read fetches them. A read from
+    /// before the landing is not stored.
+    #[tokio::test]
+    async fn a_landing_drops_what_it_wrote_and_refuses_an_older_read() {
+        let rpc = rpc(1, Duration::from_secs(60));
+        let (written, untouched) = (Address([1; 32]), Address([2; 32]));
+        let absent = |slot| Observed { account: None, slot, read_at: Instant::now() };
+        rpc.inner.state().store(written, absent(4));
+        rpc.inner.state().store(untouched, absent(4));
+
+        rpc.forget_written(&[written], 5);
+        rpc.inner.state().store(written, absent(4));
+
+        let read = rpc.accounts(&[written, untouched], Freshness::Live).await.unwrap();
+        assert!(read.first().unwrap().is_some(), "the read fetched the account that the landing wrote");
+        assert_eq!(read.get(1), Some(&None), "an account that the landing did not write stays cached");
         assert_eq!(rpc.calls().get_multiple_accounts, 1);
     }
 

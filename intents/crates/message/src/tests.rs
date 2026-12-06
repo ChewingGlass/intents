@@ -162,3 +162,15 @@ fn a_legacy_transaction_fits_one_packet() {
     assert!(compile(MessageVersion::Legacy).check_size().is_err());
     assert!(compile(MessageVersion::V1).check_size().is_ok());
 }
+
+/// A landed transaction names the static keys that it can write: the fee payer and each writable
+/// account, but no readonly account and no program.
+#[test]
+fn a_landed_transaction_names_the_keys_that_it_writes() {
+    let message = WireMessage::compile(&transaction(0), Hash::default(), MessageVersion::V0, &[]).unwrap();
+    let signed = message.signed(&[[0; 64], [0; 64]]).unwrap();
+
+    let keys = LandedKeys::read(&signed).unwrap();
+
+    assert_eq!(keys.written, [FEE_PAYER, Address([3; 32])]);
+}
