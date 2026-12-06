@@ -8,13 +8,16 @@ import type { Holding } from "@sdp/intents-command/model/holdings";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Link } from "@solana/ui/link";
-import { Fragment, type ReactNode, useEffect } from "react";
+import { Tabs } from "@solana/ui/tabs";
+import { useEffect, useState } from "react";
 
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
 import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
+import { AnyWallet } from "@/XRayAnyWallet";
+import { Call, Code, Stage } from "@/XRayParts";
 
 /// One command as the X-ray shows it: its preview, and once it landed, what the run returned.
 export interface XRaySource {
@@ -65,6 +68,7 @@ function useEscape(onClose: () => void) {
 export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: () => void }) {
   const shown = useShown(props.source, props.wallet);
   const { landed, ready } = props.source;
+  const [view, setView] = useState<"bunker" | "anyWallet">("bunker");
   useEscape(props.onClose);
 
   return (
@@ -100,78 +104,24 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
         </div>
       </header>
 
-      <ol className="grid gap-md lg:grid-cols-3">
-        <IntentStage shown={shown} />
-        <Signed shown={shown} />
-        <Enforced shown={shown} />
-      </ol>
+      <Tabs.Root value={view} onValueChange={setView} variant="pill" size="sm">
+        <Tabs.List>
+          <Tabs.Tab value="bunker">Bunker</Tabs.Tab>
+          <Tabs.Tab value="anyWallet">Any wallet</Tabs.Tab>
+          <Tabs.Indicator />
+        </Tabs.List>
+        <Tabs.Panel value="bunker">
+          <ol className="grid gap-md lg:grid-cols-3">
+            <IntentStage shown={shown} />
+            <Signed shown={shown} />
+            <Enforced shown={shown} />
+          </ol>
+        </Tabs.Panel>
+        <Tabs.Panel value="anyWallet">
+          <AnyWallet bunkerRequest={ready.planned.request} wallet={props.wallet} />
+        </Tabs.Panel>
+      </Tabs.Root>
     </section>
-  );
-}
-
-function Stage(props: { number: number; lead: string; calls?: ReactNode; children: ReactNode }) {
-  return (
-    <li className="flex min-w-0 flex-col gap-sm rounded-lg bg-elevated p-lg max-sm:p-md">
-      <div className="flex items-start gap-sm">
-        <span className="flex size-control-2xs shrink-0 items-center justify-center rounded-full bg-brand-subtle type-mono-xs text-brand">
-          {props.number}
-        </span>
-        <h3 className="type-body-md-strong">{props.lead}</h3>
-      </div>
-      {props.children}
-      {props.calls !== undefined && (
-        <div className="mt-auto flex flex-col gap-xs">{props.calls}</div>
-      )}
-    </li>
-  );
-}
-
-function Code(props: { children: string; label?: string }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-2xs">
-      {props.label !== undefined && <span className="type-body-xs text-subtle">{props.label}</span>}
-      <pre className="max-h-96 overflow-auto rounded-item bg-sunken p-sm type-mono-xs whitespace-pre-wrap text-strong wrap-anywhere">
-        {props.children}
-      </pre>
-    </div>
-  );
-}
-
-/// An id or a path, which breaks after a dot or a slash of its name, and before its version.
-function Breakable(props: { text: string }) {
-  const [name = "", version] = props.text.split("@");
-  const parts = name.split(/(?<=[./])/);
-
-  return (
-    <>
-      {parts.map((part, index) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: the parts of one fixed text.
-        <Fragment key={index}>
-          {part}
-          <wbr />
-        </Fragment>
-      ))}
-      {version !== undefined && <span className="whitespace-nowrap">@{version}</span>}
-    </>
-  );
-}
-
-/// A service call, folded until the person opens it.
-function Call(props: { call: string; request?: unknown; response?: unknown }) {
-  return (
-    <details className="rounded-item border border-default px-sm py-xs">
-      <summary className="cursor-pointer type-mono-xs text-brand">
-        <Breakable text={props.call} />
-      </summary>
-      <div className="flex flex-col gap-xs pt-xs">
-        {props.request !== undefined && (
-          <Code label="Request">{JSON.stringify(props.request, null, 2)}</Code>
-        )}
-        {props.response !== undefined && (
-          <Code label="Response">{JSON.stringify(props.response, null, 2)}</Code>
-        )}
-      </div>
-    </details>
   );
 }
 

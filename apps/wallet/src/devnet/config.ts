@@ -17,6 +17,9 @@ export const RPC_URL: string = import.meta.env.VITE_RPC_URL ?? PUBLIC_DEVNET;
 
 export const service = serviceClient(SERVICE_URL);
 
+/// The registry explorer (`apps/intents-playground`) that runs against the same service.
+export const REGISTRY_URL: string = import.meta.env.VITE_REGISTRY_URL ?? "http://localhost:5181";
+
 /// Every text runs through the service's Kora relay. Kora pays the network fee, and the vault pays
 /// the relay its quoted fee in the same transaction.
 export const RELAY_EXECUTION = { type: "relay", relay: "local-kora" } as const;

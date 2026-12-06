@@ -14,7 +14,8 @@ pnpm --filter bunker-wallet dev
 ```
 
 The dev server forwards `/api` to the service on port 8790. A build for the hosted demo reads
-`VITE_SERVICE_URL` and `VITE_RPC_URL`.
+`VITE_SERVICE_URL` and `VITE_RPC_URL`. The sidebar's Registry item opens `VITE_REGISTRY_URL`, which
+defaults to a registry explorer on port 5181. See `apps/intents-playground/README.md`.
 
 Public devnet closed its RPC faucet. On first connect, the page shows its fee payer's address. Fund
 it at faucet.solana.com, and the page moves the spare SOL into the vault.

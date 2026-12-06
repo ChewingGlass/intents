@@ -1,7 +1,10 @@
 import {
   RiAddLine,
+  RiBookOpenFill,
+  RiBookOpenLine,
   RiContactsBook3Fill,
   RiContactsBook3Line,
+  RiExternalLinkLine,
   RiFilter3Fill,
   RiFilter3Line,
   RiForbidLine,
@@ -21,6 +24,7 @@ import { icon } from "@solana/ui/icon";
 import { Menu } from "@solana/ui/menu";
 import { Sidebar } from "@solana/ui/sidebar";
 import { type ReactNode, useState } from "react";
+import { REGISTRY_URL } from "@/devnet/config";
 import { SCOPE_MODE_LABEL } from "@/devnet/scope";
 
 import type { MultisigAccount, WalletState } from "./data";
@@ -30,6 +34,7 @@ const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
 const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
 const TeamIcon = icon(RiTeamLine, RiTeamFill);
 const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
+const RegistryIcon = icon(RiBookOpenLine, RiBookOpenFill);
 
 export type Route =
   | { page: "wallet" }
@@ -169,6 +174,11 @@ export function AppSidebar(props: SidebarProps) {
 
         <Sidebar.Footer>
           <Sidebar.Group>
+            <Sidebar.Item href={REGISTRY_URL} target="_blank" rel="noreferrer">
+              <RegistryIcon />
+              Registry
+              <RiExternalLinkLine aria-label="Opens in a new tab" className="ms-auto text-subtle" />
+            </Sidebar.Item>
             <AccountMenu {...props} />
           </Sidebar.Group>
         </Sidebar.Footer>
