@@ -13,6 +13,17 @@ pub enum Refusal {
     NoWrappedSolSide,
     NoSolForWrappedRent,
     PriceLeftTickWindow,
+    NotAPosition,
+    PositionExists,
+    InvertedRange,
+    PriceOutsideTicks,
+    EmptyRange,
+    AmountsTooSmall,
+    NotPositionOwner,
+    PositionNotEmpty,
+    ShareOutOfRange,
+    SlippageOutOfRange,
+    NothingToRemove,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -27,6 +38,17 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NoWrappedSolSide => "noWrappedSolSide",
             Self::NoSolForWrappedRent => Common::NoSolForWrappedRent.code(),
             Self::PriceLeftTickWindow => "priceLeftTickWindow",
+            Self::NotAPosition => "notAPosition",
+            Self::PositionExists => "positionExists",
+            Self::InvertedRange => "invertedRange",
+            Self::PriceOutsideTicks => "priceOutsideTicks",
+            Self::EmptyRange => "emptyRange",
+            Self::AmountsTooSmall => "amountsTooSmall",
+            Self::NotPositionOwner => "notPositionOwner",
+            Self::PositionNotEmpty => "positionNotEmpty",
+            Self::ShareOutOfRange => "shareOutOfRange",
+            Self::SlippageOutOfRange => "slippageOutOfRange",
+            Self::NothingToRemove => "nothingToRemove",
         }
     }
 
@@ -41,6 +63,17 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::NoWrappedSolSide => "the swap trades SOL, and the pool has no wrapped SOL side",
             Self::NoSolForWrappedRent => Common::NoSolForWrappedRent.message(),
             Self::PriceLeftTickWindow => "the pool's price moved more than one tick array since the plan",
+            Self::NotAPosition => "the position is not the mint of an Orca Whirlpool position",
+            Self::PositionExists => "an account exists at the new position mint",
+            Self::InvertedRange => "the lower price is not below the upper price",
+            Self::PriceOutsideTicks => "a price is outside the prices that the pool's ticks reach",
+            Self::EmptyRange => "both prices round to the same tick of the pool's tick spacing",
+            Self::AmountsTooSmall => "the maximum amounts buy no liquidity in the range at the pool's price",
+            Self::NotPositionOwner => "the owner does not hold the position token",
+            Self::PositionNotEmpty => "the position still holds liquidity, fees or rewards",
+            Self::ShareOutOfRange => "the share is not between 1 and 10000 bps",
+            Self::SlippageOutOfRange => "the slippage is above 10000 bps",
+            Self::NothingToRemove => "the share of the position's liquidity is zero",
         }
     }
 }
@@ -85,6 +118,25 @@ mod tests {
                 "priceLeftTickWindow",
                 "the pool's price moved more than one tick array since the plan",
             ),
+            (Refusal::NotAPosition, "notAPosition", "the position is not the mint of an Orca Whirlpool position"),
+            (Refusal::PositionExists, "positionExists", "an account exists at the new position mint"),
+            (Refusal::InvertedRange, "invertedRange", "the lower price is not below the upper price"),
+            (
+                Refusal::PriceOutsideTicks,
+                "priceOutsideTicks",
+                "a price is outside the prices that the pool's ticks reach",
+            ),
+            (Refusal::EmptyRange, "emptyRange", "both prices round to the same tick of the pool's tick spacing"),
+            (
+                Refusal::AmountsTooSmall,
+                "amountsTooSmall",
+                "the maximum amounts buy no liquidity in the range at the pool's price",
+            ),
+            (Refusal::NotPositionOwner, "notPositionOwner", "the owner does not hold the position token"),
+            (Refusal::PositionNotEmpty, "positionNotEmpty", "the position still holds liquidity, fees or rewards"),
+            (Refusal::ShareOutOfRange, "shareOutOfRange", "the share is not between 1 and 10000 bps"),
+            (Refusal::SlippageOutOfRange, "slippageOutOfRange", "the slippage is above 10000 bps"),
+            (Refusal::NothingToRemove, "nothingToRemove", "the share of the position's liquidity is zero"),
         ];
 
         for (refusal, code, message) in pinned {

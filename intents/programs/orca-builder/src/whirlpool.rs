@@ -1,5 +1,5 @@
 //! The head of a Whirlpool pool account, in the layout of `orca_whirlpools_client` 8.0.0. The account
-//! holds the reward state after `token_vault_b`, which the builder does not read.
+//! holds the reward state after `fee_growth_global_b`, which the builder does not read.
 
 use bytemuck::{Pod, Zeroable};
 use pinocchio::address::Address;
@@ -27,16 +27,20 @@ pub struct WhirlpoolHeadV1 {
     pub fee_growth_global_a: [u8; 16],
     pub token_mint_b: [u8; 32],
     pub token_vault_b: [u8; 32],
+    pub fee_growth_global_b: [u8; 16],
 }
 
-const _: () = assert!(core::mem::size_of::<WhirlpoolHeadV1>() == 245);
+const _: () = assert!(core::mem::size_of::<WhirlpoolHeadV1>() == 261);
 const _: () = assert!(core::mem::align_of::<WhirlpoolHeadV1>() == 1);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, tick_spacing) == 41);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, tick_current_index) == 81);
+const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, sqrt_price) == 65);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, token_mint_a) == 101);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, token_vault_a) == 133);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, token_mint_b) == 181);
+const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, fee_growth_global_a) == 165);
 const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, token_vault_b) == 213);
+const _: () = assert!(core::mem::offset_of!(WhirlpoolHeadV1, fee_growth_global_b) == 245);
 
 impl ProgramAccount for WhirlpoolHeadV1 {
     const OWNER: Address = WHIRLPOOL_PROGRAM;
@@ -58,6 +62,18 @@ impl WhirlpoolHeadV1 {
 
     pub fn tick_current_index(&self) -> i32 {
         i32::from_le_bytes(self.tick_current_index)
+    }
+
+    pub fn sqrt_price(&self) -> u128 {
+        u128::from_le_bytes(self.sqrt_price)
+    }
+
+    pub fn fee_growth_global_a(&self) -> u128 {
+        u128::from_le_bytes(self.fee_growth_global_a)
+    }
+
+    pub fn fee_growth_global_b(&self) -> u128 {
+        u128::from_le_bytes(self.fee_growth_global_b)
     }
 
     pub fn mint_a(&self) -> Address {
