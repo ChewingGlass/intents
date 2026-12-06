@@ -27,6 +27,7 @@ solana-hash = "=4.6.0"
 
 # The workspace lints, except that `unsafe_code` is `deny`, not `forbid`. A WebAssembly export needs
 # `#[no_mangle]`, which the lint counts as unsafe, so each export allows it.
+# `scripts/lint-exceptions.sh` fails when this table differs from the workspace table in any other way.
 [lints.rust]
 unused_imports = "deny"
 dead_code = "warn"

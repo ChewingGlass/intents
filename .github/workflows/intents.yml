@@ -49,6 +49,10 @@ jobs:
       - name: Clippy with every target
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      # Lists each place where a lint is set aside, and fails when the verifier's lint table drifts.
+      - name: Lint exceptions
+        run: scripts/lint-exceptions.sh
+
       - name: Tests
         run: cargo test --workspace
 
@@ -107,6 +111,10 @@ jobs:
       - name: Clippy with every target
         working-directory: intents/programs
         run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Clippy of the private build
+        working-directory: intents/programs
+        run: cargo clippy -p private-earn --all-targets --features private -- -D warnings
 
       - name: Tests
         working-directory: intents/programs
