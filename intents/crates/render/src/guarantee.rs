@@ -139,7 +139,8 @@ impl<C: Chain> Values<'_, '_, C> {
         })
     }
 
-    /// "Other" when an outflow or a close of the same sender moves something. The sender's token
+    /// "Other" when an outflow or a close of the same sender moves something. The guards count the
+    /// SOL of each account that the sender can withdraw or close as the sender's. The sender's token
     /// accounts keep their authorities by rule 3 (`DESIGN.md`, 4.5) only when it signs.
     fn no_other_outflows(&self, from: &Address, all: &[Stated<'_>]) -> Result<String, RenderError> {
         let moves = all.iter().try_fold(false, |moves, condition| {
@@ -161,13 +162,16 @@ impl<C: Chain> Values<'_, '_, C> {
             false => String::new(),
         };
 
-        Ok(format!("No {other}SOL or token leaves {}{rent}{authorities}", self.name(from)))
+        Ok(format!(
+            "No {other}SOL or token leaves {}, nor SOL from an account that it can withdraw or close{rent}{authorities}",
+            self.name(from)
+        ))
     }
 
     /// The native kinds whose authorities rule 3 keeps, then the kinds that the implementation
-    /// declares, such as `mint, stake, nonce, upgrade and Kamino obligation`.
+    /// declares, such as `mint, stake, nonce, upgrade, lookup table, vote and Kamino obligation`.
     fn authority_kinds(&self) -> Result<String, RenderError> {
-        let native = ["mint", "stake", "nonce", "upgrade"].map(String::from);
+        let native = ["mint", "stake", "nonce", "upgrade", "lookup table", "vote"].map(String::from);
         let kinds: Vec<String> = native.into_iter().chain(self.declared_kind_names()?).collect();
 
         Ok(match kinds.split_last() {

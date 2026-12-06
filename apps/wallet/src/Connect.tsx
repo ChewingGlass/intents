@@ -46,7 +46,7 @@ Valid: 2026-12-04 05:26:33 to 05:31:22 UTC`;
 
 const SAMPLE_GUARANTEES = [
   "At most 0.5 SOL leaves your vault, plus account rent",
-  "No other SOL or token leaves your vault, except account rent, and its token accounts keep their owner, delegate and close authority",
+  "No other SOL or token leaves your vault, nor SOL from an account that it can withdraw or close, except account rent, and its token accounts keep their owner, delegate and close authority",
   "At least 0.5 SOL arrives in alice",
 ];
 

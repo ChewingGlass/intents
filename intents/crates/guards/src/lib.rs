@@ -22,9 +22,14 @@
 
 extern crate alloc;
 
+#[cfg(test)]
+mod attacks;
 mod controlled;
+mod fresh;
 mod guard;
 mod guards;
+mod kinds;
+mod lamports;
 mod snapshot;
 
 use core::fmt;
@@ -34,9 +39,10 @@ use alloc::vec::Vec;
 use sdp_intents_engine::EngineError;
 use sdp_intents_spec::{AccountRole, Address};
 
-pub use controlled::{declared_authorities_hold, KeptAuthorities};
+pub use controlled::{declared_authorities_hold, sol_controllers, KeptAuthorities};
 pub use guard::Guard;
 pub use guards::GuardedAccount;
+pub use lamports::sol_held;
 pub use snapshot::{Snapshot, SnapshotView};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

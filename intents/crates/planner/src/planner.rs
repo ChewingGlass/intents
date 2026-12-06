@@ -546,7 +546,7 @@ mod tests {
             [
                 format!("At most 100 {USDC} leaves {FROM}"),
                 format!(
-                    "No other SOL or token leaves {FROM}, and its token accounts keep their owner, delegate and close authority"
+                    "No other SOL or token leaves {FROM}, nor SOL from an account that it can withdraw or close, and its token accounts keep their owner, delegate and close authority"
                 ),
                 format!("At least 100 {USDC} arrives in {TO}"),
             ]

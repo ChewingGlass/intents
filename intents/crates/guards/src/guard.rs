@@ -37,6 +37,16 @@ impl Guard<'_, '_> {
         SnapshotView::parse(&bytes)?.holds(after)
     }
 
+    /// Fails unless the guards of rule 3 hold from `self.accounts` to `after`: the authorities of
+    /// each native kind, the supply of each mint of a kept key, and the accounts that held nothing.
+    /// The planner checks a simulation with it, as `assert_intent` checks the chain, because its
+    /// own check of the amounts reads the fee that the simulation charged.
+    pub fn authorities_hold(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
+        let bytes = Snapshot::of(&self.inputs()?.authority_guards()?, self.accounts)?.encode()?;
+
+        SnapshotView::parse(&bytes)?.holds(after)
+    }
+
     /// The resolved postconditions and the guarded accounts as they are before the span. A
     /// postcondition that reads a private input is the spender's wallet's to check, because it
     /// never goes onchain.

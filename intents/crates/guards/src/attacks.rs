@@ -1,0 +1,297 @@
+//! The invariant, as a table of attack shapes: the attacker controls every instruction of the span,
+//! and the only thing it cannot change is the signed intent. No signer input loses value or
+//! authority beyond what the postconditions state. Each row adds one account to an SPL Token
+//! transfer of 100 tokens from `FROM`, with its state before and after the span, and states whether
+//! the guards hold. The honest rows show what a normal use of the same account may still do.
+
+extern crate std;
+
+use alloc::vec::Vec;
+use std::string::String;
+
+use sdp_intents_compiler::Catalog;
+use sdp_intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
+use sdp_intents_engine::{associated_token_account, Payers, Recipe};
+use sdp_intents_spec::Address;
+
+use crate::kinds::{LOOKUP_TABLE_PROGRAM, STAKE_PROGRAM, SYSTEM_PROGRAM, UPGRADEABLE_LOADER, VOTE_PROGRAM};
+use crate::{Guard, GuardError, GuardedAccount};
+
+const FROM: Address = Address([1; 32]);
+const PAYER: Address = Address([2; 32]);
+const MINT: Address = Address([3; 32]);
+const SOURCE: Address = Address([4; 32]);
+const TO: Address = Address([6; 32]);
+const DESTINATION: Address = Address([8; 32]);
+const THIEF: Address = Address([9; 32]);
+const TARGET: Address = Address([10; 32]);
+const OTHER_MINT: Address = Address([11; 32]);
+const RENT: u64 = 2_039_280;
+const SOL: u64 = 1_000_000_000;
+
+#[derive(Clone)]
+struct State {
+    owner: Address,
+    lamports: u64,
+    data: Vec<u8>,
+}
+
+fn state(owner: Address, lamports: u64, data: Vec<u8>) -> State {
+    State { owner, lamports, data }
+}
+
+fn absent() -> State {
+    state(SYSTEM_PROGRAM, 0, Vec::new())
+}
+
+fn token(mint: Address, owner: Address, amount: u64) -> Vec<u8> {
+    [&mint.0[..], &owner.0, &amount.to_le_bytes(), &[0; 165 - 72]].concat()
+}
+
+/// A token account with `delegate` and `close` set.
+fn token_with(owner: Address, delegate: Option<Address>, close: Option<Address>) -> Vec<u8> {
+    let option = |key: Option<Address>| key.map_or([0u8; 36].to_vec(), |key| [&[1, 0, 0, 0][..], &key.0].concat());
+
+    [&OTHER_MINT.0[..], &owner.0, &0u64.to_le_bytes(), &option(delegate), &[1], &[0; 12], &[0; 8], &option(close)]
+        .concat()
+}
+
+fn mint(authority: Address, supply: u64) -> Vec<u8> {
+    [&[1, 0, 0, 0][..], &authority.0, &supply.to_le_bytes(), &[6, 1], &[0; 36]].concat()
+}
+
+/// A Token-2022 mint with one extension of `kind` whose value is `value`.
+fn extended_mint(authority: Address, kind: u16, value: &[u8]) -> Vec<u8> {
+    let len = u16::try_from(value.len()).unwrap();
+
+    [&mint(authority, 0)[..], &[0; 165 - 82], &[1], &kind.to_le_bytes(), &len.to_le_bytes(), value].concat()
+}
+
+fn nonce(authority: Address, value: u8) -> Vec<u8> {
+    [&[1, 0, 0, 0, 1, 0, 0, 0][..], &authority.0, &[value; 32], &5_000u64.to_le_bytes()].concat()
+}
+
+fn stake(withdrawer: Address) -> Vec<u8> {
+    [&[2, 0, 0, 0][..], &[0; 8], &FROM.0, &withdrawer.0, &[0; 200 - 76]].concat()
+}
+
+fn lookup_table(authority: Address, extended: u8) -> Vec<u8> {
+    [&[1, 0, 0, 0][..], &[0xff; 8], &[extended; 8], &[0], &[1], &authority.0, &[0; 2], &[5; 32]].concat()
+}
+
+fn vote(withdrawer: Address) -> Vec<u8> {
+    [&[2, 0, 0, 0][..], &[5; 32], &withdrawer.0, &[0; 100]].concat()
+}
+
+fn buffer(authority: Address) -> Vec<u8> {
+    [&[1, 0, 0, 0][..], &[1], &authority.0, &[0xaa; 16]].concat()
+}
+
+fn ata(owner: &Address, token_program: &Address) -> Address {
+    associated_token_account(owner, &OTHER_MINT, token_program).unwrap()
+}
+
+/// The SPL Token transfer of 100 tokens from `FROM` to `TO`, with the rent payer `PAYER`.
+fn documents() -> [Vec<u8>; 3] {
+    let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
+        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
+    );
+    let base58 = |address: Address| bs58::encode(address.0).into_string();
+    let interface = include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json");
+    let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
+    let implementation = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json");
+    let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
+    let intent = include_str!("../../../fixtures/intents/spl-token-transfer.json")
+        .replace("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", &base58(FROM))
+        .replace("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", &base58(MINT))
+        .replace("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", &base58(TO));
+
+    [interface, implementation, catalog.compile_intent(&intent).unwrap().bytes]
+}
+
+fn account(address: Address, state: &State) -> GuardedAccount<'_> {
+    GuardedAccount { address, owner: state.owner, lamports: state.lamports, data: &state.data }
+}
+
+/// The guards of the transfer with one more account at `at`, from `before` to `after`.
+fn holds(at: Address, before: &State, after: &State) -> Result<(), GuardError> {
+    let [interface, implementation, intent] = documents();
+    let payers = Payers { fee: &PAYER, rent: &PAYER };
+    let recipe = Recipe::parse(&interface, &implementation, &intent, payers).unwrap();
+    let signers = [PAYER, FROM];
+    let (source, source_after) = (token(MINT, FROM, 300_000_000), token(MINT, FROM, 200_000_000));
+    let (destination, destination_after) = (token(MINT, TO, 7), token(MINT, TO, 100_000_007));
+    let held = |data: Vec<u8>| state(TOKEN_PROGRAM, RENT, data);
+    let (source, source_after) = (held(source), held(source_after));
+    let (destination, destination_after) = (held(destination), held(destination_after));
+    let payer = state(SYSTEM_PROGRAM, 10 * SOL, Vec::new());
+    let accounts_before =
+        [account(SOURCE, &source), account(DESTINATION, &destination), account(PAYER, &payer), account(at, before)];
+    let accounts_after = [
+        account(SOURCE, &source_after),
+        account(DESTINATION, &destination_after),
+        account(PAYER, &payer),
+        account(at, after),
+    ];
+    let guard = Guard { recipe: &recipe, outputs: &[], accounts: &accounts_before, rent_cap: 0, signers: &signers };
+
+    guard.holds(&accounts_after)
+}
+
+struct Row {
+    name: &'static str,
+    at: Address,
+    before: State,
+    after: State,
+    holds: bool,
+}
+
+fn row(name: &'static str, before: State, after: State, holds: bool) -> Row {
+    Row { name, at: TARGET, before, after, holds }
+}
+
+/// A row whose account is the transfer's mint, which the inflow names.
+fn mint_row(name: &'static str, before: State, after: State, holds: bool) -> Row {
+    Row { name, at: MINT, before, after, holds }
+}
+
+fn rows() -> Vec<Row> {
+    let system = |lamports, data| state(SYSTEM_PROGRAM, lamports, data);
+    let t22 = |data: Vec<u8>| state(TOKEN_2022_PROGRAM, RENT, data);
+    let token_state = |data: Vec<u8>| state(TOKEN_PROGRAM, RENT, data);
+
+    alloc::vec![
+        row("a nonce advances", system(3 * SOL, nonce(FROM, 1)), system(3 * SOL, nonce(FROM, 2)), true),
+        row("a nonce withdrawal", system(3 * SOL, nonce(FROM, 1)), system(RENT, nonce(FROM, 1)), false),
+        row("a nonce's authority passes", system(3 * SOL, nonce(FROM, 1)), system(3 * SOL, nonce(THIEF, 1)), false),
+        row(
+            "a stake withdrawal",
+            state(STAKE_PROGRAM, 5 * SOL, stake(FROM)),
+            state(STAKE_PROGRAM, RENT, stake(FROM)),
+            false
+        ),
+        row(
+            "a stake's withdrawer passes",
+            state(STAKE_PROGRAM, SOL, stake(FROM)),
+            state(STAKE_PROGRAM, SOL, stake(THIEF)),
+            false
+        ),
+        row("an empty token account closes", token_state(token(OTHER_MINT, FROM, 0)), absent(), false),
+        row(
+            "an empty token account passes",
+            token_state(token(OTHER_MINT, FROM, 0)),
+            token_state(token(OTHER_MINT, THIEF, 0)),
+            false
+        ),
+        mint_row("a mint grows by the inflow", token_state(mint(FROM, 5)), token_state(mint(FROM, 100_000_005)), true),
+        mint_row(
+            "a mint grows past the inflow",
+            token_state(mint(FROM, 5)),
+            token_state(mint(FROM, 100_000_006)),
+            false
+        ),
+        mint_row("a mint's authority passes", token_state(mint(FROM, 5)), token_state(mint(THIEF, 5)), false),
+        row("a new account of FROM with a delegate", absent(), token_state(token_with(FROM, Some(THIEF), None)), false),
+        row(
+            "a new account of FROM with a close authority",
+            absent(),
+            token_state(token_with(FROM, None, Some(THIEF))),
+            false
+        ),
+        row("a new account of FROM", absent(), token_state(token_with(FROM, None, None)), true),
+        row("a new account of another key", absent(), token_state(token_with(THIEF, Some(TO), None)), true),
+        row("a new mint of FROM past the inflows", absent(), token_state(mint(FROM, 1)), false),
+        row(
+            "a funded address becomes FROM's account with a delegate",
+            system(SOL, Vec::new()),
+            token_state(token_with(FROM, Some(THIEF), None)),
+            false
+        ),
+        row(
+            "a permanent delegate passes",
+            t22(extended_mint(FROM, 12, &FROM.0)),
+            t22(extended_mint(FROM, 12, &THIEF.0)),
+            false
+        ),
+        row(
+            "a transfer hook program changes",
+            t22(extended_mint(FROM, 14, &[FROM.0, [0; 32]].concat())),
+            t22(extended_mint(FROM, 14, &[FROM.0, THIEF.0].concat())),
+            false
+        ),
+        row(
+            "a metadata pointer moves",
+            t22(extended_mint(FROM, 18, &[FROM.0, [5; 32]].concat())),
+            t22(extended_mint(FROM, 18, &[FROM.0, THIEF.0].concat())),
+            false
+        ),
+        row("a mint closes to another key", t22(extended_mint(THIEF, 3, &FROM.0)), absent(), false),
+        row("a mint with another key's close authority closes", t22(extended_mint(THIEF, 3, &THIEF.0)), absent(), true),
+        row(
+            "a lookup table is extended",
+            state(LOOKUP_TABLE_PROGRAM, SOL, lookup_table(FROM, 1)),
+            state(LOOKUP_TABLE_PROGRAM, SOL, lookup_table(FROM, 2)),
+            true
+        ),
+        row(
+            "a lookup table's authority passes",
+            state(LOOKUP_TABLE_PROGRAM, SOL, lookup_table(FROM, 1)),
+            state(LOOKUP_TABLE_PROGRAM, SOL, lookup_table(THIEF, 1)),
+            false
+        ),
+        row(
+            "a lookup table closes to another key",
+            state(LOOKUP_TABLE_PROGRAM, SOL, lookup_table(FROM, 1)),
+            absent(),
+            false
+        ),
+        row(
+            "a vote account's withdrawer passes",
+            state(VOTE_PROGRAM, SOL, vote(FROM)),
+            state(VOTE_PROGRAM, SOL, vote(THIEF)),
+            false
+        ),
+        row(
+            "a vote account pays out",
+            state(VOTE_PROGRAM, 2 * SOL, vote(FROM)),
+            state(VOTE_PROGRAM, SOL, vote(FROM)),
+            false
+        ),
+        row(
+            "a buffer's authority passes",
+            state(UPGRADEABLE_LOADER, SOL, buffer(FROM)),
+            state(UPGRADEABLE_LOADER, SOL, buffer(THIEF)),
+            false
+        ),
+        row("a buffer closes to another key", state(UPGRADEABLE_LOADER, SOL, buffer(FROM)), absent(), false),
+    ]
+}
+
+#[test]
+fn no_signer_loses_value_or_authority_beyond_its_postconditions() {
+    let failures: Vec<String> = rows()
+        .into_iter()
+        .filter_map(|row| {
+            let result = holds(row.at, &row.before, &row.after);
+            let expected = if row.holds { Ok(()) } else { Err(GuardError::Violated) };
+
+            (result != expected).then(|| std::format!("{}: {result:?}", row.name))
+        })
+        .collect();
+
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The sender's associated token account, created in the span, may not end with another owner. An
+/// account at another address may.
+#[test]
+fn a_new_associated_token_account_of_a_signer_keeps_its_owner() {
+    let token_state = |program: Address| state(program, RENT, token_with(THIEF, None, None));
+
+    for program in [TOKEN_PROGRAM, TOKEN_2022_PROGRAM] {
+        assert_eq!(holds(ata(&FROM, &program), &absent(), &token_state(program)), Err(GuardError::Violated));
+        assert_eq!(holds(ata(&THIEF, &program), &absent(), &token_state(program)), Ok(()));
+    }
+
+    assert_eq!(holds(TARGET, &absent(), &token_state(TOKEN_PROGRAM)), Ok(()), "not an associated token account");
+}
