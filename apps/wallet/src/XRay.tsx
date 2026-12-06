@@ -1,4 +1,4 @@
-// "Show how this works": one command in four stages, read from the plan, the definitions, the signed
+// "Show how this works": one command in three stages, read from the plan, the definitions, the signed
 // text and the guarantees, so no action has code here. The panel sets the dark mode of the design
 // system on itself, so it reads the same in both modes.
 
@@ -18,9 +18,8 @@ import { short } from "@/addresses";
 import type { WalletState } from "@/data";
 import { explorerTransaction } from "@/devnet/config";
 import { implementationDocument } from "@/devnet/documents";
-import { describeUnknown } from "@/devnet/errors";
 import type { LandedCommand, LandedRun, ReadyPreview } from "@/Flow";
-import { appliesText, type CoveredGuarantee, coveredGuarantees, type Naming } from "@/model/xray";
+import { type CoveredGuarantee, coveredGuarantees, type Naming } from "@/model/xray";
 import { inputAddresses, namedText, nameText, shownName } from "@/names";
 import { shownToken, unitsQuantity } from "@/TokenMark";
 import type { Holding } from "@/tokens";
@@ -38,8 +37,6 @@ export interface XRaySource {
 interface Shown {
   source: XRaySource;
   implementation: ImplementationDefinition | undefined;
-  /// Why the implementation document has no value yet: the service is reading it, or it failed.
-  reading: string;
   naming: Naming;
   named: (text: string) => string;
 }
@@ -57,9 +54,6 @@ function useShown(source: XRaySource, wallet: WalletState): Shown {
   return {
     source,
     implementation: document.data,
-    reading: document.isError
-      ? `The service did not give the implementation: ${describeUnknown(document.error)}`
-      : "Reading the implementation…",
     naming: {
       name: (address) => nameText(shownName(address, wallet, holdings)),
       decimals: (mint) => shownToken(mint, wallet, holdings, ready.decimals).decimals,
@@ -117,9 +111,8 @@ export function XRay(props: { source: XRaySource; wallet: WalletState; onClose: 
         </div>
       </header>
 
-      <ol className="grid gap-md lg:grid-cols-2">
+      <ol className="grid gap-md lg:grid-cols-3">
         <IntentStage shown={shown} />
-        <Matched shown={shown} />
         <Signed shown={shown} />
         <Enforced shown={shown} />
       </ol>
@@ -193,35 +186,15 @@ function Call(props: { call: string; request?: unknown; response?: unknown }) {
   );
 }
 
+/// The implementation is chosen before the intent is built, so its calls fold under the intent.
 function IntentStage({ shown }: { shown: Shown }) {
-  const { planned } = shown.source.ready;
+  const { matched, planned } = shown.source.ready;
+  const { chosen } = matched;
 
   return (
     <Stage
       number={1}
       lead="This is the intent."
-      calls={<Call call="POST /v1/intents" request={planned.request} response={planned.answer} />}
-    >
-      <Code>{JSON.stringify(planned.intent, null, 2)}</Code>
-    </Stage>
-  );
-}
-
-function Matched({ shown }: { shown: Shown }) {
-  const { matched } = shown.source.ready;
-  const { chosen } = matched;
-  const applies = shown.implementation?.applies ?? [];
-  const why =
-    shown.implementation === undefined
-      ? shown.reading
-      : applies.length === 0
-        ? "It applies to any inputs."
-        : `It applies because ${applies.map((check) => appliesText(check, shown.naming)).join(", and ")}.`;
-
-  return (
-    <Stage
-      number={2}
-      lead="The registry matches it to an implementation."
       calls={
         <>
           <Call
@@ -236,20 +209,21 @@ function Matched({ shown }: { shown: Shown }) {
         </>
       }
     >
-      <div className="flex min-w-0 flex-col gap-2xs rounded-item border border-brand bg-brand-subtle p-sm">
-        <span className="type-mono-sm text-brand">
-          <Breakable text={`${chosen.id}@${chosen.version}`} />
-        </span>
-        <span className="type-body-sm">{why}</span>
-      </div>
+      <Code>{JSON.stringify(planned.intent, null, 2)}</Code>
     </Stage>
   );
 }
 
 function Signed({ shown }: { shown: Shown }) {
+  const { planned } = shown.source.ready;
+
   return (
-    <Stage number={3} lead="It renders as the message you sign.">
-      <Code>{shown.source.ready.planned.text.text}</Code>
+    <Stage
+      number={2}
+      lead="We post it, and it renders as the message you sign."
+      calls={<Call call="POST /v1/intents" request={planned.request} response={planned.answer} />}
+    >
+      <Code>{planned.text.text}</Code>
     </Stage>
   );
 }
@@ -281,7 +255,7 @@ function Enforced({ shown }: { shown: Shown }) {
 
   return (
     <Stage
-      number={4}
+      number={3}
       lead="The chain rebuilds the transaction and checks the guarantees."
       calls={
         <Call call="POST /v1/intents/continue" request={continued} response={landed?.answer} />

@@ -268,7 +268,7 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
   }
 }
 
-const TYPE = "type-body-xl py-sm max-sm:type-body-lg";
+const TYPE = "type-body-lg py-xs max-sm:type-body-md";
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 export function CommandLine(props: Props) {
@@ -287,8 +287,8 @@ export function CommandLine(props: Props) {
 
   return (
     <div className="flex flex-col gap-sm">
-      <div className="flex min-h-18 items-center gap-sm rounded-floating border-[1.5px] border-content-strong bg-elevated py-xs ps-xl pe-xs shadow-elevation-2 max-sm:min-h-15 max-sm:py-2xs max-sm:ps-md max-sm:pe-2xs">
-        <RiArrowRightLine aria-hidden className="size-icon-md shrink-0 text-subtle max-sm:hidden" />
+      <div className="flex min-h-14 items-center gap-sm rounded-lg border border-default bg-elevated py-2xs ps-lg pe-2xs shadow-elevation-1 focus-within:border-brand max-sm:min-h-12 max-sm:ps-md">
+        <RiArrowRightLine aria-hidden className="size-icon-sm shrink-0 text-subtle max-sm:hidden" />
         <div className="relative min-w-0 flex-1">
           <Overlay
             ref={overlay}
@@ -368,12 +368,12 @@ function SignButton(props: { flow: Flow; ready: boolean }) {
 
   return (
     <Button
-      size="xl"
+      size="lg"
       aria-label={label}
       disabled={!props.ready}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.flow.sign}
-      className="shrink-0 max-sm:w-control-xl max-sm:px-0"
+      className="shrink-0 max-sm:w-control-lg max-sm:px-0"
     >
       <span className="max-sm:hidden">{label}</span>
       <RiArrowRightLine aria-hidden className="sm:hidden" />
