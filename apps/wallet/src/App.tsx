@@ -299,7 +299,7 @@ function WalletPage(props: {
     >
       <BalanceCards wallet={props.wallet} />
       <IntentPanel {...props} scope={{ kind: "wallet" }} />
-      <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={props.wallet.holdings} before={props.before} />
           <Positions wallet={props.wallet} />
