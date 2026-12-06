@@ -1841,8 +1841,8 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | :-- | :-- |
 | Document | 10,000 bytes, so a version account fits a 10,240-byte CPI allocation |
 | Byte pool, template | 4,096 and 256 bytes |
-| Inputs, outputs, postconditions, literals | 16, 8, 8, 16 |
-| Reads, read inputs, compute nodes, read bindings | 4, 16, 64, 4 |
+| Inputs, outputs, postconditions, literals | 32, 32, 16, 32 |
+| Reads, read inputs, compute nodes, read bindings | 8, 32, 64, 8 |
 | `applies` hints | 4 |
 | Funder slots, account kinds, authorities | 8, 4, 8 |
 | Data prefix, discriminator, tag, kind name | 8, 8, 4, and 32 bytes |
@@ -1851,6 +1851,9 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | `hasOne` depth, builder rounds | 4, 4 |
 | Flow steps, step inputs, conditions | 8, 128, 16 |
 | Events, event fields, event types, event filters, outcomes, outcome outputs | 8, 64, 64, 16, 4, 32 |
+
+A flow's step output packs the step in the high 3 bits of its index and the output in the low 5, so
+8 steps of 32 outputs fit one byte. A `const` assertion ties both limits to the packing.
 
 ### 4.10 Registry
 

@@ -15,10 +15,12 @@ use crate::{Circuit, Implementation, Interface, PoolRefV1, RecipeKind, SpecError
 pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
 pub const TEMPLATE_BYTES: usize = 256;
-pub const INPUTS: usize = 16;
-pub const OUTPUTS: usize = 8;
-pub const POST_CONDITIONS: usize = 8;
-pub const LITERALS: usize = 16;
+pub const INPUTS: usize = 32;
+/// A flow's `StepOutput` value packs the output in the low 5 bits of its index (`StepValue`).
+pub const OUTPUTS: usize = 32;
+pub const POST_CONDITIONS: usize = 16;
+pub const LITERALS: usize = 32;
+/// The engine's `Recipe` holds a slot for each owner hint, and the registry holds a `Recipe` on its stack.
 pub const APPLIES: usize = 4;
 pub const ADDRESSES: usize = 32;
 pub const ACCOUNTS: usize = 32;
@@ -38,8 +40,8 @@ pub const EVENT_FILTERS: usize = 16;
 pub const OUTCOMES: usize = 4;
 pub const OUTCOME_OUTPUTS: usize = 32;
 pub const SOURCES: usize = 8;
-pub const READS: usize = 4;
-pub const READ_INPUTS: usize = 16;
+pub const READS: usize = 8;
+pub const READ_INPUTS: usize = 32;
 pub const COMPUTE_NODES: usize = 64;
 pub const FUNDER_SLOTS: usize = 8;
 pub const ACCOUNT_KINDS: usize = 4;
@@ -299,6 +301,52 @@ pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {
 mod tests {
     use super::*;
     use crate::test_support::Fixture;
+
+    /// A change to a limit changes which documents `publish` accepts, so each value is pinned here.
+    #[test]
+    fn the_limits_are_pinned() {
+        let limits = [
+            DOCUMENT_BYTES,
+            POOL_BYTES,
+            TEMPLATE_BYTES,
+            INPUTS,
+            OUTPUTS,
+            POST_CONDITIONS,
+            LITERALS,
+            APPLIES,
+            ADDRESSES,
+            ACCOUNTS,
+            SEEDS,
+            INSTRUCTIONS,
+            INSTRUCTION_ACCOUNTS,
+            SEGMENTS,
+            NAMES,
+            STEPS,
+            STEP_INPUTS,
+            CONDITIONS,
+            EVENTS,
+            EVENT_FIELDS,
+            EVENT_TYPES,
+            EVENT_FILTERS,
+            OUTCOMES,
+            OUTCOME_OUTPUTS,
+            SOURCES,
+            READS,
+            READ_INPUTS,
+            COMPUTE_NODES,
+            FUNDER_SLOTS,
+            ACCOUNT_KINDS,
+            AUTHORITIES,
+        ];
+
+        assert_eq!(
+            limits,
+            [
+                10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 128, 16, 8, 64, 64, 16, 4, 32,
+                8, 8, 32, 64, 8, 4, 8
+            ]
+        );
+    }
 
     #[test]
     fn every_table_has_a_limit() {

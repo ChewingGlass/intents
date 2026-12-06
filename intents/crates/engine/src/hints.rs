@@ -10,8 +10,7 @@ use crate::resolve::Addresses;
 use crate::value::Context;
 use crate::{Chain, EngineError};
 
-/// An implementation has at most 4 `applies` checks.
-const MAX_HINTS: usize = 4;
+const MAX_HINTS: usize = sdp_intents_spec::limits::APPLIES;
 
 /// The hint accounts whose data the chain does not hold yet.
 #[derive(Default)]

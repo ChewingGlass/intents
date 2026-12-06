@@ -43,10 +43,13 @@ pub const NO_CONDITION: u8 = u8::MAX;
 /// The facts that a step's plan fixes, by `StepFact` index.
 pub const STEP_FACT_NULLIFIERS: u8 = 0;
 
-/// A `StepOutput` or `StepFact` value names its step in the high five bits of its index and the
-/// output or the fact in the low three.
-const STEP_SHIFT: u8 = 3;
+/// A `StepOutput` or `StepFact` value names its step in the high three bits of its index and the
+/// output or the fact in the low five.
+const STEP_SHIFT: u8 = 5;
 const PER_STEP: u8 = 1 << STEP_SHIFT;
+
+const _: () = assert!(crate::limits::OUTPUTS <= 1usize << STEP_SHIFT);
+const _: () = assert!(crate::limits::STEPS <= 1usize << (8 - STEP_SHIFT));
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -392,8 +395,10 @@ mod tests {
         let value = StepValue { step: 2, item: STEP_FACT_NULLIFIERS };
         let index = value.index().unwrap();
 
-        assert_eq!(index, 16);
+        assert_eq!(index, 64);
         assert_eq!(StepValue::of(ValueRef { source: ValueSource::StepFact, index }), Some(value));
-        assert_eq!(StepValue { step: 0, item: 8 }.index(), None);
+        assert_eq!(StepValue { step: 7, item: 31 }.index(), Some(255));
+        assert_eq!(StepValue { step: 0, item: 32 }.index(), None);
+        assert_eq!(StepValue { step: 8, item: 0 }.index(), None);
     }
 }
