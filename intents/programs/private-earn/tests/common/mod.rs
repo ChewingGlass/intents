@@ -1,7 +1,6 @@
 //! A LiteSVM with the ring program, and what its tests share.
 
-// Each test binary uses a part of this module.
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test file uses part of the shared helpers")]
 
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;

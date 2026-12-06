@@ -37,17 +37,18 @@ pub fn index_address(kind: DocumentKind, organization: &Address, name: &str) -> 
     Address::find_program_address(&[b"index", &[kind.into()], organization.as_ref(), &name_hash(name)], &registry::ID).0
 }
 
-pub fn version_address(kind: DocumentKind, organization: &Address, name: &str, version: &SemverV1) -> Address {
+/// The version account of a document, or `None` for an intent, which has none.
+pub fn version_address(kind: DocumentKind, organization: &Address, name: &str, version: &SemverV1) -> Option<Address> {
     let seed: &[u8] = match kind {
         DocumentKind::Interface => b"interface",
         DocumentKind::Implementation => b"implementation",
         DocumentKind::Circuit => b"circuit",
-        DocumentKind::Intent => unreachable!("an intent has no version account"),
+        DocumentKind::Intent => return None,
     };
     let seeds: [&[u8]; 6] =
         [seed, organization.as_ref(), &name_hash(name), &version.major.0, &version.minor.0, &version.patch.0];
 
-    Address::find_program_address(&seeds, &registry::ID).0
+    Some(Address::find_program_address(&seeds, &registry::ID).0)
 }
 
 pub fn buffer_address(writer: &Address, buffer_id: u32) -> Address {

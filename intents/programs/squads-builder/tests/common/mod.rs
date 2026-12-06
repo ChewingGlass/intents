@@ -1,7 +1,7 @@
 //! A Squads v4 multisig on the mainnet program in LiteSVM, with the squads builder beside it, and
 //! the staged call of the builder, as a simulation of the planner runs it.
 
-#![allow(dead_code)]
+#![allow(dead_code, reason = "each test file uses part of the shared helpers")]
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};

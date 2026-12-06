@@ -206,7 +206,8 @@ fn publish_refuses_a_wrong_hash_a_wrong_signer_and_another_name() {
         index,
         buffer,
         buffer_writer: authority,
-        version: client::version_address(DocumentKind::Interface, &organization.address, INTERFACE, &version(1, 0, 0)),
+        version: client::version_address(DocumentKind::Interface, &organization.address, INTERFACE, &version(1, 0, 0))
+            .unwrap(),
         interface_index: None,
         lower_version: None,
         higher_version: None,

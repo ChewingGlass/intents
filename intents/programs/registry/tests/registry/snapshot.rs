@@ -80,7 +80,7 @@ fn snapshot_at_a_signer_wallet_is_refused() {
     let mut setup = setup().unwrap();
     let relay = setup.relay.pubkey();
     let victim = setup.victim.pubkey();
-    let plan = prepare(&setup.svm, &transfer(&setup, &relay, SOL / 10, &relay).unwrap()).unwrap();
+    let plan = prepare(&setup.svm, &transfer(&setup, &relay, SOL.div_euclid(10), &relay).unwrap()).unwrap();
     let mut attack = snapshot_at(&plan, 0, &victim).unwrap();
     attack.transaction.instructions.insert(0, system_transfer(&victim, &relay, 1));
     let before = lamports(&setup.svm, &victim);
@@ -101,7 +101,7 @@ fn snapshot_at_a_signer_of_another_segment_is_refused() {
     let relay = setup.relay.pubkey();
     let victim = setup.victim.pubkey();
     let honest = transfer(&setup, &victim, SOL, &relay).unwrap();
-    let relays_own = transfer(&setup, &relay, SOL / 10, &relay).unwrap();
+    let relays_own = transfer(&setup, &relay, SOL.div_euclid(10), &relay).unwrap();
     let plan = prepare_intents(&setup.svm, &[&honest, &relays_own]).unwrap();
     let attack = snapshot_at(&plan, 1, &victim).unwrap();
     let signers = [&setup.relay, &setup.victim];
@@ -145,7 +145,7 @@ fn check_with_snapshot(setup: &Setup, plan: &Plan, snapshot: &Address) -> Result
 fn a_check_refuses_a_signer_snapshot_that_holds_lamports() {
     let mut setup = setup().unwrap();
     let relay = setup.relay.pubkey();
-    let plan = prepare(&setup.svm, &transfer(&setup, &relay, SOL / 10, &relay).unwrap()).unwrap();
+    let plan = prepare(&setup.svm, &transfer(&setup, &relay, SOL.div_euclid(10), &relay).unwrap()).unwrap();
     let before = lamports(&setup.svm, &setup.victim.pubkey());
 
     let wallet = check_with_snapshot(&setup, &plan, &setup.victim.pubkey()).unwrap();

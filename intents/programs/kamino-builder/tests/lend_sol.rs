@@ -3,7 +3,7 @@
 //! through a wrapped SOL account, the wrapped SOL path, and refusals. Each plan is sent, signed by
 //! the owner, and a separate fee payer pays the fee and the rent.
 
-#[allow(dead_code)]
+#[allow(dead_code, reason = "each test file uses part of the shared helpers")]
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};
@@ -38,7 +38,7 @@ const SOL_WITHDRAW_IMPLEMENTATION: &str =
 
 const SOL: u64 = 1_000_000_000;
 /// Lamports that the owner holds besides its SOL to deposit, for the rent of a wrapped SOL account.
-const OWNER_FLOAT: u64 = SOL / 100;
+const OWNER_FLOAT: u64 = SOL.div_euclid(100);
 
 /// What the owner holds before the plan. A zero token amount has no token account.
 struct Holdings {

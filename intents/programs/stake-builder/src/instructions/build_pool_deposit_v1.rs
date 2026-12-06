@@ -34,7 +34,7 @@ const MAX_TRANSACTION_ACCOUNTS: usize = 64;
 const ACCOUNTS_BESIDE_STAKE: usize = 16;
 const MAX_UPDATE_VALIDATORS: usize = 24;
 
-#[allow(clippy::arithmetic_side_effects)]
+#[allow(clippy::arithmetic_side_effects, reason = "a constant that overflows fails the build")]
 const _: () = assert!(2 * MAX_UPDATE_VALIDATORS + ACCOUNTS_BESIDE_STAKE == MAX_TRANSACTION_ACCOUNTS);
 
 /// The accounts of `chewing.glass/splStakePool.liquid`, in its order.

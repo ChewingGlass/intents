@@ -1,7 +1,7 @@
 //! The reader against `read_position_v1` in LiteSVM, over the mainnet USDC vault of the plan tests:
 //! the owner's shares, what they are worth, and both mints.
 
-#[allow(dead_code)]
+#[allow(dead_code, reason = "each test file uses part of the shared helpers")]
 mod common;
 
 use anchor_v2_testing::Signer;

@@ -244,7 +244,7 @@ fn a_relayed_intent_spends_the_relayers_lamports() {
         r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/system.token.transfer@^1",
              "inputs": {{ "from": "{relayer_address}", "to": "{thief}", "mint": "11111111111111111111111111111111", "amount": "{}" }} }}"#,
-        SOL / 2
+        SOL.div_euclid(2)
     );
     let documents = compile(
         &setup.organization,

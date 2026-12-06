@@ -81,7 +81,7 @@ impl Organization {
         let buffer = write_buffer(svm, authority, document)?;
         let index = self.index(target.kind, name);
         let neighbour = |entry: Option<&registry::state::index::VersionEntryV1>| {
-            entry.map(|entry| {
+            entry.and_then(|entry| {
                 let version = bytemuck::cast::<registry::state::wire::SemverV1, SemverV1>(entry.version);
 
                 client::version_address(target.kind, &self.address, name, &version)
@@ -105,7 +105,8 @@ impl Organization {
             index,
             buffer,
             buffer_writer: authority.pubkey(),
-            version: client::version_address(target.kind, &self.address, name, &target.version),
+            version: client::version_address(target.kind, &self.address, name, &target.version)
+                .ok_or_else(|| failure("an intent has no version account".to_owned()))?,
             interface_index,
             lower_version: neighbours.0,
             higher_version: neighbours.1,

@@ -36,7 +36,7 @@ fn the_creator_makes_a_two_of_three_multisig_at_the_create_key() {
 
     let multisig = squads::multisig_address(&spec(&create_key.pubkey())).unwrap();
     let data = squad.svm.get_account(&common::solana(&multisig)).unwrap().data;
-    let threshold = data.get(THRESHOLD_OFFSET..THRESHOLD_OFFSET + 2).unwrap();
+    let threshold = &data[THRESHOLD_OFFSET..THRESHOLD_OFFSET + 2];
     assert_eq!(threshold, &2u16.to_le_bytes()[..]);
     assert!(members.iter().all(|member| data.windows(32).any(|window| window == member.0)));
 }

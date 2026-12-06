@@ -93,7 +93,7 @@ fn builds_the_instructions_that_anchor_builds() {
     );
 
     let version_account =
-        client::version_address(DocumentKind::Implementation, &organization, "splToken.transfer", &version);
+        client::version_address(DocumentKind::Implementation, &organization, "splToken.transfer", &version).unwrap();
     assert_eq!(
         registry_client::version_address(
             DocumentKind::Implementation,

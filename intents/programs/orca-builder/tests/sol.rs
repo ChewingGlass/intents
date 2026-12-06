@@ -2,7 +2,7 @@
 //! SOL through a wrapped SOL account in both directions, a wrapped SOL swap, and refusals. Each plan
 //! is sent, signed by the owner, and a separate fee payer pays the fee and the rent.
 
-#[allow(dead_code)]
+#[allow(dead_code, reason = "each test file uses part of the shared helpers")]
 mod common;
 
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -35,7 +35,7 @@ const TO_SOL_IMPLEMENTATION: &str =
 const SOL: u64 = 1_000_000_000;
 const USDC_UNIT: u64 = 1_000_000;
 /// Lamports that the owner holds for the rent of a wrapped SOL account.
-const OWNER_FLOAT: u64 = SOL / 100;
+const OWNER_FLOAT: u64 = SOL.div_euclid(100);
 
 /// The Whirlpool error `AmountOutBelowMinimum`.
 const AMOUNT_OUT_BELOW_MINIMUM: u32 = 6036;
@@ -180,14 +180,16 @@ fn swaps_usdc_for_sol_through_a_new_wrapped_account_that_it_closes() {
     let holdings = Holdings { lamports: OWNER_FLOAT, wrapped_sol: 0, usdc: 100 * USDC_UNIT };
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
-    let plan = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, SOL / 1_000)).unwrap()).unwrap().plan;
+    let plan = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, SOL.div_euclid(1_000))).unwrap())
+        .unwrap()
+        .plan;
 
     let system = SYSTEM_PROGRAM.to_string();
     assert_eq!(programs(&plan), [&system, &system, TOKEN_PROGRAM, &WHIRLPOOL.to_string(), TOKEN_PROGRAM]);
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert!(lamports(&svm, &owner) >= OWNER_FLOAT + SOL / 1_000);
+    assert!(lamports(&svm, &owner) >= OWNER_FLOAT + SOL.div_euclid(1_000));
     assert_eq!(balance(&svm, &owner, &USDC).unwrap(), 0);
     assert!(wrapped_sol_is_closed(&svm, &owner));
 }
@@ -249,11 +251,13 @@ fn lamports_that_someone_sent_to_the_wrapped_sol_address_go_to_the_owner() {
     let Setup { mut svm, wallets } = setup(holdings).unwrap();
     let owner = wallets.owner.pubkey();
     svm.airdrop(&temporary_wrapped_sol(&owner).unwrap(), 1_000_000).unwrap();
-    let plan = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, SOL / 1_000)).unwrap()).unwrap().plan;
+    let plan = prepare(&svm, &documents(&wallets, &usdc_for_sol(100 * USDC_UNIT, SOL.div_euclid(1_000))).unwrap())
+        .unwrap()
+        .plan;
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    assert!(lamports(&svm, &owner) >= OWNER_FLOAT + SOL / 1_000 + 1_000_000);
+    assert!(lamports(&svm, &owner) >= OWNER_FLOAT + SOL.div_euclid(1_000) + 1_000_000);
     assert!(wrapped_sol_is_closed(&svm, &owner));
 }
 

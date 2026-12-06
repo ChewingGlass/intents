@@ -2,7 +2,7 @@
 //! mainnet USDC reserve of the main Kamino Lend market at one slot: a deposit, a redemption, and
 //! refusals, one of them a deposit of SOL. Each plan is sent, signed by the owner.
 
-#[allow(dead_code)]
+#[allow(dead_code, reason = "each test file uses part of the shared helpers")]
 mod common;
 
 use anchor_v2_testing::{Keypair, Signer};

@@ -21,7 +21,7 @@ pub const SMALL_TEXT: usize = 552;
 pub const RECOVERY_FIELDS: usize = 12;
 pub const LARGE_TEXT: usize = 1_224;
 const ELEMENT_TEXT: usize = 24;
-const LARGE_ELEMENTS: usize = LARGE_TEXT / ELEMENT_TEXT;
+const LARGE_ELEMENTS: usize = LARGE_TEXT.div_euclid(ELEMENT_TEXT);
 const FIRST_FOLD: usize = 12;
 const NEXT_FOLD: usize = 11;
 /// The tag of a Solana owner's identity, as the pool hashes one.
@@ -112,7 +112,7 @@ pub fn text_commitment(text: &[u8]) -> Result<[u8; 32], ProofError> {
     let padded = PaddedText::of(text)?;
 
     let mut elements = [[0u8; 32]; LARGE_ELEMENTS];
-    let count = padded.size / ELEMENT_TEXT;
+    let count = padded.size.div_euclid(ELEMENT_TEXT);
     for (element, chunk) in elements.iter_mut().zip(padded.bytes.as_chunks::<ELEMENT_TEXT>().0).take(count) {
         let (_, text_part) = element.split_at_mut(32 - ELEMENT_TEXT);
         text_part.copy_from_slice(chunk);

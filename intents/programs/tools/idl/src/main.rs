@@ -28,10 +28,15 @@ fn main() -> Result<()> {
 
         let path = output.join(format!("{}.json", idl.metadata.name));
         fs::write(&path, serde_json::to_string_pretty(&idl)?)?;
-        println!("wrote {}", path.display());
+        report_written(&path);
     }
 
     Ok(())
+}
+
+#[allow(clippy::print_stdout, reason = "the tool names each file that it writes")]
+fn report_written(path: &Path) {
+    println!("wrote {}", path.display());
 }
 
 fn anchor_programs(workspace: &Path) -> Result<Vec<PathBuf>> {

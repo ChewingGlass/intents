@@ -54,6 +54,7 @@ fn programs(plan: &Plan) -> Vec<String> {
     built(plan).iter().map(|instruction| program(instruction).to_string()).collect()
 }
 
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
 fn report(name: &str, measured: &Measured) {
     let rounds: Vec<String> =
         measured.rounds.iter().map(|round| format!("{} CU and {} accounts", round.units, round.accounts)).collect();

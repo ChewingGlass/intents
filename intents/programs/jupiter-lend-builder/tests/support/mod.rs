@@ -217,13 +217,15 @@ pub fn account_count(plan: &Plan) -> usize {
     core::iter::once(plan.transaction.fee_payer.0).chain(named).collect::<BTreeSet<_>>().len()
 }
 
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
 pub fn report(name: &str, measured: &Measured) {
     let plan = &measured.plan;
+    let builder_units: Vec<String> = measured.builder_units.iter().map(u64::to_string).collect();
 
     println!(
-        "{name}: {} CU, builder {:?} CU in {} simulations, {} fetches, {} instructions, {} accounts",
+        "{name}: {} CU, builder [{}] CU in {} simulations, {} fetches, {} instructions, {} accounts",
         plan.units_consumed,
-        measured.builder_units,
+        builder_units.join(", "),
         plan.intents.iter().map(|intent| intent.builder_simulations).sum::<usize>(),
         measured.fetches,
         plan.transaction.instructions.len(),

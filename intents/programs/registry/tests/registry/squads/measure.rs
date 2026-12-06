@@ -9,6 +9,7 @@ use super::checked::Compact;
 use super::*;
 use crate::svm::send_plan;
 
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
 fn report(path: &str, plan: &Plan, sent: &TransactionMetadata) -> Result<(), Failure> {
     let size = sdp_intents_program_testing::v1_size(&plan.transaction).map_err(failure)?;
     println!("MEASURE {path}: {} CU, {size} bytes", sent.compute_units_consumed);

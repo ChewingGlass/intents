@@ -106,7 +106,7 @@ impl OpenFloat {
 
 impl FloatBound {
     /// The most that a token account may gain, or `None` for any gain.
-    #[cfg_attr(not(feature = "private"), allow(unused_variables))]
+    #[cfg_attr(not(feature = "private"), allow(unused_variables, reason = "only the private build reads the accounts"))]
     fn token_step(self, token_account: &AccountView, accounts: &[AccountView]) -> Result<Option<u64>> {
         match self {
             FloatBound::NoDecrease => Ok(None),
@@ -255,6 +255,7 @@ mod tests {
             }
         }
 
+        #[allow(unsafe_code, reason = "only an unsafe constructor builds a view over a test buffer")]
         fn views(&self) -> (AccountView, [AccountView; 2]) {
             // SAFETY: each buffer is initialized and outlives the views, which the test drops
             // first.

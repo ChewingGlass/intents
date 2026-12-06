@@ -30,7 +30,7 @@ const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZ
 const UPDATED_EPOCH: u64 = 1226;
 const VALIDATORS: usize = 18;
 const SOL: u64 = 1_000_000_000;
-const AMOUNT: u64 = SOL / 1000;
+const AMOUNT: u64 = SOL.div_euclid(1000);
 
 /// Offsets in `StakePool` and `ValidatorList`.
 const TOTAL_LAMPORTS: usize = 258;
@@ -134,6 +134,7 @@ fn deposit_calls() -> Vec<(Address, u8)> {
 }
 
 /// The plan's numbers, which `cargo test -- --nocapture` prints.
+#[allow(clippy::print_stdout, reason = "a measurement prints its result")]
 fn report(name: &str, plan: &Plan) -> Result<(), String> {
     let accounts = plan.transaction.instructions.iter().flat_map(|instruction| &instruction.accounts);
     let mut addresses: Vec<_> = accounts.map(|meta| meta.address).collect();
@@ -211,7 +212,7 @@ fn an_update_that_already_ran_does_not_fail_the_plan() {
 fn a_due_update_of_a_long_validator_list_is_refused() {
     let mut setup = setup(UPDATED_EPOCH + 1).unwrap();
     let mut list = setup.svm.get_account(&VALIDATOR_LIST).unwrap();
-    let first = list.data.get(LIST_HEADER..LIST_HEADER + ENTRY).unwrap().to_vec();
+    let first = list.data[LIST_HEADER..LIST_HEADER + ENTRY].to_vec();
     list.data.extend(std::iter::repeat_n(first, 25 - VALIDATORS).flatten());
     list.data.splice(LIST_LEN..LIST_LEN + 4, 25u32.to_le_bytes());
     setup.svm.set_account(VALIDATOR_LIST, list).unwrap();

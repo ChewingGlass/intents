@@ -268,7 +268,8 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
     setup.send(&remove).unwrap();
 
     let organization = setup.organization.address;
-    let old = client::version_address(DocumentKind::Implementation, &organization, BPF_UPGRADE, &semver(1, 0, 2));
+    let old =
+        client::version_address(DocumentKind::Implementation, &organization, BPF_UPGRADE, &semver(1, 0, 2)).unwrap();
     assert!(setup.svm.get_account(&old).is_none_or(|account| account.lamports == 0));
     let data = setup.index_data(&setup.implementation_index);
     let index = Index::parse(&data).unwrap();

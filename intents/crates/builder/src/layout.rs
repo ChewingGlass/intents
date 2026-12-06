@@ -178,8 +178,8 @@ mod tests {
         assert_eq!(ready.outputs().unwrap(), [7; 32]);
         assert_eq!(ready.bumps().unwrap(), [255, 253]);
         assert_eq!(instruction.program.0, [1; 32]);
-        assert_eq!(instruction.accounts.get(1).unwrap().address.0, RENT_PAYER.to_bytes());
-        assert_eq!(instruction.accounts.get(1).unwrap().role(), Ok(AccountRole::WritableSigner));
+        assert_eq!(instruction.accounts[1].address.0, RENT_PAYER.to_bytes());
+        assert_eq!(instruction.accounts[1].role(), Ok(AccountRole::WritableSigner));
         assert_eq!(instruction.data, [12, 0]);
     }
 
