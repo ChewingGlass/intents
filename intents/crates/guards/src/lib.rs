@@ -65,6 +65,8 @@ pub enum GuardError {
     /// The snapshot's bytes do not parse.
     BadSnapshot,
     ConflictingDelegation,
+    /// A remote span writes an account of a known kind whose data does not parse as that kind, or
+    /// of a declared kind whose layout the guards cannot pin.
     UnsupportedAccount,
 }
 
@@ -85,7 +87,7 @@ impl fmt::Display for GuardError {
             Self::InflowToClosed => f.write_str("an inflow names a token account that the span closes"),
             Self::BadSnapshot => f.write_str("the guard snapshot does not parse"),
             Self::ConflictingDelegation => f.write_str("delegation postconditions disagree for this owner and mint"),
-            Self::UnsupportedAccount => f.write_str("a writable remote account has no authority coverage"),
+            Self::UnsupportedAccount => f.write_str("a remote span writes a known kind that the guards cannot read"),
         }
     }
 }

@@ -3,6 +3,10 @@
 //! authority beyond what the postconditions state. Each row adds one account to an SPL Token
 //! transfer of 100 tokens from `FROM`, with its state before and after the span, and states whether
 //! the guards hold. The honest rows show what a normal use of the same account may still do.
+//!
+//! Each row also runs with the transfer as a remote recipe, which no one rebuilds. It gets the same
+//! result: an account of a kind that the guards read keeps every guard, and one of an unknown kind is
+//! unguarded under both recipes.
 
 extern crate std;
 
@@ -26,6 +30,7 @@ const DESTINATION: Address = Address([8; 32]);
 const THIEF: Address = Address([9; 32]);
 const TARGET: Address = Address([10; 32]);
 const OTHER_MINT: Address = Address([11; 32]);
+const POOL_PROGRAM: Address = Address([12; 32]);
 const RENT: u64 = 2_039_280;
 const SOL: u64 = 1_000_000_000;
 
@@ -87,21 +92,63 @@ fn buffer(authority: Address) -> Vec<u8> {
     [&[1, 0, 0, 0][..], &[1], &authority.0, &[0xaa; 16]].concat()
 }
 
+/// A Token-2022 account of `owner` with a transfer fee amount, an extension that the remote coverage
+/// does not read.
+fn fee_token(owner: Address) -> Vec<u8> {
+    [&token_with(owner, None, None)[..], &[2], &2u16.to_le_bytes(), &8u16.to_le_bytes(), &[0; 8]].concat()
+}
+
 fn ata(owner: &Address, token_program: &Address) -> Address {
     associated_token_account(owner, &OTHER_MINT, token_program).unwrap()
 }
 
-/// The SPL Token transfer of 100 tokens from `FROM` to `TO`, with the rent payer `PAYER`.
-fn documents() -> [Vec<u8>; 3] {
+/// The transfer as an endpoint builds it: only the postconditions and the guards bound the span.
+const REMOTE_TRANSFER: &str = r#"{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/remote.splToken.transfer",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "applies": [
+    { "account": "{inputs.mint}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+    { "value": "{inputs.memo}", "present": false }
+  ],
+  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint",
+  "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
+  "postConditions": [
+    { "invokesOnly": ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] },
+    { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } }
+  ]
+}"#;
+
+#[derive(Clone, Copy, Debug)]
+enum Build {
+    Static,
+    Remote,
+}
+
+/// The transfer of 100 tokens from `FROM` to `TO`, with the rent payer `PAYER`.
+fn documents(build: Build) -> [Vec<u8>; 3] {
     let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32])).compile_read_interfaces(
         std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass/interfaces")),
     );
     let base58 = |address: Address| bs58::encode(address.0).into_string();
     let interface = include_str!("../../../definitions/chewing.glass/interfaces/token/transfer.json");
     let interface = catalog.compile_interface(interface).unwrap().bytes.clone();
-    let implementation = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json");
+    let implementation = match build {
+        Build::Static => include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json"),
+        Build::Remote => REMOTE_TRANSFER,
+    };
     let implementation = catalog.compile_implementation(implementation).unwrap().bytes.clone();
     let intent = include_str!("../../../fixtures/intents/spl-token-transfer.json")
+        .replace(
+            "chewing.glass/splToken.transfer",
+            match build {
+                Build::Static => "chewing.glass/splToken.transfer",
+                Build::Remote => "chewing.glass/remote.splToken.transfer",
+            },
+        )
         .replace("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU", &base58(FROM))
         .replace("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", &base58(MINT))
         .replace("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", &base58(TO));
@@ -113,9 +160,13 @@ fn account(address: Address, state: &State) -> GuardedAccount<'_> {
     GuardedAccount { address, owner: state.owner, lamports: state.lamports, data: &state.data }
 }
 
-/// The guards of the transfer with one more account at `at`, from `before` to `after`.
+/// The guards of the static transfer with one more account at `at`, from `before` to `after`.
 fn holds(at: Address, before: &State, after: &State) -> Result<(), GuardError> {
-    let [interface, implementation, intent] = documents();
+    holds_built(Build::Static, at, before, after)
+}
+
+fn holds_built(build: Build, at: Address, before: &State, after: &State) -> Result<(), GuardError> {
+    let [interface, implementation, intent] = documents(build);
     let payers = Payers { fee: &PAYER, rent: &PAYER };
     let recipe = Recipe::parse(&interface, &implementation, &intent, payers).unwrap();
     let signers = [PAYER, FROM];
@@ -264,18 +315,37 @@ fn rows() -> Vec<Row> {
             false
         ),
         row("a buffer closes to another key", state(UPGRADEABLE_LOADER, SOL, buffer(FROM)), absent(), false),
+        row(
+            "a pool of an unknown program changes",
+            state(POOL_PROGRAM, SOL, alloc::vec![1; 8]),
+            state(POOL_PROGRAM, 2 * SOL, alloc::vec![2; 8]),
+            true
+        ),
+        row(
+            "a Token-2022 account of FROM with an unread extension passes",
+            t22(fee_token(FROM)),
+            t22(fee_token(THIEF)),
+            false
+        ),
+        row(
+            "a Token-2022 account of FROM with an unread extension stays",
+            t22(fee_token(FROM)),
+            t22(fee_token(FROM)),
+            true
+        ),
     ]
 }
 
 #[test]
 fn no_signer_loses_value_or_authority_beyond_its_postconditions() {
-    let failures: Vec<String> = rows()
+    let failures: Vec<String> = [Build::Static, Build::Remote]
         .into_iter()
-        .filter_map(|row| {
-            let result = holds(row.at, &row.before, &row.after);
+        .flat_map(|build| rows().into_iter().map(move |row| (build, row)))
+        .filter_map(|(build, row)| {
+            let result = holds_built(build, row.at, &row.before, &row.after);
             let expected = if row.holds { Ok(()) } else { Err(GuardError::Violated) };
 
-            (result != expected).then(|| std::format!("{}: {result:?}", row.name))
+            (result != expected).then(|| std::format!("{build:?} {}: {result:?}", row.name))
         })
         .collect();
 

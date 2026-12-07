@@ -1,22 +1,52 @@
+//! What a remote build may write. `verify_intent` cannot rebuild a remote recipe's instructions,
+//! so each writable account of a kind that the guards read must keep that kind's layout after the
+//! span. An account of a kind that no guard reads stays unguarded: the endpoint can change it
+//! within what the invoked programs allow (`DESIGN.md`, 4.16).
+
 use alloc::vec::Vec;
 
 use sdp_intents_engine::token::{TOKEN_2022_PROGRAM, TOKEN_ACCOUNT_LEN};
 use sdp_intents_engine::DeclaredKind;
 use sdp_intents_spec::labels::{Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR};
-use sdp_intents_spec::{Address, REGISTRY_PROGRAM};
+use sdp_intents_spec::{Address, RecipeKind, REGISTRY_PROGRAM};
 
 use crate::guards::GuardedAccount;
 use crate::kinds::AccountState;
 use crate::GuardError;
 
+/// Proof that a remote endpoint built the span. [`RemoteBuild::of`] is its only constructor, so
+/// only a remote recipe can make a [`CoverageGuard::Unguarded`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RemoteBuild(());
+
+impl RemoteBuild {
+    pub(crate) fn of(recipe: RecipeKind) -> Option<Self> {
+        match recipe {
+            RecipeKind::Remote => Some(Self(())),
+            RecipeKind::Static
+            | RecipeKind::Program
+            | RecipeKind::RemoteTransaction
+            | RecipeKind::Shielded
+            | RecipeKind::Flow
+            | RecipeKind::Read
+            | RecipeKind::RemoteOutputs => None,
+        }
+    }
+}
+
 pub(crate) enum CoverageGuard {
     Native { address: Address },
     Labels { address: Address },
     Declared { address: Address, owner: Address, data_len: u16, discriminator: Vec<u8> },
+    Unguarded(RemoteBuild),
 }
 
 impl CoverageGuard {
-    pub(crate) fn for_remote(account: &GuardedAccount<'_>, kinds: &[DeclaredKind<'_>]) -> Result<Self, GuardError> {
+    pub(crate) fn for_remote(
+        account: &GuardedAccount<'_>,
+        kinds: &[DeclaredKind<'_>],
+        build: RemoteBuild,
+    ) -> Result<Self, GuardError> {
         if labels_identity(account).is_some() {
             return Ok(Self::Labels { address: account.address });
         }
@@ -43,27 +73,54 @@ impl CoverageGuard {
             });
         }
 
-        if native_supported(account) {
-            Ok(Self::Native { address: account.address })
-        } else {
-            Err(GuardError::UnsupportedAccount)
+        // A declared kind that matches here has a layout that no guard can pin, so it stays refused.
+        let declares = kinds.iter().any(|kind| kind.matches(&account.owner, account.data));
+
+        match native_layout(account) {
+            NativeLayout::Covered => Ok(Self::Native { address: account.address }),
+            NativeLayout::UnknownKind if !declares => Ok(Self::Unguarded(build)),
+            NativeLayout::UnknownKind | NativeLayout::Unreadable => Err(GuardError::UnsupportedAccount),
         }
     }
 }
 
+/// How much of an account's layout the guards read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NativeLayout {
+    Covered,
+    /// The owner is no native kind, or a Token-2022 extension is one that the guards do not read.
+    UnknownKind,
+    /// A native kind whose data does not parse as that kind.
+    Unreadable,
+}
+
 pub(crate) fn native_supported(account: &GuardedAccount<'_>) -> bool {
+    native_layout(account) == NativeLayout::Covered
+}
+
+fn native_layout(account: &GuardedAccount<'_>) -> NativeLayout {
     if labels_identity(account).is_some() {
-        return true;
+        return NativeLayout::Covered;
     }
 
     match AccountState::of(account, false) {
-        AccountState::Mint => extensions_supported(account, ExtensionLayout::Mint),
+        AccountState::Mint => extensions_layout(account, ExtensionLayout::Mint),
         AccountState::Token { .. } => {
-            account.token().is_some_and(|token| token.delegation().is_some() && token.close_authority().is_some())
-                && extensions_supported(account, ExtensionLayout::Token)
+            let readable =
+                account.token().is_some_and(|token| token.delegation().is_some() && token.close_authority().is_some());
+
+            match readable {
+                true => extensions_layout(account, ExtensionLayout::Token),
+                false => NativeLayout::Unreadable,
+            }
         }
         AccountState::Loader => {
-            account.data == [0, 0, 0, 0] || (account.data.len() == 36 && account.data.starts_with(&[2, 0, 0, 0]))
+            let program = account.data.len() == 36 && account.data.starts_with(&[2, 0, 0, 0]);
+
+            match account.data == [0, 0, 0, 0] || program {
+                true => NativeLayout::Covered,
+                false => NativeLayout::Unreadable,
+            }
         }
         AccountState::Absent
         | AccountState::Wallet
@@ -72,8 +129,9 @@ pub(crate) fn native_supported(account: &GuardedAccount<'_>) -> bool {
         | AccountState::ProgramData
         | AccountState::Buffer
         | AccountState::LookupTable
-        | AccountState::Vote => true,
-        AccountState::Declared | AccountState::Unknown => false,
+        | AccountState::Vote => NativeLayout::Covered,
+        AccountState::Declared => NativeLayout::Unreadable,
+        AccountState::Unknown => NativeLayout::UnknownKind,
     }
 }
 
@@ -140,14 +198,16 @@ impl CoveredExtension {
     }
 }
 
-fn extensions_supported(account: &GuardedAccount<'_>, layout: ExtensionLayout) -> bool {
+fn extensions_layout(account: &GuardedAccount<'_>, layout: ExtensionLayout) -> NativeLayout {
     if account.owner != TOKEN_2022_PROGRAM || account.data.len() <= TOKEN_ACCOUNT_LEN {
-        return true;
+        return NativeLayout::Covered;
     }
 
     let Some((_, mut extensions)) = account.data.get(TOKEN_ACCOUNT_LEN..).and_then(|bytes| bytes.split_first()) else {
-        return false;
+        return NativeLayout::Unreadable;
     };
+
+    let mut unknown = false;
 
     while let Some(([tag_low, tag_high, len_low, len_high], value)) = extensions.split_first_chunk::<4>() {
         let tag = u16::from_le_bytes([*tag_low, *tag_high]);
@@ -158,66 +218,110 @@ fn extensions_supported(account: &GuardedAccount<'_>, layout: ExtensionLayout) -
 
         let len = u16::from_le_bytes([*len_low, *len_high]);
 
-        if !CoveredExtension::parse(tag).is_some_and(|extension| extension.fits(layout, len)) {
-            return false;
+        match CoveredExtension::parse(tag) {
+            Some(extension) if !extension.fits(layout, len) => return NativeLayout::Unreadable,
+            Some(_) => {}
+            None => unknown = true,
         }
 
         let Some((_, remaining)) = value.split_at_checked(usize::from(len)) else {
-            return false;
+            return NativeLayout::Unreadable;
         };
 
         extensions = remaining;
     }
 
-    extensions.iter().all(|byte| *byte == 0)
+    match (extensions.iter().all(|byte| *byte == 0), unknown) {
+        (false, _) => NativeLayout::Unreadable,
+        (true, true) => NativeLayout::UnknownKind,
+        (true, false) => NativeLayout::Covered,
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_engine::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT};
+    use crate::guards::GuardInputs;
+    use crate::{Snapshot, SnapshotView};
+    use sdp_intents_engine::token::{ACCOUNT_TYPE_ACCOUNT, ACCOUNT_TYPE_MINT, TOKEN_PROGRAM};
+    use sdp_intents_engine::Payers;
 
-    fn native(owner: Address, data: &[u8]) -> bool {
-        native_supported(&GuardedAccount { address: Address([7; 32]), owner, lamports: 1, data })
+    const ADDRESS: Address = Address([7; 32]);
+    const PAYER: Address = Address([8; 32]);
+    const POOL_PROGRAM: Address = Address([4; 32]);
+
+    fn layout(owner: Address, data: &[u8]) -> NativeLayout {
+        native_layout(&GuardedAccount { address: ADDRESS, owner, lamports: 1, data })
     }
 
-    #[test]
-    fn coverage_checks_the_account_before_and_after_the_span() {
-        let address = Address([7; 32]);
-        let unknown = GuardedAccount { address, owner: Address([4; 32]), lamports: 1, data: &[5] };
-        let empty = GuardedAccount { address, owner: Address::default(), lamports: 0, data: &[] };
-        let before = [empty];
-        let payer = Address([8; 32]);
-        let inputs = crate::guards::GuardInputs {
+    fn remote() -> RemoteBuild {
+        RemoteBuild::of(RecipeKind::Remote).unwrap()
+    }
+
+    /// The snapshot of a remote span that writes the accounts of `before`, evaluated on `after`.
+    fn remote_holds(before: &[GuardedAccount<'_>], after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
+        let inputs = GuardInputs {
             conditions: Vec::new(),
-            remote: true,
-            accounts: &before,
+            remote: Some(remote()),
+            accounts: before,
             named_atas: Vec::new(),
-            payers: sdp_intents_engine::Payers { fee: &payer, rent: &payer },
+            payers: Payers { fee: &PAYER, rent: &PAYER },
             rent_cap: 0,
             signers: &[],
             kinds: Vec::new(),
         };
+        let bytes = Snapshot::of(&inputs.guards()?, before)?.encode()?;
 
-        assert!(matches!(CoverageGuard::for_remote(&unknown, &[]), Err(GuardError::UnsupportedAccount)));
-
-        let bytes = crate::Snapshot::of(&inputs.guards().unwrap(), &before).unwrap().encode().unwrap();
-        let snapshot = crate::SnapshotView::parse(&bytes).unwrap();
-
-        assert_eq!(snapshot.holds(&[empty]), Ok(()));
-        assert_eq!(snapshot.holds(&[unknown]), Err(GuardError::Violated));
+        SnapshotView::parse(&bytes)?.holds(after)
     }
 
     #[test]
-    fn unknown_owners_and_token_extensions_lack_remote_coverage() {
-        assert!(!native(Address([4; 32]), &[1]));
+    fn only_a_remote_recipe_proves_a_remote_build() {
+        let proved: Vec<RecipeKind> = (0..=u8::MAX)
+            .filter_map(|code| RecipeKind::try_from(code).ok())
+            .filter(|kind| RemoteBuild::of(*kind).is_some())
+            .collect();
+
+        assert_eq!(proved, [RecipeKind::Remote]);
+    }
+
+    #[test]
+    fn a_remote_span_changes_an_account_of_an_unknown_kind_unguarded() {
+        let pool = GuardedAccount { address: ADDRESS, owner: POOL_PROGRAM, lamports: 1, data: &[5] };
+        let changed = GuardedAccount { lamports: 2, data: &[6, 7], ..pool };
+
+        assert!(matches!(CoverageGuard::for_remote(&pool, &[], remote()), Ok(CoverageGuard::Unguarded(_))));
+        assert_eq!(remote_holds(&[pool], &[changed]), Ok(()));
+    }
+
+    #[test]
+    fn a_new_account_of_a_remote_span_ends_as_a_kind_that_the_guards_read() {
+        let empty = GuardedAccount { address: ADDRESS, owner: Address::default(), lamports: 0, data: &[] };
+        let unknown = GuardedAccount { address: ADDRESS, owner: POOL_PROGRAM, lamports: 1, data: &[5] };
+
+        assert_eq!(remote_holds(&[empty], &[empty]), Ok(()));
+        assert_eq!(remote_holds(&[empty], &[unknown]), Err(GuardError::Violated));
+    }
+
+    #[test]
+    fn a_remote_span_cannot_write_a_known_kind_that_does_not_parse() {
+        let bad_delegate_tag = [&[0; 72][..], &[2, 0, 0, 0], &[0; 165 - 76]].concat();
+        let token = GuardedAccount { address: ADDRESS, owner: TOKEN_PROGRAM, lamports: 1, data: &bad_delegate_tag };
+
+        assert_eq!(layout(TOKEN_PROGRAM, &bad_delegate_tag), NativeLayout::Unreadable);
+        assert!(matches!(CoverageGuard::for_remote(&token, &[], remote()), Err(GuardError::UnsupportedAccount)));
+    }
+
+    #[test]
+    fn unknown_owners_and_token_extensions_are_unknown_kinds() {
         let extension = |kind, tag, len| [[0; TOKEN_ACCOUNT_LEN].as_slice(), &[kind, tag, 0, len, 0]].concat();
 
-        assert!(native(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_ACCOUNT, 7, 0)));
-        assert!(native(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_MINT, 9, 0)));
-        assert!(!native(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_ACCOUNT, 29, 0)));
-        assert!(!native(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_MINT, 29, 0)));
-        assert!(!native(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_MINT, 12, 32)));
-        assert!(!native(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_ACCOUNT, 9, 0)));
+        assert_eq!(layout(POOL_PROGRAM, &[1]), NativeLayout::UnknownKind);
+        assert_eq!(layout(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_ACCOUNT, 7, 0)), NativeLayout::Covered);
+        assert_eq!(layout(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_MINT, 9, 0)), NativeLayout::Covered);
+        assert_eq!(layout(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_ACCOUNT, 29, 0)), NativeLayout::UnknownKind);
+        assert_eq!(layout(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_MINT, 29, 0)), NativeLayout::UnknownKind);
+        assert_eq!(layout(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_MINT, 12, 32)), NativeLayout::Unreadable);
+        assert_eq!(layout(TOKEN_2022_PROGRAM, &extension(ACCOUNT_TYPE_ACCOUNT, 9, 0)), NativeLayout::Unreadable);
     }
 }

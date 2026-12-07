@@ -643,6 +643,8 @@ mod tests {
 
     use super::*;
     use crate::instruction::AccountMeta;
+    use sdp_intents_render::REMOTE_BUILD;
+
     use crate::test_support::{account, Compiled, PAYER};
 
     const FROM: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
@@ -814,6 +816,38 @@ mod tests {
                 format!("At least 0.25 SOL arrives in {TO}"),
             ]
         );
+    }
+
+    /// An endpoint builds the span, so the list ends with what the guards leave unchecked, after the
+    /// sentence of each postcondition.
+    #[test]
+    fn a_remote_builds_guarantees_end_with_what_no_check_covers() {
+        let source = r#"{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "chewing.glass/system.token.transfer",
+  "version": "1.0.1",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "applies": [
+    { "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" },
+    { "value": "{inputs.memo}", "present": false }
+  ],
+  "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to} by an endpoint",
+  "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
+  "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"] }]
+}"#;
+        let remote = Compiled::compile(source, crate::test_support::SYSTEM_TRANSFER);
+        let rebuilt = Compiled::system_transfer(crate::test_support::SYSTEM_TRANSFER);
+        let from = account(FROM);
+        let guarantees = |compiled| Values::new(&recipe(compiled, &from), &NoAccounts).guarantees().unwrap();
+        let unchecked = |sentences: &[String]| sentences.iter().filter(|sentence| *sentence == REMOTE_BUILD).count();
+
+        let remote = guarantees(&remote);
+
+        assert_eq!(remote.last().map(String::as_str), Some(REMOTE_BUILD));
+        assert_eq!(unchecked(&remote), 1);
+        assert_eq!(unchecked(&guarantees(&rebuilt)), 0);
     }
 
     /// A `setsAuthority` names the change, so the authority must pass to the key that it names.

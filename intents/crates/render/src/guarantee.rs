@@ -3,7 +3,8 @@
 //!
 //! Each sentence states only what the registry's guards check (`sdp-intents-guards`). A bound holds on the
 //! accounts that the intent's instructions can change, so a sentence about the state of accounts,
-//! such as a delegate, names the accounts that the intent writes.
+//! such as a delegate, names the accounts that the intent writes. The guards of a remote build do not
+//! check an account of a kind that they do not know, so its list ends with [`REMOTE_BUILD`].
 
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -12,7 +13,7 @@ use alloc::vec::Vec;
 use sdp_intents_engine::Chain;
 use sdp_intents_spec::mint::{NATIVE_MINT, NATIVE_MINT_DECIMALS};
 use sdp_intents_spec::wire::PostConditionV1;
-use sdp_intents_spec::{Address, CheckKind, SpecError, ValueRef, REGISTRY_PROGRAM};
+use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef, REGISTRY_PROGRAM};
 
 use crate::template::{base58, with_decimals};
 use crate::values::{Table, Values};
@@ -34,6 +35,9 @@ const PROGRAM_NAMES: [(&str, &str); 9] = [
 
 const CALLS_ONLY: &str = "The intent's top-level instructions call only";
 
+pub const REMOTE_BUILD: &str =
+    "A remote service built this transaction, and nothing checks the accounts of kinds that the registry does not know";
+
 /// A postcondition and the document whose tables its values index.
 #[derive(Clone, Copy)]
 struct Stated<'d> {
@@ -41,13 +45,28 @@ struct Stated<'d> {
     table: Table,
 }
 
+/// What a recipe that an endpoint builds leaves unchecked. Every other recipe adds nothing.
+fn remote_build(recipe: RecipeKind) -> Option<&'static str> {
+    match recipe {
+        RecipeKind::Remote | RecipeKind::RemoteTransaction => Some(REMOTE_BUILD),
+        RecipeKind::Static
+        | RecipeKind::Program
+        | RecipeKind::Shielded
+        | RecipeKind::Flow
+        | RecipeKind::Read
+        | RecipeKind::RemoteOutputs => None,
+    }
+}
+
 impl<C: Chain> Values<'_, '_, C> {
     /// The sentence of each postcondition, the interface's first, in the order that verification
-    /// checks them.
+    /// checks them. A remote build then adds [`REMOTE_BUILD`], so the index of each postcondition's
+    /// sentence stays its index.
     pub fn guarantees(&self) -> Result<Vec<String>, RenderError> {
         let stated = self.stated()?;
+        let build = remote_build(self.recipe.implementation().recipe()?).map(ToString::to_string);
 
-        stated.iter().map(|condition| self.guarantee(*condition, &stated)).collect()
+        stated.iter().map(|condition| self.guarantee(*condition, &stated)).chain(build.map(Ok)).collect()
     }
 
     fn stated(&self) -> Result<Vec<Stated<'_>>, RenderError> {

@@ -170,6 +170,9 @@ System program as a mint, renders as `SOL` in every text. `invokesOnly` names Sy
 Token-2022, ATA, Memo, Stake, Compute Budget, Address Lookup Table, the upgradeable loader, and the
 SDP registry by name, and any other program by its label or its address.
 
+The list of a remote recipe, of instructions or of a transaction, ends with `A remote service built
+this transaction, and nothing checks the accounts of kinds that the registry does not know` (4.16).
+
 `keywords` lists at most 8 words that find the interface besides its verb, such as `earn` for
 `vault.deposit`. Each is 1 to 24 lowercase letters or spaces, listed once, and not the verb. Nobody
 signs them. A client's command line offers the interface for a keyword, after the verbs that match.
@@ -2205,6 +2208,15 @@ credentials. The service and the signer check what it returns.
 **Instructions** get the registry's guards, and `verify_intent` checks each built program
 against `invokesOnly`, which a remote implementation must state.
 
+**Unknown kinds.** The guards of a remote build check each kind that they read: token accounts,
+mints, wallets, nonce, stake, loader, lookup table, vote, and label accounts, and the kinds that the
+implementation declares. Each such account keeps its kind's layout after the span, and a known kind
+whose data does not parse stops the plan. No guard checks an account of another kind, such as a
+swap's pool, or a Token-2022 extension that the guards do not read. The endpoint can change such an
+account in any way that the invoked programs allow. `invokesOnly` limits the top-level programs, and
+the balance postconditions and rule 3 (4.5) bound what the span does to each signer input. The
+guarantees of a remote build end with a sentence that states this (4.1).
+
 **Transaction** is for a provider that must sign, such as Plume. The plan keeps it as it is:
 
 1. It is the step's only intent, with no `verify_intent` and no assertions.
@@ -3032,7 +3044,7 @@ denial of service.
 | :-- | :-- | :-- | :-- |
 | Intent service | No plans | `verify_intent` or the assertions refuse a false plan | The Rust client plans over any RPC |
 | The service's RPC | No plans | A false or stale account builds a transaction that fails onchain | Another RPC |
-| Remote endpoint | That implementation cannot plan | Tier 2: the assertions refuse anything outside the postconditions. Tier 3: only the simulation checks it. | Another implementation |
+| Remote endpoint | That implementation cannot plan | Tier 2: the assertions refuse anything outside the postconditions. It can change accounts of unknown kinds (4.16). Tier 3: only the simulation checks it. | Another implementation |
 | Builder | That implementation cannot plan | Instructions within the postconditions, and a false output | Another implementation |
 | Builder or target program upgrade | | A changed layout fails. A new meaning for the same bytes passes, within the postconditions. | The approve authority unapproves the implementation |
 | Registry program | No plans | A `verify_intent` or `assert_intent` bug can pass a transaction that breaks a guarantee | An audit, and a multisig upgrade authority |
@@ -3115,10 +3127,10 @@ registry state, account identities, nonces, and expiry. A compromised signer can
 its keys. The local wallet has a separate development route that requires an explicit process
 option and a loopback RPC.
 
-The runtime enforces account ownership and token programs define the account formats. An
-unsupported or changed format can prevent execution. A compromised token program or registry
-upgrade can invalidate these guarantees. A pool that stops responding prevents private-earn
-execution. An incorrect float or signer check can expose the funds controlled by that signer.
+The runtime enforces account ownership and token programs define the account formats. A changed
+format of a known kind can prevent execution. A remote build does not check an account of an
+unknown kind (4.16). A compromised token program or registry upgrade can invalidate these
+guarantees. A pool that stops responding prevents private-earn execution. An incorrect float or signer check can expose the funds controlled by that signer.
 The deployment authority must verify the program artifact and the verifier provenance. Seeded
 verifiers serve local tests only.
 
