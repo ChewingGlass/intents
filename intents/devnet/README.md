@@ -15,6 +15,18 @@ upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 | kamino-builder | `Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu` |
 | metaplex-builder | `MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK` |
 
+## RPC
+
+Each script here reads the devnet RPC from `RPC_URL` and `RPC_KEY`, as the root README says. `--doppler`
+or `DOPPLER=1` runs it under `doppler run` with the config `dev_personal`. `DOPPLER_CONFIG` names
+another config, such as a later mainnet config with the same variable names. The scripts check the
+RPC's genesis hash, so a mainnet `RPC_URL` stops a devnet script. `scripts/rpc.mjs` runs any other
+command, such as the CLI, with the RPC in its environment.
+
+```sh
+node scripts/rpc.mjs devnet --doppler -- cargo run -p sdp-intents-cli -- plan --keypair <admin> --root target/devnet/definitions
+```
+
 ## Programs
 
 The registry and the bunker name their cluster at build time. A build without `devnet` signs
@@ -79,13 +91,24 @@ Use a new output directory for a tree from an older generator or for one with lo
 ```sh
 node devnet/definitions.mjs
 cargo run -p sdp-intents-cli -- lint --root target/devnet/definitions
-cargo run -p sdp-intents-cli -- init-registry --rpc https://api.devnet.solana.com --keypair <admin> --admin <admin>
-cargo run -p sdp-intents-cli -- apply --rpc https://api.devnet.solana.com --keypair <admin> --root target/devnet/definitions
+node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- init-registry --keypair <admin> --admin <admin>
+node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- apply --keypair <admin> --root target/devnet/definitions
 ```
 
 `apply` resumes from the registry's state. Run it again after a failed step.
 
 ## Service
+
+`devnet/start.mjs` starts Kora on port 18093 and the service on `127.0.0.1:8790`, in the foreground.
+`KORA_DIR` holds the fee payer `fee-payer.json` and the relay's `api-key`, and defaults to
+`target/devnet/kora`. `KORA_BIN` defaults to `target/kora-bin/kora`, which `programs/tools/build-kora.mjs`
+builds. The logs in `target/devnet` show `<redacted>` in place of the RPC.
+
+```sh
+KORA_DIR=<folder with fee-payer.json> node devnet/start.mjs --doppler
+```
+
+The container reads the RPC from `INTENTS_RPC`:
 
 ```sh
 podman build -f crates/service/Dockerfile -t sdp-intents-service .

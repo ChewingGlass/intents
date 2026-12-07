@@ -1,10 +1,12 @@
 // What the e2e scripts and the playground setup share: the surfnet's RPC, calls to the service and
 // the local wallet, keypair files, the CLI, and the mainnet addresses that the flows use.
 
-import { execFileSync, spawnSync } from "node:child_process";
-import { generateKeyPairSync } from "node:crypto";
+import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
+
+import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.mjs";
 
 const CLI = new URL("../target/debug/sdp-intents", import.meta.url).pathname;
 const ROOT = new URL("..", import.meta.url).pathname;
@@ -58,23 +60,35 @@ export async function setLookupTable(rpc, address, addresses) {
 
 /// A JSON-RPC client of `url`, which throws on an error answer.
 export function rpcClient(url) {
-  return async (method, params) => {
-    const response = await fetch(url, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  return (method, params) =>
+    timed(`rpc ${method}`, async () => {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+      });
+      const { result, error } = await response.json();
+
+      if (error) throw new Error(`${method}: ${JSON.stringify(error)}`);
+
+      return result;
     });
-    const { result, error } = await response.json();
-
-    if (error) throw new Error(`${method}: ${JSON.stringify(error)}`);
-
-    return result;
-  };
 }
 
 /// A JSON call to the service or the local wallet at `base`: a GET without `body`, else a POST. It
 /// throws on an error answer.
-export async function call(base, path, body) {
+export function call(base, path, body) {
+  return timed(callKind(base, path), () => callUntimed(base, path, body));
+}
+
+/// The profile's name for a call: the route without its path parameters.
+function callKind(base, path) {
+  const route = path.split("/").slice(0, 3).join("/");
+
+  return `http ${new URL(base).port} ${route}`;
+}
+
+async function callUntimed(base, path, body) {
   const init =
     body === undefined
       ? {}
@@ -92,20 +106,27 @@ export async function call(base, path, body) {
 export function expect(condition, text) {
   if (!condition) throw new Error(`FAILED: ${text}`);
 
-  console.log(`  ok: ${text}`);
+  const ms = markCheck(text);
+  const flow = currentFlow() === undefined ? "" : `[${currentFlow()}] `;
+  console.log(PROFILING ? `  ok: ${flow}${text} (${Math.round(ms)} ms)` : `  ok: ${flow}${text}`);
 }
 
+/// A fixed wait, which the profile counts apart from the polls.
+export const pause = (ms) => timed("fixed sleep", () => sleep(ms));
+
 /// The first value of `read` that `done` accepts, or `undefined` after `attempts` reads.
-export async function poll(read, done, { attempts, intervalMs }) {
-  for (let attempt = 1; ; attempt += 1) {
-    const value = await read();
+export function poll(read, done, { attempts, intervalMs }) {
+  return timed("poll", async () => {
+    for (let attempt = 1; ; attempt += 1) {
+      const value = await read();
 
-    if (done(value)) return value;
+      if (done(value)) return value;
 
-    if (attempt === attempts) return undefined;
+      if (attempt === attempts) return undefined;
 
-    await sleep(intervalMs);
-  }
+      await sleep(intervalMs);
+    }
+  });
 }
 
 /// The base units of `mint` that `owner` holds, in all of its token accounts.
@@ -120,7 +141,7 @@ export async function tokenAmount(rpc, owner, mint) {
 export async function bookOf(service, owner, count) {
   const read = () => call(service, `/v1/labels/book/${owner}`);
 
-  return (await poll(read, (book) => book.entries.length >= count, { attempts: 20, intervalMs: 500 })) ?? read();
+  return (await poll(read, (book) => book.entries.length >= count, { attempts: 200, intervalMs: 50 })) ?? read();
 }
 
 /// The whole intents of a planned step, which a private intent's message renders from.
@@ -155,6 +176,18 @@ export async function textSigner() {
   };
 }
 
+/// How many buffer writes a publish sends at once, and how many steps go in one transaction, on a
+/// local surfnet. `E2E_PARALLEL_WRITES=1` publishes as `apply` does by default: one transaction for
+/// each write and each step.
+const PARALLEL_WRITES = Number(process.env.E2E_PARALLEL_WRITES ?? 16);
+const STEPS_PER_TRANSACTION = 8;
+
+/// The `apply` flags of a fast publish.
+export const publishFlags = () =>
+  PARALLEL_WRITES > 1
+    ? ["--parallel-writes", String(PARALLEL_WRITES), "--steps-per-transaction", String(STEPS_PER_TRANSACTION)]
+    : [];
+
 /// Publishes every definition to the registry with `authority`, the registry's upgrade authority and
 /// admin. `init-registry` changes nothing when the config exists.
 export async function publishDefinitions(rpc, url, authority) {
@@ -163,10 +196,28 @@ export async function publishDefinitions(rpc, url, authority) {
   cli("init-registry", ...registry, "--admin", authority.address);
 
   if (!cli("plan", ...registry).includes("holds every definition")) {
-    cli("apply", ...registry);
+    cli("apply", ...registry, ...publishFlags());
   }
 
   console.log("the registry holds every definition");
+}
+
+/// With `E2E_STABLE_KEYS=1`, each key comes from a hash of its name, so a key has the same address
+/// on each run. `run-all.sh` sets it, because it starts a new surfnet for each run. The datasource
+/// proxy then reads the accounts of those addresses in batches at the start of a run. Anyone can
+/// derive these keys, so they are for a local surfnet only.
+const STABLE_KEYS = process.env.E2E_STABLE_KEYS === "1";
+
+/// The PKCS #8 header of an Ed25519 private key, which the 32-byte seed follows.
+const ED25519_PKCS8_HEADER = Buffer.from("302e020100300506032b657004220420", "hex");
+
+function newKeyPair(name) {
+  if (!STABLE_KEYS) return generateKeyPairSync("ed25519");
+
+  const seed = createHash("sha256").update(`sdp-intents e2e ${name}`).digest();
+  const privateKey = createPrivateKey({ key: Buffer.concat([ED25519_PKCS8_HEADER, seed]), format: "der", type: "pkcs8" });
+
+  return { privateKey, publicKey: createPublicKey(privateKey) };
 }
 
 /// A keypair file in the Solana CLI's format: the 32-byte secret, then the 32-byte public key. With
@@ -178,7 +229,7 @@ export function keypair(folder, name, { keep = false } = {}) {
     return { path, address: base58(JSON.parse(readFileSync(path, "utf8")).slice(32)) };
   }
 
-  const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+  const { privateKey, publicKey } = newKeyPair(name);
   const secret = Buffer.from(privateKey.export({ format: "jwk" }).d, "base64url");
   const pub = Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url");
   writeFileSync(path, JSON.stringify([...secret, ...pub]));
@@ -187,7 +238,31 @@ export function keypair(folder, name, { keep = false } = {}) {
 }
 
 export function cli(...args) {
-  return execFileSync(CLI, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+  return timedSync(`cli ${args[0]}`, () =>
+    execFileSync(CLI, args, { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }),
+  );
+}
+
+/// The CLI's exit status and both outputs, without blocking the flows that run beside it.
+export function cliOutcomeAsync(...args) {
+  return timed(`cli ${args[0]}`, () =>
+    new Promise((resolve) => {
+      execFile(CLI, args, { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }, (error, stdout, stderr) =>
+        resolve({ status: error ? (error.code ?? 1) : 0, stdout, stderr }),
+      );
+    }),
+  );
+}
+
+/// The CLI's output, without blocking the flows that run beside it. It throws when the CLI fails,
+/// with the CLI's error output in the message.
+export async function cliAsync(...args) {
+  const { status, stdout, stderr } = await cliOutcomeAsync(...args);
+
+  if (stderr) process.stderr.write(stderr);
+  if (status !== 0) throw new Error(`sdp-intents ${args.join(" ")} exited ${status}: ${stderr.trim()}`);
+
+  return stdout;
 }
 
 /// The CLI's exit status and both outputs, for a command that is expected to fail.

@@ -24,6 +24,7 @@ mod prepared;
 pub mod relay;
 pub mod remote;
 pub mod rpc;
+pub mod rpc_key;
 mod send;
 #[cfg(test)]
 mod tests;
