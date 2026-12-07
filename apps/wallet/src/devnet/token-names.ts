@@ -69,7 +69,7 @@ export async function tokenNames(offered: Offered, mints: string[]): Promise<Tok
   );
   const metadata = new Map(read);
   const listed = labelsOfKind(offered, "mint");
-  const taken = new Set([...metadata.values()].map(({ symbol }) => symbol));
+  const taken = takenSymbols([...listed.values()], [...metadata.values()]);
 
   const collectibles = read.flatMap(([mint, found]) =>
     found.collectible
@@ -94,6 +94,14 @@ export async function tokenNames(offered: Offered, mints: string[]): Promise<Tok
 /// The words of the implementation that read a collectible, such as "metaplex core".
 export function sourceName(implementation: string, interfaceName: string): string {
   return implementationName(implementation, interfaceName);
+}
+
+/// The symbols that a list labels, and those that more than one token's metadata claims.
+function takenSymbols(listed: string[], metadata: TokenMetadata[]): Set<string> {
+  const claims = metadata.map((found) => found.symbol).filter((symbol) => symbol !== "");
+  const repeated = claims.filter((symbol, at) => claims.indexOf(symbol) !== at);
+
+  return new Set([...listed, ...repeated]);
 }
 
 /// A token's symbol is its list label, or its own unique symbol, or else its whole mint, because the
