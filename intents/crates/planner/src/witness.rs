@@ -50,8 +50,17 @@ pub(crate) struct WitnessPlanner<'a> {
     flow: bool,
     /// The part whose builder runs.
     awaiting: Option<(usize, Address)>,
+    /// The builder's result, which `build` reads against the chain. A bound output names an
+    /// account of the recipe, so the result needs the resolved recipe.
+    answered: Option<Answered>,
     /// The outer message's names, which the witness's message prints.
     names: Vec<Name>,
+}
+
+struct Answered {
+    position: usize,
+    builder: Address,
+    result: SimulationResult,
 }
 
 /// One intent whose instructions the stored transaction holds, and what its build found so far.
@@ -119,7 +128,7 @@ impl<'a> WitnessPlanner<'a> {
             false => return Err(PlanError::WitnessRecipe),
         };
 
-        Ok(Self { witness, expected, parts, flow, awaiting: None, names })
+        Ok(Self { witness, expected, parts, flow, awaiting: None, answered: None, names })
     }
 
     pub(crate) fn next<C: Chain>(
@@ -164,6 +173,10 @@ impl<'a> WitnessPlanner<'a> {
             }
         }
 
+        if let Some(answered) = self.answered.take() {
+            self.stage(answered, earlier.chain)?;
+        }
+
         match self.parts.iter().position(|part| part.built.is_none()) {
             Some(position) => self.build_part(position, earlier, funder, scratch),
             None => Ok(None),
@@ -172,9 +185,16 @@ impl<'a> WitnessPlanner<'a> {
 
     pub(crate) fn simulated(&mut self, result: SimulationResult) -> Result<(), PlanError> {
         let (position, builder) = self.awaiting.take().ok_or(PlanError::OutOfOrder)?;
+        self.answered = Some(Answered { position, builder, result });
+
+        Ok(())
+    }
+
+    fn stage<C: Chain>(&mut self, answered: Answered, chain: &C) -> Result<(), PlanError> {
+        let Answered { position, builder, result } = answered;
         let rent_payer = self.witness.rent_payer;
         let part = self.parts.get_mut(position).ok_or(PlanError::OutOfOrder)?;
-        let staged = crate::segment::staged(&part.recipe(&rent_payer)?, builder, result)?;
+        let staged = crate::segment::staged(&part.resolved(&rent_payer, chain)?, builder, result)?;
 
         match staged {
             crate::segment::Staged::Ready(built) => part.built = Some(*built),

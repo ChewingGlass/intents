@@ -10,6 +10,7 @@ mod attacks;
 mod checked;
 mod config;
 mod execute;
+mod kamino;
 mod labels;
 mod lookup;
 mod measure;
@@ -284,12 +285,14 @@ fn propose_plan_of(setup: &Setup, fee_payer: &Address, transfer: Transfer) -> Re
     propose_transfer(setup, fee_payer, transfer, &ProposalOptions::default())
 }
 
-/// The proposer's optional inputs: the Unix time after which the stored checks refuse to run, and
-/// the lookup tables that the stored message loads keys from.
+/// The proposer's optional inputs: the Unix time after which the stored checks refuse to run, the
+/// lookup tables that the stored message loads keys from, and the lamports that the vault may lose
+/// beyond what the intent states.
 #[derive(Default)]
 struct ProposalOptions {
     expires_at: Option<u64>,
     lookup_tables: Vec<Address>,
+    rent_cap: Option<u64>,
 }
 
 impl ProposalOptions {
@@ -302,7 +305,9 @@ impl ProposalOptions {
             format!(r#", "lookupTables": [{}]"#, tables.join(", "))
         });
 
-        [expiry, tables].into_iter().flatten().collect()
+        let rent_cap = self.rent_cap.map(|rent_cap| format!(r#", "rentCap": "{rent_cap}""#));
+
+        [expiry, tables, rent_cap].into_iter().flatten().collect()
     }
 }
 

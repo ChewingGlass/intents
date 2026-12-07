@@ -1,8 +1,11 @@
-//! Whether a program recipe's build is stable (`DESIGN.md`, 4.7.1): its builder reads only state that
-//! the intent's signer controls, so the same inputs build the same instructions later. A multisig
-//! stores a proposal's instructions and the registry builds them again when they run, so a proposal
-//! takes only a stable build. The flag claims nothing that a check relies on. A wrong claim makes
-//! the stored check fail when the transaction runs.
+//! Whether a program recipe's build is stable (`DESIGN.md`, 4.7.1): the same intent builds the same
+//! instructions later. The instructions depend only on the intent, on state that the signer
+//! controls, and on configuration that only an authority changes, such as a lending reserve's
+//! oracles. State that changes in use, such as a balance or an exchange rate, decides only whether
+//! the build refuses. A multisig stores a proposal's instructions and the registry builds them again
+//! when they run, so a proposal takes only a stable build. The flag claims nothing that a check
+//! relies on. A wrong claim, or a changed configuration, makes the stored check fail when the
+//! transaction runs.
 //!
 //! Spec 1.5 adds it. Its fixed part follows the landed tables' fixed part in the extension area.
 
@@ -15,7 +18,7 @@ use super::wire::RecipeKind;
 use crate::region::Region;
 use crate::{SpecError, BUILD_MINOR};
 
-/// The program recipe's builder reads only state that the signer controls.
+/// The program recipe builds the same instructions from the same intent later.
 pub const BUILD_STABLE: u8 = 1;
 
 #[repr(C)]

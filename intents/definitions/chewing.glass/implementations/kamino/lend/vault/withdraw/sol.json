@@ -2,12 +2,13 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
-  "version": "1.3.1",
+  "version": "1.4.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.3",
   "reads": { "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1" },
   "annotations": {
-    "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that klend pays. The rent payer funds nothing."
+    "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that klend pays. The rent payer funds nothing.",
+    "stableBuild": "The instructions name only the reserve's market, mints, supply vault, and oracles, which only the market owner changes. A changed oracle fails the stored check, and nothing runs. The reserve's amounts only decide a refusal."
   },
   "applies": [
     { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f" },
@@ -17,6 +18,7 @@
   "recipe": {
     "kind": "program",
     "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+    "stableBuild": true,
     "accounts": [
       { "name": "reserve", "address": "{inputs.vault}" },
       { "name": "owner", "address": "{inputs.owner}" },
