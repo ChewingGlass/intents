@@ -76,6 +76,14 @@ describe("suggest", () => {
     });
   });
 
+  it("completes a book label with a hyphen as the next value of a list after an address", () => {
+    const book = [{ name: "solflare-main", address: VOTE, kind: "wallet" }];
+    const text = `create multisig of ${BOB}, sol`;
+    const hint = hintAt(text, text.length, testContext({ book }));
+    expect(hint.active).toEqual({ kind: "slot", key: "members" });
+    expect([hint.completion, hint.tab]).toEqual(["flare-main", "solflare-main needing "]);
+  });
+
   it("names the slot at the caret, and an option's value after its words", () => {
     expect(at("burn ").header?.label).toBe("Amount");
     expect(at("send 1 usdc to bob memo ").header?.label).toBe("Memo");

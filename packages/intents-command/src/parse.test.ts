@@ -49,6 +49,22 @@ describe("parse", () => {
     });
   });
 
+  it("reads a label with a hyphen as a later value of a list, before or without the threshold", () => {
+    const book = [{ name: "solflare-main", address: VOTE, kind: "wallet" }];
+    const listed = (text: string) => parse(wordsOf(text), testContext({ book })).values;
+    const members = { members: `${BOB},solflare-main` };
+    expect(listed(`create multisig of ${BOB}, solflare-main`)).toEqual(members);
+    expect(listed(`create multisig of ${BOB}, solflare-main,`)).toEqual(members);
+    expect(listed(`create multisig of ${BOB}, solflare-main needing 1`)).toEqual({
+      ...members,
+      threshold: "1",
+    });
+    expect(listed(`create multisig of ${BOB},solflare-main, needing 1`)).toEqual({
+      ...members,
+      threshold: "1",
+    });
+  });
+
   it("reads a comma around a slot that takes one value as a separator", () => {
     expect(read("send 5, usdc, to bob").values).toEqual({ amount: "5", mint: "USDC", to: "bob" });
     expect(read("create multisig of bob needing 1, approvals").values).toEqual({

@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
 import { testContext } from "#/test/definitions";
-import { VOTE } from "#/test/wallet";
+import { BOB, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 
 const check = (text: string) => {
@@ -28,6 +28,14 @@ describe("problems", () => {
       members: "carol is no contact or address",
     });
     expect(check(`create multisig of bob, ${VOTE} needing 1`).problems).toEqual({});
+  });
+
+  it("finds no problem in a list that ends with a book label that holds a hyphen", () => {
+    const context = testContext({
+      book: [{ name: "solflare-main", address: VOTE, kind: "wallet" }],
+    });
+    const parsed = parse(wordsOf(`create multisig of ${BOB}, solflare-main needing 1`), context);
+    expect(checked(parsed, context)).toEqual({ problems: {}, missing: [] });
   });
 
   it("finds a value that fails its type", () => {
