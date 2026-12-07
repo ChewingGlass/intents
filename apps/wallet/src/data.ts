@@ -18,7 +18,7 @@ export interface Contact {
 }
 
 // biome-ignore lint/security/noSecrets: a public program id.
-export const BUNKER_PROGRAM = "BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC";
+export const BUNKER_PROGRAM = "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3";
 
 /// An open proposal: a change of the multisig in words, or the display of the intent that its
 /// stored transaction holds.

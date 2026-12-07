@@ -1,4 +1,4 @@
-//! Recorded devnet transactions of the bunker vault `8PwU…BwNY`: a send of 0.001 SOL that the owner
+//! Recorded devnet transactions of the bunker vault `FKcp…hZqR`: a send of 0.001 SOL that the owner
 //! signed, with Kora's relay fee, and a plain transfer in. `send-accounts.json` holds each account that the text renders
 //! from, as devnet held it after the send.
 
@@ -25,8 +25,8 @@ const SEND: &str = include_str!("fixtures/send.json");
 const SEND_ACCOUNTS: &str = include_str!("fixtures/send-accounts.json");
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
 const TRANSFER_IN_SIGNATURE: &str =
-    "4Cewfxcow8qEq47WQfrEDqzc5ybwCY3mQNekzfm9byNrAPVfSXoJRJrjT2agywk4kFky2P2WUryEupWG4BGX6tXG";
-const VAULT: &str = "8PwUXk88gGLT6CUbrfQmbRb47pzSwNYjA193USQFBwNY";
+    "4tPBf3x9wCtFXXDVPwjwMdzHhyqRZFT34HsWYNbLYGTtKxZTmta9ifmcWhSvTLgfQHvbi7HaTqrnDLEw2DCyW6c6";
+const VAULT: &str = "FKcp37wZubqWYNNa75QJLcXxXxiZYDLwwuRYLardhZqR";
 const RECIPIENT: &str = "devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE";
 
 fn vault() -> Address {

@@ -11,7 +11,7 @@ const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
     "0x179d": "PostconditionFailed: a guarantee does not hold after the instructions",
     "0x17ac": "SnapshotInSpan: an instruction names the guard snapshot of its segment",
   },
-  BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC: {
+  BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3: {
     "0x1772": "WrongSignature: the signature is not the owner's signature of the text",
     "0x1773":
       "InvalidWindow: the text has expired, starts in the future, or outlives the wallet's maximum",

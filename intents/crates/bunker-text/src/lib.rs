@@ -14,15 +14,14 @@ pub use nonce::{
     BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET,
     BUNKER_SCOPE_MODE_OFFSET, LANES,
 };
-pub use scope::{
-    bunker_account_len, bunker_scope_text, candidate_keys, implementation_key, interface_key, organization_key,
-    organization_name_hash, permits, ExactVersion, ScopeEdit, ScopeEntry, ScopeError,
-    ScopeKind, ScopeMode, ScopeRent, ScopeRule, StoredScope, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET,
-    SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
-};
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,
     WalletPolicy, CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,
+};
+pub use scope::{
+    bunker_account_len, bunker_scope_text, candidate_keys, implementation_key, interface_key, organization_key,
+    organization_name_hash, permits, ExactVersion, ScopeEdit, ScopeEntry, ScopeError, ScopeKind, ScopeMode, ScopeRent,
+    ScopeRule, StoredScope, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET, SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
 };
 
 use alloc::format;
@@ -32,10 +31,10 @@ use core::num::NonZeroU64;
 use sdp_intents_render::{base58, network_name, utc_time, with_decimals};
 use sdp_intents_spec::Address;
 
-/// `BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC`, the bunker program (`programs/bunker`).
+/// `BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3`, the bunker program (`programs/bunker`).
 pub const BUNKER_PROGRAM: Address = Address([
-    162, 26, 203, 192, 46, 213, 222, 169, 184, 21, 183, 38, 38, 11, 26, 135, 203, 50, 150, 14, 129, 75, 96, 185, 176,
-    190, 170, 108, 128, 247, 142, 225,
+    162, 26, 205, 97, 227, 180, 143, 45, 183, 89, 241, 38, 87, 62, 198, 152, 47, 27, 209, 0, 3, 48, 94, 98, 59, 140,
+    138, 113, 105, 4, 91, 130,
 ]);
 /// `7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t`, the ring program with a bunker's private
 /// instructions (`programs/private-earn`).
