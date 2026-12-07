@@ -38,8 +38,9 @@ fn a_plain_mint_creates_the_destination_then_transfers() {
     assert_eq!(chain.token_amount(&ata(&chain.wallets.to.pubkey(), &mint)), Ok(AMOUNT));
 }
 
+/// Anyone can create the destination, so the build creates it idempotently whether or not it exists.
 #[test]
-fn an_existing_destination_gets_only_the_transfer() {
+fn an_existing_destination_gets_the_same_create_and_transfer() {
     let mut chain = Chain::new().unwrap();
     let mint = funded_mint(&mut chain, &[]).unwrap();
     let to = chain.wallets.to.pubkey();
@@ -47,7 +48,7 @@ fn an_existing_destination_gets_only_the_transfer() {
 
     let sent = chain.transfer(&mint, AMOUNT, None).unwrap();
 
-    assert_eq!(sent.programs, [TOKEN_2022]);
+    assert_eq!(sent.programs, [ASSOCIATED_TOKEN, TOKEN_2022]);
     assert_eq!(chain.token_amount(&destination), Ok(AMOUNT + 5));
 }
 
@@ -87,8 +88,8 @@ fn a_memo_comes_right_before_the_transfer_to_a_destination_that_requires_one() {
 
     let sent = chain.transfer(&mint, AMOUNT, Some("invoice 42")).unwrap();
 
-    assert_eq!(sent.programs, [MEMO, TOKEN_2022]);
-    assert_eq!(built(&sent.plan)[0].data, b"invoice 42");
+    assert_eq!(sent.programs, [ASSOCIATED_TOKEN, MEMO, TOKEN_2022]);
+    assert_eq!(built(&sent.plan)[1].data, b"invoice 42");
     assert_eq!(chain.token_amount(&destination), Ok(AMOUNT));
 }
 

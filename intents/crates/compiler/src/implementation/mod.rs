@@ -105,7 +105,6 @@ struct Build<'c, 's> {
 pub(crate) struct Later {
     pub(crate) spec_1_2: bool,
     pub(crate) spec_1_3: bool,
-    pub(crate) spec_1_5: bool,
     pub(crate) spec_1_6: bool,
     pub(crate) spec_1_7: bool,
     pub(crate) spec_1_8: bool,
@@ -117,8 +116,7 @@ pub(crate) struct Later {
 impl Later {
     /// An `and`, an `or`, an `ensure` or an `applies` extension check states spec 1.12. Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
     /// message, an `applies` bound or `notEquals`, or an `applies` message states spec 1.8. Read
-    /// bindings state spec 1.7, computed outputs spec 1.6, and a stable build spec 1.5, which add
-    /// them. An implementation with events, landed outputs, or outcomes states spec 1.3, which adds
+    /// bindings state spec 1.7, and computed outputs spec 1.6, which add them. An implementation with events, landed outputs, or outcomes states spec 1.3, which adds
     /// them. One with names or a stated payer states spec 1.2. A flow, a shielded recipe, and a static read
     /// state spec 1.1, which adds their extension, and every other implementation states 1.0.
     pub(crate) fn spec(self, recipe: RecipeKind) -> &'static str {
@@ -148,12 +146,11 @@ impl Later {
             return spec_of_minor(6);
         }
 
-        spec_of_minor(match (self.spec_1_5, self.spec_1_3, self.spec_1_2, extended) {
-            (true, _, _, _) => 5,
-            (false, true, _, _) => 3,
-            (false, false, true, _) => 2,
-            (false, false, false, true) => 1,
-            (false, false, false, false) => 0,
+        spec_of_minor(match (self.spec_1_3, self.spec_1_2, extended) {
+            (true, _, _) => 3,
+            (false, true, _) => 2,
+            (false, false, true) => 1,
+            (false, false, false) => 0,
         })
     }
 }

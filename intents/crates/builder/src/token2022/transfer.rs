@@ -12,9 +12,12 @@ use crate::programs::TOKEN_2022;
 use crate::token::TransferChecked;
 use crate::{Build, BuildError};
 
-/// Adds the instructions of the transfer: the destination ATA when it does not exist, the memo, and
+/// Adds the instructions of the transfer: an idempotent create of the destination ATA, the memo, and
 /// `transferChecked` with the accounts of the mint's transfer hook. It adds nothing when it asks
 /// for hook accounts.
+///
+/// The create comes whether or not the destination exists. Anyone can create it, so a create only
+/// when it is missing would change the build between a proposal and its execution.
 ///
 /// The memo comes right before the transfer, because a destination that requires memos reads the
 /// instruction before the transfer. The memo has no signer.
@@ -28,7 +31,7 @@ pub fn transfer_checked<'a: 'v, 'v>(
     let to = accounts.to.address();
 
     let source = build.associated_token_address(accounts.from.address(), mint, &TOKEN_2022)?;
-    check_address(accounts.source.address(), Some(source))?;
+    check_address(accounts.source.address(), &source)?;
 
     let preconditions = preconditions::check(accounts, amount, memo.is_some())?;
     let created = CreatedDestination::new(mint, to);
@@ -56,12 +59,8 @@ pub fn transfer_checked<'a: 'v, 'v>(
         None => Vec::new(),
     };
 
-    let destination = match preconditions.destination {
-        Destination::Create => Some(build.create_associated_token_account_idempotent(to, mint, &TOKEN_2022)?),
-        Destination::Exists => Some(build.associated_token_address(to, mint, &TOKEN_2022)?),
-    };
-
-    check_address(accounts.destination.address(), destination)?;
+    let destination = build.create_associated_token_account_idempotent(to, mint, &TOKEN_2022)?;
+    check_address(accounts.destination.address(), &destination)?;
 
     if let Some(memo) = memo {
         build.memo(&[], memo.as_bytes())?;
@@ -82,8 +81,8 @@ pub fn transfer_checked<'a: 'v, 'v>(
 }
 
 /// The implementation derives the source and the destination, so another account is a caller error.
-fn check_address(given: &Address, derived: Option<Address>) -> Result<(), BuildError> {
-    if derived.as_ref() != Some(given) {
+fn check_address(given: &Address, derived: &Address) -> Result<(), BuildError> {
+    if derived != given {
         return Err(BuildError::WrongAccounts);
     }
 

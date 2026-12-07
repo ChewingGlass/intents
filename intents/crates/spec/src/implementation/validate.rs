@@ -3,7 +3,6 @@
 
 use super::account::AddressSource;
 use super::applies_messages::AppliesMessagesDocV1;
-use super::build::BuildDocV1;
 use super::compute::ComputeDocV1;
 use super::declarations::DeclarationsDocV1;
 use super::landed::LandedDocV1;
@@ -17,8 +16,8 @@ use super::wire::{
 };
 use crate::counts::{check_index, Counts};
 use crate::{
-    CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
-    ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
+    CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, COMPUTE_MINOR, DECLARATIONS_MINOR, ENSURE_MINOR,
+    EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
 };
 
 impl Implementation<'_> {
@@ -126,8 +125,8 @@ impl Implementation<'_> {
 
     /// A flow's tables, a shielded recipe's protocol, and a static read's outputs are in the
     /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
-    /// landed tables' from spec 1.3, the build's from spec 1.5, the computed outputs' from spec 1.6, and the
-    /// read bindings' from spec 1.7, the `applies` messages' from spec 1.8, the declarations' from
+    /// landed tables' from spec 1.3, the computed outputs' from spec 1.6, the read bindings' from spec
+    /// 1.7, the `applies` messages' from spec 1.8, the declarations' from
     /// spec 1.9, and the stated signers' from spec 1.10.
     /// The extension holds nothing else.
     fn validate_extension(&self) -> Result<(), SpecError> {
@@ -138,7 +137,6 @@ impl Implementation<'_> {
         };
         let names_len = from_minor(NAMES_MINOR, core::mem::size_of::<NamesDocV1>());
         let landed_len = from_minor(LANDED_MINOR, core::mem::size_of::<LandedDocV1>());
-        let build_len = from_minor(BUILD_MINOR, core::mem::size_of::<BuildDocV1>());
         let compute_len = from_minor(COMPUTE_MINOR, core::mem::size_of::<ComputeDocV1>());
         let bindings_len = from_minor(READ_BINDINGS_MINOR, core::mem::size_of::<ReadBindingsDocV1>());
         let messages_len = from_minor(GUARANTEES_MINOR, core::mem::size_of::<AppliesMessagesDocV1>());
@@ -148,7 +146,6 @@ impl Implementation<'_> {
         let expected_len = recipe_len
             .saturating_add(names_len)
             .saturating_add(landed_len)
-            .saturating_add(build_len)
             .saturating_add(compute_len)
             .saturating_add(bindings_len)
             .saturating_add(messages_len)
@@ -160,7 +157,6 @@ impl Implementation<'_> {
         }
 
         self.validate_landed()?;
-        self.validate_build()?;
         self.validate_read_bindings()?;
 
         match self.recipe()? {

@@ -147,7 +147,6 @@ mod tests {
             (Refusal::Stated(StatedRefusal::ReentersBuilder), "reentersBuilder", "the stated intent's builder is the Squads builder, which its check cannot call"),
             (Refusal::Expired, "expired", "the expiry of the proposal or of its stored checks has passed"),
             (Refusal::BadCheck, "badCheck", "a stored check of the transaction does not parse"),
-            (Refusal::Stated(StatedRefusal::UnstableBuild), "unstableBuild", "the stated intent's build reads state that can change before the transaction runs"),
             (Refusal::UnusedTable, "unusedTable", "a lookup table loads no key of the stored transaction"),
             (Refusal::BadTable, "badTable", "an account is not an active address lookup table"),
             (Refusal::NotEphemeralSigner, "notEphemeralSigner", "a signer input of the stated intent is neither the vault nor the transaction's ephemeral signer at its position"),

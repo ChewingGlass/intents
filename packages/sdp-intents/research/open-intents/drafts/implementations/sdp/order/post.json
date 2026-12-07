@@ -7,8 +7,7 @@
   "implements": "chewing.glass/order.post@^1",
   "reads": { "quote": "chewing.glass/sdp.order.post.quote@^1" },
   "annotations": {
-    "builder": "build_post_v1 lives in the order program. It reads both mints for their token programs, refuses a transfer hook, a non-transferable or paused mint, the same mint twice, an expiry in the past, an auction that ends after expiry, startMinOut below minOut, and minFill above amount. It creates the owner's receiving account idempotently, so every fill pays into an account that exists.",
-    "stableBuild": "The build reads mint owners and extensions. A Token-2022 mint authority can change an extension, so the build is not stable, and a Squads proposal of it is refused today."
+    "builder": "build_post_v1 lives in the order program. It reads both mints for their token programs, refuses a transfer hook, a non-transferable or paused mint, the same mint twice, an expiry in the past, an auction that ends after expiry, startMinOut below minOut, and minFill above amount. It creates the owner's receiving account idempotently, so every fill pays into an account that exists."
   },
   "message": "post order {inputs.orderId} of {inputs.owner}: sell up to {inputs.amount} of {inputs.sell} for at least {inputs.minOut} of {inputs.buy}, starting at {inputs.startMinOut} and falling to it by {inputs.auctionEnds}; any filler in parts of at least {inputs.minFill}, only {inputs.filler} until {inputs.exclusiveUntil}; expires {inputs.expiresAt}, then anyone returns the rest to {inputs.owner}",
   "recipe": {

@@ -8,7 +8,6 @@ pub enum Refusal {
     NotBuildable,
     BadBuild,
     ReentersBuilder,
-    UnstableBuild,
 }
 
 impl crate::refusal::Refusal for Refusal {
@@ -19,7 +18,6 @@ impl crate::refusal::Refusal for Refusal {
             Self::NotBuildable => "notBuildable",
             Self::BadBuild => "badBuild",
             Self::ReentersBuilder => "reentersBuilder",
-            Self::UnstableBuild => "unstableBuild",
         }
     }
 
@@ -32,7 +30,6 @@ impl crate::refusal::Refusal for Refusal {
             Self::ReentersBuilder => {
                 "the stated intent's builder is the builder that states it, which its check cannot call"
             }
-            Self::UnstableBuild => "the stated intent's build reads state that can change before the transaction runs",
         }
     }
 }
@@ -64,11 +61,6 @@ mod tests {
                 Refusal::ReentersBuilder,
                 "reentersBuilder",
                 "the stated intent's builder is the builder that states it, which its check cannot call",
-            ),
-            (
-                Refusal::UnstableBuild,
-                "unstableBuild",
-                "the stated intent's build reads state that can change before the transaction runs",
             ),
         ];
 

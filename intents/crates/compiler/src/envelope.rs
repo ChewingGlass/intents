@@ -18,8 +18,7 @@ pub const SPEC_1_2: &str = "sdp-intents@1.2";
 pub const SPEC_1_3: &str = "sdp-intents@1.3";
 /// Spec 1.4 adds the suggestions of an interface's inputs (4.5).
 pub const SPEC_1_4: &str = "sdp-intents@1.4";
-/// Spec 1.5 adds whether a program recipe's build is stable (4.7.1), and an interface's input sources
-/// (4.21).
+/// Spec 1.5 adds an interface's input sources (4.21).
 pub const SPEC_1_5: &str = "sdp-intents@1.5";
 /// Spec 1.6 adds a read's computed outputs (4.20).
 pub const SPEC_1_6: &str = "sdp-intents@1.6";
