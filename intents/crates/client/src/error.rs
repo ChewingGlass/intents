@@ -1,6 +1,7 @@
 use crate::MessageError;
 use core::fmt;
 use sdp_intents_planner::PlanError;
+use solana_rpc_client_api::client_error::ErrorKind;
 #[derive(Debug)]
 pub enum ClientError {
     Plan(PlanError),
@@ -41,9 +42,14 @@ impl From<sdp_intents_planner::VerifyError> for ClientError {
     }
 }
 
+/// A transport error names the request's URL, which can hold an API key, so the error drops it.
 impl From<solana_rpc_client_api::client_error::Error> for ClientError {
     fn from(error: solana_rpc_client_api::client_error::Error) -> Self {
-        Self::Rpc(Box::new(error))
+        let kind = *error.kind;
+        let kind =
+            if let ErrorKind::Reqwest(transport) = kind { ErrorKind::Reqwest(transport.without_url()) } else { kind };
+
+        Self::Rpc(Box::new(solana_rpc_client_api::client_error::Error { request: error.request, kind: Box::new(kind) }))
     }
 }
 

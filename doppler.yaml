@@ -1,0 +1,4 @@
+# `doppler setup` reads this file. The config `dev_personal` holds the devnet RPC_URL and RPC_KEY.
+setup:
+  project: intents
+  config: dev_personal

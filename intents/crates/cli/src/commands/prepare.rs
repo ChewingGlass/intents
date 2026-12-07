@@ -17,6 +17,7 @@ use sdp_intents_compiler::{
     MintDecimals, PlanOutput,
 };
 
+use crate::args::rpc_url;
 use crate::lint::Outcome;
 use crate::output::Format;
 use crate::tree::Tree;
@@ -30,7 +31,7 @@ pub struct PrepareArgs {
     request: PathBuf,
 
     /// The RPC that the fetches and the simulations use.
-    #[arg(long)]
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
     /// The folder that holds `<organization>/<kind>/<name>/<version>.json`.

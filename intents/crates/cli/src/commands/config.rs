@@ -13,7 +13,7 @@ use sdp_intents_registry_client::{self as registry, RegistryInstruction};
 use sdp_intents_spec::Address;
 
 use crate::acting::Actor;
-use crate::args::{address, keypair};
+use crate::args::{address, keypair, rpc_url};
 use crate::lint::Outcome;
 use crate::output::Format;
 use crate::proposing::{Multisig, Proposer};
@@ -23,7 +23,7 @@ use crate::tree::Tree;
 
 #[derive(clap::Args)]
 pub struct InitArgs {
-    #[arg(long)]
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
     /// The registry program's upgrade authority. It signs and pays.
@@ -37,7 +37,7 @@ pub struct InitArgs {
 
 #[derive(clap::Args)]
 pub struct AdminArgs {
-    #[arg(long)]
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
     /// The admin, or with `--multisig` a member who can initiate.

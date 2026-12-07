@@ -13,7 +13,7 @@ use sdp_intents_planner::json::presigned_from_json;
 use sdp_intents_planner::{Budget, ProviderSignature, Transaction, VerifiedTransaction};
 use sdp_intents_spec::Address;
 
-use crate::args::{address, keypair};
+use crate::args::{address, keypair, rpc_url};
 use crate::lint::Outcome;
 use crate::tree::Tree;
 
@@ -22,7 +22,7 @@ pub struct VerifyArgs {
     /// The plan, as `prepare` prints it.
     plan: PathBuf,
 
-    #[arg(long)]
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
     /// The locally chosen transaction signer whose address book can appear in the review.
@@ -58,7 +58,7 @@ pub struct SendArgs {
     /// The plan, as `prepare` prints it.
     plan: PathBuf,
 
-    #[arg(long)]
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
     /// A keypair of a signer that the transaction needs. Repeat it for each signer.

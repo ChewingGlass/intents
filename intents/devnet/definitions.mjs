@@ -1,6 +1,8 @@
 // Writes the devnet definitions tree from `definitions/chewing.glass`:
 //
-//     node devnet/definitions.mjs [--rpc <devnet url>] [--out target/devnet/definitions]
+//     node devnet/definitions.mjs [--out target/devnet/definitions] [--doppler]
+//
+// The RPC comes from `scripts/rpc.mjs`.
 //
 // The chain decides what devnet can run, so the tree needs no list. An implementation stays when
 // its recipe runs on devnet, every address it names is a program or program-owned account there,
@@ -14,13 +16,17 @@ import {
 } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
+import { resolveRpc } from "../scripts/rpc.mjs";
 
 const { values: args } = parseArgs({
   options: {
-    rpc: { type: "string", default: "https://api.devnet.solana.com" },
     out: { type: "string", default: "target/devnet/definitions" },
+    doppler: { type: "boolean" },
   },
 });
+
+const rpc = await resolveRpc("devnet");
 
 const ORGANIZATION = "chewing.glass";
 const SOURCE = join("definitions", ORGANIZATION);
@@ -63,7 +69,7 @@ async function programOwned(addresses) {
   );
   const answers = await Promise.all(
     chunks.map(async (chunk) => {
-      const response = await fetch(args.rpc, {
+      const response = await fetch(rpc, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({

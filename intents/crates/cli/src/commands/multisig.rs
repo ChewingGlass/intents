@@ -10,14 +10,14 @@ use sdp_intents_client::json::base58;
 use sdp_intents_client::{Client, Keypair, Signer as _};
 
 use crate::acting::Actor;
-use crate::args::{address, keypair};
+use crate::args::{address, keypair, rpc_url};
 use crate::lint::Outcome;
 use crate::output::Format;
 use crate::tree::Tree;
 
 #[derive(clap::Args)]
 pub struct MultisigCreateArgs {
-    #[arg(long)]
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
     /// The keypair of the first member, which creates the multisig and pays.
