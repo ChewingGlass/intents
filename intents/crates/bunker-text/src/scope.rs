@@ -175,7 +175,11 @@ impl<'a> ScopeRule<'a> {
             let (organization, rest) = rest.split_once('/').ok_or(ScopeError::BadName)?;
             let (name, major) = rest.split_once("@^").ok_or(ScopeError::BadName)?;
 
-            return Ok(Self::Interface { organization: id_part(organization)?, name: id_part(name)?, major: number(major)? });
+            return Ok(Self::Interface {
+                organization: id_part(organization)?,
+                name: id_part(name)?,
+                major: number(major)?,
+            });
         }
 
         let rest = text.strip_prefix("impl:").ok_or(ScopeError::BadName)?;
@@ -226,11 +230,9 @@ impl fmt::Display for ScopeRule<'_> {
         match self {
             Self::Organization { organization } => write!(f, "org:{organization}"),
             Self::Interface { organization, name, major } => write!(f, "interface:{organization}/{name}@^{major}"),
-            Self::Implementation { organization, name, version } => write!(
-                f,
-                "impl:{organization}/{name}@{}.{}.{}",
-                version.major, version.minor, version.patch
-            ),
+            Self::Implementation { organization, name, version } => {
+                write!(f, "impl:{organization}/{name}@{}.{}.{}", version.major, version.minor, version.patch)
+            }
         }
     }
 }
@@ -426,13 +428,7 @@ pub fn bunker_scope_text(
         .chain(rent.line())
         .collect::<Vec<_>>();
 
-    format!(
-        "{}\n\nNetwork: {}\nNonce: {}\n{}",
-        lines.join("\n"),
-        network_name(cluster),
-        nonce.text(),
-        window.text()
-    )
+    format!("{}\n\nNetwork: {}\nNonce: {}\n{}", lines.join("\n"), network_name(cluster), nonce.text(), window.text())
 }
 
 fn hash(parts: &[&[u8]]) -> [u8; 32] {

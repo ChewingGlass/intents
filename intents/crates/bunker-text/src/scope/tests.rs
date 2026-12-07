@@ -28,19 +28,13 @@ fn the_key_inputs_are_pinned() {
     assert_eq!(interface_key(&PUBLISHER, &name_hash, 1), sha256(&interface));
     let version = ExactVersion { major: 1, minor: 2, patch: 259 };
     assert_eq!(implementation_key(&PUBLISHER, &name_hash, version), sha256(&implementation));
-    assert_eq!(
-        hex(&organization_key(&PUBLISHER)),
-        "b4d41b1ffd782f33e9e9a567ecd7d3ac1a9759e6a61bdda8f59188c8dd6c8b2e"
-    );
+    assert_eq!(hex(&organization_key(&PUBLISHER)), "b4d41b1ffd782f33e9e9a567ecd7d3ac1a9759e6a61bdda8f59188c8dd6c8b2e");
 }
 
 #[test]
 fn a_rule_parses_only_in_its_canonical_form() {
     let interface = ScopeRule::parse("interface:chewing.glass/token.transfer@^1").unwrap();
-    assert_eq!(
-        interface,
-        ScopeRule::Interface { organization: "chewing.glass", name: "token.transfer", major: 1 }
-    );
+    assert_eq!(interface, ScopeRule::Interface { organization: "chewing.glass", name: "token.transfer", major: 1 });
     let exact = ScopeRule::parse("impl:chewing.glass/orca.whirlpools.swap@1.0.4").unwrap();
     assert_eq!(exact.kind(), ScopeKind::Implementation);
     assert_eq!(ScopeRule::parse("org:ore.com").unwrap(), ScopeRule::Organization { organization: "ore.com" });
@@ -77,11 +71,8 @@ fn a_rules_key_is_one_of_its_implementations_candidates() {
     let implements = id(b"token.swap", [1, 3, 0]);
     let candidates = candidate_keys(&implementation, &implements);
 
-    let rules = [
-        "org:chewing.glass",
-        "interface:chewing.glass/token.swap@^1",
-        "impl:chewing.glass/orca.whirlpools.swap@1.0.4",
-    ];
+    let rules =
+        ["org:chewing.glass", "interface:chewing.glass/token.swap@^1", "impl:chewing.glass/orca.whirlpools.swap@1.0.4"];
     for (rule, candidate) in rules.iter().zip(&candidates) {
         assert_eq!(ScopeRule::parse(rule).unwrap().key(&PUBLISHER), *candidate, "{rule}");
     }
