@@ -63,6 +63,21 @@ cargo test -p registry -p bunker
 cargo clippy -p sdp-intents-program-testing --all-targets --all-features -- -D warnings
 ```
 
+Run the end-to-end scripts from `intents/`. The command starts a new surfnet that forks mainnet for
+each script, places the programs, runs the script, and stops everything. With `pasta` and
+`unshare`, each script runs in its own network namespace, so the scripts run at the same time and
+use no port on the host. The scripts need the Solana 4.3 CLI on the `PATH`, and `--build` builds
+first.
+
+```sh
+e2e/run-all.sh --build                       # run.mjs and squads.mjs, also `pnpm e2e` from the root
+e2e/run-all.sh run.mjs -- --only=kamino      # one flow of run.mjs
+E2E_PROFILE=1 e2e/run-all.sh                 # each check's time, and a summary
+```
+
+The logs go to `target/e2e-logs/<script>/`. Each run reads the mainnet accounts that the last run
+cloned in a few batched calls, from the list in `target/e2e-cache`.
+
 Run the TypeScript checks from the repository root:
 
 ```sh

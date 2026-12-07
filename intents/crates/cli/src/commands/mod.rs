@@ -1,3 +1,4 @@
+mod batching;
 pub(crate) mod config;
 pub(crate) mod lint;
 pub(crate) mod multisig;
