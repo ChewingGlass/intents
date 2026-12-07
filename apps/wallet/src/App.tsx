@@ -31,7 +31,6 @@ import { useBunkerScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
-import { vaultRow } from "@/devnet/vault-label";
 import { walletClient } from "@/devnet/wallets";
 import { ActivityList } from "./Activity";
 import { Connect } from "./Connect";
@@ -52,7 +51,6 @@ import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { NamePrompt, type RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
-import { useVaultNaming, VaultNaming } from "./VaultLabel";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {
@@ -228,7 +226,6 @@ function ConnectedApp(props: {
   const [organizations, setOrganizations] = useState(savedOrganizations);
   const { wallet, activity, before, vaultError, readingMultisigs, onLanded, addMultisig, ...rest } =
     useSessionWallet(session, organizations);
-  const { naming, settle } = useVaultNaming(session);
   const chooseOrganizations = (chosen: readonly string[]) => {
     saveOrganizations(chosen);
     setOrganizations(chosen);
@@ -259,14 +256,7 @@ function ConnectedApp(props: {
         onDisconnect={props.onDisconnect}
       />
       <main className="flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
-        {naming.kind === "waiting" && rest.vaultUnlabeled && wallet.offered !== null && (
-          <VaultNaming context={walletContext(wallet)} onLanded={onLanded} onSettled={settle} />
-        )}
-        <Notices
-          vaultError={vaultError}
-          naming={naming.kind === "failed" ? naming.failure : null}
-          cancel={cancelling.notice}
-        />
+        <Notices vaultError={vaultError} cancel={cancelling.notice} />
         {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
           <p className="type-body-xs text-subtle">
             Browser storage is unavailable. This test key is temporary and will disappear when the
@@ -303,18 +293,11 @@ function ConnectedApp(props: {
   );
 }
 
-function Notices(props: {
-  vaultError: string | null;
-  naming: string | null;
-  cancel: string | null;
-}) {
+function Notices(props: { vaultError: string | null; cancel: string | null }) {
   return (
     <>
       {props.vaultError !== null && (
         <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
-      )}
-      {props.naming !== null && (
-        <p className="type-body-xs text-danger">The vault has no label yet: {props.naming}</p>
       )}
       {props.cancel !== null && <p className="type-body-xs text-subtle">{props.cancel}</p>}
     </>
@@ -394,7 +377,10 @@ function WalletPage(props: {
         <span className="flex flex-wrap items-center gap-xs">
           <Address value={props.wallet.vault} className="text-strong" />
           {props.vaultUnlabeled && (
-            <NamePrompt row={vaultRow(props.wallet.vault)} commands={commands} />
+            <NamePrompt
+              row={{ kind: "address", address: props.wallet.vault, name: null }}
+              commands={commands}
+            />
           )}
         </span>
       }

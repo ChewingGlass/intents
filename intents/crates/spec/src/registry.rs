@@ -28,6 +28,8 @@ pub const SNAPSHOT_SEED: &[u8] = b"snapshot";
 
 /// The Anchor discriminator of `assert_intent`, which takes no arguments.
 pub const ASSERT_INTENT: [u8; 8] = [138, 143, 152, 190, 131, 250, 66, 189];
+/// The Anchor discriminator of `label_bunker_vault`, which the bunker's `open` calls.
+pub const LABEL_BUNKER_VAULT: [u8; 8] = [47, 96, 206, 145, 97, 59, 180, 32];
 
 /// The seeds of the version account of `id`, before the bump. An intent has no version account.
 pub fn version_seeds(kind: DocumentKind, id: &DocumentIdV1) -> Option<[&[u8]; 6]> {
@@ -45,4 +47,17 @@ pub fn version_seeds(kind: DocumentKind, id: &DocumentIdV1) -> Option<[&[u8]; 6]
 /// digits, `.`, `-`, and `_`.
 pub fn is_id_part(part: &[u8]) -> bool {
     !part.is_empty() && part.iter().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_'))
+}
+
+#[cfg(test)]
+mod tests {
+    use sha2::{Digest, Sha256};
+
+    #[test]
+    fn each_discriminator_is_the_hash_of_its_instruction_name() {
+        let discriminator = |name: &str| Sha256::digest(format!("global:{name}")).get(..8).map(<[u8]>::to_vec);
+
+        assert_eq!(discriminator("assert_intent"), Some(super::ASSERT_INTENT.to_vec()));
+        assert_eq!(discriminator("label_bunker_vault"), Some(super::LABEL_BUNKER_VAULT.to_vec()));
+    }
 }

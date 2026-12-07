@@ -52,7 +52,7 @@ pub fn wallet_registration(payer: &Address, owner: &Address, opened: bool) -> Re
 
     Ok(match opened {
         true => vec![register],
-        false => vec![open_instruction(payer, owner, &addresses.bunker), register],
+        false => vec![open_instruction(payer, owner, &addresses)?, register],
     })
 }
 

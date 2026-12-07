@@ -202,7 +202,8 @@ impl KoraRelay {
 /// payment. Kora simulates it and checks its own fee-payer policies before signing.
 ///
 /// The paid execute pays the quote, which does not cover the open's rent: the fee can be a token,
-/// which has no rate to SOL here. So Kora pays one bunker's rent for each paid execute.
+/// which has no rate to SOL here. So Kora pays the rent of one bunker and its vault's book for each
+/// paid execute.
 fn review(transaction: &Transaction, signatures: usize, payer: Address, fee: &RelayFee) -> Result<(), ServiceError> {
     if transaction.fee_payer != payer || transaction.priority_fee_lamports != 0 {
         return Err(refused("the transaction needs Kora's fee payer and zero priority fee"));

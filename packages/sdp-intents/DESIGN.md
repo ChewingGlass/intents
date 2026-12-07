@@ -934,8 +934,14 @@ rules make a book label name exactly one address:
 2. A book holds each label once, in any case. The registry refuses an add of a label that another
    address holds. The planner refuses a book that holds one label twice, and the registry refuses
    two hinted entries with one label. Only a book from before this rule can hold them.
-3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, and `SOL` for any mint
-   other than native SOL. A label is shorter than an address, so it cannot read as one.
+3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, `SOL` for any mint
+   other than native SOL, and `my vault` for any address other than the book's owner. A label is
+   shorter than an address, so it cannot read as one.
+
+**`my vault` names the signer.** The registry's writes, its builder and the CLI's lint refuse `my
+vault`, in any case, for any address other than the owner of the book or list. The renderer prints
+such an entry of an older book as its address, and never prints an implementation's `my vault`. So
+`my vault` in a signed text names the signer: for a bunker, its vault, whose own book `open` labels.
 
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in
@@ -1087,6 +1093,14 @@ with no data, holds the funds, and anyone sends and pays.
    The vault can pay account rent within the signed cap. A signed fee can reimburse a relay.
 6. The text uses the vault's book or no book. A changed label changes the canonical text and invalidates the signature.
 
+**Open.** `open` also calls the registry's `label_bunker_vault`, signed by the bunker PDA, which
+writes the vault as `my vault` into the vault's book and creates the book when it is missing. The
+registry derives the bunker, the vault and the book from the owner, so no caller chooses the label or
+the address. A book that names the vault already, holds every kind, or holds `my vault` for another
+address stays as it is, so a reopen never fails. Anyone can open a bunker for any owner, so anyone
+can create that owner's book with this one true entry, and with nothing else: no other entry, and
+no state that stops a later write by the owner.
+
 **Compact invocation.** The transaction omits the full signing text and the two 70-byte document IDs.
 It also omits the portable intent header. Expansion restores the canonical version 1.0 header with no extensions.
 The approval indexes remain readonly accounts. The interface index approves the implementation, and the implementation index approves its version.
@@ -1225,7 +1239,7 @@ Kora's built-in paid path checks SPL payments. This gateway instead admits one `
 It also permits an `open` for that same bunker. Kora uses free pricing and checks its own policies and simulation.
 The gateway verifies Kora's signature and unchanged message, then submits through the service's RPC.
 The owner signs only text. The quote defaults to 5,000 lamports for each signature.
-The vault pays operation account rent. Kora funds the initial bunker state and wallet lookup accounts.
+The vault pays operation account rent. Kora funds the initial bunker state, the vault's book, and the wallet lookup.
 The vault needs SOL for rent even when the relay fee uses a token.
 If a submitted transaction fails, Kora can still pay its network fee. The vault's reimbursement rolls back.
 The pinned Kora build needs `kora-prefund.patch` to reconstruct Anchor's `CreateAccountAllowPrefund` CPI.
@@ -1256,8 +1270,8 @@ Setup cannot transfer user funds. An abusive local client can spend relay funds 
 An intent cannot spend the relayer's lamports. The bunker refuses a span signer other than the vault
 that is not a new account, and the gateway refuses the relayer outside its payer places (4.5).
 The quote counts each signer of the message's header, because the network charges each signature.
-Kora pays one bunker's rent, about 0.0032 SOL, for each paid execute with an `open`. The fee does
-not cover it, because the fee can be a token, which has no rate to SOL here.
+Kora pays the rent of one bunker and its vault's book, about 0.0055 SOL, for each paid execute with
+an `open`. The fee does not cover it, because the fee can be a token, which has no rate to SOL here.
 A compromised planner can propose misleading fees, but cannot change a signed fee or bypass the registry check.
 A compromised gateway can spend the local relay's funds within Kora's policies. It cannot debit a bunker without signed authorization.
 Signed text and transactions are public. Generated local keys and API keys stay in the ignored local test directory.
@@ -1998,6 +2012,7 @@ pub struct VersionIndexV1 {
 | `approve_*`, `unapprove_*`, `set_approval_policy` | Interface's approve authority | Approves implementations and versions |
 | `verify_intent` | None | Checks the transaction, and its flow step (4.6) |
 | `check_intent`, `assert_intent` | None | Check an intent against instructions passed as data and write its guards, then evaluate the guards after the caller or the span runs (4.5, 4.7) |
+| `label_bunker_vault` | The bunker PDA of the owner, by CPI from its `open` | Writes the vault as `my vault` into the vault's book, unless the book names the vault already (4.5, 4.7) |
 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
 authority signs an intent: approve, unapprove, set the head, remove, deprecate, clear the

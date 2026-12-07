@@ -23,12 +23,22 @@ pub struct Name {
 /// Where a label comes from, which decides whether it can stand for its address alone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NameSource {
-    /// The book of the signer who reads the text. Only the signer writes it.
-    SignersBook,
+    /// The book of the signer who reads the text, by its owner. Only the signer writes it, except
+    /// for the entry that a bunker's `open` writes for its vault.
+    SignersBook { owner: Address },
     /// A name that the implementation derives. A book label can read the same for another address.
     Implementation,
     /// An organization's list, which only a display prints.
     OrganizationList,
+}
+
+impl NameSource {
+    pub fn book_owner(&self) -> Option<&Address> {
+        match self {
+            Self::SignersBook { owner } => Some(owner),
+            Self::Implementation | Self::OrganizationList => None,
+        }
+    }
 }
 
 impl<C: Chain> Values<'_, '_, C> {
@@ -55,7 +65,7 @@ impl<C: Chain> Values<'_, '_, C> {
         let name = self.name_of(address, column)?;
 
         Some(match (column, name.source) {
-            (Column::LegacyMessage, _) | (Column::Message | Column::Display, NameSource::SignersBook) => {
+            (Column::LegacyMessage, _) | (Column::Message | Column::Display, NameSource::SignersBook { .. }) => {
                 name.label.clone()
             }
             (Column::Message | Column::Display, NameSource::Implementation | NameSource::OrganizationList) => {
@@ -68,7 +78,12 @@ impl<C: Chain> Values<'_, '_, C> {
         self.names.iter().find(|name| {
             name.address == *address
                 && (column == Column::LegacyMessage
-                    || sdp_intents_spec::labels::check_label_for_address(address, &name.label).is_ok())
+                    || sdp_intents_spec::labels::check_label_for_address(
+                        address,
+                        &name.label,
+                        name.source.book_owner(),
+                    )
+                    .is_ok())
         })
     }
 }

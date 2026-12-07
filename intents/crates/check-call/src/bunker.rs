@@ -44,6 +44,10 @@ const SLOT_HASHES: Address = Address([
     45, 0, 85, 32, 0, 0, 0,
 ]);
 
+/// The most that `open` adds to the vault's book: a new book of one kind and one entry.
+pub const OPENED_BOOK_LEN: usize =
+    sdp_intents_spec::labels::HEADER_LEN + sdp_intents_spec::labels::KIND_LEN + sdp_intents_spec::labels::ENTRY_LEN;
+
 /// A bunker's account holds an 8-byte discriminator before `BunkerV2`.
 const EPOCH_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_EPOCH_OFFSET;
 const LANES_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_LANES_OFFSET;
@@ -192,17 +196,23 @@ impl BunkerCall {
     }
 }
 
-fn open_instruction(payer: &Address, owner: &Address, bunker: &Address) -> Instruction {
-    Instruction {
+/// `open` also labels the vault `my vault` in the vault's own book, through the registry.
+fn open_instruction(payer: &Address, owner: &Address, addresses: &BunkerAddresses) -> Result<Instruction, String> {
+    let book = labels_address(&addresses.vault, "").map_err(text)?;
+
+    Ok(Instruction {
         program: BUNKER_PROGRAM,
         accounts: vec![
             meta(*payer, AccountRole::WritableSigner),
-            meta(*bunker, AccountRole::Writable),
+            meta(addresses.bunker, AccountRole::Writable),
             meta(SYSTEM_PROGRAM, AccountRole::Readonly),
             meta(SLOT_HASHES, AccountRole::Readonly),
+            meta(addresses.vault, AccountRole::Readonly),
+            meta(book, AccountRole::Writable),
+            meta(REGISTRY_PROGRAM, AccountRole::Readonly),
         ],
         data: [&instruction_discriminator("open")[..], &owner.0].concat(),
-    }
+    })
 }
 
 /// The text's start: `earliest`, or later when `earliest` would make it outlive `maximum`.

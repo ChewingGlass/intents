@@ -12,10 +12,11 @@ use sdp_intents_bunker_text::{
     MessageAge, MessageWindow, ScopeEdit, ScopeEffect, ScopeMode, ScopeRent, ScopeRule, StoredScope,
 };
 
-const PROGRAM: &[u8] = include_bytes!("../../target/deploy/bunker.so");
+mod support;
+
+use support::REGISTRY;
+
 const SOL: u64 = 1_000_000_000;
-const SLOT_HASHES: Address = Address::from_str_const("SysvarS1otHashes111111111111111111111111111");
-const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY_PROGRAM.0);
 
 const WRONG_SIGNATURE: u32 = 6002;
 const INVALID_WINDOW: u32 = 6003;
@@ -52,27 +53,20 @@ impl Change<'_> {
 
 impl Bunker {
     fn open() -> Tested<Self> {
-        let mut svm = LiteSVM::new();
-        svm.add_program(bunker::ID, PROGRAM).map_err(debug)?;
+        let mut svm = support::svm()?;
         let relayer = Keypair::new();
         svm.airdrop(&relayer.pubkey(), 10 * SOL).map_err(debug)?;
         let mut bunker = Self { svm, relayer, owner: Keypair::new() };
         bunker.svm.airdrop(&bunker.pda(VAULT_SEED), 5 * SOL).map_err(debug)?;
 
-        let accounts = vec![
-            AccountMeta::new(bunker.relayer.pubkey(), true),
-            AccountMeta::new(bunker.pda(BUNKER_SEED), false),
-            AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
-            AccountMeta::new_readonly(SLOT_HASHES, false),
-        ];
-        let data = [&discriminator("open")[..], bunker.owner.pubkey().as_ref()].concat();
-        bunker.send(Instruction { program_id: bunker::ID, accounts, data }).map_err(debug)?;
+        let open = support::open(&bunker.relayer.pubkey(), &bunker.owner.pubkey());
+        bunker.send(open).map_err(debug)?;
 
         Ok(bunker)
     }
 
     fn pda(&self, seed: &[u8]) -> Address {
-        Address::find_program_address(&[seed, self.owner.pubkey().as_ref()], &bunker::ID).0
+        support::pda(seed, &self.owner.pubkey())
     }
 
     fn send(&mut self, instruction: Instruction) -> Result<(), Option<u32>> {
@@ -437,13 +431,6 @@ fn compute_budget(units: u32) -> Instruction {
     let program = Address::from_str_const("ComputeBudget111111111111111111111111111111");
 
     Instruction { program_id: program, accounts: Vec::new(), data: [&[2u8][..], &units.to_le_bytes()].concat() }
-}
-
-fn discriminator(name: &str) -> [u8; 8] {
-    let digest = anchor_lang::sha256(format!("global:{name}").as_bytes());
-    let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
-
-    *discriminator
 }
 
 fn custom_code(error: &str) -> Option<u32> {

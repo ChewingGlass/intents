@@ -30,6 +30,7 @@ pub enum Refusal {
     OrganizationsGated,
     UnevenLabels,
     LabelTaken,
+    BadLabel,
     NotAList,
 }
 
@@ -62,6 +63,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::OrganizationsGated => "organizationsGated",
             Self::UnevenLabels => "unevenLabels",
             Self::LabelTaken => "labelTaken",
+            Self::BadLabel => "badLabel",
             Self::NotAList => "notAList",
         }
     }
@@ -98,6 +100,7 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::OrganizationsGated => "the registry gates organizations, and only its admin creates one",
             Self::UnevenLabels => "the addresses, the labels, and the kinds are lists of one length",
             Self::LabelTaken => "the list holds this label, in any case, for another address",
+            Self::BadLabel => "a label is 1 to 30 printable characters, and a reserved label names only its own address",
             Self::NotAList => "the account at the list's address is not a labels list",
         }
     }

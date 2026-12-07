@@ -143,14 +143,14 @@ const addLabels = {
 const labelsAdded = await send({ request: addLabels });
 console.log(`  text: ${labelsAdded.text}`);
 expect(labelsAdded.text.includes(`label ${USDC}, ${bob} as "USDC", "Bob"`), "the text of labels.add shows each address in full");
-const book = await bookOf(SERVICE, bunker.vault, 2);
-expect(book.address === bunker.book && book.entries.length === 2, "the vault's book holds its 2 labels");
+const book = await bookOf(SERVICE, bunker.vault, 3);
+expect(book.address === bunker.book && book.entries.length === 3, "the vault's book holds my vault from open and its 2 labels");
 
 const bobBeforeLabels = await tokenAmount(rpc, bob, USDC);
 const labeledSend = await send();
 console.log(`  text: ${labeledSend.text}`);
 expect(
-  labeledSend.text.includes(`transfer 1 USDC from ${bunker.vault} to Bob\n\n`),
+  labeledSend.text.includes(`transfer 1 USDC from my vault to Bob\n\n`),
   "the owner's text names USDC and bob by the vault's own labels, and the bunker checks the same text",
 );
 expect((await tokenAmount(rpc, bob, USDC)) - bobBeforeLabels === 1_000_000n, "bob holds 1 USDC more");

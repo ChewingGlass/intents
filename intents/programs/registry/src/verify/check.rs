@@ -233,7 +233,7 @@ fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) ->
             let entry = entries.get(usize::from(u16::from_le_bytes(*hint))).ok_or(RegistryError::WrongLabelHint)?;
             let label = entry.label().map_err(|_| RegistryError::WrongAccount)?;
 
-            Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook })
+            Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook { owner } })
         })
         .collect::<Result<Vec<_>>>()?;
 

@@ -196,7 +196,8 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
 
 /// The interfaces that the tests read from the definitions, with their Squads implementations: the
 /// config changes and the rejection.
-const FILED_PAIRS: [(&str, &str); 7] = [
+const FILED_PAIRS: [(&str, &str); 8] = [
+    ("labels.add", "sdp.labels.add"),
     ("multisig.reject", "squads.v4.reject"),
     ("multisig.approveConfig", "squads.v4.approveConfig"),
     ("multisig.executeConfig", "squads.v4.executeConfig"),

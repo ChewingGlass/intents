@@ -9,7 +9,8 @@ use anchor_lang::prelude::*;
 use bytemuck::bytes_of;
 use pinocchio::account::RefMut;
 use sdp_intents_spec::labels::{
-    KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR, MAX_KINDS,
+    label_taken, KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR,
+    MAX_KINDS, OWN_LABEL,
 };
 use sdp_intents_spec::wire::PodU32;
 use sdp_intents_spec::{account_fixed, Address as SpecAddress};
@@ -17,6 +18,9 @@ use sdp_intents_spec::{account_fixed, Address as SpecAddress};
 use crate::error::RegistryError;
 use crate::state::organization::OrganizationV1;
 use crate::state::{owned_data, owned_fixed_mut, write_fixed};
+
+/// The kind of the [`OWN_LABEL`] entry, the default kind of `labels.add`.
+const OWN_LABEL_KIND: &str = "wallet";
 
 /// Whether `authority` may change the lists of `owner`: the owner itself, or the authority of the
 /// organization that `owner` is.
@@ -50,19 +54,21 @@ pub fn initialize(view: &mut AccountView, owner: &Address, name_hash: [u8; 32]) 
 }
 
 /// Labels `address`, or changes its label. A list holds each label once in any case, so that two
-/// addresses never read the same. The log names the taken label, because a user's book has no
-/// builder to refuse the add before the simulation. `payer` funds the bytes that the list grows by.
+/// addresses never read the same. The log names the taken label or the refused one, because a
+/// user's book has no builder to refuse the add before the simulation. `payer` funds the bytes that
+/// the list grows by.
 pub fn add(view: &mut AccountView, payer: &AccountView, address: SpecAddress, label: &str, kind: &str) -> Result<()> {
     let found = {
         let data = owned_data(view, &LABELS_DISCRIMINATOR)?;
         let labels = Labels::parse(&data).map_err(|_| RegistryError::WrongAccount)?;
         let holders = labels.entries.iter().filter_map(|entry| entry.label().ok().map(|held| (entry.address, held)));
-        if sdp_intents_spec::labels::label_taken(holders, &address, label) {
+        if label_taken(holders, &address, label) {
             msg!("add_labels: the list holds {:?}, in some case, for another address", label);
             return Err(RegistryError::LabelTaken.into());
         }
 
         Found {
+            owner: labels.header.owner,
             kind: labels.kind_index(kind),
             entry: labels.find(&address).map(|(position, _)| usize::from(position)),
             kinds: usize::from(labels.header.kind_count),
@@ -73,11 +79,36 @@ pub fn add(view: &mut AccountView, payer: &AccountView, address: SpecAddress, la
         Some(kind) => kind,
         None => push_kind(view, payer, kind, found.kinds)?,
     };
-    let entry = LabelV1::new(address, kind, label).map_err(|_| RegistryError::BadLabel)?;
+    let entry = LabelV1::new(&found.owner, address, kind, label).map_err(|refused| {
+        msg!("add_labels: {}", refused);
+        RegistryError::BadLabel
+    })?;
 
     match found.entry {
         Some(position) => write_entry(view, position, &entry),
         None => push_entry(view, payer, &entry),
+    }
+}
+
+/// Labels the book's owner [`OWN_LABEL`], unless the book already names the owner, another address
+/// holds the label in a book from before the rule, or the book holds every kind. So a reopen never
+/// fails on a book that its owner changed.
+pub fn add_own_label(view: &mut AccountView, payer: &AccountView) -> Result<()> {
+    let free_for = {
+        let data = owned_data(view, &LABELS_DISCRIMINATOR)?;
+        let labels = Labels::parse(&data).map_err(|_| RegistryError::WrongAccount)?;
+        let owner = labels.header.owner;
+        let holders = labels.entries.iter().filter_map(|entry| entry.label().ok().map(|held| (entry.address, held)));
+        let kind_fits =
+            labels.kind_index(OWN_LABEL_KIND).is_some() || usize::from(labels.header.kind_count) < MAX_KINDS;
+        let free = labels.find(&owner).is_none() && !label_taken(holders, &owner, OWN_LABEL) && kind_fits;
+
+        free.then_some(owner)
+    };
+
+    match free_for {
+        Some(owner) => add(view, payer, owner, OWN_LABEL, OWN_LABEL_KIND),
+        None => Ok(()),
     }
 }
 
@@ -104,6 +135,7 @@ pub fn remove(view: &mut AccountView, recipient: &AccountView, address: &SpecAdd
 
 /// What `add` found in the list before it changes it.
 struct Found {
+    owner: SpecAddress,
     kind: Option<u8>,
     entry: Option<usize>,
     kinds: usize,

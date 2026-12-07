@@ -39,6 +39,16 @@ export function labelProblem(label: string): string | null {
   return null;
 }
 
+/// The label that names only the owner of its book. A bunker's open labels its vault with it.
+const OWN_LABEL = "my vault";
+
+/// Why the book of `owner` refuses `entry` for its label: "my vault", in any case, names only `owner`.
+export function ownLabelProblem(entry: LabelEntry, owner: string): string | null {
+  const own = entry.label.toLowerCase() === OWN_LABEL;
+
+  return own && entry.address !== owner ? `"${OWN_LABEL}" names only the vault itself.` : null;
+}
+
 export function kindProblem(kind: string): string | null {
   if (kind.length === 0 || kind.length > MAX_KIND_LENGTH) {
     return `A kind holds 1 to ${MAX_KIND_LENGTH} characters.`;

@@ -68,8 +68,10 @@ fn entry(item: &Value, index: usize, findings: &mut Vec<Diagnostic>) -> Option<L
     let pointer = format!("/labels/{index}");
     let text = |key: &str| item.get(key).and_then(Value::as_str);
     let address = text("address").and_then(from_base58);
-    let label =
-        text("label").zip(address).map(|(label, address)| check_label_for_address(&address, label).map(|()| label));
+    // A list suggests labels to a signer's book, whose owner is not the list's, so no entry is `my vault`.
+    let label = text("label")
+        .zip(address)
+        .map(|(label, address)| check_label_for_address(&address, label, None).map(|()| label));
     let kind = text("kind").map(|kind| check_kind(kind).map(|()| kind));
 
     match (address, label, kind) {
