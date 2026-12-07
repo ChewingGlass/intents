@@ -16,7 +16,7 @@ use sdp_intents_registry_client::{RegistryInstruction, REGISTRY_PROGRAM};
 use sdp_intents_spec::Address;
 
 use crate::acting::Actor;
-use crate::args::{address, keypair};
+use crate::args::{address, keypair, rpc_url};
 use crate::lint::{CheckedTree, Outcome};
 use crate::output::Format;
 use crate::proposing::{Multisig, Proposer};
@@ -31,7 +31,7 @@ const REGISTRY_BUDGET: Budget =
 #[derive(clap::Args)]
 pub struct SyncArgs {
     /// The cluster that holds the registry.
-    #[arg(long)]
+    #[arg(long, env = "RPC_URL", hide_env_values = true, value_parser = rpc_url)]
     rpc: String,
 
     /// The keypair that writes each buffer. Without `--multisig`, it is also the authority.

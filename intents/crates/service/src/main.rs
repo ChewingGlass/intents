@@ -1,4 +1,5 @@
-//! `sdp-intents-service --rpc <url>`: serves the API on `--listen`.
+//! `sdp-intents-service --rpc <url>`: serves the API on `--listen`. Without `--rpc` or `INTENTS_RPC`,
+//! it reads `RPC_URL` and `RPC_KEY` as `sdp_intents_client::rpc_key` says.
 
 use std::net::SocketAddr;
 use std::num::NonZeroU64;
@@ -6,7 +7,8 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use clap::Parser;
+use clap::parser::ValueSource;
+use clap::{CommandFactory, FromArgMatches, Parser};
 
 use sdp_intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
@@ -17,8 +19,15 @@ use sdp_intents_service::{router, BunkerOwners, Metrics, RegistryListing, Servic
 #[derive(Parser)]
 #[command(name = "sdp-intents-service", about = "The SDP intents planner behind an HTTP API")]
 struct Args {
-    /// The RPC. An RPC URL can hold an API key, so a container passes it in the environment.
-    #[arg(long, env = "INTENTS_RPC", default_value = "http://127.0.0.1:8899", hide_env_values = true)]
+    /// The RPC. An RPC URL can hold an API key, so a container passes it in the environment. Without
+    /// this flag and `INTENTS_RPC`, the service reads `RPC_URL`.
+    #[arg(
+        long,
+        env = "INTENTS_RPC",
+        default_value = "http://127.0.0.1:8899",
+        hide_env_values = true,
+        value_parser = keyed_rpc
+    )]
     rpc: String,
 
     /// The websocket of the RPC. The default is the RPC's host at the next port, as a validator
@@ -92,6 +101,24 @@ struct Args {
     endpoints: Option<EndpointPolicy>,
 }
 
+fn keyed_rpc(text: &str) -> Result<String, String> {
+    Ok(sdp_intents_client::rpc_key::with_env_key(text))
+}
+
+/// The arguments, with `RPC_URL` in place of the default RPC when neither `--rpc` nor `INTENTS_RPC`
+/// is set.
+fn arguments() -> Result<Args, clap::Error> {
+    let matches = Args::command().get_matches();
+    let mut args = Args::from_arg_matches(&matches)?;
+    if matches.value_source("rpc") == Some(ValueSource::DefaultValue) {
+        if let Some(url) = std::env::var("RPC_URL").ok().filter(|url| !url.is_empty()) {
+            args.rpc = sdp_intents_client::rpc_key::with_env_key(&url);
+        }
+    }
+
+    Ok(args)
+}
+
 fn endpoint_policy(text: &str) -> Result<EndpointPolicy, String> {
     match text {
         "public" => Ok(EndpointPolicy::Public),
@@ -124,7 +151,12 @@ fn private_bunker(args: &Args) -> Result<Option<PrivateBunker>, String> {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    match run(Args::parse()).await {
+    let args = match arguments() {
+        Ok(args) => args,
+        Err(error) => error.exit(),
+    };
+
+    match run(args).await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("error: {error}");
