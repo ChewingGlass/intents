@@ -33,6 +33,7 @@ import {
   call,
   fromBase58,
   cli,
+  cliOutcome,
   expect,
   intentsOf,
   keypair as keypairIn,
@@ -60,6 +61,9 @@ const WALLET = `http://${WALLET_LISTEN}`;
 const OUT = new URL("../target/e2e/", import.meta.url).pathname;
 const WALLETS = `${OUT}wallets/`;
 
+// The service and the CLI reach the test provider and the Jupiter adapter only at these origins.
+process.env.SDP_INTENTS_PROVIDER_ORIGINS = "http://127.0.0.1:8791,http://127.0.0.1:8792";
+
 const rpc = rpcClient(RPC);
 const verifier = await Verifier.load(
   readFileSync(new URL("../../packages/sdp-intents-verifier/wasm/verifier.wasm", import.meta.url)),
@@ -81,7 +85,6 @@ const treeVersion = (kind, name) =>
 async function start(command, args, url) {
   const child = spawn(command, args, {
     stdio: ["ignore", "ignore", "inherit"],
-    env: { ...process.env, SDP_INTENTS_PROVIDER_ORIGINS: "http://127.0.0.1:8791,http://127.0.0.1:8792" },
   });
   const answers = () => fetch(url).then((response) => response.status < 500, () => false);
 
@@ -169,7 +172,7 @@ const HASTRA_MINT_PROGRAM = "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV";
 /// Hastra's administrator settles the owner's request with `complete_redeem`. On the fork, `admin`
 /// becomes a rewards administrator and the redeem vault holds the USDC.
 async function completeRedeem(waiting, admin, amount) {
-  const outputs = Buffer.from(waiting.progress.steps.request.planned.step.intents[0].outputs, "base64");
+  const outputs = Buffer.from(waiting.progress.steps.request.attempt.value.step.intents[0].outputs, "base64");
   const [, redeemVaultAuthority, request] = [0, 32, 64].map((at) => base58(outputs.subarray(at, at + 32)));
   const [config] = await rpc("getProgramAccounts", [HASTRA_MINT_PROGRAM, { encoding: "base64", filters: [{ dataSize: 498 }] }]);
   const data = Buffer.from(config.account.data[0], "base64");
@@ -280,8 +283,10 @@ async function typescriptProves(message, plan) {
 }
 
 /// Prepares a plan request with the service and with the CLI, verifies it with each verifier, then
-/// signs and sends it. The service signs with its wallets, and the CLI with `signers`.
-async function run(name, request, signers) {
+/// signs and sends it. The service signs with its wallets, and the CLI with `signers`. A plan that
+/// uses labels names the `reviewer` whose own book the CLI's verifier reads. The CLI reviews a
+/// provider's transaction against the request file, and signs it only in a local simulation.
+async function run(name, request, signers, reviewer) {
   const requestPath = `${OUT}${name}.request.json`;
   const planPath = `${OUT}${name}.plan.json`;
   writeFileSync(requestPath, JSON.stringify(request, null, 2));
@@ -296,8 +301,17 @@ async function run(name, request, signers) {
     `${name}: the CLI and the service plan the same message`
   );
 
-  const verified = cli("verify", planPath, "--rpc", RPC);
-  expect(verified.includes("The message matches the plan."), `${name}: the client's verifier proves the message`);
+  const fromProvider = plan.transaction.presigned.length > 0;
+  const review = [
+    ...(reviewer === undefined ? [] : ["--reviewer", reviewer]),
+    ...(fromProvider ? ["--request", requestPath] : []),
+  ];
+  // A provider's transaction exits 1 even when its message matches, because nothing onchain checks it.
+  const verified = cliOutcome("verify", planPath, "--rpc", RPC, ...review);
+  expect(
+    verified.status === (fromProvider ? 1 : 0) && verified.stdout.includes("The message matches the plan."),
+    `${name}: the client's verifier proves the message`,
+  );
 
   const compiled = plan.transaction.messageBytes;
   // A provider's transaction is planned again from its request, with its signatures.
@@ -320,7 +334,9 @@ async function run(name, request, signers) {
     return { ...plan, signature: sent.signature };
   }
 
-  const sent = cli("send", planPath, "--rpc", RPC, ...signers.flatMap((signer) => ["--keypair", signer.path]));
+  const keypairs = signers.flatMap((signer) => ["--keypair", signer.path]);
+  const simulated = fromProvider ? ["--request", requestPath, "--allow-simulation-only"] : [];
+  const sent = cli("send", planPath, "--rpc", RPC, ...keypairs, ...simulated);
   expect(sent.includes("sent "), `${name}: the CLI signed it, and it landed`);
 
   return { ...plan, signature: /sent (\S+)/.exec(sent)?.[1] };
@@ -515,10 +531,8 @@ try {
       },
     ]),
   );
-  expect(
-    labelsAdd.message.includes(`label ${USDC}, ${receiver.address} as USDC, Receiver`),
-    "the message of labels.add shows each address in full",
-  );
+  const addsInFull = labelsAdd.message.includes(`label ${USDC}, ${receiver.address} as "USDC", "Receiver"`);
+  expect(addsInFull, `the message of labels.add shows each address in full${addsInFull ? "" : `:\n${labelsAdd.message}`}`);
   const book = await bookOf(SERVICE, sender.address, 2);
   expect(book.entries.length === 2, "the sender's book holds its 2 labels");
   const labeledTransfer = [
@@ -528,8 +542,13 @@ try {
       inputs: { from: sender.address, to: receiver.address, mint: USDC, amount: { decimal: "1" }, memo: null },
     },
   ];
-  const labeled = await run("labeled-transfer", { ...plan(payer, labeledTransfer), labels: book.address });
-  const printsLabels = labeled.message.includes(`transfer 1 of USDC from ${sender.address} to Receiver\n\n`);
+  const labeled = await run(
+    "labeled-transfer",
+    { ...plan(payer, labeledTransfer), labels: book.address },
+    undefined,
+    sender.address,
+  );
+  const printsLabels = labeled.message.includes(`transfer 1 of ${USDC} ("USDC") from ${sender.address} to ${receiver.address} ("Receiver")\n\n`);
   expect(
     printsLabels,
     `a request that names the sender's book prints its labels, and every verifier renders the same${printsLabels ? "" : `:\n${labeled.message}`}`,

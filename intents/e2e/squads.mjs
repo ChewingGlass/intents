@@ -159,7 +159,7 @@ console.log(`  text: ${proposed.text}`);
 const VAULT_LABEL = "multisig vault 0";
 const refusesAfter = `the registry checks its instructions and guarantees again when it runs, and refuses it after ${new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z")}`;
 expect(proposed.text.includes(`propose Squads transaction ${index} of ${multisig} as ${bunker.vault}, expiry ${expiresAt}, rent cap in lamports none: `), "the text names the bunker's vault by its address, because its own book does not label it");
-expect(proposed.text.includes(`transfer 0.1 SOL from ${VAULT_LABEL} to ${bob.address}; ${refusesAfter}\n\n`), "the text shows the transfer, with the vault by its label, and the expiry");
+expect(proposed.text.includes(`transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}; ${refusesAfter}\n\n`), "the text shows the transfer, with the vault by its label, and the expiry");
 
 const read = await call(SERVICE, "/v1/read", {
   interface: "chewing.glass/multisig.storedIntent@^2",
@@ -179,7 +179,7 @@ const previewed = await call(SERVICE, "/v1/prepare", plan(vote("approve")));
 const [found] = previewed.intents[0].foundWitnesses ?? [];
 expect(found?.implementation?.startsWith("chewing.glass/system.token.transfer@") && found?.inputs.to === bob.address, "the service finds the transfer in the stored check");
 expect(found?.rentPayer === vault, "the multisig's vault pays the witness's rent");
-expect(previewed.message.includes(`transfer 0.1 SOL from ${VAULT_LABEL} to ${bob.address}`), "the vote's message shows the transfer");
+expect(previewed.message.includes(`transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}`), "the vote's message shows the transfer");
 
 console.log("the bunker approves it");
 const approved = await send(plan(vote("approve")));
@@ -267,7 +267,7 @@ const proposedRelease = await send(
 );
 console.log(`  text: ${proposedRelease.text}`);
 expect(proposedRelease.text.includes(`release: 1: upgrade program ${throughVault.program}`), "the text shows the release's steps");
-expect(proposedRelease.text.includes(`verify record of ${VAULT_LABEL}`), "the text names the vault by its label");
+expect(proposedRelease.text.includes(`verify record of ${vault} ("${VAULT_LABEL}")`), "the text names the vault by its label");
 
 console.log("the bunker approves and executes the release");
 const approvedRelease = await send(plan(vote("approve", releaseMember)));
