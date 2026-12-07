@@ -1,5 +1,5 @@
 // The wallet's state. The holdings, stakes, positions, label book and multisigs come from devnet.
-// The page keeps only which multisigs the person added, and the names they gave them.
+// The owner's book names the multisigs that the person follows.
 
 import type { KeptOutput } from "@sdp/intents-client/service";
 
@@ -31,7 +31,7 @@ export interface Proposal {
   approvals: string[];
 }
 
-/// A multisig that the vault is a member of. The name is the person's own label for it.
+/// A multisig that the vault is a member of. The name is its label in the owner's own book.
 export interface MultisigAccount {
   name: string;
   address: string;
@@ -107,19 +107,6 @@ export function landedOnDevnet(title: string, signature: string, kept: KeptOutpu
     activity: { title, description: `Landed in ${short(signature)}`, time: now(), signature },
     kept,
   };
-}
-
-/// Everything the wallet can name: its label book and its multisigs.
-export function contact(
-  name: string,
-  wallet: Pick<WalletState, "book" | "multisigs">
-): Contact | undefined {
-  const multisigs = wallet.multisigs.map(
-    (m): Contact => ({ name: m.name, address: m.address, kind: "multisig" })
-  );
-  return [...wallet.book, ...multisigs].find(
-    (entry) => entry.name === name || entry.address === name
-  );
 }
 
 /// A member, as the page shows them: you, a contact's name, or the whole address.

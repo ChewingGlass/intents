@@ -8,7 +8,6 @@ function shownAddress(address: string, name: ShownName): ReactNode {
     case "native":
     case "book":
       return name.label;
-    case "saved":
     case "suggested":
       return (
         <>

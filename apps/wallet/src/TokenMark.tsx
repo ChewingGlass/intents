@@ -51,11 +51,9 @@ export function Named(props: { name: ShownName }) {
   if (name.kind === "unnamed") return name.short;
   if (name.kind === "native" || name.kind === "book") return name.label;
 
-  const address = name.kind === "saved" ? name.address : name.short;
-
   return (
     <>
-      {name.label} <span className="type-body-xs text-subtle">({address})</span>
+      {name.label} <span className="type-body-xs text-subtle">({name.short})</span>
     </>
   );
 }

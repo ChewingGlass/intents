@@ -28,20 +28,9 @@ describe("namedText", () => {
     );
   });
 
-  it("names a saved multisig with its full address", () => {
-    const multisigs = [
-      {
-        name: "Ops",
-        address: UNNAMED,
-        vault: DEV_USDC,
-        members: [],
-        threshold: 1,
-        holdings: [],
-        proposals: [],
-      },
-    ];
-    const named = namedText(`approve in ${UNNAMED}`, testWallet({ book: [], multisigs }));
-    expect(named).toBe(`approve in Ops (${UNNAMED})`);
+  it("names a multisig by the label of the book alone", () => {
+    const book = [{ name: "Ops", address: UNNAMED, kind: "multisig" }];
+    expect(namedText(`approve in ${UNNAMED}`, testWallet({ book }))).toBe("approve in Ops");
   });
 
   it("shortens an address that nothing names", () => {
