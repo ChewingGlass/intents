@@ -1,6 +1,10 @@
-//! The grammar of a compiled template, such as `Send {i3} {i2} to {i1}` (`DESIGN.md`, 4.5). The
-//! compiler writes each placeholder with [`Placeholder`]'s `Display`, and every reader walks a
-//! template with [`Template::parts`], so the grammar has one owner.
+//! The grammar of a compiled template, such as `Send {i3} {i2} to {i1}[; memo {i4}]` (`DESIGN.md`,
+//! 4.5). The compiler writes each placeholder with [`Placeholder`]'s `Display`, and every reader walks
+//! a template with [`Template::parts`], so the grammar has one owner.
+//!
+//! `[` and `]` enclose an optional segment, which a renderer leaves out when every value that it
+//! names is absent. A segment holds at least one placeholder and no other segment. `[[` and `]]`
+//! are literal brackets.
 //!
 //! A walk refuses literal text that [`crate::text::signable_literal`] refuses, and a placeholder
 //! that the template's place cannot name. So a template that a document holds reaches signed text
@@ -29,6 +33,7 @@ impl TemplateScope {
     /// A flow condition's message, which can name the payers, its event's fields, and the landed
     /// outputs of its outcome.
     pub const CONDITION: Self = Self { payers: true, event: true, landed: true, ..Self::VALUES };
+    const ANY: Self = Self { accounts: true, payers: true, event: true, landed: true };
 
     fn allows(self, placeholder: Placeholder<'_>) -> bool {
         match placeholder {
@@ -60,12 +65,14 @@ pub enum Placeholder<'t> {
     Event(&'t str),
 }
 
-/// A piece of a template, in order. `Brace` is an escaped `{` or `}`.
+/// A piece of a template, in order. `Brace` is an escaped `{`, `}`, `[`, or `]`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TemplatePart<'t> {
     Literal(&'t str),
     Brace(char),
     Placeholder(Placeholder<'t>),
+    OptionalStart,
+    OptionalEnd,
 }
 
 /// A template's bytes and the place that holds them. Its text is readable only through
@@ -85,6 +92,12 @@ impl<'t> Template<'t> {
         Ok(template)
     }
 
+    /// Checks the brackets and literal text of a template whose placeholders a compiler wrote, in any
+    /// place. [`Self::parse`] checks the placeholders against the place.
+    pub fn check_grammar(bytes: &'t [u8]) -> Result<(), SpecError> {
+        Self::unchecked(bytes, TemplateScope::ANY).parts().try_for_each(|part| part.map(|_| ()))
+    }
+
     /// A template that a view reads lazily. A walk still checks every part.
     pub(crate) fn unchecked(bytes: &'t [u8], scope: TemplateScope) -> Self {
         Self { bytes, scope }
@@ -100,7 +113,7 @@ impl<'t> Template<'t> {
     }
 
     pub fn parts(&self) -> Parts<'t> {
-        Parts { rest: self.bytes, scope: self.scope }
+        Parts { rest: self.bytes, scope: self.scope, segment: Segment::Outside }
     }
 
     /// Walks the template and checks each input, output, and account index against `counts`.
@@ -121,7 +134,12 @@ impl<'t> Template<'t> {
     pub fn placeholders(&self) -> impl Iterator<Item = Result<Placeholder<'t>, SpecError>> + 't {
         self.parts().filter_map(|part| match part {
             Ok(TemplatePart::Placeholder(placeholder)) => Some(Ok(placeholder)),
-            Ok(TemplatePart::Literal(_) | TemplatePart::Brace(_)) => None,
+            Ok(
+                TemplatePart::Literal(_)
+                | TemplatePart::Brace(_)
+                | TemplatePart::OptionalStart
+                | TemplatePart::OptionalEnd,
+            ) => None,
             Err(error) => Some(Err(error)),
         })
     }
@@ -131,6 +149,15 @@ impl<'t> Template<'t> {
 pub struct Parts<'t> {
     rest: &'t [u8],
     scope: TemplateScope,
+    segment: Segment,
+}
+
+/// Where the walk is in relation to an optional segment.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Segment {
+    Outside,
+    Opened,
+    HoldsPlaceholder,
 }
 
 impl<'t> Iterator for Parts<'t> {
@@ -138,11 +165,16 @@ impl<'t> Iterator for Parts<'t> {
 
     fn next(&mut self) -> Option<Self::Item> {
         let part = match self.rest {
-            [] => return None,
+            [] if self.segment == Segment::Outside => return None,
+            [] => Err(SpecError::BadText),
             [b'{', b'{', after @ ..] => Ok((TemplatePart::Brace('{'), after)),
             [b'}', b'}', after @ ..] => Ok((TemplatePart::Brace('}'), after)),
+            [b'[', b'[', after @ ..] => Ok((TemplatePart::Brace('['), after)),
+            [b']', b']', after @ ..] => Ok((TemplatePart::Brace(']'), after)),
             [b'{', after @ ..] => self.placeholder(after),
             [b'}', ..] => Err(SpecError::BadText),
+            [b'[', after @ ..] => self.open(after),
+            [b']', after @ ..] => self.close(after),
             text => literal(text),
         };
 
@@ -153,6 +185,7 @@ impl<'t> Iterator for Parts<'t> {
             }
             Err(error) => {
                 self.rest = &[];
+                self.segment = Segment::Outside;
                 Some(Err(error))
             }
         }
@@ -160,21 +193,46 @@ impl<'t> Iterator for Parts<'t> {
 }
 
 impl<'t> Parts<'t> {
-    fn placeholder(&self, after: &'t [u8]) -> Result<(TemplatePart<'t>, &'t [u8]), SpecError> {
+    fn placeholder(&mut self, after: &'t [u8]) -> Result<(TemplatePart<'t>, &'t [u8]), SpecError> {
         let end = after.iter().position(|byte| *byte == b'}').ok_or(SpecError::BadText)?;
         let (inside, rest) = after.split_at(end);
         let placeholder = Placeholder::parse(inside)?;
 
-        match self.scope.allows(placeholder) {
-            true => Ok((TemplatePart::Placeholder(placeholder), rest.get(1..).unwrap_or_default())),
-            false => Err(SpecError::BadText),
+        if !self.scope.allows(placeholder) {
+            return Err(SpecError::BadText);
+        }
+
+        if self.segment == Segment::Opened {
+            self.segment = Segment::HoldsPlaceholder;
+        }
+
+        Ok((TemplatePart::Placeholder(placeholder), rest.get(1..).unwrap_or_default()))
+    }
+
+    fn open(&mut self, after: &'t [u8]) -> Result<(TemplatePart<'t>, &'t [u8]), SpecError> {
+        match self.segment {
+            Segment::Outside => {
+                self.segment = Segment::Opened;
+                Ok((TemplatePart::OptionalStart, after))
+            }
+            Segment::Opened | Segment::HoldsPlaceholder => Err(SpecError::BadText),
+        }
+    }
+
+    fn close(&mut self, after: &'t [u8]) -> Result<(TemplatePart<'t>, &'t [u8]), SpecError> {
+        match self.segment {
+            Segment::HoldsPlaceholder => {
+                self.segment = Segment::Outside;
+                Ok((TemplatePart::OptionalEnd, after))
+            }
+            Segment::Outside | Segment::Opened => Err(SpecError::BadText),
         }
     }
 }
 
-/// The run of text before the next brace.
+/// The run of text before the next brace or bracket.
 fn literal(text: &[u8]) -> Result<(TemplatePart<'_>, &[u8]), SpecError> {
-    let end = text.iter().position(|byte| matches!(byte, b'{' | b'}')).unwrap_or(text.len());
+    let end = text.iter().position(|byte| matches!(byte, b'{' | b'}' | b'[' | b']')).unwrap_or(text.len());
     let (run, rest) = text.split_at(end);
 
     if !signable_literal(run) {
@@ -324,6 +382,38 @@ mod tests {
     }
 
     #[test]
+    fn an_optional_segment_encloses_a_placeholder() {
+        let parts = parts(b"memo[; memo {i4}] [[x]]", TemplateScope::VALUES).unwrap();
+
+        assert_eq!(
+            parts,
+            [
+                TemplatePart::Literal("memo"),
+                TemplatePart::OptionalStart,
+                TemplatePart::Literal("; memo "),
+                TemplatePart::Placeholder(Placeholder::Input(4)),
+                TemplatePart::OptionalEnd,
+                TemplatePart::Literal(" "),
+                TemplatePart::Brace('['),
+                TemplatePart::Literal("x"),
+                TemplatePart::Brace(']'),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_segment_holds_a_placeholder_and_no_other_segment() {
+        for bytes in [&b"a [b] c"[..], b"a [{i0}", b"a {i0}]", b"[[{i0}] [{i1}]]]", b"[{i0} [{i1}]]", b"]["] {
+            assert_eq!(Template::parse(bytes, TemplateScope::VALUES), Err(SpecError::BadText), "{bytes:?}");
+        }
+
+        assert!(Template::parse(b"[a {i0} b][ {i1}]", TemplateScope::VALUES).is_ok());
+
+        let unclosed = Template::unchecked(b"a [{i0}", TemplateScope::VALUES);
+        assert_eq!(unclosed.parts().filter(Result::is_err).count(), 1);
+    }
+
+    #[test]
     fn a_place_names_only_its_placeholders() {
         assert_eq!(parts(b"to {a3}", TemplateScope::VALUES), Err(SpecError::BadText));
         assert!(parts(b"to {a3}", TemplateScope::VALUES_AND_ACCOUNTS).is_ok());
@@ -389,6 +479,8 @@ mod tests {
                     TemplatePart::Literal(text) => (*text).to_string(),
                     TemplatePart::Brace(brace) => std::format!("{brace}{brace}"),
                     TemplatePart::Placeholder(placeholder) => placeholder.to_string(),
+                    TemplatePart::OptionalStart => "[".to_string(),
+                    TemplatePart::OptionalEnd => "]".to_string(),
                 })
                 .collect()
         }
@@ -401,7 +493,7 @@ mod tests {
 
             #[test]
             fn a_template_that_parses_writes_back_to_its_bytes(
-                text in "([a-z ]{0,6}(\\{[ioal][1-9]?[0-9]\\}|\\{p[01]\\}|\\{e\\.[a-z]{1,3}\\}|\\{\\{|\\}\\})?){0,6}"
+                text in "([a-z ]{0,6}(\\{[ioal][1-9]?[0-9]\\}|\\{p[01]\\}|\\{e\\.[a-z]{1,3}\\}|\\{\\{|\\}\\}|\\[\\[|\\]\\]|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
             ) {
                 let parsed = parts(text.as_bytes(), TemplateScope::CONDITION);
                 prop_assume!(parsed.is_ok());

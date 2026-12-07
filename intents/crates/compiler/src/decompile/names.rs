@@ -118,6 +118,8 @@ impl<'d> Names<'d> {
                 TemplatePart::Literal(literal) => text.push_str(literal),
                 TemplatePart::Brace(brace) => text.extend([brace, brace]),
                 TemplatePart::Placeholder(placeholder) => text.push_str(&self.placeholder(placeholder)?),
+                TemplatePart::OptionalStart => text.push('['),
+                TemplatePart::OptionalEnd => text.push(']'),
             }
 
             Ok(text)
@@ -198,6 +200,7 @@ mod tests {
 
         assert_eq!(names.accounts_text(b"{{x}} {i0} to {a0}").unwrap(), "{{x}} {inputs.amount} to {accounts.vault}");
         assert_eq!(names.text(b"{p1}").unwrap(), "{payers.rent}");
+        assert_eq!(names.text(b"[[x]][; memo {i0}]").unwrap(), "[[x]][; memo {inputs.amount}]");
         assert_eq!(names.text(b"{e.amounts.shares} {l0}").unwrap(), "{event.amounts.shares} {landed.paid}");
     }
 

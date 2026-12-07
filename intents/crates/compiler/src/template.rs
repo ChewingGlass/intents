@@ -64,6 +64,16 @@ pub fn compile_template(node: &Node<'_>, names: &Names<'_>, sink: &mut Sink) -> 
         .collect();
 
     let compiled = compiled?.into_bytes();
+
+    if sdp_intents_spec::Template::check_grammar(&compiled).is_err() {
+        sink.push(
+            Diagnostic::new(Code::BadTemplate, &node.pointer, "an optional segment does not parse")
+                .help("`[` and `]` enclose a segment with at least one reference and no other segment. Write `[[` and `]]` for literal brackets."),
+        );
+
+        return None;
+    }
+
     limits::check(sink, &node.pointer, "bytes in the compiled template", compiled.len(), limits::TEMPLATE_BYTES);
 
     Some(compiled)
@@ -122,6 +132,15 @@ mod tests {
         assert_eq!(compiled_codes("under {inputs.transaction.interface}"), [Code::ReferenceNotAllowed]);
         assert_eq!(compiled_codes("under {inputs.transaction.implementation}"), [Code::ReferenceNotAllowed]);
         assert!(compiled_codes("to {inputs.to}").is_empty());
+    }
+
+    #[test]
+    fn an_optional_segment_holds_a_reference() {
+        assert!(compiled_codes("to {inputs.to}[ via {inputs.to}] [[x]]").is_empty());
+
+        for text in ["to [the] {inputs.to}", "to [{inputs.to}", "to {inputs.to}]", "[a [{inputs.to}]]"] {
+            assert_eq!(compiled_codes(text), [Code::BadTemplate], "{text}");
+        }
     }
 
     #[test]

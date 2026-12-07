@@ -469,6 +469,11 @@ input that it does not read.
 `"{outputs.shareMint}"`, `"{payers.rent}"`, `"{accounts.vault}"`, or `"{builder.bumps}"`. Any other
 string is a literal, and `{{` and `}}` are literal braces.
 
+**Optional segments.** In a template, `[` and `]` enclose a segment that prints only when a value
+that it names is present, such as `[; memo {inputs.memo}]`. A segment holds at least one reference
+and no other segment, and `[[` and `]]` are literal brackets. Put a value in a segment only when its
+absence adds nothing to what runs, such as a memo. An absent value outside a segment prints `none`.
+
 | Address source | Form |
 | :-- | :-- |
 | Value | `"{inputs.to}"`, `"{payers.rent}"` |

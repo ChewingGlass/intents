@@ -25,37 +25,85 @@ pub enum Column {
 
 impl<C: Chain> Values<'_, '_, C> {
     /// The template with each placeholder's value. [`Template::parts`] refuses literal text that a
-    /// signer must not read, and a placeholder that the template's place cannot name.
+    /// signer must not read, and a placeholder that the template's place cannot name. An optional
+    /// segment prints only when a value that it names is present.
     pub fn render(&self, template: Template<'_>, column: Column) -> Result<String, RenderError> {
-        template.parts().try_fold(String::new(), |mut out, part| {
+        let rendered = template.parts().try_fold(Rendered::default(), |mut rendered, part| {
             match part.map_err(|_| RenderError::BadTemplate)? {
-                TemplatePart::Literal(text) => out.push_str(text),
-                TemplatePart::Brace(brace) => out.push(brace),
-                TemplatePart::Placeholder(placeholder) => out.push_str(&self.placeholder(placeholder, column)?),
+                TemplatePart::Literal(text) => rendered.text().push_str(text),
+                TemplatePart::Brace(brace) => rendered.text().push(brace),
+                TemplatePart::Placeholder(placeholder) => {
+                    let typed = self.typed(placeholder)?;
+                    let text = self.placeholder_text(&typed, column)?;
+
+                    rendered.push_value(&text, !matches!(typed.value, Value::Absent));
+                }
+                TemplatePart::OptionalStart => rendered.segment = Some(Segment::default()),
+                TemplatePart::OptionalEnd => rendered.close_segment(),
             }
 
-            Ok(out)
-        })
+            Ok::<_, RenderError>(rendered)
+        })?;
+
+        Ok(rendered.out)
     }
 
-    fn placeholder(&self, placeholder: Placeholder<'_>, column: Column) -> Result<String, RenderError> {
-        let typed = match placeholder {
-            Placeholder::Input(index) => self.input(index)?,
-            Placeholder::Output(index) => self.output(index)?,
-            Placeholder::Payer(PayerRole::Fee) => address(*self.recipe.payers().fee),
-            Placeholder::Payer(PayerRole::Rent) => address(*self.recipe.payers().rent),
-            Placeholder::Account(index) => address(*self.recipe.address(index).ok_or(RenderError::Unresolved)?),
-            Placeholder::Landed(_) | Placeholder::Event(_) => return Err(RenderError::BadTemplate),
-        };
+    fn typed(&self, placeholder: Placeholder<'_>) -> Result<Typed<'_>, RenderError> {
+        match placeholder {
+            Placeholder::Input(index) => self.input(index),
+            Placeholder::Output(index) => self.output(index),
+            Placeholder::Payer(PayerRole::Fee) => Ok(address(*self.recipe.payers().fee)),
+            Placeholder::Payer(PayerRole::Rent) => Ok(address(*self.recipe.payers().rent)),
+            Placeholder::Account(index) => Ok(address(*self.recipe.address(index).ok_or(RenderError::Unresolved)?)),
+            Placeholder::Landed(_) | Placeholder::Event(_) => Err(RenderError::BadTemplate),
+        }
+    }
 
+    fn placeholder_text(&self, typed: &Typed<'_>, column: Column) -> Result<String, RenderError> {
         match (&typed.value, typed.base) {
             (Value::List(items), BaseType::Address | BaseType::Mint) => {
                 let items =
-                    items.iter().map(|item| self.named_value(item, &typed, column)).collect::<Result<Vec<_>, _>>()?;
+                    items.iter().map(|item| self.named_value(item, typed, column)).collect::<Result<Vec<_>, _>>()?;
 
                 Ok(list_text(items, column))
             }
-            (value, _) => self.named_value(value, &typed, column),
+            (value, _) => self.named_value(value, typed, column),
+        }
+    }
+}
+
+/// The text so far, and the optional segment that the walk is in.
+#[derive(Default)]
+struct Rendered {
+    out: String,
+    segment: Option<Segment>,
+}
+
+#[derive(Default)]
+struct Segment {
+    text: String,
+    names_a_present_value: bool,
+}
+
+impl Rendered {
+    fn text(&mut self) -> &mut String {
+        match &mut self.segment {
+            Some(segment) => &mut segment.text,
+            None => &mut self.out,
+        }
+    }
+
+    fn push_value(&mut self, text: &str, present: bool) {
+        if let Some(segment) = &mut self.segment {
+            segment.names_a_present_value |= present;
+        }
+
+        self.text().push_str(text);
+    }
+
+    fn close_segment(&mut self) {
+        if let Some(segment) = self.segment.take().filter(|segment| segment.names_a_present_value) {
+            self.out.push_str(&segment.text);
         }
     }
 }
