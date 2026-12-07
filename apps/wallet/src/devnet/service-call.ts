@@ -7,7 +7,7 @@ import { z } from "zod";
 import { fail } from "@/devnet/errors";
 
 /// The simulation lines that say why a plan failed.
-const FAILURE_LINE = /failed|Error|Log:/;
+const FAILURE_LINE = /failed|Error|Program log:/;
 const LOG_LINES_SHOWN = 6;
 
 const Details = z.object({
