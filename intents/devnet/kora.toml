@@ -1,0 +1,54 @@
+# Kora for the devnet bunker wallet, run on this machine only. The intents service's gateway admits
+# one paid bunker execute, a bunker open with its registration, a settings change or a cancel.
+# Kora checks its own policies below and simulates before it signs.
+[kora]
+rate_limit = 100
+cors_allow_origins = []
+
+[kora.lighthouse]
+enabled = false
+
+[kora.cache]
+enabled = false
+default_ttl = 300
+account_ttl = 60
+
+[kora.enabled_methods]
+sign_transaction = true
+sign_and_send_transaction = false
+get_payer_signer = true
+
+[validation]
+# The most that one transaction may take from the fee payer: the network fee and, for a bunker
+# open, the rent of the bunker and its wallet lookup. 0.005 SOL.
+max_allowed_lamports = 5000000
+max_priority_fee_lamports = 0
+# The fee payer and one new account, such as the mint of a new token.
+max_signatures = 2
+price_source = "Mock"
+allow_durable_transactions = false
+# Inner instructions of the intent reach many programs, so the allowlist is open. Every signed
+# transaction must call the bunker program, which checks the owner's text.
+allowed_programs = "All"
+require_one_of_programs = ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"]
+allowed_tokens = []
+allowed_spl_paid_tokens = []
+disallowed_accounts = []
+
+[validation.price]
+# The bunker pays the relay fee onchain. The gateway checks its exact amount.
+type = "free"
+
+# Anchor's `init` of a bunker that already holds lamports transfers the rest of its rent.
+# A token create with metadata calls the Token-2022 metadata interface inside the bunker's span.
+# The registry refuses the fee payer as a signer of that span, so it can never be the metadata
+# authority or pay its rent.
+[validation.token_2022]
+allow_token_metadata_instructions = true
+
+[validation.fee_payer_policy.system]
+allow_transfer = true
+allow_create_account = true
+
+[metrics]
+enabled = false
