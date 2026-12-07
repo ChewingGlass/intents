@@ -1,7 +1,7 @@
 //! Token-2022 transfers, for every builder that moves a Token-2022 mint.
 //!
-//! - [`transfer_checked`] adds a whole transfer between two owners' ATAs: the destination ATA when
-//!   it does not exist, the memo, and `transferChecked` with the accounts of the mint's hook.
+//! - [`transfer_checked`] adds a whole transfer between two owners' ATAs: an idempotent create of the
+//!   destination ATA, the memo, and `transferChecked` with the accounts of the mint's hook.
 //! - [`preconditions::check`] refuses a transfer that Token-2022 fails or that SDP does not support,
 //!   so a caller gets a [`Refusal`] instead of a failed simulation. [`MintRules`] reads what the
 //!   mint's extensions require of any transfer.

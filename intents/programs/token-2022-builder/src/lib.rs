@@ -1,7 +1,8 @@
 //! The builder of `chewing.glass/token2022.transfer`. `build_transfer_v1` returns a Token-2022
 //! `transferChecked` from the ATA of `from` to the ATA of `to`, with what the mint's extensions need:
 //!
-//! - The destination ATA, when it does not exist. The rent payer funds it.
+//! - An idempotent create of the destination ATA, whether or not it exists. The rent payer funds a
+//!   new one.
 //! - A memo before the transfer, when the intent has one. A destination that requires memos and an
 //!   intent without one is refused.
 //! - The accounts of the transfer hook. They can need `MoreAccounts` rounds (see [`hook`]).

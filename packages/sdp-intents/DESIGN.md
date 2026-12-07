@@ -1476,7 +1476,9 @@ binding signer is one of them, so the registry finds it new when it writes the g
 
 **Builds that change.** A proposal stores the build of its intent. When the transaction runs, each
 check builds the intent again, and a build that changed makes the execution fail. The members then
-reject the proposal and propose again. The propose builder refuses only a recipe that the registry
+reject the proposal and propose again. So a builder does not make its instructions depend on state
+that anyone can change, such as whether an associated token account exists: it creates the account
+idempotently every time. The propose builder refuses only a recipe that the registry
 cannot build again: a remote, shielded, or read recipe (`notBuildable`).
 
 The vault funds a new account that a stored intent creates, such as a first deposit's collateral
@@ -1526,9 +1528,9 @@ shapes of 4.5. A stored message that loads keys from a table executes, and a tab
 refused (`squads/lookup.rs`). A release runs five frames deep under a bunker, in LiteSVM and on a
 mainnet fork (`e2e/squads.mjs`). Kamino Lend deposits and withdrawals of USDC and SOL execute after
 another deposit and 1,000 slots change the reserve, and a first deposit without a rent cap fails
-when it runs (`squads/kamino.rs`). A vault sends a Token-2022 mint with token metadata, and the same
-proposal fails when it runs after someone creates the recipient's token account
-(`squads/token2022.rs`).
+when it runs (`squads/kamino.rs`). A vault sends a Token-2022 mint with token metadata, also after
+someone creates the recipient's token account. A proposal of a hook mint's send fails when it runs
+after the hook's meta list changes (`squads/token2022.rs`).
 
 #### 4.7.2 Bunker scope
 
@@ -3271,7 +3273,7 @@ Production is a separate project with its own design document.
 | SDP's ring program with share notes and a float, `check_intent`, `assert_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`programs/private-earn/src/buffer.rs`). |
 | The bunker and `check_intent_message` | A USDC and a SOL transfer land from a text signature. Other text, a replay, and another key fail (`e2e/bunker.mjs`). |
 | Squads v4 propose, approve, and execute, for a keypair member and a bunker | Each lands in LiteSVM with the mainnet Squads v4 program. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
-| The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes, and fails when its build changed (`squads/token2022.rs`). |
+| The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `assert_intent` refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
 | Witness sources, `intent` read outputs, and stated signers (spec 1.10, 4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
