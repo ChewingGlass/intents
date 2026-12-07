@@ -11,8 +11,8 @@ import {
   FIRST,
   type Highlight,
   highlightedIndex,
-  highlightedRow,
   steppedHighlight,
+  tabInsert,
 } from "@sdp/intents-command/highlight";
 import { browse } from "@sdp/intents-command/history";
 import { slotPlacement } from "@sdp/intents-command/jump";
@@ -227,9 +227,12 @@ function onArrow(event: KeyboardEvent<HTMLInputElement>, box: Box) {
   else box.moveHighlight(up ? -1 : 1);
 }
 
-/// A moved highlight wins over what Tab writes with no row chosen, and the preselected row comes last.
-function tabKey(box: Box, row: Suggestion | undefined, moved: boolean) {
-  const insert = (moved ? row?.insert : undefined) ?? box.hint.tab ?? row?.insert;
+function tabKey(box: Box) {
+  const insert = tabInsert({
+    hint: box.hint,
+    highlight: box.box.highlight,
+    listShown: box.listShown,
+  });
   if (insert !== undefined) box.replace(insert);
 }
 
@@ -252,8 +255,6 @@ function enterKey(props: Props, box: Box) {
 function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
   if (props.flow.phase !== "draft") return;
 
-  const { highlight } = box.box;
-  const highlighted = highlightedRow({ hint: box.hint, highlight, listShown: box.listShown });
   switch (event.key) {
     case "ArrowUp":
     case "ArrowDown":
@@ -262,7 +263,7 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
       if (event.shiftKey || props.text === "") return;
 
       event.preventDefault();
-      return tabKey(box, highlighted, highlight.kind === "moved");
+      return tabKey(box);
     case "Enter":
       event.preventDefault();
       return enterKey(props, box);

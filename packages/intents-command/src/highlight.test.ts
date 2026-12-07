@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hintAt } from "#/suggest";
 import { testContext } from "#/test/definitions";
-import { type EnterState, enterResult, FIRST, steppedHighlight } from "./highlight";
+import { type EnterState, enterResult, FIRST, steppedHighlight, tabInsert } from "./highlight";
 
 const context = testContext();
 
@@ -55,6 +55,31 @@ describe("enterResult", () => {
 
   it("accepts nothing from a list that the page does not show", () => {
     expect(inserted(state("send 1 ", "incomplete", { listShown: false }))).toBe("nothing");
+  });
+});
+
+describe("tabInsert", () => {
+  const tab = (text: string) => tabInsert(state(text, "incomplete"));
+
+  it("writes the value and the filler words after a free text slot", () => {
+    expect(tab("create token Bunker BNKR")).toBe("BNKR with metadata ");
+    expect(tab("create token Bunker BNKR with metadata https://a.b/t.json")).toBe(
+      "https://a.b/t.json and mint "
+    );
+    expect(tab("mint collectible Glass")).toBe("Glass with metadata ");
+  });
+
+  it("writes the filler words before the next slot once a space ends a free text value", () => {
+    expect(tab("create token Bunker BNKR ")).toBe("with metadata ");
+    expect(tab("create token Bunker BNKR,")).toBe("with metadata ");
+    expect(tab("create token Bunker BNKR with metadata https://a.b/t.json ")).toBe("and mint ");
+    expect(tab("mint collectible Glass ")).toBe("with metadata ");
+  });
+
+  it("writes the preselected row, with its filler words, before a slot that offers values", () => {
+    expect(tab("send 1 ")).toBe("SOL to ");
+    expect(tab("send 1 sol ")).toBe("to bob ");
+    expect(tab("send 1 sol to bob memo hi ")).toBe("via ");
   });
 });
 

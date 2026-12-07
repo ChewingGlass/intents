@@ -189,6 +189,22 @@ function chosenSlot(steps: Step[], key: string | null) {
   return { step, index, lead: [], trail: fillersFrom(steps, index + 1) };
 }
 
+/// What Tab writes in a slot with no row chosen. In an empty word it writes the filler words before
+/// the slot only when no row offers a value, because the first row writes them with its value.
+function slotTab(
+  caret: CaretWord,
+  raw: string,
+  at: SlotHere,
+  items: Suggestion[],
+  typingLead: boolean
+): string | null {
+  if (typingLead) return joined(...at.lead);
+  if (caret.typed === "")
+    return items.length === 0 && at.lead.length > 0 ? joined(...at.lead) : null;
+
+  return items[0]?.insert ?? joined(...at.lead, closed(raw, caret), ...at.trail);
+}
+
 function slotHint(
   caret: CaretWord,
   raw: string,
@@ -214,16 +230,11 @@ function slotHint(
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
   const after = [...later, ...(unset.length > 0 ? [OPTIONS] : [])];
   const ghost = ghostOf(caret, at, items, after);
-  const tab = typingLead
-    ? joined(...at.lead)
-    : caret.typed === ""
-      ? null
-      : (items[0]?.insert ?? joined(...at.lead, closed(raw, caret), ...at.trail));
 
   return {
     header: headerOf(at.step, slot),
     items,
-    tab,
+    tab: slotTab(caret, raw, at, items, typingLead),
     completion: ghost.completion,
     rest: restOf(caret.typed !== "", ghost.parts),
     active: { kind: "slot", key: at.step.key },

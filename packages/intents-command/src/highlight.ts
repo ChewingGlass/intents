@@ -58,6 +58,14 @@ export function highlightedRow(state: Pick<EnterState, "hint" | "highlight" | "l
   return items[highlightedIndex(state.highlight, items.length)];
 }
 
+/// What Tab writes: a row that an arrow key or the mouse moved to, then what the hint writes with no
+/// row chosen, then the preselected row. Undefined when Tab writes nothing.
+export function tabInsert(state: Pick<EnterState, "hint" | "highlight" | "listShown">) {
+  const row = highlightedRow(state);
+  const moved = state.highlight.kind === "moved" ? row?.insert : undefined;
+  return moved ?? state.hint.tab ?? row?.insert;
+}
+
 /// A ready or planning command accepts a row only when an arrow key or the mouse moved the
 /// highlight, or when the caret word is part of a listed value.
 export function enterResult(state: EnterState): EnterResult {
