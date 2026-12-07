@@ -10,21 +10,41 @@ import { type CommandContext, topActing } from "./context";
 import { optionAt, type Parsed, type Placement, parse, typedKey } from "./parse";
 import { quoted, wordsOf } from "./words";
 
-/// A word of the written command, or the place of the caret, before the slot's value if it has one.
-type Part = { kind: "word"; text: string } | { kind: "caret"; filled: boolean };
+/// Where the caret sits in its slot: before the value, in the empty word where the value goes, or
+/// after the last value of a list.
+type CaretSpot = "beforeValue" | "emptySlot" | "afterValue";
+
+/// A word of the written command, or the place of the caret.
+type Part = { kind: "word"; text: string } | { kind: "caret"; spot: CaretSpot };
 
 type ValueWord = (step: SlotStep, value: string) => string;
 
-/// Where the caret goes: a slot by its key, after the option words that end the command, or the end.
-type CaretAt = { kind: "slot"; key: string } | { kind: "option"; option: OptionStep } | null;
+/// Where the caret goes: a slot by its key, after the values of a list slot, after the option words
+/// that end the command, or the end.
+type CaretAt =
+  | { kind: "slot"; key: string }
+  | { kind: "listEnd"; key: string }
+  | { kind: "option"; option: OptionStep }
+  | null;
 
-/// The template's words, with each value, the caret at `key`, and no filler word before an empty slot.
+const caretKey = (at: CaretAt) => (at?.kind === "slot" || at?.kind === "listEnd" ? at.key : null);
+
+/// The value of the slot `key`, with the caret when `at` names the slot.
+function slotParts(key: string, value: Part[], at: CaretAt): Part[] {
+  if (caretKey(at) !== key) return value;
+  if (at?.kind === "listEnd") return [...value, { kind: "caret", spot: "afterValue" }];
+
+  return [{ kind: "caret", spot: value.length === 0 ? "emptySlot" : "beforeValue" }, ...value];
+}
+
+/// The template's words, with each value, the caret at `at`, and no filler word before an empty slot.
 function templateParts(
   steps: Step[],
   values: Parsed["values"],
-  key: string | null,
+  at: CaretAt,
   word: ValueWord
 ): Part[] {
+  const key = caretKey(at);
   const kept = steps.map((step) =>
     step.kind === "word" ? null : step.key === key || (values[step.key] ?? "") !== ""
   );
@@ -36,41 +56,33 @@ function templateParts(
     }
 
     const value = values[step.key] ?? "";
-    const caret: Part[] = step.key === key ? [{ kind: "caret", filled: value !== "" }] : [];
-    return [
-      ...caret,
-      ...(value === "" ? [] : [{ kind: "word" as const, text: word(step, value) }]),
-    ];
+    const written: Part[] = value === "" ? [] : [{ kind: "word", text: word(step, value) }];
+    return slotParts(step.key, written, at);
   });
 }
 
 /// The options that the command sets, each with its value or `none`, then the open option.
-function optionParts(
-  parsed: Parsed,
-  key: string | null,
-  open: OptionStep | null,
-  word: ValueWord
-): Part[] {
+function optionParts(parsed: Parsed, at: CaretAt, word: ValueWord): Part[] {
   const phrase = (option: OptionStep) => option.words.map((text): Part => ({ kind: "word", text }));
   const set = (parsed.action?.phrase.options ?? []).flatMap((option): Part[] => {
     const value = parsed.values[option.slot.key];
     if (value === undefined) return [];
 
-    const caret: Part[] = option.slot.key === key ? [{ kind: "caret", filled: true }] : [];
     const text = value === "" ? "none" : word(option.slot, value);
-    return [...phrase(option), ...caret, { kind: "word", text }];
+    return [...phrase(option), ...slotParts(option.slot.key, [{ kind: "word", text }], at)];
   });
-  const opened: Part[] = open === null ? [] : [...phrase(open), { kind: "caret", filled: false }];
+  const opened: Part[] =
+    at?.kind === "option" ? [...phrase(at.option), { kind: "caret", spot: "emptySlot" }] : [];
 
   return [...set, ...opened];
 }
 
 function written(parsed: Parsed, action: Action, at: CaretAt, word: ValueWord): Placement {
-  const key = at?.kind === "slot" ? at.key : null;
+  const key = caretKey(at);
   const parts = [
     { kind: "word" as const, text: action.phrase.verb },
-    ...templateParts(action.phrase.steps, parsed.values, key, word),
-    ...optionParts(parsed, key, at?.kind === "option" ? at.option : null, word),
+    ...templateParts(action.phrase.steps, parsed.values, at, word),
+    ...optionParts(parsed, at, word),
   ];
   const words = (from: Part[]) => from.flatMap((part) => (part.kind === "word" ? [part.text] : []));
   const index = parts.findIndex((part) => part.kind === "caret");
@@ -80,11 +92,16 @@ function written(parsed: Parsed, action: Action, at: CaretAt, word: ValueWord): 
     return { text, caret: text.length };
   }
 
-  const before = `${words(parts.slice(0, index)).join(" ")} `;
+  const slot = key === null ? {} : { slot: key };
+  const lead = words(parts.slice(0, index)).join(" ");
   const after = words(parts.slice(index + 1)).join(" ");
+  if (caret.spot === "afterValue")
+    return { text: after === "" ? lead : `${lead} ${after}`, caret: lead.length, ...slot };
+
+  const before = `${lead} `;
   // An empty slot gets a word of its own between two spaces, so typing there starts a new word.
-  const text = caret.filled || after === "" ? before + after : `${before} ${after}`;
-  return { text, caret: before.length, ...(key === null ? {} : { slot: key }) };
+  const text = caret.spot === "beforeValue" || after === "" ? before + after : `${before} ${after}`;
+  return { text, caret: before.length, ...slot };
 }
 
 /// A list's values each written by `one`, separated by commas, or a value of any other slot.
@@ -167,9 +184,21 @@ export function valuesPlacement(
   return placement(parsed, context, key === null ? null : { kind: "slot", key });
 }
 
-/// The command after a click on a row wrote `text`. The caret goes after the option words that end
-/// it, or else to the next empty slot after `filled`, or else to the end. `spaced` ends a command
-/// whose caret is at the end with a space, so the list offers the options.
+/// `key` when it names a list slot of the command that holds a value.
+function filledList(parsed: Parsed, key: string | null): string | null {
+  const { steps, options } = parsed.action?.phrase ?? { steps: [], options: [] };
+  const slots = [
+    ...steps.flatMap((step) => (step.kind === "slot" ? [step] : [])),
+    ...options.map((option) => option.slot),
+  ];
+  const list = slots.find((slot) => slot.key === key && slot.type.list);
+  return list === undefined || (parsed.values[list.key] ?? "") === "" ? null : list.key;
+}
+
+/// The command after a click on a row wrote `text`. The caret stays after the values of a list
+/// slot that `filled` names, so a comma can add the next value. Else it goes after the option words
+/// that end the command, or to the next empty slot after `filled`, or to the end. `spaced` ends a
+/// command whose caret is at the end with a space, so the list offers the options.
 export function acceptedPlacement(
   text: string,
   filled: string | null,
@@ -181,13 +210,16 @@ export function acceptedPlacement(
   const open = parsed.action?.phrase.options.find(
     (option) => optionAt([option], words, words.length - option.words.length) !== undefined
   );
+  const list = filledList(parsed, filled);
   const key = nextEmpty(parsed.action?.phrase.steps ?? [], parsed.values, filled);
   const at: CaretAt =
-    open !== undefined
-      ? { kind: "option", option: open }
-      : key === null
-        ? null
-        : { kind: "slot", key };
+    list !== null
+      ? { kind: "listEnd", key: list }
+      : open !== undefined
+        ? { kind: "option", option: open }
+        : key === null
+          ? null
+          : { kind: "slot", key };
   const placed = placement(parsed, context, at);
   if (placed === null || at !== null || !spaced) return placed;
 

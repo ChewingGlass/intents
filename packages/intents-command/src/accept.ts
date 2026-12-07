@@ -26,12 +26,14 @@ function withoutRepeat(insert: string, after: string): string {
 }
 
 /// The command with `insert` over the hint's range. An empty insert, such as leaving the options
-/// out, also drops the space before the caret.
+/// out, also drops the space before the caret. An insert that ends in a word, such as a list value,
+/// keeps the caret after that word and a space before the next word.
 export function replacedText(text: string, hint: Hint, insert: string): Placement {
   const typed = text.slice(0, hint.start);
   const before = insert === "" ? typed.trimEnd() : typed;
   const after = withoutRepeat(insert, text.slice(hint.end).trimStart());
-  return { text: before + insert + after, caret: before.length + insert.length };
+  const gap = /\S$/.test(insert) && /^[^\s,]/.test(after) ? " " : "";
+  return { text: before + insert + gap + after, caret: before.length + insert.length };
 }
 
 /// `written`: the command written again from its values. `replaced`: the insert over the caret word,

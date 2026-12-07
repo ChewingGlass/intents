@@ -58,9 +58,7 @@ describe("suggest", () => {
     for (const text of ["create multisig of bob,", "create multisig of bob, "]) {
       const hint = listed(text);
       expect(hint.active).toEqual({ kind: "slot", key: "members" });
-      expect(hint.items.map((item) => [item.label, item.insert])).toEqual([
-        ["alice", "alice needing "],
-      ]);
+      expect(hint.items.map((item) => [item.label, item.insert])).toEqual([["alice", "alice"]]);
       expect(hint.rest).toBe("<members> needing <threshold> [options]");
     }
 
@@ -81,7 +79,7 @@ describe("suggest", () => {
     const text = `create multisig of ${BOB}, sol`;
     const hint = hintAt(text, text.length, testContext({ book }));
     expect(hint.active).toEqual({ kind: "slot", key: "members" });
-    expect([hint.completion, hint.tab]).toEqual(["flare-main", "solflare-main needing "]);
+    expect([hint.completion, hint.tab]).toEqual(["flare-main", "solflare-main"]);
   });
 
   it("names the slot at the caret, and an option's value after its words", () => {
