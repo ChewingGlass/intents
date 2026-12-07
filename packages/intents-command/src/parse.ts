@@ -95,22 +95,22 @@ function matchChoice(choices: Choice[], words: Word[], at: number): Hit | null {
   return { length, value: unique ? first.choice.key : first.typed };
 }
 
-/// The fewest leading words of the choice `key` that name it and no other choice, lowercase as a
-/// person types them. An address keeps its case. Null when no run of its words names it alone.
+/// Whether the parse reads `text` back as the choice `key` and no other.
+export function readsBack(text: string, key: string, choices: Choice[]): boolean {
+  const words = wordsOf(text);
+  const hit = matchChoice(choices, words, 0);
+  const others = choices.filter((choice) => choice.key !== key);
+  const other = matchChoice(others, words, 0)?.length ?? 0;
+  return hit?.value === key && hit.length === words.length && other < hit.length;
+}
+
+/// The whole name of the choice `key`, lowercase as a person types it. An address keeps its case.
+/// Null when the parse does not read the name back as this choice, so the name needs quotes.
 export function typedKey(key: string, choices: Choice[]): string | null {
   if (isAddress(key)) return key;
 
-  const others = choices.filter((choice) => choice.key !== key);
-  const parts = key.toLowerCase().split(/\s+/);
-  const runs = parts.map((_, at) => parts.slice(0, at + 1).join(" "));
-  return (
-    runs.find((run, at) => {
-      const words = wordsOf(run);
-      const hit = matchChoice(choices, words, 0);
-      const other = matchChoice(others, words, 0)?.length ?? 0;
-      return hit?.value === key && hit.length === at + 1 && other < hit.length;
-    }) ?? null
-  );
+  const typed = key.toLowerCase();
+  return readsBack(typed, key, choices) ? typed : null;
 }
 
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.

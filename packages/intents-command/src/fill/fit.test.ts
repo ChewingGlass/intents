@@ -127,6 +127,6 @@ describe("fitOf", () => {
     const { fit, placement } = await fitIn({ ...OFFERED, definitions });
 
     expect(fit).toEqual({ kind: "one", key: "venue", value: "Orca SOL/devUSDC" });
-    expect(placement?.text).toBe(`${SWAP_INPUTS} venue orca ${MINIMUM}`);
+    expect(placement?.text).toBe(`${SWAP_INPUTS} venue orca sol/devusdc ${MINIMUM}`);
   });
 });

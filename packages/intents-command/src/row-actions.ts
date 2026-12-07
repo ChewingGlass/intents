@@ -16,7 +16,7 @@ export type RowAddress = {
   address: string;
   /** The name that a text slot takes, or null when the row has no name of its own. */
   name: string | null;
-} & ({ kind: "token" | "collectible" } | { kind: "position"; labelKind: string });
+} & ({ kind: "token" | "collectible" | "address" } | { kind: "position"; labelKind: string });
 
 export interface RowAction {
   action: Action;
@@ -37,6 +37,7 @@ function fills(step: SlotStep, at: number, row: RowAddress): boolean {
     case "token":
       return takesMint || takesAnyAddresses;
     case "collectible":
+    case "address":
       return takesAnyAddresses;
     case "position":
       return labelKind === row.labelKind || takesAnyAddresses;

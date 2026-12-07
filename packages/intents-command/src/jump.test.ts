@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { hintAt } from "#/suggest";
 import { testContext } from "#/test/definitions";
-import { VAULT, VOTE } from "#/test/wallet";
+import { BOB, VAULT, VOTE } from "#/test/wallet";
+import { acceptedRow } from "./accept";
 import { acceptedPlacement, slotPlacement } from "./jump";
 import { type Placement, parse } from "./parse";
 import { wordsOf } from "./words";
@@ -83,19 +84,23 @@ describe("acceptedPlacement", () => {
     expect(click(bought, "half")).toEqual({ text: "swap 0.75 sol for usdc ", caret: 23 });
   });
 
-  it("gives Tab the same pool word that a click writes", () => {
+  it("gives Tab the same pool name that a click writes", () => {
     const text = "swap 0.75 sol for usdc pool ";
     const hint = hintAt(text, text.length, context, null);
-    expect(hint.items.find((row) => row.label === "Orca SOL/devUSDC")?.insert).toBe("orca ");
+    expect(hint.items.find((row) => row.label === "Orca SOL/devUSDC")?.insert).toBe(
+      "orca sol/devusdc "
+    );
   });
 
-  it("writes a pool chosen by a click as the word a person types", () => {
+  it("writes a pool chosen by a click as its whole name, as a person types it", () => {
     const bought = click(click(click(jump(swap, "sell"), "SOL"), "USDC"), "half");
     const pool = click(bought, "pool");
     expect(pool).toEqual({ text: "swap 0.75 sol for usdc pool ", caret: 28 });
-    expect(click(pool, "Orca SOL/devUSDC").text).toBe("swap 0.75 sol for usdc pool orca ");
+    expect(click(pool, "Orca SOL/devUSDC").text).toBe(
+      "swap 0.75 sol for usdc pool orca sol/devusdc "
+    );
     expect(click(click(pool, "Orca SOL/devUSDC"), "none").text).toBe(
-      "swap 0.75 sol for usdc pool orca"
+      "swap 0.75 sol for usdc pool orca sol/devusdc"
     );
   });
 
@@ -109,21 +114,35 @@ describe("acceptedPlacement", () => {
     expect(added).toEqual({ text, caret: text.length, slot: "labels" });
   });
 
-  it("writes the words that name the vault as its address, or as the book's label for it", () => {
-    expect(placed("create multisig of me, bob needing 1", "threshold").text).toBe(
-      `create multisig of ${VAULT}, bob needing 1`
-    );
-    expect(placed("send 1 sol to me", "to").text).toBe(`send 1 sol to ${VAULT}`);
-
-    const labeled = testContext({ book: [{ name: "main", address: VAULT, kind: "wallet" }] });
-    const placement = slotPlacement(parse(wordsOf("send 1 sol to me"), labeled), "to", labeled);
-    expect(placement?.text).toBe("send 1 sol to main");
-  });
-
-  it("writes as many words as name the value alone", () => {
+  it("writes the whole name of a value, as a person types it", () => {
     const text = 'deposit 1 sol into "Kamino Lend SOL" ';
     expect(acceptedPlacement(text, "vault", true, context)?.text).toBe(
       "deposit 1 sol into kamino lend sol "
     );
+  });
+
+  it("writes the vault by the label that the owner's book gives it, and keeps it on a jump", () => {
+    const book = [
+      { name: "my vault", address: VAULT, kind: "wallet" },
+      { name: "bob", address: BOB, kind: "person" },
+    ];
+    const labeled = testContext({ book });
+    const typed = "create multisig of ";
+    const hint = hintAt(typed, typed.length, labeled, null);
+    const row = hint.items.find((item) => item.label === "my vault");
+    expect(row?.insert).toBe("my vault needing ");
+
+    const picked = acceptedRow(typed, hint, row?.insert ?? "", labeled);
+    expect(picked.placement.text).toBe("create multisig of my vault needing ");
+
+    const text = "create multisig of my vault, bob needing 1";
+    const jumped = slotPlacement(parse(wordsOf(text), labeled), "threshold", labeled);
+    expect(jumped?.text).toBe(text);
+  });
+
+  it("does not offer the vault when the owner's book does not label it", () => {
+    const typed = "create multisig of ";
+    const hint = hintAt(typed, typed.length, context, null);
+    expect(hint.items.map((item) => item.label)).toEqual(["bob"]);
   });
 });

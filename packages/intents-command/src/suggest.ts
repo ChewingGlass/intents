@@ -7,7 +7,7 @@ import { type OptionStep, type SlotStep, type Step, VIA } from "#/model/grammar"
 import { formatAmount } from "#/model/holdings";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
-import { optionAt, type Parsed, parseIn, type Role, typedKey } from "./parse";
+import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
 import { rankedActions } from "./rank";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
@@ -123,6 +123,10 @@ function slotAt(steps: Step[], parsed: Parsed) {
 
 type SlotHere = NonNullable<ReturnType<typeof slotAt>>;
 
+/// The name as it is typed when the parse reads it back as the choice `key`, else quoted.
+const unquoted = (name: string, key: string, choices: Choice[]) =>
+  readsBack(name, key, choices) ? name : quoted(name);
+
 function suggestionsOf(
   slot: SlotHere | { step: SlotStep; lead: string[]; trail: string[] },
   typed: string,
@@ -131,14 +135,15 @@ function suggestionsOf(
   const lowercase = typed !== "" && typed === typed.toLowerCase();
   const listed = slot.step.type.list ? (context.values[slot.step.key] ?? "").split(",") : [];
 
-  return choicesFor(slot.step, context)
+  const choices = choicesFor(slot.step, context);
+  return choices
     .filter((choice) => !listed.includes(choice.key))
     .filter((choice) => offers(typed, choice.key, choice.label, ...choice.names))
     .map((choice) => {
       const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
       return {
         id: `${slot.step.key}-${choice.value}`,
-        insert: joined(...slot.lead, quoted(word), ...slot.trail),
+        insert: joined(...slot.lead, unquoted(word, choice.key, choices), ...slot.trail),
         word,
         label: choice.label,
         detail: choice.detail,

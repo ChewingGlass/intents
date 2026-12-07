@@ -1,7 +1,7 @@
 // The values a slot accepts, from its type and label kind only. A mint takes the acting holdings,
 // the live entries of its kind and the organization's mints. An address takes the live entries, the
-// organization's entries and the book's entries of its label kind, or the whole book and then the
-// acting vault when it has none. An amount takes `all` of a held mint, and half of it.
+// organization's entries and the book's entries of its label kind, or the whole book when it has
+// none. An amount takes `all` of a held mint, and half of it.
 
 import type { LabelEntry } from "@sdp/intents-client/service";
 import { type Action, implementationName } from "#/model/actions";
@@ -98,36 +98,6 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
     : knownMints(slot, kind);
 }
 
-const SELF_NAMES = ["me", "my vault", "vault", "self"];
-
-/// The address that acts, as a choice that the words of `SELF_NAMES` name: the vault, or the vault
-/// of the multisig that a nested command acts in.
-function selfChoice({ context, acting }: SlotContext): Choice {
-  const owner = acting.address === context.wallet.vault ? "your" : acting.multisig?.name;
-  return {
-    key: acting.address,
-    names: SELF_NAMES,
-    label: short(acting.address),
-    detail: `${owner ?? short(acting.address)} vault`,
-    value: acting.address,
-    exact: true,
-  };
-}
-
-/// The choices with the acting vault among them once. A choice that already offers it, such as the
-/// book's label for it, takes the self names. Else the vault goes after the book, so a contact
-/// stays the first row, if the slot takes any address.
-function withSelf(choices: Choice[], slot: SlotContext, anyAddress: boolean): Choice[] {
-  const self = selfChoice(slot);
-  const named = choices.map((choice) =>
-    choice.value === self.value
-      ? { ...choice, names: [...choice.names, ...self.names], detail: self.detail }
-      : choice
-  );
-  const offered = choices.some((choice) => choice.value === self.value);
-  return offered || !anyAddress ? named : [...named, self];
-}
-
 function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
   const { wallet } = slot.context;
   const labeled = [
@@ -145,8 +115,7 @@ function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
     }));
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
 
-  const choices = unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
-  return withSelf(choices, slot, kind === null);
+  return unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
 }
 
 /// The holding that an amount counts, once the slot of its mint names one.

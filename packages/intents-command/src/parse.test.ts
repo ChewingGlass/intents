@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { choicesFor, resolvedValue } from "#/choices";
 import type { Scope } from "#/context";
 import type { Multisig } from "#/model/wallet";
 import { parse } from "#/parse";
@@ -66,35 +67,26 @@ describe("parse", () => {
     });
   });
 
-  it("reads the words that name the vault as the vault's address", () => {
-    const book = [{ name: "solflare-main", address: VOTE, kind: "wallet" }];
+  it("reads the vault by the label that the owner's book gives it", () => {
+    const book = [
+      { name: "my vault", address: VAULT, kind: "wallet" },
+      { name: "bob", address: BOB, kind: "person" },
+    ];
     const context = testContext({ book });
-    const parsed = parse(wordsOf("create multisig of me, solflare-main needing 1"), context);
-    expect(parsed.values).toEqual({ members: `${VAULT},solflare-main`, threshold: "1" });
+    const parsed = parse(wordsOf("create multisig of my vault, bob needing 1"), context);
+    expect(parsed.values).toEqual({ members: "my vault,bob", threshold: "1" });
     expect(checked(parsed, context)).toEqual({ problems: {}, missing: [] });
 
-    for (const typed of ["me", "my vault", "vault", "self"]) {
-      expect(read(`send 1 sol to ${typed}`).values).toEqual({
-        amount: "1",
-        mint: "SOL",
-        to: VAULT,
-      });
+    const members = parsed.action?.phrase.steps.find((step) => step.kind === "slot");
+    if (members?.kind !== "slot" || parsed.action === null) throw new Error("no members slot");
+    const slot = { context, action: parsed.action, values: parsed.values, acting: parsed.acting };
+    expect(resolvedValue(choicesFor(members, slot), "my vault")).toBe(VAULT);
+  });
+
+  it("reads no word as the vault when the owner's book does not label it", () => {
+    for (const typed of ["me", "vault", "self"]) {
+      expect(read(`send 1 sol to ${typed}`).values.to).toBe(typed);
     }
-  });
-
-  it("reads the words that name the vault as the label that the book gives it", () => {
-    const book = [{ name: "main", address: VAULT, kind: "wallet" }];
-    const parsed = parse(wordsOf("send 1 sol to me"), testContext({ book }));
-    expect(parsed.values.to).toBe("main");
-  });
-
-  it("reads the words that name the vault in a proposal as the multisig's vault", () => {
-    const parsed = read(
-      "propose transaction send 1 sol to me",
-      { kind: "multisig", name: "team" },
-      [TEAM]
-    );
-    expect(parsed.nested?.parsed.values.to).toBe("bob");
   });
 
   it("reads a comma around a slot that takes one value as a separator", () => {

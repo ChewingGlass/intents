@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { actionsIn } from "#/model/actions";
 import { testContext } from "#/test/definitions";
-import { USDC_MINT } from "#/test/wallet";
+import { USDC_MINT, VAULT } from "#/test/wallet";
 import { rowActions } from "./row-actions";
 
 const context = testContext();
@@ -82,5 +82,13 @@ describe("rowActions", () => {
       caret: `label ${USDC_MINT} as USDC`.length,
     });
     expect(label(null)?.placement.text).toBe(`label ${USDC_MINT} as `);
+  });
+
+  it("offers a plain address, such as the vault, the label that names it", () => {
+    const vault = { kind: "address" as const, address: VAULT, name: "my vault" };
+    const label = rowActions(vault, context).find((offered) => offered.names);
+    expect(label?.action.id).toBe("chewing.glass/labels.add");
+    expect(label?.placement.text).toBe(`label ${VAULT} as "my vault"`);
+    expect(ids(vault)).not.toContain("chewing.glass/token.transfer");
   });
 });

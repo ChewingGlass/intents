@@ -98,7 +98,7 @@ function eachValue(step: SlotStep, value: string, one: (part: string) => string)
     .join(", ");
 }
 
-/// Each choice as the fewest words that name it, and any other value as the command holds it.
+/// Each choice as its whole name, and any other value as the command holds it.
 function typedWords(slot: SlotContext): ValueWord {
   return (step, value) => {
     const choices = choicesFor(step, slot);
