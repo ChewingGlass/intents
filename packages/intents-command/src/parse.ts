@@ -1,7 +1,8 @@
 // Reads a command into an action and its values, and writes values back as a command. The verb is
 // an action's whole phrase. Each later word fills the first step from the current one that it names
 // exactly, so a skipped filler word does not matter. Any other word fills the next slot, so a wrong
-// value still shows, with its problem. An intent slot reads the rest as a nested command.
+// value still shows, with its problem. An intent slot reads the rest as a nested command. In a slot
+// that takes a list, each word after a comma adds a value, until a filler word or an option's words.
 
 import { type Action, actionsIn } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
@@ -159,6 +160,31 @@ function place(walk: Walk, words: Word[], at: number, slot: SlotContext): Placed
   return { step, index, hit: { length: 1, value: words[at]?.value ?? "" } };
 }
 
+/// Whether the word at `at` is a filler word or starts an option, which ends a list.
+function endsList(words: Word[], at: number, phrase: Action["phrase"]): boolean {
+  const value = words[at]?.value.toLowerCase() ?? "";
+  const filler = phrase.steps.some((step) => step.kind === "word" && step.words.includes(value));
+  return filler || optionAt(phrase.options, words, at) !== undefined;
+}
+
+/// A list slot's hit from its first value. Each later word after a comma adds the value that it
+/// names. An empty word, such as the caret's after a comma, adds no value.
+function listHit(step: SlotStep, first: Hit, words: Word[], at: number, slot: SlotContext): Hit {
+  const valueAt = at + first.length;
+  const next = words[valueAt];
+  if (next === undefined || !next.commaBefore || endsList(words, valueAt, slot.action.phrase))
+    return first;
+
+  const part = exactHit(step, words, valueAt, slot) ?? { length: 1, value: next.value };
+  const values = [first.value, part.value].filter((value) => value !== "");
+  const joined = { length: first.length + part.length, value: values.join(",") };
+  return listHit(step, joined, words, at, slot);
+}
+
+/// The hit of the step, with every value of a list.
+const stepHit = (step: SlotStep, hit: Hit, words: Word[], at: number, slot: SlotContext) =>
+  step.type.list ? listHit(step, hit, words, at, slot) : hit;
+
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   const placed = place(walk, words, at, slot);
   if (placed === null) {
@@ -166,7 +192,9 @@ function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
     return { walk: { ...walk, roles: [...walk.roles, extra] }, length: 1 };
   }
 
-  const { step, index, hit } = placed;
+  const { step, index } = placed;
+  const here = { ...slot, values: walk.values };
+  const hit = step.kind === "slot" ? stepHit(step, placed.hit, words, at, here) : placed.hit;
   const role: Role = step.kind === "word" ? { kind: "word" } : { kind: "slot", key: step.key };
   const values = step.kind === "slot" ? { ...walk.values, [step.key]: hit.value } : walk.values;
   const roles = [...walk.roles, ...Array.from({ length: hit.length }, () => role)];
@@ -190,14 +218,17 @@ function walkOption(walk: Walk, words: Word[], at: number, option: OptionStep, s
 
   const none = typed.toLowerCase() === "none";
   const here = { ...slot, values: walk.values };
-  const exact = none ? null : exactHit(option.slot, words, valueAt, here);
-  const length = exact?.length ?? 1;
-  const valueRoles = Array.from({ length }, (): Role => ({ kind: "slot", key: option.slot.key }));
-  const values = { ...walk.values, [option.slot.key]: none ? "" : (exact?.value ?? typed) };
+  const typedHit = exactHit(option.slot, words, valueAt, here) ?? { length: 1, value: typed };
+  const hit = none
+    ? { length: 1, value: "" }
+    : stepHit(option.slot, typedHit, words, valueAt, here);
+  const valueRole: Role = { kind: "slot", key: option.slot.key };
+  const valueRoles = Array.from({ length: hit.length }, () => valueRole);
+  const values = { ...walk.values, [option.slot.key]: hit.value };
 
   return {
     walk: { ...walk, values, roles: [...walk.roles, ...phrase, ...valueRoles] },
-    length: phrase.length + length,
+    length: phrase.length + hit.length,
   };
 }
 

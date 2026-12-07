@@ -38,6 +38,33 @@ describe("parse", () => {
     expect(read("send 5 usdc, to bob,").values).toEqual({ amount: "5", mint: "USDC", to: "bob" });
   });
 
+  it("reads the words after commas as the values of a list slot", () => {
+    const members = { members: `bob,${VOTE}`, threshold: "1" };
+    expect(read(`create multisig of bob, ${VOTE} needing 1`).values).toEqual(members);
+    expect(read(`create multisig of bob,${VOTE} needing 1`).values).toEqual(members);
+    expect(read(`create multisig of bob, ${VOTE}, needing 1`).values).toEqual(members);
+    expect(read(`label bob, ${VOTE} as friend, "my validator"`).values).toEqual({
+      addresses: `bob,${VOTE}`,
+      labels: "friend,my validator",
+    });
+  });
+
+  it("reads a comma around a slot that takes one value as a separator", () => {
+    expect(read("send 5, usdc, to bob").values).toEqual({ amount: "5", mint: "USDC", to: "bob" });
+    expect(read("create multisig of bob needing 1, approvals").values).toEqual({
+      members: "bob",
+      threshold: "1",
+    });
+  });
+
+  it("keeps a comma between digits in its number", () => {
+    expect(read("send 1,000 usdc to bob").values).toEqual({
+      amount: "1,000",
+      mint: "USDC",
+      to: "bob",
+    });
+  });
+
   it("takes the longest verb, so send all is not send", () => {
     expect(read("send all usdc to bob").action?.id).toBe("chewing.glass/token.transferAll");
   });

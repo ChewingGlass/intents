@@ -1,23 +1,33 @@
 // Splits a command into words. A quoted run belongs to one word, so `"Bunker Coin"` is one word,
 // and so is `memo="hello there"`. A quote that is not closed runs to the end of the command. A
 // comma separates words as a space does, so `devUSDC,` is one word and `a,b` is two. A comma
-// between two digits stays in its number, as in `1,000`.
+// between two digits stays in its number, as in `1,000`. The parse reads a word after a comma as
+// the next value of a list slot.
 
 /// One word of a command: its value without quotes, and where its raw text starts and ends.
 export interface Word {
   value: string;
   start: number;
   end: number;
+  commaBefore: boolean;
 }
 
 const WORD = /(?:"[^"]*(?:"|$)|(?<=\d),(?=\d)|[^\s",])+/g;
 
+const commaBetween = (text: string, from: number, to: number) => text.slice(from, to).includes(",");
+
 export function wordsOf(text: string): Word[] {
-  return [...text.matchAll(WORD)].map((match) => ({
-    value: match[0].replaceAll('"', ""),
-    start: match.index,
-    end: match.index + match[0].length,
-  }));
+  const matches = [...text.matchAll(WORD)];
+  return matches.map((match, index) => {
+    const previous = matches[index - 1];
+    const previousEnd = previous === undefined ? 0 : previous.index + previous[0].length;
+    return {
+      value: match[0].replaceAll('"', ""),
+      start: match.index,
+      end: match.index + match[0].length,
+      commaBefore: previous !== undefined && commaBetween(text, previousEnd, match.index),
+    };
+  });
 }
 
 /// A value as one word: quoted when it holds a space or a comma, or is empty.
@@ -40,9 +50,12 @@ export function caretWord(text: string, words: Word[], caret: number): CaretWord
     return { index, word, typed: text.slice(word.start, caret).replaceAll('"', "") };
   }
 
+  const before = words.filter((word) => word.end < caret);
+  const previousEnd = before.at(-1)?.end;
+  const commaBefore = previousEnd !== undefined && commaBetween(text, previousEnd, caret);
   return {
-    index: words.filter((before) => before.end < caret).length,
-    word: { value: "", start: caret, end: caret },
+    index: before.length,
+    word: { value: "", start: caret, end: caret, commaBefore },
     typed: "",
   };
 }

@@ -49,6 +49,33 @@ describe("suggest", () => {
     ]);
   });
 
+  it("offers more values for a list slot after a comma, without the ones it holds", () => {
+    const book = [
+      { name: "bob", address: BOB, kind: "person" },
+      { name: "alice", address: VOTE, kind: "person" },
+    ];
+    const listed = (text: string) => hintAt(text, text.length, testContext({ book }));
+    for (const text of ["create multisig of bob,", "create multisig of bob, "]) {
+      const hint = listed(text);
+      expect(hint.active).toEqual({ kind: "slot", key: "members" });
+      expect(hint.items.map((item) => [item.label, item.insert])).toEqual([
+        ["alice", "alice needing "],
+      ]);
+      expect(hint.rest).toBe("<members> needing <threshold> [options]");
+    }
+
+    const typing = listed("create multisig of bob, al");
+    expect([typing.completion, typing.rest]).toEqual(["ice", " needing <threshold> [options]"]);
+    expect(listed("create multisig of bob, alice needing ").active).toEqual({
+      kind: "slot",
+      key: "threshold",
+    });
+    expect(listed("label bob as friend kinds person, ").active).toEqual({
+      kind: "slot",
+      key: "kinds",
+    });
+  });
+
   it("names the slot at the caret, and an option's value after its words", () => {
     expect(at("burn ").header?.label).toBe("Amount");
     expect(at("send 1 usdc to bob memo ").header?.label).toBe("Memo");

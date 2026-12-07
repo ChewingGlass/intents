@@ -34,6 +34,12 @@ describe("wordsOf", () => {
     ]);
   });
 
+  it("marks a word that a comma separates from the word before it", () => {
+    const commas = (text: string) => wordsOf(text).map((word) => word.commaBefore);
+    expect(commas("of a, b,c d")).toEqual([false, false, true, true, false]);
+    expect(commas("send 1,000 usdc")).toEqual([false, false, false]);
+  });
+
   it("runs an open quote to the end", () => {
     const words = wordsOf('launch "My Co');
     expect(words.map((word) => word.value)).toEqual(["launch", "My Co"]);
@@ -59,6 +65,13 @@ describe("caretWord", () => {
   it("starts a new word after a space", () => {
     const text = "send 5 ";
     expect(caretWord(text, wordsOf(text), 7)).toMatchObject({ index: 2, typed: "" });
+  });
+
+  it("marks a new word after a comma", () => {
+    for (const text of ["of a,", "of a, "]) {
+      expect(caretWord(text, wordsOf(text), text.length).word.commaBefore).toBe(true);
+    }
+    expect(caretWord("of a ", wordsOf("of a "), 5).word.commaBefore).toBe(false);
   });
 
   it("reads a quoted word without its quotes", () => {

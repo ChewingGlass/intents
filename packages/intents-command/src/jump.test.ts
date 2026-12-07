@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hintAt } from "#/suggest";
 import { testContext } from "#/test/definitions";
+import { VOTE } from "#/test/wallet";
 import { acceptedPlacement, slotPlacement } from "./jump";
 import { type Placement, parse } from "./parse";
 import { wordsOf } from "./words";
@@ -96,6 +97,16 @@ describe("acceptedPlacement", () => {
     expect(click(click(pool, "Orca SOL/devUSDC"), "none").text).toBe(
       "swap 0.75 sol for usdc pool orca"
     );
+  });
+
+  it("writes a list's values separated by commas, each in the words a person types", () => {
+    const listed = `create multisig of bob,${VOTE} needing 2`;
+    expect(placed(listed, "members").text).toBe(`create multisig of bob, ${VOTE} needing 2`);
+
+    const typed = `label ${VOTE}, `;
+    const added = click({ text: typed, caret: typed.length }, "bob");
+    const text = `label ${VOTE}, bob as `;
+    expect(added).toEqual({ text, caret: text.length, slot: "labels" });
   });
 
   it("writes as many words as name the value alone", () => {

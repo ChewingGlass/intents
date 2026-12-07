@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
 import { testContext } from "#/test/definitions";
+import { VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 
 const check = (text: string) => {
@@ -20,6 +21,13 @@ describe("problems", () => {
   it("finds a mint that the action sends but the acting address does not hold", () => {
     expect(check("send 1 msol to bob").problems).toEqual({ mint: "you hold no msol" });
     expect(check("send 1 usdc to bob").problems).toEqual({});
+  });
+
+  it("names the value of a list that fails its type", () => {
+    expect(check("create multisig of bob, carol needing 1").problems).toEqual({
+      members: "carol is no contact or address",
+    });
+    expect(check(`create multisig of bob, ${VOTE} needing 1`).problems).toEqual({});
   });
 
   it("finds a value that fails its type", () => {
