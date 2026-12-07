@@ -76,7 +76,7 @@ pub(crate) fn stated_message<C: Chain>(
         })
         .collect::<Result<_, _>>()?;
 
-    let mints = core::iter::once(&own).chain(&stated_steps).map(|intent| input_mints(intent, chain));
+    let mints = core::iter::once(&own).chain(&stated_steps).map(|intent| amount_mints(intent, chain));
     let mints: Vec<Address> = mints.collect::<Result<Vec<_>, _>>()?.concat();
 
     if !mints.is_empty() {
@@ -108,14 +108,19 @@ fn documents<'c, C: Chain>(chain: &'c C, versions: &[Address]) -> Result<Documen
     versions.iter().map(|address| read_version(chain, address)).collect::<Result<_, _>>().map(Documents::Read)
 }
 
-/// The mints that the intent's amounts name and the chain does not hold yet.
-fn input_mints<C: Chain>(intent: &StatedIntent<'_>, chain: &C) -> Result<Vec<Address>, PlanError> {
+/// The mints that the intent's amounts name and the chain does not hold yet. Once the build gives
+/// the outputs, an amount can name an output's mint, such as the share mint of a deposit.
+fn amount_mints<C: Chain>(intent: &StatedIntent<'_>, chain: &C) -> Result<Vec<Address>, PlanError> {
     let nobody = Address::default();
     let payers = Payers { fee: &nobody, rent: &nobody };
     let recipe = Recipe::parse_published(intent.interface, intent.implementation, intent.intent, payers)?;
-    let values = Values::new(&recipe, chain);
+    let values = Values { outputs: intent.outputs, ..Values::new(&recipe, chain) };
+    let mints = match intent.outputs.is_empty() {
+        true => values.input_mints()?,
+        false => values.amount_mints()?,
+    };
 
-    Ok(values.input_mints()?.into_iter().filter(|mint| chain.account(mint).is_none()).collect())
+    Ok(mints.into_iter().filter(|mint| chain.account(mint).is_none()).collect())
 }
 
 /// What a stored intent's display still needs.
@@ -139,7 +144,7 @@ pub fn stored_display<C: Chain>(
     let recipe = Recipe::parse_published(interface, implementation, intent, payers)?;
     let values = Values::new(&recipe, chain);
     let missing: Vec<Address> =
-        values.amount_mints()?.into_iter().filter(|mint| chain.account(mint).is_none()).collect();
+        values.input_mints()?.into_iter().filter(|mint| chain.account(mint).is_none()).collect();
 
     if !missing.is_empty() {
         return Ok(StoredDisplay::Fetch(missing));
@@ -148,4 +153,55 @@ pub fn stored_display<C: Chain>(
     let own = StatedIntent { interface, implementation, intent, outputs: &[] };
 
     Ok(StoredDisplay::Rendered(stated_intent_display(&own, chain, &[])?))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use sdp_intents_compiler::Catalog;
+
+    use super::*;
+    use crate::test_support::{account, organization_address};
+    use crate::{Account, AccountMap, TOKEN_PROGRAM};
+
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+    const USDC: &str = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+    const RESERVE: &str = "D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59";
+
+    /// A mint of 6 decimals: its supply, then its decimals at byte 44, then initialized.
+    fn usdc_mint() -> Account {
+        let data = [&[0u8; 44][..], &[6, 1], &[0; 36]].concat();
+
+        Account { owner: TOKEN_PROGRAM, lamports: 1, data }
+    }
+
+    /// A deposit's minimum shares display in the share mint, which is an output. A stored intent has
+    /// no outputs, and its display names only inputs, so it reads only the mints that inputs name.
+    #[test]
+    fn a_stored_deposit_displays_without_its_outputs() {
+        let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap();
+        let mut catalog = Catalog::default()
+            .with_publisher("chewing.glass", organization_address())
+            .compile_read_interfaces(&std::path::Path::new(DEFINITIONS).join("interfaces"))
+            .compile_read_implementations(&std::path::Path::new(DEFINITIONS).join("implementations"));
+        let interface = catalog.compile_interface(&read("interfaces/vault/deposit")).unwrap().bytes.clone();
+        let implementation =
+            catalog.compile_implementation(&read("implementations/kamino/lend/vault/deposit")).unwrap().bytes.clone();
+        let intent = json!({
+            "spec": "sdp-intents@1.0", "kind": "intent",
+            "interface": "chewing.glass/vault.deposit@^1", "implementation": "chewing.glass/kamino.lend.vault.deposit@^1",
+            "inputs": { "owner": bs58::encode([3; 32]).into_string(), "vault": RESERVE, "asset": USDC,
+                        "amount": "1500000", "minShares": "1" },
+        });
+        let intent = catalog.compile_intent(&intent.to_string()).unwrap().bytes;
+        let mut chain = AccountMap::default();
+
+        let fetch = stored_display(&interface, &implementation, &intent, &chain).unwrap();
+        assert!(matches!(&fetch, StoredDisplay::Fetch(mints) if mints == &[account(USDC)]));
+
+        chain.insert_fetched(&[account(USDC)], vec![Some(usdc_mint())]);
+        let rendered = stored_display(&interface, &implementation, &intent, &chain).unwrap();
+        assert!(matches!(&rendered, StoredDisplay::Rendered(display) if display.starts_with("Deposit 1.5 ")));
+    }
 }

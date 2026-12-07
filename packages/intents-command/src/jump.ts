@@ -87,12 +87,24 @@ function written(parsed: Parsed, action: Action, at: CaretAt, word: ValueWord): 
   return { text, caret: before.length, ...(key === null ? {} : { slot: key }) };
 }
 
+/// A list's values each written by `one`, separated by commas, or a value of any other slot.
+function eachValue(step: SlotStep, value: string, one: (part: string) => string): string {
+  if (!step.type.list) return one(value);
+
+  const parts = value.split(",").map((part) => part.trim());
+  return parts
+    .filter((part) => part !== "")
+    .map(one)
+    .join(", ");
+}
+
 /// Each choice as the fewest words that name it, and any other value as the command holds it.
 function typedWords(slot: SlotContext): ValueWord {
   return (step, value) => {
     const choices = choicesFor(step, slot);
-    const typed = choices.some((choice) => choice.key === value) ? typedKey(value, choices) : null;
-    return typed ?? quoted(value);
+    const typedOne = (one: string) =>
+      (choices.some((choice) => choice.key === one) ? typedKey(one, choices) : null) ?? quoted(one);
+    return eachValue(step, value, typedOne);
   };
 }
 
@@ -109,7 +121,9 @@ function placement(parsed: Parsed, context: CommandContext, at: CaretAt): Placem
   const slot = { context, action, values: parsed.values, acting: parsed.acting };
   const typed = written(parsed, action, at, typedWords(slot));
   const kept = sameValues(parse(wordsOf(typed.text), context).values, parsed.values);
-  return kept ? typed : written(parsed, action, at, (_, value) => quoted(value));
+  return kept
+    ? typed
+    : written(parsed, action, at, (step, value) => eachValue(step, value, quoted));
 }
 
 /// The command with the caret at the slot `key`: before its value, or in an empty word where it goes.

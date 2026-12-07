@@ -129,8 +129,10 @@ function suggestionsOf(
   context: SlotContext
 ): Suggestion[] {
   const lowercase = typed !== "" && typed === typed.toLowerCase();
+  const listed = slot.step.type.list ? (context.values[slot.step.key] ?? "").split(",") : [];
 
   return choicesFor(slot.step, context)
+    .filter((choice) => !listed.includes(choice.key))
     .filter((choice) => offers(typed, choice.key, choice.label, ...choice.names))
     .map((choice) => {
       const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
@@ -161,6 +163,21 @@ function ghostOf(caret: CaretWord, at: SlotHere, items: Suggestion[], after: str
 function viaPending(slot: SlotContext, parsed: Parsed): boolean {
   const matched = slot.context.matches.get(slot.action.id) ?? [];
   return matched.length > 1 && (parsed.values[VIA] ?? "") === "";
+}
+
+/// The list slot that the caret word adds a value to, after a comma, as the parse reads it.
+function listAddedTo(parsed: Parsed, caret: CaretWord): SlotStep | null {
+  const role = parsed.roles[caret.index];
+  const previous = parsed.roles[caret.index - 1];
+  if (!caret.word.commaBefore || role?.kind !== "slot" || previous?.kind !== "slot") return null;
+  if (role.key !== previous.key) return null;
+
+  const { steps, options } = parsed.action?.phrase ?? { steps: [], options: [] };
+  const slots = [
+    ...steps.flatMap((step) => (step.kind === "slot" ? [step] : [])),
+    ...options.map((option) => option.slot),
+  ];
+  return slots.find((slot) => slot.key === role.key && slot.type.list) ?? null;
 }
 
 /// A slot that the person chose, such as by its chip, with the filler words that follow it.
@@ -459,10 +476,12 @@ function hintIn(
   );
   const values = { ...whole.values, ...before.values };
   const slot: SlotContext = { context, action, values, acting };
-  const pending = pendingOption(words.slice(0, at.index), action.phrase.options);
+  const listed = listAddedTo(parsed, at);
+  const listedOption = action.phrase.options.find((option) => option.slot === listed);
+  const pending = listedOption ?? pendingOption(words.slice(0, at.index), action.phrase.options);
   const hint =
     pending === undefined
-      ? slotHint(at, raw, before, slot, chosen)
+      ? slotHint(at, raw, before, slot, chosen ?? listed?.key ?? null)
       : optionValueHint(at, raw, pending, slot);
   return { start: at.word.start, end: at.word.end, ...hint, items: hint.items.slice(0, LIMIT) };
 }

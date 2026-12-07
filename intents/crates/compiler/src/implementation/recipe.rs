@@ -21,7 +21,7 @@ pub(super) struct Recipe {
     pub(super) url: Vec<u8>,
     /// Set for a shielded recipe.
     pub(super) shielded: Option<ShieldedDocV1>,
-    /// A program recipe's `stableBuild`: its builder reads only state that the signer controls.
+    /// A program recipe's `stableBuild`: the same intent builds the same instructions later.
     pub(super) stable_build: bool,
 }
 

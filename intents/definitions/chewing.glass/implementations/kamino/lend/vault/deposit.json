@@ -2,11 +2,14 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.deposit",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.deposit@^1.3",
   "reads": { "quote": "chewing.glass/kamino.lend.vault.deposit.quote@^1.1" },
-  "annotations": { "builder": "The address is a placeholder until kamino-builder is deployed." },
+  "annotations": {
+    "builder": "The address is a placeholder until kamino-builder is deployed.",
+    "stableBuild": "The instructions name only the reserve's market, mints, supply vault, and oracles, which only the market owner changes. A changed oracle fails the stored check, and nothing runs. The reserve's amounts only decide a refusal."
+  },
   "applies": [
     { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f" },
     { "value": "{inputs.asset}", "notEquals": "11111111111111111111111111111111", "message": "a SOL deposit runs through kamino.lend.vault.deposit.sol" }
@@ -15,6 +18,7 @@
   "recipe": {
     "kind": "program",
     "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+    "stableBuild": true,
     "accounts": [
       { "name": "reserve", "address": "{inputs.vault}" },
       { "name": "owner", "address": "{inputs.owner}" },

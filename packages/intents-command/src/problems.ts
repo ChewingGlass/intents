@@ -52,15 +52,13 @@ function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string
 
 /// A mint that an outflow sends must be one the acting address holds. Any other mint may be any
 /// token or address.
-function mintProblem(step: SlotStep, parts: string[], slot: SlotContext): string | null {
+function mintProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const known = knownMints(slot, step.type.labelKind);
-  const unnamed = parts.find((part) => !namesAddress(known, part));
-  if (unnamed !== undefined) return `${unnamed} is no token or mint here`;
+  if (!namesAddress(known, typed)) return `${typed} is no token or mint here`;
   if (!sendsMint(slot.action, step.key)) return null;
 
-  const held = new Set(slot.acting.holdings.map((holding) => holding.mint));
-  const missing = parts.find((part) => !held.has(resolvedValue(known, part)));
-  return missing === undefined ? null : `you hold no ${missing}`;
+  const held = slot.acting.holdings.some((holding) => holding.mint === resolvedValue(known, typed));
+  return held ? null : `you hold no ${typed}`;
 }
 
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
@@ -78,18 +76,15 @@ function stringProblem(step: SlotStep, typed: string): string | null {
   return typed.length > METADATA_URI_LENGTH ? `at most ${METADATA_URI_LENGTH} characters` : null;
 }
 
-/// What is wrong with a slot's typed value, or null.
-export function valueProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
-  const parts = step.type.list ? typed.split(",").filter((part) => part !== "") : [typed];
+/// What is wrong with one value of a slot, or null.
+function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const choices = choicesFor(step, slot);
 
   switch (step.type.kind) {
     case "mint":
-      return mintProblem(step, parts, slot);
+      return mintProblem(step, typed, slot);
     case "address":
-      return parts.every((part) => namesAddress(choices, part))
-        ? null
-        : `${typed} is no contact or address`;
+      return namesAddress(choices, typed) ? null : `${typed} is no contact or address`;
     case "amount":
       return amountProblem(step, typed, slot);
     case "integer":
@@ -105,6 +100,13 @@ export function valueProblem(step: SlotStep, typed: string, slot: SlotContext): 
     case "intent":
       return null;
   }
+}
+
+/// What is wrong with a slot's typed value, or with the first wrong value of a list, or null.
+export function valueProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
+  const parts = step.type.list ? typed.split(",").map((part) => part.trim()) : [typed];
+  const problems = parts.filter((part) => part !== "").map((part) => oneProblem(step, part, slot));
+  return problems.find((problem) => problem !== null) ?? null;
 }
 
 function prefixedChecks(checked: Checked, key: string): Checked {
