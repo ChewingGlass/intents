@@ -1,5 +1,5 @@
 use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1, DECLARATIONS_MINOR, ENSURE_MINOR, GUARANTEES_MINOR};
-use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecError, ValueRef};
+use sdp_intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef};
 use serde_json::Value;
 
 use super::json::{hex, non_empty, object, sparse_object, utf8};
@@ -41,14 +41,13 @@ pub fn decompile_implementation(
     let document = Document { view, interface, names: &names, organizations };
     let spec_1_2 = !view.names()?.is_empty() || view.stated_payer()?.is_some();
     let spec_1_3 = !(view.events()?.is_empty() && view.landed()?.is_empty() && view.outcomes()?.is_empty());
-    let spec_1_5 = view.recipe()? == RecipeKind::Program && view.stable_build()?;
     let spec_1_6 = !view.computed_outputs()?.is_empty();
     let spec_1_7 = !view.read_bindings()?.is_empty();
     let spec_1_8 = view.spec_minor() >= GUARANTEES_MINOR;
     let spec_1_9 = view.spec_minor() >= DECLARATIONS_MINOR;
     let spec_1_10 = view.stated_signers()?.is_some();
     let spec_1_12 = view.spec_minor() >= ENSURE_MINOR;
-    let later = Later { spec_1_2, spec_1_3, spec_1_5, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10, spec_1_12 };
+    let later = Later { spec_1_2, spec_1_3, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10, spec_1_12 };
     let spec = later.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?

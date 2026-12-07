@@ -1,6 +1,7 @@
 //! Recorded devnet transactions of the bunker vault `FKcp…hZqR`: a send of 0.001 SOL that the owner
 //! signed, with Kora's relay fee, and a plain transfer in. `send-accounts.json` holds each account that the text renders
-//! from, as devnet held it after the send.
+//! from, as devnet held it after the send. The implementation's version account has no build byte, which the spec no
+//! longer holds.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;

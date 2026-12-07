@@ -29,7 +29,7 @@ impl Build<'_, '_> {
             self.computed_outputs = computed.into_iter().collect::<Option<Vec<_>>>()?;
             self.check_computed_types();
 
-            return Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None, stable_build: false });
+            return Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None });
         }
 
         let read: Vec<Option<ReadOutputV1>> = schema
@@ -41,7 +41,7 @@ impl Build<'_, '_> {
 
         self.read_outputs = read.into_iter().collect::<Option<Vec<_>>>()?;
 
-        Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None, stable_build: false })
+        Some(Recipe { kind: RecipeKind::Read, url: Vec::new(), shielded: None })
     }
 
     /// A computed output is an unsigned integer or a key, which a node's value fits.

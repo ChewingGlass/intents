@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
-    AppliesMessagesDocV1, BuildDocV1, ComputeDocV1, DeclarationsDocV1, DocumentIdV1, DocumentKind, FlowDocV1,
-    ImplementationDocV1, LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, BUILD_STABLE, ENSURE_MINOR,
+    AppliesMessagesDocV1, ComputeDocV1, DeclarationsDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1,
+    LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, ENSURE_MINOR,
 };
 
 use sdp_intents_spec::{
@@ -67,8 +67,6 @@ impl Build<'_, '_> {
     }
 
     fn write_extensions(&mut self, writer: &mut Writer, recipe: &Recipe) {
-        let stable_build = recipe.stable_build;
-
         if recipe.kind == RecipeKind::Flow {
             let flow = FlowDocV1 {
                 steps: writer.table(&self.steps),
@@ -95,18 +93,14 @@ impl Build<'_, '_> {
         let computes = !self.computed_outputs.is_empty() || worded;
         let binds = !self.read_bindings.is_empty() || worded;
 
-        if !self.names.is_empty() || self.lands() || stable_build || computes || binds {
+        if !self.names.is_empty() || self.lands() || computes || binds {
             let names = NamesDocV1 { names: writer.table(&self.names) };
             writer.names(&names);
         }
 
-        if self.lands() || stable_build || computes || binds {
+        if self.lands() || computes || binds {
             let landed = self.landed_doc(writer);
             writer.landed(&landed);
-        }
-
-        if stable_build || computes || binds {
-            writer.build(&BuildDocV1 { flags: if stable_build { BUILD_STABLE } else { 0 } });
         }
 
         if computes || binds {

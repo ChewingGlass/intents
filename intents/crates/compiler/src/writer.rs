@@ -8,7 +8,7 @@
 use bytemuck::{bytes_of, cast_slice, Pod};
 
 use sdp_intents_spec::wire::{
-    DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1, BUILD_MINOR, CHECKS_MINOR, COMPUTE_MINOR,
+    DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1, CHECKS_MINOR, COMPUTE_MINOR,
     DECLARATIONS_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR,
     READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
 };
@@ -161,13 +161,7 @@ impl Writer {
         self.spec_minor = LANDED_MINOR;
     }
 
-    /// An implementation's build, after its landed part (spec 1.5).
-    pub fn build<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = BUILD_MINOR;
-    }
-
-    /// An implementation's computed outputs, after its build (spec 1.6).
+    /// An implementation's computed outputs, after its landed part (spec 1.6).
     pub fn compute<Fixed: Pod>(&mut self, fixed: &Fixed) {
         self.extension.extend_from_slice(bytes_of(fixed));
         self.spec_minor = COMPUTE_MINOR;

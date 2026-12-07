@@ -10,7 +10,6 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::applies_messages::AppliesMessagesDocV1;
-use super::build::BuildDocV1;
 use super::compute::ComputeDocV1;
 use super::declarations::DeclarationsDocV1;
 use super::landed::LandedDocV1;
@@ -53,7 +52,6 @@ impl<'a> Implementation<'a> {
             self.recipe_extension_len()?,
             core::mem::size_of::<NamesDocV1>(),
             core::mem::size_of::<LandedDocV1>(),
-            core::mem::size_of::<BuildDocV1>(),
             core::mem::size_of::<ComputeDocV1>(),
             core::mem::size_of::<ReadBindingsDocV1>(),
             core::mem::size_of::<AppliesMessagesDocV1>(),

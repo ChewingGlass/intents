@@ -19,6 +19,7 @@ mod propose;
 mod relay_fee;
 mod release;
 mod scope;
+mod token2022;
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -34,11 +35,10 @@ use crate::intents::{catalog, read, report, spec_address, system_transfer};
 use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
 
 const TEST_BUILDER_TRANSFER: &str = include_str!("../../../../test-builder/fixtures/test-builder-transfer.json");
-/// A program recipe that states no stable build.
 /// A static transfer that sends 2 SOL whatever amount the intent states, so its guards fail.
 const OVERDRAWN_TRANSFER: &str = include_str!("overdrawn-transfer.json");
-const TEST_BUILDER_PAID_TRANSFER: &str =
-    include_str!("../../../../test-builder/fixtures/test-builder-paid-transfer.json");
+/// A transfer by an endpoint, which the registry cannot build again when the transaction runs.
+const REMOTE_TRANSFER: &str = include_str!("remote-transfer.json");
 const SQUADS_BUILDER: &[u8] = include_bytes!("../../../../target/deploy/squads_builder.so");
 const BUNKER: &[u8] = include_bytes!("../../../../target/deploy/bunker.so");
 /// `ProgramConfig`: the discriminator, the authority, the creation fee, the treasury, and 64
@@ -144,8 +144,9 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
             &[
                 definitions::SYSTEM_TRANSFER,
                 definitions::SPL_TOKEN_TRANSFER,
+                definitions::TOKEN_2022_TRANSFER,
                 TEST_BUILDER_TRANSFER,
-                TEST_BUILDER_PAID_TRANSFER,
+                REMOTE_TRANSFER,
                 OVERDRAWN_TRANSFER,
             ],
         ),
@@ -205,14 +206,14 @@ const FILED_PAIRS: [(&str, &str); 7] = [
     ("multisig.proposeTimeLock", "squads.v4.proposeTimeLock"),
 ];
 
-/// How the vault's transfer is built: by the static `system.token.transfer`, or by the test builder,
-/// whose first round asks for an extra account. The paid transfer's build is not stable. The
-/// overdrawn transfer sends 2 SOL whatever it states.
+/// How the vault's transfer is built: by the static `system.token.transfer`, by the test builder,
+/// whose first round asks for an extra account, or by an endpoint. The overdrawn transfer sends 2 SOL
+/// whatever it states.
 #[derive(Clone, Copy)]
 enum Transfer {
     Static,
     Builder,
-    UnstableBuilder,
+    Remote,
     Overdrawn,
 }
 
@@ -221,7 +222,7 @@ impl Transfer {
         match self {
             Self::Static => "system.token.transfer",
             Self::Builder => "test-builder-transfer",
-            Self::UnstableBuilder => "test-builder-paid-transfer",
+            Self::Remote => "remote-transfer",
             Self::Overdrawn => "system.token.overdrawnTransfer",
         }
     }
@@ -230,7 +231,7 @@ impl Transfer {
         match self {
             Self::Static => definitions::SYSTEM_TRANSFER,
             Self::Builder => TEST_BUILDER_TRANSFER,
-            Self::UnstableBuilder => TEST_BUILDER_PAID_TRANSFER,
+            Self::Remote => REMOTE_TRANSFER,
             Self::Overdrawn => OVERDRAWN_TRANSFER,
         }
     }

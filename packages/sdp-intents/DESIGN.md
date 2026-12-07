@@ -1379,10 +1379,9 @@ message says where the lamports go.
 
 #### 4.7.1 Verification stored in the Squads transaction
 
-Status: stages 1 and 2 built, with the proposer's expiry and rent cap, stable builds, and lookup
-tables. The change is
-Critical under SDLC §2, because it changes authorization and onchain logic, and needs a security
-review before production.
+Status: stages 1 and 2 built, with the proposer's expiry and rent cap, and lookup tables. The
+change is Critical under SDLC §2, because it changes authorization and onchain logic, and needs a
+security review before production.
 
 A **stored check** is a `squads-builder.verify_intent_v1` instruction in the vault transaction. It is
 not the registry's `verify_intent`, which runs once in the transaction that proposes or votes. A
@@ -1475,17 +1474,10 @@ index can fund an ephemeral signer. The first stored check moves those lamports 
 Squads signs for the ephemeral signers, so a program that creates the account there still runs. The
 binding signer is one of them, so the registry finds it new when it writes the guards there.
 
-**Stable builds.** Each check builds its intent again when the transaction runs. A static recipe
-always builds the same instructions. A program recipe states `"stableBuild": true` (spec 1.5) when
-the same intent builds the same instructions later. The instructions then depend only on the intent,
-on state that the signer controls, and on configuration that only an authority changes. A buffer
-whose authority is the vault is state that the signer controls. A Kamino Lend reserve's market,
-mints, supply vault, and oracles are configuration, and only the market owner changes the oracles.
-The reserve's amounts and exchange rate change in use, and they decide only whether the build
-refuses. The propose builder refuses any other recipe (`unstableBuild`), such as a Kamino vault
-withdrawal, whose legs follow the reserves' live liquidity. The flag weakens no check: a false claim,
-or a changed configuration, makes the check fail when the transaction runs. `bpf.program.upgrade`,
-`pmp.program.setIdl`, `sdp.registry.approve`, and the Kamino Lend deposits and withdrawals state it.
+**Builds that change.** A proposal stores the build of its intent. When the transaction runs, each
+check builds the intent again, and a build that changed makes the execution fail. The members then
+reject the proposal and propose again. The propose builder refuses only a recipe that the registry
+cannot build again: a remote, shielded, or read recipe (`notBuildable`).
 
 The vault funds a new account that a stored intent creates, such as a first deposit's collateral
 account. The guards count that rent against the proposal's `rentCap`, so such a proposal needs a
@@ -1513,9 +1505,7 @@ its IDL step guards the two accounts that its upgrade step writes.
 
 **Not built.**
 
-1. A proposal of an unstable build. The guards could check its outcome in place of its
-   instructions.
-2. The document IDs of a stored intent take 140 bytes, which the version accounts could supply.
+1. The document IDs of a stored intent take 140 bytes, which the version accounts could supply.
 
 | Dependency | Fails, lies, or disappears |
 | :-- | :-- |
@@ -1528,16 +1518,17 @@ its IDL step guards the two accounts that its upgrade step writes.
 
 The tests (`squads/checked.rs`) execute directly through Squads, and refuse a stored instruction
 that the intent does not build, a check that reads another transaction of the vault, a check at
-another position, roles that differ from the builder's, a check after its expiry, an unstable
-build, and a stored intent whose instructions move more than its outflow, which `assert_intent`
-fails. `squads/attacks.rs` holds the shapes that an audit proved, each refused: a check that
+another position, roles that differ from the builder's, a check after its expiry, and a stored
+intent whose instructions move more than its outflow, which `assert_intent` fails. `squads/attacks.rs` holds the shapes that an audit proved, each refused: a check that
 verifies a carried intent under another witness, a witness that builds the instructions but is not
 what the checks verify, a stored message that raises a write that no check states, and the relay
 shapes of 4.5. A stored message that loads keys from a table executes, and a table that loads no key is
 refused (`squads/lookup.rs`). A release runs five frames deep under a bunker, in LiteSVM and on a
 mainnet fork (`e2e/squads.mjs`). Kamino Lend deposits and withdrawals of USDC and SOL execute after
 another deposit and 1,000 slots change the reserve, and a first deposit without a rent cap fails
-when it runs (`squads/kamino.rs`).
+when it runs (`squads/kamino.rs`). A vault sends a Token-2022 mint with token metadata, and the same
+proposal fails when it runs after someone creates the recipient's token account
+(`squads/token2022.rs`).
 
 #### 4.7.2 Bunker scope
 
@@ -1808,16 +1799,13 @@ versions add these parts:
   `InterfaceLandedV1`, which names the labels list that suggests input values and a table of
   `InputKindV1 { input, kind: PoolRefV1 }` (4.5). An interface that suggests also writes the earlier
   parts, empty when it has none.
-- Spec 1.5: in an implementation, `BuildDocV1 { flags }` after `LandedDocV1`. Flag `1` states that
-  a program recipe's build is stable (4.7.1), and no other recipe sets it. An implementation with a
-  stable build also writes the earlier parts, empty when it has none.
 - Spec 1.5: in an interface, `InterfaceSourcesV1 { reads, read_inputs, input_sources }` after
   `InterfaceSuggestionsV1` (4.21), and the input flag `4`, no effect. `InterfaceReadV1 { name,
   interface: DocumentRefV1, inputs: RangeV1 }` names a read interface at its lowest version.
   `ReadInputV1 { name, value }` binds a read input to an input or a literal. `InputSourceV1 { input,
   kind, payload }` holds `1` from (the read's index and the output's name), `2` default (a
   `ValueRefV1`), or `3` new. The interface's literals table holds the literals.
-- Spec 1.6: in an implementation, `ComputeDocV1 { nodes, outputs }` after `BuildDocV1`, which holds
+- Spec 1.6: in an implementation, `ComputeDocV1 { nodes, outputs }` after `LandedDocV1`, which holds
   a static read's computed outputs (4.20). An implementation with computed outputs writes the earlier
   parts, empty when it has none.
 - Spec 1.7: in an implementation, `ReadBindingsDocV1 { bindings }` after `ComputeDocV1`, which names
@@ -3283,7 +3271,7 @@ Production is a separate project with its own design document.
 | SDP's ring program with share notes and a float, `check_intent`, `assert_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`programs/private-earn/src/buffer.rs`). |
 | The bunker and `check_intent_message` | A USDC and a SOL transfer land from a text signature. Other text, a replay, and another key fail (`e2e/bunker.mjs`). |
 | Squads v4 propose, approve, and execute, for a keypair member and a bunker | Each lands in LiteSVM with the mainnet Squads v4 program. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
-| The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, stable builds (spec 1.5), and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, an unstable build, and a stored intent that moves more than its outflow fail (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). |
+| The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes, and fails when its build changed (`squads/token2022.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
 | Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `assert_intent` refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
 | Witness sources, `intent` read outputs, and stated signers (spec 1.10, 4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |

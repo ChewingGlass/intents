@@ -93,9 +93,9 @@ pub use value_type::{BaseType, ValueType};
 pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{
-        DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, BUILD_MINOR, CHECKS_MINOR, COMPUTE_MINOR,
-        DECLARATIONS_MINOR, ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR,
-        NESTED_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+        DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, CHECKS_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
+        ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR,
+        READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
     };
     pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1, StatedSignersDocV1};
     pub use crate::implementation::{
@@ -104,7 +104,7 @@ pub mod wire {
         STEP_FACT_NULLIFIERS,
     };
     pub use crate::implementation::{AppliesMessagesDocV1, ReadBindingV1, ReadBindingsDocV1};
-    pub use crate::implementation::{BuildDocV1, ComputeDocV1, ComputeNodeV1, NameV1, NamesDocV1, BUILD_STABLE};
+    pub use crate::implementation::{ComputeDocV1, ComputeNodeV1, NameV1, NamesDocV1};
     pub use crate::implementation::{
         EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedDocV1, LandedV1, OutcomeOutputV1, OutcomeV1,
     };

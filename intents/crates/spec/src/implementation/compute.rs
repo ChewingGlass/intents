@@ -8,7 +8,6 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use super::build::BuildDocV1;
 use super::landed::LandedDocV1;
 use super::names::NamesDocV1;
 use super::view::Implementation;
@@ -244,8 +243,7 @@ impl<'a> Implementation<'a> {
         let offset = self
             .recipe_extension_len()?
             .saturating_add(core::mem::size_of::<NamesDocV1>())
-            .saturating_add(core::mem::size_of::<LandedDocV1>())
-            .saturating_add(core::mem::size_of::<BuildDocV1>());
+            .saturating_add(core::mem::size_of::<LandedDocV1>());
 
         Region::new(self.extension()).fixed(offset).map(Some)
     }

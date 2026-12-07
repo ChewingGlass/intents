@@ -9,7 +9,6 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use super::build::BuildDocV1;
 use super::compute::ComputeDocV1;
 use super::flow::DocumentRefV1;
 use super::landed::LandedDocV1;
@@ -50,7 +49,6 @@ impl<'a> Implementation<'a> {
             .recipe_extension_len()?
             .saturating_add(core::mem::size_of::<NamesDocV1>())
             .saturating_add(core::mem::size_of::<LandedDocV1>())
-            .saturating_add(core::mem::size_of::<BuildDocV1>())
             .saturating_add(core::mem::size_of::<ComputeDocV1>());
 
         Region::new(self.extension()).fixed(offset).map(Some)

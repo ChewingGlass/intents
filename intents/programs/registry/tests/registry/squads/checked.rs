@@ -318,14 +318,14 @@ fn the_builder_refuses_an_expiry_that_has_passed() {
     assert!(refused.to_string().contains("expired"), "{refused}");
 }
 
-/// The paid transfer's implementation states no stable build, so a check could fail when the
-/// transaction runs, and the builder refuses to store it.
+/// Nothing builds an endpoint's instructions again when the transaction runs, so the planner refuses
+/// the proposal.
 #[test]
-fn the_builder_refuses_a_build_that_is_not_stable() {
+fn a_proposal_of_a_remote_recipe_is_refused() {
     let (setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
 
-    let refused = propose_plan_of(&setup, &member.pubkey(), Transfer::UnstableBuilder).unwrap_err();
-    assert!(refused.to_string().contains("unstableBuild"), "{refused}");
+    let refused = propose_plan_of(&setup, &member.pubkey(), Transfer::Remote).unwrap_err();
+    assert!(refused.to_string().contains("StatedRecipe"), "{refused}");
 }
 
 /// A vault transaction's message in Squads' compact form, as `vault_transaction_create` takes it.

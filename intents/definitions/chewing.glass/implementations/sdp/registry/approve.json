@@ -9,7 +9,6 @@
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
-    "stableBuild": true,
     "accounts": [
       {
         "name": "authority",

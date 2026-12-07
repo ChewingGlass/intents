@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/test-builder-transfer",
   "version": "1.0.0",
@@ -10,7 +10,6 @@
   "recipe": {
     "kind": "program",
     "program": "4nYmBfPS3y66obVLJzRpXZvnj7TjsrLykNj5CWGu4MyS",
-    "stableBuild": true,
     "accounts": [
       { "name": "from", "address": "{inputs.from}" },
       { "name": "to", "address": "{inputs.to}" }

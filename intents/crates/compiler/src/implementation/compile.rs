@@ -37,7 +37,6 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
         let later = Later {
             spec_1_2,
             spec_1_3: build.lands(),
-            spec_1_5: recipe.stable_build,
             spec_1_6: !build.computed_outputs.is_empty(),
             spec_1_7: !build.read_bindings.is_empty(),
             spec_1_8: build.guarantees(),
