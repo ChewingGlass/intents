@@ -130,6 +130,21 @@ describe("parse", () => {
     });
   });
 
+  it("reads the longest option name, so token b is not token", () => {
+    // biome-ignore lint/security/noSecrets: a public devnet address.
+    const position = "G7atc7TrEqZ68zH9nka8WWmr3A8rVt6oXNYH86W42N7r";
+    const reduce = read(
+      `reduce liquidity of ${position} by 10000 token sol token b devusdc min 0.001 min b 0.02`
+    );
+
+    expect(reduce.values).toMatchObject({
+      tokenA: "SOL",
+      tokenB: "devusdc",
+      minA: "0.001",
+      minB: "0.02",
+    });
+  });
+
   it("reads via as the implementation", () => {
     expect(read("deposit 1 sol into kamino via kamino-lend-sol").values).toMatchObject({
       "@via": "kamino-lend-sol",

@@ -214,11 +214,17 @@ function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   return { walk: { values, roles, next: Math.max(walk.next, index + 1) }, length: hit.length };
 }
 
-/// The option whose words start at `at`.
+/// The option whose words start at `at`. The longest wins, so "token b" is not "token" then "b".
 export function optionAt(options: OptionStep[], words: Word[], at: number): OptionStep | undefined {
-  return options.find((option) =>
-    option.words.every((part, offset) => words[at + offset]?.value.toLowerCase() === part)
-  );
+  return options
+    .filter((option) =>
+      option.words.every((part, offset) => words[at + offset]?.value.toLowerCase() === part)
+    )
+    .reduce<OptionStep | undefined>(
+      (longest, option) =>
+        longest === undefined || option.words.length > longest.words.length ? option : longest,
+      undefined
+    );
 }
 
 /// The walk after an option's words and its value. "none" sets an empty value.
