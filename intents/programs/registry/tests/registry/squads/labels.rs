@@ -70,21 +70,22 @@ fn labeled_vote(setup: &Setup, relayer: &Keypair, book: sdp_intents_spec::Addres
 }
 
 /// The owner reads the whole vote in the vault's labels, the stored transaction included: the
-/// multisig, its vault under the owner's own name in place of the derived one, and the recipient.
+/// multisig, the voting vault, the multisig's vault under the owner's own name in place of the
+/// derived one, and the recipient.
 #[test]
 fn a_bunker_vote_prints_the_vaults_labels_in_the_stored_transaction() {
     let owner = Keypair::new();
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let voter = setup.voter;
-    let labels = [(setup.multisig, "Ops multisig"), (setup.vault, "treasury"), (setup.to, "Bob")];
+    let labels = [(setup.multisig, "Ops multisig"), (voter, "my vault"), (setup.vault, "treasury"), (setup.to, "Bob")];
     let book = write_book(&mut setup, &voter, &labels).unwrap();
 
     let plan = labeled_vote(&setup, &relayer, book).unwrap();
-    assert_eq!(plan.intents[0].labels.as_ref().map(|labels| labels.hints.clone()), Some(vec![0, 1, 2]));
+    assert_eq!(plan.intents[0].labels.as_ref().map(|labels| labels.hints.clone()), Some(vec![0, 1, 2, 3]));
 
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     let read = format!(
-        "approve Squads transaction 1 of {} (\"Ops multisig\") as {}: transfer 1 SOL from {} (\"treasury\") to {} (\"Bob\"); {NOT_CHECKED}\n\n",
+        "approve Squads transaction 1 of {} (\"Ops multisig\") as {} (\"my vault\"): transfer 1 SOL from {} (\"treasury\") to {} (\"Bob\"); {NOT_CHECKED}\n\n",
         setup.multisig, voter, setup.vault, setup.to
     );
     assert!(call.text.contains(&read), "{}", call.text);

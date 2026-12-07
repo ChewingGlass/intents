@@ -122,12 +122,6 @@ export function contact(
   );
 }
 
-export function named(name: string, wallet: WalletState): string {
-  if (name === wallet.vault) return `your bunker vault (${wallet.vault})`;
-  const entry = contact(name, wallet);
-  return entry === undefined ? name : `${entry.name} (${entry.address})`;
-}
-
 /// A member, as the page shows them: you, a contact's name, or the whole address.
 export function memberName(address: string, wallet: WalletState): string {
   return address === wallet.vault

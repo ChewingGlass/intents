@@ -414,7 +414,8 @@ content a plan.
    Bunker messages name their window, `Valid: <date> <from> to <to> UTC`, because the owner signs
    reusable text.
    A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
-   remote builder, states one. The text calls the signer whose own book the plan passes "your vault".
+   remote builder, states one. The signer is an address like any other: the text prints its
+   address, with the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
 4. A Ledger signs an offchain message of at most 1,212 bytes, and a wallet of 4.7 signs the
@@ -1302,7 +1303,7 @@ or a bunker's owner, reads what the vote is for:
 ```
 chewing.glass/squads.v4.approve@1.0.0
 
-approve Squads transaction 1 of <multisig> as your vault: transfer 1 SOL from the multisig's vault 0 to <recipient>; the registry checks it again when it runs
+approve Squads transaction 1 of <multisig> as <vault> ("my vault"): transfer 1 SOL from the multisig's vault 0 to <recipient>; the registry checks it again when it runs
 
 Network: Mainnet
 Nonce: 0-<nonce>

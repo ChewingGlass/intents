@@ -529,7 +529,7 @@ try {
     },
   ];
   const labeled = await run("labeled-transfer", { ...plan(payer, labeledTransfer), labels: book.address });
-  const printsLabels = labeled.message.includes("transfer 1 of USDC from your vault to Receiver\n\n");
+  const printsLabels = labeled.message.includes(`transfer 1 of USDC from ${sender.address} to Receiver\n\n`);
   expect(
     printsLabels,
     `a request that names the sender's book prints its labels, and every verifier renders the same${printsLabels ? "" : `:\n${labeled.message}`}`,

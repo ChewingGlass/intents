@@ -4,7 +4,7 @@ import { relayFee, validMinutes } from "./text-lines";
 
 const TEXT = `chewing.glass/orca.whirlpools.swap.fromSol@1.0.3
 
-swap 0.001 SOL from your vault for at least 0.022297 of devUSDC
+swap 0.001 SOL from my vault for at least 0.022297 of devUSDC
 
 Relay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx
 Network: Devnet

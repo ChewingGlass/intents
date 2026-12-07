@@ -32,12 +32,12 @@ import { TextBox } from "./SignedText";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
-/// A text that the service rendered for a devnet send, with the recipient in the owner's address
-/// book, so it shows by name. An address outside the book shows in full. The relay line names the
-/// fee that the vault pays Kora.
+/// A text that the service rendered for a devnet send, with the vault and the recipient in the
+/// owner's address book, so they show by name. An address outside the book shows in full. The relay
+/// line names the fee that the vault pays Kora.
 const SAMPLE = `chewing.glass/system.token.transfer@1.0.0
 
-transfer 0.5 SOL from your vault to alice
+transfer 0.5 SOL from my vault to alice
 
 Relay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx
 Network: Devnet
@@ -45,8 +45,8 @@ Nonce: 0-FNrt8eUBR7BCVAcn3yUFSWuLNb82TMaSKMdzcQAppcKv
 Valid: 2026-12-04 05:26:33 to 05:31:22 UTC`;
 
 const SAMPLE_GUARANTEES = [
-  "At most 0.5 SOL leaves your vault, plus account rent",
-  "No other SOL or token leaves your vault, nor SOL from an account that it can withdraw or close, except account rent, and its token accounts keep their owner and close authority without granting any new or larger delegation",
+  "At most 0.5 SOL leaves my vault, plus account rent",
+  "No other SOL or token leaves my vault, nor SOL from an account that it can withdraw or close, except account rent, and its token accounts keep their owner and close authority without granting any new or larger delegation",
   "At least 0.5 SOL arrives in alice",
 ];
 
