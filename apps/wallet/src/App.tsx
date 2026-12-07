@@ -31,6 +31,7 @@ import { useBunkerScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
 import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
+import { vaultRow } from "@/devnet/vault-label";
 import { walletClient } from "@/devnet/wallets";
 import { ActivityList } from "./Activity";
 import { Connect } from "./Connect";
@@ -48,9 +49,10 @@ import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
-import type { RowCommands } from "./RowActions";
+import { NamePrompt, type RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
+import { useVaultNaming, VaultNaming } from "./VaultLabel";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {
@@ -110,6 +112,8 @@ interface SessionWallet {
   vaultError: string | null;
   /** The names of added multisigs that devnet has not answered for yet. */
   readingMultisigs: string[];
+  /** Whether the owner's book, once read, has no label for the vault. */
+  vaultUnlabeled: boolean;
   onLanded: (landed: Landed) => void;
   addMultisig: (multisig: MultisigAccount, created: boolean) => void;
 }
@@ -198,7 +202,19 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
     .filter((_, at) => multisigReads[at]?.isPending ?? false)
     .map((entry) => entry.name);
 
-  return { wallet, activity, before, vaultError, readingMultisigs, onLanded, addMultisig };
+  const vaultUnlabeled =
+    book.data !== undefined && !book.data.some((entry) => entry.address === session.bunker.vault);
+
+  return {
+    wallet,
+    activity,
+    before,
+    vaultError,
+    readingMultisigs,
+    vaultUnlabeled,
+    onLanded,
+    addMultisig,
+  };
 }
 
 function ConnectedApp(props: {
@@ -210,8 +226,9 @@ function ConnectedApp(props: {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
   const [organizations, setOrganizations] = useState(savedOrganizations);
-  const { wallet, activity, before, vaultError, readingMultisigs, onLanded, addMultisig } =
+  const { wallet, activity, before, vaultError, readingMultisigs, onLanded, addMultisig, ...rest } =
     useSessionWallet(session, organizations);
+  const { naming, settle } = useVaultNaming(session);
   const chooseOrganizations = (chosen: readonly string[]) => {
     saveOrganizations(chosen);
     setOrganizations(chosen);
@@ -242,14 +259,28 @@ function ConnectedApp(props: {
         onDisconnect={props.onDisconnect}
       />
       <main className="flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
-        <Notices vaultError={vaultError} cancel={cancelling.notice} />
+        {naming.kind === "waiting" && rest.vaultUnlabeled && wallet.offered !== null && (
+          <VaultNaming context={walletContext(wallet)} onLanded={onLanded} onSettled={settle} />
+        )}
+        <Notices
+          vaultError={vaultError}
+          naming={naming.kind === "failed" ? naming.failure : null}
+          cancel={cancelling.notice}
+        />
         {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
           <p className="type-body-xs text-subtle">
             Browser storage is unavailable. This test key is temporary and will disappear when the
             page closes.
           </p>
         )}
-        {route.page === "wallet" && <WalletPage {...shared} activity={activity} before={before} />}
+        {route.page === "wallet" && (
+          <WalletPage
+            {...shared}
+            activity={activity}
+            before={before}
+            vaultUnlabeled={rest.vaultUnlabeled}
+          />
+        )}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {route.page === "scope" && <ScopePage onLanded={onLanded} />}
         {reading && route.page === "multisig" && (
@@ -272,11 +303,18 @@ function ConnectedApp(props: {
   );
 }
 
-function Notices(props: { vaultError: string | null; cancel: string | null }) {
+function Notices(props: {
+  vaultError: string | null;
+  naming: string | null;
+  cancel: string | null;
+}) {
   return (
     <>
       {props.vaultError !== null && (
         <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
+      )}
+      {props.naming !== null && (
+        <p className="type-body-xs text-danger">The vault has no label yet: {props.naming}</p>
       )}
       {props.cancel !== null && <p className="type-body-xs text-subtle">{props.cancel}</p>}
     </>
@@ -318,31 +356,48 @@ function useCancel(session: Session, onLanded: (landed: Landed) => void) {
   };
 }
 
+/// The command context of the vault's own page.
+function walletContext(
+  wallet: WalletState,
+  recent: readonly string[] = []
+): RowCommands["context"] {
+  return {
+    wallet,
+    offered: wallet.offered ?? NOTHING_OFFERED,
+    scope: { kind: "wallet" },
+    matches: new Map(),
+    fits: new Map(),
+    recent,
+  };
+}
+
 function WalletPage(props: {
   developer: boolean;
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
   activity: Activity[];
   before: Holding[] | null;
+  vaultUnlabeled: boolean;
 }) {
   const [started, setStarted] = useState<Placement | null>(null);
   const history = useHistory(props.wallet.vault);
+  const recent = recentInterfaces(history.data?.pages.flatMap((page) => page.transactions) ?? []);
   const commands: RowCommands = {
-    context: {
-      wallet: props.wallet,
-      offered: props.wallet.offered ?? NOTHING_OFFERED,
-      scope: { kind: "wallet" },
-      matches: new Map(),
-      fits: new Map(),
-      recent: recentInterfaces(history.data?.pages.flatMap((page) => page.transactions) ?? []),
-    },
+    context: walletContext(props.wallet, recent),
     onStart: setStarted,
   };
 
   return (
     <Page
       title="Wallet"
-      description={<Address value={props.wallet.vault} className="text-strong" />}
+      description={
+        <span className="flex flex-wrap items-center gap-xs">
+          <Address value={props.wallet.vault} className="text-strong" />
+          {props.vaultUnlabeled && (
+            <NamePrompt row={vaultRow(props.wallet.vault)} commands={commands} />
+          )}
+        </span>
+      }
     >
       <BalanceCards wallet={props.wallet} />
       <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} />

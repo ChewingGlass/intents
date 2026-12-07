@@ -3,7 +3,7 @@ import type { CommandContext } from "@sdp/intents-command/context";
 import type { Action } from "@sdp/intents-command/model/actions";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import type { Placement } from "@sdp/intents-command/parse";
-import { type RowAddress, rowActions } from "@sdp/intents-command/row-actions";
+import { type RowAction, type RowAddress, rowActions } from "@sdp/intents-command/row-actions";
 import { templateOf } from "@sdp/intents-command/template";
 import { Button } from "@solana/ui/button";
 import { Menu } from "@solana/ui/menu";
@@ -23,6 +23,27 @@ function actionName(action: Action, actions: Action[]): string {
   return shared ? [verb, ...templateOf(action.phrase.steps)].join(" ") : verb;
 }
 
+/// A quiet button that starts the first action that names the row's address, as a label does.
+export function NamePrompt(props: { row: RowAddress; commands: RowCommands }) {
+  const naming = rowActions(props.row, props.commands.context).find((offered) => offered.names);
+  if (naming === undefined) return null;
+
+  return <NameButton naming={naming} commands={props.commands} />;
+}
+
+function NameButton(props: { naming: RowAction; commands: RowCommands }) {
+  return (
+    <Button
+      size="xs"
+      variant="ghost"
+      className="text-subtle"
+      onClick={() => props.commands.onStart(props.naming.placement)}
+    >
+      {capitalized(props.naming.action.phrase.verb)}
+    </Button>
+  );
+}
+
 /// A menu of the actions that the row's address fills. `hintLabel` also shows a quiet button for
 /// the first action that names the address, for an address that the own book does not label.
 export function RowActions(props: { row: RowAddress; commands: RowCommands; hintLabel: boolean }) {
@@ -33,16 +54,7 @@ export function RowActions(props: { row: RowAddress; commands: RowCommands; hint
 
   return (
     <div className="flex items-center gap-2xs">
-      {naming !== undefined && (
-        <Button
-          size="xs"
-          variant="ghost"
-          className="text-subtle"
-          onClick={() => props.commands.onStart(naming.placement)}
-        >
-          {capitalized(naming.action.phrase.verb)}
-        </Button>
-      )}
+      {naming !== undefined && <NameButton naming={naming} commands={props.commands} />}
       <Menu.Root>
         <Menu.Trigger
           render={<Button size="xs" variant="ghost" aria-label="Actions" icon={<RiMore2Line />} />}

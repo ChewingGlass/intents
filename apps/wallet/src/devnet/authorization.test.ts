@@ -49,6 +49,7 @@ const SESSION: Session = {
     scope: null,
     relay: { feePayer: "payer", recipient: "recipient", mint: "mint", amount: "1" },
   },
+  opened: false,
 };
 
 beforeEach(() => {

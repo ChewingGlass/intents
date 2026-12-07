@@ -16,6 +16,8 @@ import { lamports, sleep } from "@/devnet/rpc";
 export interface Session {
   owner: Owner;
   bunker: RelayedBunker;
+  /// Whether this setup opened the vault, so the owner's book does not name it yet.
+  opened: boolean;
 }
 
 export const SETUP_STEPS = [
@@ -65,7 +67,7 @@ export async function startSession(owner: Owner, hooks: SetupHooks): Promise<Ses
   hooks.onStep(2);
   const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner.account.address);
 
-  return { owner, bunker };
+  return { owner, bunker, opened: !served.walletRegistered };
 }
 
 /// The owner's wallet opens and funds the vault in one approval when it can. Otherwise the person
