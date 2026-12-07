@@ -1,6 +1,7 @@
 // What the box offers for the word under the caret: a header that names the slot, the suggestions
 // for it, the ghost text after the caret, and what Tab writes. An accepted value carries the filler
-// words after it, and the ghost shows them in the template.
+// words after it, and the ghost shows them in the template. A list value carries none, so a comma
+// can add the next value. Tab after a whole list value writes the filler words.
 
 import { type Action, actionsIn, implementationName } from "#/model/actions";
 import { type OptionStep, type SlotStep, type Step, VIA } from "#/model/grammar";
@@ -14,7 +15,8 @@ import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
 export interface Suggestion {
   id: string;
-  /** The text that replaces the caret word: the value, the filler words after it, and a space. */
+  /** The text that replaces the caret word: the value, the filler words after it, and a space. A
+   * list slot's row holds the value alone. */
   insert: string;
   /** The value alone, whose rest the ghost shows after the caret. */
   word: string;
@@ -127,13 +129,27 @@ type SlotHere = NonNullable<ReturnType<typeof slotAt>>;
 const unquoted = (name: string, key: string, choices: Choice[]) =>
   readsBack(name, key, choices) ? name : quoted(name);
 
+/// The values that a list slot holds, which the list under the bar does not offer again. `held` adds
+/// the value that the caret word ends.
+function listedValues(step: SlotStep, slot: SlotContext, held: Parsed["values"]): string[] {
+  if (!step.type.list) return [];
+
+  return [slot.values[step.key], held[step.key]].flatMap((value) => (value ?? "").split(","));
+}
+
+/// A row's text. A list value ends at the caret, so a comma can add the next value. Any other
+/// value carries the filler words after it and a space.
+const rowInsert = (step: SlotStep, lead: string[], value: string, trail: string[]) =>
+  step.type.list ? [...lead, value].join(" ") : joined(...lead, value, ...trail);
+
 function suggestionsOf(
   slot: SlotHere | { step: SlotStep; lead: string[]; trail: string[] },
   typed: string,
-  context: SlotContext
+  context: SlotContext,
+  held: Parsed["values"]
 ): Suggestion[] {
   const lowercase = typed !== "" && typed === typed.toLowerCase();
-  const listed = slot.step.type.list ? (context.values[slot.step.key] ?? "").split(",") : [];
+  const listed = listedValues(slot.step, context, held);
 
   const choices = choicesFor(slot.step, context);
   return choices
@@ -143,7 +159,7 @@ function suggestionsOf(
       const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
       return {
         id: `${slot.step.key}-${choice.value}`,
-        insert: joined(...slot.lead, unquoted(word, choice.key, choices), ...slot.trail),
+        insert: rowInsert(slot.step, slot.lead, unquoted(word, choice.key, choices), slot.trail),
         word,
         label: choice.label,
         detail: choice.detail,
@@ -170,11 +186,13 @@ function viaPending(slot: SlotContext, parsed: Parsed): boolean {
   return matched.length > 1 && (parsed.values[VIA] ?? "") === "";
 }
 
-/// The list slot that the caret word adds a value to, after a comma, as the parse reads it.
-function listAddedTo(parsed: Parsed, caret: CaretWord): SlotStep | null {
+/// The list slot that the caret word adds a value to after a comma, as the parse reads it. With
+/// `ended`, it is also the list slot whose value of several words the caret word ends.
+function listAddedTo(parsed: Parsed, caret: CaretWord, ended: boolean): SlotStep | null {
   const role = parsed.roles[caret.index];
   const previous = parsed.roles[caret.index - 1];
-  if (!caret.word.commaBefore || role?.kind !== "slot" || previous?.kind !== "slot") return null;
+  const continues = caret.word.commaBefore || ended;
+  if (!continues || role?.kind !== "slot" || previous?.kind !== "slot") return null;
   if (role.key !== previous.key) return null;
 
   const { steps, options } = parsed.action?.phrase ?? { steps: [], options: [] };
@@ -215,7 +233,8 @@ function slotHint(
   raw: string,
   parsed: Parsed,
   slot: SlotContext,
-  chosen: string | null
+  chosen: string | null,
+  held: Parsed["values"]
 ): Hinted {
   const { steps, options } = slot.action.phrase;
   const at = chosenSlot(steps, chosen) ?? slotAt(steps, parsed);
@@ -231,7 +250,7 @@ function slotHint(
 
   const typingLead =
     at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
-  const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot);
+  const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot, held);
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
   const after = [...later, ...(unset.length > 0 ? [OPTIONS] : [])];
   const ghost = ghostOf(caret, at, items, after);
@@ -297,20 +316,24 @@ function optionValueHint(
   caret: CaretWord,
   raw: string,
   option: OptionStep,
-  slot: SlotContext
+  slot: SlotContext,
+  held: Parsed["values"]
 ): Hinted {
-  const none =
+  const none: Choice[] =
     option.fallback === "none"
       ? [{ key: "none", names: [], label: "none", detail: "leave it out", value: "" }]
       : [];
+  const listed = listedValues(option.slot, slot, held);
   const choices = choicesFor(option.slot, slot);
   const fitting = slot.context.fits.get(option.slot.key) ?? [];
   const fits = (choice: Choice) => fitting.includes(choice.key);
+  const value = (choice: Choice) => typedKey(choice.key, choices) ?? quoted(choice.key);
   const items = [...choices.filter(fits), ...none, ...choices.filter((choice) => !fits(choice))]
+    .filter((choice) => !listed.includes(choice.key))
     .filter((choice) => offers(caret.typed, choice.key, choice.label, ...choice.names))
     .map((choice) => ({
       id: `${option.slot.key}-${choice.key}`,
-      insert: `${typedKey(choice.key, choices) ?? quoted(choice.key)} `,
+      insert: none.includes(choice) ? "none " : rowInsert(option.slot, [], value(choice), []),
       word: choice.key,
       label: choice.label,
       detail: fits(choice) ? `fits · ${choice.detail}` : choice.detail,
@@ -492,13 +515,16 @@ function hintIn(
   );
   const values = { ...whole.values, ...before.values };
   const slot: SlotContext = { context, action, values, acting };
-  const listed = listAddedTo(parsed, at);
+  // A caret at the end of its word holds that word's value, so Tab after a whole list value moves on.
+  const ended = at.typed !== "" && caret === at.word.end;
+  const held = ended ? parsed.values : before.values;
+  const listed = listAddedTo(parsed, at, ended);
   const listedOption = action.phrase.options.find((option) => option.slot === listed);
   const pending = listedOption ?? pendingOption(words.slice(0, at.index), action.phrase.options);
   const hint =
     pending === undefined
-      ? slotHint(at, raw, before, slot, chosen ?? listed?.key ?? null)
-      : optionValueHint(at, raw, pending, slot);
+      ? slotHint(at, raw, before, slot, chosen ?? listed?.key ?? null, held)
+      : optionValueHint(at, raw, pending, slot, held);
   return { start: at.word.start, end: at.word.end, ...hint, items: hint.items.slice(0, LIMIT) };
 }
 

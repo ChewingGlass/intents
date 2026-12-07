@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 import { hintAt } from "#/suggest";
 import { testContext } from "#/test/definitions";
 import { BOB, VAULT, VOTE } from "#/test/wallet";
-import { acceptedRow } from "./accept";
+import { acceptedRow, replacedText } from "./accept";
+import { FIRST, tabInsert } from "./highlight";
 import { acceptedPlacement, slotPlacement } from "./jump";
 import { type Placement, parse } from "./parse";
 import { wordsOf } from "./words";
@@ -110,8 +111,8 @@ describe("acceptedPlacement", () => {
 
     const typed = `label ${VOTE}, `;
     const added = click({ text: typed, caret: typed.length }, "bob");
-    const text = `label ${VOTE}, bob as `;
-    expect(added).toEqual({ text, caret: text.length, slot: "labels" });
+    const text = `label ${VOTE}, bob`;
+    expect(added).toEqual({ text, caret: text.length, slot: "addresses" });
   });
 
   it("writes the whole name of a value, as a person types it", () => {
@@ -130,10 +131,10 @@ describe("acceptedPlacement", () => {
     const typed = "create multisig of ";
     const hint = hintAt(typed, typed.length, labeled, null);
     const row = hint.items.find((item) => item.label === "my vault");
-    expect(row?.insert).toBe("my vault needing ");
+    expect(row?.insert).toBe("my vault");
 
     const picked = acceptedRow(typed, hint, row?.insert ?? "", labeled);
-    expect(picked.placement.text).toBe("create multisig of my vault needing ");
+    expect(picked.placement.text).toBe("create multisig of my vault");
 
     const text = "create multisig of my vault, bob needing 1";
     const jumped = slotPlacement(parse(wordsOf(text), labeled), "threshold", labeled);
@@ -144,5 +145,85 @@ describe("acceptedPlacement", () => {
     const typed = "create multisig of ";
     const hint = hintAt(typed, typed.length, context, null);
     expect(hint.items.map((item) => item.label)).toEqual(["bob"]);
+  });
+});
+
+describe("accepting a value of a list slot", () => {
+  const book = [
+    { name: "bob", address: BOB, kind: "person" },
+    { name: "alice", address: VOTE, kind: "person" },
+  ];
+  const listing = testContext({ book });
+  const hintOf = (text: string) => hintAt(text, text.length, listing);
+  const rowOf = (text: string, label: string) => {
+    const row = hintOf(text).items.find((item) => item.label === label);
+    if (row === undefined) throw new Error(`no row ${label} at "${text}"`);
+    return row;
+  };
+  /// Enter or Tab on the row `label`, which writes the row over the caret word.
+  const keyed = (text: string, label: string) =>
+    replacedText(text, hintOf(text), rowOf(text, label).insert);
+  const clicked = (text: string, label: string) =>
+    acceptedRow(text, hintOf(text), rowOf(text, label).insert, listing).placement;
+  const atEnd = (text: string) => ({ text, caret: text.length });
+
+  it("keeps the caret after the value and writes no filler word", () => {
+    expect(keyed("create multisig of ", "bob")).toEqual(atEnd("create multisig of bob"));
+    expect(clicked("create multisig of ", "bob")).toEqual({
+      ...atEnd("create multisig of bob"),
+      slot: "members",
+    });
+  });
+
+  it("adds a second value after a comma", () => {
+    const members = { members: "bob,alice" };
+    const keyedText = keyed("create multisig of bob,", "alice");
+    expect(keyedText).toEqual(atEnd("create multisig of bob,alice"));
+    expect(parse(wordsOf(keyedText.text), listing).values).toEqual(members);
+
+    const clickedText = clicked("create multisig of bob, ", "alice");
+    expect(clickedText).toEqual({ ...atEnd("create multisig of bob, alice"), slot: "members" });
+    expect(parse(wordsOf(clickedText.text), listing).values).toEqual(members);
+  });
+
+  it("keeps the words after the caret, a space apart", () => {
+    const text = "create multisig of bob, al needing 1";
+    const caret = text.indexOf(" needing");
+    const hint = hintAt(text, caret, listing);
+    const row = hint.items.find((item) => item.label === "alice");
+    const accepted = replacedText(text, hint, row?.insert ?? "");
+    expect(accepted).toEqual({ text: "create multisig of bob, alice needing 1", caret: 29 });
+  });
+
+  it("moves on with Tab or Enter once the caret word is a whole value", () => {
+    const text = "create multisig of bob, alice";
+    const hint = hintOf(text);
+    expect(hint.items.map((item) => item.label)).toEqual([]);
+    expect(hint.rest).toBe(" needing <threshold> [options]");
+
+    const tab = tabInsert({ hint, highlight: FIRST, listShown: true });
+    expect(tab).toBe("alice needing ");
+    expect(replacedText(text, hint, tab ?? "")).toEqual(
+      atEnd("create multisig of bob, alice needing ")
+    );
+  });
+
+  it("moves on after a space, where Tab writes the filler words of the next slot", () => {
+    const hint = hintOf("create multisig of bob ");
+    expect(hint.active).toEqual({ kind: "slot", key: "threshold" });
+    expect(hint.tab).toBe("needing ");
+  });
+
+  it("does not offer again a value of several words that the caret word ends", () => {
+    const vault = testContext({ book: [{ name: "my vault", address: VAULT, kind: "wallet" }] });
+    const text = "create multisig of my vault";
+    const hint = hintAt(text, text.length, vault);
+    expect(hint.items.map((item) => item.label)).not.toContain("my vault");
+    expect(hint.tab).toBe("vault needing ");
+  });
+
+  it("leaves a slot that takes one value as it was: the row writes the filler words after it", () => {
+    expect(keyed("send 1 ", "SOL")).toEqual(atEnd("send 1 SOL to "));
+    expect(clicked("send 1 ", "SOL")).toEqual({ ...atEnd("send 1 sol to "), slot: "to" });
   });
 });
