@@ -78,11 +78,19 @@ fn a_user_writes_a_book_of_one_label_for_each_address() {
     let usdc_entry = book.hinted(0, &spec_address(&usdc)).unwrap();
     assert_eq!((usdc_entry.label(), book.kind(usdc_entry)), (Ok("USDC"), Ok("mint")));
 
-    // Another address cannot take a label that the book holds, so two addresses never read the same.
-    let taken = add(&mut svm, &user, &user.pubkey(), "", &[entry(&fake, "USDC", "mint")]).unwrap_err();
+    // Another address cannot take a label that the book holds, in any case, so two addresses never
+    // read the same.
+    for label in ["USDC", "usdc"] {
+        let taken = add(&mut svm, &user, &user.pubkey(), "", &[entry(&fake, label, "mint")]).unwrap_err();
+        assert!(taken.is(RegistryError::LabelTaken), "{label}: {taken}");
+    }
+
+    let twice = [entry(&fake, "Fake", "mint"), entry(&Address::new_unique(), "FAKE", "mint")];
+    let taken = add(&mut svm, &user, &user.pubkey(), "", &twice).unwrap_err();
     assert!(taken.is(RegistryError::LabelTaken), "{taken}");
 
-    // A new label for the same address replaces the old one.
+    // A new label for the same address replaces the old one, a change of case included.
+    add(&mut svm, &user, &user.pubkey(), "", &[entry(&usdc, "usdc", "mint")]).unwrap();
     add(&mut svm, &user, &user.pubkey(), "", &[entry(&usdc, "USD Coin", "mint")]).unwrap();
     let data = list(&svm, &user.pubkey(), "");
     let book = Labels::parse(&data).unwrap();
@@ -147,8 +155,14 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     );
     let intent = labels_catalog.compile_intent(&add).unwrap().bytes;
     let payer = spec_address(&user.pubkey());
-    let documents = Documents { interface, implementation, intent, fee_payer: payer, rent_payer: payer };
-    let plan = prepare(&svm, &documents).unwrap();
+    let add_documents = |intent| Documents {
+        interface: interface.clone(),
+        implementation: implementation.clone(),
+        intent,
+        fee_payer: payer,
+        rent_payer: payer,
+    };
+    let plan = prepare(&svm, &add_documents(intent)).unwrap();
     assert!(
         plan.message.contains(&format!("label {treasury} as \"Treasury\", of kinds \"wallet\"")),
         "{}",
@@ -166,7 +180,7 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let documents = published.compile(&transfer, &user.pubkey()).unwrap();
     let request = PlanRequest { labels: Some(book), ..documents.request() };
     let plan = prepare_request(&svm, &request, Vec::new()).unwrap();
-    let labeled = format!("transfer 1 SOL from {} to {treasury} (\"Treasury\")\n\n", user.pubkey());
+    let labeled = format!("transfer 1 SOL from {} to Treasury\n\n", user.pubkey());
     assert!(plan.message.contains(&labeled), "{}", plan.message);
 
     let verified = verify_labeled(&svm, &plan.transaction, &[], Some(&book)).unwrap();
@@ -174,6 +188,14 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     assert_ne!(verify(&svm, &plan.transaction).unwrap().message, plan.message);
 
     send_plan(&mut svm, &plan, &[&user]).unwrap();
+
+    // The plan of an add that the registry would refuse fails, so the signer never signs it.
+    let other = Address::new_unique();
+    let taken = add.replace(&treasury.to_string(), &other.to_string()).replace(r#"["Treasury"]"#, r#"["treasury"]"#);
+    let intent = labels_catalog.compile_intent(&taken).unwrap().bytes;
+    let refused = prepare(&svm, &add_documents(intent)).unwrap_err();
+    let names_the_label = r#"add_labels: the list holds \"treasury\", in some case, for another address"#;
+    assert!(format!("{refused:?}").contains(names_the_label), "{refused:?}");
 
     // Another sender's request and verifier cannot print this user's labels in its own text (F45).
     let other = funded(&mut svm, 10 * SOL).unwrap();

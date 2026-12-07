@@ -4,8 +4,8 @@
 //! The registry checks that any hinted entry comes from the same book.
 
 use sdp_intents_engine::Chain;
-use sdp_intents_render::Name;
-use sdp_intents_spec::labels::Labels;
+use sdp_intents_render::{Name, NameSource};
+use sdp_intents_spec::labels::{repeats_a_label, Labels};
 use sdp_intents_spec::Address;
 
 use crate::PlanError;
@@ -30,15 +30,21 @@ pub(crate) fn book_names<C: Chain>(
         return Err(PlanError::NotTheSignersBook(*book));
     }
 
-    labels
+    let names = labels
         .entries
         .iter()
         .map(|entry| {
             let label = entry.label().map_err(|_| PlanError::NotABook(*book))?;
 
-            Ok(Name { address: entry.address, label: label.to_owned() })
+            Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook })
         })
-        .collect()
+        .collect::<Result<Vec<_>, PlanError>>()?;
+
+    if repeats_a_label(names.iter().map(|name| (name.address, name.label.as_str()))) {
+        return Err(PlanError::BookRepeatsALabel(*book));
+    }
+
+    Ok(names)
 }
 
 pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address> {
@@ -85,8 +91,8 @@ mod tests {
     #[test]
     fn hints_each_entry_whose_label_the_text_holds() {
         let names = [
-            Name { address: Address([1; 32]), label: "USDC".to_owned() },
-            Name { address: Address([2; 32]), label: "Bob".to_owned() },
+            Name { address: Address([1; 32]), label: "USDC".to_owned(), source: NameSource::SignersBook },
+            Name { address: Address([2; 32]), label: "Bob".to_owned(), source: NameSource::SignersBook },
         ];
         let book = Address([9; 32]);
 

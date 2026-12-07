@@ -1,5 +1,7 @@
-// An address as the page names it outside a signed text. A suggested name carries the short address,
-// because anyone can give a token or a list entry any name.
+// An address as the page names it outside a signed text, as the signed text names it: a label of the
+// vault's book stands alone, because the registry holds each label of a book once. A saved multisig
+// name carries the whole address, because only this browser holds it. A suggested name carries the
+// short address, because anyone can give a token or a list entry any name.
 
 import { isAddress, short } from "@sdp/intents-command/model/addresses";
 import type { Holding } from "@sdp/intents-command/model/holdings";
@@ -9,7 +11,8 @@ import { SOL_MINT } from "@/tokens";
 
 export type ShownName =
   | { kind: "native"; label: string }
-  | { kind: "own"; label: string; address: string }
+  | { kind: "book"; label: string }
+  | { kind: "saved"; label: string; address: string }
   | { kind: "suggested"; label: string; short: string }
   | { kind: "unnamed"; short: string };
 
@@ -36,8 +39,11 @@ export function shownName(
 ): ShownName {
   if (address === SOL_MINT) return SOL_NAME;
 
-  const own = [...wallet.book, ...wallet.multisigs].find((entry) => entry.address === address);
-  if (own !== undefined) return { kind: "own", label: own.name, address };
+  const booked = wallet.book.find((entry) => entry.address === address);
+  if (booked !== undefined) return { kind: "book", label: booked.name };
+
+  const saved = wallet.multisigs.find((multisig) => multisig.address === address);
+  if (saved !== undefined) return { kind: "saved", label: saved.name, address };
 
   const suggested = suggestedName(address, wallet, holdings);
   return suggested === undefined
@@ -48,8 +54,9 @@ export function shownName(
 export function nameText(name: ShownName): string {
   switch (name.kind) {
     case "native":
+    case "book":
       return name.label;
-    case "own":
+    case "saved":
       return `${name.label} (${name.address})`;
     case "suggested":
       return `${name.label} (${name.short})`;

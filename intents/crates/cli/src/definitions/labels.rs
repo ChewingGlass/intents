@@ -53,7 +53,7 @@ pub fn read_list(file: &LabelsFile) -> Result<LabelsList, Report> {
             findings.push(Diagnostic::new(Code::DuplicateName, &pointer, "an earlier entry labels this address"));
         }
 
-        if earlier.iter().any(|other| other.label == entry.label) {
+        if earlier.iter().any(|other| sdp_intents_spec::labels::same_label(&other.label, &entry.label)) {
             findings.push(Diagnostic::new(Code::DuplicateName, &pointer, "an earlier entry has this label"));
         }
     });

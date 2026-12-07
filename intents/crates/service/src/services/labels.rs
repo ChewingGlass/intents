@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 
 use sdp_intents_chain::Freshness;
 use sdp_intents_client::json::{base58, from_base58};
-use sdp_intents_planner::Name;
+use sdp_intents_planner::{Name, NameSource};
 use sdp_intents_registry_client::{labels_address, organization_address};
 use sdp_intents_spec::labels::Labels;
 use sdp_intents_spec::{Address, REGISTRY_PROGRAM};
@@ -86,7 +86,11 @@ fn labels_names(labels: &Labels<'_>) -> Vec<Name> {
     labels
         .entries
         .iter()
-        .filter_map(|entry| Some(Name { address: entry.address, label: entry.label().ok()?.to_owned() }))
+        .filter_map(|entry| {
+            let label = entry.label().ok()?.to_owned();
+
+            Some(Name { address: entry.address, label, source: NameSource::OrganizationList })
+        })
         .collect()
 }
 

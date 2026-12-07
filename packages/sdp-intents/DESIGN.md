@@ -415,7 +415,7 @@ content a plan.
    reusable text.
    A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
    remote builder, states one. The signer is an address like any other: the text prints its
-   address, with the label of its own book when the book has one.
+   address, or the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
 4. A Ledger signs an offchain message of at most 1,212 bytes, and a wallet of 4.7 signs the
@@ -880,8 +880,8 @@ address, because anyone can name a token "USDC", unless the signer's own book la
 an amount in decimal units. The display can use token symbols.
 
 **Names.** An implementation can name addresses that it derives, so that the message prints a label
-in place of a base58 address. Each entry of `names` is an address, a `pda` or an
-`{accounts.<name>}`, and a label template that names only inputs:
+beside a base58 address, such as `<address> ("multisig vault 0")`. Each entry of `names` is an
+address, a `pda` or an `{accounts.<name>}`, and a label template that names only inputs:
 
 ```json
 "names": [{ "address": { "pda": { "program": "SQDS4…", "seeds": ["multisig", "{inputs.multisig}", "vault", 0] } },
@@ -906,14 +906,34 @@ relabel a worthless mint `USDC`. So the two uses stay apart:
    after the signer's own, so a title reads `Send 1 USDC to bob`.
 
 A book and a list are the registry's `LabelsV1` account, at `"labels"`, the owner, and the SHA-256 of
-the name. A user's book has the empty name. A book holds each address once and each label once. A
-label is at most 30 printable ASCII characters without `|`, `{`, or `}`, so it is shorter than any
-address. A kind is lowercase letters, digits, and `.`.
+the name. A user's book has the empty name. A book holds each address once and each label once, in
+any case, so `BNKR` and `bnkr` are one label. A label is at most 30 printable ASCII characters
+without `|`, `{`, or `}`, so it is shorter than any address. A kind is lowercase letters, digits, and
+`.`.
+
+**A book label stands alone.** A label of the signer's book prints in place of its address, such as
+`transfer 1 BNKR from my vault to solflare-main`. Any other label prints beside its address. Three
+rules make a book label name exactly one address:
+
+1. Labels come only from the book of the signer who reads the text. The registry accepts only the
+   book of a signer input. A bunker accepts only its vault's book. The CLI takes the book of the
+   reviewer that it selects from the signers.
+2. A book holds each label once, in any case. The registry refuses an add of a label that another
+   address holds. The planner refuses a book that holds one label twice, and the registry refuses
+   two hinted entries with one label. Only a book from before this rule can hold them.
+3. `check_label_for_address` refuses a reserved label: `none`, `your vault`, and `SOL` for any mint
+   other than native SOL. A label is shorter than an address, so it cannot read as one.
+
+So an attacker can make a text name the attacker's address by a trusted label only with a
+`labels.add` that the signer signed. That text prints each address that the book does not hold in
+full. An implementation's name prints beside its address, so it never reads as a book label. A
+relabel after a signature cannot move the signature to another address: a bunker signature
+commits to the ordered account keys, and a transaction signature commits to its instructions.
 
 `chewing.glass/labels.add` writes a book. Its inputs are the owner and three arrays of one length: the
-addresses, the labels, and the kinds. The addresses are an array, so its message prints each one in
-full: `label [EPjF…Dt1v (in full), …] as [USDC, …]`. Copying a list into a book is a snapshot, so
-the list's later edits never reach the book.
+addresses, the labels, and the kinds. Its message prints each address that the book does not hold in
+full: `label EPjF…Dt1v (in full), … as "USDC", …`. Copying a list into a book is a snapshot, so the
+list's later edits never reach the book.
 
 A plan request names the signer's book in `labels`. The planner and a signer's verifier render with
 every entry of the book, and an entry whose address the text never prints changes nothing. Each entry

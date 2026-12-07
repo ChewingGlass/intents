@@ -124,6 +124,7 @@ impl From<PlanError> for ServiceError {
             | PlanError::NotAnOrganization(_)
             | PlanError::NotABook(_)
             | PlanError::NotTheSignersBook(_)
+            | PlanError::BookRepeatsALabel(_)
             | PlanError::UnknownSigner(_)
             | PlanError::NoAccounts
             | PlanError::NoUnits

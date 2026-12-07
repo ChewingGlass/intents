@@ -6,8 +6,9 @@ import type { NamedPart, ShownName } from "@/names";
 function shownAddress(address: string, name: ShownName): ReactNode {
   switch (name.kind) {
     case "native":
+    case "book":
       return name.label;
-    case "own":
+    case "saved":
     case "suggested":
       return (
         <>

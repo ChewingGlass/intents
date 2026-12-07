@@ -1,6 +1,6 @@
 //! Renders a compiled template, such as `Send {i3} {i2} to {i1}`, in one of two columns.
 //!
-//! The message names an asset by its mint address or SOL. Labels accompany addresses.
+//! The message names an asset by its mint address or SOL, or by a label (`names.rs`).
 
 use alloc::borrow::ToOwned;
 use alloc::format;
@@ -63,11 +63,8 @@ impl<C: Chain> Values<'_, '_, C> {
 impl<C: Chain> Values<'_, '_, C> {
     fn named_value(&self, value: &Value<'_>, typed: &Typed<'_>, column: Column) -> Result<String, RenderError> {
         if let (Value::Address(address), BaseType::Address | BaseType::Mint) = (value, typed.base) {
-            if let Some(label) = self.label(address, column) {
-                return Ok(match column {
-                    Column::LegacyMessage => label.to_owned(),
-                    Column::Message | Column::Display => format!("{} ({label:?})", base58(address)),
-                });
+            if let Some(named) = self.named(address, column) {
+                return Ok(named);
             }
         }
 

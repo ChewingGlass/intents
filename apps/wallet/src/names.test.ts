@@ -14,18 +14,34 @@ const UNNAMED = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
 const wallet = testWallet({ offered: OFFERED });
 
 describe("namedText", () => {
-  it("names a suggested token with its short address, and a contact with its full address", () => {
+  it("names a suggested token with its short address, and a label of the book alone", () => {
     expect(namedText(`At most 1 ${DEV_USDC} leaves my vault`, wallet)).toBe(
       "At most 1 devUSDC (BRjp…ok1k) leaves my vault"
     );
     expect(namedText(`Send 2 ${USDC_MINT} to ${BOB}`, wallet)).toBe(
-      `Send 2 USDC (4zMM…ncDU) to bob (${BOB})`
+      "Send 2 USDC (4zMM…ncDU) to bob"
     );
 
     const book = [{ name: "devUSDC", address: DEV_USDC, kind: "mint" }];
     expect(namedText(`At most 1 ${DEV_USDC} leaves`, testWallet({ book }))).toBe(
-      `At most 1 devUSDC (${DEV_USDC}) leaves`
+      "At most 1 devUSDC leaves"
     );
+  });
+
+  it("names a saved multisig with its full address", () => {
+    const multisigs = [
+      {
+        name: "Ops",
+        address: UNNAMED,
+        vault: DEV_USDC,
+        members: [],
+        threshold: 1,
+        holdings: [],
+        proposals: [],
+      },
+    ];
+    const named = namedText(`approve in ${UNNAMED}`, testWallet({ book: [], multisigs }));
+    expect(named).toBe(`approve in Ops (${UNNAMED})`);
   });
 
   it("shortens an address that nothing names", () => {
@@ -67,7 +83,7 @@ describe("namedParts", () => {
         kind: "address",
         start: 11 + USDC_MINT.length,
         address: BOB,
-        name: { kind: "own", label: "bob", address: BOB },
+        name: { kind: "book", label: "bob" },
       },
       { kind: "text", start: 11 + USDC_MINT.length + BOB.length, text: "." },
     ]);

@@ -174,7 +174,20 @@ impl core::fmt::Display for LabelError {
 /// addresses never read the same, and an add of a taken label fails. The registry checks it at each
 /// add, and a planner of adds checks its order with it.
 pub fn label_taken<'h>(holders: impl IntoIterator<Item = (Address, &'h str)>, address: &Address, label: &str) -> bool {
-    holders.into_iter().any(|(holder, held)| holder != *address && held == label)
+    holders.into_iter().any(|(holder, held)| holder != *address && same_label(held, label))
+}
+
+/// Labels that differ only in case, such as `BNKR` and `bnkr`, read as the same label.
+pub fn same_label(one: &str, other: &str) -> bool {
+    one.eq_ignore_ascii_case(other)
+}
+
+/// Whether two of `names` hold the same label for different addresses. A list written before
+/// [`label_taken`] compared case can hold such a pair.
+pub fn repeats_a_label<'n>(names: impl IntoIterator<Item = (Address, &'n str)> + Clone) -> bool {
+    names.clone().into_iter().enumerate().any(|(at, (address, label))| {
+        label_taken(names.clone().into_iter().skip(at.saturating_add(1)), &address, label)
+    })
 }
 
 /// A label is printable ASCII, so that no character looks like another, and holds no `|`, which
@@ -286,5 +299,25 @@ mod tests {
         assert_eq!(check_label_for_address(&crate::mint::NATIVE_MINT, "SOL"), Ok(()));
         assert_eq!(check_kind("kamino.vault"), Ok(()));
         assert_eq!(check_kind("Mint"), Err(LabelError::KindText));
+    }
+
+    #[test]
+    fn a_label_that_differs_only_in_case_is_taken() {
+        let [bnkr, other] = [Address([1; 32]), Address([2; 32])];
+        let held = [(bnkr, "BNKR")];
+
+        assert!(label_taken(held, &other, "BNKR"));
+        assert!(label_taken(held, &other, "bnkr"));
+        assert!(!label_taken(held, &bnkr, "bnkr"));
+        assert!(!label_taken(held, &other, "BNKR2"));
+    }
+
+    #[test]
+    fn finds_a_label_that_two_addresses_hold() {
+        let [bnkr, other] = [Address([1; 32]), Address([2; 32])];
+
+        assert!(repeats_a_label([(bnkr, "BNKR"), (other, "bnkr")]));
+        assert!(!repeats_a_label([(bnkr, "BNKR"), (other, "solflare-main")]));
+        assert!(!repeats_a_label([(bnkr, "BNKR"), (bnkr, "bnkr")]));
     }
 }

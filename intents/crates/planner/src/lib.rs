@@ -99,7 +99,7 @@ pub use remote::{
 };
 
 pub use sdp_intents_engine::{Absence, Landed, Payers, Scalar, TokenBalance};
-pub use sdp_intents_render::{utc_time, with_decimals, Name};
+pub use sdp_intents_render::{utc_time, with_decimals, Name, NameSource};
 pub use shielded::{ShieldedCall, ShieldedCircuit, ShieldedLeg, ShieldedNote, ShieldedSpend};
 pub use simulation::{FixedMessage, ReturnData, Simulation, SimulationResult};
 pub use transaction::{estimated_fee, Budget, RequiredSignature, SignerRole, Transaction, COMPUTE_BUDGET_PROGRAM};

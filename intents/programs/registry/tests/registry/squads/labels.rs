@@ -84,10 +84,7 @@ fn a_bunker_vote_prints_the_vaults_labels_in_the_stored_transaction() {
     assert_eq!(plan.intents[0].labels.as_ref().map(|labels| labels.hints.clone()), Some(vec![0, 1, 2, 3]));
 
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let read = format!(
-        "approve Squads transaction 1 of {} (\"Ops multisig\") as {} (\"my vault\"): transfer 1 SOL from {} (\"treasury\") to {} (\"Bob\"); {NOT_CHECKED}\n\n",
-        setup.multisig, voter, setup.vault, setup.to
-    );
+    let read = format!("approve Squads transaction 1 of Ops multisig as my vault: transfer 1 SOL from treasury to Bob; {NOT_CHECKED}\n\n");
     assert!(call.text.contains(&read), "{}", call.text);
 
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();

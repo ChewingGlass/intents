@@ -9,7 +9,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
 use sdp_intents_builder::{Build, RENT_PAYER};
-use sdp_intents_spec::labels::LABELS_SEED;
+use sdp_intents_spec::labels::{label_taken, Labels, LABELS_SEED};
+use sdp_intents_spec::Address as SpecAddress;
 
 use super::add_labels::ChangeLabelsArgs;
 use super::build_approve_v1::BuildRegistryChangeV1;
@@ -62,6 +63,14 @@ struct OwnedList {
 }
 
 impl OwnedList {
+    fn derive(build: &mut Build<'_>, organization: &[u8], list: &[u8]) -> core::result::Result<Self, Stop> {
+        let organization = organization_address(build, organization)?;
+        let name_hash = anchor_lang::sha256(list);
+        let labels = build.program_address(&[LABELS_SEED, organization.as_ref(), &name_hash], &REGISTRY)?;
+
+        Ok(Self { organization, labels, name_hash })
+    }
+
     /// `None` until the builder reads the organization.
     fn find(
         build: &mut Build<'_>,
@@ -69,17 +78,46 @@ impl OwnedList {
         organization: &[u8],
         list: &[u8],
     ) -> core::result::Result<Option<Self>, Stop> {
-        let organization = organization_address(build, organization)?;
-        let Some(views) = build.require_accounts(&[organization])? else { return Ok(None) };
+        let owned = Self::derive(build, organization, list)?;
+        let Some(views) = build.require_accounts(&[owned.organization])? else { return Ok(None) };
+        owned.require_authority(views.first(), authority)?;
 
-        let found = Organization::read(views.first().ok_or(Refusal::NoOrganization)?)?;
-        require_authority(found.authority()? == *authority)?;
-
-        let name_hash = anchor_lang::sha256(list);
-        let labels = build.program_address(&[LABELS_SEED, organization.as_ref(), &name_hash], &REGISTRY)?;
-
-        Ok(Some(Self { organization, labels, name_hash }))
+        Ok(Some(owned))
     }
+
+    fn require_authority(
+        &self,
+        organization: Option<&AccountView>,
+        authority: &Address,
+    ) -> core::result::Result<(), Stop> {
+        let found = Organization::read(organization.ok_or(Refusal::NoOrganization)?)?;
+
+        require_authority(found.authority()? == *authority)
+    }
+}
+
+/// Refuses an add that the registry would refuse with `LabelTaken`, in the order that the registry
+/// adds the entries. A list that does not exist yet holds no label.
+fn refuse_taken_labels(list: &AccountView, args: &BuildAddLabelsV1Args<'_>) -> core::result::Result<(), Stop> {
+    if !list.owned_by(&REGISTRY) {
+        return Ok(());
+    }
+
+    let data = list.try_borrow().map_err(|_| Refusal::NotAList)?;
+    let labels = Labels::parse(&data).map_err(|_| Refusal::NotAList)?;
+    let mut held: Vec<(SpecAddress, &str)> =
+        labels.entries.iter().filter_map(|entry| Some((entry.address, entry.label().ok()?))).collect();
+
+    for (address, label) in args.addresses.iter().map(|address| SpecAddress(*address)).zip(&args.labels) {
+        if label_taken(held.iter().copied(), &address, label) {
+            return Err(Refusal::LabelTaken.into());
+        }
+
+        held.retain(|(holder, _)| *holder != address);
+        held.push((address, label));
+    }
+
+    Ok(())
 }
 
 fn add_labels(
@@ -93,7 +131,11 @@ fn add_labels(
         return Err(Refusal::UnevenLabels.into());
     }
 
-    let Some(list) = OwnedList::find(build, authority, args.organization, args.list)? else { return Ok(()) };
+    let list = OwnedList::derive(build, args.organization, args.list)?;
+    let Some(views) = build.require_accounts(&[list.organization, list.labels])? else { return Ok(()) };
+    list.require_authority(views.first(), authority)?;
+    refuse_taken_labels(views.get(1).ok_or(Refusal::NotAList)?, &args)?;
+
     let accounts = crate::accounts::AddLabels {
         payer: RENT_PAYER,
         authority: *authority,

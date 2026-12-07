@@ -1,20 +1,34 @@
-//! Labels that a message prints alongside an address.
-//! A renderer derives each address itself, so a label is true of its address.
+//! Labels that a message prints for an address (`DESIGN.md`, 4.5, "Labels").
+//! A label from the signer's own book prints in place of its address. The book holds each label
+//! once, and the signer wrote each entry. Any other label prints beside its address.
 //! The outer message's names also apply to each nested message, such as a proposal's transaction.
 
+use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use sdp_intents_engine::Chain;
 use sdp_intents_spec::Address;
 
-use crate::{Column, RenderError, Values};
+use crate::{base58, Column, RenderError, Values};
 
 /// A label for an address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Name {
     pub address: Address,
     pub label: String,
+    pub source: NameSource,
+}
+
+/// Where a label comes from, which decides whether it can stand for its address alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NameSource {
+    /// The book of the signer who reads the text. Only the signer writes it.
+    SignersBook,
+    /// A name that the implementation derives. A book label can read the same for another address.
+    Implementation,
+    /// An organization's list, which only a display prints.
+    OrganizationList,
 }
 
 impl<C: Chain> Values<'_, '_, C> {
@@ -30,20 +44,31 @@ impl<C: Chain> Values<'_, '_, C> {
             .map(|name| {
                 let label = unnamed.render(implementation.name_label(name)?, Column::Message)?;
 
-                Ok(Name { address: self.recipe.name_address(name)?, label })
+                Ok(Name { address: self.recipe.name_address(name)?, label, source: NameSource::Implementation })
             })
             .collect()
     }
 
-    /// The label of `address`, when a name holds it.
-    pub(crate) fn label(&self, address: &Address, column: Column) -> Option<&str> {
-        self.names
-            .iter()
-            .find(|name| {
-                name.address == *address
-                    && (column == Column::LegacyMessage
-                        || sdp_intents_spec::labels::check_label_for_address(address, &name.label).is_ok())
-            })
-            .map(|name| name.label.as_str())
+    /// How the text names `address`, when a name holds it: a label of the signer's book alone, and
+    /// any other label beside the address.
+    pub(crate) fn named(&self, address: &Address, column: Column) -> Option<String> {
+        let name = self.name_of(address, column)?;
+
+        Some(match (column, name.source) {
+            (Column::LegacyMessage, _) | (Column::Message | Column::Display, NameSource::SignersBook) => {
+                name.label.clone()
+            }
+            (Column::Message | Column::Display, NameSource::Implementation | NameSource::OrganizationList) => {
+                format!("{} ({:?})", base58(address), name.label)
+            }
+        })
+    }
+
+    fn name_of(&self, address: &Address, column: Column) -> Option<&Name> {
+        self.names.iter().find(|name| {
+            name.address == *address
+                && (column == Column::LegacyMessage
+                    || sdp_intents_spec::labels::check_label_for_address(address, &name.label).is_ok())
+        })
     }
 }

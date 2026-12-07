@@ -70,7 +70,7 @@ export function Holdings(props: {
                         name: holding.symbol === holding.mint ? null : holding.symbol,
                       }}
                       commands={commands}
-                      hintLabel={shownName(holding.mint, commands.context.wallet).kind !== "own"}
+                      hintLabel={shownName(holding.mint, commands.context.wallet).kind !== "book"}
                     />
                   </List.Actions>
                 )}

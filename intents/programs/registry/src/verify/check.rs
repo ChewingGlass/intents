@@ -22,9 +22,9 @@ use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
-use sdp_intents_render::{printable, Name, RenderError, Values};
+use sdp_intents_render::{printable, Name, NameSource, RenderError, Values};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
-use sdp_intents_spec::labels::{Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
+use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use sdp_intents_spec::wire::PodU16;
 use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress, RecipeKind};
 
@@ -233,7 +233,7 @@ fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) ->
             let entry = entries.get(usize::from(u16::from_le_bytes(*hint))).ok_or(RegistryError::WrongLabelHint)?;
             let label = entry.label().map_err(|_| RegistryError::WrongAccount)?;
 
-            Ok(Name { address: entry.address, label: label.to_owned() })
+            Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook })
         })
         .collect::<Result<Vec<_>>>()?;
 
@@ -242,6 +242,10 @@ fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) ->
         .enumerate()
         .any(|(at, name)| hinted.iter().skip(at.saturating_add(1)).any(|other| other.address == name.address));
     require!(!repeated, RegistryError::WrongLabelHint);
+    require!(
+        !repeats_a_label(hinted.iter().map(|name| (name.address, name.label.as_str()))),
+        RegistryError::LabelTaken
+    );
 
     Ok(hinted)
 }

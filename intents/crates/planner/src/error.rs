@@ -100,6 +100,9 @@ pub enum PlanError {
     /// The book is not the list of the empty name of an account that signs, so its labels could be
     /// another party's.
     NotTheSignersBook(sdp_intents_spec::Address),
+    /// Two entries of the book hold one label in different case. The registry refuses such an add,
+    /// so only a book written before that check can hold them.
+    BookRepeatsALabel(sdp_intents_spec::Address),
     /// The plan message is longer than a hardware wallet signs, with its length and the limit.
     MessageTooLong {
         used: usize,
@@ -260,6 +263,9 @@ impl fmt::Display for PlanError {
             }
             Self::NotTheSignersBook(address) => {
                 write!(f, "{} is not the book of an account that signs, so its labels could be another party's", base58(address))
+            }
+            Self::BookRepeatsALabel(address) => {
+                write!(f, "the book {} holds one label for two addresses. Remove one of them.", base58(address))
             }
             Self::MessageTooLong { used, max } => {
                 write!(f, "the message is {used} bytes, and a hardware wallet signs at most {max}. Plan fewer intents.")

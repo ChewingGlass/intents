@@ -49,14 +49,18 @@ pub fn initialize(view: &mut AccountView, owner: &Address, name_hash: [u8; 32]) 
     write_fixed(&mut data, &LABELS_DISCRIMINATOR, &header)
 }
 
-/// Labels `address`, or changes its label. A list holds each label once, so that two addresses never
-/// read the same. `payer` funds the bytes that the list grows by.
+/// Labels `address`, or changes its label. A list holds each label once in any case, so that two
+/// addresses never read the same. The log names the taken label, because a user's book has no
+/// builder to refuse the add before the simulation. `payer` funds the bytes that the list grows by.
 pub fn add(view: &mut AccountView, payer: &AccountView, address: SpecAddress, label: &str, kind: &str) -> Result<()> {
     let found = {
         let data = owned_data(view, &LABELS_DISCRIMINATOR)?;
         let labels = Labels::parse(&data).map_err(|_| RegistryError::WrongAccount)?;
         let holders = labels.entries.iter().filter_map(|entry| entry.label().ok().map(|held| (entry.address, held)));
-        require!(!sdp_intents_spec::labels::label_taken(holders, &address, label), RegistryError::LabelTaken);
+        if sdp_intents_spec::labels::label_taken(holders, &address, label) {
+            msg!("add_labels: the list holds {:?}, in some case, for another address", label);
+            return Err(RegistryError::LabelTaken.into());
+        }
 
         Found {
             kind: labels.kind_index(kind),

@@ -20,7 +20,7 @@ mod values;
 
 pub use error::RenderError;
 pub use intent::{checks_text, flow_text, network_name, printable, sol, MessagePart};
-pub use names::Name;
+pub use names::{Name, NameSource};
 pub use stated::{
     stated_flow_message, stated_flow_message_in, stated_intent_display, stated_intent_message,
     stated_intent_message_in, stated_step_intent, StatedIntent,

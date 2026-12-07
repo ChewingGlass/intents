@@ -29,6 +29,8 @@ pub enum Refusal {
     OrganizationExists,
     OrganizationsGated,
     UnevenLabels,
+    LabelTaken,
+    NotAList,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -59,6 +61,8 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::OrganizationExists => "organizationExists",
             Self::OrganizationsGated => "organizationsGated",
             Self::UnevenLabels => "unevenLabels",
+            Self::LabelTaken => "labelTaken",
+            Self::NotAList => "notAList",
         }
     }
 
@@ -93,6 +97,8 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::OrganizationExists => "an organization of that name exists",
             Self::OrganizationsGated => "the registry gates organizations, and only its admin creates one",
             Self::UnevenLabels => "the addresses, the labels, and the kinds are lists of one length",
+            Self::LabelTaken => "the list holds this label, in any case, for another address",
+            Self::NotAList => "the account at the list's address is not a labels list",
         }
     }
 }

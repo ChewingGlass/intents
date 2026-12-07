@@ -9,7 +9,7 @@ use crate::shielded::{self};
 use crate::stated::{stated_message, StatedMessage};
 use crate::witness::{decode_witnesses, DecodedWitness};
 use crate::PlanError;
-use sdp_intents_render::{Column, MessagePart, Name, Values};
+use sdp_intents_render::{Column, MessagePart, Name, NameSource, Values};
 
 use super::decode::{account, document};
 use super::{DecodedVerify, Part, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION, INTERFACE_VERSION};
@@ -36,7 +36,7 @@ impl Labeled<'_> {
             .book
             .filter(|_| self.column == Column::LegacyMessage)
             .and_then(|book| crate::labels::book_owner(book, self.signers))
-            .map(|address| Name { address, label: "your vault".to_owned() });
+            .map(|address| Name { address, label: "your vault".to_owned(), source: NameSource::SignersBook });
 
         Ok(owner.into_iter().chain(entries).chain(own_names(recipe, chain)?).collect())
     }

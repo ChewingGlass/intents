@@ -159,6 +159,12 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     setup.send(&plan, &authority).unwrap();
     assert_eq!(held(&setup), [usdc]);
 
+    // The builder refuses a label that the list holds for another address, in any case.
+    let taken = add.replace(&format!(r#"["{usdc}", "{other}"]"#), &format!(r#"["{other}"]"#));
+    let taken = taken.replace(r#"["USDC", "OTHER"]"#, r#"["usdc"]"#).replace(r#"["mint", "mint"]"#, r#"["mint"]"#);
+    let refused = setup.plan(ADD_LABELS, &taken).unwrap_err();
+    assert!(refused.to_string().contains("labelTaken"), "{refused}");
+
     let stranger = funded(&mut setup.svm, SOL).unwrap();
     let refused =
         setup.plan(REMOVE_LABELS, &remove.replace(&authority.pubkey().to_string(), &stranger.pubkey().to_string()));

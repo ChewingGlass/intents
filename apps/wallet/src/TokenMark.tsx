@@ -49,9 +49,9 @@ export function unitsQuantity(units: bigint, decimals: number | null): string {
 export function Named(props: { name: ShownName }) {
   const { name } = props;
   if (name.kind === "unnamed") return name.short;
-  if (name.kind === "native") return name.label;
+  if (name.kind === "native" || name.kind === "book") return name.label;
 
-  const address = name.kind === "own" ? name.address : name.short;
+  const address = name.kind === "saved" ? name.address : name.short;
 
   return (
     <>
