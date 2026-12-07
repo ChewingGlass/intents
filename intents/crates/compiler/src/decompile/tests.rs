@@ -489,3 +489,46 @@ fn decompile_keeps_the_count_of_every_element() {
         }
     }
 }
+
+const MULTISIG_QUOTE: &str =
+    include_str!("../../../../definitions/chewing.glass/interfaces/multisig/propose/quote.json");
+const SQUADS_QUOTE: &str =
+    include_str!("../../../../definitions/chewing.glass/implementations/squads/v4/propose/quote.json");
+
+/// The Squads quote and its interface, with `expression` as the computed output.
+fn squads_quote_with(expression: Value) -> (Catalog, Vec<u8>, Vec<u8>) {
+    let mut json: Value = serde_json::from_str(SQUADS_QUOTE).unwrap();
+    *json.pointer_mut("/recipe/outputs/transactionIndex").unwrap() = expression;
+    let mut catalog = publishers();
+    let interface = catalog.compile_interface(MULTISIG_QUOTE).unwrap().bytes.clone();
+    let bytes = catalog.compile_implementation(&json.to_string()).unwrap().bytes.clone();
+
+    (catalog, interface, bytes)
+}
+
+#[test]
+fn an_all_digit_address_in_an_expression_compiles_back_to_its_bytes() {
+    let system_program = "11111111111111111111111111111111";
+    let (mut catalog, interface, bytes) =
+        squads_quote_with(serde_json::json!({ "equals": ["{inputs.multisig}", system_program] }));
+
+    let json = decompile_implementation(&bytes, &interface, &organizations()).unwrap();
+    let recompiled = catalog.compile_implementation(&json.to_string()).unwrap();
+
+    assert_eq!(json.pointer("/recipe/outputs/transactionIndex/equals/1"), Some(&Value::from(system_program)));
+    assert_eq!(recompiled.bytes, bytes);
+}
+
+#[test]
+fn an_integer_literal_of_an_address_length_does_not_decompile() {
+    let small: u128 = 1_234_567;
+    let large = 10u128.pow(31);
+    let (_, interface, mut bytes) = squads_quote_with(serde_json::json!({ "add": ["0", small.to_string()] }));
+    let at = bytes.windows(16).position(|window| window == small.to_le_bytes()).unwrap();
+    bytes[at..at + 16].copy_from_slice(&large.to_le_bytes());
+
+    assert_eq!(
+        decompile_implementation(&bytes, &interface, &organizations()),
+        Err(DecompileError::Unrepresentable("an integer literal of an address's length"))
+    );
+}

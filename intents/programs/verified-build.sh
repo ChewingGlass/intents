@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Builds one program of the commit at HEAD in the Solana Verified Builds image, and prints its hash.
+# The image builds at `/build`, so the bytes do not depend on where the repository is. The build uses
+# a fresh export of `intents/`, so the container compiles every crate and reuses no host build.
+#
+#   ./verified-build.sh registry target/verified/devnet --features devnet
+set -euo pipefail
+
+# cargo-build-sbf 4.3.0 with platform-tools v1.57, the image that solana-verify 0.5.2 maps to 4.3.0.
+image=docker.io/solanafoundation/solana-verifiable-build@sha256:12fd4c0a0790f0fc41ef74b0cdb6bccc167ba6137eb1adb749bac649481c86bd
+
+library=${1:?usage: verified-build.sh <library> <out-dir> [cargo args...]}
+out_dir=${2:?usage: verified-build.sh <library> <out-dir> [cargo args...]}
+shift 2
+
+programs=$(cd "$(dirname "$0")" && pwd)
+repo=$(git -C "$programs" rev-parse --show-toplevel)
+commit=$(git -C "$repo" rev-parse HEAD)
+mkdir -p "$out_dir"
+out_dir=$(cd "$out_dir" && pwd)
+work=$(mktemp -d)
+
+# solana-verify runs `docker`. Podman takes the same arguments.
+if ! command -v docker >/dev/null && command -v podman >/dev/null; then
+  mkdir "$work/bin"
+  ln -s "$(command -v podman)" "$work/bin/docker"
+  export PATH="$work/bin:$PATH"
+fi
+
+# solana-verify leaves its container running when the build fails. Each build mounts its own export.
+cleanup() {
+  for container in $(docker ps -q --filter "ancestor=$image"); do
+    mounts=$(docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$container" 2>/dev/null || true)
+    [[ " $mounts " == *" $work/intents "* ]] && docker kill "$container" >/dev/null 2>&1 || true
+  done
+
+  rm -rf "$work"
+}
+trap cleanup EXIT
+
+git -C "$repo" archive "$commit" intents | tar -x -C "$work"
+solana-verify build "$work/intents" --workspace-path "$work/intents/programs" --library-name "$library" \
+  --base-image "$image" --arch v3 -- "$@"
+
+cp "$work/intents/programs/target/deploy/$library.so" "$out_dir/"
+echo "commit $commit"
+solana-verify get-executable-hash "$out_dir/$library.so"

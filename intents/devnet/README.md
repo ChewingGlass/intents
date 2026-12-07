@@ -19,15 +19,45 @@ upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 
 The registry and the bunker name their cluster at build time. A build without `devnet` signs
 texts that say `Network: Mainnet`, and its `publish` refuses every devnet implementation. Each
-`*-builder` folder is a member of the programs workspace, so `build-sbf.sh` builds a new builder
+`*-builder` folder is a member of the programs workspace, so the loop below builds a new builder
 with no change here.
 
+Deploy only a verified build. The bytes of a `build-sbf.sh` build depend on the folder of the
+repository, because cargo hashes the absolute path of each crate outside `programs/` into the crate
+hash that names its symbols. `programs/verified-build.sh` builds the commit at HEAD with Solana
+Verified Builds, in an image that builds at `/build`. Two builds of one commit give the same bytes
+on any machine. It needs `solana-verify` and Docker or Podman.
+
 ```sh
+cargo install solana-verify --version 0.5.2 --locked
 cd programs
-cargo build-sbf --manifest-path registry/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
-cargo build-sbf --manifest-path bunker/Cargo.toml --features devnet --sbf-out-dir target/deploy/devnet
-cp target/deploy/*_builder.so target/deploy/devnet/
-solana program deploy target/deploy/devnet/registry.so --program-id target/deploy/registry-keypair.json -u devnet
+./verified-build.sh registry target/verified/devnet --features devnet
+./verified-build.sh bunker target/verified/devnet --features devnet
+for builder in *-builder; do ./verified-build.sh "${builder//-/_}" target/verified/devnet; done
+solana program deploy target/verified/devnet/registry.so --program-id target/deploy/registry-keypair.json -u devnet
+solana-verify get-program-hash -u devnet RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky
+```
+
+The last command prints the hash of the deployed program. It must equal the hash that
+`verified-build.sh` printed.
+
+### Verify record
+
+After a deploy, the upgrade authority writes a verify record to the OtterSec Verify program
+`verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC`. The record names the repository, the commit and the
+build arguments. `chewing.glass/bpf.program.upgrade` reads it and shows the repository and the
+commit. Devnet holds the Verify program, so the record works there. The OtterSec remote service
+checks only mainnet programs, so a devnet record has no remote check.
+
+`verify-from-repo` clones the pushed commit, builds it again and compares the hash with the deployed
+program. It asks before it writes the record. The build arguments must be the ones that
+`verified-build.sh` uses. Podman needs a `docker` link to `podman` on the `PATH`.
+
+```sh
+solana-verify verify-from-repo -u devnet -k <admin> --program-id RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky \
+  https://github.com/ChewingGlass/intents --commit-hash <commit> \
+  --mount-path intents --workspace-path intents/programs --library-name registry \
+  --base-image <the image in verified-build.sh> --arch v3 -- --features devnet
 ```
 
 After each deploy, write the IDLs, so that Solana Explorer decodes the instructions. `devnet/idls.mjs`

@@ -80,9 +80,29 @@ xark-groth16 = { opt-level = 3 }
 xark-ir = { opt-level = 3 }
 xark-prover = { opt-level = 3 }
 
-# An overflow that the lints do not see, in this workspace or in a dependency, panics and does not
-# wrap.
+# An overflow in this repository's code that the lints do not see panics and does not wrap.
+# Dependencies build without the checks. `"*"` also matches the path crates outside the members, so
+# each one turns the checks on again by name. `crates/program-testing/tests/release_profiles.rs`
+# fails when a path crate has no entry.
 [profile.release]
+overflow-checks = true
+
+[profile.release.package."*"]
+overflow-checks = false
+
+[profile.release.package.bunker-register-verifier]
+overflow-checks = true
+
+[profile.release.package.bunker-spend-large-verifier]
+overflow-checks = true
+
+[profile.release.package.bunker-spend-small-verifier]
+overflow-checks = true
+
+[profile.release.package.sdp-intents-bunker-proof]
+overflow-checks = true
+
+[profile.release.package.squads-builder-layout]
 overflow-checks = true
 
 [workspace.lints.rust]

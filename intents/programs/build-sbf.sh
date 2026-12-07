@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Builds every program or the selected manifest. The build fails when a frame exceeds 4 KB.
+# Use verified-build.sh to produce deployment artifacts.
 set -euo pipefail
 cd "$(dirname "$0")"
 
