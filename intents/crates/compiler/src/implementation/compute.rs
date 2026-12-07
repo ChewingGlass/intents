@@ -13,6 +13,9 @@
 //! | `{ "sub" \| "div" \| "min" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
 //! | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
 //! | `{ "ensure": [condition, value] }` | `value` when the condition is not zero, else the read fails (spec 1.12) |
+//!
+//! A literal of 32 to 44 characters is an address, also when every character is a digit, such as
+//! the System program. A shorter literal is a decimal integer.
 
 use sdp_intents_spec::wire::{ComputeNodeV1, LiteralV1, ValueRefV1};
 use sdp_intents_spec::{BaseType, BinaryOp, ComputeNode, ValueRef, ValueSource, ValueType};
@@ -20,7 +23,7 @@ use sdp_intents_spec::{BaseType, BinaryOp, ComputeNode, ValueRef, ValueSource, V
 use super::accounts::read_integer;
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
-use crate::encoding::address;
+use crate::encoding::{address, ADDRESS_TEXT_LENGTHS};
 use crate::reader::Node;
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Names};
@@ -34,6 +37,34 @@ const FIELD_TYPES: [(&str, BaseType); 6] = [
     ("address", BaseType::Address),
 ];
 const U128: ValueType = ValueType { base: BaseType::U128, array: false };
+
+/// What a literal in an expression is. An integer keeps its text, which `integer_literal` reads.
+enum ExpressionLiteral {
+    Integer,
+    Address([u8; 32]),
+}
+
+fn expression_literal(text: &str, pointer: &str) -> Result<ExpressionLiteral, Diagnostic> {
+    if ADDRESS_TEXT_LENGTHS.contains(&text.len()) {
+        return address(text).map(ExpressionLiteral::Address).map_err(|reason| {
+            Diagnostic::new(
+                Code::InvalidValue,
+                pointer,
+                format!("{reason}. A literal of 32 to 44 characters is an address"),
+            )
+            .help("write the address in base58, or an integer of at most 31 digits")
+        });
+    }
+
+    match text.parse::<u128>() {
+        Ok(_) => Ok(ExpressionLiteral::Integer),
+        Err(_) => Err(Diagnostic::new(
+            Code::InvalidValue,
+            pointer,
+            format!("`{text}` is not a u128, and an address has 32 to 44 characters"),
+        )),
+    }
+}
 
 impl Build<'_, '_> {
     /// Whether a node needs spec 1.12.
@@ -207,13 +238,13 @@ impl Build<'_, '_> {
 
                 names.resolve(reference, &node.pointer, self.sink)?.value
             }
-            Ok(ValueText::Literal(_)) if text.parse::<u128>().is_ok() => return self.integer_literal(node, text),
-            Ok(ValueText::Literal(_)) => match address(text) {
-                Ok(bytes) => {
+            Ok(ValueText::Literal(_)) => match expression_literal(text, &node.pointer) {
+                Ok(ExpressionLiteral::Integer) => return self.integer_literal(node, text),
+                Ok(ExpressionLiteral::Address(bytes)) => {
                     ValueRefV1 { source: ValueSource::Address.into(), index: self.addresses.index(bytes.into()) }
                 }
-                Err(reason) => {
-                    self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, reason));
+                Err(diagnostic) => {
+                    self.sink.push(diagnostic);
                     return None;
                 }
             },

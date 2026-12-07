@@ -109,6 +109,9 @@ pub fn base58(address: &Address) -> String {
     bs58::encode(address.0).into_string()
 }
 
+/// The lengths of an address in base58.
+pub const ADDRESS_TEXT_LENGTHS: core::ops::RangeInclusive<usize> = 32..=44;
+
 pub fn address(text: &str) -> Result<[u8; 32], String> {
     let bytes = bs58::decode(text).into_vec().map_err(|_| format!("`{text}` is not base58"))?;
 

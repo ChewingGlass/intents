@@ -9,6 +9,7 @@ use super::implementation::{account_names, Document};
 use super::json::object;
 use super::names::Names;
 use super::{DecompileError, Organizations};
+use crate::encoding::ADDRESS_TEXT_LENGTHS;
 
 /// The deepest expression that JSON writes. A node names only earlier nodes, so a tree is never
 /// deeper than the nodes.
@@ -121,7 +122,13 @@ impl Document<'_, '_> {
         let literal = self.view.literals()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
         let bytes: [u8; 16] = self.view.text(literal.bytes)?.try_into().map_err(|_| SpecError::BadCode)?;
 
-        Ok(Value::from(u128::from_le_bytes(bytes).to_string()))
+        let text = u128::from_le_bytes(bytes).to_string();
+
+        if ADDRESS_TEXT_LENGTHS.contains(&text.len()) {
+            return Err(DecompileError::Unrepresentable("an integer literal of an address's length"));
+        }
+
+        Ok(Value::from(text))
     }
 }
 

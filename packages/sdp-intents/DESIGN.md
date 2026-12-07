@@ -2768,8 +2768,8 @@ input only from a choice whose reads answer (4.21), so a quote that prices any i
 one. `orca.whirlpools.swap.quote` 1.1.0 ensures that the sell and buy mints are the pool's two mints,
 and the Kamino Lend quotes 1.1.0 ensure that the asset is the reserve's liquidity mint. Each reads
 the System program as wrapped SOL. The service's error names the implementation and the condition as
-its JSON. A decimal string is a `u128` literal, so an expression names the System program, whose
-address is all digits, as an account. Equal nodes share one
+its JSON. A literal of 32 to 44 characters is an address, also when every character is a digit,
+such as the System program. A shorter decimal string is a `u128` literal. Equal nodes share one
 index. Only the offchain reader evaluates nodes. No program runs them, and no check reads them.
 
 A static output reads as many bytes as its type holds, so its type has a fixed size. The account
