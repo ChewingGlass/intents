@@ -21,7 +21,7 @@ use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, Name
 use sdp_intents_spec::Address;
 
 use crate::controlled::{declared_guards, kept_ranges, DeclaredGuard, KeptAuthorities};
-use crate::coverage::CoverageGuard;
+use crate::coverage::{CoverageGuard, RemoteBuild};
 use crate::delegation::{delegation_rules, DelegationRule};
 use crate::fresh::{FreshGuard, SupplyGuard};
 use crate::kinds::AccountState;
@@ -105,7 +105,7 @@ pub(crate) struct NewAccountGuard {
 
 pub(crate) struct GuardInputs<'g> {
     pub(crate) conditions: Vec<Condition>,
-    pub(crate) remote: bool,
+    pub(crate) remote: Option<RemoteBuild>,
     pub(crate) accounts: &'g [GuardedAccount<'g>],
     /// The associated token accounts that the implementation names, which need no derivation.
     pub(crate) named_atas: Vec<NamedAta>,
@@ -187,11 +187,11 @@ impl GuardInputs<'_> {
     }
 
     fn coverage(&self) -> Result<Vec<CoverageGuard>, GuardError> {
-        if !self.remote {
+        let Some(build) = self.remote else {
             return Ok(Vec::new());
-        }
+        };
 
-        self.accounts.iter().map(|account| CoverageGuard::for_remote(account, &self.kinds)).collect()
+        self.accounts.iter().map(|account| CoverageGuard::for_remote(account, &self.kinds, build)).collect()
     }
 
     /// The state of each guarded account before the span, in order.

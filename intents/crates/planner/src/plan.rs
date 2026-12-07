@@ -44,7 +44,8 @@ pub struct PlannedIntent {
     /// The interface's display, for people.
     pub display: String,
     /// The sentence of each postcondition, which the spec words from its check, the interface's
-    /// first, in the order that verification checks them.
+    /// first, in the order that verification checks them. A remote build then adds
+    /// `sdp_intents_render::REMOTE_BUILD`.
     pub guarantees: Vec<String>,
     /// The SHA-256 of the interface and the implementation documents.
     pub digests: Digests,

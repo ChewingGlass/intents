@@ -4,8 +4,9 @@
 use alloc::vec::Vec;
 
 use sdp_intents_engine::{Condition, EngineError, Recipe};
-use sdp_intents_spec::{Address, RecipeKind};
+use sdp_intents_spec::Address;
 
+use crate::coverage::RemoteBuild;
 use crate::guards::{GuardInputs, GuardedAccount};
 use crate::snapshot::{Snapshot, SnapshotView};
 use crate::GuardError;
@@ -53,7 +54,7 @@ impl Guard<'_, '_> {
     fn inputs(&self, conditions: Vec<Condition>) -> Result<GuardInputs<'_>, GuardError> {
         let named_atas: Vec<_> = self.recipe.associated_token_accounts().collect();
 
-        let remote = self.recipe.implementation().recipe().map_err(EngineError::from)? == RecipeKind::Remote;
+        let remote = RemoteBuild::of(self.recipe.implementation().recipe().map_err(EngineError::from)?);
 
         Ok(GuardInputs {
             conditions,
@@ -200,6 +201,33 @@ mod tests {
         let signers = [Address(PAYER)];
 
         Guard { recipe: &recipe, outputs: &[], accounts: before, rent_cap: RENT_CAP, signers: &signers }.holds(after)
+    }
+
+    /// A static recipe has no remote build, so its guards add no coverage. A span that writes an
+    /// account of an unknown kind gets the same snapshot as a span that does not write it.
+    #[test]
+    fn a_static_recipe_writes_an_unknown_account_with_no_coverage() {
+        let documents = spl_transfer();
+        let payers = Payers { fee: &Address(PAYER), rent: &Address(PAYER) };
+        let recipe = Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
+        let (source, source_after) = (token_account(FROM, 300_000_000), token_account(FROM, 200_000_000));
+        let (destination, destination_after) = (token_account(TO, 7), token_account(TO, 100_000_007));
+        let pool = GuardedAccount { address: Address([9; 32]), owner: Address([12; 32]), lamports: 1, data: &[5] };
+        let before = [token([4; 32], &source), token([8; 32], &destination), system(PAYER, 10), pool];
+        let signers = [Address(PAYER)];
+        let guard = Guard { recipe: &recipe, outputs: &[], accounts: &before, rent_cap: RENT_CAP, signers: &signers };
+        let conditions = recipe.onchain_conditions(&[]).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+        let inputs = guard.inputs(conditions).unwrap();
+        let without_pool = Guard { accounts: &before[..3], ..guard };
+
+        assert!(inputs.remote.is_none());
+        assert!(inputs.guards().unwrap().coverage.is_empty());
+        assert_eq!(guard.snapshot(), without_pool.snapshot());
+
+        let changed = GuardedAccount { lamports: 2, data: &[6], ..pool };
+        let after = [token([4; 32], &source_after), token([8; 32], &destination_after), system(PAYER, 10), changed];
+
+        assert_eq!(guard.holds(&after), Ok(()));
     }
 
     /// The payer signs, so the span can neither assign it to another program nor allocate it (F3).

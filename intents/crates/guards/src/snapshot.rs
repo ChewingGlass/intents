@@ -276,6 +276,7 @@ impl Snapshot {
 
                 self.push(address, Kind::CoveredDeclared, &payload)
             }
+            CoverageGuard::Unguarded(_) => Ok(()),
         }
     }
 

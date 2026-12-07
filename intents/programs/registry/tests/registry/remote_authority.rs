@@ -230,6 +230,29 @@ fn a_transfer_that_creates_the_senders_account_lands() {
     assert!(setup.svm.get_account(&ata).is_some());
 }
 
+/// The endpoint's transfer also names an account of a program that no guard reads, as a swap names
+/// its pool. The plan lands and says that nothing checks that account. The sender's mint keeps its
+/// guard in the same span.
+#[test]
+fn a_transfer_that_writes_an_account_of_an_unknown_kind_lands() {
+    let mut setup = setup().unwrap();
+    let pool = Address::new_unique();
+    set_account(&mut setup.svm, &pool, Address::new_unique(), vec![5; 16]).unwrap();
+    let mut transfer = setup.transfer();
+    transfer.accounts.push(meta(&pool, AccountRole::Writable));
+
+    assert_refused(setup.plan(vec![transfer.clone(), setup.mint_to_thief()]));
+
+    let plan = setup.plan(vec![transfer]).unwrap();
+    send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
+
+    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
+    assert_eq!(
+        plan.intents.first().and_then(|intent| intent.guarantees.last()).map(String::as_str),
+        Some(sdp_intents_render::REMOTE_BUILD)
+    );
+}
+
 #[test]
 fn refuses_a_mint_with_the_senders_mint_authority() {
     let setup = setup().unwrap();

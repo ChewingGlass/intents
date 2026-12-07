@@ -19,6 +19,7 @@ mod time;
 mod values;
 
 pub use error::RenderError;
+pub use guarantee::REMOTE_BUILD;
 pub use intent::{checks_text, flow_text, network_name, printable, sol, MessagePart};
 pub use names::{Name, NameSource};
 pub use stated::{

@@ -114,7 +114,7 @@ mod tests {
         let accounts = [before];
         let inputs = GuardInputs {
             conditions: conditions.to_vec(),
-            remote: false,
+            remote: None,
             accounts: &accounts,
             named_atas: Vec::new(),
             payers: Payers { fee: &PAYER, rent: &PAYER },

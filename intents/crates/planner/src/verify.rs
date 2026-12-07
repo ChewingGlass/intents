@@ -643,6 +643,8 @@ mod tests {
 
     use super::*;
     use crate::instruction::AccountMeta;
+    use sdp_intents_render::REMOTE_BUILD;
+
     use crate::test_support::{account, Compiled, PAYER};
 
     const FROM: &str = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
@@ -814,6 +816,83 @@ mod tests {
                 format!("At least 0.25 SOL arrives in {TO}"),
             ]
         );
+    }
+
+    /// The SOL transfer with the test vault kind, and `conditions` first among its postconditions. A
+    /// remote build names an endpoint and the programs that it may call in place of the recipe.
+    fn sol_transfer(remote: bool, conditions: &str) -> Compiled {
+        let source = include_str!("../../../definitions/chewing.glass/implementations/system/token/transfer.json");
+        let (head, rest) = source.split_once("  \"recipe\": {").unwrap();
+        let (_, tail) = rest.split_once("  \"postConditions\": [").unwrap();
+        let source = match remote {
+            true => format!(
+                r#"{head}  "recipe": {{ "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" }},
+  {KINDS},
+  "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"] }}, {conditions}{tail}"#
+            ),
+            false => source
+                .replace("\n  \"postConditions\": [", &format!("\n  {KINDS},\n  \"postConditions\": [{conditions}")),
+        };
+
+        Compiled::compile(
+            &source.replace(r#""sdp-intents@1.8""#, r#""sdp-intents@1.9""#),
+            crate::test_support::SYSTEM_TRANSFER,
+        )
+    }
+
+    /// The sentences of `noOtherOutflows` and `noAuthorityChange` for the sender, which counts
+    /// accounts by kind.
+    fn kind_sentences(remote: bool, sets: bool) -> Vec<String> {
+        let passes = match sets {
+            true => r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.mint}" } },"#,
+            false => "",
+        };
+        let conditions = format!(r#"{passes}{{ "noAuthorityChange": {{ "account": "{{inputs.from}}" }} }},"#);
+        let compiled = sol_transfer(remote, &conditions);
+        let from = account(FROM);
+
+        Values::new(&recipe(&compiled, &from), &NoAccounts)
+            .guarantees()
+            .unwrap()
+            .into_iter()
+            .filter(|sentence| {
+                sentence.starts_with(&format!("No other SOL or token leaves {FROM}"))
+                    || sentence.starts_with(&format!("{FROM} keeps"))
+            })
+            .collect()
+    }
+
+    /// A rebuilt recipe keeps its wording. A remote build names only the kinds that the registry
+    /// knows, and its list ends with what the guards leave unchecked.
+    #[test]
+    fn a_remote_builds_guarantees_count_only_known_kinds() {
+        let tokens =
+            "its token accounts keep their owner and close authority without granting any new or larger delegation";
+        let kinds = "mint, stake, nonce, upgrade, lookup table, vote and test vault";
+        let outflows = |known: &str| {
+            format!("No other SOL or token leaves {FROM}, nor SOL from an account{known} that it can withdraw or close, except account rent, and {tokens}")
+        };
+        let keeps = |scope: &str| format!("{FROM} keeps its {kinds} authorities{scope}, and {tokens}");
+
+        assert_eq!(kind_sentences(false, false), [outflows(""), keeps("")]);
+        assert_eq!(kind_sentences(false, true), [outflows(""), keeps(" that this intent does not pass on")]);
+        assert_eq!(kind_sentences(true, false), [outflows(" of a known kind"), keeps(" that the registry knows")]);
+        assert_eq!(
+            kind_sentences(true, true),
+            [outflows(" of a known kind"), keeps(" that the registry knows and that this intent does not pass on")]
+        );
+
+        let guarantees = |remote| {
+            let compiled = sol_transfer(remote, "");
+            let from = account(FROM);
+
+            Values::new(&recipe(&compiled, &from), &NoAccounts).guarantees().unwrap()
+        };
+        let remote = guarantees(true);
+
+        assert_eq!(remote.last().map(String::as_str), Some(REMOTE_BUILD));
+        assert_eq!(remote.iter().filter(|sentence| *sentence == REMOTE_BUILD).count(), 1);
+        assert!(!guarantees(false).iter().any(|sentence| sentence == REMOTE_BUILD));
     }
 
     /// A `setsAuthority` names the change, so the authority must pass to the key that it names.
