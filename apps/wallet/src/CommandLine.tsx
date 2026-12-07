@@ -39,7 +39,7 @@ import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
 
 interface Props {
-  inputRef: RefObject<HTMLInputElement | null>;
+  inputRef: RefObject<HTMLTextAreaElement | null>;
   text: string;
   parsed: Parsed;
   context: CommandContext<WalletState>;
@@ -77,8 +77,41 @@ const CLOSED: BoxState = {
   chosen: null,
 };
 
+/// The box shows this many lines of a long command, and then scrolls.
+const MAX_LINES = 4;
+
+/// The height of `text` in the box as the box wraps it, with no room under it.
+function wrappedHeight(box: HTMLTextAreaElement, text: string): number {
+  const { value, style } = box;
+  const { height, paddingBottom } = style;
+  style.height = "0px";
+  style.paddingBottom = "0px";
+  box.value = text;
+  const measured = box.scrollHeight;
+  box.value = value;
+  style.height = height;
+  style.paddingBottom = paddingBottom;
+  return measured;
+}
+
+/// Scrolls the box so that the caret's line shows, and the ghost text too for a caret at the end.
+/// The box does this for a caret that the person moves, but not for one that a script sets.
+function revealCaret(box: HTMLTextAreaElement, overlay: HTMLDivElement | null, at: number) {
+  const line = Number.parseFloat(getComputedStyle(box).lineHeight);
+  const caretBottom = wrappedHeight(box, box.value.slice(0, at));
+
+  box.setSelectionRange(at, at);
+  if (at === box.value.length) {
+    box.scrollTop = box.scrollHeight;
+    return;
+  }
+
+  const lowest = caretBottom + underlineRoom(overlay) - box.clientHeight;
+  box.scrollTop = Math.min(Math.max(box.scrollTop, lowest), caretBottom - line);
+}
+
 /// Where the caret goes once React writes new text.
-function useCaretTarget(inputRef: RefObject<HTMLInputElement | null>) {
+function useCaretTarget(inputRef: RefObject<HTMLTextAreaElement | null>) {
   const target = useRef<number | null>(null);
 
   useLayoutEffect(() => {
@@ -87,14 +120,48 @@ function useCaretTarget(inputRef: RefObject<HTMLInputElement | null>) {
     if (at === null || input === null) return;
 
     target.current = null;
-    input.setSelectionRange(at, at);
+    revealCaret(input, overlayOf(input), at);
   });
 
   return target;
 }
 
+/// The overlay sits just before the box.
+const overlayOf = (box: HTMLTextAreaElement) =>
+  box.previousElementSibling instanceof HTMLDivElement ? box.previousElementSibling : null;
+
+/// The room under the last line that its underline takes: the overlay's bottom padding.
+const underlineRoom = (overlay: HTMLDivElement | null) =>
+  overlay === null ? 0 : Number.parseFloat(getComputedStyle(overlay).paddingBottom);
+
+/// The box grows to fit the command and its ghost text, up to `MAX_LINES` lines. Room under the
+/// text for the last underline and the ghost's extra lines lets the box scroll to the ghost's end,
+/// with each ghost line under the same typed line.
+function useFittedBox(
+  inputRef: RefObject<HTMLTextAreaElement | null>,
+  overlay: RefObject<HTMLDivElement | null>
+) {
+  useLayoutEffect(() => {
+    const box = inputRef.current;
+    const shown = overlay.current;
+    if (box === null || shown === null) return;
+
+    const room = underlineRoom(shown);
+    const most = Number.parseFloat(getComputedStyle(box).lineHeight) * MAX_LINES;
+    const text = wrappedHeight(box, box.value);
+    box.style.height = "0px";
+    const ghost = shown.scrollHeight - room;
+    box.style.paddingBottom = `${room + Math.max(0, ghost - text)}px`;
+    box.style.height = `${Math.min(Math.max(text, ghost), most) + room}px`;
+    shown.scrollTop = box.scrollTop;
+  });
+}
+
+/// The command as one line. Enter never writes a newline, and a pasted one becomes a space.
+const oneLine = (text: string) => text.replace(/\r\n|\r|\n/g, " ");
+
 /// ⌘K or Ctrl+K moves the focus to the bar from anywhere on the page.
-function useFocusShortcut(inputRef: RefObject<HTMLInputElement | null>) {
+function useFocusShortcut(inputRef: RefObject<HTMLTextAreaElement | null>) {
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
       if (event.key.toLowerCase() !== "k" || !(event.metaKey || event.ctrlKey)) return;
@@ -220,7 +287,7 @@ function useCommandBox(props: Props) {
 
 type Box = ReturnType<typeof useCommandBox>;
 
-function onArrow(event: KeyboardEvent<HTMLInputElement>, box: Box) {
+function onArrow(event: KeyboardEvent<HTMLTextAreaElement>, box: Box) {
   event.preventDefault();
   const up = event.key === "ArrowUp";
   if (box.box.browsing >= 0 || !box.listShown) box.walkHistory(up ? 1 : -1);
@@ -252,7 +319,7 @@ function enterKey(props: Props, box: Box) {
   else if (result.kind === "sign") props.flow.sign();
 }
 
-function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
+function onKey(event: KeyboardEvent<HTMLTextAreaElement>, props: Props, box: Box) {
   if (props.flow.phase !== "draft") return;
 
   switch (event.key) {
@@ -280,7 +347,9 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
   }
 }
 
-const TYPE = "type-body-lg py-xs max-sm:type-body-md";
+const TYPE = "type-body-lg max-sm:type-body-md";
+/// The box and the overlay wrap a long command at the same places.
+const WRAP = "whitespace-pre-wrap [overflow-wrap:break-word]";
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
 function CommandInput({
@@ -296,50 +365,57 @@ function CommandInput({
 }) {
   const overlay = useRef<HTMLDivElement>(null);
   const draft = command.flow.phase === "draft";
-  const followScroll = (input: HTMLInputElement) => {
-    if (overlay.current !== null) overlay.current.scrollLeft = input.scrollLeft;
+  const followScroll = (input: HTMLTextAreaElement) => {
+    if (overlay.current !== null) overlay.current.scrollTop = input.scrollTop;
   };
-  const caretFrom = (input: HTMLInputElement) => input.selectionStart ?? input.value.length;
+  const caretFrom = (input: HTMLTextAreaElement) => input.selectionStart ?? input.value.length;
   const { listShown } = box;
+  useFittedBox(command.inputRef, overlay);
 
   return (
     <div className="flex min-h-14 items-center gap-sm rounded-lg border border-default bg-elevated py-2xs ps-lg pe-2xs shadow-elevation-1 focus-within:border-brand max-sm:min-h-12 max-sm:ps-md">
       <RiArrowRightLine aria-hidden className="size-icon-sm shrink-0 text-subtle max-sm:hidden" />
-      <div className="relative min-w-0 flex-1">
-        <Overlay
-          ref={overlay}
-          text={command.text}
-          parsed={command.parsed}
-          hint={box.hint}
-          ghost={box.atEnd && draft}
-        />
-        <input
-          ref={command.inputRef}
-          role="combobox"
-          aria-label="Command"
-          aria-autocomplete="list"
-          aria-expanded={listShown}
-          aria-controls={listId}
-          aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
-          autoComplete="off"
-          spellCheck={false}
-          readOnly={!draft}
-          placeholder={command.placeholder}
-          value={command.text}
-          className={`relative w-full border-0 bg-transparent text-strong outline-none placeholder:text-muted ${TYPE}`}
-          onChange={(event) => box.type(event.currentTarget.value, caretFrom(event.currentTarget))}
-          onSelect={(event) => {
-            const caret = caretFrom(event.currentTarget);
-            box.setBox((current) =>
-              current.caret === caret ? current : { ...current, caret, chosen: null }
-            );
-            followScroll(event.currentTarget);
-          }}
-          onScroll={(event) => followScroll(event.currentTarget)}
-          onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
-          onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: FIRST }))}
-          onKeyDown={(event) => onKey(event, command, box)}
-        />
+      <div className="min-w-0 flex-1 pt-xs">
+        <div className="relative">
+          <Overlay
+            ref={overlay}
+            text={command.text}
+            parsed={command.parsed}
+            hint={box.hint}
+            ghost={box.atEnd && draft}
+          />
+          <textarea
+            ref={command.inputRef}
+            role="combobox"
+            aria-label="Command"
+            aria-autocomplete="list"
+            aria-expanded={listShown}
+            aria-controls={listId}
+            aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
+            rows={1}
+            autoComplete="off"
+            spellCheck={false}
+            readOnly={!draft}
+            placeholder={command.placeholder}
+            value={command.text}
+            className={`relative block w-full resize-none overflow-y-auto border-0 bg-transparent text-strong outline-none [scrollbar-width:none] placeholder:text-muted ${WRAP} ${TYPE}`}
+            onChange={(event) => {
+              const input = event.currentTarget;
+              const caret = oneLine(input.value.slice(0, caretFrom(input))).length;
+              box.type(oneLine(input.value), caret);
+            }}
+            onSelect={(event) => {
+              const caret = caretFrom(event.currentTarget);
+              box.setBox((current) =>
+                current.caret === caret ? current : { ...current, caret, chosen: null }
+              );
+            }}
+            onScroll={(event) => followScroll(event.currentTarget)}
+            onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
+            onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: FIRST }))}
+            onKeyDown={(event) => onKey(event, command, box)}
+          />
+        </div>
       </div>
       <kbd className="shrink-0 rounded-xs border border-default bg-emphasized px-1.5 py-0.5 type-mono-xs text-subtle max-sm:hidden">
         {SHORTCUT}
@@ -436,7 +512,7 @@ function Overlay(props: {
     <div
       ref={props.ref}
       aria-hidden
-      className={`pointer-events-none absolute inset-0 overflow-hidden whitespace-pre ${TYPE}`}
+      className={`pointer-events-none absolute inset-0 overflow-hidden pb-xs ${WRAP} ${TYPE}`}
     >
       {words.map((word, index) => {
         const role = props.parsed.roles[index]?.kind ?? "extra";

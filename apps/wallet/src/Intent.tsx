@@ -80,7 +80,7 @@ function useCommand(props: Props) {
   const [fits, setFits] = useState<CommandContext["fits"]>(NO_FITS);
   const placedFits = useRef(new Set<string>());
   const [landed, setLanded] = useState<LandedCommand | null>(null);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
   const vaultHistory = useHistory(props.wallet.vault);
   const context: CommandContext<WalletState> = {
     wallet: props.wallet,
