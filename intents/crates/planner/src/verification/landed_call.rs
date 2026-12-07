@@ -68,10 +68,6 @@ enum CallKind {
     Authorize,
 }
 
-/// The layout before the guard places: the rent cap, the counts of guarded accounts, snapshots, built
-/// instructions, and checks, then the expiry.
-const LEGACY_LAYOUT_LEN: usize = 8 + 4 + 8;
-
 const CALLS: [(&str, CallKind); 5] = [
     ("verify_intent", CallKind::Verify),
     ("check_intent", CallKind::Check),
@@ -93,16 +89,14 @@ impl<'d> LandedCall<'d> {
             Some(CallKind::Verify) => {
                 let accounts: Vec<AccountMeta> = accounts.iter().map(meta).collect();
 
-                Self::verify(data, accounts.clone()).or_else(|_| Self::legacy_verify(data, accounts)).map(Some)
+                Self::verify(data, accounts).map(Some)
             }
             Some(kind @ (CallKind::Check | CallKind::Authorize)) => {
                 let sysvar = meta(&INSTRUCTIONS_SYSVAR);
                 let accounts: Vec<AccountMeta> = core::iter::once(sysvar).chain(accounts.iter().map(meta)).collect();
                 let authorizes = kind == CallKind::Authorize;
 
-                Self::check(data, accounts.clone(), authorizes, SEGMENT_LAYOUT_LEN)
-                    .or_else(|_| Self::check(data, accounts, authorizes, LEGACY_LAYOUT_LEN))
-                    .map(Some)
+                Self::check(data, accounts, authorizes).map(Some)
             }
         }
     }
@@ -129,54 +123,17 @@ impl<'d> LandedCall<'d> {
         })
     }
 
-    /// `verify_intent`'s arguments in the layout before the guard places ([`LEGACY_LAYOUT_LEN`]),
-    /// so a page reads a call that landed before the registry evaluated its own guards.
-    fn legacy_verify(data: &'d [u8], accounts: Vec<AccountMeta>) -> Result<Self, VerifyError> {
-        let bad = || VerifyError::BadVerifyIntent(0);
-        let mut reader = Reader(data.get(8..).ok_or_else(bad)?);
-        let intent = reader.bytes().ok_or_else(bad)?;
-        let _builder_roles = reader.bytes().ok_or_else(bad)?;
-        let outputs = reader.bytes().ok_or_else(bad)?;
-        let bumps = reader.bytes().ok_or_else(bad)?;
-        let _builder_bumps = reader.bytes().ok_or_else(bad)?;
-        let layout = reader.array::<LEGACY_LAYOUT_LEN>().ok_or_else(bad)?;
-        let _flow = reader.bytes().ok_or_else(bad)?;
-        let nested = reader.bytes().ok_or_else(bad)?;
-
-        if !reader.0.is_empty() {
-            return Err(bad());
-        }
-
-        Ok(Self {
-            intent,
-            outputs,
-            bumps,
-            rent_cap: layout.first_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes)).ok_or_else(bad)?,
-            expires_at: layout.last_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes)).ok_or_else(bad)?,
-            nested,
-            book: None,
-            hints: None,
-            accounts,
-            authorization: None,
-        })
-    }
-
-    /// The registry's `CheckArgs` with a layout of `layout_len` bytes, then for an authorization the
-    /// owner, the signature, and the suffix. A check states no rent cap in its text: a bunker's
+    /// The registry's `CheckArgs`, then for an authorization the owner, the signature, and the
+    /// suffix. A check states no rent cap in its text: a bunker's
     /// suffix states it.
-    fn check(
-        data: &'d [u8],
-        accounts: Vec<AccountMeta>,
-        authorizes: bool,
-        layout_len: usize,
-    ) -> Result<Self, VerifyError> {
+    fn check(data: &'d [u8], accounts: Vec<AccountMeta>, authorizes: bool) -> Result<Self, VerifyError> {
         let bad = || VerifyError::BadVerifyIntent(0);
         let mut reader = Reader(data.get(8..).ok_or_else(bad)?);
         let intent = reader.bytes().ok_or_else(bad)?;
         let outputs = reader.bytes().ok_or_else(bad)?;
         let bumps = reader.bytes().ok_or_else(bad)?;
         let _builder_bumps = reader.bytes().ok_or_else(bad)?;
-        let layout = reader.take(layout_len).ok_or_else(bad)?;
+        let layout = reader.take(SEGMENT_LAYOUT_LEN).ok_or_else(bad)?;
         let _chain_len = reader.array::<1>().ok_or_else(bad)?;
         let _instructions = reader.bytes().ok_or_else(bad)?;
         let nested = reader.bytes().ok_or_else(bad)?;

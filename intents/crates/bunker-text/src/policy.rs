@@ -252,7 +252,7 @@ mod tests {
     }
 
     #[test]
-    fn existing_lookups_default_without_a_migration() {
+    fn a_zero_maximum_age_reads_as_the_default() {
         let mut bytes = [WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &[7; 32], &[255], &[0; 6]].concat();
         assert_eq!(WalletPolicy::parse(&bytes).unwrap().maximum(), MessageAge::DEFAULT);
         bytes[42..46].copy_from_slice(&86_400u32.to_le_bytes());
