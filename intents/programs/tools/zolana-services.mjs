@@ -1,5 +1,7 @@
 // Runs Zolana's Photon indexer and prover against a surfnet, in the foreground, until it is stopped.
-// Photon indexes from the surfnet's current slot, because a mainnet fork starts far past slot 0.
+// Photon indexes from the surfnet's confirmed slot, because a mainnet fork starts far past slot 0.
+// The finalized slot of a new surfnet can come before the fork, and the surfnet then asks mainnet for
+// that block.
 // The prover fetches each proving key on first use into `intents/target/zolana/proving-keys`.
 //
 //   node programs/tools/zolana-services.mjs [rpc]
@@ -14,7 +16,7 @@ const TARGET = new URL("../../target/zolana/", import.meta.url).pathname;
 const { binaries } = JSON.parse(readFileSync(new URL("./zolana-artifacts.json", import.meta.url), "utf8"));
 const binary = (role) => `${TARGET}${binaries.find((entry) => entry.role === role).asset}`;
 
-const slot = await rpcClient(RPC)("getSlot", []);
+const slot = await rpcClient(RPC)("getSlot", [{ commitment: "confirmed" }]);
 mkdirSync(`${TARGET}proving-keys`, { recursive: true });
 
 const children = [
