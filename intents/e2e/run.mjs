@@ -609,15 +609,19 @@ const FLOWS = {
       [payer, sender],
     );
     const usdcSpent = usdcBefore - (await tokenAmount(rpc, sender.address, USDC));
-    expect(usdcSpent === 100_000_000n, `the sender deposited 100 USDC${usdcSpent === 100_000_000n ? "" : `: ${usdcSpent} of ${usdcBefore}`}`);
     const sharesGained = (await tokenAmount(rpc, sender.address, KAMINO_USDC_SHARES)) - sharesBefore;
+    // The vault mints whole base units of shares and takes only their price, so it can leave the owner
+    // less than the price of one base unit.
+    const unspent = 100_000_000n - usdcSpent;
+    const withinOneShare = usdcSpent <= 100_000_000n && sharesGained > 0n && unspent * sharesGained < usdcSpent;
+    expect(withinOneShare, `the sender deposited 100 USDC, or less by under the price of one base unit of shares${withinOneShare ? "" : `: ${usdcSpent} for ${sharesGained} shares`}`);
     const kaminoLanded = await landedOf(kaminoDeposit);
     const reported = kaminoLanded.intents[0].outputs;
     expect(
       reported.sharesMinted?.amount === sharesGained.toString() && reported.sharesMinted.mint === KAMINO_USDC_SHARES,
       `DepositResultEvent reports the ${reported.sharesMinted?.uiAmountString} shares that the share account gained`,
     );
-    expect(reported.assetsDeposited?.uiAmountString === "100", "and the 100 USDC that left the owner");
+    expect(reported.assetsDeposited?.amount === usdcSpent.toString(), "and the USDC that left the owner");
     log(`    the landed read's RPC calls: ${JSON.stringify(kaminoLanded.rpcCalls)}`);
     const kaminoTransaction = await rpc("getTransaction", [
       kaminoDeposit.signature,
