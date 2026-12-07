@@ -1,8 +1,13 @@
 //! Signs and sends transactions. A signer signs the serialized message, of any version.
 
+use std::time::Duration;
+
 use solana_commitment_config::CommitmentConfig;
 use solana_keypair::Keypair;
 use solana_rpc_client::rpc_client::SerializableMessage;
+use solana_rpc_client_api::client_error::Error as RpcClientError;
+use solana_rpc_client_api::config::RpcSendTransactionConfig;
+use solana_rpc_client_api::request::RpcError;
 use solana_signature::Signature;
 use solana_signer::Signer as _;
 use solana_transaction::versioned::VersionedTransaction;
@@ -12,6 +17,13 @@ use sdp_intents_planner::{ProviderSignature, Transaction};
 use crate::message::{MessageVersion, WireMessage};
 use crate::relay::{runs_only_approved_text, ApprovedText, Relay};
 use crate::{Client, ClientError};
+
+/// The wait before the first status read. Each later read waits twice as long, up to
+/// [`MAX_STATUS_WAIT`]. A surfnet lands a transaction in one short slot.
+const FIRST_STATUS_WAIT: Duration = Duration::from_millis(20);
+/// The longest wait between two status reads. The RPC client's `send_and_confirm_transaction`
+/// waits this long before every read.
+const MAX_STATUS_WAIT: Duration = Duration::from_millis(500);
 
 struct ExactMessage<'a>(&'a WireMessage);
 
@@ -31,7 +43,7 @@ impl Client {
     pub fn send(&self, transaction: &Transaction, signers: &[&Keypair]) -> Result<Signature, ClientError> {
         let message = WireMessage::compile(transaction, self.recent_blockhash()?, MessageVersion::V1, &[])?;
 
-        Ok(self.rpc.send_and_confirm_transaction(&sign(&message, signers, &[])?)?)
+        self.send_and_confirm(&sign(&message, signers, &[])?)
     }
 
     /// Signs a serialized message, such as the one that `prepare` returns, and sends it. Each
@@ -42,12 +54,42 @@ impl Client {
         signers: &[&Keypair],
         presigned: &[ProviderSignature],
     ) -> Result<Signature, ClientError> {
-        Ok(self.rpc.send_and_confirm_transaction(&sign_message(message, signers, presigned)?)?)
+        self.send_and_confirm(&sign_message(message, signers, presigned)?)
     }
 
     /// [`Client::send_presigned`] with no provider signatures.
     pub fn send_message(&self, message: &[u8], signers: &[&Keypair]) -> Result<Signature, ClientError> {
-        Ok(self.rpc.send_and_confirm_transaction(&sign_message(message, signers, &[])?)?)
+        self.send_and_confirm(&sign_message(message, signers, &[])?)
+    }
+
+    /// Sends `transaction` with a preflight at the client's commitment, then reads its status until
+    /// it lands at that commitment, fails, or its blockhash expires. The blockhash is read only at
+    /// the longest wait, so a transaction that lands soon costs no blockhash read.
+    fn send_and_confirm(&self, transaction: &VersionedTransaction) -> Result<Signature, ClientError> {
+        let commitment = self.rpc.commitment();
+        let config = RpcSendTransactionConfig {
+            preflight_commitment: Some(commitment.commitment),
+            ..RpcSendTransactionConfig::default()
+        };
+        let signature = self.rpc.send_transaction_with_config(transaction, config)?;
+        let blockhash = transaction.message.recent_blockhash();
+        let mut wait = FIRST_STATUS_WAIT;
+
+        loop {
+            std::thread::sleep(wait);
+
+            match self.rpc.get_signature_status_with_commitment(&signature, commitment)? {
+                Some(Ok(())) => return Ok(signature),
+                Some(Err(error)) => return Err(RpcClientError::from(error).into()),
+                None if wait < MAX_STATUS_WAIT => wait = wait.saturating_mul(2).min(MAX_STATUS_WAIT),
+                None if self.rpc.is_blockhash_valid(blockhash, CommitmentConfig::processed())? => {}
+                None => {
+                    let expired = format!("the blockhash of {signature} expired before it landed");
+
+                    return Err(RpcClientError::from(RpcError::ForUser(expired)).into());
+                }
+            }
+        }
     }
 
     pub fn recent_blockhash(&self) -> Result<solana_hash::Hash, ClientError> {
