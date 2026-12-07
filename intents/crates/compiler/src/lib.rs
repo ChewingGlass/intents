@@ -55,6 +55,8 @@ mod value_type;
 mod writer;
 
 #[cfg(test)]
+mod payment_tests;
+#[cfg(test)]
 mod test_support;
 
 pub use catalog::Catalog;

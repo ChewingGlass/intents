@@ -16,23 +16,23 @@ use anchor_lang::prelude::*;
 
 mod buffer;
 mod call;
-mod cpi;
 mod error;
 mod instructions;
 mod pool;
-#[cfg(feature = "private")]
+mod pool_cpi;
+#[cfg(feature = "test-private")]
 mod private;
 mod reader;
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 mod state;
 
 pub use buffer::BUFFER_SEED;
 pub use call::{execute_hash, EXECUTE_ACTION};
 pub use error::PrivateEarnError;
 pub use instructions::*;
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 pub use private::{CLUSTER, OWNER_SEED};
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 pub use state::*;
 
 declare_id!("7Bnvxty4UvuJbUzn7FsBkJu2KEUiqwTQNwndhZcRbS3t");
@@ -42,7 +42,7 @@ pub const RING_AUTH_SEED: &[u8] = b"ring_auth";
 
 // Anchor's `#[program]` reads no `#[cfg]` on one handler, so each build has its own module, and the
 // public handlers appear in both.
-#[cfg(not(feature = "private"))]
+#[cfg(not(feature = "test-private"))]
 #[program]
 pub mod private_earn {
     use super::*;
@@ -56,7 +56,7 @@ pub mod private_earn {
     }
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 #[program]
 pub mod private_earn {
     use super::*;

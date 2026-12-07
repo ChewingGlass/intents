@@ -70,7 +70,12 @@ fn propose_release_with(
     propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, &intents.steps, options)
 }
 
-pub(super) fn vote_on_release(setup: &Setup, intents: &ReleaseIntents, vote: Vote, fee_payer: &Address) -> Result<Plan, Failure> {
+pub(super) fn vote_on_release(
+    setup: &Setup,
+    intents: &ReleaseIntents,
+    vote: Vote,
+    fee_payer: &Address,
+) -> Result<Plan, Failure> {
     let documents = vote_documents(setup, vote, NEXT_INDEX, fee_payer)?;
     let witness = Witness {
         interface: &intents.flow.interface,

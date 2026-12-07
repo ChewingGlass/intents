@@ -288,36 +288,8 @@ fn checked<'d>(
     let chain = PassedAccounts::borrow(parts.chain)?;
     resolve(&mut recipe, &chain)?;
 
-    require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
-
-    let builder_signers = match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-        RecipeKind::Static => {
-            compare_static(&recipe, &chain, &parts.built, passed)?;
-            require!(static_recipe::outputs(&recipe)? == args.outputs, RegistryError::WrongOutputs);
-
-            Vec::new()
-        }
-        RecipeKind::Program => {
-            let hashed = program_recipe::call(&recipe, &chain, accounts.rent_payer.account(), stated_build)?;
-            require!(hashed.outputs == args.outputs, RegistryError::WrongOutputs);
-            require!(parts.built.len() == hashed.num_instructions, RegistryError::WrongSegmentLayout);
-
-            let section = section(&parts.built, passed)?;
-            require!(anchor_lang::sha256(&section) == hashed.instructions_hash, RegistryError::WrongInstructionsHash);
-            require!(
-                hashed.signers.iter().all(|signer| signs(&parts.built, passed, signer)),
-                RegistryError::UnsignedBuilderSigner
-            );
-
-            hashed.signers
-        }
-        RecipeKind::Remote
-        | RecipeKind::RemoteTransaction
-        | RecipeKind::Shielded
-        | RecipeKind::Flow
-        | RecipeKind::Read
-        | RecipeKind::RemoteOutputs => return Err(RegistryError::WrongRecipeKind.into()),
-    };
+    let build = SpanBuild { passed, stated_build, rent_payer: accounts.rent_payer.account() };
+    let builder_signers = build.verify(&recipe, &chain, &parts.built, args.outputs)?;
 
     // The System program writes the fee payer when the check writes the guards, and the
     // implementation's table can hold it.
@@ -352,6 +324,58 @@ fn checked<'d>(
     };
 
     Ok(Checked { recipe, returned })
+}
+
+struct SpanBuild<'v> {
+    passed: &'v [AccountView],
+    stated_build: &'v [u8],
+    rent_payer: &'v AccountView,
+}
+
+impl SpanBuild<'_> {
+    fn verify(
+        &self,
+        recipe: &Recipe<'_>,
+        chain: &PassedAccounts<'_>,
+        built: &[IndexedInstruction<'_>],
+        outputs: &[u8],
+    ) -> Result<Vec<SpecAddress>> {
+        let passed = self.passed;
+
+        require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
+
+        match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
+            RecipeKind::Static => {
+                compare_static(recipe, chain, built, passed)?;
+                require!(static_recipe::outputs(recipe)? == outputs, RegistryError::WrongOutputs);
+
+                Ok(Vec::new())
+            }
+            RecipeKind::Program => {
+                let hashed = program_recipe::call(recipe, chain, self.rent_payer, self.stated_build)?;
+                require!(hashed.outputs == outputs, RegistryError::WrongOutputs);
+                require!(built.len() == hashed.num_instructions, RegistryError::WrongSegmentLayout);
+
+                let section = section(built, passed)?;
+                require!(
+                    anchor_lang::sha256(&section) == hashed.instructions_hash,
+                    RegistryError::WrongInstructionsHash
+                );
+                require!(
+                    hashed.signers.iter().all(|signer| signs(built, passed, signer)),
+                    RegistryError::UnsignedBuilderSigner
+                );
+
+                Ok(hashed.signers)
+            }
+            RecipeKind::Remote
+            | RecipeKind::RemoteTransaction
+            | RecipeKind::Shielded
+            | RecipeKind::Flow
+            | RecipeKind::Read
+            | RecipeKind::RemoteOutputs => Err(RegistryError::WrongRecipeKind.into()),
+        }
+    }
 }
 
 /// The accounts of a check, and where it writes its guards.

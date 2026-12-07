@@ -8,11 +8,23 @@ license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
 
+[features]
+test-verifiers = [
+    "dep:bunker-register-verifier",
+    "dep:bunker-spend-large-verifier",
+    "dep:bunker-spend-small-verifier",
+]
+
 [dependencies]
+bunker-register-verifier = { path = "../../circuits/bunker-register/verifier", optional = true }
+bunker-spend-large-verifier = { path = "../../circuits/bunker-spend-large/verifier", optional = true }
+bunker-spend-small-verifier = { path = "../../circuits/bunker-spend-small/verifier", optional = true }
+solana-poseidon = "=4.0.0"
+
+[dev-dependencies]
 bunker-register-verifier = { path = "../../circuits/bunker-register/verifier" }
 bunker-spend-large-verifier = { path = "../../circuits/bunker-spend-large/verifier" }
 bunker-spend-small-verifier = { path = "../../circuits/bunker-spend-small/verifier" }
-solana-poseidon = "=4.0.0"
 
 [lints]
 workspace = true

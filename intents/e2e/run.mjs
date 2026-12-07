@@ -102,7 +102,10 @@ const startService = () =>
 const startWallet = () =>
   start(
     LOCAL_WALLET_BINARY,
-    ["--rpc", RPC, "--listen", WALLET_LISTEN, "--wallets", WALLETS, "--ring-indexer", RING_INDEXER, "--service", SERVICE],
+    [
+      "--rpc", RPC, "--listen", WALLET_LISTEN, "--wallets", WALLETS,
+      "--ring-indexer", RING_INDEXER, "--service", SERVICE, "--allow-unverified-signers",
+    ],
     `${WALLET}/health`,
   );
 
@@ -200,7 +203,7 @@ async function completeRedeem(waiting, admin, amount) {
   ]);
   // The administrator's key signs an instruction that no intent proves, so the request states the
   // wallet's development override, and the answer names it.
-  const sent = await wallet("/send", { message: message.toString("base64"), unverified: [0], unverifiedSigners: true });
+  const sent = await wallet("/development/send-unverified", { message: message.toString("base64"), unverified: [0] });
   expect(sent.signature !== undefined && sent.override === "unverifiedSigners", "Hastra's administrator completes the request");
 }
 

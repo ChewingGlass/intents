@@ -7,7 +7,7 @@
 //! registration at the leaf's address makes the second call fail.
 
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_proof::verify_registration;
+use sdp_intents_bunker_proof::test_verifiers::verify_registration;
 
 use crate::error::PrivateEarnError;
 use crate::state::{FreshLeaf, RegistrationV1, Users, REGISTRATION_SEED, USERS_SEED};

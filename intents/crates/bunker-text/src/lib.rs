@@ -20,8 +20,9 @@ pub use policy::{
 };
 pub use scope::{
     bunker_account_len, bunker_scope_text, candidate_keys, implementation_key, interface_key, organization_key,
-    organization_name_hash, permits, ExactVersion, ScopeEdit, ScopeEntry, ScopeError, ScopeKind, ScopeMode, ScopeRent,
-    ScopeRule, StoredScope, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET, SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
+    organization_name_hash, permits, ExactVersion, ScopeEdit, ScopeEffect, ScopeEntry, ScopeError, ScopeKind,
+    ScopeMode, ScopeRent, ScopeRule, StoredScope, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET,
+    SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
 };
 
 use alloc::format;

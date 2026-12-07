@@ -1,7 +1,7 @@
 // One command's signing: the preview of the text the owner signs, and the signing itself. The
-// service plans the text and renders the guarantees, so the page renders nothing of its own.
+// page verifies the command's canonical text and renders its guarantees before signing.
 
-import type { Answer, InterfaceDefinition, TextStep } from "@sdp/intents-client/service";
+import type { Answer, InterfaceDefinition } from "@sdp/intents-client/service";
 import type { CommandContext } from "@sdp/intents-command/context";
 import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
 import { type Matches, type MatchesCall, prepare } from "@sdp/intents-command/fill/prepare";
@@ -20,7 +20,7 @@ import { useLane } from "@/devnet/lanes";
 import { signOwnerText } from "@/devnet/owner";
 import { useDebounced } from "@/devnet/queries";
 import { useSession } from "@/devnet/session-context";
-import { type LandedAmount, landedAmount, type Movement, movementsOf } from "@/model/movements";
+import { type LandedAmount, landedAmount, type Movement } from "@/model/movements";
 import { inputAddresses } from "@/names";
 import { type Landed, landedOnDevnet } from "./data";
 
@@ -137,9 +137,14 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
       if (lane === null)
         return { kind: "problem", key: "", message: "No lane is free.", matches: prepared.matches };
 
-      const acting = { vault: session.bunker.vault, lane };
-      const answer = await plan(prepared.prepared.intent, acting);
+      const acting = {
+        vault: session.bunker.vault,
+        lane,
+        owner: session.owner.account.address,
+        relay: session.bunker.relay,
+      };
       const { newKeys, decimals, matched } = prepared.prepared;
+      const answer = await plan(prepared.prepared.intent, acting, newKeys);
       const { matches } = prepared;
       return { kind: "ready", planned: answer, newKeys, decimals, matched, matches };
     },
@@ -187,10 +192,14 @@ function previewOf(
   }
 
   const guarantees = data.planned.text.guarantees.flat();
-  const movements =
-    parsed.action === null
-      ? []
-      : movementsOf(parsed.action.definition, data.planned.intent.inputs, parsed.acting.address);
+  const reviewed = data.planned.authorization.execution;
+  const movements: Movement[] = (reviewed?.movements ?? []).map((movement) => ({
+    direction: movement.direction,
+    condition: movement.condition,
+    mintReference: movement.mintReference,
+    mint: movement.mint,
+    bound: { kind: "units", units: BigInt(movement.amount) },
+  }));
   const { newKeys, decimals, matched } = data;
   return {
     kind: "ready",
@@ -244,20 +253,16 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
     mutationFn: async (signed: Signing) => {
       const { ready } = signed;
       setTextSigned(false);
-      let textSignature = "";
-      const signText = async (step: TextStep) => {
-        textSignature = await signOwnerText(session.owner, step.text);
-        setTextSigned(true);
-        return textSignature;
-      };
-      const ran = await run(ready.planned, signText, ready.newKeys);
+      const textSignature = await signOwnerText(session.owner, ready.planned.authorization);
+      setTextSigned(true);
+      const ran = await run(ready.planned, textSignature, ready.newKeys);
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.bunker.vault, created);
 
       return landedCommand(signed, ran, textSignature);
     },
     onSuccess: (command, signed) => {
-      const kept = signed.ready.planned.text.keptOutputs ?? [];
+      const kept = signed.ready.planned.text.keptOutputs;
       onLanded(landedOnDevnet(command.display, command.signature, kept), command);
     },
   });

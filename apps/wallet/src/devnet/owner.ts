@@ -4,6 +4,7 @@
 
 import { verifySignature } from "@sdp/intents-client/browser-wallet";
 import { base58 } from "@sdp/intents-client/encoding";
+import type { OwnerReviewRequest, ReviewedAuthorization } from "@sdp/intents-verifier";
 
 export interface Owner {
   wallet: { name: string };
@@ -14,7 +15,11 @@ export interface Owner {
   signOwnTransaction: ((transaction: Uint8Array) => Promise<Uint8Array>) | null;
 }
 
-export async function signOwnerText(owner: Owner, text: string): Promise<string> {
+export async function signOwnerText(
+  owner: Owner,
+  authorization: ReviewedAuthorization<OwnerReviewRequest["kind"]>
+): Promise<string> {
+  const text = authorization.consume(owner.account.address);
   const message = new TextEncoder().encode(text);
   const signature = await owner.signMessage(message);
 

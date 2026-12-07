@@ -53,7 +53,20 @@ impl Build<'_, '_> {
             ..ImplementationDocV1::default()
         };
 
-        let recipe_kind = recipe.kind;
+        self.write_extensions(&mut writer, &recipe);
+
+        limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
+        let fixed = ImplementationDocV1 { pool: writer.pool(&self.pool), ..fixed };
+        let header = writer.header(DocumentKind::Implementation);
+        let bytes = crate::limits::written(writer.finish(&ImplementationDocV1 { header, ..fixed }), self.sink)?;
+        limits::check(self.sink, "", "bytes in the document", bytes.len(), limits::DOCUMENT_BYTES);
+
+        self.check_document(&bytes, recipe.kind, implements);
+
+        self.sink.is_empty().then_some(bytes)
+    }
+
+    fn write_extensions(&mut self, writer: &mut Writer, recipe: &Recipe) {
         let stable_build = recipe.stable_build;
 
         if recipe.kind == RecipeKind::Flow {
@@ -66,8 +79,8 @@ impl Build<'_, '_> {
             writer.extension(&flow);
         }
 
-        if let Some(shielded) = recipe.shielded {
-            writer.extension(&shielded);
+        if let Some(shielded) = &recipe.shielded {
+            writer.extension(shielded);
         }
 
         if recipe.kind == RecipeKind::Read {
@@ -88,7 +101,7 @@ impl Build<'_, '_> {
         }
 
         if self.lands() || stable_build || computes || binds {
-            let landed = self.landed_doc(&mut writer);
+            let landed = self.landed_doc(writer);
             writer.landed(&landed);
         }
 
@@ -130,16 +143,6 @@ impl Build<'_, '_> {
         if ensures {
             writer.raise_minor(ENSURE_MINOR);
         }
-
-        limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
-        let fixed = ImplementationDocV1 { pool: writer.pool(&self.pool), ..fixed };
-        let header = writer.header(DocumentKind::Implementation);
-        let bytes = crate::limits::written(writer.finish(&ImplementationDocV1 { header, ..fixed }), self.sink)?;
-        limits::check(self.sink, "", "bytes in the document", bytes.len(), limits::DOCUMENT_BYTES);
-
-        self.check_document(&bytes, recipe_kind, implements);
-
-        self.sink.is_empty().then_some(bytes)
     }
 
     fn check_document(&mut self, bytes: &[u8], kind: RecipeKind, implements: &InterfaceMatch<'_>) {

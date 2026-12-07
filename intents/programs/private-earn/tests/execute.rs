@@ -10,6 +10,7 @@ use anchor_v2_testing::{Keypair, Signer};
 use common::{discriminator, pda, vec_bytes, Refused, TestRing, Tested};
 use private_earn::{execute_hash, BUFFER_SEED, RING_AUTH_SEED};
 use sdp_intents_inner_intent::{InnerError, REGISTRY};
+use sdp_intents_spec::verify_args::SnapshotPlace;
 
 const PROGRAM: &[u8] = include_bytes!("../../target/deploy/private_earn.so");
 
@@ -18,7 +19,7 @@ const PROGRAM: &[u8] = include_bytes!("../../target/deploy/private_earn.so");
 fn check_data(name: &str, book: Option<[u8; 32]>) -> Tested<Vec<u8>> {
     let empty_vec = 0u32.to_le_bytes();
     let rent_cap = [0; 8];
-    let layout_counts = [0; 4];
+    let layout_counts = [0, 0, SnapshotPlace::Off.byte()];
     let expires_at = u64::MAX.to_le_bytes();
     let chain_len = [0];
     let labels = match book {
@@ -97,7 +98,7 @@ fn execute_refuses_the_buffer_as_rent_payer() -> Tested {
     Ok(())
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 mod private {
     use super::*;
     use anchor_lang::Discriminator;
@@ -105,7 +106,7 @@ mod private {
     use sdp_intents_inner_intent::SLOT_HASHES;
     use solana_account::Account;
 
-    const PROGRAM: &[u8] = include_bytes!("../../target/deploy/private/private_earn.so");
+    const PROGRAM: &[u8] = include_bytes!("../../target/local-test/private_earn.so");
     const RECENT_SLOT: u64 = 5;
 
     /// `execute_private` with no pool accounts, whose spend names the call, and a registration

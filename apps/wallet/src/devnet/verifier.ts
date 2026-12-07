@@ -1,7 +1,9 @@
 // `@sdp/intents-verifier` in the browser. The page derives the bunker's addresses itself, so a
 // service cannot have the wallet show another vault as the owner's.
 
-import { Verifier } from "@sdp/intents-verifier";
+import { type BunkerApproval, type OwnerReviewRequest, Verifier } from "@sdp/intents-verifier";
+
+import { RPC_URL } from "@/devnet/config";
 
 let loading: Promise<Verifier> | null = null;
 
@@ -27,4 +29,15 @@ export async function programAddress(
   seeds: readonly Uint8Array[]
 ): Promise<string> {
   return (await verifier()).programAddress(program, seeds);
+}
+
+export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
+  request: T,
+  candidate: string
+) {
+  return (await verifier()).reviewOwnerAuthorization(request, candidate, RPC_URL);
+}
+
+export async function approveBunkerRelay(message: Uint8Array, approval: BunkerApproval) {
+  return (await verifier()).approveBunkerRelay(message, RPC_URL, [approval]);
 }

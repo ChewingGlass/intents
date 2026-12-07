@@ -3,18 +3,17 @@
 //! the float, and the inner intent refills it, so a user takes out only what the vault pays in.
 //!
 //! [`OpenFloat::close`] walks every account of the call after it runs. So a buffer token account
-//! that the call creates counts from zero, and one that leaves the buffer fails. The buffer's own
-//! lamports count as one more balance. Only the amounts may change: a delegate or a close authority
-//! could take the float after the call.
+//! that the call creates starts with zero tokens. The buffer and its existing token accounts
+//! retain their lamports. Existing token accounts retain their program, identity and extensions.
 
 use alloc::vec::Vec;
 use core::ops::Range;
 
 use anchor_lang::prelude::*;
-#[cfg(feature = "private")]
-use sdp_intents_engine::token::MINT;
-use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, OWNER};
-#[cfg(feature = "private")]
+use sdp_intents_engine::token::{
+    TokenAccount, TokenIdentity, ACCOUNT_TYPE_ACCOUNT, CLOSE_AUTHORITY, DELEGATE, TOKEN_ACCOUNT_LEN,
+};
+#[cfg(feature = "test-private")]
 use sdp_intents_spec::mint::{mint_decimals, MintAccount};
 use sdp_intents_spec::Address as SpecAddress;
 
@@ -22,16 +21,16 @@ use crate::error::PrivateEarnError;
 
 pub const BUFFER_SEED: &[u8] = b"buffer";
 
-const MINT_AND_OWNER: Range<usize> = 0..64;
 /// The delegate, the state, the native reserve, the delegated amount, and the close authority.
 const AFTER_AMOUNT: Range<usize> = 72..165;
 const AFTER_AMOUNT_LEN: usize = 93;
 const STATE: usize = 108;
 const STATE_INITIALIZED: u8 = 1;
+const IMMUTABLE_OWNER_EXTENSION: [u8; 4] = [7, 0, 0, 0];
 /// The tag of a `COption` that holds nothing.
 const NONE_TAG: [u8; 4] = [0; 4];
 /// 0.01 SOL, the grid step of the buffer's lamports.
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 const LAMPORTS_GRID_STEP: u64 = 10_000_000;
 
 /// How much each balance of the buffer may gain in a call. None may lose.
@@ -41,7 +40,7 @@ pub(crate) enum FloatBound {
     /// At most one grid step: 0.01 of its token. A spend fixes its amounts in its proof, and a
     /// vault pays a little more by the time that the call lands, so the owner's note takes the
     /// amount rounded down. The step also limits what a page that sets a smaller note keeps.
-    #[cfg(feature = "private")]
+    #[cfg(feature = "test-private")]
     AtMostOneGridStep,
 }
 
@@ -49,27 +48,41 @@ pub(crate) enum FloatBound {
 #[must_use = "a float that opens must close after the call"]
 pub(crate) struct OpenFloat {
     lamports: u64,
-    token_accounts: Vec<(Address, BufferTokenAccount)>,
+    token_accounts: Vec<ProtectedTokenAccount>,
 }
 
-/// What the float reads of a token account that the buffer owns.
-#[derive(Clone, Copy, PartialEq, Eq)]
-struct BufferTokenAccount {
-    mint_and_owner: [u8; 64],
+struct ProtectedTokenAccount {
+    address: Address,
+    identity: TokenIdentity,
+    lamports: u64,
     amount: u64,
     after_amount: [u8; AFTER_AMOUNT_LEN],
+    extensions: TokenExtensions,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TokenExtensions {
+    None,
+    ImmutableOwner,
+    Preserve([u8; 32]),
+}
+
+impl TokenExtensions {
+    fn read(data: &[u8]) -> Self {
+        match data.get(TOKEN_ACCOUNT_LEN..) {
+            None | Some([] | [ACCOUNT_TYPE_ACCOUNT]) => Self::None,
+            Some([ACCOUNT_TYPE_ACCOUNT, tlv @ ..]) if tlv == IMMUTABLE_OWNER_EXTENSION => Self::ImmutableOwner,
+            Some(bytes) => Self::Preserve(anchor_lang::sha256(bytes)),
+        }
+    }
 }
 
 impl OpenFloat {
     /// Reads the buffer's lamports and each of its token accounts among `accounts`.
     pub(crate) fn open(buffer: &AccountView, accounts: &[AccountView]) -> Result<Self> {
-        let token_accounts = unique(accounts).try_fold(Vec::new(), |mut read, view| {
-            if let Some(account) = BufferTokenAccount::read(view, buffer.address())? {
-                read.push((*view.address(), account));
-            }
-
-            Ok::<_, Error>(read)
-        })?;
+        let token_accounts = unique(accounts)
+            .filter_map(|view| ProtectedTokenAccount::read(view, buffer.address()).transpose())
+            .collect::<Result<Vec<_>>>()?;
 
         Ok(Self { lamports: buffer.lamports(), token_accounts })
     }
@@ -81,23 +94,25 @@ impl OpenFloat {
         check_gain(self.lamports, buffer.lamports(), bound.lamports_step())?;
 
         let all_read_again =
-            self.token_accounts.iter().all(|(address, _)| accounts.iter().any(|view| view.address() == address));
+            self.token_accounts.iter().all(|before| accounts.iter().any(|view| *view.address() == before.address));
         require!(all_read_again, PrivateEarnError::WrongAccount);
 
         unique(accounts).try_for_each(|view| {
-            let before = self.token_accounts.iter().find(|(address, _)| address == view.address());
-            let after = BufferTokenAccount::read(view, buffer.address())?;
+            let before = self.token_accounts.iter().find(|before| before.address == *view.address());
+            let after = ProtectedTokenAccount::read(view, buffer.address())?;
 
-            match (before.map(|(_, before)| before), after) {
+            match (before, after) {
                 (Some(_), None) => Err(PrivateEarnError::AccountLeftBuffer.into()),
                 (None, None) => Ok(()),
                 (Some(before), Some(after)) => {
-                    require!(before.same_but_amount(&after), PrivateEarnError::FloatAuthorityChanged);
-                    check_gain(before.amount, after.amount, bound.token_step(view, accounts)?)
+                    before.check_identity(&after)?;
+                    check_gain(before.lamports, after.lamports, None)?;
+
+                    check_gain(before.amount, after.amount, bound.token_step(&after, accounts)?)
                 }
                 (None, Some(after)) => {
                     require!(after.is_plain(), PrivateEarnError::FloatAuthorityChanged);
-                    check_gain(0, after.amount, bound.token_step(view, accounts)?)
+                    check_gain(0, after.amount, bound.token_step(&after, accounts)?)
                 }
             }
         })
@@ -106,11 +121,14 @@ impl OpenFloat {
 
 impl FloatBound {
     /// The most that a token account may gain, or `None` for any gain.
-    #[cfg_attr(not(feature = "private"), allow(unused_variables, reason = "only the private build reads the accounts"))]
-    fn token_step(self, token_account: &AccountView, accounts: &[AccountView]) -> Result<Option<u64>> {
+    #[cfg_attr(
+        not(feature = "test-private"),
+        allow(unused_variables, reason = "only the private build reads the accounts")
+    )]
+    fn token_step(self, token_account: &ProtectedTokenAccount, accounts: &[AccountView]) -> Result<Option<u64>> {
         match self {
             FloatBound::NoDecrease => Ok(None),
-            #[cfg(feature = "private")]
+            #[cfg(feature = "test-private")]
             FloatBound::AtMostOneGridStep => grid_step(token_account, accounts).map(Some),
         }
     }
@@ -118,7 +136,7 @@ impl FloatBound {
     fn lamports_step(self) -> Option<u64> {
         match self {
             FloatBound::NoDecrease => None,
-            #[cfg(feature = "private")]
+            #[cfg(feature = "test-private")]
             FloatBound::AtMostOneGridStep => Some(LAMPORTS_GRID_STEP),
         }
     }
@@ -140,29 +158,41 @@ fn unique(accounts: &[AccountView]) -> impl Iterator<Item = &AccountView> {
         .map(|(_, view)| view)
 }
 
-impl BufferTokenAccount {
+impl ProtectedTokenAccount {
     /// The token account's fields, or `None` when the account is not a Token or Token-2022 account
     /// that `buffer` owns.
     fn read(view: &AccountView, buffer: &Address) -> Result<Option<Self>> {
         let data = view.try_borrow()?;
+        let program = SpecAddress(*view.owner().as_array());
 
-        if !is_token_account(&SpecAddress(*view.owner().as_array()), &data) || data.get(OWNER) != Some(buffer.as_ref())
-        {
+        let Some(token) = TokenAccount::parse(&program, &data) else { return Ok(None) };
+        let identity = token.identity().ok_or(PrivateEarnError::BadData)?;
+
+        if identity.authority.0 != *buffer.as_array() {
             return Ok(None);
         }
 
-        let field = |range: Range<usize>| data.get(range).ok_or(PrivateEarnError::BadData);
-        let amount = field(AMOUNT)?.first_chunk::<8>().ok_or(PrivateEarnError::BadData)?;
+        let after_amount = data.get(AFTER_AMOUNT).ok_or(PrivateEarnError::BadData)?;
 
         Ok(Some(Self {
-            mint_and_owner: field(MINT_AND_OWNER)?.try_into().map_err(|_| PrivateEarnError::BadData)?,
-            amount: u64::from_le_bytes(*amount),
-            after_amount: field(AFTER_AMOUNT)?.try_into().map_err(|_| PrivateEarnError::BadData)?,
+            address: *view.address(),
+            identity,
+            lamports: view.lamports(),
+            amount: token.balance().ok_or(PrivateEarnError::BadData)?,
+            after_amount: after_amount.try_into().map_err(|_| PrivateEarnError::BadData)?,
+            extensions: TokenExtensions::read(&data),
         }))
     }
 
-    fn same_but_amount(&self, other: &Self) -> bool {
-        self.mint_and_owner == other.mint_and_owner && self.after_amount == other.after_amount
+    fn check_identity(&self, other: &Self) -> Result<()> {
+        require!(
+            self.identity == other.identity
+                && self.after_amount == other.after_amount
+                && self.extensions == other.extensions,
+            PrivateEarnError::FloatAuthorityChanged
+        );
+
+        Ok(())
     }
 
     /// Initialized, with no delegate and no close authority, as a new token account is.
@@ -174,23 +204,27 @@ impl BufferTokenAccount {
         holds_none(DELEGATE)
             && holds_none(CLOSE_AUTHORITY)
             && field(STATE).and_then(|bytes| bytes.first()) == Some(&STATE_INITIALIZED)
+            && matches!(self.extensions, TokenExtensions::None | TokenExtensions::ImmutableOwner)
     }
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// 0.01 of the token of `token_account`, from its mint among `accounts`: 10^(decimals - 2), or 1
 /// for a mint of 2 decimals or fewer.
-fn grid_step(token_account: &AccountView, accounts: &[AccountView]) -> Result<u64> {
-    let data = token_account.try_borrow()?;
-    let mint = data.get(MINT).ok_or(PrivateEarnError::BadData)?;
-    let mint = accounts.iter().find(|view| view.address().as_ref() == mint).ok_or(PrivateEarnError::WrongAccount)?;
+fn grid_step(token_account: &ProtectedTokenAccount, accounts: &[AccountView]) -> Result<u64> {
+    let mint = accounts
+        .iter()
+        .find(|view| *view.address().as_array() == token_account.identity.mint.0)
+        .ok_or(PrivateEarnError::WrongAccount)?;
+
+    require!(*mint.owner().as_array() == token_account.identity.program.address().0, PrivateEarnError::WrongAccount);
     let decimals = decimals(mint).ok_or(PrivateEarnError::WrongAccount)?;
 
     Ok(10u64.checked_pow(u32::from(decimals.saturating_sub(2))).ok_or(PrivateEarnError::BadData)?)
 }
 
 /// The decimals of `mint`, or `None` when it is not a mint of either token program.
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 pub(crate) fn decimals(mint: &AccountView) -> Option<u8> {
     let data = mint.try_borrow().ok()?;
     let owner = SpecAddress(*mint.owner().as_array());
@@ -201,7 +235,7 @@ pub(crate) fn decimals(mint: &AccountView) -> Option<u8> {
 #[cfg(test)]
 mod tests {
     use anchor_lang::testing::AccountBuffer;
-    use sdp_intents_spec::token::{MINT, TOKEN_PROGRAM};
+    use sdp_intents_spec::token::{AMOUNT, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
 
     use super::*;
 
@@ -291,7 +325,7 @@ mod tests {
 
     /// A spend withdraws to the buffer, and the inner intent deposits it into a vault whose share
     /// account the call creates. The shares count from zero, so the call fails.
-    #[cfg(feature = "private")]
+    #[cfg(feature = "test-private")]
     #[test]
     fn a_token_account_that_the_call_creates_counts_from_zero() {
         let call = Call::new(missing_account());
@@ -300,7 +334,7 @@ mod tests {
         assert!(is(created, PrivateEarnError::FloatChanged));
     }
 
-    #[cfg(feature = "private")]
+    #[cfg(feature = "test-private")]
     #[test]
     fn a_gain_of_one_grid_step_passes() {
         let call = Call::new(token_account(5));
@@ -372,5 +406,47 @@ mod tests {
 
         let spent = call.run(|call| call.token_account.write_data(&token_data(6, 0)), FloatBound::NoDecrease);
         assert!(is(spent, PrivateEarnError::FloatDecreased));
+    }
+
+    #[test]
+    fn a_token_account_retains_its_lamports() {
+        let call = Call::new(account(TOKEN_ACCOUNT, TOKEN_2022_PROGRAM.0, &token_data(7, 0), 3_000_000));
+
+        let decreased = call.run(|call| call.token_account.set_lamports(2_500_000), FloatBound::NoDecrease);
+
+        assert!(is(decreased, PrivateEarnError::FloatDecreased));
+    }
+
+    #[test]
+    fn a_token_account_retains_its_token_program() {
+        let call = Call::new(token_account(7));
+
+        let changed = call.run(|call| call.token_account.set_owner(TOKEN_2022_PROGRAM.0), FloatBound::NoDecrease);
+
+        assert!(is(changed, PrivateEarnError::FloatAuthorityChanged));
+    }
+
+    #[test]
+    fn extension_policy_preserves_existing_bytes_and_limits_new_accounts() {
+        let with_extension = |tlv: &[u8]| [token_data(7, 0).as_slice(), &[ACCOUNT_TYPE_ACCOUNT], tlv].concat();
+        let immutable = with_extension(&[7, 0, 0, 0]);
+        let other = with_extension(&[8, 0, 1, 0, 0]);
+        let call = Call::new(account(TOKEN_ACCOUNT, TOKEN_2022_PROGRAM.0, &other, 3_000_000));
+        let changed =
+            call.run(|call| call.token_account.write_data(&with_extension(&[8, 0, 1, 0, 1])), FloatBound::NoDecrease);
+        assert!(is(changed, PrivateEarnError::FloatAuthorityChanged));
+
+        let initialize = |data: &[u8]| {
+            Call::new(missing_account()).run(
+                |call| {
+                    call.token_account.set_owner(TOKEN_2022_PROGRAM.0);
+                    call.token_account.set_data_len(u64::try_from(data.len()).unwrap());
+                    call.token_account.write_data(data);
+                },
+                FloatBound::NoDecrease,
+            )
+        };
+        assert!(initialize(&immutable).is_ok());
+        assert!(is(initialize(&other), PrivateEarnError::FloatAuthorityChanged));
     }
 }

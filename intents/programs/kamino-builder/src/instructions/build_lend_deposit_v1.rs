@@ -87,7 +87,16 @@ fn precondition(
     deposit: &Deposit,
 ) -> Result<Option<Refusal>> {
     let (balance, needed) = match liquidity {
-        Holding::Token => (token_account_amount(accounts.owner_asset_account)?.unwrap_or(0), deposit.amount),
+        Holding::Token => {
+            let balance = token_account_amount(
+                accounts.owner_asset_account,
+                accounts.owner,
+                accounts.asset,
+                &address(&reserve.liquidity.token_program),
+            )?;
+
+            (balance.unwrap_or_default().raw(), deposit.amount)
+        }
         Holding::Sol(wrapped) => (deposit.owner_lamports, wrapped.lamports_needed(deposit.amount)?),
     };
     let total_after = reserve::total_liquidity(reserve).and_then(|total| total.checked_add(u128::from(deposit.amount)));

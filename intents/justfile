@@ -77,9 +77,9 @@ e2e-squads rpc="http://127.0.0.1:8899": build-programs
     node programs/tools/deploy-surfnet.mjs {{rpc}}
     node e2e/squads.mjs {{rpc}}
 
-# The ring program with the bunker's private instructions, in `programs/target/deploy/private`.
+# The ring program for local tests, in `programs/target/local-test`.
 build-private-earn:
-    cd programs && cargo build-sbf --manifest-path private-earn/Cargo.toml --features private --sbf-out-dir target/deploy/private
+    INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml --features test-private --sbf-out-dir target/local-test -- --locked
 
 # The bunker circuits' builds and proving keys, under each circuit's `target/xark`. The setup is
 # seeded, so the keys match the committed verifiers (`circuits/*/verifier`). Anyone can forge a

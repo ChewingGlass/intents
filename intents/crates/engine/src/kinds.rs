@@ -16,6 +16,7 @@ pub struct DeclaredKind<'a> {
     pub discriminator: &'a [u8],
     pub data_len: u16,
     authorities: &'a [AuthorityV1],
+    literal_owner: bool,
     implementation: Implementation<'a>,
 }
 
@@ -40,6 +41,10 @@ impl<'a> DeclaredKind<'a> {
         let length_fits = self.data_len == 0 || usize::from(self.data_len) == data.len();
 
         self.owner == *owner && length_fits && data.starts_with(self.discriminator)
+    }
+
+    pub fn covers_remote_layout(&self) -> bool {
+        self.literal_owner && (self.data_len > 0 || !self.discriminator.is_empty())
     }
 
     pub fn authorities(&self) -> impl Iterator<Item = Result<DeclaredAuthority<'a>, EngineError>> + 'a {
@@ -79,6 +84,7 @@ impl<'a> Recipe<'a> {
                 discriminator: implementation.text(kind.discriminator)?,
                 data_len: kind.data_len.get(),
                 authorities: implementation.kind_authorities(kind)?,
+                literal_owner: ValueRef::try_from(kind.owner)?.source == sdp_intents_spec::ValueSource::Address,
                 implementation,
             })
         })

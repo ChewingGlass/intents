@@ -59,11 +59,25 @@ fn refusal(accounts: &BuildWithdrawV1, withdrawal: &BuildWithdrawV1Args<'_>) -> 
         return Ok(Some(refusal));
     }
 
-    if token_account_amount(&accounts.owner_share_account)?.unwrap_or(0) < withdrawal.shares {
+    let balance = token_account_amount(
+        &accounts.owner_share_account,
+        accounts.owner.address(),
+        accounts.market.share_mint.address(),
+        &TOKEN,
+    )?;
+
+    if balance.unwrap_or_default().raw() < withdrawal.shares {
         return Ok(Some(Refusal::InsufficientShares));
     }
 
-    let liquidity = token_account_amount(&accounts.market.liquidity_vault)?.unwrap_or(0);
+    let liquidity = token_account_amount(
+        &accounts.market.liquidity_vault,
+        accounts.market.liquidity.address(),
+        accounts.market.asset.address(),
+        &TOKEN,
+    )?
+    .unwrap_or_default()
+    .raw();
 
     Ok((liquidity < withdrawal.min_amount).then_some(Refusal::InsufficientLiquidity))
 }

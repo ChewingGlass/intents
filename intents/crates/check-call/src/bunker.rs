@@ -7,16 +7,16 @@ mod relayed;
 mod scope;
 mod settings;
 pub use cancel::cancel_call;
+pub use scope::{scope_call, ScopeChange};
 pub use sdp_intents_bunker_text::{
     BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
     LANES,
 };
-pub use scope::{scope_call, ScopeChange};
 pub use sdp_intents_bunker_text::{ScopeEntry, ScopeMode, ScopeRule, StoredScope};
 pub use settings::{settings_call, Settings};
 mod wallet;
 
-pub use compact::compact_invocation;
+pub use compact::{compact_invocation, compact_payload, CompactPayload};
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment};
 pub use wallet::{
     bunker_owner, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration, WALLET_LOOKUP_SEED,

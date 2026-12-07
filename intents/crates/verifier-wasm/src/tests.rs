@@ -113,3 +113,5 @@ fn answers_an_error_as_json() {
     assert_eq!(step_json(&[1, 0, 0, 0])["error"]["code"], "badInput");
     assert_eq!(step_json(&encoded(&[0xff], &[]))["error"]["code"], "badMessage");
 }
+
+mod owner;

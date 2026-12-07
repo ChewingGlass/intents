@@ -11,6 +11,7 @@ mod guarded;
 mod intents;
 mod labels;
 mod orca;
+mod payment;
 mod plans;
 mod registry_client;
 mod remote_authority;

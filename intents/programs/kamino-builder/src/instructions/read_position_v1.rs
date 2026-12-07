@@ -5,10 +5,11 @@
 
 use anchor_lang::prelude::*;
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::token::token_account_amount;
+use sdp_intents_builder::programs::TOKEN;
+use sdp_intents_builder::token::associated_token_amount;
 use sdp_intents_builder::Build;
 
-use crate::kamino::KVAULT;
+use crate::kamino::{address, KVAULT};
 use crate::refusal::{finish, Stop};
 use crate::vault::{self, Holdings};
 
@@ -42,7 +43,8 @@ fn read_position(
     owner_share_account: &AccountView,
 ) -> core::result::Result<(), Stop> {
     let state = vault::state(vault)?;
-    let shares = token_account_amount(owner_share_account)?.unwrap_or(0);
+    let shares =
+        associated_token_amount(owner_share_account, &address(&state.shares_mint), &TOKEN)?.unwrap_or_default().raw();
 
     let Some(reserves) = build.require_accounts(&vault::reserve_addresses(&state))? else {
         return Ok(());

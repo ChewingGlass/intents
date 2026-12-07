@@ -4,10 +4,12 @@
 import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 import type { Plan } from "@sdp/intents-client/service";
 import type { NewKey } from "@sdp/intents-command/fill/service";
+import type { BunkerApproval } from "@sdp/intents-verifier";
 
 import { service } from "@/devnet/config";
 import { DevnetError, fail } from "@/devnet/errors";
 import { serviceCall } from "@/devnet/service-call";
+import { approveBunkerRelay } from "@/devnet/verifier";
 
 export type ServiceTransaction = NonNullable<Plan["transaction"]>;
 
@@ -32,13 +34,26 @@ export async function sending<T>(call: () => Promise<T>): Promise<T> {
 /// once it lands.
 export async function relayCoSigned(
   transaction: ServiceTransaction,
+  approval: BunkerApproval,
   newKeys: readonly NewKey[]
 ): Promise<string> {
-  const message = fromBase64(transaction.messageBytes);
+  const approved = await approveBunkerRelay(fromBase64(transaction.messageBytes), approval);
+  if (
+    approved === null ||
+    approved.coSigners.length !== newKeys.length ||
+    new Set(newKeys.map((key) => key.address)).size !== newKeys.length ||
+    !newKeys.every((key) => approved.coSigners.includes(key.address))
+  ) {
+    return fail({
+      kind: "wallet",
+      reason: "The relay requires different keys than this command created.",
+    });
+  }
+
   const signatures = await Promise.all(
     newKeys.map(async (key) => ({
       address: key.address,
-      signature: base58(await key.sign(message)),
+      signature: base58(await key.sign(approved)),
     }))
   );
   const relayed = await sending(() =>

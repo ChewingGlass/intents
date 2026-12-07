@@ -56,6 +56,52 @@ export interface BunkerAddresses {
   vault: string;
 }
 
+export interface BunkerText {
+  owner: string;
+  signature: string;
+}
+
+export interface BunkerApproval extends BunkerText {
+  commitment: string;
+}
+
+export interface BunkerRelay extends BunkerAddresses {
+  openOwner: string | null;
+  feePayer: string;
+  coSigners: string[];
+  signature: string;
+  commitment: string;
+}
+
+export interface ReviewedText {
+  text: string;
+  nonce: string;
+}
+
+export interface ReviewedExecution {
+  readonly display: string;
+  readonly guarantees: readonly string[];
+  readonly keptOutputs: readonly Readonly<{ name: string; kind: string; value: string }>[];
+  readonly commitment: string;
+  readonly coSigners: readonly string[];
+  readonly movements: readonly ReviewedMovement[];
+}
+
+export interface ReviewedMovement {
+  readonly direction: "gives" | "gets";
+  readonly condition: number;
+  readonly mint: string;
+  readonly mintReference: string;
+  readonly amount: string;
+  readonly decimals: number | null;
+}
+
+export type OwnerReviewStep =
+  | { fetch: string[] }
+  | { reviewed: ReviewedText; execution: ReviewedExecution | null };
+
+export type BunkerRelayStep = { fetch: string[] } | { relay: BunkerRelay | null };
+
 /// One intent of a landed plan: its interface and implementation documents at the versions that the
 /// intent names, the intent, the plan's outputs, all in base64, and the positions of its
 /// instructions.

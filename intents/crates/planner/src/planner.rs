@@ -361,8 +361,8 @@ impl<'a> Planner<'a> {
             .collect();
         self.signatures.extend(new_signatures);
 
-        self.guarded.push(segment.observed.clone());
-        self.after.insert_fetched(&segment.observed, segment.after);
+        self.guarded.push(segment.observed.iter().map(|account| account.address).collect());
+        self.after.update_observed(segment.observed);
         self.last = Some(Measured {
             fee: segment.fee,
             units_consumed: segment.units_consumed,
@@ -546,7 +546,7 @@ mod tests {
             [
                 format!("At most 100 {USDC} leaves {FROM}"),
                 format!(
-                    "No other SOL or token leaves {FROM}, nor SOL from an account that it can withdraw or close, and its token accounts keep their owner, delegate and close authority"
+                    "No other SOL or token leaves {FROM}, nor SOL from an account that it can withdraw or close, and its token accounts keep their owner and close authority without granting any new or larger delegation"
                 ),
                 format!("At least 100 {USDC} arrives in {TO}"),
             ]

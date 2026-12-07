@@ -172,10 +172,12 @@ pub(crate) async fn text_step(
         _ => call,
     };
 
+    let review = review_message(&call, &plan.transaction.fee_payer)?;
     Ok(TextStep {
         step: json!({
             "signer": base58(owner),
             "text": call.text,
+            "reviewMessage": review,
             "bunker": { "account": base58(&addresses.bunker), "vault": base58(&addresses.vault), "lane": nonce.lane.get(), "nonce": nonce.text() },
             "display": plan.intents.iter().map(|intent| intent.display.clone()).collect::<Vec<_>>(),
             "guarantees": plan.intents.iter().map(|intent| intent.guarantees.clone()).collect::<Vec<_>>(),
@@ -189,6 +191,14 @@ pub(crate) async fn text_step(
         call: call_json(&call),
         expires_at: call.expires_at,
     })
+}
+
+fn review_message(call: &BunkerCall, fee_payer: &Address) -> Result<String, ServiceError> {
+    let transaction = bunker::signed_transaction(call, &[0; 64], fee_payer).map_err(refused)?;
+    let message = WireMessage::compile(&transaction, Default::default(), MessageVersion::V1, &[])
+        .map_err(|error| refused(error.to_string()))?;
+
+    Ok(base64(message.bytes()))
 }
 
 /// The transaction that runs a signed text, for the fee payer to sign and send.

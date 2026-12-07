@@ -2,6 +2,7 @@
 // `@sdp/intents-client`, so the package sends no request and keeps no cache of its own.
 
 import type { BatchedRead, Candidate, ImplementationDefinition } from "@sdp/intents-client/service";
+import type { ApprovedRelayTransaction } from "@sdp/intents-verifier";
 
 import type { AnsweredRead } from "./read-batch";
 
@@ -14,7 +15,7 @@ export interface MatchesBody {
 /// A key for a new account that must sign its own creation, such as a coin's mint.
 export interface NewKey {
   address: string;
-  sign: (message: Uint8Array) => Promise<Uint8Array>;
+  sign: (transaction: ApprovedRelayTransaction) => Promise<Uint8Array>;
 }
 
 export interface CommandService {

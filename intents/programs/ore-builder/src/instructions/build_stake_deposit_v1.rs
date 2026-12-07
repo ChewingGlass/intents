@@ -13,7 +13,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_builder::account::{is_uninitialized, slot, Slot};
 use sdp_intents_builder::programs::{ASSOCIATED_TOKEN, SYSTEM, TOKEN};
 use sdp_intents_builder::refusal::Refusal as _;
-use sdp_intents_builder::token::token_account_amount;
+use sdp_intents_builder::token::{token_account_amount, TokenAmount};
 use sdp_intents_builder::{Build, Meta};
 
 use crate::refusals::Refusal;
@@ -52,7 +52,7 @@ pub(crate) fn handler(ctx: &mut Context<BuildStakeDepositV1>, args: BuildStakeDe
         Build::new(ctx.program_id, <BuildStakeDepositV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
     let accounts = &ctx.accounts;
 
-    let held = token_account_amount(&accounts.owner_ore)?;
+    let held = token_account_amount(&accounts.owner_ore, accounts.owner.address(), &ORE_MINT, &TOKEN)?;
     let plan = match plan(accounts, args.amount, held) {
         Ok(plan) => plan,
         Err(refusal) => return Ok(build.refuse(refusal.code(), refusal.message())?),
@@ -74,12 +74,16 @@ pub(crate) fn handler(ctx: &mut Context<BuildStakeDepositV1>, args: BuildStakeDe
 
 /// The auto-compound fee of the owner's stake account, and whether the deposit opens accounts. A
 /// stake account that does not exist yet has no fee.
-fn plan(accounts: &BuildStakeDepositV1, amount: u64, held: Option<u64>) -> core::result::Result<DepositPlan, Refusal> {
+fn plan(
+    accounts: &BuildStakeDepositV1,
+    amount: u64,
+    held: Option<TokenAmount>,
+) -> core::result::Result<DepositPlan, Refusal> {
     if amount == 0 {
         return Err(Refusal::ZeroAmount);
     }
 
-    if held.is_none_or(|held| held < amount) {
+    if held.is_none_or(|held| held.raw() < amount) {
         return Err(Refusal::InsufficientOre);
     }
 

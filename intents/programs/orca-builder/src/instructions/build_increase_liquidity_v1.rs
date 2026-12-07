@@ -85,8 +85,8 @@ fn build_increase(
         return Ok(());
     };
 
-    check_holds(&held.a, held.account_a, request.owner_lamports, request.max.a)?;
-    check_holds(&held.b, held.account_b, request.owner_lamports, request.max.b)?;
+    check_holds(&held.a, held.account_a, &held.owner, request.owner_lamports, request.max.a)?;
+    check_holds(&held.b, held.account_b, &held.owner, request.owner_lamports, request.max.b)?;
 
     let sqrt_price = u128::from_le_bytes(build.stated(held.pool.sqrt_price().to_le_bytes())?);
     let price = PoolPrice { sqrt_price, tick_current: held.pool.tick_current_index() };

@@ -8,6 +8,7 @@
 use anchor_lang::prelude::*;
 use klend_interface::state::Reserve;
 use pinocchio::error::ProgramError;
+use sdp_intents_builder::programs::TOKEN;
 use sdp_intents_builder::token::token_account_amount;
 use sdp_intents_builder::wrapped_sol::Holding;
 use sdp_intents_builder::Build;
@@ -89,7 +90,14 @@ fn precondition(
     liquidity: &Holding,
     withdrawal: &Withdrawal,
 ) -> Result<Option<Refusal>> {
-    let balance = token_account_amount(accounts.owner_share_account)?.unwrap_or(0);
+    let balance = token_account_amount(
+        accounts.owner_share_account,
+        accounts.owner,
+        &address(&reserve.collateral.mint_pubkey),
+        &TOKEN,
+    )?
+    .unwrap_or_default()
+    .raw();
     let liquidity_out = lend::liquidity_for(reserve, withdrawal.shares).ok_or(ProgramError::ArithmeticOverflow)?;
     let rent_needed = match liquidity {
         Holding::Token => 0,

@@ -16,6 +16,7 @@ use crate::{
 
 pub(crate) enum Operation {
     Send(SendRequest),
+    DevelopmentSend(SendRequest),
     Build(BuildRequest),
     Balances,
     Shield(ShieldRequest),
@@ -26,6 +27,7 @@ impl Operation {
     fn run(self, wallet: &Wallet) -> Result<Value, WalletError> {
         match self {
             Self::Send(request) => wallet.send_request(request),
+            Self::DevelopmentSend(request) => wallet.development_send(request),
             Self::Build(request) => wallet.build_request(request),
             Self::Balances => wallet.balances(),
             Self::Shield(request) => wallet.shield_request(request),

@@ -2974,10 +2974,13 @@ version = "0.1.0"
 dependencies = [
  "sdp-intents-bunker-text",
  "sdp-intents-bunker-wire",
+ "sdp-intents-compiler",
+ "sdp-intents-engine",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-render",
  "sdp-intents-spec",
+ "serde_json",
  "solana-address 2.7.0",
 ]
 

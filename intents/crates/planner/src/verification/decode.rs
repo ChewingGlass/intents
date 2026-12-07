@@ -1,4 +1,5 @@
 use sdp_intents_engine::{blank_private_inputs, Chain};
+use sdp_intents_spec::verify_args::{SnapshotPlace, VerifyArgsView};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, Implementation, Intent, Interface};
 
@@ -39,37 +40,19 @@ fn decode<'t>(
     instruction: &'t Instruction,
 ) -> Result<DecodedVerify<'t>, VerifyError> {
     let bad = || VerifyError::BadVerifyIntent(position);
-    let mut data = Reader(instruction.data.get(8..).ok_or_else(bad)?);
-    let intent = data.bytes().ok_or_else(bad)?;
-    data.bytes().ok_or_else(bad)?;
-    let outputs = data.bytes().ok_or_else(bad)?;
-    let bumps = data.bytes().ok_or_else(bad)?;
-    data.bytes().ok_or_else(bad)?;
-    let Some((rent_cap, [_guarded, built, asserted, rest @ ..])) = data.0.split_first_chunk::<8>() else {
-        return Err(bad());
+    let args = VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
+    let asserted = match args.layout.snapshot_place().ok_or_else(bad)? {
+        SnapshotPlace::Off => false,
+        SnapshotPlace::Account => true,
+        SnapshotPlace::Returned => return Err(bad()),
     };
-
-    let rent_cap = u64::from_le_bytes(*rent_cap);
-    let (expires_at, rest) = rest.split_first_chunk::<8>().ok_or_else(bad)?;
-    let asserted = match *asserted {
-        0 => false,
-        1 => true,
-        _ => return Err(bad()),
-    };
-    let mut flow_reader = Reader(rest);
-    let flow = flow_reader.bytes().ok_or_else(bad)?;
-    let nested = flow_reader.bytes().ok_or_else(bad)?;
-
-    if !flow_reader.0.is_empty() {
-        return Err(bad());
-    }
 
     if instruction.accounts.get(FEE_PAYER).map(|meta| meta.address) != Some(transaction.fee_payer) {
         return Err(VerifyError::WrongFeePayer(position));
     }
 
     let built_start = position.checked_add(1).ok_or_else(bad)?;
-    let built_end = built_start.checked_add(usize::from(*built)).ok_or_else(bad)?;
+    let built_end = built_start.checked_add(usize::from(args.layout.built())).ok_or_else(bad)?;
     let end = built_end.checked_add(usize::from(asserted)).ok_or_else(bad)?;
 
     if end > transaction.instructions.len() {
@@ -87,13 +70,13 @@ fn decode<'t>(
     Ok(DecodedVerify {
         position,
         instruction,
-        intent,
-        outputs,
-        bumps,
-        rent_cap,
-        expires_at: u64::from_le_bytes(*expires_at),
-        flow,
-        nested,
+        intent: args.intent,
+        outputs: args.outputs,
+        bumps: args.bumps,
+        rent_cap: args.layout.rent_cap_lamports(),
+        expires_at: args.layout.expires_at(),
+        flow: args.flow,
+        nested: args.nested,
         segment: position..end,
         built: built_start..built_end,
     })

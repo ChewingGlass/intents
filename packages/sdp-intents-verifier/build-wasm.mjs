@@ -11,7 +11,7 @@ const OUT = new URL("./wasm/", import.meta.url).pathname;
 
 execFileSync(
   "cargo",
-  ["build", "--release", "-p", "sdp-intents-verifier-wasm", "--target", TARGET],
+  ["build", "--locked", "--release", "-p", "sdp-intents-verifier-wasm", "--target", TARGET],
   { cwd: INTENTS, stdio: "inherit" }
 );
 mkdirSync(OUT, { recursive: true });

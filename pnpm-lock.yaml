@@ -116,6 +116,10 @@ importers:
         version: 5.1.2(@types/node@26.6.5)(vite@7.3.7(@types/node@26.6.5)(jiti@2.7.0)(lightningcss@1.32.0))
 
   packages/intents-client:
+    dependencies:
+      '@sdp/intents-verifier':
+        specifier: workspace:*
+        version: link:../sdp-intents-verifier
     devDependencies:
       '@biomejs/biome':
         specifier: 2.6.3
@@ -129,6 +133,9 @@ importers:
       '@sdp/intents-client':
         specifier: workspace:*
         version: link:../intents-client
+      '@sdp/intents-verifier':
+        specifier: workspace:*
+        version: link:../sdp-intents-verifier
       zod:
         specifier: 4.6.7
         version: 4.6.7

@@ -2,7 +2,7 @@
 //! `TransactIxData` and `CreateRingConfigData` of `spr-interface` 0.10.0, in
 //! `src/instruction/instruction_data`, wincode with `u8` counts and tags.
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
@@ -39,7 +39,7 @@ pub(crate) fn ring_data_hash(spend: &[u8]) -> Result<Option<[u8; 32]>> {
     reader.option_hash()
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// A public leg of a spend: an SPL deposit into the pool, or an SPL withdrawal from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Leg {
@@ -47,14 +47,14 @@ pub(crate) enum Leg {
     Withdrawal(u64),
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// The legs that a spend's data holds at most.
 pub(crate) const MAX_LEGS: usize = 4;
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// Each SPL leg passes five accounts, last among the pool's.
 pub(crate) const LEG_ACCOUNTS: usize = 5;
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// The accounts of an SPL leg that the program checks.
 pub(crate) struct LegAccounts<'v> {
     pub mint: &'v AccountView,
@@ -63,7 +63,7 @@ pub(crate) struct LegAccounts<'v> {
     pub token_account: &'v AccountView,
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 impl Leg {
     /// The leg's accounts, in the pool's order: a deposit passes the mint, the SPL interface, the
     /// token authority, the token account, and the token program. A withdrawal passes the pool's
@@ -81,7 +81,7 @@ impl Leg {
     }
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// What the program reads of a spend: its expiry, its public legs, the owner that each output
 /// names inline, and the `private_tx_hash` that its proof shares.
 pub(crate) struct SpendFacts {
@@ -91,10 +91,12 @@ pub(crate) struct SpendFacts {
     pub private_tx_hash: [u8; 32],
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 const OWNER_TAG_INLINE: u8 = 0;
+#[cfg(feature = "test-private")]
+const OWNER_TAG_ACCOUNT: u8 = 1;
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// Reads `TransactIxData` up to `private_tx_hash`, which follows the outputs and the messages. A SOL
 /// leg fails, because the program's checks read only SPL legs.
 pub(crate) fn spend_facts(spend: &[u8]) -> Result<SpendFacts> {
@@ -126,11 +128,16 @@ pub(crate) fn spend_facts(spend: &[u8]) -> Result<SpendFacts> {
             OWNER_TAG_INLINE => {
                 output_owners.push(*reader.take(32)?.first_chunk::<32>().ok_or(PrivateEarnError::BadData)?)
             }
-            _ => reader.skip(1)?,
+            OWNER_TAG_ACCOUNT => reader.skip(1)?,
+            _ => return Err(PrivateEarnError::BadData.into()),
         }
 
-        if reader.byte()? == 1 {
-            reader.u16_vec()?;
+        match reader.byte()? {
+            0 => (),
+            1 => {
+                reader.u16_vec()?;
+            }
+            _ => return Err(PrivateEarnError::BadData.into()),
         }
     }
 
@@ -144,13 +151,13 @@ pub(crate) fn spend_facts(spend: &[u8]) -> Result<SpendFacts> {
     Ok(SpendFacts { expiry, legs, output_owners, private_tx_hash })
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 pub(crate) struct LegWithAccounts<'v> {
     pub leg: Leg,
     pub accounts: &'v [AccountView],
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 /// Each leg of `facts` with its accounts, which are the last of `pool`'s, in the legs' order.
 pub(crate) fn legs_with_accounts<'v>(facts: &SpendFacts, pool: &'v [AccountView]) -> Result<Vec<LegWithAccounts<'v>>> {
     let legs: Vec<Leg> = facts.legs.iter().flatten().copied().collect();
@@ -170,5 +177,30 @@ pub(crate) fn legs_with_accounts<'v>(facts: &SpendFacts, pool: &'v [AccountView]
 pub(crate) fn ring_transact(accounts: &[AccountView], spend: &[u8], signers: &[&[&[u8]]]) -> Result<()> {
     let data = [&[RING_TRANSACT][..], spend].concat();
 
-    crate::cpi::invoke_signed(&POOL, accounts, &data, signers)
+    crate::pool_cpi::invoke_signed(&POOL, accounts, &data, signers)
+}
+
+#[cfg(all(test, feature = "test-private"))]
+mod tests {
+    use super::*;
+
+    fn spend_prefix(owner: &[u8], ciphertext: &[u8]) -> Vec<u8> {
+        [&[0; TRANSFERS_OFFSET][..], &[0, 0, 0, 1], &[0; 32], owner, ciphertext, &[0], &[1; 32]].concat()
+    }
+
+    #[test]
+    fn reads_only_declared_output_tags() -> Result<()> {
+        let inline = [&[0][..], &[2; 32]].concat();
+        let inline = spend_facts(&spend_prefix(&inline, &[0]))?;
+        assert_eq!(inline.output_owners, [[2; 32]]);
+        assert_eq!(inline.private_tx_hash, [1; 32]);
+
+        let account = spend_facts(&spend_prefix(&[1, 0], &[1, 1, 0, 7]))?;
+        assert!(account.output_owners.is_empty());
+
+        assert!(spend_facts(&spend_prefix(&[2, 0], &[0])).is_err());
+        assert!(spend_facts(&spend_prefix(&[1, 0], &[2])).is_err());
+
+        Ok(())
+    }
 }

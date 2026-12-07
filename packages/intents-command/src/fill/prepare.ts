@@ -125,10 +125,16 @@ class Preparer {
     const stated = await this.statedInputs(parsed, slot, nested);
     const inputs = { ...stated, ...this.defaults(action, stated) };
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
-    const converted = { ...inputs, ...chosen.inputs };
+    const converted = Object.fromEntries(
+      Object.entries(inputs).map(([name, value]) => {
+        const decimal = typeof value === "object" && value !== null && "decimal" in value;
+
+        return [name, decimal ? (chosen.inputs?.[name] ?? value) : value];
+      })
+    );
     const reads = await this.pendingReads(action, chosen, converted, slot);
 
-    return { action, chosen, inputs: converted, reads };
+    return { action, chosen, inputs: nested ? converted : inputs, reads };
   }
 
   /// Every input but the defaults: the acting address, new keys, typed values, the scope's value,

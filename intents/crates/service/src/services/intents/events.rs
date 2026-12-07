@@ -239,7 +239,8 @@ pub(super) async fn outcome(
 
         match search(service, flow, &bound, progress, latest, &key).await? {
             Search::Found(event) => {
-                let done = found_outcome(service, flow, progress, name, body, &bound, &event).await?;
+                let displays = landed_displays(service, progress).await?;
+                let done = found_outcome(flow, name, body, &bound, &event, &displays)?;
                 progress.outcome = Some(done.clone());
 
                 return Ok(done);
@@ -273,16 +274,14 @@ pub(super) async fn outcome(
 
 /// `{ kind: "done", outcome, outputs, message, signature, slot }`. Each output is a field of the
 /// event, and an output with an `amount` display reads as Solana RPC writes a token amount.
-async fn found_outcome(
-    service: &Service,
+fn found_outcome(
     flow: &Flow,
-    progress: &Progress,
     name: &str,
     body: &Value,
     bound: &Bound,
     event: &MatchedEvent,
+    displays: &[AmountDisplay],
 ) -> Result<Value, ServiceError> {
-    let displays = landed_displays(service, progress).await?;
     let mut outputs = Map::new();
 
     for (output, reference) in body.get("outputs").and_then(Value::as_object).into_iter().flatten() {
@@ -291,16 +290,16 @@ async fn found_outcome(
             .and_then(|text| text.strip_prefix("{event.")?.strip_suffix('}'))
             .ok_or_else(|| ServiceError::refused("flow", format!("the output `{output}` names no event field")))?;
         let value = event.value(flow, path)?;
-        let amount = displays.iter().find(|(known, ..)| known == output);
+        let amount = displays.iter().find(|display| display.name == *output);
 
         outputs.insert(
             output.clone(),
             match amount {
-                Some((_, mint, decimals)) => json!({
+                Some(display) => json!({
                     "amount": text(&value),
-                    "decimals": decimals,
-                    "uiAmountString": sdp_intents_planner::with_decimals(text(&value), Some(*decimals)),
-                    "mint": mint,
+                    "decimals": display.decimals,
+                    "uiAmountString": sdp_intents_planner::with_decimals(text(&value), Some(display.decimals)),
+                    "mint": display.mint,
                 }),
                 None => value,
             },
@@ -322,9 +321,13 @@ async fn found_outcome(
     }))
 }
 
-/// Each landed output of the flow's interface with an `amount` display: its name, its mint, and the
-/// mint's decimals.
-async fn landed_displays(service: &Service, progress: &Progress) -> Result<Vec<(String, String, u8)>, ServiceError> {
+struct AmountDisplay {
+    name: String,
+    mint: String,
+    decimals: u8,
+}
+
+async fn landed_displays(service: &Service, progress: &Progress) -> Result<Vec<AmountDisplay>, ServiceError> {
     let range = progress.request.intents.first().map(|intent| intent.interface.as_str()).unwrap_or_default();
     let id = range.split_once('@').map_or(range, |(id, _)| id);
     let exact = progress.pinned(id).unwrap_or(range);
@@ -356,7 +359,7 @@ async fn landed_displays(service: &Service, progress: &Progress) -> Result<Vec<(
         .filter_map(|((name, mint), (address, account))| {
             let account = account.as_ref().map(|account| MintAccount { owner: &account.owner, data: &account.data });
 
-            Some((name, mint, mint_decimals(address, account)?))
+            Some(AmountDisplay { name, mint, decimals: mint_decimals(address, account)? })
         })
         .collect())
 }

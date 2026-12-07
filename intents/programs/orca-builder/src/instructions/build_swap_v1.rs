@@ -191,7 +191,9 @@ fn input_holding(
     request: &SwapRequest,
 ) -> core::result::Result<Holding, Stop> {
     if !input.is_sol {
-        if token_account_amount(account)?.unwrap_or(0) < request.amount {
+        if token_account_amount(account, owner, &input.mint, &input.token_program)?.unwrap_or_default().raw()
+            < request.amount
+        {
             return Err(Refusal::InsufficientBalance.into());
         }
 

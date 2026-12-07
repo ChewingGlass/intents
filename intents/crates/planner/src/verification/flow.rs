@@ -5,7 +5,8 @@ use sdp_intents_spec::{Address, Intent};
 use crate::flow_step::{FlowPart, FlowRender, FlowStep};
 
 use super::decode::{document, WholeIntent};
-use super::{DecodedVerify, VerifyError};
+use super::transaction::ResolvedVerify;
+use super::VerifyError;
 /// The flow that a transaction is a step of, as its `verify_intent` states it.
 pub(super) enum FlowResolved {
     None,
@@ -13,20 +14,22 @@ pub(super) enum FlowResolved {
     Part(FlowPart),
 }
 
+struct FlowIntent<'a> {
+    data: &'a [u8],
+    intent: &'a WholeIntent,
+}
+
 /// Every `verify_intent` names the same flow, and they are its consecutive steps, each with the
-/// inputs that the flow binds. A recovery is the transaction's only intent. `step_intents` are the
-/// steps' whole intents, once their documents are loaded. The flow renders from the one of `known`
-/// that blanks to each step's onchain flow intent.
+/// inputs that the flow binds. A recovery is the transaction's only intent.
 pub(super) fn resolve_flow<C: Chain>(
-    verifies: &[DecodedVerify<'_>],
-    step_intents: &[Option<WholeIntent>],
+    resolved: &[ResolvedVerify<'_, '_>],
     payers: Payers<'_>,
     chain: &C,
     known: &[&[u8]],
 ) -> Result<FlowResolved, VerifyError> {
-    let Some(first) = verifies.first() else { return Ok(FlowResolved::None) };
+    let Some(first) = resolved.first().map(|first| first.verify) else { return Ok(FlowResolved::None) };
     let Some(intent) = first.flow.get(1..) else {
-        return match verifies.iter().all(|verify| verify.flow.is_empty()) {
+        return match resolved.iter().all(|step| step.verify.flow.is_empty()) {
             true => Ok(FlowResolved::None),
             false => Err(VerifyError::FlowsDiffer),
         };
@@ -48,24 +51,28 @@ pub(super) fn resolve_flow<C: Chain>(
     )
     .ok_or_else(bad)?;
 
-    let consecutive = verifies
+    let consecutive = resolved
         .iter()
         .zip(0u8..)
-        .all(|(verify, offset)| verify.flow.first().copied() == onchain.at(offset).ok().map(|step| step.position()));
+        .all(|(step, offset)| step.verify.flow.first().copied() == onchain.at(offset).ok().map(|step| step.position()));
 
     if !consecutive {
         return Err(VerifyError::FlowsDiffer);
     }
 
-    let Some(step_intents) = step_intents.iter().map(Option::as_ref).collect::<Option<Vec<_>>>() else {
+    let Some(steps) = resolved
+        .iter()
+        .map(|step| Some(FlowIntent { data: step.verify.flow, intent: step.intent.as_ref()? }))
+        .collect::<Option<Vec<_>>>()
+    else {
         return Ok(FlowResolved::None);
     };
 
     let blanks_to_onchain = |whole: &[u8]| {
-        verifies.iter().zip(&step_intents).zip(0u8..).all(|((verify, step_intent), offset)| {
-            let step = FlowStep { intent: whole, ..onchain }.at(offset);
+        steps.iter().zip(0u8..).all(|(resolved, offset)| {
+            let flow_step = FlowStep { intent: whole, ..onchain }.at(offset);
 
-            step.and_then(|step| step.data(step_intent.private_inputs)).ok().as_deref() == Some(verify.flow)
+            flow_step.and_then(|step| step.data(resolved.intent.private_inputs)).ok().as_deref() == Some(resolved.data)
         })
     };
 
@@ -77,13 +84,16 @@ pub(super) fn resolve_flow<C: Chain>(
 
     let flow = FlowStep { intent: whole, ..onchain };
 
-    step_intents.iter().zip(0u8..).try_for_each(|(step_intent, offset)| {
-        let intent = Intent::parse(&step_intent.bytes).map_err(|_| bad())?;
+    let step_private = steps
+        .iter()
+        .zip(0u8..)
+        .map(|(step, offset)| {
+            let intent = Intent::parse(&step.intent.bytes).map_err(|_| bad())?;
+            flow.at(offset)?.check_binding(&intent, payers)?;
 
-        flow.at(offset)?.check_binding(&intent, payers).map_err(VerifyError::from)
-    })?;
-
-    let step_private: Vec<u64> = step_intents.iter().map(|step_intent| step_intent.private_inputs).collect();
+            Ok(step.intent.private_inputs)
+        })
+        .collect::<Result<Vec<_>, VerifyError>>()?;
 
     Ok(match flow.render(payers, chain, &step_private)? {
         FlowRender::Missing(addresses) => FlowResolved::Missing(addresses),

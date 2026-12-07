@@ -32,6 +32,10 @@ impl AccountMap {
         self.accounts.extend(addresses.iter().copied().zip(accounts.into_iter().map(Option::unwrap_or_default)));
     }
 
+    pub(crate) fn update_observed(&mut self, observed: Vec<crate::segment::ObservedAccount>) {
+        self.accounts.extend(observed.into_iter().map(|account| (account.address, account.after)));
+    }
+
     pub fn get(&self, address: &Address) -> Option<&Account> {
         self.accounts.get(address)
     }

@@ -9,7 +9,7 @@ use sdp_intents_spec::{Address, CheckKind, RecipeKind, SpecError, ValueRef};
 use crate::remote::signer_inputs;
 use crate::{Account, Instruction, PlanError};
 use sdp_intents_engine::payers::{declared_prefund, is_funder_slot, system_funding, FunderSlot, SystemCall};
-use sdp_intents_engine::token::{is_token_account, AMOUNT, CLOSE_AUTHORITY, DELEGATE, DELEGATED_AMOUNT, MINT, OWNER};
+use sdp_intents_engine::token::{TokenAccount, TokenIdentity};
 use sdp_intents_engine::{DeclaredKind, Rent};
 use sdp_intents_guards::{
     declared_authorities_hold, sol_controllers, sol_held, span_signers, Guard, GuardError, GuardedAccount,
@@ -66,41 +66,20 @@ impl Snapshot {
     }
 }
 
-/// The fields of a token account that the checks read.
-struct TokenAccount {
-    mint: Address,
-    authority: Address,
-    amount: u64,
-    delegate: Option<Address>,
-    delegated_amount: u64,
-    close_authority: Option<Address>,
-}
-
-/// A closed account holds no lamports, or no data once the runtime cleans it.
 fn closed(account: &Account) -> bool {
-    account.lamports == 0 || account.data.is_empty()
+    account.lamports == 0 || (account.owner == Address::default() && account.data.is_empty())
 }
 
-fn token_account(account: &Account) -> Option<TokenAccount> {
-    if !is_token_account(&account.owner, &account.data) {
+fn token_account(account: &Account) -> Option<TokenAccount<'_>> {
+    if closed(account) {
         return None;
     }
 
-    let address = |offset: usize| account.data.get(offset..)?.first_chunk::<32>().map(|bytes| Address(*bytes));
-    let optional = |field: core::ops::Range<usize>| match account.data.get(field.start..)?.first_chunk::<4>()? {
-        [0, 0, 0, 0] => Some(None),
-        _ => address(field.start.checked_add(4)?).map(Some),
-    };
-    let integer = |field: core::ops::Range<usize>| account.data.get(field)?.try_into().ok().map(u64::from_le_bytes);
+    TokenAccount::parse(&account.owner, &account.data)
+}
 
-    Some(TokenAccount {
-        mint: address(MINT.start)?,
-        authority: address(OWNER.start)?,
-        amount: integer(AMOUNT)?,
-        delegate: optional(DELEGATE)?,
-        delegated_amount: integer(DELEGATED_AMOUNT)?,
-        close_authority: optional(CLOSE_AUTHORITY)?,
-    })
+fn token_identity(account: &Account) -> Option<TokenIdentity> {
+    token_account(account)?.identity()
 }
 
 fn guarded(address: Address, account: &Account) -> GuardedAccount<'_> {
@@ -248,23 +227,8 @@ impl<'v, 'a> Verification<'v, 'a> {
         })
     }
 
-    /// Rule 3 holds for every signer input, whether or not a postcondition states it: no delegate,
-    /// close authority, or owner of its token accounts changes, and no authority of a kind that the
-    /// implementation declares changes, except as a `setsAuthority` names.
     fn check_signer_authorities(&self) -> Result<(), PlanError> {
         let conditions = self.conditions()?;
-
-        for authority in self.values.recipe.signer_authorities()? {
-            if let sdp_intents_engine::Condition::NoAuthorityChange { owner } = authority? {
-                if !self.no_authority_change(&owner, &self.delegated_mints(&owner, &conditions)?) {
-                    return Err(PlanError::CheckFailed(format!(
-                        "an authority of an account of {} changes",
-                        sdp_intents_render::base58(&owner)
-                    )));
-                }
-            }
-        }
-
         let passed = self.passed_authorities(&conditions)?;
 
         if !self.declared_authorities_hold(&passed)? {
@@ -305,7 +269,9 @@ impl<'v, 'a> Verification<'v, 'a> {
             | GuardError::NoInflowAccount
             | GuardError::Overflow
             | GuardError::InflowToClosed
-            | GuardError::BadSnapshot) => PlanError::Guard(other),
+            | GuardError::BadSnapshot
+            | GuardError::ConflictingDelegation
+            | GuardError::UnsupportedAccount) => PlanError::Guard(other),
         })
     }
 
@@ -367,19 +333,9 @@ impl<'v, 'a> Verification<'v, 'a> {
                 Ok(self.inflow(&address(first)?, &address(second)?) >= min)
             }
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all),
-            CheckKind::NoAuthorityChange => {
-                let owner = address(first)?;
-
-                Ok(self.no_authority_change(&owner, &self.delegated_mints(&owner, all)?))
-            }
+            // The shared snapshot already checks these conditions together.
+            CheckKind::NoAuthorityChange | CheckKind::Delegates | CheckKind::NoDelegate => Ok(true),
             CheckKind::InvokesOnly => self.invokes_only(condition.check.programs),
-            CheckKind::Delegates => {
-                let to = self.values.address(ValueRef::try_from(condition.check.delegate())?, condition.table)?;
-                let max = self.values.integer(third?)?;
-
-                Ok(self.delegates(&address(first)?, &address(second)?, Some(&to), max))
-            }
-            CheckKind::NoDelegate => Ok(self.delegates(&address(first)?, &address(second)?, None, 0)),
             CheckKind::NoOutflow => Ok(self.outflow(&address(first)?, &address(second)?)? == 0),
             CheckKind::Closes => Ok(self.closes(&address(first)?, &address(second)?)),
             CheckKind::SetsAuthority => self.declared_authorities_hold(&[(address(first)?, address(second)?)]),
@@ -439,25 +395,6 @@ impl<'v, 'a> Verification<'v, 'a> {
         Ok(lamports_hold && tokens_hold)
     }
 
-    /// The owner, the delegate, and the close authority of each token account of `owner` stay. A
-    /// `delegates` postcondition judges the delegate of an account of a mint in `delegated`.
-    fn no_authority_change(&self, owner: &Address, delegated: &[Address]) -> bool {
-        self.snapshots.iter().all(|snapshot| {
-            let Some(before) = token_account(&snapshot.before).filter(|account| account.authority == *owner) else {
-                return true;
-            };
-            let delegate_free = delegated.contains(&before.mint);
-
-            // A closed account has no authorities left to change.
-            closed(&snapshot.after)
-                || token_account(&snapshot.after).is_some_and(|after| {
-                    after.authority == before.authority
-                        && (delegate_free || after.delegate == before.delegate)
-                        && after.close_authority == before.close_authority
-                })
-        })
-    }
-
     /// Each token account of `from` of `mint` before the span is closed after it, at least one
     /// existed, and `from` gains back their lamports, less what it pays as a payer.
     fn closes(&self, from: &Address, mint: &Address) -> bool {
@@ -465,7 +402,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             .snapshots
             .iter()
             .filter(|snapshot| {
-                token_account(&snapshot.before).is_some_and(|token| token.authority == *from && token.mint == *mint)
+                token_identity(&snapshot.before).is_some_and(|token| token.authority == *from && token.mint == *mint)
             })
             .collect();
         let reclaimed = closing.iter().fold(0u64, |sum, snapshot| sum.saturating_add(snapshot.before.lamports));
@@ -475,41 +412,6 @@ impl<'v, 'a> Verification<'v, 'a> {
         let wanted = i128::from(reclaimed).saturating_sub(i128::from(self.payer_allowance(from)));
 
         !closing.is_empty() && closing.iter().all(|snapshot| closed(&snapshot.after)) && gain >= wanted
-    }
-
-    /// Each token account of `from` of `mint` names `to` as its delegate, for at most `max`, after
-    /// the transaction, or has no delegate when `to` is `None`. At least one such account must exist.
-    fn delegates(&self, from: &Address, mint: &Address, to: Option<&Address>, max: u128) -> bool {
-        let accounts: Vec<TokenAccount> = self
-            .snapshots
-            .iter()
-            .filter_map(|snapshot| token_account(&snapshot.after))
-            .filter(|account| account.authority == *from && account.mint == *mint)
-            .collect();
-
-        !accounts.is_empty()
-            && accounts
-                .iter()
-                .all(|account| account.delegate.as_ref() == to && u128::from(account.delegated_amount) <= max)
-    }
-
-    /// The mints of `owner`'s accounts that a `delegates` postcondition covers.
-    fn delegated_mints(&self, owner: &Address, all: &[Condition<'_>]) -> Result<Vec<Address>, PlanError> {
-        all.iter()
-            .filter(|condition| {
-                [u8::from(CheckKind::Delegates), u8::from(CheckKind::NoDelegate)].contains(&condition.check.check)
-            })
-            .filter_map(|condition| {
-                let [from, mint, _] = condition.check.args.map(ValueRef::try_from);
-                let resolve = |value: Result<ValueRef, SpecError>| self.values.address(value?, condition.table);
-
-                match (resolve(from), resolve(mint)) {
-                    (Ok(from), Ok(mint)) if from == *owner => Some(Ok(mint)),
-                    (Ok(_), Ok(_)) => None,
-                    (Err(error), _) | (_, Err(error)) => Some(Err(PlanError::from(error))),
-                }
-            })
-            .collect()
     }
 
     fn invokes_only(&self, programs: RangeV1) -> Result<bool, PlanError> {
@@ -651,7 +553,7 @@ impl<'v, 'a> Verification<'v, 'a> {
             .collect();
         let closed = |snapshot: &&Snapshot| {
             snapshot.after.lamports == 0
-                && token_account(&snapshot.before)
+                && token_identity(&snapshot.before)
                     .is_some_and(|token| token.authority == *owner && closed_mints.contains(&token.mint))
         };
 
@@ -664,7 +566,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     fn sol_loss(&self, address: &Address) -> Result<u64, PlanError> {
         let closes = self.closes_conditions();
         let named_by_closes = |account: &Account| {
-            token_account(account).is_some_and(|token| closes.contains(&(token.authority, token.mint)))
+            token_identity(account).is_some_and(|token| closes.contains(&(token.authority, token.mint)))
         };
         let others = self.snapshots.iter().filter(|snapshot| snapshot.address != *address).try_fold(
             0i128,
@@ -708,8 +610,11 @@ impl<'v, 'a> Verification<'v, 'a> {
     fn token_change(&self, authority: &Address, mint: &Address) -> i128 {
         let held = |account: &Account| {
             token_account(account)
-                .filter(|token| token.authority == *authority && token.mint == *mint)
-                .map_or(0, |token| i128::from(token.amount))
+                .filter(|token| {
+                    token.identity().is_some_and(|identity| identity.authority == *authority && identity.mint == *mint)
+                })
+                .and_then(TokenAccount::balance)
+                .map_or(0, i128::from)
         };
 
         self.snapshots.iter().fold(0i128, |change, snapshot| {
@@ -721,7 +626,7 @@ impl<'v, 'a> Verification<'v, 'a> {
     fn token_accounts_of<'s>(&'s self, authority: &'s Address) -> impl Iterator<Item = Address> + 's {
         self.snapshots
             .iter()
-            .filter_map(|snapshot| token_account(&snapshot.before))
+            .filter_map(|snapshot| token_identity(&snapshot.before))
             .filter(move |token| token.authority == *authority)
             .map(|token| token.mint)
     }
@@ -831,6 +736,35 @@ mod tests {
         assert!(check(&prefunded, minimum.saturating_add(1_001)).is_err(), "the prefund is bounded");
     }
 
+    #[test]
+    fn simulation_preserves_a_signers_existing_delegate_allowance() {
+        let compiled = Compiled::spl_transfer();
+        let payer = account(PAYER);
+        let recipe = recipe(&compiled, &payer);
+        let holding = |allowance: u64| Account {
+            owner: sdp_intents_engine::token::TOKEN_PROGRAM,
+            lamports: 1,
+            data: [
+                &account(MINT).0[..],
+                &account(FROM).0,
+                &100u64.to_le_bytes(),
+                &1u32.to_le_bytes(),
+                &account(TO).0,
+                &[0; 13],
+                &allowance.to_le_bytes(),
+                &[0; 36],
+            ]
+            .concat(),
+        };
+
+        for allowance in [49, 50, 51] {
+            let snapshots = [Snapshot { address: account(TO), before: holding(50), after: holding(allowance) }];
+            let verification = Verification::new(&recipe, &[], &snapshots, &[], 0, Rent::HIGHEST).unwrap();
+
+            assert_eq!(verification.check_kept_authorities().is_ok(), allowance <= 50);
+        }
+    }
+
     fn vault(authority: &str) -> Account {
         Account { owner: account(PROGRAM), lamports: 1, data: [&[0xaa][..], &account(authority).0, &[7; 8]].concat() }
     }
@@ -873,7 +807,7 @@ mod tests {
             [
                 format!("At most 0.25 SOL leaves {FROM}, plus account rent"),
                 format!(
-                    "No other SOL or token leaves {FROM}, nor SOL from an account that it can withdraw or close, except account rent, and its token accounts keep their owner, delegate and close authority"
+                    "No other SOL or token leaves {FROM}, nor SOL from an account that it can withdraw or close, except account rent, and its token accounts keep their owner and close authority without granting any new or larger delegation"
                 ),
                 "The intent's top-level instructions call only the System program and the Associated Token program"
                     .to_owned(),

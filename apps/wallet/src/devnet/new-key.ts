@@ -15,12 +15,23 @@ export function generateKeyPair(): Promise<CryptoKeyPair> {
 async function keySigner(keys: CryptoKeyPair): Promise<NewKey> {
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
 
+  const address = base58(publicKey);
+  let commitment: string | null = null;
+
   return {
-    address: base58(publicKey),
-    sign: async (message) =>
-      new Uint8Array(
-        await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(message))
-      ),
+    address,
+    sign: async (transaction) => {
+      if (!transaction.coSigners.includes(address))
+        throw new Error(`The reviewed transaction requires no signature from ${address}.`);
+
+      if (commitment !== null && commitment !== transaction.commitment)
+        throw new Error(`The generated key of ${address} belongs to another reviewed operation.`);
+
+      commitment = transaction.commitment;
+      return new Uint8Array(
+        await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(transaction.message()))
+      );
+    },
   };
 }
 

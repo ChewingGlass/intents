@@ -1,9 +1,8 @@
 //! Signs and sends. Before it signs, the wallet verifies the transaction against its own RPC:
 //! every instruction must sit in a segment that the verifier proves, unless the caller lists it as
 //! one that it accepts unverified, as an intent with its onchain checks off needs. Such an
-//! instruction names no key of the wallet as a signer, unless the request states the development
-//! override `unverifiedSigners`, which the answer names. The wallet signs only with the keys that
-//! the message requires. A relayed
+//! instruction can use a wallet key only through the development route. The wallet signs only
+//! with the keys that the message requires. A relayed
 //! transaction ([`Relay`]) takes no such list: the wallet reads its shape itself and signs it with
 //! the fee payer's key alone. A co-signer's signature comes only from the caller's `presigned`,
 //! even when the wallet holds that key, and such a relay must carry the execute of the text that
@@ -23,6 +22,7 @@ use sdp_intents_privacy_rings::pool_program;
 use sdp_intents_spec::Address;
 
 use crate::error::WalletError;
+use crate::state::SigningPolicy;
 use crate::{fingerprint, Wallet};
 
 impl Wallet {
@@ -36,17 +36,28 @@ impl Wallet {
     }
 
     pub(crate) fn send_request(&self, request: crate::requests::SendRequest) -> Result<Value, WalletError> {
+        self.send_with_policy(request, SigningPolicy::Verified)
+    }
+
+    pub(crate) fn development_send(&self, request: crate::requests::SendRequest) -> Result<Value, WalletError> {
+        self.send_with_policy(request, self.signing_policy)
+    }
+
+    fn send_with_policy(
+        &self,
+        request: crate::requests::SendRequest,
+        policy: SigningPolicy,
+    ) -> Result<Value, WalletError> {
         let crate::requests::SendRequest {
             message,
             unverified: accepted,
-            unverified_signers,
             intents: known,
             labels: book,
             presigned,
             bunker_text,
         } = request;
         let approved = self.check(&message, &accepted, &known, book.as_ref(), bunker_text.as_ref())?;
-        let signing = signing(&approved, |address| self.keys.keypair_of(address).is_some(), unverified_signers)?;
+        let signing = signing(&approved, |address| self.keys.keypair_of(address).is_some(), policy)?;
         let signers: Vec<_> = signing.keys.iter().filter_map(|address| self.keys.keypair_of(address)).collect();
 
         let signature = self.client.send_presigned(&message, &signers, &presigned)?;
@@ -147,15 +158,15 @@ struct Signing {
 
 /// A relay signs with its fee payer's key alone, and any other transaction with the held keys of the
 /// message's header. An instruction that no segment proves names no held key as a signer, unless
-/// the request states the override.
+/// the development route allows it.
 fn signing(
     approved: &Approved,
     holds: impl Fn(&Address) -> bool,
-    override_allowed: bool,
+    policy: SigningPolicy,
 ) -> Result<Signing, WalletError> {
     let overridden = approved.unverified_signers.iter().any(&holds);
 
-    if overridden && !override_allowed {
+    if overridden && policy == SigningPolicy::Verified {
         return Err(WalletError::refused(
             "unverifiedSigner",
             "an instruction that no segment proves names a key of the wallet as a signer",
@@ -244,18 +255,16 @@ mod signing_tests {
         Approved { spent: Vec::new(), relay: None, required: vec![HELD, OTHER], unverified_signers }
     }
 
-    /// An instruction with no proof that a held key signs is refused, unless the request states the
-    /// override, and then the answer names it. The wallet signs only for the header's held keys.
     #[test]
     fn an_unverified_instruction_names_no_held_signer_without_the_override() {
         let holds = |address: &Address| *address == HELD;
 
-        assert!(signing(&approved(vec![HELD]), holds, false).is_err());
+        assert!(signing(&approved(vec![HELD]), holds, SigningPolicy::Verified).is_err());
 
-        let overridden = signing(&approved(vec![HELD]), holds, true).unwrap();
+        let overridden = signing(&approved(vec![HELD]), holds, SigningPolicy::Development).unwrap();
         assert!(overridden.overridden);
 
-        let plain = signing(&approved(vec![OTHER]), holds, false).unwrap();
+        let plain = signing(&approved(vec![OTHER]), holds, SigningPolicy::Verified).unwrap();
         assert_eq!((plain.keys, plain.overridden), (vec![HELD], false));
     }
 }

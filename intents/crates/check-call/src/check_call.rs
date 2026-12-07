@@ -134,19 +134,7 @@ impl CheckCall {
         let addresses = tail.iter().map(|meta| meta.address).collect();
         let indexed = IndexedInstructionsWriter::new(addresses, segment.iter()).map_err(text)?;
 
-        let data = [
-            &instruction_discriminator(instruction.name())[..],
-            &vec_bytes(arguments.intent)?,
-            &vec_bytes(arguments.outputs)?,
-            &vec_bytes(arguments.bumps)?,
-            &vec_bytes(arguments.builder_bumps)?,
-            &arguments.layout.with_snapshot_place(place),
-            &[u8::try_from(chain_len).map_err(text)?],
-            &vec_bytes(&indexed.bytes)?,
-            &vec_bytes(arguments.nested)?,
-            &option_bytes(intent.labels.as_ref().map(|labels| PlannedLabels::check_argument(Some(labels))))?,
-        ]
-        .concat();
+        let data = check_data(instruction, &arguments, place, chain_len, &indexed, intent.labels.as_ref())?;
 
         let fee_payer = plan.transaction.fee_payer;
         let snapshot = sdp_intents_registry_client::snapshot_address(&fee_payer).map_err(text)?;
@@ -185,6 +173,29 @@ impl CheckCall {
             guards: place,
         })
     }
+}
+
+fn check_data(
+    instruction: CheckInstruction,
+    arguments: &VerifyArgsView<'_>,
+    place: SnapshotPlace,
+    chain_len: usize,
+    indexed: &IndexedInstructionsWriter,
+    labels: Option<&PlannedLabels>,
+) -> Result<Vec<u8>, String> {
+    Ok([
+        &instruction_discriminator(instruction.name())[..],
+        &vec_bytes(arguments.intent)?,
+        &vec_bytes(arguments.outputs)?,
+        &vec_bytes(arguments.bumps)?,
+        &vec_bytes(arguments.builder_bumps)?,
+        &arguments.layout.with_snapshot_place(place),
+        &[u8::try_from(chain_len).map_err(text)?],
+        &vec_bytes(&indexed.bytes)?,
+        &vec_bytes(arguments.nested)?,
+        &option_bytes(labels.map(|labels| PlannedLabels::check_argument(Some(labels))))?,
+    ]
+    .concat())
 }
 
 /// Where the check puts the guards: in its return data while they fit with what the check returns

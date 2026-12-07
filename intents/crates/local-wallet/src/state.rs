@@ -6,12 +6,20 @@ use sdp_intents_planner::ShieldedSpend;
 use sdp_intents_privacy_rings::Endpoints;
 
 use crate::Keys;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SigningPolicy {
+    Verified,
+    Development,
+}
+
 pub struct Wallet {
     pub keys: Keys,
     pub client: Client,
     pub ring: Option<Endpoints>,
     /// The intents service's prover route, for a build that proves on the service.
     pub service_prover: String,
+    pub(crate) signing_policy: SigningPolicy,
     /// Each spend that the wallet built and has not signed yet, by the fingerprint of its whole pool
     /// instruction: program, accounts, and data.
     pub(crate) built: Mutex<HashMap<Vec<u8>, ShieldedSpend>>,
@@ -21,7 +29,23 @@ pub struct Wallet {
 
 impl Wallet {
     pub fn new(keys: Keys, client: Client, ring: Option<Endpoints>, service_prover: String) -> Self {
-        Self { keys, client, ring, service_prover, built: Mutex::new(HashMap::new()), assets: Mutex::new(Vec::new()) }
+        Self {
+            keys,
+            client,
+            ring,
+            service_prover,
+            signing_policy: SigningPolicy::Verified,
+            built: Mutex::new(HashMap::new()),
+            assets: Mutex::new(Vec::new()),
+        }
+    }
+
+    pub fn development(keys: Keys, rpc: &str, ring: Option<Endpoints>, service_prover: String) -> Result<Self, String> {
+        crate::loopback::check_development_rpc(rpc)?;
+        let mut wallet = Self::new(keys, Client::new(rpc), ring, service_prover);
+        wallet.signing_policy = SigningPolicy::Development;
+
+        Ok(wallet)
     }
 }
 

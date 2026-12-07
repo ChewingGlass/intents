@@ -1,8 +1,8 @@
-//! The user tree in LiteSVM, with the `private` build from `target/deploy/private`: each leaf
+//! The user tree in LiteSVM, with the `test-private` build from `target/local-test`: each leaf
 //! registers once, its registration keeps the root that it made, and a spend's root check reads
 //! that registration.
 
-#![cfg(feature = "private")]
+#![cfg(feature = "test-private")]
 
 mod common;
 
@@ -17,7 +17,7 @@ use sdp_intents_bunker_proof::{tree_node, RECOVERY_FIELDS};
 use sdp_intents_inner_intent::SLOT_HASHES;
 use solana_account::Account;
 
-const PROGRAM: &[u8] = include_bytes!("../../target/deploy/private/private_earn.so");
+const PROGRAM: &[u8] = include_bytes!("../../target/local-test/private_earn.so");
 const REGISTER_PROOF: &[u8; 256] = include_bytes!("../../../circuits/bunker-register/verifier/proof.solana.bin");
 const REGISTER_PUBLIC: &[u8; 32] =
     include_bytes!("../../../circuits/bunker-register/verifier/public_inputs.solana.bin");

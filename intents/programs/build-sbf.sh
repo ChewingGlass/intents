@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Builds every program of this workspace. An SBF frame is 4 KB, and build-sbf only prints a frame
-# that overflows it, so this script fails the build on that line. Extra arguments go to each build.
+# Builds every program or the selected manifest. The build fails when a frame exceeds 4 KB.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-for manifest in */Cargo.toml; do
+if [[ "${1-}" == --manifest-path ]]; then
+  manifests=("${2:?Expected a manifest path}")
+  shift 2
+else
+  manifests=(*/Cargo.toml)
+fi
+
+for manifest in "${manifests[@]}"; do
   grep -q cdylib "$manifest" || continue
   output=$(cargo build-sbf --manifest-path "$manifest" "$@" 2>&1) || { echo "$output"; exit 1; }
   echo "$output" | tail -1

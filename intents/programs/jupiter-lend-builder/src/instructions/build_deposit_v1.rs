@@ -62,7 +62,14 @@ fn refusal(accounts: &BuildDepositV1, deposit: &BuildDepositV1Args<'_>) -> Resul
         return Ok(Some(refusal));
     }
 
-    if token_account_amount(&accounts.owner_asset_account)?.unwrap_or(0) < deposit.amount {
+    let balance = token_account_amount(
+        &accounts.owner_asset_account,
+        accounts.owner.address(),
+        accounts.market.asset.address(),
+        &TOKEN,
+    )?;
+
+    if balance.unwrap_or_default().raw() < deposit.amount {
         return Ok(Some(Refusal::InsufficientBalance));
     }
 

@@ -58,6 +58,12 @@ struct Built {
     recipient: Option<ShieldedAddress>,
 }
 
+#[derive(Clone, Copy)]
+struct SpendTarget {
+    tree_id: u16,
+    expiry: u64,
+}
+
 impl Request {
     pub fn read(body: crate::requests::private_bunker::PrepareRequest) -> Result<Self, ServiceError> {
         use crate::requests::private_bunker::Action as RequestedAction;
@@ -133,8 +139,7 @@ impl Request {
     fn build(&self, config: &PrivateBunker, rpc: &Rpc, recent: &RecentSlot) -> Result<Built, String> {
         let solana = SolanaRpc::new(config.rpc.clone());
         let indexer = SprIndexer::new(&config.indexer);
-        let tree_id = tree_id(config)?;
-        let expiry = now().saturating_add(VALID_SECONDS);
+        let target = SpendTarget { tree_id: tree_id(config)?, expiry: now().saturating_add(VALID_SECONDS) };
 
         match self.action {
             Action::Shield { mint, amount } => {
@@ -147,7 +152,7 @@ impl Request {
                     token_program: token.program,
                 };
                 let (deposits, outputs) = ([deposit], [(token.mint, amount)]);
-                let plan = self.plan(&[], &deposits, &outputs, None, tree_id, expiry);
+                let plan = self.plan(&[], &deposits, &outputs, None, target);
                 let draft = plan.draft(&indexer)?;
                 let shield = ShieldText {
                     amount,
@@ -164,7 +169,7 @@ impl Request {
                 Ok(Built { spend, public: signed.clone(), signed, recipient: None })
             }
             Action::Transfer { mint, amount, recipient } => {
-                self.transfer(config, rpc, (mint, amount, recipient), expiry, recent)
+                self.transfer(config, rpc, (mint, amount, recipient), target, recent)
             }
         }
     }
@@ -174,22 +179,21 @@ impl Request {
         config: &PrivateBunker,
         rpc: &Rpc,
         (mint, amount, recipient): (solana_address::Address, u64, solana_address::Address),
-        expiry: u64,
+        target: SpendTarget,
         recent: &RecentSlot,
     ) -> Result<Built, String> {
         let solana = SolanaRpc::new(config.rpc.clone());
         let indexer = SprIndexer::new(&config.indexer);
-        let tree_id = tree_id(config)?;
         let token = Token::read(rpc, &solana, mint)?;
 
-        let notes = covering(config.unspent_notes(rpc, &self.owner, &[token.mint], tree_id)?, amount)?;
+        let notes = covering(config.unspent_notes(rpc, &self.owner, &[token.mint], target.tree_id)?, amount)?;
         let held = notes.iter().try_fold(0u64, |sum, note| sum.checked_add(note.amount)).ok_or("the notes overflow")?;
         let change = held.checked_sub(amount).ok_or("the owner holds too little")?;
         let outputs: Vec<(Mint, u64)> = (change > 0).then_some((token.mint, change)).into_iter().collect();
 
         let address = resolve_registered_address(&solana, recipient).map_err(text)?.address;
         let payee = Payee { address, mint: token.mint, amount };
-        let plan = self.plan(&notes, &[], &outputs, Some(&payee), tree_id, expiry);
+        let plan = self.plan(&notes, &[], &outputs, Some(&payee), target);
         let draft = plan.draft(&indexer)?;
         let texts = payee.texts(&config.cluster, draft.expiry(), recent)?;
         let spend = plan.prove(draft, [0; 32], &indexer, &config.prover)?;
@@ -203,8 +207,7 @@ impl Request {
         deposits: &'a [Deposit],
         outputs: &'a [(Mint, u64)],
         payee: Option<&'a Payee>,
-        tree_id: u16,
-        expiry: u64,
+        target: SpendTarget,
     ) -> SpendPlan<'a> {
         SpendPlan {
             owner: &self.owner,
@@ -214,8 +217,8 @@ impl Request {
             outputs,
             payee,
             payer: self.fee_payer,
-            tree_id,
-            expiry,
+            tree_id: target.tree_id,
+            expiry: target.expiry,
         }
     }
 }

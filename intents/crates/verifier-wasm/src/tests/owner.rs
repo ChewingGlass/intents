@@ -1,0 +1,248 @@
+use base64::Engine as _;
+use sdp_intents_bunker_text::{BUNKER_SCOPE_ENTRIES_OFFSET, WALLET_LOOKUP_DISCRIMINATOR};
+use sdp_intents_check_call::bunker::{self, BUNKER_PROGRAM};
+use sdp_intents_compiler::{Catalog, CompiledIntent};
+use sdp_intents_planner::{json::from_base58, AccountMeta};
+use sdp_intents_registry_client::{
+    account_discriminator, instruction_discriminator, name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR,
+    INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
+};
+use sdp_intents_spec::{AccountRole, Intent, REGISTRY_PROGRAM};
+use serde_json::Value;
+
+use super::*;
+use crate::{owner_review::owner_review_json, relay::relay_json_answer, request_documents::VersionAddresses};
+
+const OWNER: Address = Address([3; 32]);
+const RECIPIENT: Address = Address([4; 32]);
+const ORGANIZATION: &str = "chewing.glass";
+
+fn account(owner: Address, data: Vec<u8>) -> Account {
+    Account { owner, lamports: 1, data }
+}
+
+fn control() -> Account {
+    let data = [
+        account_discriminator(bunker::BUNKER_ACCOUNT).as_slice(),
+        &OWNER.0,
+        &vec![0; BUNKER_SCOPE_ENTRIES_OFFSET.saturating_sub(OWNER.0.len())],
+    ]
+    .concat();
+
+    account(BUNKER_PROGRAM, data)
+}
+
+fn lookup() -> Account {
+    account(BUNKER_PROGRAM, [WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &OWNER.0, &[255], &[0; 6]].concat())
+}
+
+fn clock() -> (Address, Option<Account>) {
+    let address = from_base58("SysvarC1ock11111111111111111111111111111111").unwrap();
+    let owner = from_base58("Sysvar1111111111111111111111111111111111111").unwrap();
+    let data = [[0; 32].as_slice(), &200i64.to_le_bytes()].concat();
+
+    (address, Some(account(owner, data)))
+}
+
+fn version(discriminator: [u8; 8], document: &[u8]) -> Account {
+    let header = [discriminator.as_slice(), &[0; VERSION_DOCUMENT_OFFSET - 8]].concat();
+
+    account(REGISTRY_PROGRAM, [header.as_slice(), document].concat())
+}
+
+fn organization() -> Account {
+    let mut name = [0; 64];
+    name[..ORGANIZATION.len()].copy_from_slice(ORGANIZATION.as_bytes());
+    let length = [u8::try_from(ORGANIZATION.len()).unwrap()];
+
+    account(
+        REGISTRY_PROGRAM,
+        [ORGANIZATION_DISCRIMINATOR.as_slice(), &[0; 32], &name_hash(ORGANIZATION), &length, &name].concat(),
+    )
+}
+
+#[test]
+fn cancel_text_uses_the_configured_network_and_the_owners_chain_nonce() {
+    let addresses = bunker::addresses(&OWNER).unwrap();
+    let control = control();
+    let nonce = bunker::nonces(&control.data).unwrap().epoch_nonce().text();
+    let request = json!({
+        "kind": "cancel",
+        "owner": base58(&OWNER),
+        "vault": base58(&addresses.vault),
+        "cluster": "devnet",
+    });
+    let text = request.to_string();
+    let target = [(addresses.bunker, Some(control))];
+
+    assert_eq!(owner_review_json(&encoded(text.as_bytes(), &[])), json!({ "fetch": [base58(&addresses.bunker)] }));
+    assert_eq!(
+        owner_review_json(&encoded(text.as_bytes(), &target)),
+        json!({
+            "reviewed": {
+                "text": format!("cancel every unexecuted text of your vault\n\nNetwork: Devnet\nNonce: {nonce}"),
+                "nonce": nonce,
+            }
+        })
+    );
+}
+
+fn catalog() -> Catalog {
+    let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
+    catalog
+        .compile_interface(include_str!("../../../../definitions/chewing.glass/interfaces/token/transfer.json"))
+        .unwrap();
+    catalog
+        .compile_implementation(include_str!(
+            "../../../../definitions/chewing.glass/implementations/system/token/transfer.json"
+        ))
+        .unwrap();
+
+    catalog
+}
+
+fn transfer(vault: Address) -> Value {
+    json!({
+        "interface": "chewing.glass/token.transfer@^1",
+        "implementation": "chewing.glass/system.token.transfer@^1",
+        "inputs": {
+            "from": base58(&vault),
+            "to": base58(&RECIPIENT),
+            "mint": base58(&Address([0; 32])),
+            "amount": {"decimal":"1.5"},
+        },
+    })
+}
+
+struct Fixture {
+    wire: WireMessage,
+    chain: Vec<(Address, Option<Account>)>,
+    request: Value,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let addresses = bunker::addresses(&OWNER).unwrap();
+        let wallet_lookup = bunker::wallet_lookup_address(&addresses.vault).unwrap();
+        let control = control();
+        let nonce = bunker::nonces(&control.data).unwrap().lane_nonce(bunker::Lane::L0);
+        let requested = transfer(addresses.vault);
+        let mut base_units = requested.clone();
+        base_units["inputs"]["amount"] = json!("1500000000");
+        let catalog = catalog();
+        let source = crate::request_documents::intent_source(&base_units).unwrap().to_string();
+        let compiled = catalog.compile_intent(&source).unwrap();
+        let versions = VersionAddresses::for_intent(&Intent::parse(&compiled.bytes).unwrap()).unwrap();
+        let keys = [
+            FEE_PAYER,
+            addresses.vault,
+            Address([8; 32]),
+            Address([9; 32]),
+            versions.interface,
+            versions.implementation,
+        ];
+        let compact = compact(&compiled, &keys);
+        let data = [
+            instruction_discriminator("execute_compact").as_slice(),
+            &borsh(&compact),
+            &100u64.to_le_bytes(),
+            &[0],
+            &nonce.value,
+            &[0; 64],
+        ]
+        .concat();
+        let instruction =
+            Instruction { program: BUNKER_PROGRAM, accounts: execute_accounts(addresses, wallet_lookup, keys), data };
+        let transaction = Transaction { instructions: vec![instruction], ..transaction() };
+        let wire = WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
+        let chain = vec![
+            (addresses.bunker, Some(control)),
+            (wallet_lookup, Some(lookup())),
+            (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
+            (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
+            (organization_address(ORGANIZATION).unwrap(), Some(organization())),
+            (sdp_intents_spec::mint::NATIVE_MINT, None),
+            clock(),
+        ];
+        let request = json!({
+            "kind": "execute",
+            "owner": base58(&OWNER),
+            "vault": base58(&addresses.vault),
+            "cluster": "mainnet",
+            "lane": 0,
+            "message": base64::engine::general_purpose::STANDARD.encode(wire.bytes()),
+            "feePayer": base58(&FEE_PAYER),
+            "relay": null,
+            "intent": requested,
+        });
+
+        Self { wire, chain, request }
+    }
+}
+
+fn execute_accounts(addresses: bunker::BunkerAddresses, lookup: Address, keys: [Address; 6]) -> Vec<AccountMeta> {
+    let fixed = [
+        (addresses.bunker, AccountRole::Writable),
+        (addresses.vault, AccountRole::Writable),
+        (REGISTRY_PROGRAM, AccountRole::Readonly),
+        (lookup, AccountRole::Readonly),
+    ];
+    let roles = [
+        AccountRole::WritableSigner,
+        AccountRole::Writable,
+        AccountRole::Readonly,
+        AccountRole::Readonly,
+        AccountRole::Readonly,
+        AccountRole::Readonly,
+    ];
+    fixed.into_iter().chain(keys.into_iter().zip(roles)).map(|(address, role)| AccountMeta { address, role }).collect()
+}
+
+fn compact(compiled: &CompiledIntent<'_>, keys: &[Address]) -> Vec<u8> {
+    let check = [
+        instruction_discriminator("check_intent_digest").as_slice(),
+        &borsh(&compiled.bytes),
+        &[0; 12],
+        &0u64.to_le_bytes(),
+        &[0, 0, 2],
+        &300u64.to_le_bytes(),
+        &[0; 10],
+    ]
+    .concat();
+
+    sdp_intents_bunker_wire::compact(&check, keys).unwrap()
+}
+
+fn borsh(bytes: &[u8]) -> Vec<u8> {
+    [&u32::try_from(bytes.len()).unwrap().to_le_bytes()[..], bytes].concat()
+}
+
+#[test]
+fn review_renders_and_binds_an_execution_to_the_requested_inputs() {
+    let fixture = Fixture::new();
+    let review = owner_review_json(&encoded(fixture.request.to_string().as_bytes(), &fixture.chain));
+    let text = review["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{review}"));
+    assert!(text.contains("transfer 1.5 SOL"), "{text}");
+    assert_eq!(review["reviewed"]["movements"][0]["amount"], "1500000000");
+
+    let info = relay_json_answer(&encoded(fixture.wire.bytes(), &[]));
+    assert_eq!(review["reviewed"]["commitment"], info["relay"]["commitment"]);
+
+    let mut changed_request = fixture.request;
+    changed_request["intent"]["inputs"]["amount"] = json!({"decimal":"1.6"});
+    let rejected = owner_review_json(&encoded(changed_request.to_string().as_bytes(), &fixture.chain));
+
+    assert_eq!(rejected["error"]["code"], "ownerAuthorization");
+}
+
+#[test]
+fn relay_classification_uses_the_decoded_program() {
+    let plain = WireMessage::compile(&transaction(), Hash::default(), MessageVersion::V1, &[]).unwrap();
+    assert_eq!(relay_json_answer(&encoded(plain.bytes(), &[])), json!({ "relay": null }));
+
+    let fixture = Fixture::new();
+    let relay = relay_json_answer(&encoded(fixture.wire.bytes(), &[]));
+
+    assert_eq!(relay["relay"]["feePayer"], base58(&FEE_PAYER));
+    assert_eq!(relay["relay"]["coSigners"], json!([]));
+}

@@ -51,14 +51,17 @@ pub(crate) struct Segment {
     pub(crate) built: Vec<Instruction>,
     pub(crate) frozen: Option<FrozenTransaction>,
     pub(crate) signatures: Vec<RequiredSignature>,
-    /// The accounts that the segment can change, and their state after it, in the same order.
-    pub(crate) observed: Vec<Address>,
-    pub(crate) after: Vec<Option<Account>>,
+    pub(crate) observed: Vec<ObservedAccount>,
     pub(crate) fee: u64,
     pub(crate) units_consumed: u64,
     /// The units of each top-level instruction of the simulation, which ran the transaction so far.
     pub(crate) units_by_instruction: Vec<Option<u64>>,
     pub(crate) loaded_accounts_data_size: Option<u32>,
+}
+
+pub(crate) struct ObservedAccount {
+    pub(crate) address: Address,
+    pub(crate) after: Account,
 }
 
 /// Where a segment sits in the plan, and what it shares with the other segments.

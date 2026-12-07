@@ -17,6 +17,7 @@ use crate::{BuiltInstruction, Chain, EngineError, Instructions, NoAccounts, Paye
 pub struct NamedAta {
     pub owner: Address,
     pub mint: Address,
+    pub token_program: Address,
     pub address: Address,
 }
 
@@ -237,13 +238,14 @@ impl<'a> Recipe<'a> {
         let accounts = self.documents.implementation.accounts().unwrap_or_default();
 
         accounts.iter().zip(0u8..).filter_map(move |(account, index)| {
-            let sdp_intents_spec::AddressSource::Ata { owner, mint, .. } = account.address().ok()? else {
+            let sdp_intents_spec::AddressSource::Ata { owner, mint, token_program } = account.address().ok()? else {
                 return None;
             };
 
             Some(NamedAta {
                 owner: *context.address(owner).ok()?,
                 mint: *context.address(mint).ok()?,
+                token_program: *context.address(token_program).ok()?,
                 address: *self.addresses.get(index)?,
             })
         })

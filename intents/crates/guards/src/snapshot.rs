@@ -4,8 +4,8 @@
 //!
 //! allow-verbose: the registry writes these bytes and reads them back, so the layout is a wire format.
 //! The bytes are [`VERSION`], the count of accounts, and each account's address. Then come the count
-//! of kept keys and each key, which every [`Kind::FreshAccount`] check reads, and the count of new
-//! delegations and each one: its owner, its mint, its delegate, and a `u64` most. Then come the
+//! of kept keys and each key, and the count of delegation rules. A rule contains its owner, mint,
+//! and delegate state. A delegate state contains a tag, a key, and a `u64` allowance. Then come the
 //! checks, each a [`Kind`] byte, the index of its account, and the payload that the kind gives.
 //! Integers are little endian. A check that copies bytes copies only the field that a guard reads:
 //! an owner, a delegate, a close authority, or an authority field at any offset.
@@ -13,22 +13,18 @@
 use alloc::vec::Vec;
 use core::ops::Range;
 
-use sdp_intents_engine::token::{
-    is_token_account, AMOUNT, CLOSE_AUTHORITY, CLOSE_AUTHORITY_TAG, DELEGATE, DELEGATED_AMOUNT, DELEGATE_TAG, OWNER,
-};
+use sdp_intents_engine::token::{Delegation, DelegationState, TokenIdentity, TokenProgram, CLOSE_AUTHORITY};
 use sdp_intents_spec::Address;
 
-use crate::fresh::{FreshRules, NewDelegation, SUPPLY};
-use crate::guards::{GuardedAccount, Guards, LamportGuard, TokenGuard};
+use crate::coverage::{declared_holds, labels_identity, native_supported, CoverageGuard};
+use crate::delegation::DelegationRule;
+use crate::fresh::{fresh_holds, u64_at, SUPPLY};
+use crate::guards::{GuardedAccount, Guards, LamportGuard, TokenAuthorities, TokenGuard};
+use crate::kinds::SYSTEM_PROGRAM;
 use crate::lamports::sol_held;
 use crate::GuardError;
 
-pub const VERSION: u8 = 2;
-
-const SYSTEM_PROGRAM: Address = Address([0; 32]);
-/// The `COption` tag of a set key in a token account.
-const SOME: [u8; 4] = [1, 0, 0, 0];
-const NONE: [u8; 4] = [0; 4];
+pub const VERSION: u8 = 3;
 
 /// What one check compares, as its first byte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,16 +34,14 @@ enum Kind {
     NoLamports,
     /// A `u64` data length, and the System program as the owner.
     SystemFrame,
-    /// A closed account, or a token account.
-    TokenAccount,
-    /// An `i128` floor of the token amount. A closed account holds zero.
-    TokenAmountAtLeast,
+    /// The token identity and an `i128` floor. A closed account holds zero.
+    TokenHolding,
     /// A `u16` offset, a `u16` length, and the bytes there. A closed account passes, because the
     /// lamport guards count where its lamports went.
     TokenBytes,
     /// A `u16` offset, and a `u64` ceiling of the integer there. A closed account passes.
     TokenAtMost,
-    /// A `u64` least amount and the owner of a token account with no delegate and no close authority.
+    /// A `u64` floor and the identity of a new token account.
     NewTokenAccount,
     /// A `u16` offset, a `u16` length, and the bytes there.
     Bytes,
@@ -57,6 +51,10 @@ enum Kind {
     /// An account that held nothing: a `u8` flag, the key that keeps owning it when the flag is 1,
     /// and the `u64` most that it may mint if it ends a mint.
     FreshAccount,
+    DelegateWithin,
+    CoveredNative,
+    CoveredDeclared,
+    CoveredLabels,
 }
 
 impl Kind {
@@ -65,14 +63,17 @@ impl Kind {
             Self::LamportsAtLeast,
             Self::NoLamports,
             Self::SystemFrame,
-            Self::TokenAccount,
-            Self::TokenAmountAtLeast,
+            Self::TokenHolding,
             Self::TokenBytes,
             Self::TokenAtMost,
             Self::NewTokenAccount,
             Self::Bytes,
             Self::LamportSumAtLeast,
             Self::FreshAccount,
+            Self::DelegateWithin,
+            Self::CoveredNative,
+            Self::CoveredDeclared,
+            Self::CoveredLabels,
         ]
         .into_iter()
         .find(|kind| u8::from(*kind) == byte)
@@ -85,14 +86,17 @@ impl From<Kind> for u8 {
             Kind::LamportsAtLeast => 1,
             Kind::NoLamports => 2,
             Kind::SystemFrame => 3,
-            Kind::TokenAccount => 4,
-            Kind::TokenAmountAtLeast => 5,
+            Kind::TokenHolding => 4,
             Kind::TokenBytes => 6,
             Kind::TokenAtMost => 7,
             Kind::NewTokenAccount => 8,
             Kind::Bytes => 9,
             Kind::LamportSumAtLeast => 10,
             Kind::FreshAccount => 11,
+            Kind::DelegateWithin => 12,
+            Kind::CoveredNative => 13,
+            Kind::CoveredDeclared => 14,
+            Kind::CoveredLabels => 15,
         }
     }
 }
@@ -103,14 +107,17 @@ enum Check<'a> {
     LamportsAtLeast { floor: i128 },
     NoLamports,
     SystemFrame { data_len: u64 },
-    TokenAccount,
-    TokenAmountAtLeast { floor: i128 },
+    TokenHolding { identity: TokenIdentity, floor: i128 },
     TokenBytes { offset: u16, bytes: &'a [u8] },
     TokenAtMost { offset: u16, max: u64 },
-    NewTokenAccount { min: u64, owner: Address },
+    NewTokenAccount { min: u64, identity: TokenIdentity },
     Bytes { offset: u16, bytes: &'a [u8] },
     LamportSumAtLeast { floor: i128, others: &'a [u8] },
     FreshAccount { kept_owner: Option<Address>, supply: u64 },
+    DelegateWithin { before: DelegationState },
+    CoveredNative,
+    CoveredDeclared { owner: Address, data_len: u16, discriminator: &'a [u8] },
+    CoveredLabels { lamports: u64, identity: &'a [u8] },
 }
 
 impl Check<'_> {
@@ -118,7 +125,7 @@ impl Check<'_> {
     /// and kept keys, and `after` every account, for a check that reads several.
     fn holds(&self, account: &GuardedAccount<'_>, view: &SnapshotView<'_>, after: &[GuardedAccount<'_>]) -> bool {
         let data = account.data;
-        let closed = account.lamports == 0 || data.is_empty();
+        let closed = account.closed();
 
         match *self {
             Self::LamportsAtLeast { floor } => i128::from(account.lamports) >= floor,
@@ -126,23 +133,24 @@ impl Check<'_> {
             Self::SystemFrame { data_len } => {
                 account.owner == SYSTEM_PROGRAM && u64::try_from(data.len()).is_ok_and(|len| len == data_len)
             }
-            Self::TokenAccount => closed || is_token_account(&account.owner, data),
-            Self::TokenAmountAtLeast { floor } if closed => floor <= 0,
-            Self::TokenAmountAtLeast { floor } => {
-                u64_at(data, AMOUNT.start).is_some_and(|amount| i128::from(amount) >= floor)
-            }
+            Self::TokenHolding { floor, .. } if closed => floor <= 0,
+            Self::TokenHolding { identity, floor } => account.token().is_some_and(|token| {
+                token.identity() == Some(identity) && token.balance().is_some_and(|amount| i128::from(amount) >= floor)
+            }),
             Self::TokenBytes { .. } | Self::TokenAtMost { .. } if closed => true,
             Self::TokenBytes { offset, bytes } | Self::Bytes { offset, bytes } => {
                 bytes_at(data, offset, bytes.len()) == Some(bytes)
             }
             Self::TokenAtMost { offset, max } => u64_at(data, usize::from(offset)).is_some_and(|value| value <= max),
-            Self::NewTokenAccount { min, owner } => {
-                is_token_account(&account.owner, data)
-                    && u64_at(data, AMOUNT.start).is_some_and(|amount| amount >= min)
-                    && data.get(OWNER) == Some(&owner.0[..])
-                    && data.get(DELEGATE_TAG) == Some(&NONE[..])
-                    && data.get(CLOSE_AUTHORITY_TAG) == Some(&NONE[..])
-            }
+            Self::NewTokenAccount { min, identity } => account.token().is_some_and(|token| {
+                token.identity() == Some(identity)
+                    && token.balance().is_some_and(|amount| amount >= min)
+                    && token.close_authority() == Some(None)
+                    && token.delegation().is_some_and(|state| {
+                        view.delegation_for(identity)
+                            .is_ok_and(|requirement| state.meets(requirement.unwrap_or(DelegationState::None)))
+                    })
+            }),
             Self::LamportSumAtLeast { floor, others } => {
                 let other = |index: &u8| view.account(*index, after).map(|other| i128::from(sol_held(other)));
                 let sum =
@@ -150,11 +158,18 @@ impl Check<'_> {
 
                 sum.is_some_and(|sum| sum >= floor)
             }
-            Self::FreshAccount { kept_owner, supply } => {
-                let delegations = view.delegations();
-                let rules = FreshRules { owners: &view.owners(), delegations: &delegations };
-
-                rules.hold(account, kept_owner.as_ref(), supply)
+            Self::FreshAccount { kept_owner, supply } => fresh_holds(account, kept_owner.as_ref(), supply, view),
+            Self::DelegateWithin { .. } if closed => true,
+            Self::DelegateWithin { before } => account
+                .token()
+                .and_then(|token| token.delegation())
+                .is_some_and(|after| before.permits_reduction_to(after)),
+            Self::CoveredNative => native_supported(account),
+            Self::CoveredDeclared { owner, data_len, discriminator } => {
+                declared_holds(account, owner, data_len, discriminator)
+            }
+            Self::CoveredLabels { lamports, identity } => {
+                account.lamports >= lamports && labels_identity(account) == Some(identity)
             }
         }
     }
@@ -164,16 +179,12 @@ fn bytes_at(data: &[u8], offset: u16, len: usize) -> Option<&[u8]> {
     data.get(usize::from(offset)..)?.get(..len)
 }
 
-fn u64_at(data: &[u8], offset: usize) -> Option<u64> {
-    data.get(offset..)?.first_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes))
-}
-
 /// The encoded snapshot of a segment's guards.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Snapshot {
     addresses: Vec<Address>,
     owners: Vec<Address>,
-    delegations: Vec<NewDelegation>,
+    delegations: Vec<DelegationRule>,
     checks: Vec<u8>,
 }
 
@@ -183,6 +194,10 @@ impl Snapshot {
         let mut snapshot =
             Self { owners: guards.owners.clone(), delegations: guards.delegations.clone(), ..Self::default() };
         let find = |address: &Address| before.iter().find(|account| account.address == *address);
+
+        if !guards.delegations.is_empty() {
+            before.iter().try_for_each(|account| snapshot.index(&account.address).map(|_| ()))?;
+        }
 
         for guard in &guards.lamports {
             snapshot.lamports(guard, before)?;
@@ -197,7 +212,9 @@ impl Snapshot {
         }
 
         for guard in &guards.new_accounts {
-            let payload = [&guard.min.to_le_bytes()[..], &guard.owner.0].concat();
+            let mut payload = Vec::with_capacity(8 + IDENTITY_LEN);
+            payload.extend_from_slice(&guard.min.to_le_bytes());
+            write_identity(&mut payload, guard.identity);
             snapshot.push(&guard.address, Kind::NewTokenAccount, &payload)?;
         }
 
@@ -236,7 +253,30 @@ impl Snapshot {
             snapshot.push(&guard.address, Kind::FreshAccount, &payload)?;
         }
 
+        guards.coverage.iter().try_for_each(|guard| snapshot.coverage(guard, before))?;
+
         Ok(snapshot)
+    }
+
+    fn coverage(&mut self, guard: &CoverageGuard, before: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
+        match guard {
+            CoverageGuard::Native { address } => self.push(address, Kind::CoveredNative, &[]),
+            CoverageGuard::Labels { address } => {
+                let account = before.iter().find(|account| account.address == *address).ok_or(GuardError::Violated)?;
+                let identity = labels_identity(account).ok_or(GuardError::Violated)?;
+                let len = u16::try_from(identity.len()).map_err(|_| GuardError::Overflow)?;
+                let payload = [&account.lamports.to_le_bytes()[..], &len.to_le_bytes(), identity].concat();
+
+                self.push(address, Kind::CoveredLabels, &payload)
+            }
+            CoverageGuard::Declared { address, owner, data_len, discriminator } => {
+                let discriminator_len = u16::try_from(discriminator.len()).map_err(|_| GuardError::Overflow)?;
+                let payload =
+                    [&owner.0[..], &data_len.to_le_bytes(), &discriminator_len.to_le_bytes(), discriminator].concat();
+
+                self.push(address, Kind::CoveredDeclared, &payload)
+            }
+        }
     }
 
     /// One account's lamport floor, or the floor of the SOL that several hold together.
@@ -262,41 +302,33 @@ impl Snapshot {
         self.push(first, Kind::LamportSumAtLeast, &[&floor.to_le_bytes()[..], &[count], &indices].concat())
     }
 
-    /// A token account that existed before the span: it stays a token account or closes, and its
-    /// bounds hold while it stays open.
     fn token(&mut self, guard: &TokenGuard, before: &GuardedAccount<'_>) -> Result<(), GuardError> {
-        if !is_token_account(&before.owner, before.data) {
-            return Err(GuardError::Violated);
+        let token = before.token().ok_or(GuardError::Violated)?;
+        let floor = match guard.min_change {
+            Some(change) => {
+                let amount = token.balance().ok_or(GuardError::Violated)?;
+
+                i128::from(amount).checked_add(change).ok_or(GuardError::Overflow)?
+            }
+            None => 0,
+        };
+        let mut payload = Vec::with_capacity(IDENTITY_LEN + 16);
+        write_identity(&mut payload, guard.identity);
+        payload.extend_from_slice(&floor.to_le_bytes());
+        self.push(&guard.address, Kind::TokenHolding, &payload)?;
+
+        match guard.authorities {
+            TokenAuthorities::Unrestricted => return Ok(()),
+            TokenAuthorities::Preserved => {
+                let state = token.delegation().ok_or(GuardError::Violated)?;
+                let mut payload = Vec::with_capacity(DELEGATE_STATE_LEN);
+                write_delegation_state(&mut payload, state);
+                self.push(&guard.address, Kind::DelegateWithin, &payload)?;
+            }
+            TokenAuthorities::DelegationSpecified => {}
         }
 
-        self.push(&guard.address, Kind::TokenAccount, &[])?;
-
-        if let Some(min_change) = guard.min_change {
-            let amount = u64_at(before.data, AMOUNT.start).ok_or(GuardError::Violated)?;
-            let floor = i128::from(amount).checked_add(min_change).ok_or(GuardError::Overflow)?;
-            self.push(&guard.address, Kind::TokenAmountAtLeast, &floor.to_le_bytes())?;
-        }
-
-        if let Some(delegation) = guard.delegation {
-            let named = match delegation.to {
-                Some(to) => [&SOME[..], &to.0].concat(),
-                None => NONE.to_vec(),
-            };
-            self.bytes(&guard.address, Kind::TokenBytes, offset(DELEGATE.start)?, &named)?;
-            let ceiling = [&offset(DELEGATED_AMOUNT.start)?.to_le_bytes()[..], &delegation.max.to_le_bytes()].concat();
-            self.push(&guard.address, Kind::TokenAtMost, &ceiling)?;
-        }
-
-        if !guard.authorities_fixed {
-            return Ok(());
-        }
-
-        let delegate = guard.delegation.is_none().then_some(DELEGATE);
-
-        [OWNER, CLOSE_AUTHORITY]
-            .into_iter()
-            .chain(delegate)
-            .try_for_each(|field| self.kept(Kind::TokenBytes, before, offset(field.start)?..offset(field.end)?))
+        self.kept(Kind::TokenBytes, before, offset(CLOSE_AUTHORITY.start)?..offset(CLOSE_AUTHORITY.end)?)
     }
 
     /// A check that the bytes of `range` keep their value in `before`.
@@ -346,9 +378,9 @@ impl Snapshot {
         bytes.push(count(self.delegations.len())?);
 
         for delegation in &self.delegations {
-            [&delegation.from.0[..], &delegation.mint.0, &delegation.to.0, &delegation.max.to_le_bytes()]
-                .iter()
-                .for_each(|part| bytes.extend_from_slice(part));
+            bytes.extend_from_slice(&delegation.owner.0);
+            bytes.extend_from_slice(&delegation.mint.0);
+            write_delegation_state(&mut bytes, delegation.requirement);
         }
 
         bytes.extend_from_slice(&self.checks);
@@ -378,8 +410,29 @@ pub struct SnapshotView<'a> {
 }
 
 const KEY_LEN: usize = 32;
-/// A new delegation's owner, mint, and delegate, and its `u64` most.
-const DELEGATION_LEN: usize = 3 * KEY_LEN + 8;
+const IDENTITY_LEN: usize = 1 + 2 * KEY_LEN;
+const DELEGATE_STATE_LEN: usize = 1 + KEY_LEN + 8;
+const DELEGATION_LEN: usize = 2 * KEY_LEN + DELEGATE_STATE_LEN;
+
+fn write_identity(bytes: &mut Vec<u8>, identity: TokenIdentity) {
+    bytes.push(match identity.program {
+        TokenProgram::Spl => 0,
+        TokenProgram::Token2022 => 1,
+    });
+    bytes.extend_from_slice(&identity.mint.0);
+    bytes.extend_from_slice(&identity.authority.0);
+}
+
+fn write_delegation_state(bytes: &mut Vec<u8>, state: DelegationState) {
+    match state {
+        DelegationState::None => bytes.extend_from_slice(&[0; DELEGATE_STATE_LEN]),
+        DelegationState::Some(delegation) => {
+            bytes.push(1);
+            bytes.extend_from_slice(&delegation.delegate.0);
+            bytes.extend_from_slice(&delegation.allowance.to_le_bytes());
+        }
+    }
+}
 
 impl<'a> SnapshotView<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, GuardError> {
@@ -400,22 +453,60 @@ impl<'a> SnapshotView<'a> {
         after.iter().find(|account| account.address.0 == *address)
     }
 
-    fn owners(&self) -> Vec<Address> {
-        self.owners.iter().map(|owner| Address(*owner)).collect()
+    pub(crate) fn owners(&self) -> impl Iterator<Item = Address> + '_ {
+        self.owners.iter().map(|owner| Address(*owner))
     }
 
-    fn delegations(&self) -> Vec<NewDelegation> {
-        self.delegations
-            .iter()
-            .filter_map(|bytes| {
-                let (from, rest) = bytes.split_first_chunk::<KEY_LEN>()?;
-                let (mint, rest) = rest.split_first_chunk::<KEY_LEN>()?;
-                let (to, max) = rest.split_first_chunk::<KEY_LEN>()?;
-                let max = u64::from_le_bytes(*max.first_chunk::<8>()?);
+    pub(crate) fn keeps_owner(&self, owner: &Address) -> bool {
+        self.owners.contains(&owner.0)
+    }
 
-                Some(NewDelegation { from: Address(*from), mint: Address(*mint), to: Address(*to), max })
-            })
-            .collect()
+    fn delegations(&self) -> impl Iterator<Item = Result<DelegationRule, GuardError>> + '_ {
+        self.delegations.iter().map(|bytes| {
+            let mut reader = Reader(bytes);
+            let owner = Address(*reader.array()?);
+            let mint = Address(*reader.array()?);
+            let requirement = reader.delegation_state()?;
+
+            Ok(DelegationRule { owner, mint, requirement })
+        })
+    }
+
+    pub(crate) fn delegation_for(&self, identity: TokenIdentity) -> Result<Option<DelegationState>, GuardError> {
+        for rule in self.delegations() {
+            let rule = rule?;
+
+            if rule.matches(identity) {
+                return Ok(Some(rule.requirement));
+            }
+        }
+
+        Ok(None)
+    }
+
+    fn delegation_holds(&self, rule: DelegationRule, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
+        let mut matched = false;
+
+        for address in self.addresses() {
+            let account = after.iter().find(|account| account.address == address).ok_or(GuardError::Violated)?;
+            let Some(token) =
+                account.token().filter(|token| token.identity().is_some_and(|identity| rule.matches(identity)))
+            else {
+                continue;
+            };
+
+            if !token.delegation().is_some_and(|state| state.meets(rule.requirement)) {
+                return Err(GuardError::Violated);
+            }
+
+            matched = true;
+        }
+
+        if matched {
+            Ok(())
+        } else {
+            Err(GuardError::Violated)
+        }
     }
 
     /// The addresses that the checks read, which `assert_intent` must be passed.
@@ -437,7 +528,7 @@ impl<'a> SnapshotView<'a> {
             }
         }
 
-        Ok(())
+        self.delegations().try_for_each(|rule| self.delegation_holds(rule?, after))
     }
 
     /// The next check's account and the check, and the bytes after it, or `None` at the end.
@@ -455,11 +546,10 @@ impl<'a> SnapshotView<'a> {
             Kind::LamportsAtLeast => Check::LamportsAtLeast { floor: reader.i128()? },
             Kind::NoLamports => Check::NoLamports,
             Kind::SystemFrame => Check::SystemFrame { data_len: reader.u64()? },
-            Kind::TokenAccount => Check::TokenAccount,
-            Kind::TokenAmountAtLeast => Check::TokenAmountAtLeast { floor: reader.i128()? },
+            Kind::TokenHolding => Check::TokenHolding { identity: reader.identity()?, floor: reader.i128()? },
             Kind::TokenBytes => Check::TokenBytes { offset: reader.u16()?, bytes: reader.field()? },
             Kind::TokenAtMost => Check::TokenAtMost { offset: reader.u16()?, max: reader.u64()? },
-            Kind::NewTokenAccount => Check::NewTokenAccount { min: reader.u64()?, owner: Address(*reader.array()?) },
+            Kind::NewTokenAccount => Check::NewTokenAccount { min: reader.u64()?, identity: reader.identity()? },
             Kind::Bytes => Check::Bytes { offset: reader.u16()?, bytes: reader.field()? },
             Kind::LamportSumAtLeast => {
                 let floor = reader.i128()?;
@@ -476,6 +566,14 @@ impl<'a> SnapshotView<'a> {
 
                 Check::FreshAccount { kept_owner, supply: reader.u64()? }
             }
+            Kind::DelegateWithin => Check::DelegateWithin { before: reader.delegation_state()? },
+            Kind::CoveredNative => Check::CoveredNative,
+            Kind::CoveredDeclared => Check::CoveredDeclared {
+                owner: Address(*reader.array()?),
+                data_len: reader.u16()?,
+                discriminator: reader.field()?,
+            },
+            Kind::CoveredLabels => Check::CoveredLabels { lamports: reader.u64()?, identity: reader.field()? },
         };
 
         Ok(Some(Next { account, check, rest: reader.0 }))
@@ -498,6 +596,30 @@ impl<'a> Reader<'a> {
         self.0 = rest;
 
         Ok(array)
+    }
+
+    fn identity(&mut self) -> Result<TokenIdentity, GuardError> {
+        let program = match self.array::<1>()? {
+            [0] => TokenProgram::Spl,
+            [1] => TokenProgram::Token2022,
+            [_] => return Err(GuardError::BadSnapshot),
+        };
+        let mint = Address(*self.array()?);
+        let authority = Address(*self.array()?);
+
+        Ok(TokenIdentity { program, mint, authority })
+    }
+
+    fn delegation_state(&mut self) -> Result<DelegationState, GuardError> {
+        let tag = self.array::<1>()?;
+        let delegate = Address(*self.array()?);
+        let allowance = self.u64()?;
+
+        match tag {
+            [0] if delegate == Address::default() && allowance == 0 => Ok(DelegationState::None),
+            [1] => Ok(DelegationState::Some(Delegation { delegate, allowance })),
+            [_] => Err(GuardError::BadSnapshot),
+        }
     }
 
     fn i128(&mut self) -> Result<i128, GuardError> {
@@ -561,28 +683,63 @@ mod tests {
         check.holds(account, &SnapshotView::parse(&empty).unwrap(), &[*account])
     }
 
+    const IDENTITY: TokenIdentity =
+        TokenIdentity { program: TokenProgram::Spl, mint: Address([0; 32]), authority: Address([0; 32]) };
+
     #[test]
     fn a_closed_account_reads_as_a_zero_balance() {
         let data = token_data();
         let closed = account(0, &data);
+        let holding = |floor| Check::TokenHolding { identity: IDENTITY, floor };
 
-        assert!(holds(Check::TokenAmountAtLeast { floor: 0 }, &closed));
-        assert!(holds(Check::TokenAmountAtLeast { floor: -500 }, &closed));
-        assert!(!holds(Check::TokenAmountAtLeast { floor: 1 }, &closed), "a closed account never meets an inflow");
+        assert!(holds(holding(0), &closed));
+        assert!(holds(holding(-500), &closed));
+        assert!(!holds(holding(1), &closed));
         assert!(holds(Check::TokenBytes { offset: 32, bytes: &[9; 32] }, &closed));
-        assert!(holds(Check::TokenAccount, &account(1, &[])));
+        assert!(!holds(holding(0), &account(1, &[])));
     }
 
     #[test]
-    fn an_open_account_compares_its_bytes_and_its_amount() {
+    fn an_open_account_compares_its_identity_and_amount() {
         let data = token_data();
         let open = account(1, &data);
+        let holding = |floor| Check::TokenHolding { identity: IDENTITY, floor };
 
-        assert!(holds(Check::TokenAmountAtLeast { floor: 500 }, &open));
-        assert!(!holds(Check::TokenAmountAtLeast { floor: 501 }, &open));
+        assert!(holds(holding(500), &open));
+        assert!(!holds(holding(501), &open));
+
+        let mut other_mint = data;
+        other_mint[..32].fill(42);
+        assert!(!holds(holding(500), &account(1, &other_mint)));
+
+        let mut other_authority = data;
+        other_authority[32..64].fill(42);
+        assert!(!holds(holding(500), &account(1, &other_authority)));
+
+        let other_program = TokenProgram::Token2022.address();
+        let same_bytes_other_program = GuardedAccount { owner: other_program, ..open };
+        assert!(!holds(holding(500), &same_bytes_other_program));
+
         assert!(holds(Check::TokenBytes { offset: 32, bytes: &[0; 32] }, &open));
-        assert!(!holds(Check::Bytes { offset: 160, bytes: &[0; 8] }, &open), "a field past the data fails");
+        assert!(!holds(Check::Bytes { offset: 160, bytes: &[0; 8] }, &open));
         assert!(holds(Check::TokenAtMost { offset: 64, max: 500 }, &open));
+    }
+
+    #[test]
+    fn a_delegate_can_only_keep_or_reduce_its_allowance() {
+        let delegate = |allowance| DelegationState::Some(Delegation { delegate: Address([5; 32]), allowance });
+        let check = Check::DelegateWithin { before: delegate(50) };
+
+        for allowance in [0u64, 49, 50, 51] {
+            let mut data = token_data();
+            data[72] = 1;
+            data[76..108].fill(5);
+            data[121..129].copy_from_slice(&allowance.to_le_bytes());
+
+            assert_eq!(holds(check, &account(1, &data)), allowance <= 50);
+        }
+
+        assert!(holds(check, &account(1, &token_data())));
     }
 
     /// Every snapshot that encodes parses, and its checks read back in order.
@@ -605,7 +762,9 @@ mod tests {
     #[test]
     fn arbitrary_bytes_never_panic() {
         let mut snapshot = Snapshot::default();
-        snapshot.push(&Address([1; 32]), Kind::NewTokenAccount, &[[3; 8].as_slice(), &[4; 32]].concat()).unwrap();
+        let mut payload = [3; 8].to_vec();
+        write_identity(&mut payload, IDENTITY);
+        snapshot.push(&Address([1; 32]), Kind::NewTokenAccount, &payload).unwrap();
         snapshot.bytes(&Address([1; 32]), Kind::TokenBytes, 72, &[1, 0, 0, 0]).unwrap();
         let bytes = snapshot.encode().unwrap();
         let after = [account(1, &[])];

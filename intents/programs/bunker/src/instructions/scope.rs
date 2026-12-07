@@ -4,7 +4,8 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{self, Transfer};
 use sdp_intents_bunker_text::{
-    bunker_scope_text, organization_name_hash, ScopeEdit, ScopeEntry, ScopeError, ScopeMode, ScopeRent, ScopeRule,
+    bunker_scope_text, organization_name_hash, ScopeEdit, ScopeEffect, ScopeEntry, ScopeError, ScopeMode, ScopeRent,
+    ScopeRule,
 };
 use sdp_intents_inner_intent::REGISTRY;
 use sdp_intents_spec::registry::ORGANIZATION_SEED;
@@ -84,7 +85,8 @@ impl Scope {
         let window = policy::window(args.issued_at, args.expires_at, maximum)?;
         let nonce = self.bunker.nonces().epoch_nonce();
         let vault = sdp_intents_spec::Address(self.vault.address().to_bytes());
-        let text = bunker_scope_text(CLUSTER, &vault, edit, after, rent, &nonce, window);
+        let effect = ScopeEffect { entries_after: after, rent };
+        let text = bunker_scope_text(CLUSTER, &vault, edit, effect, &nonce, window);
         brine_ed25519::verify_strict(&self.bunker.owner, &args.signature, &[text.as_bytes()])
             .map_err(|_| BunkerError::WrongSignature)?;
         self.bunker.epoch = nonce.next(&args.signature);

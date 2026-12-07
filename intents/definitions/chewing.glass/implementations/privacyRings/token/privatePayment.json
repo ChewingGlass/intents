@@ -1,0 +1,61 @@
+{
+  "spec": "sdp-intents@1.9",
+  "kind": "implementation",
+  "id": "chewing.glass/privacyRings.token.privatePayment",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.privatePayment@^1",
+  "applies": [
+    {
+      "value": "{inputs.amount}",
+      "atLeast": "1"
+    }
+  ],
+  "message": "create one private note of {inputs.amount} of {inputs.mint} from {inputs.from} for {inputs.to}, in Solana Privacy Rings default ring",
+  "recipe": {
+    "kind": "shielded",
+    "protocol": "privacy-rings",
+    "pool": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+    "circuit": "chewing.glass/privacyRings.confidential@1.0.0",
+    "accounts": [
+      {
+        "name": "spender",
+        "address": "{inputs.from}"
+      },
+      {
+        "name": "recipient",
+        "address": "{inputs.to}"
+      }
+    ],
+    "notes": [
+      {
+        "owner": "recipient",
+        "asset": {
+          "value": "{inputs.mint}",
+          "encoding": "address"
+        },
+        "amount": {
+          "value": "{inputs.amount}",
+          "encoding": "u64le"
+        }
+      }
+    ]
+  },
+  "postConditions": [
+    {
+      "noOutflow": {
+        "from": "{inputs.from}",
+        "mint": "{inputs.mint}"
+      }
+    },
+    {
+      "invokesOnly": ["ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW"]
+    }
+  ],
+  "funderSlots": [
+    {
+      "program": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+      "account": "0"
+    }
+  ]
+}

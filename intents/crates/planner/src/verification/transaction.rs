@@ -6,7 +6,7 @@ use crate::shielded::{self};
 use crate::{PlanError, Transaction};
 use sdp_intents_render::MessagePart;
 
-use super::decode::{account, decode_all, full_intent};
+use super::decode::{account, decode_all, full_intent, WholeIntent};
 use super::flow::{resolve_flow, FlowResolved};
 use super::message::{part, Labeled};
 use super::{DecodedVerify, Part, Rendered, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep, RENT_PAYER};
@@ -39,6 +39,16 @@ struct TransactionReview<'t> {
     rent_payer: Address,
 }
 
+pub(super) struct ResolvedVerify<'v, 't> {
+    pub(super) verify: &'v DecodedVerify<'t>,
+    pub(super) intent: Option<WholeIntent>,
+}
+
+struct CheckedPart<'v, 't, P> {
+    verify: &'v DecodedVerify<'t>,
+    part: P,
+}
+
 impl<'t> TransactionReview<'t> {
     fn parse(transaction: &'t Transaction) -> Result<Self, VerifyError> {
         let verifies = decode_all(transaction)?;
@@ -62,20 +72,22 @@ impl<'t> TransactionReview<'t> {
     fn verify<C: Chain>(self, chain: &C, known: &[&[u8]], book: Option<&Address>) -> Result<VerifyStep, VerifyError> {
         let payers = Payers { fee: &self.transaction.fee_payer, rent: &self.rent_payer };
         let signers = self.transaction.signers();
-        let intents =
-            self.verifies.iter().map(|verify| full_intent(verify, chain, known)).collect::<Result<Vec<_>, _>>()?;
-        let parts = self
+        let resolved = self
             .verifies
             .iter()
-            .zip(&intents)
-            .map(|(verify, intent)| {
+            .map(|verify| full_intent(verify, chain, known).map(|intent| ResolvedVerify { verify, intent }))
+            .collect::<Result<Vec<_>, _>>()?;
+        let parts = resolved
+            .iter()
+            .map(|ResolvedVerify { verify, intent }| {
                 let whole = intent.as_ref().map(|whole| whole.bytes.as_slice());
 
                 part(verify, whole, payers, chain, Labeled { book, signers: &signers, hints: None })
+                    .map(|part| CheckedPart { verify, part })
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        let flow = resolve_flow(&self.verifies, &intents, payers, chain, known)?;
+        let flow = resolve_flow(&resolved, payers, chain, known)?;
         let flow_missing = match &flow {
             FlowResolved::Missing(addresses) => addresses.as_slice(),
             FlowResolved::None | FlowResolved::Part(_) => &[],
@@ -83,7 +95,10 @@ impl<'t> TransactionReview<'t> {
 
         let missing: Vec<Address> = parts
             .iter()
-            .filter_map(|part| if let Part::Missing(addresses) = part { Some(addresses.as_slice()) } else { None })
+            .filter_map(|part| match &part.part {
+                Part::Missing(addresses) => Some(addresses.as_slice()),
+                Part::Rendered(_) => None,
+            })
             .chain([flow_missing])
             .flatten()
             .fold(Vec::new(), |mut missing, address| {
@@ -98,22 +113,29 @@ impl<'t> TransactionReview<'t> {
             return Ok(VerifyStep::Fetch(missing));
         }
 
-        let rendered: Vec<Rendered> = parts
+        let rendered = parts
             .into_iter()
-            .filter_map(|part| if let Part::Rendered(rendered) = part { Some(*rendered) } else { None })
-            .collect();
+            .map(|CheckedPart { verify, part }| match part {
+                Part::Rendered(part) => Ok(CheckedPart { verify, part: *part }),
+                Part::Missing(_) => Err(VerifyError::BadSegment(verify.position)),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
         self.finish(rendered, flow)
     }
 
-    fn finish(&self, rendered: Vec<Rendered>, flow: FlowResolved) -> Result<VerifyStep, VerifyError> {
-        let cluster = rendered.first().map(|part| part.cluster);
+    fn finish(
+        &self,
+        rendered: Vec<CheckedPart<'_, 't, Rendered>>,
+        flow: FlowResolved,
+    ) -> Result<VerifyStep, VerifyError> {
+        let cluster = rendered.first().map(|record| record.part.cluster);
 
-        if rendered.iter().any(|part| Some(part.cluster) != cluster) {
+        if rendered.iter().any(|record| Some(record.part.cluster) != cluster) {
             return Err(PlanError::ClustersDiffer.into());
         }
 
-        self.verifies.iter().zip(&rendered).try_for_each(|(verify, part)| match &part.shielded {
+        rendered.iter().try_for_each(|CheckedPart { verify, part }| match &part.shielded {
             Some(shielded) => {
                 let built = self
                     .transaction
@@ -126,7 +148,7 @@ impl<'t> TransactionReview<'t> {
             None => Ok(()),
         })?;
 
-        let parts: Vec<MessagePart> = rendered.iter().map(|rendered| rendered.part.clone()).collect();
+        let parts: Vec<MessagePart> = rendered.iter().map(|record| record.part.part.clone()).collect();
         let header = MessageHeader {
             cluster: cluster.as_ref(),
             fee_lamports: self.transaction.fee(),
@@ -143,11 +165,9 @@ impl<'t> TransactionReview<'t> {
 
         Ok(VerifyStep::Done(Box::new(VerifiedTransaction {
             message: plan_message(&header, &parts),
-            intents: self
-                .verifies
-                .iter()
-                .zip(rendered)
-                .map(|(verify, part)| VerifiedIntent {
+            intents: rendered
+                .into_iter()
+                .map(|CheckedPart { verify, part }| VerifiedIntent {
                     verify: verify.position,
                     built: verify.built.clone(),
                     segment: verify.segment.clone(),

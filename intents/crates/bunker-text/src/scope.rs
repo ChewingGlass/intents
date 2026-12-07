@@ -404,18 +404,21 @@ impl ScopeRent {
     }
 }
 
-/// The text of a scope change. `entries` is the count after the change. Like a settings change,
-/// it moves the epoch, so it cancels every text that has not run.
+pub struct ScopeEffect {
+    pub entries_after: usize,
+    pub rent: ScopeRent,
+}
+
+/// A scope change moves the epoch and cancels pending texts.
 pub fn bunker_scope_text(
     cluster: &str,
     vault: &Address,
     edit: &ScopeEdit<'_>,
-    entries: usize,
-    rent: ScopeRent,
+    effect: ScopeEffect,
     nonce: &EpochNonce,
     window: MessageWindow,
 ) -> String {
-    let count = match (entries, edit.mode.checks_intents()) {
+    let count = match (effect.entries_after, edit.mode.checks_intents()) {
         (0, true) => "The scope then has no entries, so the vault runs no intent.".to_owned(),
         (1, _) => "The scope then has 1 entry.".to_owned(),
         (count, _) => format!("The scope then has {count} entries."),
@@ -425,7 +428,7 @@ pub fn bunker_scope_text(
         .chain(edit.remove.iter().map(|rule| format!("remove: {rule}")))
         .chain(edit.add.iter().map(|rule| format!("add: {rule}")))
         .chain([edit.mode.line().to_owned(), count])
-        .chain(rent.line())
+        .chain(effect.rent.line())
         .collect::<Vec<_>>();
 
     format!("{}\n\nNetwork: {}\nNonce: {}\n{}", lines.join("\n"), network_name(cluster), nonce.text(), window.text())

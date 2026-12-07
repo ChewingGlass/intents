@@ -30,22 +30,7 @@ type Derivation =
   | { state: "done"; valid: boolean }
   | { state: "failed"; message: string };
 
-/// The header's wallet menu: each wallet that registers through the Wallet Standard, a test key, and
-/// bunker mode. In bunker mode the wallet signs the text of each intent, and its bunker's vault holds
-/// the funds. Otherwise it signs transactions from its own account. The surfnet funds both with
-/// cheatcodes as soon as the wallet connects, so the wallet signs with a key that holds nothing on
-/// mainnet.
-export function WalletMenu() {
-  const [open, setOpen] = useState(false);
-  const [failure, setFailure] = useState<string | null>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const connected = useConnectedWallet();
-  const mode = useBunkerMode();
-  const bunker = useBunker().data ?? null;
-  const spender = mode ? (bunker?.vault ?? null) : (connected?.account.address ?? null);
-  const funded = useFunded(spender);
-
-  const owner = connected?.account.address ?? null;
+function useWalletFunding(owner: string | null, onFailure: (failure: string) => void) {
   const listed = entriesOf("mint", useListEntries())
     .map((entry) => entry.address)
     .filter((mint) => mint !== NATIVE_MINT);
@@ -59,8 +44,13 @@ export function WalletMenu() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: `mintsKey` names the mints.
   useEffect(() => {
     if (owner !== null && mints.length > 0)
-      fundWallet(owner, mints).catch((error: unknown) => setFailure(String(error)));
-  }, [owner, mintsKey]);
+      fundWallet(owner, mints).catch((error: unknown) => onFailure(String(error)));
+  }, [owner, mintsKey, onFailure]);
+}
+
+function useWalletDropdown() {
+  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -80,6 +70,25 @@ export function WalletMenu() {
       document.removeEventListener("keydown", closeOnEscape);
     };
   }, [open]);
+
+  return { menu, open, setOpen };
+}
+
+/// The header's wallet menu: each wallet that registers through the Wallet Standard, a test key, and
+/// bunker mode. In bunker mode the wallet signs the text of each intent, and its bunker's vault holds
+/// the funds. Otherwise it signs transactions from its own account. The surfnet funds both with
+/// cheatcodes as soon as the wallet connects, so the wallet signs with a key that holds nothing on
+/// mainnet.
+export function WalletMenu() {
+  const { menu, open, setOpen } = useWalletDropdown();
+  const [failure, setFailure] = useState<string | null>(null);
+  const connected = useConnectedWallet();
+  const mode = useBunkerMode();
+  const bunker = useBunker().data ?? null;
+  const spender = mode ? (bunker?.vault ?? null) : (connected?.account.address ?? null);
+  const funded = useFunded(spender);
+
+  useWalletFunding(connected?.account.address ?? null, setFailure);
 
   const connectWith = (load: () => Promise<StandardWallet>) => {
     setFailure(null);

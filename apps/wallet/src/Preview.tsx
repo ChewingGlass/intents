@@ -15,7 +15,7 @@ import { useState } from "react";
 
 import type { WalletState } from "@/data";
 import type { Movement } from "@/model/movements";
-import { relayFee, validMinutes } from "@/model/text-lines";
+import { relayFee, rentCap, validMinutes } from "@/model/text-lines";
 import { namedText, type ShownName, shownName } from "@/names";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
@@ -40,8 +40,15 @@ function rowsOf(ready: Ready, parsed: Parsed, context: CommandContext<WalletStat
 
     const { holdings } = parsed.acting;
     const token = shownToken(mint, context.wallet, holdings, ready.decimals);
+    const decimals = ready.planned.authorization.execution?.movements.find(
+      (verified) => verified.condition === movement.condition
+    )?.decimals;
     const quantity =
-      bound.kind === "decimal" ? bound.text : unitsQuantity(bound.units, token.decimals);
+      bound.kind === "decimal"
+        ? bound.text
+        : decimals == null
+          ? `${bound.units} base units of`
+          : unitsQuantity(bound.units, decimals);
     return [{ movement, token, quantity, name: shownName(mint, context.wallet, holdings) }];
   });
 }
@@ -66,8 +73,7 @@ function GiveGet(props: { rows: Row[] }) {
   );
 }
 
-/// The guarantees as the service words them, with the addresses named as the page names them. The
-/// transaction fails unless each one holds.
+/// The registry's guarantees, rendered from the reviewed intent.
 function Enforced(props: { guarantees: string[]; named: (text: string) => string }) {
   return (
     <div className="flex min-w-0 flex-col gap-xs">
@@ -91,6 +97,7 @@ function Enforced(props: { guarantees: string[]; named: (text: string) => string
 function metaLine(ready: Ready): string {
   const { text } = ready.planned.text;
   const fee = relayFee(text);
+  const rent = rentCap(text);
   const minutes = validMinutes(text);
   const { intent } = ready.planned;
   const implementation = implementationName(
@@ -100,6 +107,7 @@ function metaLine(ready: Ready): string {
 
   return [
     fee === null ? "" : `Relay fee ${fee}`,
+    rent === null ? "" : `Rent up to ${rent}`,
     minutes === null ? "" : `valid ${minutes} ${minutes === 1 ? "minute" : "minutes"}`,
     implementation === "" ? "" : capitalized(implementation),
   ]

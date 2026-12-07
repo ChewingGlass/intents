@@ -11,6 +11,7 @@ use kvault_interface::instructions::withdraw::{withdraw, WithdrawAccounts};
 use kvault_interface::state::VaultState;
 use kvault_interface::{KLEND_PROGRAM_ID, SYSVAR_INSTRUCTIONS_ID, TOKEN_PROGRAM_ID};
 use pinocchio::error::ProgramError;
+use sdp_intents_builder::programs::TOKEN;
 use sdp_intents_builder::token::token_account_amount;
 use sdp_intents_builder::Build;
 use solana_instruction_2::{AccountMeta, Instruction};
@@ -83,7 +84,10 @@ fn build_withdrawal(
 }
 
 fn precondition(state: &VaultState, accounts: &VaultAccounts<'_>, shares: u64) -> Result<Option<Refusal>> {
-    let balance = token_account_amount(accounts.owner_share_account)?.unwrap_or(0);
+    let balance =
+        token_account_amount(accounts.owner_share_account, accounts.owner, &address(&state.shares_mint), &TOKEN)?
+            .unwrap_or_default()
+            .raw();
     let checks = [
         (address(&state.token_mint) != *accounts.asset, Refusal::AssetMismatch),
         (shares == 0, Refusal::ZeroShares),

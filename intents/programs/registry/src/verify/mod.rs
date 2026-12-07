@@ -50,8 +50,8 @@ use position::BuiltSpan;
 use roles::{CheckedRoles, SpanPayers};
 
 pub use check::*;
-pub use nested::UncheckedOutputs;
 pub use guards::{assert_guards, assert_intent};
+pub use nested::UncheckedOutputs;
 
 /// Where a check's guards wait between the check and their evaluation, as
 /// `sdp_intents_spec::verify_args::SnapshotPlace` reads the byte. `Account` is the fee payer's
@@ -135,53 +135,7 @@ pub fn verify_intent(
     let first = position::first_after(sysvar)?;
     let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts };
 
-    // A read lands nothing, so no transaction verifies one.
-    require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
-
-    let verified = match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
-        RecipeKind::Static => {
-            require!(args.builder_roles.is_empty(), RegistryError::WrongBuilderRoles);
-
-            require!(static_recipe::outputs(&recipe)? == args.outputs, RegistryError::WrongOutputs);
-
-            let built = ends.built(sysvar, static_recipe::count(&recipe)?)?;
-            let compared = static_recipe::compare(&recipe, &chain, sysvar, built.range())?;
-            let roles = CheckedRoles::check(sysvar, &built, span_payers, compared.named)?;
-
-            ends.end(sysvar, &roles, args.outputs, &built)
-        }
-        RecipeKind::Program => {
-            let hashed = program_recipe::call(&recipe, &chain, accounts.rent_payer.account(), witnesses.stated_build)?;
-            require!(hashed.outputs == args.outputs, RegistryError::WrongOutputs);
-
-            let built = ends.built(sysvar, hashed.num_instructions)?;
-            program_recipe::verify(&hashed, sysvar, args.builder_roles, built.range())?;
-
-            let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
-            let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
-
-            ends.end(sysvar, &roles, args.outputs, &built)
-        }
-        // A shielded spend is built by the spender's client, so it is checked as a remote recipe's
-        // instructions are: only the programs of `invokesOnly`, and the guards.
-        RecipeKind::Remote | RecipeKind::Shielded => {
-            require!(options.assertions, RegistryError::RemoteNeedsAssertions);
-            remote_recipe::check_outputs(&recipe, args.outputs)?;
-
-            let built = ends.built(sysvar, usize::from(layout.built))?;
-            remote_recipe::check_programs(&recipe, sysvar, built.range())?;
-
-            let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
-            require!(named.len() == args.builder_roles.len(), RegistryError::WrongBuilderRoles);
-            let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
-
-            ends.end(sysvar, &roles, args.outputs, &built)
-        }
-        RecipeKind::RemoteTransaction | RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs => {
-            Err(RegistryError::WrongRecipeKind.into())
-        }
-    };
-    let guards = verified?;
+    let guards = ends.verify_span(sysvar, &chain, &args, span_payers, witnesses.stated_build)?;
     witnesses.check_stated(&recipe, &[])?;
     witnesses.check(&recipe, args.outputs, &[], nested::UncheckedOutputs::Allowed)?;
 
@@ -204,6 +158,62 @@ struct SegmentEnds<'v, 'a> {
 }
 
 impl SegmentEnds<'_, '_> {
+    fn verify_span(
+        &self,
+        sysvar: &SysvarInstructions,
+        chain: &PassedAccounts<'_>,
+        args: &VerifyArgs<'_>,
+        span_payers: SpanPayers<'_>,
+        stated_build: &[u8],
+    ) -> Result<Option<Vec<u8>>> {
+        let recipe = self.recipe;
+        require!(!recipe.interface().is_read(), RegistryError::WrongRecipeKind);
+
+        match recipe.implementation().recipe().map_err(|error| refused(error.into()))? {
+            RecipeKind::Static => {
+                require!(args.builder_roles.is_empty(), RegistryError::WrongBuilderRoles);
+
+                require!(static_recipe::outputs(recipe)? == args.outputs, RegistryError::WrongOutputs);
+
+                let built = self.built(sysvar, static_recipe::count(recipe)?)?;
+                let compared = static_recipe::compare(recipe, chain, sysvar, built.range())?;
+                let roles = CheckedRoles::check(sysvar, &built, span_payers, compared.named)?;
+
+                self.end(sysvar, &roles, args.outputs, &built)
+            }
+            RecipeKind::Program => {
+                let hashed = program_recipe::call(recipe, chain, self.accounts.rent_payer.account(), stated_build)?;
+                require!(hashed.outputs == args.outputs, RegistryError::WrongOutputs);
+
+                let built = self.built(sysvar, hashed.num_instructions)?;
+                program_recipe::verify(&hashed, sysvar, args.builder_roles, built.range())?;
+
+                let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
+                let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
+
+                self.end(sysvar, &roles, args.outputs, &built)
+            }
+            // A shielded spend is built by the spender's client, so it is checked as a remote recipe's
+            // instructions are: only the programs of `invokesOnly`, and the guards.
+            RecipeKind::Remote | RecipeKind::Shielded => {
+                require!(self.options.assertions, RegistryError::RemoteNeedsAssertions);
+                remote_recipe::check_outputs(recipe, args.outputs)?;
+
+                let built = self.built(sysvar, usize::from(self.layout.built))?;
+                remote_recipe::check_programs(recipe, sysvar, built.range())?;
+
+                let named = position::named(sysvar, built.range(), builder_roles(args.builder_roles)?.into_iter())?;
+                require!(named.len() == args.builder_roles.len(), RegistryError::WrongBuilderRoles);
+                let roles = CheckedRoles::check(sysvar, &built, span_payers, named)?;
+
+                self.end(sysvar, &roles, args.outputs, &built)
+            }
+            RecipeKind::RemoteTransaction | RecipeKind::Flow | RecipeKind::Read | RecipeKind::RemoteOutputs => {
+                Err(RegistryError::WrongRecipeKind.into())
+            }
+        }
+    }
+
     /// The built span after `verify_intent`. `len` comes from the implementation or the builder,
     /// and the layout must state it.
     fn built(&self, sysvar: &SysvarInstructions, len: usize) -> Result<BuiltSpan> {

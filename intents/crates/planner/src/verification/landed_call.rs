@@ -19,6 +19,7 @@ use crate::{AccountMeta, Instruction, PlanError};
 
 use super::decode::{account, document, full_intent, Reader};
 use super::message::{part, witness_messages, Labeled, Rendering, Witnessed};
+use super::movement::{movements, ReviewedMovement};
 use super::{DecodedVerify, Part, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER};
 use crate::stated::{stated_message, StatedMessage};
 use crate::witness::decode_witnesses;
@@ -30,6 +31,7 @@ pub struct LandedCall<'d> {
     outputs: &'d [u8],
     bumps: &'d [u8],
     rent_cap: u64,
+    check_rent_cap: u64,
     expires_at: u64,
     nested: &'d [u8],
     book: Option<Address>,
@@ -52,6 +54,9 @@ pub struct CallAuthorization<'d> {
 pub struct RenderedCall {
     pub text: String,
     pub display: String,
+    pub guarantees: Vec<String>,
+    pub kept_outputs: Vec<crate::KeptOutput>,
+    pub movements: Vec<ReviewedMovement>,
 }
 
 #[derive(Debug)]
@@ -106,6 +111,18 @@ impl<'d> LandedCall<'d> {
         self.intent
     }
 
+    pub fn expires_at(&self) -> u64 {
+        self.expires_at
+    }
+
+    pub fn check_rent_cap(&self) -> u64 {
+        self.check_rent_cap
+    }
+
+    pub fn book(&self) -> Option<Address> {
+        self.book
+    }
+
     fn verify(data: &'d [u8], accounts: Vec<AccountMeta>) -> Result<Self, VerifyError> {
         let arguments = VerifyArgsView::parse(data).map_err(|_| VerifyError::BadVerifyIntent(0))?;
 
@@ -114,6 +131,7 @@ impl<'d> LandedCall<'d> {
             outputs: arguments.outputs,
             bumps: arguments.bumps,
             rent_cap: arguments.layout.rent_cap_lamports(),
+            check_rent_cap: 0,
             expires_at: arguments.layout.expires_at(),
             nested: arguments.nested,
             book: None,
@@ -156,6 +174,7 @@ impl<'d> LandedCall<'d> {
             outputs,
             bumps,
             rent_cap: 0,
+            check_rent_cap: layout.first_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes)).ok_or_else(bad)?,
             expires_at: layout.last_chunk::<8>().map(|bytes| u64::from_le_bytes(*bytes)).ok_or_else(bad)?,
             nested,
             book: labels.book,
@@ -202,6 +221,28 @@ pub fn render_landed_call<C: Chain>(
     chain: &C,
     display_names: &[Name],
 ) -> Result<LandedCallStep, VerifyError> {
+    render_call(call, chain, Presentation::History(display_names))
+}
+
+pub fn render_review_call<C: Chain>(
+    call: &LandedCall<'_>,
+    chain: &C,
+    actor: Address,
+) -> Result<LandedCallStep, VerifyError> {
+    render_call(call, chain, Presentation::Owner(actor))
+}
+
+#[derive(Clone, Copy)]
+enum Presentation<'a> {
+    History(&'a [Name]),
+    Owner(Address),
+}
+
+fn render_call<C: Chain>(
+    call: &LandedCall<'_>,
+    chain: &C,
+    presentation: Presentation<'_>,
+) -> Result<LandedCallStep, VerifyError> {
     let instruction = Instruction { program: REGISTRY_PROGRAM, accounts: call.accounts.clone(), data: Vec::new() };
     let verify = DecodedVerify {
         position: 0,
@@ -227,9 +268,16 @@ pub fn render_landed_call<C: Chain>(
     match (part(&verify, whole, payers, chain, labeled)?, whole) {
         (Part::Missing(addresses), _) => Ok(LandedCallStep::Fetch(addresses)),
         (Part::Rendered(rendered), Some(whole)) => {
-            let display = display(&verify, whole, payers, chain, Shown { labeled, display_names })?;
+            let display = display(&verify, whole, payers, chain, Shown { labeled, presentation })?;
+            let details = RenderedCall {
+                text: rendered.part.text(),
+                display: display.text,
+                guarantees: display.guarantees,
+                kept_outputs: display.kept_outputs,
+                movements: display.movements,
+            };
 
-            Ok(LandedCallStep::Done(Box::new(RenderedCall { text: rendered.part.text(), display })))
+            Ok(LandedCallStep::Done(Box::new(details)))
         }
         (Part::Rendered(_), None) => Err(VerifyError::BadVerifyIntent(0)),
     }
@@ -240,7 +288,14 @@ pub fn render_landed_call<C: Chain>(
 #[derive(Clone, Copy)]
 struct Shown<'l> {
     labeled: Labeled<'l>,
-    display_names: &'l [Name],
+    presentation: Presentation<'l>,
+}
+
+struct DisplayedCall {
+    text: String,
+    guarantees: Vec<String>,
+    kept_outputs: Vec<crate::KeptOutput>,
+    movements: Vec<ReviewedMovement>,
 }
 
 fn display<C: Chain>(
@@ -249,7 +304,7 @@ fn display<C: Chain>(
     payers: Payers<'_>,
     chain: &C,
     shown: Shown<'_>,
-) -> Result<String, VerifyError> {
+) -> Result<DisplayedCall, VerifyError> {
     let bad = || VerifyError::BadVerifyIntent(0);
     let intent = Intent::parse(whole).map_err(|_| bad())?;
     let document_of = |index, kind, id| {
@@ -266,8 +321,12 @@ fn display<C: Chain>(
         return Err(bad());
     }
 
+    let display_names = match shown.presentation {
+        Presentation::History(names) => names,
+        Presentation::Owner(_) => &[],
+    };
     let names: Vec<Name> =
-        shown.labeled.names(chain, &recipe)?.into_iter().chain(shown.display_names.iter().cloned()).collect();
+        shown.labeled.names(chain, &recipe)?.into_iter().chain(display_names.iter().cloned()).collect();
     let nested = decode_witnesses(verify.nested).ok_or_else(bad)?;
     let rendering = Rendering { names: &names, column: Column::Display };
     let Witnessed::Rendered(intents) = witness_messages(verify, &nested, chain, rendering)? else { return Err(bad()) };
@@ -284,5 +343,16 @@ fn display<C: Chain>(
     };
     let template = recipe.interface().display().map_err(PlanError::from)?;
 
-    Ok(values.render(template, Column::Display).map_err(PlanError::from)?)
+    let text = values.render(template, Column::Display).map_err(PlanError::from)?;
+    match shown.presentation {
+        Presentation::History(_) => {
+            Ok(DisplayedCall { text, guarantees: Vec::new(), kept_outputs: Vec::new(), movements: Vec::new() })
+        }
+        Presentation::Owner(actor) => Ok(DisplayedCall {
+            text,
+            guarantees: values.guarantees().map_err(PlanError::from)?,
+            kept_outputs: crate::plan::kept_outputs(recipe.interface(), verify.outputs),
+            movements: movements(&values, actor).map_err(PlanError::from)?,
+        }),
+    }
 }

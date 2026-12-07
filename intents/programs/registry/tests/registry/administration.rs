@@ -14,7 +14,7 @@ use sdp_intents_planner::Plan;
 use sdp_intents_program_testing::{prepare, Documents};
 use sdp_intents_spec::wire::{DocumentKind, SemverV1};
 
-use crate::client::{self, IndexChange};
+use crate::client::{self, version, IndexChange};
 use crate::fixture::{write_buffer, Named, Organization};
 use crate::intents::{catalog, intent_text, read, report};
 use crate::svm::{failure, funded, send, send_plan, svm, Failure, SOL};
@@ -106,7 +106,7 @@ fn setup() -> Result<Setup, Failure> {
         organization: organization.address,
         index: implementation_index,
     };
-    send(&mut svm, &[head.set_head(&semver(1, 0, 2))], &[&organization.authority])?;
+    send(&mut svm, &[head.set_head(&version(1, 0, 2))], &[&organization.authority])?;
     let payer = funded(&mut svm, 10 * SOL)?;
 
     Ok(Setup { svm, organization, payer, interface_index, implementation_index })
@@ -155,7 +155,12 @@ impl Setup {
         let implementation = self.index_data(&self.implementation_index);
         let interface = self.index_data(&self.interface_index);
         let approved = |index: Index<'_>| {
-            index.versions.iter().filter(|entry| entry.approved.get()).map(|entry| entry.version).collect()
+            index
+                .versions
+                .iter()
+                .filter(|entry| entry.approved.get())
+                .map(|entry| client::version_from_account(entry.version))
+                .collect()
         };
 
         Approvals {
@@ -190,7 +195,7 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
     assert_eq!(sdp_intents_program_testing::built(&plan).len(), 1);
 
     setup.send(&plan).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 2), semver(1, 1, 0)], true));
+    assert_eq!(setup.approvals(), approvals(&[version(1, 0, 2), version(1, 1, 0)], true));
 }
 
 /// Taking the implementation off the list withdraws every approval. Putting it back approves its
@@ -202,13 +207,13 @@ fn an_approval_names_each_version_that_it_approves_again() {
     assert!(off.message.contains("for chewing.glass/program.upgrade as "), "{}", off.message);
     assert!(off.message.contains("; approved versions after: none\n\n"), "{}", off.message);
     setup.send(&off).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 2)], false));
+    assert_eq!(setup.approvals(), approvals(&[version(1, 0, 2)], false));
 
     let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.1.0")).unwrap();
     assert!(back.message.contains("approved versions after: 1.0.2, 1.1.0"), "{}", back.message);
     assert_eq!(sdp_intents_program_testing::built(&back).len(), 2);
     setup.send(&back).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 2), semver(1, 1, 0)], true));
+    assert_eq!(setup.approvals(), approvals(&[version(1, 0, 2), version(1, 1, 0)], true));
 }
 
 #[test]
@@ -232,7 +237,7 @@ fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_li
     let mut setup = setup().unwrap();
     let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade")).unwrap();
     setup.send(&off).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 0, 2)], false));
+    assert_eq!(setup.approvals(), approvals(&[version(1, 0, 2)], false));
 
     let clear = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.0.2")).unwrap();
     setup.send(&clear).unwrap();
@@ -240,7 +245,7 @@ fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_li
 
     let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@1.1.0")).unwrap();
     setup.send(&back).unwrap();
-    assert_eq!(setup.approvals(), approvals(&[semver(1, 1, 0)], true));
+    assert_eq!(setup.approvals(), approvals(&[version(1, 1, 0)], true));
 }
 
 #[test]
@@ -269,7 +274,7 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
 
     let organization = setup.organization.address;
     let old =
-        client::version_address(DocumentKind::Implementation, &organization, BPF_UPGRADE, &semver(1, 0, 2)).unwrap();
+        client::version_address(DocumentKind::Implementation, &organization, BPF_UPGRADE, &version(1, 0, 2)).unwrap();
     assert!(setup.svm.get_account(&old).is_none_or(|account| account.lamports == 0));
     let data = setup.index_data(&setup.implementation_index);
     let index = Index::parse(&data).unwrap();
@@ -505,7 +510,7 @@ fn verify_intent_refuses_an_approval_after_the_state_changed() {
 
     let approval = setup.organization.approval(&setup.interface_index, &setup.implementation_index);
     let authority = setup.organization.authority.insecure_clone();
-    send(&mut setup.svm, &[approval.set_version_approval(true, &semver(1, 1, 0))], &[&authority]).unwrap();
+    send(&mut setup.svm, &[approval.set_version_approval(true, &version(1, 1, 0))], &[&authority]).unwrap();
 
     assert!(setup.send(&plan).is_err());
 }

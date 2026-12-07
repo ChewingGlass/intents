@@ -9,6 +9,9 @@ rust-version.workspace = true
 
 [dependencies]
 sdp-intents-planner.workspace = true
+sdp-intents-compiler.workspace = true
+sdp-intents-engine.workspace = true
+serde_json.workspace = true
 sdp-intents-registry-client.workspace = true
 sdp-intents-bunker-text.workspace = true
 sdp-intents-bunker-wire = { path = "../bunker-wire" }

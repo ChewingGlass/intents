@@ -206,7 +206,9 @@ impl<C: Chain> Values<'_, '_, C> {
 
         Ok(match delegated {
             true => "its token accounts keep their owner and close authority",
-            false => "its token accounts keep their owner, delegate and close authority",
+            false => {
+                "its token accounts keep their owner and close authority without granting any new or larger delegation"
+            }
         })
     }
 

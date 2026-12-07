@@ -1984,6 +1984,27 @@ versions after the change, or the head or the authority that it replaces.
 The builder library's `token2022` module handles each extension, and `token-2022-builder` calls
 it. No interface names an extension.
 
+The published `token.transfer` interface caps gross sender debit. The System and SPL Token
+implementations require exact recipient credit. Token-2022 can withhold a fee. The private
+implementation binds the recipient and amount in the note statement. The
+`token.transferAll` interface requires closing the source account. Its implementation
+chooses the recipient instruction and the fee policy. A scope for either interface can
+include implementations with different receipt guarantees. A scope that requires exact
+credit can select an implementation that enforces it.
+
+The payment interfaces give the caller a choice of receipt contract.
+
+| Interface | Receipt |
+| :-- | :-- |
+| `token.payment@1.0.0` | Exact recipient credit in the requested SOL or SPL Token amount. |
+| `token.netPayment@1.0.0` | Token-2022 recipient credit of at least the requested minimum. A separate input caps the gross debit. |
+| `token.paymentAll@1.0.0` | SPL Token or Token-2022 recipient credit of at least the requested minimum, with source closure. |
+| `token.privatePayment@1.0.0` | A Privacy Rings note with the requested owner, mint, and amount in the verified spend statement. |
+
+The public payment assertions read recipient balances onchain. A changed transfer fee can make
+the minimum fail and roll back the debit. Private payment evidence depends on the spender's
+local verification and the Privacy Rings program.
+
 | Extension | Builder |
 | :-- | :-- |
 | `TransferHook` | Resolves the extra accounts, in rounds. A destination that the transfer creates reads as the mint and the owner that the ATA program writes. A meta that asks for a signer is refused (`hookNeedsSigner`), because Token-2022 passes none. |
@@ -2406,9 +2427,10 @@ circuit checks the owner's signature of a text that names private amounts. The c
    text that names other values gets no proof. The recipient's nullifier key comes from the pool's
    user registry.
 
-A page that lies can neither take nor lock the owner's notes. A bad ciphertext for a transfer's
-recipient delays the recipient until the owner rebuilds the note from its record and gives it to
-the recipient. The prototype's keys come from a seeded setup, so anyone can forge its proofs. Xark
+A bad ciphertext delays the recipient until the owner rebuilds the note from its record. The
+private instructions use the seeded verifiers in the local test build. Anyone can forge proofs
+for these verifiers. Release builds exclude the private instructions and their verifiers.
+Production authorization requires reviewed setup provenance and pinned circuit identities. Xark
 is unaudited.
 
 **The user tree's roots.** The tree's account holds only the frontier. Each registration keeps the
@@ -3021,6 +3043,31 @@ The compact bunker path constructs a runnable `CheckedIntent` only after registr
 Malformed compression, stale approvals, changed labels, and incorrect signatures stop execution and roll back the relay payment.
 The added registry dependency uses the existing exact `brine-ed25519` version. It requires no external service or freshness source.
 A verification failure stops execution. A verification defect can compromise authorization and requires security review before production.
+
+**Audit remediation.** The signing and account guard changes are Critical. They affect owner
+signatures, delegated token spending, and the balances that a program-derived address can move.
+
+The registry checks the serialized CPI roles before execution. The invoker grants each declared
+signer role only to the executing PDA or a fresh transaction signer. Within one instruction,
+Solana combines the privileges of duplicate account addresses. Guards account for that effective
+role. A different instruction receives its own declared roles. Final account state must retain
+the identity and authority covered by its balance guard. A private-earn call also preserves
+lamports in each existing buffer token account and preserves its extension bytes.
+
+The planner, remote endpoint, and browser service responses cross untrusted boundaries. A service
+can withhold a plan or supply one that the signer refuses. Browser signing uses the configured RPC
+and registry state to reconstruct the operation. Missing or incompatible account data stops
+signing. An RPC that supplies false state can mislead the review. Onchain checks still apply to
+registry state, account identities, nonces, and expiry. A compromised signer can disclose or use
+its keys. The local wallet has a separate development route that requires an explicit process
+option and a loopback RPC.
+
+The runtime enforces account ownership and token programs define the account formats. An
+unsupported or changed format can prevent execution. A compromised token program or registry
+upgrade can invalidate these guarantees. A pool that stops responding prevents private-earn
+execution. An incorrect float or signer check can expose the funds controlled by that signer.
+The deployment authority must verify the program artifact and the verifier provenance. Seeded
+verifiers serve local tests only.
 
 **Canonical message layout.** This Critical change modifies the bytes that authorize Bunker execution.
 The implementation ID starts the message. Its immutable definition binds its interface.

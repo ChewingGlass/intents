@@ -1,12 +1,7 @@
-//! Private spends of bunker owners (`DESIGN.md`, 4.17), behind the `private` feature. One shared
-//! PDA owns the notes of every owner, so a spend shows only that a bunker owner spent. Each owner
-//! registers once, with a proof that a user tree leaf holds the owner's key and the nullifier key of
-//! the owner's own wallet signature. Then each spend carries a proof that a registered owner signed
-//! the text that the program renders, and owns every note that the spend consumes and creates.
-//!
-//! The owner's wallet signs text only, and a page proves for it, so a page that lies cannot take or
-//! lock the owner's notes: the circuit binds each note to the owner's registered keys, the program
-//! binds each public leg to what the text says, and a transfer's note holds what the text names.
+//! Private spend instructions for local tests (`DESIGN.md`, 4.17).
+//! One shared PDA owns the notes for all owners.
+//! Each proof binds the text and the notes to the owner's registered keys.
+//! The program uses the seeded test verifiers.
 
 pub(crate) mod proof;
 

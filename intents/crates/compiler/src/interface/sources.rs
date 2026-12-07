@@ -126,9 +126,7 @@ impl Build {
         };
 
         for (draft, index) in drafts.iter().zip(0u8..) {
-            let Some(source) = &draft.source else { continue };
-
-            if let Some(source) = self.input_source(draft, index, source, &resolved, names, &mut tables) {
+            if let Some(source) = self.input_source(draft, index, &resolved, names, &mut tables) {
                 tables.input_sources.push(InputSourceV1::new(index, source));
             }
         }
@@ -320,11 +318,11 @@ impl Build {
         &mut self,
         draft: &InputDraft<'_>,
         index: u8,
-        source: &SourceDraft<'_>,
         reads: &[ResolvedRead<'_>],
         names: &Names<'_>,
         tables: &mut SourceTables,
     ) -> Option<InputSource> {
+        let source = draft.source.as_ref()?;
         let value_type = draft.field.shape.value_type;
         let key = matches!(value_type, ValueType { base: BaseType::Address | BaseType::Mint, array: false });
 

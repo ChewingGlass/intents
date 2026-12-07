@@ -6,10 +6,10 @@
 
 use core::fmt;
 use core::str::FromStr;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 use axum::extract::Request;
-use axum::http::{header, StatusCode};
+use axum::http::{header, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 
@@ -61,6 +61,20 @@ fn is_loopback_host(host: &str) -> bool {
     matches!(name, "localhost" | "127.0.0.1" | "::1")
 }
 
+pub(crate) fn check_development_rpc(rpc: &str) -> Result<(), String> {
+    let url = rpc.parse::<Uri>().map_err(|error| error.to_string())?;
+    let host = url.host().unwrap_or_default();
+    let host = host.strip_prefix('[').and_then(|host| host.strip_suffix(']')).unwrap_or(host);
+
+    if matches!(url.scheme_str(), Some("http" | "https"))
+        && host.parse::<IpAddr>().is_ok_and(|address| address.is_loopback())
+    {
+        return Ok(());
+    }
+
+    Err("development signing requires an HTTP RPC URL with a numeric loopback address".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -71,6 +85,14 @@ mod tests {
         assert!(LoopbackAddr::from_str("[::1]:8794").is_ok());
         assert!(LoopbackAddr::from_str("0.0.0.0:8794").is_err());
         assert!(LoopbackAddr::from_str("192.168.1.2:8794").is_err());
+    }
+
+    #[test]
+    fn development_signing_requires_a_loopback_rpc() {
+        assert!(check_development_rpc("http://127.0.0.1:8899").is_ok());
+        assert!(check_development_rpc("http://[::1]:8899").is_ok());
+        assert!(check_development_rpc("https://rpc.example").is_err());
+        assert!(check_development_rpc("http://localhost:8899").is_err());
     }
 
     /// A rebound name reaches the port, but its `Host` still names the other site (F51).

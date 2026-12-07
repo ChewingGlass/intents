@@ -325,6 +325,25 @@ mod tests {
     }
 
     #[test]
+    fn published_private_transfer_binds_the_note_to_the_requested_recipient() {
+        let documents = crate::test_support::Compiled::privacy_transfer();
+        let payer = crate::test_support::account(crate::test_support::PAYER);
+        let payers = sdp_intents_engine::Payers { fee: &payer, rent: &payer };
+        let mut recipe =
+            Recipe::parse(&documents.interface, &documents.implementation, &documents.intent, payers).unwrap();
+        let chain = sdp_intents_engine::NoAccounts;
+        recipe.resolve(&chain).unwrap();
+
+        let notes = recipe.notes(&chain).unwrap().collect::<Result<Vec<_>, _>>().unwrap();
+        let [note] = notes.as_slice() else { panic!("one note") };
+        let note = Entry::read(&Instruction::built(note).unwrap()).unwrap().note();
+
+        assert_eq!(note.owner, crate::test_support::account("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"));
+        assert_eq!(note.asset, SOL);
+        assert_eq!(note.amount, 250_000_000);
+    }
+
+    #[test]
     fn accepts_one_create_of_a_withdrawal_account_before_the_pool() {
         assert_eq!(check(&[create(TOKEN_PROGRAM), pool_call()]), Ok(()));
         assert_eq!(check(&[create(TOKEN_2022_PROGRAM), pool_call()]), Ok(()));

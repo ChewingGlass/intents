@@ -27,7 +27,7 @@ fn execute() {
     assert_eq!(instruction::Execute { args }.data(), expected);
 }
 
-#[cfg(feature = "private")]
+#[cfg(feature = "test-private")]
 mod private {
     use super::*;
     use crate::{ExecutePrivateArgs, RegisterArgs, ShieldPrivateArgs, TransferPrivateArgs};

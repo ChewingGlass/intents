@@ -66,7 +66,14 @@ fn build_deposit(
 }
 
 fn precondition(state: &VaultState, accounts: &VaultAccounts<'_>, amount: u64) -> Result<Option<Refusal>> {
-    let balance = token_account_amount(accounts.owner_asset_account)?.unwrap_or(0);
+    let balance = token_account_amount(
+        accounts.owner_asset_account,
+        accounts.owner,
+        accounts.asset,
+        &address(&state.token_program),
+    )?
+    .unwrap_or_default()
+    .raw();
     let checks = [
         (address(&state.token_mint) != *accounts.asset, Refusal::AssetMismatch),
         (amount == 0, Refusal::ZeroAmount),

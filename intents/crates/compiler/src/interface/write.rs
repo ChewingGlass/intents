@@ -13,9 +13,9 @@ use crate::writer::Writer;
 
 use super::{Build, Document, SuggestionTables};
 impl Build {
-    pub(super) fn write(&mut self, envelope: &Envelope, document: Document<'_>) -> Option<Vec<u8>> {
+    pub(super) fn write(&mut self, envelope: &Envelope, display: &[u8], document: Document<'_>) -> Option<Vec<u8>> {
         let name = self.pool.add(envelope.id.name.as_bytes());
-        let display = self.pool.add(document.display);
+        let display = self.pool.add(display);
         let outputs: Vec<OutputV1> = document
             .outputs
             .iter()
@@ -44,8 +44,6 @@ impl Build {
         limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         let mut writer = Writer::new::<InterfaceDocV1>();
-        let displays_outputs =
-            !landed.is_empty() || document.output_mints.iter().any(|mint| *mint != ValueRefV1::default());
         let fixed = InterfaceDocV1 {
             id: envelope.document_id,
             name,
@@ -60,45 +58,7 @@ impl Build {
             ..InterfaceDocV1::default()
         };
 
-        let sourced = document.guarantees
-            || document.nested
-            || !document.sources.is_empty()
-            || document.inputs.iter().any(|input| !input.affects());
-        let suggests = document.suggestions.is_some() || !document.input_kinds.is_empty() || sourced;
-
-        if displays_outputs || suggests {
-            let extension = InterfaceExtensionV1 { output_amount_mints: writer.table(document.output_mints) };
-            writer.extension(&extension);
-        }
-
-        if !landed.is_empty() || suggests {
-            let extension = InterfaceLandedV1 { landed_outputs: writer.table(&landed) };
-            writer.landed(&extension);
-        }
-
-        if suggests {
-            let fixed = InterfaceSuggestionsV1 { input_kinds: writer.table(&kinds), ..suggestions };
-            writer.suggestions(&fixed);
-        }
-
-        if sourced {
-            write_sources(&mut writer, document.sources);
-        }
-
-        if document.guarantees {
-            let keywords = writer.table(&keywords);
-            writer.keywords(&InterfaceKeywordsV1 { keywords });
-        }
-
-        if document.nested {
-            let witness_sources = writer.table(&document.sources.witness_sources);
-            writer.witnesses(&InterfaceWitnessesV1 { witness_sources });
-        }
-
-        if !document.intent_checks.is_empty() {
-            let intent_checks = writer.table(document.intent_checks);
-            writer.intent_checks(&InterfaceIntentChecksV1 { intent_checks });
-        }
+        write_extensions(&mut writer, &document, &landed, SuggestionTables { kinds, suggestions }, &keywords);
 
         let header = writer.header(DocumentKind::Interface);
         let bytes = limits::written(writer.finish(&InterfaceDocV1 { header, ..fixed }), &mut self.sink)?;
@@ -145,4 +105,54 @@ fn write_sources(writer: &mut Writer, sources: &super::sources::SourceTables) {
     };
 
     writer.sources(&fixed);
+}
+
+fn write_extensions(
+    writer: &mut Writer,
+    document: &Document<'_>,
+    landed: &[LandedOutputV1],
+    suggestions: SuggestionTables,
+    keywords: &[PoolRefV1],
+) {
+    let displays_outputs =
+        !landed.is_empty() || document.output_mints.iter().any(|mint| *mint != ValueRefV1::default());
+    let sourced = document.guarantees
+        || document.nested
+        || !document.sources.is_empty()
+        || document.inputs.iter().any(|input| !input.affects());
+    let suggests = document.suggestions.is_some() || !document.input_kinds.is_empty() || sourced;
+
+    if displays_outputs || suggests {
+        let extension = InterfaceExtensionV1 { output_amount_mints: writer.table(document.output_mints) };
+        writer.extension(&extension);
+    }
+
+    if !landed.is_empty() || suggests {
+        let extension = InterfaceLandedV1 { landed_outputs: writer.table(landed) };
+        writer.landed(&extension);
+    }
+
+    if suggests {
+        let fixed = InterfaceSuggestionsV1 { input_kinds: writer.table(&suggestions.kinds), ..suggestions.suggestions };
+        writer.suggestions(&fixed);
+    }
+
+    if sourced {
+        write_sources(writer, document.sources);
+    }
+
+    if document.guarantees {
+        let keywords = writer.table(keywords);
+        writer.keywords(&InterfaceKeywordsV1 { keywords });
+    }
+
+    if document.nested {
+        let witness_sources = writer.table(&document.sources.witness_sources);
+        writer.witnesses(&InterfaceWitnessesV1 { witness_sources });
+    }
+
+    if !document.intent_checks.is_empty() {
+        let intent_checks = writer.table(document.intent_checks);
+        writer.intent_checks(&InterfaceIntentChecksV1 { intent_checks });
+    }
 }

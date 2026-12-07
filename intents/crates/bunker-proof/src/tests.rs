@@ -6,6 +6,7 @@ use std::format;
 use std::string::String;
 use std::vec::Vec;
 
+use super::test_verifiers::{verify_registration, verify_spend, SpendStatement};
 use super::*;
 
 /// The committed proof fixtures prove this exact text, so it keeps its original organization.

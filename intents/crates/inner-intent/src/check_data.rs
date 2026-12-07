@@ -1,13 +1,8 @@
 use core::ops::Range;
 
-use sdp_intents_spec::verify_args::SnapshotPlace;
+use sdp_intents_spec::verify_args::{SegmentLayoutView, SnapshotPlace, SEGMENT_LAYOUT_LEN};
 
 use crate::InnerError;
-
-/// The rent cap before the counts and the snapshot place of `SegmentLayout`, and the expiry after
-/// them.
-const RENT_CAP_LEN: usize = 8;
-const LAYOUT_COUNTS_LEN: usize = 3;
 
 /// What the crate reads of the check's data, once, in [`crate::InnerIntent::as_pda`].
 pub(crate) struct CheckData<'a> {
@@ -35,12 +30,9 @@ impl<'a> CheckData<'a> {
             reader.vec()?;
         }
 
-        let rent_cap_lamports =
-            u64::from_le_bytes(*reader.take(RENT_CAP_LEN)?.first_chunk::<RENT_CAP_LEN>().ok_or(InnerError::BadData)?);
-        let [guarded, _built, place] =
-            *reader.take(LAYOUT_COUNTS_LEN)?.first_chunk::<LAYOUT_COUNTS_LEN>().ok_or(InnerError::BadData)?;
-        let place = SnapshotPlace::from_byte(place).ok_or(InnerError::BadData)?;
-        let expires_at = u64::from_le_bytes(*reader.take(8)?.first_chunk::<8>().ok_or(InnerError::BadData)?);
+        let layout = reader.take(SEGMENT_LAYOUT_LEN)?.first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(InnerError::BadData)?;
+        let layout = SegmentLayoutView::from_bytes(layout);
+        let place = layout.snapshot_place().ok_or(InnerError::BadData)?;
         let [chain_len] = *reader.take(1)?.first_chunk::<1>().ok_or(InnerError::BadData)?;
         let instructions = reader.vec()?;
         reader.vec()?;
@@ -56,10 +48,10 @@ impl<'a> CheckData<'a> {
 
         Ok(Self {
             intent,
-            rent_cap_lamports,
-            expires_at,
+            rent_cap_lamports: layout.rent_cap_lamports(),
+            expires_at: layout.expires_at(),
             chain_len: usize::from(chain_len),
-            guarded: usize::from(guarded),
+            guarded: usize::from(layout.guarded()),
             place,
             instructions,
             book,

@@ -127,6 +127,39 @@ impl<'a> SegmentPlanner<'a> {
         let before: Vec<Account> = observe.iter().map(|address| snapshot_of(earlier.chain, address)).collect();
         let onchain = self.onchain_checks(&built, &observe, &before, PLACEHOLDER_RENT_CAP)?;
 
+        let simulation = self.checks_simulation(&built, earlier, &onchain, observe.clone())?;
+
+        let labels = planned_labels(self.labels.as_ref(), &book, &message.text());
+        let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
+        let rent = earlier.chain.account(&RENT_SYSVAR).ok_or(PlanError::Unresolved)?;
+        let checking = Checking {
+            rent: Rent::from_sysvar(rent.data)?,
+            estimated_fee: simulation.transaction.fee(),
+            earlier_fee: earlier.fee,
+            built,
+            observe,
+            before,
+            guarantees,
+            message,
+            message_accounts,
+            labels,
+            display,
+            signatures,
+            signer_inputs,
+        };
+
+        self.state = State::AwaitingChecks(Box::new(checking));
+
+        Ok(SegmentStep::Simulate(simulation))
+    }
+
+    fn checks_simulation<C>(
+        &self,
+        built: &Built,
+        earlier: &Earlier<'_, C>,
+        onchain: &crate::onchain::OnchainChecks,
+        observe: Vec<Address>,
+    ) -> Result<Simulation, PlanError> {
         let instructions =
             earlier.instructions.iter().chain(&onchain.verify).chain(&built.instructions).chain(&onchain.assert);
         let transaction = match &built.frozen {
@@ -140,28 +173,7 @@ impl<'a> SegmentPlanner<'a> {
             .map(|frozen| FixedMessage { bytes: frozen.message.clone(), lookup_tables: frozen.lookup_tables.clone() });
         transaction.check_fit()?;
 
-        let labels = planned_labels(self.labels.as_ref(), &book, &message.text());
-        let message_accounts = message_accounts.into_iter().chain(labels.as_ref().map(|labels| labels.book)).collect();
-        let rent = earlier.chain.account(&RENT_SYSVAR).ok_or(PlanError::Unresolved)?;
-        let checking = Checking {
-            rent: Rent::from_sysvar(rent.data)?,
-            estimated_fee: transaction.fee(),
-            earlier_fee: earlier.fee,
-            built,
-            observe: observe.clone(),
-            before,
-            guarantees,
-            message,
-            message_accounts,
-            labels,
-            display,
-            signatures,
-            signer_inputs,
-        };
-
-        self.state = State::AwaitingChecks(Box::new(checking));
-
-        Ok(SegmentStep::Simulate(Simulation { transaction, observe, fixed, state: earlier.state.to_vec() }))
+        Ok(Simulation { transaction, observe, fixed, state: earlier.state.to_vec() })
     }
 
     pub(super) fn plan_witness<C: Chain>(

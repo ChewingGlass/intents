@@ -5,8 +5,8 @@
 
 use anchor_lang::prelude::*;
 use pinocchio::error::ProgramError;
-use sdp_intents_builder::programs::SYSTEM;
-use sdp_intents_builder::token::token_account_amount;
+use sdp_intents_builder::programs::{SYSTEM, TOKEN};
+use sdp_intents_builder::token::associated_token_amount;
 use sdp_intents_builder::wrapped_sol::WRAPPED_SOL;
 use sdp_intents_builder::Build;
 
@@ -47,7 +47,8 @@ fn read_position(
     owner_share_account: &AccountView,
 ) -> core::result::Result<(), Stop> {
     let state = reserve::state(reserve)?;
-    let shares = token_account_amount(owner_share_account)?.unwrap_or(0);
+    let share_mint = address(&state.collateral.mint_pubkey);
+    let shares = associated_token_amount(owner_share_account, &share_mint, &TOKEN)?.unwrap_or_default().raw();
     let assets = reserve::redeemable(shares, &state).and_then(|assets| u64::try_from(assets).ok());
     let assets = assets.ok_or(ProgramError::ArithmeticOverflow)?;
     let liquidity_mint = address(&state.liquidity.mint_pubkey);
@@ -58,7 +59,7 @@ fn read_position(
 
     build.output(&shares.to_le_bytes());
     build.output(&assets.to_le_bytes());
-    build.output(address(&state.collateral.mint_pubkey).as_ref());
+    build.output(share_mint.as_ref());
     build.output(asset.as_ref());
 
     Ok(())

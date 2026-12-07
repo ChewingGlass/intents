@@ -342,6 +342,8 @@ export interface TextStep {
   signs: "text";
   signer: string;
   text: string;
+  /// The unsigned message that the owner reviews.
+  reviewMessage?: string;
   /// The lane that the text names, and the lane's nonce in base58.
   bunker: { account: string; vault: string; lane: number; nonce: string };
   display: string[];
@@ -689,13 +691,12 @@ function relayOrFeePayer(feePayer: string | null) {
     : { payers: { fee: feePayer } };
 }
 
-/// The service's routes at `base`. A relayed wallet setting or bunker names the local Kora relay
-/// when `feePayer` is `null`.
-export function serviceClient(base: string) {
-  const get = <T>(path: string) => call<T>(base, path);
-  const send = <T>(path: string, body: unknown, headers: Record<string, string> = {}) =>
-    post<T>(base, path, body, headers);
+type ServiceTransport = {
+  get<T>(path: string): Promise<T>;
+  send<T>(path: string, body: unknown, headers?: Record<string, string>): Promise<T>;
+};
 
+function registryRoutes({ get, send }: ServiceTransport) {
   return {
     registry: () =>
       get<Registry>("/v1/registry").then((registry) => ({
@@ -719,11 +720,21 @@ export function serviceClient(base: string) {
         `/v1/interfaces/${idPath(interfaceId)}/versions/${version}/matches`,
         body
       ).then((answer) => answer.implementations),
+  };
+}
+
+function intentRoutes({ send }: ServiceTransport) {
+  return {
     start: (request: unknown, tamper = false) =>
       send<Answer>("/v1/intents", request, tamper ? { "x-sdp-tamper": "1" } : {}),
     resume: (body: ContinueBody) => send<Answer>("/v1/intents/continue", body),
     read: (body: ReadBody) => send<ReadAnswer>("/v1/read", body),
     reads: (reads: BatchedRead[]) => send<ReadsAnswer>("/v1/reads", { reads }),
+  };
+}
+
+function walletRoutes({ get, send }: ServiceTransport) {
+  return {
     bunker: (owner: string) => get<Bunker>(`/v1/bunker/${owner}`),
     prepareWalletSettings: (vault: string, maxMessageAgeSeconds: number, feePayer: string | null) =>
       send<{
@@ -789,6 +800,11 @@ export function serviceClient(base: string) {
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
       }>("/v1/wallets", { type: "bunker", owner, ...relayOrFeePayer(feePayer) }),
+  };
+}
+
+function walletReadRoutes({ get }: ServiceTransport) {
+  return {
     /// An organization's list by its id, such as `chewing.glass/assets`.
     labelList: (id: string) => get<LabelList>(`/v1/labels/${idPath(id)}`),
     book: (owner: string) => get<LabelList>(`/v1/labels/book/${owner}`),
@@ -805,6 +821,11 @@ export function serviceClient(base: string) {
           lists.length === 0 ? "" : `&lists=${lists.map(encodeURIComponent).join(",")}`
         }`
       ),
+  };
+}
+
+function privateBunkerRoutes({ get, send }: ServiceTransport) {
+  return {
     privateBunker: (owner: string) => get<PrivateBunker>(`/v1/bunker/private/${owner}`),
     privateNotes: (owner: string, derivation: string) =>
       send<PrivateNotes>("/v1/bunker/private/notes", { owner, derivation }),
@@ -820,6 +841,22 @@ export function serviceClient(base: string) {
     /// `proof` is the 256-byte proof, in base64.
     privateTransaction: (body: { call: PrivateCall; proof: string; feePayer: string }) =>
       send<BunkerTransaction>("/v1/bunker/private/transaction", body),
+  };
+}
+
+/// The service's routes at `base`. A null fee payer selects the local Kora relay.
+export function serviceClient(base: string) {
+  const transport: ServiceTransport = {
+    get: (path) => call(base, path),
+    send: (path, body, headers) => post(base, path, body, headers),
+  };
+
+  return {
+    ...registryRoutes(transport),
+    ...intentRoutes(transport),
+    ...walletRoutes(transport),
+    ...walletReadRoutes(transport),
+    ...privateBunkerRoutes(transport),
   };
 }
 

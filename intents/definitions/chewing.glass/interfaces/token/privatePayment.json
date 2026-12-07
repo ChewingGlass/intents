@@ -1,0 +1,54 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/token.privatePayment",
+  "version": "1.0.0",
+  "suggestions": "chewing.glass/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/privacyRings.token.privatePayment": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "from",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "to",
+      "type": "address"
+    },
+    {
+      "name": "mint",
+      "type": "mint",
+      "labelKind": "mint"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.mint}"
+        }
+      }
+    }
+  ],
+  "outputs": [],
+  "display": "Private payment of {inputs.amount} {inputs.mint} to {inputs.to}",
+  "postConditions": [
+    {
+      "outflow": {
+        "from": "{inputs.from}",
+        "mint": "{inputs.mint}",
+        "max": "{inputs.amount}"
+      }
+    },
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.from}"
+      }
+    }
+  ]
+}

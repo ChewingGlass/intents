@@ -23,6 +23,10 @@ struct Args {
     #[arg(long)]
     wallets: PathBuf,
 
+    /// Enable the development signing route with a loopback RPC.
+    #[arg(long)]
+    allow_unverified_signers: bool,
+
     /// The Photon indexer of Privacy Rings. With it, the wallet builds shielded spends.
     #[arg(long)]
     ring_indexer: Option<String>,
@@ -66,7 +70,12 @@ async fn run(args: Args) -> Result<(), String> {
         None => None,
     };
     let service_prover = format!("{}/v1/intents/prover", args.service.trim_end_matches('/'));
-    let wallet = Arc::new(Wallet::new(Keys::load(&args.wallets)?, Client::new(&args.rpc), ring, service_prover));
+    let keys = Keys::load(&args.wallets)?;
+    let wallet = Arc::new(if args.allow_unverified_signers {
+        Wallet::development(keys, &args.rpc, ring, service_prover)?
+    } else {
+        Wallet::new(keys, Client::new(&args.rpc), ring, service_prover)
+    });
 
     if wallet.ring.is_some() {
         let registering = Arc::clone(&wallet);

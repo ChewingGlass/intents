@@ -1,4 +1,6 @@
-use sdp_intents_bunker_text::{bunker_account_len, bunker_scope_text, ScopeEdit, ScopeMode, ScopeRent, ScopeRule};
+use sdp_intents_bunker_text::{
+    bunker_account_len, bunker_scope_text, ScopeEdit, ScopeEffect, ScopeMode, ScopeRent, ScopeRule,
+};
 use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator};
 use sdp_intents_spec::{AccountRole, Address};
@@ -58,8 +60,8 @@ pub fn scope_call(change: &ScopeChange<'_>) -> Result<BunkerCall, String> {
     let addresses = addresses(change.owner)?;
     let edit = ScopeEdit { add: change.add, remove: change.remove, mode: change.mode };
     let after = change.entries_after().ok_or("the change removes more entries than the scope holds")?;
-    let text =
-        bunker_scope_text(change.cluster, &addresses.vault, &edit, after, change.rent()?, &change.nonce, change.window);
+    let effect = ScopeEffect { entries_after: after, rent: change.rent()? };
+    let text = bunker_scope_text(change.cluster, &addresses.vault, &edit, effect, &change.nonce, change.window);
     let names = |rules: &[ScopeRule<'_>]| {
         let count = u32::try_from(rules.len()).map_err(|_| "too many scope names".to_owned())?.to_le_bytes();
         rules.iter().try_fold(count.to_vec(), |mut bytes, rule| {

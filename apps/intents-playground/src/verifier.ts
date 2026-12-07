@@ -2,14 +2,13 @@
 // through the dev server's `/rpc`, so the service that planned the transaction takes no part.
 
 import { fromBase64 } from "@sdp/intents-client/encoding";
-
-import { knownIntents, type Plan } from "@sdp/intents-client/service";
-import { type VerifiedTransaction, Verifier } from "@sdp/intents-verifier";
+import {
+  type BunkerApproval,
+  type OwnerReviewRequest,
+  type VerifiedTransaction,
+  Verifier,
+} from "@sdp/intents-verifier";
 import { SURFNET_RPC } from "@/rpc";
-
-/// What the verifier compares: the message that the service says the transaction proves, and the
-/// plan's whole intents, which a private intent's message and a flow's part render from.
-type Planned = Pick<Plan, "message" | "intents" | "flowIntent">;
 
 export interface Verified extends VerifiedTransaction {
   /// Whether the transaction proves the message that the plan shows.
@@ -42,10 +41,26 @@ export async function bunkerAddresses(owner: string) {
   return (await verifier()).bunker(owner);
 }
 
-export async function verifyPlan(plan: Planned, transaction: NonNullable<Plan["transaction"]>) {
-  const message = fromBase64(transaction.messageBytes);
-  const intents = knownIntents(plan).map(fromBase64);
-  const verified = await (await verifier()).verifyMessage(message, SURFNET_RPC, intents);
+export async function verifyPlan(bytes: Uint8Array, message: string, intents: string[]) {
+  const verified = await (await verifier()).verifyMessage(
+    bytes,
+    SURFNET_RPC,
+    intents.map(fromBase64)
+  );
 
-  return { ...verified, matches: verified.message === plan.message } satisfies Verified;
+  return { ...verified, matches: verified.message === message } satisfies Verified;
+}
+
+export async function approveBunkerRelay(
+  message: Uint8Array,
+  approvals: readonly BunkerApproval[]
+) {
+  return (await verifier()).approveBunkerRelay(message, SURFNET_RPC, approvals);
+}
+
+export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
+  request: T,
+  candidate: string
+) {
+  return (await verifier()).reviewOwnerAuthorization(request, candidate, SURFNET_RPC);
 }

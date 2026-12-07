@@ -8,8 +8,8 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
 use bunker::{BUNKER_SEED, VAULT_SEED};
 use sdp_intents_bunker_text::{
-    bunker_account_len, bunker_cancel_text, bunker_scope_text, organization_name_hash,
-    BunkerNonces, CancelScope, MessageAge, MessageWindow, ScopeEdit, ScopeMode, ScopeRent, ScopeRule, StoredScope,
+    bunker_account_len, bunker_cancel_text, bunker_scope_text, organization_name_hash, BunkerNonces, CancelScope,
+    MessageAge, MessageWindow, ScopeEdit, ScopeEffect, ScopeMode, ScopeRent, ScopeRule, StoredScope,
 };
 
 const PROGRAM: &[u8] = include_bytes!("../../target/deploy/bunker.so");
@@ -154,7 +154,9 @@ impl Bunker {
         let edit = ScopeEdit { add: &add, remove: &remove, mode: change.mode };
         let rent = ScopeRent::between(self.rent(before), self.rent(after));
 
-        Ok(bunker_scope_text("mainnet", &vault, &edit, after, rent, &self.nonces()?.epoch_nonce(), window))
+        let effect = ScopeEffect { entries_after: after, rent };
+
+        Ok(bunker_scope_text("mainnet", &vault, &edit, effect, &self.nonces()?.epoch_nonce(), window))
     }
 
     fn change(&mut self, change: &Change<'_>) -> Result<(), Option<u32>> {
@@ -173,7 +175,8 @@ fn the_owner_adds_and_removes_entries_in_key_order() -> Tested {
 
     let mut names = bunker.entries()?;
     let data = bunker.data()?;
-    let keys: Vec<[u8; 32]> = StoredScope::parse(&data).ok_or("no scope")?.entries.iter().map(|entry| entry.key).collect();
+    let keys: Vec<[u8; 32]> =
+        StoredScope::parse(&data).ok_or("no scope")?.entries.iter().map(|entry| entry.key).collect();
     assert!(keys.windows(2).all(|pair| pair[0] < pair[1]), "the entries are not sorted by key");
     names.sort();
     assert_eq!(names, [SWAP, TRANSFER, ORE].map(str::to_owned));
@@ -210,14 +213,16 @@ fn every_stored_key_is_the_hash_of_its_name() -> Tested {
 #[test]
 fn a_name_other_than_the_signed_one_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
-    let instruction = bunker.scope(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped }, &bunker.owner)?;
+    let instruction =
+        bunker.scope(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped }, &bunker.owner)?;
     let swapped = instruction.data.windows(TRANSFER.len()).position(|window| window == TRANSFER.as_bytes());
     let at = swapped.ok_or("the name is not in the data")?;
     let mut changed = instruction.clone();
     changed.data.splice(at..at + TRANSFER.len(), "interface:chewing.glass/token.transfer@^2".bytes());
     assert_eq!(bunker.send(changed), Err(Some(WRONG_SIGNATURE)));
 
-    let other_key = bunker.scope(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped }, &Keypair::new())?;
+    let other_key =
+        bunker.scope(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped }, &Keypair::new())?;
     assert_eq!(bunker.send(other_key), Err(Some(WRONG_SIGNATURE)));
     bunker.send(instruction).map_err(debug)?;
 
@@ -353,7 +358,8 @@ fn a_bad_name_or_a_conflict_is_refused() -> Tested {
 #[test]
 fn an_expired_scope_text_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
-    let instruction = bunker.scope(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped }, &bunker.owner)?;
+    let instruction =
+        bunker.scope(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped }, &bunker.owner)?;
     let mut clock = bunker.svm.get_sysvar::<solana_clock::Clock>();
     clock.unix_timestamp += 61;
     bunker.svm.set_sysvar(&clock);
@@ -450,4 +456,3 @@ fn custom_code(error: &str) -> Option<u32> {
 fn debug(error: impl std::fmt::Debug) -> String {
     format!("{error:?}")
 }
-

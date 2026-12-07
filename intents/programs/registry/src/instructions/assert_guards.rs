@@ -1,3 +1,5 @@
+#![cfg_attr(feature = "idl-build", expect(clippy::ptr_arg, reason = "Anchor writes the empty account IDL"))]
+
 use anchor_lang::prelude::*;
 
 use crate::verify;

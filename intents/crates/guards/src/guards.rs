@@ -16,14 +16,14 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{
-    is_blank_token_account, is_token_account, MINT, OWNER, TOKEN_2022_PROGRAM, TOKEN_PROGRAM,
-};
+use sdp_intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdentity, TokenProgram};
 use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
 use sdp_intents_spec::Address;
 
 use crate::controlled::{declared_guards, kept_ranges, DeclaredGuard, KeptAuthorities};
-use crate::fresh::{FreshGuard, NewDelegation, SupplyGuard};
+use crate::coverage::CoverageGuard;
+use crate::delegation::{delegation_rules, DelegationRule};
+use crate::fresh::{FreshGuard, SupplyGuard};
 use crate::kinds::AccountState;
 use crate::GuardError;
 
@@ -44,7 +44,7 @@ pub struct GuardedAccount<'a> {
 pub(crate) struct Guards {
     /// The owners whose authorities rule 3 keeps, which every fresh account guard reads.
     pub(crate) owners: Vec<Address>,
-    pub(crate) delegations: Vec<NewDelegation>,
+    pub(crate) delegations: Vec<DelegationRule>,
     pub(crate) lamports: Vec<LamportGuard>,
     pub(crate) tokens: Vec<TokenGuard>,
     pub(crate) new_accounts: Vec<NewAccountGuard>,
@@ -54,6 +54,7 @@ pub(crate) struct Guards {
     pub(crate) closed: Vec<ClosedGuard>,
     pub(crate) supplies: Vec<SupplyGuard>,
     pub(crate) fresh: Vec<FreshGuard>,
+    pub(crate) coverage: Vec<CoverageGuard>,
 }
 
 /// A token account that a `closes` postcondition closes. It ends with no lamports, so it holds
@@ -82,41 +83,29 @@ pub(crate) struct LamportGuard {
     pub(crate) min_change: i128,
 }
 
-/// A token account that existed before the span. `min_change` bounds its amount, and
-/// `authorities_fixed` keeps its owner, delegate, and close authority. With `delegation`, the
-/// delegate is the one that it names instead.
 pub(crate) struct TokenGuard {
     pub(crate) address: Address,
+    pub(crate) identity: TokenIdentity,
     pub(crate) min_change: Option<i128>,
-    pub(crate) authorities_fixed: bool,
-    pub(crate) delegation: Option<Delegation>,
+    pub(crate) authorities: TokenAuthorities,
 }
 
-/// The delegate that a token account must name after the span, for at most `max`, or none.
-#[derive(Clone, Copy)]
-pub(crate) struct Delegation {
-    pub(crate) to: Option<Address>,
-    pub(crate) max: u64,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum TokenAuthorities {
+    Unrestricted,
+    Preserved,
+    DelegationSpecified,
 }
 
-/// An associated token account that the span creates, or that was blank before it, and that an
-/// inflow must reach. It ends held by `owner` with no delegate and no close authority, so rule 3
-/// holds for it as for an account that existed.
 pub(crate) struct NewAccountGuard {
     pub(crate) address: Address,
-    pub(crate) owner: Address,
+    pub(crate) identity: TokenIdentity,
     pub(crate) min: u64,
-}
-
-/// What a token account holds, read from its data.
-#[derive(Clone, Copy)]
-pub(crate) struct Holding {
-    pub(crate) mint: Address,
-    pub(crate) authority: Address,
 }
 
 pub(crate) struct GuardInputs<'g> {
     pub(crate) conditions: Vec<Condition>,
+    pub(crate) remote: bool,
     pub(crate) accounts: &'g [GuardedAccount<'g>],
     /// The associated token accounts that the implementation names, which need no derivation.
     pub(crate) named_atas: Vec<NamedAta>,
@@ -136,13 +125,8 @@ impl GuardInputs<'_> {
         let states = self.states();
         let fixed = self.fixed_owners();
         let lamports = self.lamport_guards(&states)?;
-        let tokens = self
-            .accounts
-            .iter()
-            .filter_map(|account| holding(account).map(|held| (account, held)))
-            .filter(|(_, held)| !self.closes(held))
-            .filter_map(|(account, held)| self.token_guard(&account.address, held).transpose())
-            .collect::<Result<Vec<_>, _>>()?;
+        let delegations = delegation_rules(&self.conditions)?;
+        let tokens = self.token_guards(&fixed, &delegations)?;
         let closed = self
             .accounts
             .iter()
@@ -157,7 +141,7 @@ impl GuardInputs<'_> {
         let fresh = self.fresh_guards(&states, &fixed, &new_accounts)?;
 
         Ok(Guards {
-            delegations: self.new_delegations(&fixed)?,
+            delegations,
             owners: fixed,
             lamports,
             tokens,
@@ -168,6 +152,7 @@ impl GuardInputs<'_> {
             closed,
             supplies,
             fresh,
+            coverage: self.coverage()?,
         })
     }
 
@@ -178,11 +163,17 @@ impl GuardInputs<'_> {
         let states = self.states();
         let fixed = self.fixed_owners();
         let new_accounts = self.new_account_guards().unwrap_or_default();
+        let delegations = delegation_rules(&self.conditions)?;
+        let tokens = self
+            .token_guards(&fixed, &delegations)?
+            .into_iter()
+            .map(|guard| TokenGuard { min_change: None, ..guard })
+            .collect();
 
         Ok(Guards {
-            delegations: self.new_delegations(&fixed)?,
+            delegations,
             lamports: Vec::new(),
-            tokens: Vec::new(),
+            tokens,
             new_accounts: Vec::new(),
             frames: Vec::new(),
             authorities: self.authority_guards_of(&states, &fixed)?,
@@ -191,7 +182,16 @@ impl GuardInputs<'_> {
             supplies: self.supply_guards(&states, &fixed)?,
             fresh: self.fresh_guards(&states, &fixed, &new_accounts)?,
             owners: fixed,
+            coverage: self.coverage()?,
         })
+    }
+
+    fn coverage(&self) -> Result<Vec<CoverageGuard>, GuardError> {
+        if !self.remote {
+            return Ok(Vec::new());
+        }
+
+        self.accounts.iter().map(|account| CoverageGuard::for_remote(account, &self.kinds)).collect()
     }
 
     /// The state of each guarded account before the span, in order.
@@ -291,7 +291,7 @@ impl GuardInputs<'_> {
     }
 
     /// Whether a `closes` postcondition closes the token account that `held` describes.
-    pub(crate) fn closes(&self, held: &Holding) -> bool {
+    pub(crate) fn closes(&self, held: &TokenIdentity) -> bool {
         self.conditions.iter().any(
             |condition| matches!(*condition, Condition::Closes { from, mint } if from == held.authority && mint == held.mint),
         )
@@ -324,15 +324,32 @@ impl GuardInputs<'_> {
         }
     }
 
-    fn token_guard(&self, address: &Address, held: Holding) -> Result<Option<TokenGuard>, GuardError> {
-        let owner = &held.authority;
-        let outflow = self.conditions.iter().any(|condition| is_outflow(condition, owner, &held.mint));
+    fn token_guards(&self, fixed: &[Address], delegations: &[DelegationRule]) -> Result<Vec<TokenGuard>, GuardError> {
+        self.accounts
+            .iter()
+            .filter_map(|account| holding(account).map(|identity| (account, identity)))
+            .filter(|(_, identity)| !self.closes(identity))
+            .filter_map(|(account, identity)| {
+                self.token_guard(account.address, identity, fixed, delegations).transpose()
+            })
+            .collect()
+    }
+
+    fn token_guard(
+        &self,
+        address: Address,
+        identity: TokenIdentity,
+        fixed: &[Address],
+        delegations: &[DelegationRule],
+    ) -> Result<Option<TokenGuard>, GuardError> {
+        let owner = &identity.authority;
+        let outflow = self.conditions.iter().any(|condition| is_outflow(condition, owner, &identity.mint));
 
         let min_change = self.conditions.iter().try_fold(None, |bound, condition| {
             let next = match *condition {
-                Condition::Outflow { from, mint, max } if from == *owner && mint == held.mint => Some(negate(max)?),
+                Condition::Outflow { from, mint, max } if from == *owner && mint == identity.mint => Some(negate(max)?),
                 Condition::NoOtherOutflows { from } if from == *owner && !outflow => Some(0),
-                Condition::Inflow { to, mint, min } if to == *owner && mint == held.mint => Some(signed(min)?),
+                Condition::Inflow { to, mint, min } if to == *owner && mint == identity.mint => Some(signed(min)?),
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
@@ -347,39 +364,15 @@ impl GuardInputs<'_> {
             Ok::<_, GuardError>(stricter(bound, next))
         })?;
 
-        let authorities_fixed = self
-            .conditions
-            .iter()
-            .any(|condition| matches!(condition, Condition::NoAuthorityChange { owner: fixed } if fixed == owner));
+        let delegation = delegations.iter().any(|rule| rule.matches(identity));
+        let authorities = match (fixed.contains(owner), delegation) {
+            (false, _) => TokenAuthorities::Unrestricted,
+            (true, false) => TokenAuthorities::Preserved,
+            (true, true) => TokenAuthorities::DelegationSpecified,
+        };
 
-        let delegation = self
-            .conditions
-            .iter()
-            .find_map(|condition| match *condition {
-                Condition::Delegates { from, mint, to, max } if from == *owner && mint == held.mint => Some(
-                    u64::try_from(max).map(|max| Delegation { to: Some(to), max }).map_err(|_| GuardError::Overflow),
-                ),
-                Condition::NoDelegate { from, mint } if from == *owner && mint == held.mint => {
-                    Some(Ok(Delegation { to: None, max: 0 }))
-                }
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. }
-                | Condition::SetsAuthority { .. } => None,
-            })
-            .transpose()?;
-
-        Ok((min_change.is_some() || authorities_fixed || delegation.is_some()).then_some(TokenGuard {
-            address: *address,
-            min_change,
-            authorities_fixed,
-            delegation,
-        }))
+        Ok((min_change.is_some() || authorities != TokenAuthorities::Unrestricted || delegation)
+            .then_some(TokenGuard { address, identity, min_change, authorities }))
     }
 
     /// A token inflow to an owner with no token account of the mint before the span must reach the
@@ -418,16 +411,27 @@ impl GuardInputs<'_> {
             })
         };
         let named = self.named_atas.iter().find(|ata| ata.owner == *owner && ata.mint == *mint);
+        let guard = |address, program| NewAccountGuard {
+            address,
+            identity: TokenIdentity { program, mint: *mint, authority: *owner },
+            min,
+        };
 
-        if let Some(account) = named.and_then(|ata| created(Some(ata.address))) {
-            return Ok(NewAccountGuard { address: account.address, owner: *owner, min });
+        if let Some(ata) = named.filter(|ata| created(Some(ata.address)).is_some()) {
+            let program = TokenProgram::from_address(&ata.token_program).ok_or(GuardError::NoInflowAccount)?;
+
+            return Ok(guard(ata.address, program));
         }
 
-        let derived = |token_program: &Address| created(associated_token_account(owner, mint, token_program));
-        let mut candidates = [derived(&TOKEN_PROGRAM), derived(&TOKEN_2022_PROGRAM)].into_iter().flatten();
+        let derived = |program: TokenProgram| {
+            let account = created(associated_token_account(owner, mint, &program.address()))?;
+
+            Some(guard(account.address, program))
+        };
+        let mut candidates = [TokenProgram::Spl, TokenProgram::Token2022].into_iter().filter_map(derived);
 
         match (candidates.next(), candidates.next()) {
-            (Some(account), None) => Ok(NewAccountGuard { address: account.address, owner: *owner, min }),
+            (Some(account), None) => Ok(account),
             _ => Err(GuardError::NoInflowAccount),
         }
     }
@@ -468,14 +472,26 @@ impl GuardInputs<'_> {
 /// The mint and the owner of a token account. A blank account holds nothing, so it gets the
 /// guards of an account that does not exist, which keeps a plan's guards when someone creates the
 /// account after planning.
-pub(crate) fn holding(account: &GuardedAccount<'_>) -> Option<Holding> {
-    if !is_token_account(&account.owner, account.data) || is_blank_token_account(&account.owner, account.data) {
+pub(crate) fn holding(account: &GuardedAccount<'_>) -> Option<TokenIdentity> {
+    if is_blank_token_account(&account.owner, account.data) {
         return None;
     }
 
-    let address = |field: core::ops::Range<usize>| account.data.get(field)?.try_into().ok().map(Address);
+    account.token()?.identity()
+}
 
-    Some(Holding { mint: address(MINT)?, authority: address(OWNER)? })
+impl<'a> GuardedAccount<'a> {
+    pub(crate) fn closed(self) -> bool {
+        self.lamports == 0 || (self.owner == SYSTEM_PROGRAM && self.data.is_empty())
+    }
+
+    pub(crate) fn token(self) -> Option<TokenAccount<'a>> {
+        if self.closed() {
+            return None;
+        }
+
+        TokenAccount::parse(&self.owner, self.data)
+    }
 }
 
 pub(crate) fn is_outflow(condition: &Condition, address: &Address, of: &Address) -> bool {

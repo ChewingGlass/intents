@@ -22,6 +22,8 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "verify",
     "landed",
     "bunker",
+    "bunker_relay",
+    "owner_review",
     "owner_messages",
     "program_address",
     "output",

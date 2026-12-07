@@ -13,7 +13,7 @@ use sdp_intents_compiler::{Catalog, IdRange};
 use sdp_intents_engine::{NoAccounts, Payers, Recipe};
 use sdp_intents_spec::{Address, BaseType, Implementation, Interface, RecipeKind};
 
-use crate::json::base58;
+use sdp_intents_planner::json::base58;
 
 /// Compiles in place of a signer that the request leaves out. No declared seed reads it.
 const STAND_IN: Address = Address([0; 32]);
@@ -219,7 +219,7 @@ mod tests {
     }
 
     fn squads_address(seeds: &[&[u8]]) -> Address {
-        let program = Address(bs58::decode(SQUADS).into_vec().unwrap().try_into().unwrap());
+        let program = sdp_intents_planner::json::from_base58(SQUADS).unwrap();
 
         sdp_intents_engine::find_program_address(seeds, &program).unwrap()
     }

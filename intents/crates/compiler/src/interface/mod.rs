@@ -108,7 +108,6 @@ struct SuggestionTables {
 }
 
 struct Document<'d> {
-    display: &'d [u8],
     inputs: &'d [InputV1],
     outputs: &'d [Field],
     /// The mint of each output's `amount` display, or the default for none.

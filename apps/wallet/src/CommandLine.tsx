@@ -107,8 +107,7 @@ function useFocusShortcut(inputRef: RefObject<HTMLInputElement | null>) {
   }, [inputRef]);
 }
 
-/// The state of the box and what each key does.
-function useCommandBox(props: Props) {
+function useBoxState(props: Pick<Props, "inputRef" | "placement" | "text">) {
   const [box, setBox] = useState(CLOSED);
   const nextCaret = useCaretTarget(props.inputRef);
   const [placed, setPlaced] = useState(props.placement);
@@ -127,17 +126,29 @@ function useCommandBox(props: Props) {
     }));
   }
 
+  return { box, setBox, nextCaret };
+}
+
+function showsSuggestions(props: Props, box: BoxState, hint: Hint, atEnd: boolean) {
+  const complete = props.parsed.action !== null && isComplete(checked(props.parsed, props.context));
+  // A whole command keeps the list closed so its preview shows, until a space asks for options.
+  const resting =
+    complete && atEnd && !/\s$/.test(props.text) && props.flow.preview.kind !== "problem";
+  // After a landing the card under the bar matters more than the list of actions.
+  const landedShown = props.text === "" && props.landed !== null;
+  return (
+    box.open && props.flow.phase === "draft" && hint.header !== null && !resting && !landedShown
+  );
+}
+
+/// The state of the box and what each key does.
+function useCommandBox(props: Props) {
+  const { box, setBox, nextCaret } = useBoxState(props);
   const caret = Math.min(box.caret, props.text.length);
   const hint = hintAt(props.text, caret, props.context, box.chosen);
   const { phase, preview } = props.flow;
-  const complete = props.parsed.action !== null && isComplete(checked(props.parsed, props.context));
   const atEnd = caret === props.text.length;
-  // A whole command keeps the list closed so its preview shows, until a space asks for options.
-  const resting = complete && atEnd && !/\s$/.test(props.text) && preview.kind !== "problem";
-  // After a landing the card under the bar matters more than the list of actions.
-  const landedShown = props.text === "" && props.landed !== null;
-  const listShown =
-    box.open && phase === "draft" && hint.header !== null && !resting && !landedShown;
+  const listShown = showsSuggestions(props, box, hint, atEnd);
 
   const write = (text: string, next: Partial<BoxState>) => {
     nextCaret.current = next.caret ?? text.length;
@@ -271,68 +282,84 @@ function onKey(event: KeyboardEvent<HTMLInputElement>, props: Props, box: Box) {
 const TYPE = "type-body-lg py-xs max-sm:type-body-md";
 const SHORTCUT = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘K" : "Ctrl K";
 
-export function CommandLine(props: Props) {
-  const box = useCommandBox(props);
-  const listId = useId();
+function CommandInput({
+  command,
+  box,
+  listId,
+  highlighted,
+}: {
+  command: Props;
+  box: Box;
+  listId: string;
+  highlighted: number;
+}) {
   const overlay = useRef<HTMLDivElement>(null);
-  const draft = props.flow.phase === "draft";
-  const highlighted = box.listShown
-    ? highlightedIndex(box.box.highlight, box.hint.items.length)
-    : -1;
+  const draft = command.flow.phase === "draft";
   const followScroll = (input: HTMLInputElement) => {
     if (overlay.current !== null) overlay.current.scrollLeft = input.scrollLeft;
   };
   const caretFrom = (input: HTMLInputElement) => input.selectionStart ?? input.value.length;
   const { listShown } = box;
+
+  return (
+    <div className="flex min-h-14 items-center gap-sm rounded-lg border border-default bg-elevated py-2xs ps-lg pe-2xs shadow-elevation-1 focus-within:border-brand max-sm:min-h-12 max-sm:ps-md">
+      <RiArrowRightLine aria-hidden className="size-icon-sm shrink-0 text-subtle max-sm:hidden" />
+      <div className="relative min-w-0 flex-1">
+        <Overlay
+          ref={overlay}
+          text={command.text}
+          parsed={command.parsed}
+          hint={box.hint}
+          ghost={box.atEnd && draft}
+        />
+        <input
+          ref={command.inputRef}
+          role="combobox"
+          aria-label="Command"
+          aria-autocomplete="list"
+          aria-expanded={listShown}
+          aria-controls={listId}
+          aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
+          autoComplete="off"
+          spellCheck={false}
+          readOnly={!draft}
+          placeholder={command.placeholder}
+          value={command.text}
+          className={`relative w-full border-0 bg-transparent text-strong outline-none placeholder:text-muted ${TYPE}`}
+          onChange={(event) => box.type(event.currentTarget.value, caretFrom(event.currentTarget))}
+          onSelect={(event) => {
+            const caret = caretFrom(event.currentTarget);
+            box.setBox((current) =>
+              current.caret === caret ? current : { ...current, caret, chosen: null }
+            );
+            followScroll(event.currentTarget);
+          }}
+          onScroll={(event) => followScroll(event.currentTarget)}
+          onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
+          onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: FIRST }))}
+          onKeyDown={(event) => onKey(event, command, box)}
+        />
+      </div>
+      <kbd className="shrink-0 rounded-xs border border-default bg-emphasized px-1.5 py-0.5 type-mono-xs text-subtle max-sm:hidden">
+        {SHORTCUT}
+      </kbd>
+      <SignButton flow={command.flow} ready={box.ready} />
+    </div>
+  );
+}
+
+export function CommandLine(props: Props) {
+  const box = useCommandBox(props);
+  const listId = useId();
+  const highlighted = box.listShown
+    ? highlightedIndex(box.box.highlight, box.hint.items.length)
+    : -1;
+  const { listShown } = box;
   useFocusShortcut(props.inputRef);
 
   return (
     <div className="flex flex-col gap-sm">
-      <div className="flex min-h-14 items-center gap-sm rounded-lg border border-default bg-elevated py-2xs ps-lg pe-2xs shadow-elevation-1 focus-within:border-brand max-sm:min-h-12 max-sm:ps-md">
-        <RiArrowRightLine aria-hidden className="size-icon-sm shrink-0 text-subtle max-sm:hidden" />
-        <div className="relative min-w-0 flex-1">
-          <Overlay
-            ref={overlay}
-            text={props.text}
-            parsed={props.parsed}
-            hint={box.hint}
-            ghost={box.atEnd && draft}
-          />
-          <input
-            ref={props.inputRef}
-            role="combobox"
-            aria-label="Command"
-            aria-autocomplete="list"
-            aria-expanded={listShown}
-            aria-controls={listId}
-            aria-activedescendant={highlighted >= 0 ? `${listId}-${highlighted}` : undefined}
-            autoComplete="off"
-            spellCheck={false}
-            readOnly={!draft}
-            placeholder={props.placeholder}
-            value={props.text}
-            className={`relative w-full border-0 bg-transparent text-strong outline-none placeholder:text-muted ${TYPE}`}
-            onChange={(event) =>
-              box.type(event.currentTarget.value, caretFrom(event.currentTarget))
-            }
-            onSelect={(event) => {
-              const caret = caretFrom(event.currentTarget);
-              box.setBox((current) =>
-                current.caret === caret ? current : { ...current, caret, chosen: null }
-              );
-              followScroll(event.currentTarget);
-            }}
-            onScroll={(event) => followScroll(event.currentTarget)}
-            onFocus={() => box.setBox((current) => ({ ...current, open: true }))}
-            onBlur={() => box.setBox((current) => ({ ...current, open: false, highlight: FIRST }))}
-            onKeyDown={(event) => onKey(event, props, box)}
-          />
-        </div>
-        <kbd className="shrink-0 rounded-xs border border-default bg-emphasized px-1.5 py-0.5 type-mono-xs text-subtle max-sm:hidden">
-          {SHORTCUT}
-        </kbd>
-        <SignButton flow={props.flow} ready={box.ready} />
-      </div>
+      <CommandInput command={props} box={box} listId={listId} highlighted={highlighted} />
 
       {props.landed}
 

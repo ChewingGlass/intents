@@ -3,29 +3,15 @@
 // flow adds a `continue` call after each step.
 
 import {
-  connectedWallet,
-  signedTransaction,
-  signerAddresses,
-  signTransaction,
-} from "@sdp/intents-client/browser-wallet";
-import { base58, fromBase58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
-import {
-  approveText,
-  type BunkerText,
-  latestApprovedText,
-  newKeySignatures,
-} from "@sdp/intents-client/new-keys";
-import {
   type Answer,
-  knownIntents,
   type Recipe,
   ServiceError,
   type SignStep,
   type TextStep,
 } from "@sdp/intents-client/service";
+import type { BunkerApproval } from "@sdp/intents-verifier";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Prover, type Wallet } from "@/api";
-import { signText } from "@/bunker";
 import { LabelForm } from "@/components/AddLabel";
 import { Snippets } from "@/components/Code";
 import { JsonView } from "@/components/JsonView";
@@ -38,7 +24,6 @@ import { sections, tokens } from "@/message";
 import { nameOf } from "@/names";
 import { useBook, useBunker, useListEntries } from "@/queries";
 import { keepRendered } from "@/rendered";
-import { surfnetRpc } from "@/rpc";
 import {
   type Action,
   type Call,
@@ -48,6 +33,7 @@ import {
   nextAction,
   type Outcome,
 } from "@/run";
+import { reviewStep, type SigningReview, signAndSendStep, signBunkerText } from "@/signing";
 import {
   buildSnippet,
   bunkerSendSnippets,
@@ -57,7 +43,6 @@ import {
   signTextSnippets,
   startSnippets,
 } from "@/snippets";
-import { type Verified, verifyPlan } from "@/verifier";
 
 interface Props {
   request: object;
@@ -75,7 +60,7 @@ interface Props {
 /// The browser's verification of one step, by the step's message bytes.
 type Check =
   | { state: "checking" }
-  | { state: "done"; verified: Verified }
+  | { state: "done"; review: SigningReview }
   | { state: "failed"; message: string };
 
 /// What the caller chose for the next call: to stop a flow, or to sign instructions that no segment
@@ -182,21 +167,24 @@ function useRun(props: Props) {
     };
   }, []);
 
-  // A bunker's transaction has no segment to verify: the bunker checks the signed text onchain.
-  const pending = action?.kind === "send" && !byBunker(action.step) ? action.step : null;
+  const pending = action?.kind === "send" ? action.step : null;
   const pendingKey = pending?.transaction?.messageBytes ?? null;
 
   // A step to sign is verified as soon as it arrives, so its card shows the result.
   useEffect(() => {
     if (pending !== null && pendingKey !== null && checks[pendingKey] === undefined) {
-      verify(pending).catch(() => undefined);
+      verify(pending, bunkerApprovals(made.current)).catch(() => undefined);
     }
   });
 
   const perform = async (next: Action, choice: Choice): Promise<Call> => {
     setBusy(true);
     try {
-      const call = await callFor(next, choice, { ...props, prover, verify });
+      const call = await callFor(next, choice, {
+        ...props,
+        prover,
+        approvals: bunkerApprovals(made.current),
+      });
       made.current = [...made.current, call];
       if (mounted.current) setCalls(made.current);
 
@@ -212,6 +200,8 @@ function useRun(props: Props) {
       next !== null && next.kind !== "compile" && mounted.current;
       next = nextAction(made.current)
     ) {
+      if (next.kind === "signText") break;
+
       if (next.kind === "continue" && next.checkAfter !== null) {
         await sleepUntil(next.checkAfter);
       }
@@ -248,7 +238,7 @@ function useRun(props: Props) {
 function useChecks() {
   const [checks, setChecks] = useState<Record<string, Check>>({});
 
-  const verify = async (step: SignStep): Promise<Verified> => {
+  const verify = async (step: SignStep, approvals: readonly BunkerApproval[]) => {
     const transaction = step.transaction;
 
     if (transaction === undefined) throw new Error("the step holds no transaction");
@@ -256,10 +246,8 @@ function useChecks() {
     const key = transaction.messageBytes;
     setChecks((all) => ({ ...all, [key]: { state: "checking" } }));
     try {
-      const verified = await verifyPlan(step, transaction);
-      setChecks((all) => ({ ...all, [key]: { state: "done", verified } }));
-
-      return verified;
+      const review = await reviewStep(step, approvals);
+      setChecks((all) => ({ ...all, [key]: { state: "done", review } }));
     } catch (error) {
       setChecks((all) => ({ ...all, [key]: { state: "failed", message: errorMessage(error) } }));
       throw error;
@@ -271,7 +259,7 @@ function useChecks() {
 
 interface CallContext extends Props {
   prover: Prover;
-  verify: (step: SignStep) => Promise<Verified>;
+  approvals: readonly BunkerApproval[];
 }
 
 async function callFor(action: Action, choice: Choice, context: CallContext): Promise<Call> {
@@ -298,12 +286,22 @@ async function callFor(action: Action, choice: Choice, context: CallContext): Pr
       return { kind: "build", step, spend, prover: context.prover, outcome };
     }
     case "send": {
-      const outcome = await timed(() => send(action.step, choice, context));
+      const outcome = await timed(async () => {
+        const { signature } = await signAndSendStep(
+          action.step,
+          context.approvals,
+          context.request,
+          choice.acceptUnverified === true
+        );
+        context.onSent(signature);
+
+        return { signature, changes: await balanceChanges(signature) } satisfies Landed;
+      });
 
       return { kind: "send", step: action.step, outcome };
     }
     case "signText": {
-      const outcome = await timed(() => signWithWallet(action.step));
+      const outcome = await timed(() => signBunkerText(action.step, context.request));
 
       return { kind: "signText", step: action.step, outcome };
     }
@@ -312,126 +310,10 @@ async function callFor(action: Action, choice: Choice, context: CallContext): Pr
   }
 }
 
-/// The connected wallet signs a bunker's text, and the page checks the signature.
-async function signWithWallet(step: TextStep): Promise<string> {
-  const connected = connectedWallet.get();
-
-  if (connected === null) throw new Error("connect the bunker's owner wallet to sign its text");
-
-  if (connected.account.address !== step.signer) {
-    throw new Error(
-      `the text is for ${step.signer}, and ${connected.account.address} is connected`
-    );
-  }
-
-  const signature = await signText(connected, step.text);
-  approveText({ owner: step.signer, signature });
-
-  return signature;
-}
-
-/// A hint for the page's labels only. The service sets `checkedBy`, so it never decides what the
-/// wallet signs.
-function byBunker(step: SignStep): boolean {
-  return step.checkedBy === "bunker";
-}
-
-/// Signs only a step whose verification proves its message. Instructions in no segment need the
-/// caller's consent, and the wallet checks the same list again. A bunker's transaction carries its
-/// owner's signed text, which the bunker checks onchain. The page sends it with no list: the wallet
-/// reads its relay shape itself and signs it with the fee payer's key alone. The page adds the
-/// signature of each key that it generated and that the message requires, such as a new mint's.
-async function send(step: SignStep, choice: Choice, context: CallContext): Promise<Landed> {
-  const transaction = step.transaction;
-
-  if (transaction === undefined) throw new Error("the step holds no transaction");
-
-  const accepted = byBunker(step)
-    ? { unverified: [], intents: [] }
-    : await acceptedBySigner(step, choice, context);
-  const newKeys = await newKeySignatures(fromBase64(transaction.messageBytes));
-  const presigned = [...transaction.presigned, ...newKeys];
-  const bunkerText = newKeys.length > 0 ? latestApprovedText() : null;
-  const { signature } = await signAndSend(
-    { ...transaction, presigned },
-    accepted.unverified,
-    accepted.intents,
-    bunkerText
+function bunkerApprovals(calls: readonly Call[]): BunkerApproval[] {
+  return calls.flatMap((call) =>
+    call.kind === "signText" && call.outcome.ok ? [call.outcome.value] : []
   );
-  context.onSent(signature);
-
-  return { signature, changes: await balanceChanges(signature) };
-}
-
-/// The instructions in no segment that the signer accepts, and the intents that the wallet checks.
-async function acceptedBySigner(
-  step: SignStep,
-  choice: Choice,
-  context: CallContext
-): Promise<{ unverified: number[]; intents: string[] }> {
-  const verified = await context.verify(step);
-
-  if (!verified.matches || verified.intents.length === 0) {
-    throw new Error(
-      "The transaction does not prove the step's message, so the wallet does not sign."
-    );
-  }
-
-  if (verified.unverified.length > 0 && choice.acceptUnverified !== true) {
-    throw new Error(`Instructions ${verified.unverified.join(", ")} are in no checked segment.`);
-  }
-
-  return { unverified: verified.unverified, intents: knownIntents(step) };
-}
-
-/// The connected browser wallet signs first when the transaction names it. The page sends a
-/// transaction that holds every signature, and the local wallet adds the signatures of its own keys.
-async function signAndSend(
-  transaction: NonNullable<SignStep["transaction"]>,
-  unverified: number[],
-  intents: string[],
-  bunkerText: BunkerText | null
-): Promise<{ signature: string }> {
-  const message = fromBase64(transaction.messageBytes);
-  const connected = connectedWallet.get();
-
-  if (connected === null || !signerAddresses(message).includes(connected.account.address)) {
-    return api.send(transaction, unverified, intents, bunkerText);
-  }
-
-  const presigned = transaction.presigned.map((entry) => ({
-    address: entry.address,
-    signature: fromBase58(entry.signature),
-  }));
-  const signature = await signTransaction(connected, message, presigned);
-  const all = [...presigned, { address: connected.account.address, signature }];
-  const complete = signedTransaction(message, all);
-
-  if (complete === null) {
-    return api.send(
-      {
-        ...transaction,
-        presigned: all.map((entry) => ({ ...entry, signature: base58(entry.signature) })),
-      },
-      unverified,
-      intents
-    );
-  }
-
-  return { signature: await sendRaw(complete) };
-}
-
-async function sendRaw(transaction: Uint8Array): Promise<string> {
-  const body = await surfnetRpc("sendTransaction", [
-    toBase64(transaction),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]);
-  const result = typeof body === "object" && body !== null ? Reflect.get(body, "result") : null;
-
-  if (typeof result !== "string")
-    throw new Error(`the surfnet refused the transaction: ${JSON.stringify(body)}`);
-
-  return result;
 }
 
 export async function timed<T>(run: () => Promise<T>): Promise<Outcome<T>> {
@@ -542,7 +424,7 @@ function CallCard(props: { number: number; call: Call; run: Run; wallets: Wallet
               <div className="data-row">
                 <span className="dr-label">Signature, checked in the page</span>
                 <span className="dr-value long-value">
-                  <code>{call.outcome.value}</code>
+                  <code>{call.outcome.value.signature}</code>
                 </span>
               </div>
             </div>
@@ -558,7 +440,8 @@ function SendBody(props: { step: SignStep; run: Run; wallets: Wallet[] }) {
   const { step } = props;
   const compiled = step.transaction?.messageBytes ?? "";
 
-  if (byBunker(step)) {
+  const check = checkOf(props.run, step);
+  if (check?.state === "done" && check.review.kind === "bunker") {
     return (
       <>
         <div className="check-line check-good">
@@ -571,7 +454,7 @@ function SendBody(props: { step: SignStep; run: Run; wallets: Wallet[] }) {
 
   return (
     <>
-      <SignView step={step} check={checkOf(props.run, step)} wallets={props.wallets} />
+      <SignView step={step} check={check} wallets={props.wallets} />
       <Snippets snippets={sendSnippets(compiled)} />
     </>
   );
@@ -650,9 +533,11 @@ function ActionCard(props: { number: number; action: Action; run: Run; props: Pr
 function SendCard(props: { number: number; step: SignStep; run: Run; props: Props }) {
   const { step, run } = props;
   const check = checkOf(run, step);
-  const verified = check?.state === "done" ? check.verified : null;
-  const proves = byBunker(step) || (verified?.matches === true && verified.intents.length > 0);
-  const unverified = byBunker(step) ? 0 : (verified?.unverified.length ?? 0);
+  const review = check?.state === "done" ? check.review : null;
+  const verified = review?.kind === "registry" ? review.verified : null;
+  const proves =
+    review?.kind === "bunker" || (verified?.matches === true && verified.intents.length > 0);
+  const unverified = verified?.unverified.length ?? 0;
 
   return (
     <Card number={props.number} title="POST /send" host="your wallet">
@@ -867,7 +752,9 @@ function CheckLine({ check }: { check: Check | undefined }) {
     return <div className="check-line check-bad">✗ {check.message}</div>;
   }
 
-  const { verified } = check;
+  if (check.review.kind !== "registry") return null;
+
+  const { verified } = check.review;
 
   if (verified.intents.length === 0) {
     return <div className="check-line check-bad">✗ Nothing onchain checks this transaction.</div>;

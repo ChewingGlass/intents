@@ -26,7 +26,7 @@ declare_id!("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 /// The genesis hash of the cluster that this deployment serves, by the build's feature.
 #[cfg(feature = "devnet")]
 pub const CLUSTER: sdp_intents_spec::Address = sdp_intents_spec::cluster::DEVNET;
-#[cfg(feature = "testnet")]
+#[cfg(all(feature = "testnet", not(feature = "devnet")))]
 pub const CLUSTER: sdp_intents_spec::Address = sdp_intents_spec::cluster::TESTNET;
 #[cfg(not(any(feature = "devnet", feature = "testnet")))]
 pub const CLUSTER: sdp_intents_spec::Address = sdp_intents_spec::cluster::MAINNET;

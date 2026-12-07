@@ -4,13 +4,13 @@
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use registry::state::index::Index;
 use registry::state::organization::OrganizationV1;
+use registry::state::{index::Index, semver};
 use registry::RegistryError;
 use sdp_intents_program_testing::definitions;
-use sdp_intents_spec::wire::{DocumentKind, SemverV1};
+use sdp_intents_spec::wire::DocumentKind;
 
-use crate::client::{self, IndexChange, Removal};
+use crate::client::{self, version, IndexChange, Removal};
 use crate::fixture::{write_buffer, DocumentTarget, Organization};
 use crate::intents::{catalog, report};
 use crate::svm::{failure, funded, lamports, registry_admin, send, svm, unconfigured_svm, Failure, SOL};
@@ -41,10 +41,6 @@ fn implementation_document(organization: &Organization, version: &str) -> Result
 
 fn index_data(svm: &LiteSVM, index: &Address) -> Result<Vec<u8>, Failure> {
     svm.get_account(index).map(|account| account.data).ok_or_else(|| failure("the index does not exist".into()))
-}
-
-fn version(major: u16, minor: u16, patch: u16) -> SemverV1 {
-    registry::state::semver(major, minor, patch)
 }
 
 #[test]
@@ -172,7 +168,7 @@ fn publishes_versions_in_order_and_never_moves_the_head() {
 
     let data = index_data(&svm, &index).unwrap();
     let parsed = Index::parse(&data).unwrap();
-    let versions: Vec<_> = parsed.versions.iter().map(|entry| entry.version).collect();
+    let versions: Vec<_> = parsed.versions.iter().map(|entry| client::version_from_account(entry.version)).collect();
     assert_eq!(versions, [version(1, 0, 0), version(1, 1, 0)]);
     assert!(!parsed.header.has_head.get());
     assert_eq!(&svm.get_account(&newer_version).unwrap().data[22..], newer.as_slice());
@@ -187,7 +183,7 @@ fn publishes_versions_in_order_and_never_moves_the_head() {
 
     let data = index_data(&svm, &index).unwrap();
     let parsed = Index::parse(&data).unwrap();
-    assert!(parsed.header.has_head.get() && parsed.header.head == version(1, 1, 0));
+    assert!(parsed.header.has_head.get() && parsed.header.head == semver(1, 1, 0));
 }
 
 #[test]
@@ -432,7 +428,7 @@ fn approves_implementations_and_versions_only_with_the_approve_authority() {
     let interface = index_data(&svm, &interface_index).unwrap();
     let implementation = index_data(&svm, &implementation_index).unwrap();
     assert!(Index::parse(&interface).unwrap().approves(&implementation_index));
-    assert!(Index::parse(&implementation).unwrap().entry(&version(1, 0, 0)).unwrap().approved.get());
+    assert!(Index::parse(&implementation).unwrap().entry(&semver(1, 0, 0)).unwrap().approved.get());
 
     let twice = send(
         &mut svm,
@@ -454,7 +450,7 @@ fn approves_implementations_and_versions_only_with_the_approve_authority() {
     approval.authority = approver.pubkey();
     send(&mut svm, &[approval.set_version_approval(false, &version(1, 0, 0))], &[&approver]).unwrap();
     let implementation = index_data(&svm, &implementation_index).unwrap();
-    assert!(!Index::parse(&implementation).unwrap().entry(&version(1, 0, 0)).unwrap().approved.get());
+    assert!(!Index::parse(&implementation).unwrap().entry(&semver(1, 0, 0)).unwrap().approved.get());
 
     let recipient = funded(&mut svm, SOL).unwrap().pubkey();
     let before = lamports(&svm, &interface_index);

@@ -1,8 +1,8 @@
 // The playground's routes. The dev server forwards `/api` to the intents service and `/wallet` to
 // the local wallet, which holds the test keys.
 
-import type { BunkerText } from "@sdp/intents-client/new-keys";
 import { call, type Plan, post, serviceClient } from "@sdp/intents-client/service";
+import type { BunkerText } from "@sdp/intents-verifier";
 
 /// Where a build proves its spend. The service's prover sees the spend; it cannot sign it.
 export type Prover = "wallet" | "service";
@@ -34,10 +34,8 @@ export const api = {
   build: (spend: Record<string, unknown>, prover: Prover) =>
     post<Record<string, unknown>>(WALLET, "/shielded/build", { spend, prover }),
   /// `unverified` lists the instructions in no segment that the caller accepts. The wallet refuses
-  /// the transaction unless the list equals what its own verification finds. Such an instruction
-  /// may name a key of the wallet as a signer only under the development override
-  /// `unverifiedSigners`, which the playground states when the person accepts unverified
-  /// instructions, and which the wallet's answer names.
+  /// the transaction unless its verification finds the same list. The wallet protects its keys
+  /// from those instructions.
   /// `bunkerText` is the owner's signature of the text that a co-signed relay must run.
   send: (
     transaction: NonNullable<Plan["transaction"]>,
@@ -49,7 +47,6 @@ export const api = {
       message: transaction.messageBytes,
       presigned: transaction.presigned,
       unverified,
-      unverifiedSigners: unverified.length > 0,
       intents,
       ...(bunkerText === null ? {} : { bunkerText }),
     }),

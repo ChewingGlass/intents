@@ -1,0 +1,61 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/token.paymentAll",
+  "version": "1.0.0",
+  "suggestions": "chewing.glass/assets",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/splToken.paymentAll": ["1.0.0"],
+      "chewing.glass/token2022.paymentAll": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    {
+      "name": "from",
+      "type": "address",
+      "signer": true
+    },
+    {
+      "name": "to",
+      "type": "address"
+    },
+    {
+      "name": "mint",
+      "type": "mint",
+      "labelKind": "mint"
+    },
+    {
+      "name": "minReceived",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.mint}"
+        }
+      }
+    }
+  ],
+  "outputs": [],
+  "display": "Pay all {inputs.mint} to {inputs.to} with a minimum credit of {inputs.minReceived}",
+  "postConditions": [
+    {
+      "closes": {
+        "from": "{inputs.from}",
+        "mint": "{inputs.mint}"
+      }
+    },
+    {
+      "noOtherOutflows": {
+        "from": "{inputs.from}"
+      }
+    },
+    {
+      "inflow": {
+        "to": "{inputs.to}",
+        "mint": "{inputs.mint}",
+        "min": "{inputs.minReceived}"
+      }
+    }
+  ]
+}

@@ -10,8 +10,8 @@ use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 
 use super::release::{propose_release, release_setup, vote_on_release};
 use super::*;
-use crate::intents::spec_address;
 use crate::intents::read;
+use crate::intents::spec_address;
 use crate::svm::lamports;
 
 const RENT_SYSVAR: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
@@ -114,8 +114,12 @@ fn send_one(setup: &mut Setup, owner: &Keypair, relayer: &Keypair, transfer: Tra
 fn each_kind_of_entry_permits_the_send_and_another_entry_refuses_it() {
     let system_transfer = exact(definitions::SYSTEM_TRANSFER);
     let permitting = ["org:chewing.glass", TRANSFER, system_transfer.as_str()];
-    let refusing =
-        ["org:ore.com", "interface:chewing.glass/token.transfer@^2", "impl:chewing.glass/system.token.transfer@1.0.0", APPROVE];
+    let refusing = [
+        "org:ore.com",
+        "interface:chewing.glass/token.transfer@^2",
+        "impl:chewing.glass/system.token.transfer@1.0.0",
+        APPROVE,
+    ];
 
     for entry in permitting {
         let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
@@ -171,7 +175,10 @@ fn a_version_account_that_the_registry_does_not_own_never_passes() {
 
     let mut extra = call.clone();
     let execute = extra.instructions.last_mut().unwrap();
-    execute.accounts.push(sdp_intents_planner::AccountMeta { address: builder_version, role: sdp_intents_spec::AccountRole::Readonly });
+    execute.accounts.push(sdp_intents_planner::AccountMeta {
+        address: builder_version,
+        role: sdp_intents_spec::AccountRole::Readonly,
+    });
     let failed = send_signed(&mut setup, &owner, &relayer, &extra, &call.text).unwrap_err();
     assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
     assert_eq!(lamports(&setup.svm, &to), 0);
@@ -417,8 +424,7 @@ fn measure_scoped_bunker_send() {
         let plan = send_plan_of(&setup, &relayer, Transfer::Static, &to).unwrap();
         let call = bunker_call(&mut setup, &plan, &owner).unwrap();
         let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-        let transaction =
-            bunker_call::signed_transaction(&call, &signature, &spec_address(&relayer.pubkey())).unwrap();
+        let transaction = bunker_call::signed_transaction(&call, &signature, &spec_address(&relayer.pubkey())).unwrap();
         let bytes = sdp_intents_program_testing::v1_size(&transaction).unwrap();
         let sent = sdp_intents_program_testing::send_instructions(
             &mut setup.svm,

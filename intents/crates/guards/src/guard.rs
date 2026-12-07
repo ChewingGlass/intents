@@ -3,8 +3,8 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::Recipe;
-use sdp_intents_spec::Address;
+use sdp_intents_engine::{Condition, EngineError, Recipe};
+use sdp_intents_spec::{Address, RecipeKind};
 
 use crate::guards::{GuardInputs, GuardedAccount};
 use crate::snapshot::{Snapshot, SnapshotView};
@@ -26,7 +26,9 @@ pub struct Guard<'g, 'a> {
 impl Guard<'_, '_> {
     /// The guards with the values that they compare against, which `verify_intent` writes.
     pub fn snapshot(&self) -> Result<Snapshot, GuardError> {
-        Snapshot::of(&self.inputs()?.guards()?, self.accounts)
+        let conditions = self.recipe.onchain_conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
+
+        Snapshot::of(&self.inputs(conditions)?.guards()?, self.accounts)
     }
 
     /// Fails unless every guard holds from `self.accounts` to `after`, the same accounts after the
@@ -42,20 +44,20 @@ impl Guard<'_, '_> {
     /// The planner checks a simulation with it, as `assert_intent` checks the chain, because its
     /// own check of the amounts reads the fee that the simulation charged.
     pub fn authorities_hold(&self, after: &[GuardedAccount<'_>]) -> Result<(), GuardError> {
-        let bytes = Snapshot::of(&self.inputs()?.authority_guards()?, self.accounts)?.encode()?;
+        let conditions = self.recipe.conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
+        let bytes = Snapshot::of(&self.inputs(conditions)?.authority_guards()?, self.accounts)?.encode()?;
 
         SnapshotView::parse(&bytes)?.holds(after)
     }
 
-    /// The resolved postconditions and the guarded accounts as they are before the span. A
-    /// postcondition that reads a private input is the spender's wallet's to check, because it
-    /// never goes onchain.
-    pub(crate) fn inputs(&self) -> Result<GuardInputs<'_>, GuardError> {
-        let conditions = self.recipe.onchain_conditions(self.outputs)?.collect::<Result<Vec<_>, _>>()?;
+    fn inputs(&self, conditions: Vec<Condition>) -> Result<GuardInputs<'_>, GuardError> {
         let named_atas: Vec<_> = self.recipe.associated_token_accounts().collect();
+
+        let remote = self.recipe.implementation().recipe().map_err(EngineError::from)? == RecipeKind::Remote;
 
         Ok(GuardInputs {
             conditions,
+            remote,
             accounts: self.accounts,
             named_atas,
             payers: self.recipe.payers(),

@@ -11,3 +11,6 @@ pub mod relay_payer;
 fn text(cause: impl std::fmt::Display) -> String {
     cause.to_string()
 }
+
+mod stated_signers;
+pub use stated_signers::set_stated_signers;

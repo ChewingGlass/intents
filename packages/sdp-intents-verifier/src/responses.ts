@@ -1,9 +1,12 @@
 import { VerifyError } from "#/error";
 import type {
   BunkerAddresses,
+  BunkerRelayStep,
   LandedIntentOutputs,
   OwnerMessages,
+  OwnerReviewStep,
   Range,
+  ReviewedMovement,
   ShieldedStatement,
   VerifiedIntent,
   VerifiedTransaction,
@@ -149,6 +152,96 @@ export function parseBunker(value: unknown): BunkerAddresses {
   }
 
   throw new VerifyError("badOutput", "the verifier returned invalid bunker addresses");
+}
+
+export function parseBunkerRelay(value: unknown): BunkerRelayStep {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const relay = response.relay;
+  if (relay === null) return { relay };
+  if (
+    record(relay) &&
+    typeof relay.bunker === "string" &&
+    typeof relay.vault === "string" &&
+    (relay.openOwner === null || typeof relay.openOwner === "string") &&
+    typeof relay.feePayer === "string" &&
+    typeof relay.signature === "string" &&
+    typeof relay.commitment === "string" &&
+    strings(relay.coSigners)
+  ) {
+    return {
+      relay: {
+        bunker: relay.bunker,
+        vault: relay.vault,
+        openOwner: relay.openOwner,
+        feePayer: relay.feePayer,
+        coSigners: relay.coSigners,
+        signature: relay.signature,
+        commitment: relay.commitment,
+      },
+    };
+  }
+
+  throw new VerifyError("badOutput", "the verifier returned an invalid bunker relay");
+}
+
+export function parseOwnerReview(value: unknown): OwnerReviewStep {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const result = response.reviewed;
+  if (!record(result) || typeof result.text !== "string" || typeof result.nonce !== "string")
+    throw new VerifyError("badOutput", "the verifier returned invalid owner text");
+
+  const reviewed = { text: result.text, nonce: result.nonce };
+  if (result.commitment === undefined) return { reviewed, execution: null };
+  if (
+    typeof result.display === "string" &&
+    typeof result.commitment === "string" &&
+    strings(result.guarantees) &&
+    strings(result.coSigners) &&
+    Array.isArray(result.keptOutputs) &&
+    result.keptOutputs.every(keptOutput) &&
+    Array.isArray(result.movements) &&
+    result.movements.every(movement)
+  ) {
+    return {
+      reviewed,
+      execution: {
+        display: result.display,
+        guarantees: result.guarantees,
+        keptOutputs: result.keptOutputs,
+        commitment: result.commitment,
+        coSigners: result.coSigners,
+        movements: result.movements,
+      },
+    };
+  }
+
+  throw new VerifyError("badOutput", "the verifier returned invalid execution details");
+}
+
+function movement(value: unknown): value is ReviewedMovement {
+  return (
+    record(value) &&
+    (value.direction === "gives" || value.direction === "gets") &&
+    position(value.condition) &&
+    typeof value.mint === "string" &&
+    typeof value.mintReference === "string" &&
+    typeof value.amount === "string" &&
+    /^\d+$/.test(value.amount) &&
+    (value.decimals === null || (position(value.decimals) && value.decimals <= 255))
+  );
+}
+
+function keptOutput(value: unknown): value is { name: string; kind: string; value: string } {
+  return (
+    record(value) &&
+    typeof value.name === "string" &&
+    typeof value.kind === "string" &&
+    typeof value.value === "string"
+  );
 }
 
 export function parseProgramAddress(value: unknown): string {

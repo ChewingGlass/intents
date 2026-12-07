@@ -1,0 +1,92 @@
+use sdp_intents_check_call::bunker::{RelayedCall, BUNKER_PROGRAM};
+use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
+use sdp_intents_message::{MessageVersion, WireMessage};
+use sdp_intents_planner::{json::base58, Transaction};
+use sdp_intents_spec::Address;
+use serde_json::{json, Value};
+
+use crate::verification::{decode_message, DecodedMessage};
+use crate::Input;
+
+pub(crate) fn relay_json_answer(bytes: &[u8]) -> Value {
+    match inspect(bytes) {
+        Ok(value) => value,
+        Err(message) => json!({ "error": { "code": "bunkerRelay", "message": message } }),
+    }
+}
+
+fn inspect(bytes: &[u8]) -> Result<Value, String> {
+    let input = Input::parse(bytes).map_err(|error| error.to_string())?;
+    let decoded = match decode_message(&input).map_err(|error| error.to_string())? {
+        DecodedMessage::Fetch(addresses) => {
+            return Ok(json!({ "fetch": addresses.iter().map(base58).collect::<Vec<_>>() }))
+        }
+        DecodedMessage::Transaction(decoded) => decoded,
+    };
+    let transaction = &decoded.transaction;
+
+    if !transaction.instructions.iter().any(|instruction| instruction.program == BUNKER_PROGRAM) {
+        return Ok(json!({ "relay": null }));
+    }
+
+    check_wire(&decoded.wire, transaction)?;
+    let call = bunker_call(transaction)?;
+    let co_signers = transaction.signers().into_iter().filter(|address| *address != transaction.fee_payer);
+    let bytes = |value: &[u8]| bs58::encode(value).into_string();
+
+    Ok(json!({ "relay": {
+        "bunker": base58(&call.bunker),
+        "vault": base58(&call.vault),
+        "openOwner": call.open.map(|open| base58(&open.owner)),
+        "feePayer": base58(&transaction.fee_payer),
+        "coSigners": co_signers.collect::<Vec<Address>>().iter().map(base58).collect::<Vec<_>>(),
+        "signature": bytes(&call.signature),
+        "commitment": commitment(transaction)?,
+    } }))
+}
+
+pub(crate) fn bunker_call(transaction: &Transaction) -> Result<RelayedCall, String> {
+    let call = RelayedCall::parse(transaction)?;
+
+    for instruction in transaction.instructions.iter().filter(|instruction| !instruction.is_budget()) {
+        if let Some(position) = misplaced_fee_payer(instruction, &transaction.fee_payer) {
+            return Err(format!(
+                "a bunker instruction uses the fee payer outside its payer roles at account {position}"
+            ));
+        }
+    }
+
+    Ok(call)
+}
+
+pub(crate) fn check_wire(wire: &WireMessage, transaction: &Transaction) -> Result<(), String> {
+    let signers = transaction.signers();
+    let required = wire.signers();
+    if wire.version() != MessageVersion::V1
+        || transaction.priority_fee_lamports != 0
+        || required.len() != signers.len()
+        || !required.iter().all(|address| signers.contains(address))
+    {
+        return Err("the bunker message has an unsupported version, fee, or signer set".to_owned());
+    }
+
+    Ok(())
+}
+
+pub(crate) fn commitment(transaction: &Transaction) -> Result<String, String> {
+    use base64::Engine as _;
+
+    let mut unsigned = transaction.clone();
+    let execute = unsigned
+        .instructions
+        .iter_mut()
+        .rev()
+        .find(|instruction| !instruction.is_budget())
+        .ok_or("the relay has no execute")?;
+    let signature = execute.data.last_chunk_mut::<64>().ok_or("the relay has no signature")?;
+    *signature = [0; 64];
+    let message = WireMessage::compile(&unsigned, Default::default(), MessageVersion::V1, &[])
+        .map_err(|error| error.to_string())?;
+
+    Ok(base64::engine::general_purpose::STANDARD.encode(message.bytes()))
+}

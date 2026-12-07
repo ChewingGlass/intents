@@ -45,6 +45,130 @@ pub const CLOSE_AUTHORITY: Range<usize> = 129..165;
 /// The tag of the close authority's `COption`, which is zero for none.
 pub const CLOSE_AUTHORITY_TAG: Range<usize> = 129..133;
 
+/// The program that owns a token account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TokenProgram {
+    Spl,
+    Token2022,
+}
+
+impl TokenProgram {
+    pub fn from_address(address: &Address) -> Option<Self> {
+        match *address {
+            TOKEN_PROGRAM => Some(Self::Spl),
+            TOKEN_2022_PROGRAM => Some(Self::Token2022),
+            _ => None,
+        }
+    }
+
+    pub const fn address(self) -> Address {
+        match self {
+            Self::Spl => TOKEN_PROGRAM,
+            Self::Token2022 => TOKEN_2022_PROGRAM,
+        }
+    }
+}
+
+/// The asset and authority that a token balance belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TokenIdentity {
+    pub program: TokenProgram,
+    pub mint: Address,
+    pub authority: Address,
+}
+
+/// A delegate and the most it can spend.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Delegation {
+    pub delegate: Address,
+    pub allowance: u64,
+}
+
+impl Delegation {
+    pub fn permits(self, after: Self) -> bool {
+        self.delegate == after.delegate && after.allowance <= self.allowance
+    }
+}
+
+/// The delegate state of a valid token account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DelegationState {
+    None,
+    Some(Delegation),
+}
+
+impl DelegationState {
+    pub fn permits_reduction_to(self, after: Self) -> bool {
+        match after {
+            Self::None => true,
+            Self::Some(after) => matches!(self, Self::Some(before) if before.permits(after)),
+        }
+    }
+
+    pub fn meets(self, requirement: Self) -> bool {
+        match (self, requirement) {
+            (Self::None, Self::None) => true,
+            (Self::Some(actual), Self::Some(required)) => required.permits(actual),
+            (Self::None, Self::Some(_)) | (Self::Some(_), Self::None) => false,
+        }
+    }
+}
+
+/// The fields of a token account, read from its original data.
+#[derive(Clone, Copy)]
+pub struct TokenAccount<'a> {
+    program: TokenProgram,
+    data: &'a [u8],
+}
+
+impl<'a> TokenAccount<'a> {
+    pub fn parse(owner: &Address, data: &'a [u8]) -> Option<Self> {
+        let program = TokenProgram::from_address(owner)?;
+
+        is_token_account(owner, data).then_some(Self { program, data })
+    }
+
+    pub fn identity(self) -> Option<TokenIdentity> {
+        Some(TokenIdentity { program: self.program, mint: self.key(MINT)?, authority: self.key(OWNER)? })
+    }
+
+    pub fn balance(self) -> Option<u64> {
+        self.integer(AMOUNT)
+    }
+
+    pub fn delegation(self) -> Option<DelegationState> {
+        let allowance = self.integer(DELEGATED_AMOUNT)?;
+
+        match self.optional_key(DELEGATE)? {
+            Some(delegate) => Some(DelegationState::Some(Delegation { delegate, allowance })),
+            None if allowance == 0 => Some(DelegationState::None),
+            None => None,
+        }
+    }
+
+    pub fn close_authority(self) -> Option<Option<Address>> {
+        self.optional_key(CLOSE_AUTHORITY)
+    }
+
+    fn key(self, field: Range<usize>) -> Option<Address> {
+        self.data.get(field)?.try_into().ok().map(Address)
+    }
+
+    fn optional_key(self, field: Range<usize>) -> Option<Option<Address>> {
+        let (tag, key) = self.data.get(field)?.split_first_chunk::<4>()?;
+
+        match tag {
+            [0, 0, 0, 0] => Some(None),
+            [1, 0, 0, 0] => Some(Some(Address(key.try_into().ok()?))),
+            _ => None,
+        }
+    }
+
+    fn integer(self, field: Range<usize>) -> Option<u64> {
+        self.data.get(field)?.try_into().ok().map(u64::from_le_bytes)
+    }
+}
+
 pub fn is_token_program(owner: &Address) -> bool {
     *owner == TOKEN_PROGRAM || *owner == TOKEN_2022_PROGRAM
 }

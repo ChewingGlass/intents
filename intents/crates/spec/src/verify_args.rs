@@ -91,7 +91,7 @@ impl<'a> VerifyArgsView<'a> {
             return Err(SpecError::LengthMismatch);
         }
 
-        let layout = SegmentLayoutView { bytes: layout };
+        let layout = SegmentLayoutView::from_bytes(layout);
 
         Ok(Self { intent, builder_roles, outputs, bumps, builder_bumps, layout, flow, nested })
     }
@@ -125,6 +125,10 @@ impl<'a> VerifyArgsView<'a> {
 }
 
 impl<'a> SegmentLayoutView<'a> {
+    pub fn from_bytes(bytes: &'a [u8; SEGMENT_LAYOUT_LEN]) -> Self {
+        Self { bytes }
+    }
+
     pub fn rent_cap_lamports(&self) -> u64 {
         let [a, b, c, d, e, f, g, h, ..] = *self.bytes;
 

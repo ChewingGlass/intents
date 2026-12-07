@@ -8,7 +8,7 @@ use crate::verify::{Snapshot, Verification};
 use crate::{Account, Instruction, PlanError, SimulationResult, Transaction};
 use sdp_intents_render::{MessagePart, Name, Values};
 
-use super::{Checking, Segment, SegmentPlanner, State};
+use super::{Checking, ObservedAccount, Segment, SegmentPlanner, State};
 impl<'a> SegmentPlanner<'a> {
     /// Checks the postconditions and the payer rules, then builds the onchain checks with the rent
     /// cap that the simulation measures.
@@ -98,8 +98,12 @@ impl<'a> SegmentPlanner<'a> {
             frozen: checking.built.frozen,
             built: checking.built.instructions,
             signatures: checking.signatures,
-            observed: checking.observe,
-            after: result.accounts,
+            observed: checking
+                .observe
+                .into_iter()
+                .zip(result.accounts)
+                .map(|(address, after)| ObservedAccount { address, after: after.unwrap_or_default() })
+                .collect(),
             fee: result.fee.unwrap_or(checking.estimated_fee),
             units_consumed: result.units_consumed.ok_or(PlanError::NoUnits)?,
             units_by_instruction: crate::simulation::units_by_instruction(&result.logs),

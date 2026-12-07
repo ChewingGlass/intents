@@ -1,5 +1,5 @@
-//! A bunker owner's registration and private spends, checked onchain without the owner's key
-//! (`DESIGN.md`, 4.17). The circuits are in `circuits/`:
+//! Commitments for bunker registrations and private spends (`DESIGN.md`, 4.17).
+//! The circuits are in `circuits/`:
 //!
 //! - `bunker-register` proves that a user tree leaf holds the owner's key and the nullifier key of
 //!   the owner's own derivation signature.
@@ -15,6 +15,9 @@
 #![no_std]
 
 use solana_poseidon::{hashv, Endianness, Parameters};
+
+#[cfg(any(test, feature = "test-verifiers"))]
+pub mod test_verifiers;
 
 pub const SMALL_TEXT: usize = 552;
 /// A spend's recovery records: the asset, the amount, and the blinding of each of 4 output slots.
@@ -35,46 +38,6 @@ pub enum ProofError {
     Hash,
     /// The proof does not hold for this statement.
     Refused,
-}
-
-/// What a private spend's proof is for. Each hash is big-endian, as the pool and `sol_poseidon`
-/// write it. `recipient_owner_hash` is the owner hash of a transfer's recipient ([`owner_hash`]),
-/// or zero when the text names no transfer.
-pub struct SpendStatement<'a> {
-    pub text: &'a [u8],
-    pub private_tx_hash: &'a [u8; 32],
-    pub users_root: &'a [u8; 32],
-    pub identity: &'a [u8; 32],
-    pub recovery_hash: &'a [u8; 32],
-    pub recipient_owner_hash: &'a [u8; 32],
-}
-
-/// Verifies that a registered owner signed `statement.text`, and owns every note of the spend.
-pub fn verify_spend(statement: &SpendStatement<'_>, proof: &[u8; 256]) -> Result<(), ProofError> {
-    let text_commitment = text_commitment(statement.text)?;
-    let fields = [
-        text_commitment,
-        little_endian(statement.private_tx_hash),
-        little_endian(statement.users_root),
-        little_endian(statement.identity),
-        little_endian(statement.recovery_hash),
-        little_endian(statement.recipient_owner_hash),
-    ];
-
-    let holds = match statement.text.len() <= SMALL_TEXT {
-        true => bunker_spend_small_verifier::verify(&bunker_spend_small_verifier::Proof::from_le_bytes(proof), fields),
-        false => bunker_spend_large_verifier::verify(&bunker_spend_large_verifier::Proof::from_le_bytes(proof), fields),
-    };
-
-    holds.then_some(()).ok_or(ProofError::Refused)
-}
-
-/// Verifies that `leaf`, big-endian, holds an owner's key and the nullifier key of its own
-/// derivation signature.
-pub fn verify_registration(leaf: &[u8; 32], proof: &[u8; 256]) -> Result<(), ProofError> {
-    let proof = bunker_register_verifier::Proof::from_le_bytes(proof);
-
-    bunker_register_verifier::verify(&proof, [little_endian(leaf)]).then_some(()).ok_or(ProofError::Refused)
 }
 
 /// The size of a text of `len` bytes after its padding: the size of the circuit that signs it.
@@ -109,16 +72,20 @@ impl PaddedText {
 
 /// The circuit's public text commitment of `text`, little-endian as a Groth16 verifier takes it.
 pub fn text_commitment(text: &[u8]) -> Result<[u8; 32], ProofError> {
-    let padded = PaddedText::of(text)?;
-
+    let count = padded_size(text.len())?.div_euclid(ELEMENT_TEXT);
     let mut elements = [[0u8; 32]; LARGE_ELEMENTS];
-    let count = padded.size.div_euclid(ELEMENT_TEXT);
-    for (element, chunk) in elements.iter_mut().zip(padded.bytes.as_chunks::<ELEMENT_TEXT>().0).take(count) {
+    let elements = elements.get_mut(..count).ok_or(ProofError::TextTooLong)?;
+
+    let mut chunks = text.chunks(ELEMENT_TEXT);
+    for element in elements.iter_mut() {
         let (_, text_part) = element.split_at_mut(32 - ELEMENT_TEXT);
-        text_part.copy_from_slice(chunk);
+        text_part.fill(b' ');
+        if let Some(chunk) = chunks.next() {
+            text_part.get_mut(..chunk.len()).ok_or(ProofError::TextTooLong)?.copy_from_slice(chunk);
+        }
     }
 
-    let (first, rest) = elements.get(..count).ok_or(ProofError::TextTooLong)?.split_at(FIRST_FOLD);
+    let (first, rest) = elements.split_at(FIRST_FOLD);
     let mut commitment = poseidon(first.iter().map(|element| element.as_slice()))?;
     for chunk in rest.chunks(NEXT_FOLD) {
         let previous = commitment;

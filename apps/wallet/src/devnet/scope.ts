@@ -4,11 +4,13 @@
 
 import type { BunkerScope, ScopeMode } from "@sdp/intents-client/service";
 import { useQuery } from "@tanstack/react-query";
-import { service } from "@/devnet/config";
+import { z } from "zod";
+import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import { signOwnerText } from "@/devnet/owner";
 import { serviceCall } from "@/devnet/service-call";
 import type { Session } from "@/devnet/session";
+import { reviewOwnerAuthorization } from "@/devnet/verifier";
 
 export interface ScopeChange {
   add: string[];
@@ -16,14 +18,36 @@ export interface ScopeChange {
   mode: ScopeMode;
 }
 
+const ScopeWindow = z.object({
+  nonce: z.string(),
+  issuedAt: z.number().int().nonnegative(),
+  expiresAt: z.number().int().nonnegative(),
+});
+
 /// Returns the signature of the change's transaction.
 export async function changeScope(session: Session, change: ScopeChange): Promise<string> {
   const vault = session.bunker.vault;
-  const prepared = await serviceCall(() => service.prepareScope(vault, change, null));
-  const signature = await signOwnerText(session.owner, prepared.text);
-  const submitted = await serviceCall(() =>
-    service.submitScope(vault, prepared.authorization, signature)
+  const edit = { add: [...change.add], remove: [...change.remove], mode: change.mode };
+  const prepared = await serviceCall(() => service.prepareScope(vault, edit, null));
+  const window = ScopeWindow.parse(prepared.authorization);
+  const review = await reviewOwnerAuthorization(
+    {
+      ...edit,
+      kind: "scope",
+      owner: session.owner.account.address,
+      vault,
+      cluster: CLUSTER,
+      issuedAt: window.issuedAt,
+      expiresAt: window.expiresAt,
+    },
+    prepared.text
   );
+  if (review.nonce !== window.nonce)
+    return fail({ kind: "wallet", reason: "The service returned another scope authorization." });
+
+  const authorization = { ...edit, ...window, execution: RELAY_EXECUTION, payers: null };
+  const signature = await signOwnerText(session.owner, review);
+  const submitted = await serviceCall(() => service.submitScope(vault, authorization, signature));
 
   return submitted.signature ?? fail({ kind: "wallet", reason: "The relay sent no scope change." });
 }

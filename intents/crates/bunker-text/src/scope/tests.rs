@@ -139,7 +139,8 @@ fn the_scope_text_names_every_change() {
     ];
     let remove = [ScopeRule::parse("org:ore.com").unwrap()];
     let edit = ScopeEdit { add: &add, remove: &remove, mode: ScopeMode::NarrowOnly };
-    let text = bunker_scope_text("devnet", &Address([9; 32]), &edit, 2, ScopeRent::Charge(890_880), &nonce, window);
+    let effect = ScopeEffect { entries_after: 2, rent: ScopeRent::Charge(890_880) };
+    let text = bunker_scope_text("devnet", &Address([9; 32]), &edit, effect, &nonce, window);
 
     assert_eq!(
         text,
@@ -158,10 +159,12 @@ fn the_scope_text_names_every_change() {
     );
 
     let empty = ScopeEdit { add: &[], remove: &[], mode: ScopeMode::Scoped };
-    let text = bunker_scope_text("devnet", &Address([9; 32]), &empty, 0, ScopeRent::Unchanged, &nonce, window);
+    let effect = ScopeEffect { entries_after: 0, rent: ScopeRent::Unchanged };
+    let text = bunker_scope_text("devnet", &Address([9; 32]), &empty, effect, &nonce, window);
     assert!(text.contains("\nThe scope then has no entries, so the vault runs no intent.\n\n"), "{text}");
     let open = ScopeEdit { add: &[], remove: &[], mode: ScopeMode::Open };
-    let text = bunker_scope_text("devnet", &Address([9; 32]), &open, 0, ScopeRent::Refund(5), &nonce, window);
+    let effect = ScopeEffect { entries_after: 0, rent: ScopeRent::Refund(5) };
+    let text = bunker_scope_text("devnet", &Address([9; 32]), &open, effect, &nonce, window);
     assert!(text.contains("\nThe scope then has 0 entries.\nRent: at least 0.000000005 SOL back to your vault"));
 }
 

@@ -2,7 +2,7 @@ use serde_json::{json, Value};
 
 use sdp_intents_message::{LookupTable, WireMessage};
 use sdp_intents_planner::json::{base58, verified_json};
-use sdp_intents_planner::{verify_transaction_labeled, AccountMap, VerifiedTransaction, VerifyStep};
+use sdp_intents_planner::{verify_transaction_labeled, AccountMap, Transaction, VerifiedTransaction, VerifyStep};
 use sdp_intents_spec::Address;
 
 use crate::{Input, InputError};
@@ -40,14 +40,24 @@ impl core::fmt::Display for StepError {
     }
 }
 
-pub fn step(input: &Input) -> Result<Step, StepError> {
+pub(crate) enum DecodedMessage {
+    Fetch(Vec<Address>),
+    Transaction(Box<Decoded>),
+}
+
+pub(crate) struct Decoded {
+    pub(crate) transaction: Transaction,
+    pub(crate) wire: WireMessage,
+}
+
+pub(crate) fn decode_message(input: &Input) -> Result<DecodedMessage, StepError> {
     let message = WireMessage::parse(&input.message).map_err(StepError::Message)?;
     let table_addresses = message.lookup_tables();
     let missing_tables: Vec<Address> =
         table_addresses.iter().filter(|address| input.account(address).is_none()).copied().collect();
 
     if !missing_tables.is_empty() {
-        return Ok(Step::Fetch(missing_tables));
+        return Ok(DecodedMessage::Fetch(missing_tables));
     }
 
     let tables = table_addresses
@@ -58,13 +68,24 @@ pub fn step(input: &Input) -> Result<Step, StepError> {
 
     let transaction = message.decode(&tables).map_err(StepError::Message)?;
 
+    Ok(DecodedMessage::Transaction(Box::new(Decoded { transaction, wire: message })))
+}
+
+pub fn step(input: &Input) -> Result<Step, StepError> {
+    let decoded = match decode_message(input)? {
+        DecodedMessage::Fetch(addresses) => return Ok(Step::Fetch(addresses)),
+        DecodedMessage::Transaction(decoded) => decoded,
+    };
+
     let mut accounts = AccountMap::default();
     let (addresses, fetched): (Vec<Address>, Vec<_>) = input.accounts.iter().cloned().unzip();
     accounts.insert_fetched(&addresses, fetched);
 
     let known: Vec<&[u8]> = input.intents.iter().map(Vec::as_slice).collect();
 
-    match verify_transaction_labeled(&transaction, &accounts, &known, input.book.as_ref()).map_err(StepError::Verify)? {
+    match verify_transaction_labeled(&decoded.transaction, &accounts, &known, input.book.as_ref())
+        .map_err(StepError::Verify)?
+    {
         VerifyStep::Fetch(addresses) => Ok(Step::Fetch(addresses)),
         VerifyStep::Done(verified) => Ok(Step::Verified(verified)),
     }

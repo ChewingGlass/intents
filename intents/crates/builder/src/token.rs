@@ -3,7 +3,7 @@
 
 use pinocchio::account::{AccountView, Ref};
 use pinocchio::address::Address;
-use sdp_intents_engine::token::{is_token_account, AMOUNT, MINT, OWNER};
+use sdp_intents_engine::token::{TokenAccount as TokenState, TokenIdentity, AMOUNT, MINT, OWNER};
 
 use crate::account::{is_uninitialized, Slot};
 use crate::layout::spec_address;
@@ -20,7 +20,7 @@ pub(crate) fn ata_seeds<'s>(owner: &'s Address, mint: &'s Address, token_program
 
 /// A token account of either token program, read in place.
 pub struct TokenAccount<'a> {
-    token_program: Address,
+    identity: TokenIdentity,
     data: Ref<'a, [u8]>,
 }
 
@@ -33,17 +33,34 @@ impl TokenAccount<'_> {
         self.data.get(OWNER)
     }
 
-    pub fn amount(&self) -> Result<u64, BuildError> {
-        let amount = self.data.get(AMOUNT).and_then(|bytes| bytes.first_chunk::<8>());
-
-        amount.map(|bytes| u64::from_le_bytes(*bytes)).ok_or(BuildError::WrongAccounts)
-    }
-
     /// A token account of `token_program` that holds `mint` for `owner`.
     pub fn holds(&self, owner: &Address, mint: &Address, token_program: &Address) -> bool {
-        self.token_program == *token_program
-            && self.mint() == Some(mint.as_ref())
-            && self.owner() == Some(owner.as_ref())
+        self.identity.program.address() == spec_address(token_program)
+            && self.identity.mint == spec_address(mint)
+            && self.identity.authority == spec_address(owner)
+    }
+
+    pub fn holding(&self, owner: &Address, mint: &Address, token_program: &Address) -> Option<TokenHolding<'_>> {
+        self.holds(owner, mint, token_program).then_some(TokenHolding(&self.data))
+    }
+}
+
+pub struct TokenHolding<'a>(&'a [u8]);
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TokenAmount(u64);
+
+impl TokenAmount {
+    pub fn raw(self) -> u64 {
+        self.0
+    }
+}
+
+impl TokenHolding<'_> {
+    pub fn amount(&self) -> Result<TokenAmount, BuildError> {
+        let amount = self.0.get(AMOUNT).and_then(|bytes| bytes.first_chunk::<8>());
+
+        amount.map(|bytes| TokenAmount(u64::from_le_bytes(*bytes))).ok_or(BuildError::WrongAccounts)
     }
 }
 
@@ -54,21 +71,49 @@ pub fn token_slot(account: &AccountView) -> Result<Slot<TokenAccount<'_>>, Build
         return Ok(Slot::Uninitialized);
     }
 
-    let token_program = *account.owner();
     let data = account.try_borrow().map_err(|_| BuildError::WrongAccounts)?;
+    let identity = TokenState::parse(&spec_address(account.owner()), &data).and_then(TokenState::identity);
 
-    match is_token_account(&spec_address(&token_program), &data) {
-        true => Ok(Slot::Initialized(TokenAccount { token_program, data })),
-        false => Ok(Slot::Foreign),
+    Ok(match identity {
+        Some(identity) => Slot::Initialized(TokenAccount { identity, data }),
+        None => Slot::Foreign,
+    })
+}
+
+pub fn token_account_amount(
+    account: &AccountView,
+    owner: &Address,
+    mint: &Address,
+    token_program: &Address,
+) -> Result<Option<TokenAmount>, BuildError> {
+    match token_slot(account)? {
+        Slot::Uninitialized => Ok(None),
+        Slot::Initialized(token) => {
+            let holding = token.holding(owner, mint, token_program).ok_or(BuildError::WrongAccounts)?;
+
+            holding.amount().map(Some)
+        }
+        Slot::Foreign => Err(BuildError::WrongAccounts),
     }
 }
 
-/// The amount in a token account of either token program, or `None` when the account is not
-/// created yet. An account of another kind is an error. The caller checks the mint and the owner.
-pub fn token_account_amount(account: &AccountView) -> Result<Option<u64>, BuildError> {
+/// A read recipe passes the associated address that it derives from its owner input.
+pub fn associated_token_amount(
+    account: &AccountView,
+    mint: &Address,
+    token_program: &Address,
+) -> Result<Option<TokenAmount>, BuildError> {
     match token_slot(account)? {
         Slot::Uninitialized => Ok(None),
-        Slot::Initialized(token) => token.amount().map(Some),
+        Slot::Initialized(token) => {
+            let owner = Address::new_from_array(token.identity.authority.0);
+            Address::try_find_program_address(&ata_seeds(&owner, mint, token_program), &ASSOCIATED_TOKEN)
+                .filter(|(address, _)| address == account.address())
+                .ok_or(BuildError::WrongAccounts)?;
+            let holding = token.holding(&owner, mint, token_program).ok_or(BuildError::WrongAccounts)?;
+
+            holding.amount().map(Some)
+        }
         Slot::Foreign => Err(BuildError::WrongAccounts),
     }
 }

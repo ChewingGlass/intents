@@ -8,6 +8,7 @@ import {
   type SignStep,
   type TextStep,
 } from "@sdp/intents-client/service";
+import type { BunkerApproval } from "@sdp/intents-verifier";
 import type { Prover } from "@/api";
 import type { BalanceChange } from "@/landed";
 
@@ -41,7 +42,7 @@ export type Call =
     }
   | { kind: "send"; step: SignStep; outcome: Outcome<Landed> }
   /// The connected wallet's signature of a bunker's text, in base58.
-  | { kind: "signText"; step: TextStep; outcome: Outcome<string> };
+  | { kind: "signText"; step: TextStep; outcome: Outcome<BunkerApproval> };
 
 /// The call that the caller makes next. `compile` asks the caller to compile the instructions
 /// itself, which the playground does not do.
@@ -105,7 +106,7 @@ export function nextAction(calls: Call[]): Action | null {
       const signatures = after.flatMap((call) => {
         if (!call.outcome.ok) return [];
         if (call.kind === "send") return [call.outcome.value.signature];
-        if (call.kind === "signText") return [call.outcome.value];
+        if (call.kind === "signText") return [call.outcome.value.signature];
 
         return [];
       });

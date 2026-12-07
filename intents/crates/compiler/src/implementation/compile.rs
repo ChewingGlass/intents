@@ -27,47 +27,8 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let implements = object.required("implements", sink).and_then(|node| read_implements(&node, catalog, sink))?;
     let mut build = Build::new(&implements.interface.schema, catalog, sink);
 
-    if let Some(applies) = object.field("applies") {
-        build.read_applies(&applies);
-    }
-
-    let reads = object.field("reads");
-    build.read_bindings_of(reads.as_ref(), &implements.interface.bytes, object.pointer());
-
-    let message = object.required("message", build.sink).and_then(|message| {
-        let names = Names::new(build.schema, &[], Allowed { payers: false, accounts: false, builder: false });
-
-        compile_template(&message, &names, build.sink)
-    });
-    if let Some(events) = object.field("events") {
-        build.read_events(&events);
-    }
-
-    let recipe = object.required("recipe", build.sink).and_then(|recipe| build.read_recipe(&recipe));
-    build.resolve_event_programs();
-    build.resolve_account_hints();
-
-    if let Some(landed) = object.field("landed") {
-        build.read_landed(&landed);
-    }
-
-    build.read_post_conditions(&mut object, states_messages(envelope.as_ref()));
-
-    build.read_recipe_names(&mut object, recipe.as_ref());
-
-    if let Some(slots) = object.field("funderSlots") {
-        build.read_funder_slots(&slots);
-    }
-
-    if let Some(kinds) = object.field("accountKinds") {
-        build.read_account_kinds(&kinds);
-    }
-
-    if let Some(signers) = object.field("statedSigners") {
-        build.read_stated_signers(&signers, &implements.interface.bytes);
-    }
-
-    build.check_declarations_build(recipe.as_ref(), object.pointer());
+    let ImplementationSections { message, recipe } =
+        read_sections(&mut build, &mut object, &implements.interface.bytes, states_messages(envelope.as_ref()));
 
     let pointer = object.pointer().to_owned();
     let spec_1_2 = !build.names.is_empty() || build.accounts.iter().any(AccountV1::stated_payer);
@@ -118,4 +79,60 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
         implements: DocumentIdV1 { version: implements.lowest, ..implements.interface.document_id },
         bytes,
     })
+}
+
+struct ImplementationSections {
+    message: Option<Vec<u8>>,
+    recipe: Option<super::recipe::Recipe>,
+}
+
+fn read_sections(
+    build: &mut Build<'_, '_>,
+    object: &mut crate::reader::Object<'_>,
+    interface: &[u8],
+    states_messages: bool,
+) -> ImplementationSections {
+    if let Some(applies) = object.field("applies") {
+        build.read_applies(&applies);
+    }
+
+    let reads = object.field("reads");
+    build.read_bindings_of(reads.as_ref(), interface, object.pointer());
+
+    let message = object.required("message", build.sink).and_then(|message| {
+        let names = Names::new(build.schema, &[], Allowed { payers: false, accounts: false, builder: false });
+
+        compile_template(&message, &names, build.sink)
+    });
+    if let Some(events) = object.field("events") {
+        build.read_events(&events);
+    }
+
+    let recipe = object.required("recipe", build.sink).and_then(|recipe| build.read_recipe(&recipe));
+    build.resolve_event_programs();
+    build.resolve_account_hints();
+
+    if let Some(landed) = object.field("landed") {
+        build.read_landed(&landed);
+    }
+
+    build.read_post_conditions(object, states_messages);
+
+    build.read_recipe_names(object, recipe.as_ref());
+
+    if let Some(slots) = object.field("funderSlots") {
+        build.read_funder_slots(&slots);
+    }
+
+    if let Some(kinds) = object.field("accountKinds") {
+        build.read_account_kinds(&kinds);
+    }
+
+    if let Some(signers) = object.field("statedSigners") {
+        build.read_stated_signers(&signers, interface);
+    }
+
+    build.check_declarations_build(recipe.as_ref(), object.pointer());
+
+    ImplementationSections { message, recipe }
 }

@@ -17,6 +17,7 @@ pub const TEXT_WORDS: usize = 153;
 const MESSAGE_WORDS: usize = 168;
 const ELEMENTS: usize = 51;
 
+/// The seven arguments match the circuit input ABI used by the prover.
 #[circuit]
 pub fn bunker_spend_large(
     owner: Private<PointL>,

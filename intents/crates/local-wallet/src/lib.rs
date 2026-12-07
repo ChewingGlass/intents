@@ -5,6 +5,7 @@
 //! | :-- | :-- | :-- |
 //! | `GET /wallets` | | The keys, by name |
 //! | `POST /send` | `{ message, presigned?, bunkerText? }` | Checks each Privacy Rings spend, signs, and sends |
+//! | `POST /development/send-unverified` | Same as `/send` | Allows unverified instructions with local keys when the process enables this route |
 //! | `POST /shielded/build` | `{ spend, prover }`: the `spend` of a `build`, and `wallet` or `service` | The spend's pool instructions and nullifier accounts, which it records |
 //! | `GET /ring`, `POST /ring/shield` | `{ address, lamports }` | Each key's private balances, and a deposit of SOL |
 //! | `POST /ring/asset` | `{ payer, mint }` | Creates the pool's SPL interface for a mint, on the local surfnet |

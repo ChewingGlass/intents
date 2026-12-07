@@ -6,24 +6,34 @@
 import {
   type Answer,
   isTextStep,
+  type KeptOutput,
   type LandedOutputs,
-  type TextStep,
+  type RelayQuote,
 } from "@sdp/intents-client/service";
 import type { IntentRequest } from "@sdp/intents-command/fill/prepare";
 import type { NewKey } from "@sdp/intents-command/fill/service";
+import type { ReviewedAuthorization } from "@sdp/intents-verifier";
 
 import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import { sleep } from "@/devnet/rpc";
 import { relayCoSigned, sending } from "@/devnet/send";
 import { serviceCall } from "@/devnet/service-call";
+import { reviewOwnerAuthorization } from "@/devnet/verifier";
 
 /// A planned request whose next step is the owner's text.
 export interface Planned {
   /// The body of `POST /v1/intents`, as the page sent it.
   request: Record<string, unknown>;
   answer: Answer;
-  text: TextStep;
+  text: {
+    text: string;
+    display: string[];
+    guarantees: string[][];
+    keptOutputs: KeptOutput[];
+  };
+  authorization: ReviewedAuthorization<"execute">;
+  relayOwner: string;
   /// The intent as the page sent it, with its implementation resolved.
   intent: IntentRequest;
 }
@@ -34,11 +44,17 @@ const WAIT_FALLBACK_MS = 2000;
 export interface Acting {
   vault: string;
   lane: number;
+  owner: string;
+  relay: RelayQuote;
 }
 
 /// The service plans the owner's text, not a transaction for the vault to sign. The display names
 /// only what the owner's book labels, so the page names the other addresses itself (`@/names`).
-export async function plan(intent: IntentRequest, acting: Acting): Promise<Planned> {
+export async function plan(
+  intent: IntentRequest,
+  acting: Acting,
+  newKeys: readonly NewKey[]
+): Promise<Planned> {
   const request = {
     wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
     spec: "sdp-intents@1.0",
@@ -48,16 +64,66 @@ export async function plan(intent: IntentRequest, acting: Acting): Promise<Plann
     intents: [intent],
   };
   const answer = await serviceCall(() => service.start(request));
-  const first = answer.next.kind === "sign" ? answer.next.steps[0] : undefined;
+  const steps = answer.next.kind === "sign" ? answer.next.steps : [];
+  const [first, other] = steps;
 
-  if (first === undefined || !isTextStep(first)) {
+  if (
+    first === undefined ||
+    other !== undefined ||
+    !isTextStep(first) ||
+    first.signer !== acting.owner
+  ) {
     return fail({
       kind: "wallet",
       reason: "The service did not ask the owner to sign a text, so the vault is not acting.",
     });
   }
 
-  return { request, answer, text: first, intent };
+  if (typeof first.reviewMessage !== "string")
+    return fail({
+      kind: "wallet",
+      reason: "The service did not supply the unsigned relay for review.",
+    });
+
+  const authorization = await reviewOwnerAuthorization(
+    {
+      kind: "execute",
+      owner: acting.owner,
+      vault: acting.vault,
+      cluster: CLUSTER,
+      lane: acting.lane,
+      feePayer: acting.relay.feePayer,
+      relay: acting.relay,
+      intent,
+      message: first.reviewMessage,
+    },
+    first.text
+  );
+  const execution = authorization.execution;
+  if (
+    execution === null ||
+    execution.coSigners.length !== newKeys.length ||
+    !newKeys.every((key) => execution.coSigners.includes(key.address))
+  ) {
+    return fail({
+      kind: "wallet",
+      reason: "The relay requires different keys than this command created.",
+    });
+  }
+
+  return {
+    request,
+    answer,
+    intent,
+    authorization,
+    relayOwner: acting.owner,
+    text: {
+      text: authorization.text,
+      display: [execution.display],
+      guarantees: [[...execution.guarantees]],
+      keptOutputs: [...execution.keptOutputs],
+    },
+  };
 }
 
 /// What a request did once every transaction landed: their signatures, and the outputs of its one
@@ -80,16 +146,30 @@ function landedOutputs(answer: Answer): Ran["outputs"] {
   return second === undefined ? (intent?.outputs ?? null) : null;
 }
 
-/// The owner signs the planned text, and the relay sends each transaction.
+/// The relay sends the transaction for one reviewed text.
 export async function run(
   planned: Planned,
-  signText: (step: TextStep) => Promise<string>,
-  newKeys: NewKey[] = []
+  signature: string,
+  newKeys: readonly NewKey[]
 ): Promise<Ran> {
-  let answer = planned.answer;
-  const coSigned: string[] = [];
+  const execution = planned.authorization.execution;
+  if (execution === null) return fail({ kind: "wallet", reason: "No reviewed execution." });
+
+  const approval = { owner: planned.relayOwner, signature, commitment: execution.commitment };
+  let answer = await sending(() =>
+    service.resume({
+      progress: planned.answer.progress,
+      signatures: [signature],
+    })
+  );
+  let coSigned: string | null = null;
   const landed = (): Ran => ({
-    signatures: [...new Set([...answer.transactions.map((sent) => sent.signature), ...coSigned])],
+    signatures: [
+      ...new Set([
+        ...answer.transactions.map((sent) => sent.signature),
+        ...(coSigned === null ? [] : [coSigned]),
+      ]),
+    ],
     outputs: landedOutputs(answer),
     answer,
   });
@@ -100,7 +180,7 @@ export async function run(
     if (next.kind === "done") return landed();
 
     if (next.kind === "build")
-      fail({ kind: "wallet", reason: "A private spend needs the playground's wallet." });
+      return fail({ kind: "wallet", reason: "A private spend needs the playground's wallet." });
 
     if (next.kind === "wait") {
       await sleep(WAIT_FALLBACK_MS);
@@ -108,21 +188,17 @@ export async function run(
       continue;
     }
 
-    const signatures: string[] = [];
-    for (const step of next.steps) {
-      if (isTextStep(step)) {
-        signatures.push(await signText(step));
-      } else if (step.transaction === undefined) {
-        fail({ kind: "wallet", reason: `step ${step.name} holds no transaction` });
-      } else {
-        const signature = await relayCoSigned(step.transaction, newKeys);
-        coSigned.push(signature);
-        signatures.push(signature);
-      }
-    }
+    const [step, other] = next.steps;
+    if (step === undefined || other !== undefined || isTextStep(step) || coSigned !== null)
+      return fail({ kind: "wallet", reason: "A continuation needs a new review." });
 
-    if (next.then === "done" && !next.steps.some(isTextStep)) return landed();
+    if (step.transaction === undefined)
+      return fail({ kind: "wallet", reason: `step ${step.name} holds no transaction` });
 
-    answer = await sending(() => service.resume({ progress: answer.progress, signatures }));
+    const sent = await relayCoSigned(step.transaction, approval, newKeys);
+    coSigned = sent;
+    if (next.then === "done") return landed();
+
+    answer = await sending(() => service.resume({ progress: answer.progress, signatures: [sent] }));
   }
 }

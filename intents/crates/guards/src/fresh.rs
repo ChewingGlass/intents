@@ -13,15 +13,13 @@
 
 use alloc::vec::Vec;
 
-use sdp_intents_engine::token::{
-    is_mint, is_token_account, CLOSE_AUTHORITY_TAG, DELEGATED_AMOUNT, DELEGATE_TAG, MINT, OWNER,
-};
+use sdp_intents_engine::token::{is_mint, DelegationState, OWNER};
 use sdp_intents_engine::{associated_token_account, Condition};
 use sdp_intents_spec::Address;
 
 use crate::guards::{GuardInputs, GuardedAccount, NewAccountGuard};
 use crate::kinds::{key_at, AccountState};
-use crate::GuardError;
+use crate::{GuardError, SnapshotView};
 
 /// A mint's authority `COption` tag and key, and its supply.
 const MINT_AUTHORITY_TAG: core::ops::Range<usize> = 0..4;
@@ -41,15 +39,6 @@ pub(crate) struct FreshGuard {
     pub(crate) address: Address,
     pub(crate) kept_owner: Option<Address>,
     pub(crate) supply: u64,
-}
-
-/// A delegate that a `delegates` postcondition allows on a new token account of `from` of `mint`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct NewDelegation {
-    pub(crate) from: Address,
-    pub(crate) mint: Address,
-    pub(crate) to: Address,
-    pub(crate) max: u64,
 }
 
 impl GuardInputs<'_> {
@@ -114,29 +103,6 @@ impl GuardInputs<'_> {
             .collect())
     }
 
-    /// The delegates that the `delegates` postconditions of kept keys allow.
-    pub(crate) fn new_delegations(&self, fixed: &[Address]) -> Result<Vec<NewDelegation>, GuardError> {
-        self.conditions
-            .iter()
-            .filter_map(|condition| match *condition {
-                Condition::Delegates { from, mint, to, max } if fixed.contains(&from) => Some(
-                    u64::try_from(max)
-                        .map(|max| NewDelegation { from, mint, to, max })
-                        .map_err(|_| GuardError::Overflow),
-                ),
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. }
-                | Condition::SetsAuthority { .. } => None,
-            })
-            .collect()
-    }
-
     /// The sum of the inflows of `mint` that the postconditions state, which a mint of a kept key may
     /// add to its supply. A sum past `u64` bounds nothing.
     fn minted(&self, mint: &Address) -> u64 {
@@ -157,62 +123,45 @@ impl GuardInputs<'_> {
     }
 }
 
-/// The rules that a fresh account guard reads from the whole snapshot.
-pub(crate) struct FreshRules<'r> {
-    pub(crate) owners: &'r [Address],
-    pub(crate) delegations: &'r [NewDelegation],
-}
-
-impl FreshRules<'_> {
-    /// Whether `after`, an account that held nothing before the span, ends within the rules.
-    pub(crate) fn hold(&self, after: &GuardedAccount<'_>, kept_owner: Option<&Address>, supply: u64) -> bool {
-        let data = after.data;
-
-        if after.lamports == 0 || data.is_empty() {
-            return true;
-        }
-
-        if is_mint(&after.owner, data) {
-            let kept = mint_authority(data).is_some_and(|key| self.owners.contains(&key));
-
-            return !kept || u64_at(data, SUPPLY.start).is_some_and(|minted| minted <= supply);
-        }
-
-        if !is_token_account(&after.owner, data) {
-            return true;
-        }
-
-        let (Some(owner), Some(mint)) = (key_at(data, offset(OWNER.start)), key_at(data, offset(MINT.start))) else {
-            return false;
-        };
-
-        if kept_owner.is_some_and(|kept| *kept != owner) {
-            return false;
-        }
-
-        match self.owners.contains(&owner) {
-            true => self.no_authority_but_allowed(data, &owner, &mint),
-            false => !self
-                .owners
-                .iter()
-                .any(|kept| associated_token_account(kept, &mint, &after.owner).is_none_or(|ata| ata == after.address)),
-        }
+pub(crate) fn fresh_holds(
+    after: &GuardedAccount<'_>,
+    kept_owner: Option<&Address>,
+    supply: u64,
+    view: &SnapshotView<'_>,
+) -> bool {
+    if after.closed() {
+        return true;
     }
 
-    /// No close authority, and no delegate unless a `delegates` of the owner and the mint names it,
-    /// for at most its amount.
-    fn no_authority_but_allowed(&self, data: &[u8], owner: &Address, mint: &Address) -> bool {
-        let no_close = data.get(CLOSE_AUTHORITY_TAG) == Some(&NONE[..]);
-        let no_delegate = data.get(DELEGATE_TAG) == Some(&NONE[..]);
-        let allowed = |delegation: &&NewDelegation| delegation.from == *owner && delegation.mint == *mint;
-        let delegated = self.delegations.iter().filter(allowed).any(|delegation| {
-            key_at(data, offset(DELEGATE_TAG.end)) == Some(delegation.to)
-                && data.get(DELEGATE_TAG) != Some(&NONE[..])
-                && u64_at(data, DELEGATED_AMOUNT.start).is_some_and(|amount| amount <= delegation.max)
-        });
+    if is_mint(&after.owner, after.data) {
+        let kept = mint_authority(after.data).is_some_and(|key| view.keeps_owner(&key));
 
-        no_close && (no_delegate || delegated)
+        return !kept || u64_at(after.data, SUPPLY.start).is_some_and(|minted| minted <= supply);
     }
+
+    let Some(token) = after.token() else {
+        return true;
+    };
+
+    let Some(identity) = token.identity() else {
+        return false;
+    };
+
+    if kept_owner.is_some_and(|kept| *kept != identity.authority) {
+        return false;
+    }
+
+    if view.keeps_owner(&identity.authority) {
+        return token.close_authority() == Some(None)
+            && token.delegation().is_some_and(|state| {
+                view.delegation_for(identity)
+                    .is_ok_and(|requirement| state.meets(requirement.unwrap_or(DelegationState::None)))
+            });
+    }
+
+    view.owners().all(|owner| {
+        associated_token_account(&owner, &identity.mint, &after.owner).is_some_and(|ata| ata != after.address)
+    })
 }
 
 /// A mint's authority when it names one.

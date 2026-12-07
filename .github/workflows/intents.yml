@@ -1,29 +1,13 @@
 name: Intents
 
-# The intents prototype's checks: both Rust workspaces, the definitions, and the TypeScript of the
-# verifier package and the playground. A lint or a check that no job runs holds only while someone
-# remembers it, so every rule that the code relies on runs here.
-
 permissions:
   contents: read
 
 on:
   pull_request:
-    paths:
-      - "intents/**"
-      - "packages/sdp-intents/**"
-      - "packages/sdp-intents-verifier/**"
-      - "apps/intents-playground/**"
-      - ".github/workflows/intents.yml"
   push:
     branches:
       - main
-    paths:
-      - "intents/**"
-      - "packages/sdp-intents/**"
-      - "packages/sdp-intents-verifier/**"
-      - "apps/intents-playground/**"
-      - ".github/workflows/intents.yml"
 
 concurrency:
   group: intents-${{ github.ref }}
@@ -47,16 +31,22 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy with every target
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      # Lists each place where a lint is set aside, and fails when the verifier's lint table drifts.
+      - name: Clippy with every feature
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      # Lists the lint exceptions and checks the verifier lint table.
       - name: Lint exceptions
         run: scripts/lint-exceptions.sh
 
       - name: Tests
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
 
-      # The engine runs onchain, so it builds with no `std` and no heap.
+      - name: Tests with every feature
+        run: cargo test --locked --workspace --all-features
+
+      # The engine runs onchain without std or a heap.
       - name: Engine without std
         run: cargo build -q -p sdp-intents-engine --target thumbv7em-none-eabi
 
@@ -100,29 +90,80 @@ jobs:
 
       # The tests load each program's build and the mainnet programs, checked against pinned hashes.
       - name: Build the programs
-        run: |
-          programs/build-sbf.sh
-          cd programs
-          cargo build-sbf --manifest-path private-earn/Cargo.toml --features private --sbf-out-dir target/deploy/private
+        run: programs/build-sbf.sh -- --locked
+
+      - name: Build the private instructions for tests
+        env:
+          INTENTS_TEST_VERIFIERS: "1"
+        run: programs/build-sbf.sh --manifest-path private-earn/Cargo.toml --features test-private --sbf-out-dir target/local-test -- --locked
 
       - name: Fetch the mainnet programs
         run: node programs/tools/fetch-programs.mjs
 
       - name: Clippy with every target
         working-directory: intents/programs
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
-      - name: Clippy of the private build
+      - name: Private test verifier build gate
+        run: scripts/check-test-verifier-gate.sh
+
+      - name: Clippy with every feature
         working-directory: intents/programs
-        run: cargo clippy -p private-earn --all-targets --features private -- -D warnings
+        env:
+          INTENTS_TEST_VERIFIERS: "1"
+        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+
+      - name: Clippy on testnet
+        working-directory: intents/programs
+        env:
+          INTENTS_TEST_VERIFIERS: "1"
+        run: >-
+          cargo clippy --locked --all-targets -p registry -p bunker -p private-earn
+          --features registry/testnet,bunker/testnet,private-earn/testnet,private-earn/test-private
+          -- -D warnings
 
       - name: Tests
         working-directory: intents/programs
-        run: cargo test --workspace
+        run: cargo test --locked --workspace
 
-      - name: Tests of the private build
+      - name: Tests of the private instructions
         working-directory: intents/programs
-        run: cargo test -p private-earn --features private
+        env:
+          INTENTS_TEST_VERIFIERS: "1"
+        run: cargo test --locked -p private-earn --features test-private
+
+  circuits:
+    name: Circuit ${{ matrix.circuit }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        circuit: [bunker-register, bunker-spend-small, bunker-spend-large]
+    defaults:
+      run:
+        working-directory: intents
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the toolchain of rust-toolchain.toml
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Install Xark
+        run: cargo install --locked xark-cli --version '=0.4.0'
+
+      - name: Circuit tests
+        env:
+          CIRCUIT: ${{ matrix.circuit }}
+        run: cargo test --locked --manifest-path "circuits/$CIRCUIT/Cargo.toml"
+
+      - name: Rebuild the test verifier
+        env:
+          CIRCUIT: ${{ matrix.circuit }}
+        run: scripts/check-test-verifier.sh "$CIRCUIT"
+
+      - name: Check that the builds preserve the circuit lockfiles
+        run: git diff --exit-code -- 'circuits/**/Cargo.lock'
 
   typescript:
     name: Intents TypeScript
@@ -130,6 +171,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install the toolchain of rust-toolchain.toml
+        working-directory: intents
+        run: rustup show active-toolchain || rustup toolchain install
 
       - name: Setup pnpm
         uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413
@@ -147,30 +192,29 @@ jobs:
 
       - name: Verifier package
         run: |
-          pnpm --filter @sdp/intents-verifier exec tsc --noEmit -p .
+          pnpm --filter @sdp/intents-verifier build:wasm
+          pnpm --filter @sdp/intents-verifier typecheck
           pnpm --filter @sdp/intents-verifier lint
+          pnpm --filter @sdp/intents-verifier test
 
       - name: Playground
         run: |
-          pnpm --filter intents-playground exec tsc --noEmit -p .
+          pnpm --filter intents-playground typecheck
           pnpm --filter intents-playground lint
 
       - name: Shared client
         run: |
-          pnpm --filter @sdp/intents-client exec tsc --noEmit -p .
+          pnpm --filter @sdp/intents-client typecheck
           pnpm --filter @sdp/intents-client lint
+
+      - name: Command package
+        run: |
+          pnpm --filter @sdp/intents-command typecheck
+          pnpm --filter @sdp/intents-command lint
+          pnpm --filter @sdp/intents-command test
 
       - name: Bunker wallet
         run: |
           pnpm --filter bunker-wallet typecheck
           pnpm --filter bunker-wallet lint
           pnpm --filter bunker-wallet test
-
-      # Untrusted data never chooses what a wallet signs, so no service field reaches the wallet as
-      # the list of instructions to accept unverified.
-      - name: No service field chooses what the wallet signs
-        run: |
-          if grep -rnE 'step\.unverified|unverified:\s*step\.|Array\.from\(\{ length: built\.instructions' apps/intents-playground/src; then
-            echo "a service field reaches the wallet's list of unverified instructions" >&2
-            exit 1
-          fi

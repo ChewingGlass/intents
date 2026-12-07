@@ -4,12 +4,12 @@ use pinocchio::cpi::{get_return_data, invoke_signed_with_slice, Seed, Signer};
 use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
-use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
+use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
 use sdp_intents_spec::verify_args::SnapshotPlace;
 use sdp_intents_spec::ASSERT_INTENT;
 
 use crate::check_data::CheckData;
-use crate::fresh::SpanSigners;
+use crate::fresh::FreshAccount;
 use crate::{discriminator, InnerError, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
 /// The check's fee payer, rent payer, two indexes, and two versions.
@@ -219,29 +219,26 @@ impl<'a> InnerIntent<'a> {
         invoke_signed_with_slice(&instruction, self.accounts, &[])
     }
 
-    /// The keys that sign the span, read before any instruction runs, when each new account is
-    /// still new.
-    fn span_signers(&self, indexed: &'a [AccountView]) -> Result<SpanSigners<'a>, ProgramError> {
-        let signers = IndexedInstructions::parse(self.data.instructions)
-            .map_err(|_| InnerError::BadData)?
-            .map(|instruction| instruction.map_err(|_| InnerError::BadData))
-            .collect::<Result<Vec<_>, _>>()?
-            .into_iter()
-            .flat_map(|instruction| instruction.accounts.iter().copied())
-            .filter(|meta| meta.role().is_ok_and(|role| role.signer()))
-            .map(|meta| indexed.get(usize::from(meta.account)).ok_or(InnerError::WrongAccount))
-            .collect::<Result<Vec<_>, _>>()?;
+    /// An earlier instruction can fund or assign a fresh signer.
+    fn check_signers(&self, instructions: IndexedInstructions<'_>, indexed: &[AccountView]) -> ProgramResult {
+        for instruction in instructions {
+            let instruction = instruction.map_err(|_| InnerError::BadData)?;
 
-        Ok(SpanSigners::of(*self.signer.address(), signers.into_iter())?)
+            for meta in instruction.accounts {
+                let role = meta.role().map_err(|_| InnerError::BadData)?;
+                let view = indexed.get(usize::from(meta.account)).ok_or(InnerError::WrongAccount)?;
+
+                if role.signer() && view.address() != self.signer.address() && FreshAccount::of(view).is_none() {
+                    return Err(InnerError::SignerNotNew.into());
+                }
+            }
+        }
+
+        Ok(())
     }
 
     /// An instruction may not call the program that runs the intent, so an intent cannot act as it.
-    fn invoke(
-        &self,
-        instruction: &IndexedInstruction<'_>,
-        indexed: &[AccountView],
-        signers: &SpanSigners<'_>,
-    ) -> ProgramResult {
+    fn invoke(&self, instruction: &IndexedInstruction<'_>, indexed: &[AccountView]) -> ProgramResult {
         let view = |index: u8| indexed.get(usize::from(index)).ok_or(InnerError::WrongAccount);
         let program = view(instruction.program)?.address();
 
@@ -255,17 +252,24 @@ impl<'a> InnerIntent<'a> {
             .accounts
             .iter()
             .zip(&views)
-            .map(|(meta, view)| {
-                let role = meta.role().map_err(|_| InnerError::BadData)?;
-
-                Ok(InstructionAccount::new(view.address(), role.writable(), signers.signs(view.address())))
-            })
-            .collect::<Result<Vec<_>, InnerError>>()?;
+            .map(|(meta, view)| cpi_meta(meta, view.address()))
+            .collect::<Result<Vec<_>, _>>()?;
         let cpi = InstructionView { program_id: program, accounts: &metas, data: instruction.data };
-        let seeds: Vec<Seed<'_>> = self.signer.seeds().iter().map(|seed| Seed::from(*seed)).collect();
 
-        invoke_signed_with_slice(&cpi, &views, &[Signer::from(seeds.as_slice())])
+        if metas.iter().any(|meta| meta.is_signer && meta.address == self.signer.address()) {
+            let seeds: Vec<Seed<'_>> = self.signer.seeds().iter().map(|seed| Seed::from(*seed)).collect();
+
+            return invoke_signed_with_slice(&cpi, &views, &[Signer::from(seeds.as_slice())]);
+        }
+
+        invoke_signed_with_slice(&cpi, &views, &[])
     }
+}
+
+fn cpi_meta<'a>(meta: &IndexedMetaV1, address: &'a Address) -> Result<InstructionAccount<'a>, InnerError> {
+    let role = meta.role().map_err(|_| InnerError::BadData)?;
+
+    Ok(InstructionAccount::new(address, role.writable(), role.signer()))
 }
 
 impl CheckedIntent<'_> {
@@ -274,11 +278,12 @@ impl CheckedIntent<'_> {
     pub fn run(self) -> ProgramResult {
         let intent = &self.intent;
         let indexed = intent.accounts.get(intent.indexed_start()..).ok_or(InnerError::WrongAccount)?;
-        let signers = intent.span_signers(indexed)?;
+        let instructions = IndexedInstructions::parse(intent.data.instructions).map_err(|_| InnerError::BadData)?;
+        intent.check_signers(instructions, indexed)?;
 
-        for instruction in IndexedInstructions::parse(intent.data.instructions).map_err(|_| InnerError::BadData)? {
+        for instruction in instructions {
             let instruction = instruction.map_err(|_| InnerError::BadData)?;
-            intent.invoke(&instruction, indexed, &signers)?;
+            intent.invoke(&instruction, indexed)?;
         }
 
         let guarded = indexed.get(intent.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
@@ -322,5 +327,35 @@ fn registry_return() -> Result<Vec<u8>, InnerError> {
     match get_return_data() {
         Some(returned) if *returned.program_id() == REGISTRY => Ok(returned.as_slice().to_vec()),
         _ => Err(InnerError::NoText),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sdp_intents_spec::AccountRole;
+
+    use super::*;
+
+    #[test]
+    fn cpi_metas_keep_declared_roles_for_repeated_addresses() -> Result<(), InnerError> {
+        let pda = Address::new_from_array([1; 32]);
+        let fresh = Address::new_from_array([2; 32]);
+        let roles = [
+            (AccountRole::Readonly, false, false),
+            (AccountRole::ReadonlySigner, false, true),
+            (AccountRole::Writable, true, false),
+            (AccountRole::WritableSigner, true, true),
+        ];
+
+        for address in [&pda, &fresh] {
+            for (role, writable, signer) in roles {
+                let meta = cpi_meta(&IndexedMetaV1 { account: 0, role: role.into() }, address)?;
+                assert_eq!(meta.address, address);
+                assert_eq!(meta.is_writable, writable);
+                assert_eq!(meta.is_signer, signer);
+            }
+        }
+
+        Ok(())
     }
 }

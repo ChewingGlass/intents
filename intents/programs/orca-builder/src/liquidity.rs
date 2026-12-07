@@ -14,7 +14,7 @@ use pinocchio::address::Address;
 use sdp_intents_builder::account::read;
 use sdp_intents_builder::account::Slot;
 use sdp_intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
-use sdp_intents_builder::token::{token_slot, TokenAccount};
+use sdp_intents_builder::token::{token_account_amount, token_slot};
 use sdp_intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
 use sdp_intents_builder::{Build, BuildError, Meta};
 
@@ -141,10 +141,14 @@ pub fn check_holds_position(
     position: &Address,
     token_program: &Address,
 ) -> Result<(), Stop> {
-    let holds = |token: &TokenAccount<'_>| token.holds(owner, position, token_program) && token.amount() == Ok(1);
-
     match token_slot(account)? {
-        Slot::Initialized(token) if holds(&token) => Ok(()),
+        Slot::Initialized(token)
+            if token
+                .holding(owner, position, token_program)
+                .is_some_and(|holding| holding.amount().is_ok_and(|amount| amount.raw() == 1)) =>
+        {
+            Ok(())
+        }
         Slot::Initialized(_) | Slot::Uninitialized | Slot::Foreign => Err(Refusal::NotPositionOwner.into()),
     }
 }
@@ -258,7 +262,13 @@ pub fn collect_fees_data() -> Vec<u8> {
 
 /// Whether the owner holds `amount` of a side: its lamports for SOL, with the rent of the wrapped
 /// SOL account, or its token account's amount.
-pub fn check_holds(side: &Side, account: &AccountView, owner_lamports: u64, amount: u64) -> Result<(), Stop> {
+pub fn check_holds(
+    side: &Side,
+    account: &AccountView,
+    owner: &Address,
+    owner_lamports: u64,
+    amount: u64,
+) -> Result<(), Stop> {
     match &side.wrapped {
         Some(wrapped) => {
             if owner_lamports < amount {
@@ -270,7 +280,9 @@ pub fn check_holds(side: &Side, account: &AccountView, owner_lamports: u64, amou
                 false => Err(Refusal::NoSolForWrappedRent.into()),
             }
         }
-        None => match sdp_intents_builder::token::token_account_amount(account)?.unwrap_or(0) >= amount {
+        None => match token_account_amount(account, owner, &side.mint, &side.token_program)?.unwrap_or_default().raw()
+            >= amount
+        {
             true => Ok(()),
             false => Err(Refusal::InsufficientBalance.into()),
         },

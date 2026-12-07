@@ -1,5 +1,7 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
+import { type OwnerReviewRequest, ReviewedAuthorization } from "#/owner-review";
+import { ApprovedRelayTransaction } from "#/relay";
 import {
   parseBunker,
   parseLanded,
@@ -11,6 +13,7 @@ import { getMultipleAccounts } from "#/rpc";
 import type {
   Account,
   BunkerAddresses,
+  BunkerApproval,
   LandedIntentInput,
   LandedIntentOutputs,
   OwnerMessages,
@@ -48,6 +51,22 @@ export class Verifier {
     const input = encodeInput(message, accounts, intents, book);
 
     return parseStep(this.#module.call(input, "verify"));
+  }
+
+  approveBunkerRelay(
+    message: Uint8Array,
+    rpc: string,
+    approvals: readonly BunkerApproval[]
+  ): Promise<ApprovedRelayTransaction | null> {
+    return ApprovedRelayTransaction.verify(this.#module, message, rpc, approvals);
+  }
+
+  reviewOwnerAuthorization<T extends OwnerReviewRequest>(
+    request: T,
+    candidateText: string,
+    rpc: string
+  ): Promise<ReviewedAuthorization<T["kind"]>> {
+    return ReviewedAuthorization.verify(this.#module, request, candidateText, rpc);
   }
 
   /// What a landed transaction reports for each intent: `transaction` is RPC's `getTransaction`

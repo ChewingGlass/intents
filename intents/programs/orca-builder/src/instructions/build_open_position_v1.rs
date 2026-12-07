@@ -117,8 +117,8 @@ fn build_open(
         return Err(BuildError::WrongAccounts.into());
     };
 
-    check_holds(&a, account_a, request.owner_lamports, request.max.a)?;
-    check_holds(&b, account_b, request.owner_lamports, request.max.b)?;
+    check_holds(&a, account_a, owner, request.owner_lamports, request.max.a)?;
+    check_holds(&b, account_b, owner, request.owner_lamports, request.max.b)?;
 
     let sqrt_price = u128::from_le_bytes(build.stated(pool.sqrt_price().to_le_bytes())?);
     let price = PoolPrice { sqrt_price, tick_current: pool.tick_current_index() };
@@ -134,11 +134,7 @@ fn build_open(
     open_paying_side(build, &a, request.max.a)?;
     open_paying_side(build, &b, request.max.b)?;
 
-    for (create, start, array) in [(create_lower, lower_start, &arrays[0]), (create_upper, upper_start, &arrays[1])] {
-        if create == 1 {
-            initialize_tick_array(build, pool_address, array, start)?;
-        }
-    }
+    open_tick_arrays(build, pool_address, [create_lower, create_upper], [lower_start, upper_start], &arrays)?;
 
     let position_address = build.program_address(&[b"position", position.as_ref()], &WHIRLPOOL_PROGRAM)?;
     let position_token_account = build.associated_token_address(owner, position, &TOKEN_2022)?;
@@ -168,6 +164,22 @@ fn build_open(
     build.instruction(&WHIRLPOOL_PROGRAM, &deposit.change_metas(), &data)?;
 
     Ok(close_sides(build, [&a, &b])?)
+}
+
+fn open_tick_arrays(
+    build: &mut Build<'_>,
+    pool: &Address,
+    creates: [u8; 2],
+    starts: [i32; 2],
+    arrays: &[Address; 2],
+) -> core::result::Result<(), BuildError> {
+    for ((create, start), array) in creates.into_iter().zip(starts).zip(arrays) {
+        if create == 1 {
+            initialize_tick_array(build, pool, array, start)?;
+        }
+    }
+
+    Ok(())
 }
 
 fn range_of(pool: &WhirlpoolHeadV1, decimals_a: u8, request: &OpenRequest) -> core::result::Result<TickRange, Stop> {

@@ -51,6 +51,14 @@ pub fn version_address(kind: DocumentKind, organization: &Address, name: &str, v
     Some(Address::find_program_address(&seeds, &registry::ID).0)
 }
 
+pub fn version(major: u16, minor: u16, patch: u16) -> SemverV1 {
+    SemverV1 { major: major.into(), minor: minor.into(), patch: patch.into() }
+}
+
+pub fn version_from_account(stored: registry::state::wire::SemverV1) -> SemverV1 {
+    version(stored.major.get(), stored.minor.get(), stored.patch.get())
+}
+
 pub fn buffer_address(writer: &Address, buffer_id: u32) -> Address {
     Address::find_program_address(&[b"buffer", writer.as_ref(), &buffer_id.to_le_bytes()], &registry::ID).0
 }

@@ -41,7 +41,7 @@ impl<'a> Reader<'a> {
     }
 
     /// A `u16`-length byte vector, as wincode writes a ciphertext.
-    #[cfg(feature = "private")]
+    #[cfg(feature = "test-private")]
     pub(crate) fn u16_vec(&mut self) -> Result<&'a [u8]> {
         let len = u16::from_le_bytes(*self.take(2)?.first_chunk::<2>().ok_or(PrivateEarnError::BadData)?);
 

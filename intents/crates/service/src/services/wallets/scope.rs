@@ -91,7 +91,8 @@ fn check_change(
         return Err(invalid("the scope change changes nothing"));
     }
 
-    let held = |rule: &ScopeRule<'_>| stored.entries.iter().any(|entry| entry.name() == Some(rule.to_string().as_str()));
+    let held =
+        |rule: &ScopeRule<'_>| stored.entries.iter().any(|entry| entry.name() == Some(rule.to_string().as_str()));
     if let Some(rule) = add.iter().find(|rule| held(rule)) {
         return Err(invalid(format!("the scope already holds {rule}")));
     }

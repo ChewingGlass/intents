@@ -46,7 +46,7 @@ impl InitRing {
             *accounts.system_program.account(),
         ];
 
-        crate::cpi::invoke_signed(&POOL, &pool_accounts, &data, &[&[RING_AUTH_SEED, &[ctx.bumps.ring_config]]])
+        crate::pool_cpi::invoke_signed(&POOL, &pool_accounts, &data, &[&[RING_AUTH_SEED, &[ctx.bumps.ring_config]]])
     }
 }
 

@@ -6,6 +6,8 @@ interface Exports {
   verify(): number;
   landed(): number;
   bunker(): number;
+  bunkerRelay(): number;
+  ownerReview(): number;
   ownerMessages(): number;
   programAddress(): number;
   output(): number;
@@ -22,8 +24,18 @@ async function fetchModule(url: URL | string): Promise<ArrayBuffer> {
 }
 
 function exportsOf(instance: WebAssembly.Instance): Exports {
-  const { memory, input, verify, landed, bunker, owner_messages, program_address, output } =
-    instance.exports;
+  const {
+    memory,
+    input,
+    verify,
+    landed,
+    bunker,
+    bunker_relay,
+    owner_review,
+    owner_messages,
+    program_address,
+    output,
+  } = instance.exports;
 
   if (
     !(memory instanceof WebAssembly.Memory) ||
@@ -31,6 +43,8 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof verify !== "function" ||
     typeof landed !== "function" ||
     typeof bunker !== "function" ||
+    typeof bunker_relay !== "function" ||
+    typeof owner_review !== "function" ||
     typeof owner_messages !== "function" ||
     typeof program_address !== "function" ||
     typeof output !== "function"
@@ -44,13 +58,22 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     verify: () => Number(verify()),
     landed: () => Number(landed()),
     bunker: () => Number(bunker()),
+    bunkerRelay: () => Number(bunker_relay()),
+    ownerReview: () => Number(owner_review()),
     ownerMessages: () => Number(owner_messages()),
     programAddress: () => Number(program_address()),
     output: () => Number(output()),
   };
 }
 
-type Entry = "verify" | "landed" | "bunker" | "ownerMessages" | "programAddress";
+type Entry =
+  | "verify"
+  | "landed"
+  | "bunker"
+  | "bunkerRelay"
+  | "ownerReview"
+  | "ownerMessages"
+  | "programAddress";
 
 export class WasmModule {
   readonly #exports: Exports;

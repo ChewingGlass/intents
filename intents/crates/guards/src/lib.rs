@@ -26,6 +26,8 @@ extern crate alloc;
 #[cfg(test)]
 mod attacks;
 mod controlled;
+mod coverage;
+mod delegation;
 mod fresh;
 mod guard;
 mod guards;
@@ -62,6 +64,8 @@ pub enum GuardError {
     InflowToClosed,
     /// The snapshot's bytes do not parse.
     BadSnapshot,
+    ConflictingDelegation,
+    UnsupportedAccount,
 }
 
 impl From<EngineError> for GuardError {
@@ -80,6 +84,8 @@ impl fmt::Display for GuardError {
             Self::Violated => f.write_str("a postcondition does not hold after the span"),
             Self::InflowToClosed => f.write_str("an inflow names a token account that the span closes"),
             Self::BadSnapshot => f.write_str("the guard snapshot does not parse"),
+            Self::ConflictingDelegation => f.write_str("delegation postconditions disagree for this owner and mint"),
+            Self::UnsupportedAccount => f.write_str("a writable remote account has no authority coverage"),
         }
     }
 }
