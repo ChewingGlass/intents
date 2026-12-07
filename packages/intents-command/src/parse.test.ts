@@ -3,8 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { Scope } from "#/context";
 import type { Multisig } from "#/model/wallet";
 import { parse } from "#/parse";
+import { checked } from "#/problems";
 import { testContext } from "#/test/definitions";
-import { BOB, SOL, VOTE } from "#/test/wallet";
+import { BOB, SOL, VAULT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 
 const read = (text: string, scope: Scope = { kind: "wallet" }, multisigs: Multisig[] = []) =>
@@ -63,6 +64,37 @@ describe("parse", () => {
       ...members,
       threshold: "1",
     });
+  });
+
+  it("reads the words that name the vault as the vault's address", () => {
+    const book = [{ name: "solflare-main", address: VOTE, kind: "wallet" }];
+    const context = testContext({ book });
+    const parsed = parse(wordsOf("create multisig of me, solflare-main needing 1"), context);
+    expect(parsed.values).toEqual({ members: `${VAULT},solflare-main`, threshold: "1" });
+    expect(checked(parsed, context)).toEqual({ problems: {}, missing: [] });
+
+    for (const typed of ["me", "my vault", "vault", "self"]) {
+      expect(read(`send 1 sol to ${typed}`).values).toEqual({
+        amount: "1",
+        mint: "SOL",
+        to: VAULT,
+      });
+    }
+  });
+
+  it("reads the words that name the vault as the label that the book gives it", () => {
+    const book = [{ name: "main", address: VAULT, kind: "wallet" }];
+    const parsed = parse(wordsOf("send 1 sol to me"), testContext({ book }));
+    expect(parsed.values.to).toBe("main");
+  });
+
+  it("reads the words that name the vault in a proposal as the multisig's vault", () => {
+    const parsed = read(
+      "propose transaction send 1 sol to me",
+      { kind: "multisig", name: "team" },
+      [TEAM]
+    );
+    expect(parsed.nested?.parsed.values.to).toBe("bob");
   });
 
   it("reads a comma around a slot that takes one value as a separator", () => {

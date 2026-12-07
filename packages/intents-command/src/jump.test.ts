@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { hintAt } from "#/suggest";
 import { testContext } from "#/test/definitions";
-import { VOTE } from "#/test/wallet";
+import { VAULT, VOTE } from "#/test/wallet";
 import { acceptedPlacement, slotPlacement } from "./jump";
 import { type Placement, parse } from "./parse";
 import { wordsOf } from "./words";
@@ -107,6 +107,17 @@ describe("acceptedPlacement", () => {
     const added = click({ text: typed, caret: typed.length }, "bob");
     const text = `label ${VOTE}, bob as `;
     expect(added).toEqual({ text, caret: text.length, slot: "labels" });
+  });
+
+  it("writes the words that name the vault as its address, or as the book's label for it", () => {
+    expect(placed("create multisig of me, bob needing 1", "threshold").text).toBe(
+      `create multisig of ${VAULT}, bob needing 1`
+    );
+    expect(placed("send 1 sol to me", "to").text).toBe(`send 1 sol to ${VAULT}`);
+
+    const labeled = testContext({ book: [{ name: "main", address: VAULT, kind: "wallet" }] });
+    const placement = slotPlacement(parse(wordsOf("send 1 sol to me"), labeled), "to", labeled);
+    expect(placement?.text).toBe("send 1 sol to main");
   });
 
   it("writes as many words as name the value alone", () => {
