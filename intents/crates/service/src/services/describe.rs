@@ -81,7 +81,22 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
         AppliesKind::InputNotEquals => format!("{subject} is not {}", address(applies.owner)?),
         AppliesKind::InputAtLeast => format!("{subject} is at least {} base units", applies.bound()),
         AppliesKind::InputAtMost => format!("{subject} is at most {} base units", applies.bound()),
+        AppliesKind::HasExtension => {
+            format!("{subject} is owned by {} and holds {}", address(applies.owner)?, extension(applies))
+        }
+        AppliesKind::LacksExtension => {
+            format!("{subject} is owned by {} and does not hold {}", address(applies.owner)?, extension(applies))
+        }
     })
+}
+
+/// The extension's name, such as `transferFeeConfig`, or its number for one that the spec does not
+/// name.
+fn extension(applies: &AppliesV1) -> String {
+    let extension = applies.extension();
+    let name = sdp_intents_spec::token::EXTENSION_TYPES.iter().find(|(_, known)| *known == extension);
+
+    name.map_or_else(|| format!("extension {extension}"), |(name, _)| format!("the extension {name}"))
 }
 
 pub fn recipe_name(kind: RecipeKind) -> &'static str {

@@ -43,7 +43,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
             spec_1_8: build.guarantees(),
             spec_1_9: build.declares() || build.sets_authority(),
             spec_1_10: build.stated_signers.is_some(),
-            spec_1_12: build.ensures(),
+            spec_1_12: build.ensures() || build.checks_extensions(),
         };
         let wanted = later.spec(recipe.kind);
         check_stated_spec(envelope.as_ref(), wanted, "implementation", &pointer, build.sink);

@@ -194,6 +194,73 @@ pub fn is_blank_token_account(owner: &Address, data: &[u8]) -> bool {
     is_token_account(owner, data) && empty(AMOUNT) && empty(DELEGATE_TAG) && empty(CLOSE_AUTHORITY_TAG)
 }
 
+/// Token-2022's `ExtensionType` numbers, by the camelCase name that a definition writes.
+pub const EXTENSION_TYPES: [(&str, u16); 28] = [
+    ("transferFeeConfig", 1),
+    ("transferFeeAmount", 2),
+    ("mintCloseAuthority", 3),
+    ("confidentialTransferMint", 4),
+    ("confidentialTransferAccount", 5),
+    ("defaultAccountState", 6),
+    ("immutableOwner", 7),
+    ("memoTransfer", 8),
+    ("nonTransferable", 9),
+    ("interestBearingConfig", 10),
+    ("cpiGuard", 11),
+    ("permanentDelegate", 12),
+    ("nonTransferableAccount", 13),
+    ("transferHook", 14),
+    ("transferHookAccount", 15),
+    ("confidentialTransferFeeConfig", 16),
+    ("confidentialTransferFeeAmount", 17),
+    ("metadataPointer", 18),
+    ("tokenMetadata", 19),
+    ("groupPointer", 20),
+    ("tokenGroup", 21),
+    ("groupMemberPointer", 22),
+    ("tokenGroupMember", 23),
+    ("confidentialMintBurn", 24),
+    ("scaledUiAmount", 25),
+    ("pausable", 26),
+    ("pausableAccount", 27),
+    ("permissionedBurn", 28),
+];
+
+const TLV_OFFSET: usize = TOKEN_ACCOUNT_LEN + 1;
+const TLV_HEADER_LEN: usize = 4;
+
+/// Whether a Token-2022 mint or token account holds an extension of type `extension`. An account of
+/// the base length holds none. `None` is data of another layout, or a TLV entry that overruns it.
+pub fn holds_extension(owner: &Address, data: &[u8], extension: u16) -> Option<bool> {
+    if *owner != TOKEN_2022_PROGRAM {
+        return None;
+    }
+
+    if data.len() == MINT_LEN || data.len() == TOKEN_ACCOUNT_LEN {
+        return Some(false);
+    }
+
+    extension_account_type(owner, data)?;
+    let mut tlv = data.get(TLV_OFFSET..)?;
+
+    while let Some([low, high, length_low, length_high]) = tlv.first_chunk::<TLV_HEADER_LEN>().copied() {
+        let kind = u16::from_le_bytes([low, high]);
+
+        if kind == 0 {
+            break;
+        }
+
+        if kind == extension {
+            return Some(true);
+        }
+
+        let entry_len = TLV_HEADER_LEN.checked_add(usize::from(u16::from_le_bytes([length_low, length_high])))?;
+        tlv = tlv.get(entry_len..)?;
+    }
+
+    Some(false)
+}
+
 /// The account type of a Token-2022 account with extensions.
 fn extension_account_type(owner: &Address, data: &[u8]) -> Option<u8> {
     if *owner != TOKEN_2022_PROGRAM || data.len() <= TOKEN_ACCOUNT_LEN || data.len() == MULTISIG_LEN {
@@ -205,12 +272,50 @@ fn extension_account_type(owner: &Address, data: &[u8]) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
+
     use super::*;
 
     fn extended(account_type: u8) -> [u8; 200] {
         let mut data = [0; 200];
         data[TOKEN_ACCOUNT_LEN] = account_type;
         data
+    }
+
+    /// A Token-2022 mint whose TLV entries are `entries`, each a type and a value.
+    fn mint_with(entries: &[(u16, &[u8])]) -> std::vec::Vec<u8> {
+        let mut data = std::vec![0; TOKEN_ACCOUNT_LEN];
+        data.push(ACCOUNT_TYPE_MINT);
+
+        for (kind, value) in entries {
+            data.extend(kind.to_le_bytes());
+            data.extend(u16::try_from(value.len()).unwrap().to_le_bytes());
+            data.extend(*value);
+        }
+
+        data
+    }
+
+    #[test]
+    fn finds_an_extension_among_the_tlv_entries() {
+        let fee = 1;
+        let mint = mint_with(&[(18, &[7; 64]), (fee, &[0; 108])]);
+
+        assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &mint, fee), Some(true));
+        assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &mint, 14), Some(false));
+        assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &mint_with(&[(18, &[7; 64])]), fee), Some(false));
+        assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &[0; MINT_LEN], fee), Some(false));
+        assert_eq!(holds_extension(&TOKEN_PROGRAM, &mint, fee), None);
+        assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &[0; MULTISIG_LEN], fee), None);
+
+        let mut overrun = mint_with(&[(18, &[7; 64])]);
+        overrun.truncate(overrun.len() - 1);
+        assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &overrun, fee), None);
+
+        let mut padded = mint_with(&[(18, &[7; 64])]);
+        padded.extend([0; 8]);
+        padded.extend(fee.to_le_bytes());
+        assert_eq!(holds_extension(&TOKEN_2022_PROGRAM, &padded, fee), Some(false));
     }
 
     #[test]

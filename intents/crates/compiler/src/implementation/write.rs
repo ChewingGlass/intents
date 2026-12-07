@@ -88,7 +88,7 @@ impl Build<'_, '_> {
             writer.extension(&read);
         }
 
-        let ensures = self.ensures();
+        let ensures = self.ensures() || self.checks_extensions();
         let states_signers = self.stated_signers.is_some() || ensures;
         let declares = self.declares() || self.sets_authority() || states_signers;
         let worded = self.guarantees() || declares;

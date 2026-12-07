@@ -1,21 +1,22 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transferAll",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transferAll@^1.1",
   "annotations": {
     "amount": "The transfer reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction.",
-    "extensions": "A Token-2022 mint with a transfer hook needs accounts that a static recipe cannot name, so its transfer fails. A transfer fee reaches the recipient less the fee, and withheld fees keep the account from closing, which fails the transaction."
+    "extensions": "A Token-2022 mint with a transfer hook needs accounts that a static recipe cannot name, so its transfer fails. A mint with a transfer fee config takes token2022.transferAll.withTransferFee."
   },
   "applies": [
     {
       "account": "{inputs.mint}",
-      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "withoutExtension": "transferFeeConfig"
     }
   ],
-  "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds, then close account of {inputs.from} and return rent to {inputs.from}",
+  "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, then close account of {inputs.from} and return rent to {inputs.from}",
   "recipe": {
     "kind": "static",
     "accounts": [

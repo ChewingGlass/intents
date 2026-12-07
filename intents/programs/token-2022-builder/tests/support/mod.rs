@@ -8,7 +8,8 @@ use solana_account::Account;
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
 use spl_token_2022_interface::extension::{
-    default_account_state, interest_bearing_mint, memo_transfer, pausable, transfer_fee, transfer_hook, ExtensionType,
+    default_account_state, interest_bearing_mint, memo_transfer, pausable, transfer_fee, transfer_hook,
+    BaseStateWithExtensions, ExtensionType, StateWithExtensions,
 };
 use spl_token_2022_interface::state::{AccountState, Mint};
 use spl_token_2022_interface::{instruction as token_instruction, ID as TOKEN_2022};
@@ -168,11 +169,19 @@ impl Chain {
         Ok(u64::from_le_bytes(*amount))
     }
 
+    /// A client picks the implementation by the mint's transfer fee config, as `applies` does.
     pub fn documents(&self, mint: &Address, amount: u64, memo: Option<&str>) -> Result<Documents, String> {
+        let data = self.svm.get_account(mint).map(|account| account.data).unwrap_or_default();
+        let types = StateWithExtensions::<Mint>::unpack(&data).and_then(|state| state.get_extension_types());
+        let (implementation, id) = match types.is_ok_and(|types| types.contains(&ExtensionType::TransferFeeConfig)) {
+            true => (definitions::TOKEN_2022_TRANSFER_WITH_FEE, "token2022.transfer.withTransferFee"),
+            false => (definitions::TOKEN_2022_TRANSFER, "token2022.transfer"),
+        };
+
         Documents::compile(
             &[definitions::TOKEN_TRANSFER],
-            &[definitions::TOKEN_2022_TRANSFER],
-            &self.intent(mint, amount, memo),
+            &[implementation],
+            &self.intent(mint, amount, memo).replace("token2022.transfer@", &format!("{id}@")),
             &self.wallets.fee_payer.pubkey(),
         )
     }

@@ -68,6 +68,8 @@ mod verify;
 mod witness;
 
 #[cfg(test)]
+mod message_tests;
+#[cfg(test)]
 mod quote_tests;
 #[cfg(test)]
 mod read_tests;

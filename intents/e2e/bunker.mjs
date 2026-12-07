@@ -91,7 +91,7 @@ expect((await tokenAmount(rpc, bunker.vault, USDC)) === 9_000_000n, "the vault h
 expect(!first.text.includes((await call(SERVICE, `/v1/bunker/${owner}`)).lanes[0].nonce), "the text moves its lane");
 
 console.log("the bunker refuses other text");
-const other = await send({ edit: (call) => ({ ...call, text: call.text.replace("transfer 1 of", "transfer 2 of") }) }).then(
+const other = await send({ edit: (call) => ({ ...call, text: call.text.replace("transfer 1 ", "transfer 2 ") }) }).then(
   () => "",
   (error) => error.message,
 );
@@ -142,7 +142,7 @@ const addLabels = {
 };
 const labelsAdded = await send({ request: addLabels });
 console.log(`  text: ${labelsAdded.text}`);
-expect(labelsAdded.text.includes(`label [${USDC}, ${bob}] as [USDC, Bob]`), "the text of labels.add shows each address in full");
+expect(labelsAdded.text.includes(`label ${USDC}, ${bob} as "USDC", "Bob"`), "the text of labels.add shows each address in full");
 const book = await bookOf(SERVICE, bunker.vault, 2);
 expect(book.address === bunker.book && book.entries.length === 2, "the vault's book holds its 2 labels");
 
@@ -150,7 +150,7 @@ const bobBeforeLabels = await tokenAmount(rpc, bob, USDC);
 const labeledSend = await send();
 console.log(`  text: ${labeledSend.text}`);
 expect(
-  labeledSend.text.includes(`transfer 1 of USDC from ${bunker.vault} to Bob\n\n`),
+  labeledSend.text.includes(`transfer 1 USDC from ${bunker.vault} to Bob\n\n`),
   "the owner's text names USDC and bob by the vault's own labels, and the bunker checks the same text",
 );
 expect((await tokenAmount(rpc, bob, USDC)) - bobBeforeLabels === 1_000_000n, "bob holds 1 USDC more");

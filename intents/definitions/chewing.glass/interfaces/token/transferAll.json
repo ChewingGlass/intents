@@ -11,7 +11,10 @@
         "1.0.1"
       ],
       "chewing.glass/token2022.transferAll": [
-        "1.0.1"
+        "1.1.0"
+      ],
+      "chewing.glass/token2022.transferAll.withTransferFee": [
+        "1.0.0"
       ]
     }
   },

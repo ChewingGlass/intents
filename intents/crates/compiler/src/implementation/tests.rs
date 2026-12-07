@@ -213,7 +213,7 @@ fn a_builder_account_is_readonly_and_never_a_payer() {
 
 #[test]
 fn only_one_builder_account_pays_for_the_stated_intent() {
-    let older = |text: &str| edit(text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.0""#);
+    let older = |text: &str| edit(text, r#""spec": "sdp-intents@1.12""#, r#""spec": "sdp-intents@1.0""#);
     let account = r#"{ "name": "mint", "address": "{inputs.mint}" }"#;
     let payer = r#"{ "name": "mint", "address": "{inputs.mint}", "statedPayer": true }"#;
     let one = edit(TOKEN_2022_TRANSFER, account, payer);
@@ -412,4 +412,33 @@ fn an_owner_hint_names_an_account_of_the_recipe() {
     assert_eq!(ValueRef::try_from(hint.value).unwrap().source, ValueSource::Account);
     assert_eq!(Some(usize::from(ValueRef::try_from(hint.value).unwrap().index)), source);
     assert!(named("{accounts.nothing}").is_err());
+}
+
+/// A hint takes a Token-2022 extension by its name, and needs spec 1.12.
+#[test]
+fn an_owner_hint_names_a_token_2022_extension() {
+    let hint = r#""withoutExtension": "transferFeeConfig""#;
+    let with = |text: &str| edit(TOKEN_2022_TRANSFER, hint, text);
+
+    let compiled = compile_implementation(TOKEN_2022_TRANSFER, &catalog()).unwrap();
+    let implementation = Implementation::parse(&compiled.bytes).unwrap();
+    let [check] = implementation.applies().unwrap() else { panic!("one hint") };
+    assert_eq!(sdp_intents_spec::AppliesKind::try_from(check.kind), Ok(sdp_intents_spec::AppliesKind::LacksExtension));
+    assert_eq!(check.extension(), 1);
+
+    let has = compile_implementation(&with(r#""extension": "transferFeeConfig""#), &catalog()).unwrap();
+    let [check] = Implementation::parse(&has.bytes).unwrap().applies().unwrap() else { panic!("one hint") };
+    assert_eq!(sdp_intents_spec::AppliesKind::try_from(check.kind), Ok(sdp_intents_spec::AppliesKind::HasExtension));
+
+    for text in [
+        r#""extension": "transferFees""#,
+        r#""extension": "transferFeeConfig", "withoutExtension": "transferHook""#,
+        r#""extension": "transferFeeConfig", "discriminator": "01""#,
+    ] {
+        let codes = compile_implementation(&with(text), &catalog()).unwrap_err().codes();
+        assert!(codes.contains(&Code::InvalidValue), "{text}: {codes:?}");
+    }
+
+    let older = edit(TOKEN_2022_TRANSFER, r#""spec": "sdp-intents@1.12""#, r#""spec": "sdp-intents@1.8""#);
+    assert_eq!(compile_implementation(&older, &catalog()).unwrap_err().codes(), [Code::InvalidValue]);
 }

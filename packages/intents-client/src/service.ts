@@ -108,7 +108,8 @@ export interface InterfaceDefinition {
 }
 
 /// A check of `applies`, as the service decompiles it. `message` is what a client shows when it
-/// fails. An amount bound is in base units.
+/// fails. An amount bound is in base units. An extension is a Token-2022 extension by its camelCase
+/// name, such as `transferFeeConfig`.
 export type AppliesCheck = { message?: string } & (
   | { value: string; present: boolean }
   | { value: string; equals: string }
@@ -116,6 +117,8 @@ export type AppliesCheck = { message?: string } & (
   | { value: string; atLeast: string }
   | { value: string; atMost: string }
   | { account: string; owner: string; discriminator?: string }
+  | { account: string; owner: string; extension: string }
+  | { account: string; owner: string; withoutExtension: string }
 );
 
 /// An implementation as `intents/definitions` writes it, with the fields that the playground reads.

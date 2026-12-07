@@ -197,8 +197,8 @@ impl<'a> Documents<'a> {
         };
 
         let holds = match AppliesKind::try_from(applies.kind)? {
-            // An owner hint needs account data, so `Recipe::resolve` checks it.
-            AppliesKind::Owner => true,
+            // An account hint needs account data, so `Recipe::resolve` checks it.
+            AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => true,
             AppliesKind::InputPresent => !optional(value.index)? || self.intent.input(value.index)?.first() == Some(&1),
             AppliesKind::InputAbsent => optional(value.index)? && self.intent.input(value.index)? == [0],
             AppliesKind::InputEquals => {

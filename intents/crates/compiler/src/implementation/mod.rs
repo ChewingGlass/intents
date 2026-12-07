@@ -115,7 +115,7 @@ pub(crate) struct Later {
 }
 
 impl Later {
-    /// An `and`, an `or` or an `ensure` states spec 1.12. Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
+    /// An `and`, an `or`, an `ensure` or an `applies` extension check states spec 1.12. Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
     /// message, an `applies` bound or `notEquals`, or an `applies` message states spec 1.8. Read
     /// bindings state spec 1.7, computed outputs spec 1.6, and a stable build spec 1.5, which add
     /// them. An implementation with events, landed outputs, or outcomes states spec 1.3, which adds

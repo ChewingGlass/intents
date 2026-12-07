@@ -1,6 +1,8 @@
 //! `applies` hints: `{ "account", "owner", "discriminator" }`, `{ "value", "present" }`,
 //! `{ "value", "equals" }`, and from spec 1.8 `{ "value", "notEquals" }`, `{ "value", "atLeast" }` and
-//! `{ "value", "atMost" }`, whose bound is an integer in base units. Each takes an optional `message`
+//! `{ "value", "atMost" }`, whose bound is an integer in base units. From spec 1.12 an owner hint
+//! takes `extension` or `withoutExtension` in place of `discriminator`: a Token-2022 extension that
+//! the account holds or lacks, such as `transferFeeConfig`. Each takes an optional `message`
 //! that a client shows when the check fails. An owner hint names an input or an account of the
 //! recipe, such as a PDA of the input.
 
@@ -55,6 +57,11 @@ impl Build<'_, '_> {
         };
 
         !self.applies_messages.is_empty() || self.applies.iter().any(later)
+    }
+
+    /// Whether a check needs spec 1.12.
+    pub(super) fn checks_extensions(&self) -> bool {
+        self.applies.iter().any(|applies| AppliesKind::try_from(applies.kind).is_ok_and(AppliesKind::is_extension))
     }
 
     pub(super) fn applies_messages(&self) -> &[PoolRefV1] {
@@ -149,6 +156,61 @@ impl Build<'_, '_> {
     fn read_owner_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {
         let value = object.required("account", self.sink).and_then(|account| self.read_owner_subject(&account));
         let owner = object.required("owner", self.sink).and_then(|owner| self.read_literal_address(&owner));
+        let has = object.field("extension");
+        let lacks = object.field("withoutExtension");
+
+        let (kind, extension) = match (has, lacks) {
+            (None, None) => return self.read_discriminator_hint(object, value?, owner?),
+            (Some(node), None) => (AppliesKind::HasExtension, node),
+            (None, Some(node)) => (AppliesKind::LacksExtension, node),
+            (Some(_), Some(node)) => {
+                self.sink.push(Diagnostic::new(
+                    Code::InvalidValue,
+                    &node.pointer,
+                    "a hint takes `extension` or `withoutExtension`, not both",
+                ));
+                return None;
+            }
+        };
+
+        if let Some(node) = object.field("discriminator") {
+            self.sink.push(Diagnostic::new(
+                Code::InvalidValue,
+                &node.pointer,
+                "an extension hint checks no discriminator",
+            ));
+            return None;
+        }
+
+        let extension = self.read_extension(&extension)?;
+        let mut bytes = [0; DISCRIMINATOR_BYTES];
+        bytes.iter_mut().zip(extension.to_le_bytes()).for_each(|(slot, byte)| *slot = byte);
+
+        Some(AppliesV1 {
+            kind: kind.into(),
+            value: value?,
+            owner: owner?,
+            discriminator_len: sdp_intents_spec::EXTENSION_BYTES,
+            discriminator: bytes,
+        })
+    }
+
+    /// A Token-2022 extension by its camelCase name, such as `transferFeeConfig`.
+    fn read_extension(&mut self, node: &Node<'_>) -> Option<u16> {
+        let name = node.str(self.sink)?;
+        let found = sdp_intents_spec::token::EXTENSION_TYPES.iter().find(|(known, _)| *known == name);
+
+        if found.is_none() {
+            self.sink.push(
+                Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{name}` is not a Token-2022 extension"))
+                    .help("write the extension's camelCase name, such as `transferFeeConfig`"),
+            );
+        }
+
+        found.map(|(_, extension)| *extension)
+    }
+
+    fn read_discriminator_hint(&mut self, object: &mut Object<'_>, value: ValueRefV1, owner: u8) -> Option<AppliesV1> {
         let discriminator = match object.field("discriminator") {
             Some(node) => Some(self.read_discriminator(&node)?),
             None => Some(Vec::new()),
@@ -160,8 +222,8 @@ impl Build<'_, '_> {
 
         Some(AppliesV1 {
             kind: AppliesKind::Owner.into(),
-            value: value?,
-            owner: owner?,
+            value,
+            owner,
             discriminator_len: self.fit(discriminator.len(), "bytes of a discriminator")?,
             discriminator: bytes,
         })

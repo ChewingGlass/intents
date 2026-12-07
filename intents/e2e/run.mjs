@@ -548,14 +548,14 @@ try {
     undefined,
     sender.address,
   );
-  const printsLabels = labeled.message.includes(`transfer 1 of ${USDC} ("USDC") from ${sender.address} to ${receiver.address} ("Receiver")\n\n`);
+  const printsLabels = labeled.message.includes(`transfer 1 USDC from ${sender.address} to Receiver\n\n`);
   expect(
     printsLabels,
     `a request that names the sender's book prints its labels, and every verifier renders the same${printsLabels ? "" : `:\n${labeled.message}`}`,
   );
   const unlabeled = await service("/v1/prepare", plan(payer, labeledTransfer));
   expect(
-    unlabeled.message.includes(`transfer 1 of ${USDC} from ${sender.address} to ${receiver.address}\n\n`),
+    unlabeled.message.includes(`transfer 1 ${USDC} from ${sender.address} to ${receiver.address}\n\n`),
     "a request that names no book prints each address in full: a publisher's list never labels a message",
   );
 

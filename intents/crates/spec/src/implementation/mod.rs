@@ -55,7 +55,7 @@ pub use stated_signers::{StatedSigners, StatedSignersDocV1};
 pub use view::Implementation;
 pub use wire::{
     AccountV1, AppliesKind, AppliesV1, Encoding, ImplementationDocV1, InstructionV1, OutputBindingV1, RecipeKind,
-    SegmentV1,
+    SegmentV1, EXTENSION_BYTES,
 };
 
 #[cfg(test)]

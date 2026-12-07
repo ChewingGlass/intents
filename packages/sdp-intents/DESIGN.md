@@ -10,7 +10,7 @@ lists the gates for production.
 Intents fix a set of security and convenience problems, in SDP and across Solana.
 
 1. **A transaction proves its message.** A signer reads one message for each transaction, such as
-   `transfer 100 of <mint> from A to B`. `verify_intent` and `assert_intent` in the same
+   `transfer 100 <mint> from A to B`. `verify_intent` and `assert_intent` in the same
    transaction prove it (4.6).
 2. **A protocol ABI change does not break SDP.** The instruction logic is in a builder onchain,
    ideally in the target program (4.2).
@@ -198,14 +198,15 @@ The compiler enforces two coverage rules. Lint fails on either.
 
 ```json
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transfer",
   "version": "1.0.0",
   "cluster": "mainnet",
   "implements": "chewing.glass/token.transfer@^1",
-  "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }],
-  "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",
+  "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                "withoutExtension": "transferFeeConfig" }],
+  "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}[; memo {inputs.memo}]",
   "recipe": {
     "kind": "program",
     "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
@@ -381,7 +382,7 @@ content a plan.
   "land": "inOrder",
   "steps": [{
     "signs": "transaction",
-    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 of 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet",
+    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet",
     "intents": [{ "display": "Send 100 PYUSD to 9aBc…", "digests": { "…": "…" }, "builder": { "program": "2gMF…" }, "verify": 0, "span": { "start": 2, "end": 4 } }],
     "signers": [{ "address": "KoRa…", "role": "payer:fee" }, { "address": "7xKX…", "role": "input:from" }],
     "priorityFeeLamports": "5000",
@@ -452,6 +453,7 @@ all must hold. An owner hint names an input or an account of the recipe, such as
 | :-- | :-- |
 | Owner | `{ "account": "{inputs.mint}", "owner": "…" }` |
 | Owner and discriminator | The owner, and data that starts with `"discriminator"`, at most 8 bytes |
+| Token-2022 extension, spec 1.12 | The owner, and `"extension": "transferFeeConfig"` or `"withoutExtension": "transferFeeConfig"`: the account holds, or does not hold, that extension |
 | Input present | `{ "value": "{inputs.memo}", "present": false }` |
 | Input equals | `{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }` |
 | Input not equals, spec 1.8 | `{ "value": "{inputs.sell}", "notEquals": "11111111111111111111111111111111" }` |
@@ -1865,8 +1867,9 @@ versions add these parts:
 Spec 1.10 adds `StatedSignersDocV1` after an implementation's declarations, and
 `InterfaceWitnessesV1` after an interface's keywords. Spec 1.11 adds `InterfaceIntentChecksV1` after
 the witness sources. Each `IntentCheckV1` holds three indexes into the read's own outputs. Spec 1.12
-adds the compute nodes `13` to `15` and no part. An implementation that uses one writes every earlier
-part, empty when it has none.
+adds the compute nodes `13` to `15`, and the `applies` hints `8` has extension and `9` lacks
+extension, which hold a Token-2022 extension type as a `u16` in `discriminator`. It adds no part. An
+implementation that uses one writes every earlier part, empty when it has none.
 
 A document states the lowest minor version that holds its fields, so a document with no extension
 stays at 1.0.
@@ -2029,7 +2032,12 @@ versions after the change, or the head or the authority that it replaces.
 | :-- | :-- | :-- |
 | `system.token.transfer` | Static | Native SOL: the System program as the mint, selected by an `equals` hint |
 | `splToken.transfer` | Static | An SPL Token mint, with no memo |
-| `token2022.transfer` | Builder | A Token-2022 mint |
+| `token2022.transfer` | Builder | A Token-2022 mint without a transfer fee config |
+| `token2022.transfer.withTransferFee` | Builder | A Token-2022 mint with a transfer fee config. The message adds `less transfer fee that mint withholds`. |
+
+An extension hint picks the Token-2022 implementation, and `verify_intent` checks it again. A mint
+gets its extensions before it is initialized, so a mint without a transfer fee config never gets one.
+`token2022.transferAll` and `token2022.transferAll.withTransferFee` split the same way.
 
 The builder library's `token2022` module handles each extension, and `token-2022-builder` calls
 it. No interface names an extension.

@@ -1,0 +1,37 @@
+{
+  "spec": "sdp-intents@1.12",
+  "kind": "implementation",
+  "id": "chewing.glass/token2022.transfer.withTransferFee",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "annotations": { "builder": "The address is the id of the token-2022-builder program. The program is not deployed yet." },
+  "applies": [
+    { "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "extension": "transferFeeConfig" }
+  ],
+  "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds[; memo {inputs.memo}]",
+  "recipe": {
+    "kind": "program",
+    "program": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
+    "accounts": [
+      { "name": "mint", "address": "{inputs.mint}" },
+      { "name": "from", "address": "{inputs.from}" },
+      { "name": "to", "address": "{inputs.to}" },
+      { "name": "source", "address": { "ata": { "owner": "{inputs.from}", "mint": "{inputs.mint}", "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" } } },
+      { "name": "destination", "address": { "ata": { "owner": "{inputs.to}", "mint": "{inputs.mint}", "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" } } }
+    ],
+    "data": [
+      { "value": "bd1c9adb8ca2623c", "encoding": "hex" },
+      { "value": "{inputs.amount}", "encoding": "u64le" },
+      { "value": "{inputs.memo}", "encoding": "borsh" },
+      { "value": "{builder.bumps}", "encoding": "borsh" }
+    ]
+  },
+  "postConditions": [
+    { "invokesOnly": [
+        "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+        "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"
+      ] }
+  ]
+}

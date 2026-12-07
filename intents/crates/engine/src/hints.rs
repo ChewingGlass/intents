@@ -1,6 +1,6 @@
-//! Checks the owner hints of `applies`: the account that a hint names is owned by the program it
-//! names, and its data starts with the discriminator. A hint selects the implementation, and an intent that
-//! breaks it is refused before any simulation.
+//! Checks the account hints of `applies`: the account that a hint names is owned by the program it
+//! names, and its data starts with the discriminator, or holds or lacks a Token-2022 extension. A
+//! hint selects the implementation, and an intent that breaks it is refused before any simulation.
 
 use sdp_intents_spec::wire::AppliesV1;
 use sdp_intents_spec::{Address, AppliesKind, ValueRef};
@@ -44,9 +44,7 @@ impl Documents<'_> {
         let mut missing = HintAccounts::default();
 
         for (applies, index) in self.implementation.applies()?.iter().zip(0u8..) {
-            if AppliesKind::try_from(applies.kind)? != AppliesKind::Owner {
-                continue;
-            }
+            let Some(check) = AccountCheck::of(AppliesKind::try_from(applies.kind)?) else { continue };
 
             let address = match context.address(ValueRef::try_from(applies.value)?) {
                 Ok(address) => address,
@@ -55,7 +53,7 @@ impl Documents<'_> {
             };
 
             match chain.account(address) {
-                Some(account) if hint_holds(&context, applies, account.owner, account.data)? => {}
+                Some(account) if check.holds(&context, applies, account.owner, account.data)? => {}
                 Some(_) => return Err(EngineError::AppliesFailed { applies: index }),
                 None => missing.push(address),
             }
@@ -65,15 +63,52 @@ impl Documents<'_> {
     }
 }
 
-fn hint_holds<C: Chain>(
-    context: &Context<'_, C>,
-    applies: &AppliesV1,
-    owner: &Address,
-    data: &[u8],
-) -> Result<bool, EngineError> {
-    let discriminator = applies.discriminator.get(..usize::from(applies.discriminator_len)).unwrap_or_default();
+/// What an account hint checks in the account's data.
+#[derive(Clone, Copy)]
+enum AccountCheck {
+    Discriminator,
+    HasExtension,
+    LacksExtension,
+}
 
-    Ok(owner == context.static_address(applies.owner)? && data.starts_with(discriminator))
+impl AccountCheck {
+    fn of(kind: AppliesKind) -> Option<Self> {
+        match kind {
+            AppliesKind::Owner => Some(Self::Discriminator),
+            AppliesKind::HasExtension => Some(Self::HasExtension),
+            AppliesKind::LacksExtension => Some(Self::LacksExtension),
+            AppliesKind::InputPresent
+            | AppliesKind::InputAbsent
+            | AppliesKind::InputEquals
+            | AppliesKind::InputNotEquals
+            | AppliesKind::InputAtLeast
+            | AppliesKind::InputAtMost => None,
+        }
+    }
+
+    /// A Token-2022 account that does not parse holds no extension and lacks none.
+    fn holds<C: Chain>(
+        self,
+        context: &Context<'_, C>,
+        applies: &AppliesV1,
+        owner: &Address,
+        data: &[u8],
+    ) -> Result<bool, EngineError> {
+        if owner != context.static_address(applies.owner)? {
+            return Ok(false);
+        }
+
+        let extension = || sdp_intents_spec::token::holds_extension(owner, data, applies.extension());
+
+        Ok(match self {
+            Self::Discriminator => {
+                let length = usize::from(applies.discriminator_len);
+                data.starts_with(applies.discriminator.get(..length).unwrap_or_default())
+            }
+            Self::HasExtension => extension() == Some(true),
+            Self::LacksExtension => extension() == Some(false),
+        })
+    }
 }
 
 #[cfg(test)]

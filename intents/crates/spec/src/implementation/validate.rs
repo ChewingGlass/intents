@@ -12,11 +12,13 @@ use super::read_bindings::ReadBindingsDocV1;
 use super::segment::Segment;
 use super::shielded::ShieldedEntry;
 use super::view::Implementation;
-use super::wire::{AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, SegmentV1, MAX_DISCRIMINATOR};
+use super::wire::{
+    AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, SegmentV1, EXTENSION_BYTES, MAX_DISCRIMINATOR,
+};
 use crate::counts::{check_index, Counts};
 use crate::{
     CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, BUILD_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
-    EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
+    ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
 };
 
 impl Implementation<'_> {
@@ -273,7 +275,8 @@ impl Implementation<'_> {
     }
 }
 
-/// A bound check holds its whole bound, and needs spec 1.8, as `InputNotEquals` does.
+/// A bound check holds its whole bound, and needs spec 1.8, as `InputNotEquals` does. An extension
+/// check holds its 2-byte type, and needs spec 1.12.
 fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<(), SpecError> {
     let value = ValueRef::try_from(applies.value)?;
     let kind = AppliesKind::try_from(applies.kind)?;
@@ -283,8 +286,12 @@ fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<
         return Err(SpecError::BadCode);
     }
 
+    if kind.is_extension() && (spec_minor < ENSURE_MINOR || applies.discriminator_len != EXTENSION_BYTES) {
+        return Err(SpecError::BadCode);
+    }
+
     match kind {
-        AppliesKind::Owner => {
+        AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
             counts.check_value(value)?;
             check_index(applies.owner, counts.addresses)
         }
@@ -332,6 +339,24 @@ mod tests {
         assert!(Implementation::parse(&fixture.build()).is_ok());
 
         fixture.post_conditions = vec![PostConditionV1 { programs: RangeV1 { first: 0, count: 1 }, ..condition }];
+        assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
+    }
+
+    /// The fixture states spec 1.3, which has no extension check.
+    #[test]
+    fn refuses_an_extension_check_before_spec_1_12() {
+        let mut fixture = Fixture::system_transfer();
+        let extension = crate::AppliesV1 {
+            kind: crate::AppliesKind::LacksExtension.into(),
+            value: ValueRefV1 { source: 1, index: 0 },
+            owner: 0,
+            discriminator_len: crate::EXTENSION_BYTES,
+            discriminator: [1, 0, 0, 0, 0, 0, 0, 0],
+        };
+        fixture.applies = vec![crate::AppliesV1 { kind: crate::AppliesKind::Owner.into(), ..extension }];
+        assert!(Implementation::parse(&fixture.build()).is_ok());
+
+        fixture.applies = vec![extension];
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
 

@@ -97,6 +97,10 @@ wire_code! {
         InputAtLeast = 6,
         /// The unsigned input is at most the bound, in base units.
         InputAtMost = 7,
+        /// Spec 1.12 adds the next two. The account is owned by `owner` and holds, or does not hold,
+        /// the Token-2022 extension that `AppliesV1::extension` names.
+        HasExtension = 8,
+        LacksExtension = 9,
     }
 }
 
@@ -104,6 +108,11 @@ impl AppliesKind {
     /// Whether the kind compares an input with the `u64` bound that `AppliesV1::bound` holds.
     pub fn is_bound(self) -> bool {
         matches!(self, Self::InputAtLeast | Self::InputAtMost)
+    }
+
+    /// Whether the kind reads a Token-2022 extension type from `AppliesV1::extension`.
+    pub fn is_extension(self) -> bool {
+        matches!(self, Self::HasExtension | Self::LacksExtension)
     }
 }
 
@@ -149,7 +158,8 @@ pub struct AppliesV1 {
     /// `InputNotEquals`.
     pub owner: u8,
     pub discriminator_len: u8,
-    /// An owner check's discriminator, or a bound check's bound as a little-endian `u64`.
+    /// An owner check's discriminator, a bound check's bound as a little-endian `u64`, or an
+    /// extension check's type as a little-endian `u16`.
     pub discriminator: [u8; 8],
 }
 
@@ -158,7 +168,17 @@ impl AppliesV1 {
     pub fn bound(&self) -> u64 {
         u64::from_le_bytes(self.discriminator)
     }
+
+    /// The extension type of `HasExtension` and `LacksExtension`, as Token-2022 numbers it.
+    pub fn extension(&self) -> u16 {
+        let [low, high, ..] = self.discriminator;
+
+        u16::from_le_bytes([low, high])
+    }
 }
+
+/// The bytes of an extension check's type, as `AppliesV1::discriminator_len` counts them.
+pub const EXTENSION_BYTES: u8 = 2;
 
 /// `payload` holds the source data, laid out as `AddressSource` reads it.
 #[repr(C)]

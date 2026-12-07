@@ -157,6 +157,7 @@ struct Hint {
     address: Option<sdp_intents_spec::Address>,
     discriminator: Vec<u8>,
     bound: u64,
+    extension: u16,
 }
 
 impl Hint {
@@ -169,6 +170,7 @@ impl Hint {
             address: addresses.get(usize::from(applies.owner)).copied(),
             discriminator: applies.discriminator.get(..length)?.to_vec(),
             bound: applies.bound(),
+            extension: applies.extension(),
         })
     }
 
@@ -191,7 +193,19 @@ impl Hint {
                 let shared = self.discriminator.len().min(other.discriminator.len());
                 self.address != other.address || self.discriminator.get(..shared) != other.discriminator.get(..shared)
             }
-            (AppliesKind::Owner, _)
+            (AppliesKind::HasExtension, AppliesKind::LacksExtension)
+            | (AppliesKind::LacksExtension, AppliesKind::HasExtension) => {
+                self.address != other.address || self.extension == other.extension
+            }
+            (AppliesKind::HasExtension | AppliesKind::LacksExtension, AppliesKind::Owner) => {
+                self.address != other.address
+            }
+            (AppliesKind::Owner, AppliesKind::HasExtension | AppliesKind::LacksExtension) => {
+                self.address != other.address
+            }
+            (AppliesKind::HasExtension, _)
+            | (AppliesKind::LacksExtension, _)
+            | (AppliesKind::Owner, _)
             | (AppliesKind::InputPresent, _)
             | (AppliesKind::InputAbsent, _)
             | (AppliesKind::InputEquals, _)

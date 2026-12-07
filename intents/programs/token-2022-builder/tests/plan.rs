@@ -71,6 +71,7 @@ fn a_transfer_fee_is_withheld_from_what_the_recipient_receives() {
     let withheld = u64::from(state.get_extension::<TransferFeeAmount>().unwrap().withheld_amount);
 
     assert_eq!(sent.plan.intents[0].builder_simulations, 1);
+    assert!(sent.plan.message.contains(", less transfer fee that mint withholds\n"), "{}", sent.plan.message);
     assert_eq!(chain.token_amount(&ata(&chain.wallets.from.pubkey(), &mint)), Ok(FUNDED - AMOUNT));
     assert_eq!(state.base.amount, AMOUNT - 2_500);
     assert_eq!(withheld, 2_500);

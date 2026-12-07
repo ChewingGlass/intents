@@ -146,6 +146,16 @@ pub(super) fn caret(lowest: SemverV1) -> String {
     }
 }
 
+fn extension_hint(account: Value, owner: Value, key: &str, extension: u16) -> Result<Value, DecompileError> {
+    let name = sdp_intents_spec::token::EXTENSION_TYPES
+        .iter()
+        .find(|(_, known)| *known == extension)
+        .map(|(name, _)| *name)
+        .ok_or(SpecError::BadCode)?;
+
+    Ok(object([("account", account), ("owner", owner), (key, Value::from(name))]))
+}
+
 fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -> Result<Value, DecompileError> {
     let value = Value::from(names.reference(ValueRef::try_from(applies.value)?)?);
     let address = || names.address(applies.owner).map(Value::from);
@@ -168,6 +178,8 @@ fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -
         AppliesKind::InputNotEquals => object([("value", value), ("notEquals", address()?)]),
         AppliesKind::InputAtLeast => object([("value", value), ("atLeast", bound())]),
         AppliesKind::InputAtMost => object([("value", value), ("atMost", bound())]),
+        AppliesKind::HasExtension => extension_hint(value, address()?, "extension", applies.extension())?,
+        AppliesKind::LacksExtension => extension_hint(value, address()?, "withoutExtension", applies.extension())?,
     };
 
     Ok(match (hint, message) {
