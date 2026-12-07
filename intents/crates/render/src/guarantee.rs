@@ -4,7 +4,8 @@
 //! Each sentence states only what the registry's guards check (`sdp-intents-guards`). A bound holds on the
 //! accounts that the intent's instructions can change, so a sentence about the state of accounts,
 //! such as a delegate, names the accounts that the intent writes. The guards of a remote build do not
-//! check an account of a kind that they do not know, so its list ends with [`REMOTE_BUILD`].
+//! check an account of a kind that they do not know, so a sentence that counts accounts by kind names
+//! the known kinds, and the list ends with [`REMOTE_BUILD`].
 
 use alloc::format;
 use alloc::string::{String, ToString};
@@ -110,14 +111,16 @@ impl<C: Chain> Values<'_, '_, C> {
             CheckKind::NoOtherOutflows => self.no_other_outflows(&address(first)?, all)?,
             CheckKind::NoAuthorityChange => {
                 let account = address(first)?;
-                let passed =
-                    match all.iter().any(|condition| condition.check.check == u8::from(CheckKind::SetsAuthority)) {
-                        true => " that this intent does not pass on",
-                        false => "",
-                    };
+                let sets = all.iter().any(|condition| condition.check.check == u8::from(CheckKind::SetsAuthority));
+                let (known, passed) = match (self.built_remotely()?, sets) {
+                    (false, false) => ("", ""),
+                    (false, true) => ("", " that this intent does not pass on"),
+                    (true, false) => (" that the registry knows", ""),
+                    (true, true) => (" that the registry knows", " and that this intent does not pass on"),
+                };
 
                 format!(
-                    "{} keeps its {} authorities{passed}, and {}",
+                    "{} keeps its {} authorities{known}{passed}, and {}",
                     self.name(&account),
                     self.authority_kinds()?,
                     self.token_authorities(&account, all)?
@@ -181,10 +184,20 @@ impl<C: Chain> Values<'_, '_, C> {
             false => String::new(),
         };
 
+        let known = match self.built_remotely()? {
+            true => " of a known kind",
+            false => "",
+        };
+
         Ok(format!(
-            "No {other}SOL or token leaves {}, nor SOL from an account that it can withdraw or close{rent}{authorities}",
+            "No {other}SOL or token leaves {}, nor SOL from an account{known} that it can withdraw or close{rent}{authorities}",
             self.name(from)
         ))
+    }
+
+    /// Whether an endpoint built the span, whose guards do not check an account of an unknown kind.
+    fn built_remotely(&self) -> Result<bool, RenderError> {
+        Ok(remote_build(self.recipe.implementation().recipe()?).is_some())
     }
 
     /// The native kinds whose authorities rule 3 keeps, then the kinds that the implementation

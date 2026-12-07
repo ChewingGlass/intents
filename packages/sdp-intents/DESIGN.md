@@ -170,8 +170,11 @@ System program as a mint, renders as `SOL` in every text. `invokesOnly` names Sy
 Token-2022, ATA, Memo, Stake, Compute Budget, Address Lookup Table, the upgradeable loader, and the
 SDP registry by name, and any other program by its label or its address.
 
-The list of a remote recipe, of instructions or of a transaction, ends with `A remote service built
-this transaction, and nothing checks the accounts of kinds that the registry does not know` (4.16).
+The guards of a remote recipe, of instructions or of a transaction, do not check an account of an
+unknown kind (4.16). So its `noOtherOutflows` reads `an account of a known kind that it can withdraw
+or close`, and its `noAuthorityChange` reads `authorities that the registry knows`. Its list ends
+with `A remote service built this transaction, and nothing checks the accounts of kinds that the
+registry does not know`.
 
 `keywords` lists at most 8 words that find the interface besides its verb, such as `earn` for
 `vault.deposit`. Each is 1 to 24 lowercase letters or spaces, listed once, and not the verb. Nobody
