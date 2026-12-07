@@ -1,0 +1,83 @@
+import { base58, fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
+import type { LabelEntry } from "@sdp/intents-client/service";
+
+import { dataView, hash, utf8 } from "@/devnet/bytes";
+import { fail } from "@/devnet/errors";
+import { accountInfo } from "@/devnet/rpc";
+import { programAddress } from "@/devnet/verifier";
+
+// biome-ignore lint/security/noSecrets: This is a public program address.
+const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
+const LABELS_V1 = [87, 209, 80, 56, 189, 153, 126, 248];
+const HEADER_BYTES = 109;
+const KIND_BYTES = 32;
+const ENTRY_BYTES = 64;
+const decoder = new TextDecoder("utf-8", { fatal: true });
+
+function malformed(): never {
+  return fail({ kind: "wallet", reason: "The registry label account is invalid." });
+}
+
+function parseLabels(bytes: Uint8Array, owner: string, nameHash: Uint8Array): LabelEntry[] {
+  const kinds = bytes[104];
+  if (
+    bytes.length < HEADER_BYTES ||
+    kinds === undefined ||
+    !LABELS_V1.every((byte, index) => byte === bytes[index]) ||
+    base58(bytes.subarray(8, 40)) !== owner ||
+    base58(bytes.subarray(40, 72)) !== owner ||
+    !nameHash.every((byte, index) => byte === bytes[72 + index])
+  )
+    return malformed();
+
+  const count = dataView(bytes).getUint32(105, true);
+  const entries = HEADER_BYTES + kinds * KIND_BYTES;
+  if (bytes.length !== entries + count * ENTRY_BYTES) return malformed();
+
+  const kindNames = Array.from({ length: kinds }, (_, index) => {
+    const start = HEADER_BYTES + index * KIND_BYTES;
+    const length = bytes[start];
+    if (length === undefined || length === 0 || length >= KIND_BYTES) return malformed();
+
+    const kind = decoder.decode(bytes.subarray(start + 1, start + 1 + length));
+    return /^[a-z0-9.]+$/.test(kind) ? kind : malformed();
+  });
+
+  return Array.from({ length: count }, (_, index) => {
+    const start = entries + index * ENTRY_BYTES;
+    const kind = kindNames[bytes[start + 32] ?? -1];
+    const length = bytes[start + 33];
+    if (kind === undefined || length === undefined || length === 0 || length > 30)
+      return malformed();
+
+    const label = decoder.decode(bytes.subarray(start + 34, start + 34 + length));
+    if (label.trim() !== label || !/^[ -~]+$/.test(label) || /[|{}]/.test(label))
+      return malformed();
+
+    return { address: base58(bytes.subarray(start, start + 32)), label, kind };
+  });
+}
+
+async function registryLabels(owner: string, name: string): Promise<LabelEntry[]> {
+  const nameHash = await hash(utf8(name));
+  const address = await programAddress(REGISTRY, [utf8("labels"), fromBase58(owner), nameHash]);
+  const account = await accountInfo(address);
+  if (account === null) return [];
+
+  if (account.owner !== REGISTRY || account.data[1] !== "base64") return malformed();
+
+  return parseLabels(fromBase64(account.data[0]), owner, nameHash);
+}
+
+export async function readBook(vault: string) {
+  const labels = await registryLabels(vault, "");
+  return labels.map(({ address, label, kind }) => ({ address, name: label, kind }));
+}
+
+export async function readLabelList(id: string): Promise<LabelEntry[]> {
+  const [organization, name, extra] = id.split("/");
+  if (!organization || !name || extra !== undefined) return malformed();
+
+  const owner = await programAddress(REGISTRY, [utf8("org"), await hash(utf8(organization))]);
+  return registryLabels(owner, name);
+}

@@ -4,7 +4,14 @@
 
 import type { BoundValue, InterfaceDefinition } from "@sdp/intents-client/service";
 
-import { capitalized, type Input, referencedInput, roleOf, words } from "./inputs";
+import {
+  capitalized,
+  type Input,
+  referencedInput,
+  roleOf,
+  statedReadInputs,
+  words,
+} from "./inputs";
 import { SCOPE_LABEL_KIND } from "./live";
 import { withoutVersion } from "./offered";
 import { hintOf, IMPLEMENTATION_TYPE, type SlotType, slotTypeOf } from "./slot-type";
@@ -29,6 +36,7 @@ export interface OptionStep {
   words: string[];
   slot: SlotStep;
   fallback: string;
+  required?: true;
 }
 
 export interface Phrase {
@@ -133,25 +141,57 @@ function inputOptions(definition: InterfaceDefinition, named: ReadonlySet<string
   });
 }
 
+function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
+  const stated = statedReadInputs(definition);
+  return definition.inputs.flatMap((input): OptionStep[] => {
+    if (!stated.has(input.name)) return [];
+
+    const type = slotTypeOf(input);
+    if (type === null) return [];
+
+    const needsOutput =
+      type.unit !== null && "mint" in type.unit && type.unit.mint.startsWith("{outputs.");
+    const slot = slotStep(
+      input.name,
+      input.name,
+      needsOutput ? { ...type, kind: "integer", unit: null } : type
+    );
+    return [{ words: wordsIn(words(input.name)), slot, fallback: "required", required: true }];
+  });
+}
+
 /// Each read input that the interface leaves unbound, which takes the read interface's default.
 function readOptions(
   definition: InterfaceDefinition,
   definitions: ReadonlyMap<string, InterfaceDefinition>
 ): OptionStep[] {
-  return (definition.reads ?? []).flatMap((read) => {
-    const readDefinition = definitions.get(withoutVersion(read.interface));
-    const unbound = (readDefinition?.inputs ?? []).filter((input) => !(input.name in read.inputs));
-
-    return unbound.flatMap((input): OptionStep[] => {
-      const type = slotTypeOf(input);
-      if (type === null) return [];
-
-      const slot = slotStep(`${read.name}.${input.name}`, input.name, type);
-      return [
-        { words: wordsIn(words(input.name)), slot, fallback: fallbackText(input.default ?? null) },
-      ];
-    });
+  const stated = statedReadInputs(definition);
+  const used = definition.inputs.flatMap((input) => {
+    const role = roleOf(input);
+    return role.kind === "read" && !stated.has(input.name) ? [role.read] : [];
   });
+  return (definition.reads ?? [])
+    .filter((read) => used.includes(read.name))
+    .flatMap((read) => {
+      const readDefinition = definitions.get(withoutVersion(read.interface));
+      const unbound = (readDefinition?.inputs ?? []).filter(
+        (input) => !(input.name in read.inputs)
+      );
+
+      return unbound.flatMap((input): OptionStep[] => {
+        const type = slotTypeOf(input);
+        if (type === null) return [];
+
+        const slot = slotStep(`${read.name}.${input.name}`, input.name, type);
+        return [
+          {
+            words: wordsIn(words(input.name)),
+            slot,
+            fallback: fallbackText(input.default ?? null),
+          },
+        ];
+      });
+    });
 }
 
 const VIA_OPTION: OptionStep = {
@@ -193,6 +233,7 @@ export function phraseOf(
     steps: [...steps, ...appended],
     options: [
       ...inputOptions(definition, named),
+      ...statedReadOptions(definition),
       ...readOptions(definition, definitions),
       VIA_OPTION,
     ],

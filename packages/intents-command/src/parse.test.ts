@@ -132,9 +132,9 @@ describe("parse", () => {
       freezeAuthority: "",
       supply: "5",
     });
-    expect(read("swap 1 sol for devusdc pool orca slippage bps 50").values).toMatchObject({
+    expect(read("swap 1 sol for devusdc pool orca min out 0.5").values).toMatchObject({
       pool: "Orca SOL/devUSDC",
-      "quote.slippageBps": "50",
+      minOut: "0.5",
     });
   });
 

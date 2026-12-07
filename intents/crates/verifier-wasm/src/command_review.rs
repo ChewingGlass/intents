@@ -1,5 +1,7 @@
 use base64::Engine as _;
-use sdp_intents_bunker_text::{bunker_message_suffix, BunkerNonces, BunkerRent, Lane, LaneNonce, RelayFee};
+use sdp_intents_bunker_text::{
+    bunker_message_suffix, BunkerNonces, BunkerRent, ExecutionCommitment, Lane, LaneNonce, RelayFee,
+};
 use sdp_intents_bunker_wire::{Invocation, VersionIds};
 use sdp_intents_check_call::bunker::{compact_payload, wallet_lookup_address, RelayedCall};
 use sdp_intents_compiler::Catalog;
@@ -41,7 +43,7 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
         return Ok(Review::Fetch(missing));
     }
 
-    let documents = verified.versions.documents(state)?;
+    let documents = verified.versions.documents(state.input)?;
     let check = verified.expand(&documents)?;
     let call =
         LandedCall::parse(&check, &verified.accounts).map_err(error)?.ok_or("the relay has no registry check")?;
@@ -58,11 +60,13 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
 
     let catalog = documents.bind_request(Catalog::default(), &intent, expected)?;
     let catalog = match nested {
-        Some(nested) => nested.versions.documents(state)?.bind_request(catalog, &nested.intent, nested.expected)?,
+        Some(nested) => {
+            nested.versions.documents(state.input)?.bind_request(catalog, &nested.intent, nested.expected)?
+        }
         None => catalog,
     };
     let payers = Payers { fee: &transaction.fee_payer, rent: &state.addresses.vault };
-    let expected = match base_unit_request(state, &catalog, expected, payers)? {
+    let expected = match base_unit_request(state.input, &catalog, expected, payers)? {
         AmountReview::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
         AmountReview::Request(expected) => expected,
     };
@@ -88,7 +92,9 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
         return Err("only new signer inputs of the requested intent may co-sign".to_owned());
     }
 
-    let reviewed = Execution { call: &call, transaction: &transaction, relay: &relay, co_signers };
+    let relay_tokens = relay.payment.and_then(|payment| payment.token_accounts);
+    let commitment = ExecutionCommitment::new(&check, &verified.accounts, relay_tokens.as_ref()).map_err(error)?;
+    let reviewed = Execution { call: &call, transaction: &transaction, relay: &relay, co_signers, commitment };
     verified.review(state, request, &reviewed)
 }
 
@@ -119,6 +125,7 @@ struct Execution<'a> {
     transaction: &'a Transaction,
     relay: &'a RelayedCall,
     co_signers: Vec<Address>,
+    commitment: ExecutionCommitment,
 }
 
 struct Draft {
@@ -183,7 +190,7 @@ impl Draft {
     }
 
     fn review(&self, state: &ReviewState<'_>, request: &Value, execution: &Execution<'_>) -> Result<Review, String> {
-        let Execution { call, transaction, relay, co_signers } = execution;
+        let Execution { call, transaction, relay, co_signers, commitment: check_commitment } = execution;
         let book = labels_address(&state.addresses.vault, "").map_err(error)?;
         if call.book().is_some_and(|used| used != book) {
             return Err("the execute uses another vault's label book".to_owned());
@@ -192,7 +199,8 @@ impl Draft {
         let window = state.window(self.issued_at, call.expires_at())?;
         let rent = BunkerRent { max_lamports: call.check_rent_cap() };
         let fee = relay_fee(request, relay, transaction.signers().len())?;
-        let suffix = bunker_message_suffix(state.cluster, &self.nonce, window, Some(&rent), fee.as_ref());
+        let suffix =
+            bunker_message_suffix(state.cluster, &self.nonce, window, Some(&rent), fee.as_ref(), check_commitment);
         let mut accounts = AccountMap::default();
         for (address, account) in &state.input.accounts {
             accounts.insert_fetched(&[*address], vec![account.clone()]);
@@ -204,7 +212,7 @@ impl Draft {
                 "text": format!("{}{suffix}", rendered.text),
                 "nonce": self.nonce.text(),
                 "display": rendered.display,
-                "guarantees": rendered.guarantees,
+                "guarantees": rendered.guarantees.iter().cloned().chain(check_commitment.price_lines()).collect::<Vec<_>>(),
                 "keptOutputs": rendered.kept_outputs.iter().map(|entry| json!({
                     "name": entry.name, "kind": entry.kind, "value": entry.value,
                 })).collect::<Vec<_>>(),

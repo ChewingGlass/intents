@@ -30,7 +30,11 @@ let malicious = false;
 /// same call seconds apart, and Jupiter's public API limits its rate. The planner checks a reused
 /// answer as it checks any answer, and the registry's guards bound what it can do.
 const ANSWER_LIFETIME_MS = 15_000;
+const MAX_BODY_BYTES = 64 * 1024;
+const MAX_CACHED_ANSWERS = 128;
+const MAX_ACTIVE_REQUESTS = 8;
 const recent = new Map();
+let activeRequests = 0;
 
 /// Jupiter's public API limits its rate, so a 429 waits and tries again. Any other failure names
 /// Jupiter's status and answer.
@@ -131,13 +135,44 @@ function reply(response, status, body) {
   response.end(JSON.stringify(body));
 }
 
-createServer(async (request, response) => {
+async function readBody(request) {
   const chunks = [];
-  for await (const chunk of request) chunks.push(chunk);
+  let size = 0;
+
+  for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+    size += chunk.length;
+    if (size > MAX_BODY_BYTES) {
+      request.resume();
+      throw httpError(413, "request body is too large");
+    }
+
+    chunks.push(chunk);
+  }
 
   try {
-    const body = chunks.length > 0 ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+    return size ? JSON.parse(Buffer.concat(chunks).toString("utf8")) : {};
+  } catch {
+    throw httpError(400, "request body is not valid JSON");
+  }
+}
 
+function trimCache(now) {
+  for (const [key, entry] of recent) {
+    if (now - entry.at >= ANSWER_LIFETIME_MS) recent.delete(key);
+  }
+
+  if (recent.size >= MAX_CACHED_ANSWERS) recent.delete(recent.keys().next().value);
+}
+
+createServer(async (request, response) => {
+  if (activeRequests >= MAX_ACTIVE_REQUESTS) {
+    request.resume();
+    return reply(response, 503, { error: "adapter is busy" });
+  }
+
+  activeRequests += 1;
+  try {
+    const body = await readBody(request);
     if (request.method === "POST" && request.url === "/jupiter") {
       const key = JSON.stringify({ body, malicious });
       const reused = recent.get(key);
@@ -145,7 +180,9 @@ createServer(async (request, response) => {
       if (reused && Date.now() - reused.at < ANSWER_LIFETIME_MS) return reply(response, 200, reused.answer);
 
       const answered = await answer(body);
-      recent.set(key, { at: Date.now(), answer: answered });
+      const now = Date.now();
+      trimCache(now);
+      recent.set(key, { at: now, answer: answered });
 
       return reply(response, 200, answered);
     }
@@ -161,5 +198,7 @@ createServer(async (request, response) => {
     reply(response, 404, { error: `no route ${request.method} ${request.url}` });
   } catch (error) {
     reply(response, error.status ?? 500, { error: error.message });
+  } finally {
+    activeRequests -= 1;
   }
 }).listen(PORT, "127.0.0.1", () => console.error(`jupiter adapter on http://127.0.0.1:${PORT}`));

@@ -1,0 +1,101 @@
+use sdp_intents_check_call::bunker::{self, BunkerCall, EpochNonce, MessageAge, Settings, BUNKER_PROGRAM};
+use sdp_intents_message::WireMessage;
+use sdp_intents_planner::Transaction;
+use serde_json::{json, Value};
+
+use crate::owner_review::{address, number, text, Review, ReviewState};
+use crate::request_documents::error;
+use crate::verification::Decoded;
+use crate::Input;
+
+pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Result<Review, String> {
+    let owner = address(request, "owner")?;
+    let addresses = bunker::addresses(&owner)?;
+    if addresses.vault != address(request, "vault")? {
+        return Err("the request names another vault than the owner's key derives".to_owned());
+    }
+
+    let fee_payer = address(request, "feePayer")?;
+    if decoded.wire.signers() != [fee_payer] {
+        return Err("the administrative transaction has another signer".to_owned());
+    }
+
+    let state = ReviewState { input, owner, addresses, cluster: text(request, "cluster")? };
+    let lookup = bunker::wallet_lookup_address(&state.addresses.vault)?;
+    let mut required = vec![state.addresses.bunker, lookup];
+    if text(request, "kind")? == "settings" {
+        required.push(crate::owner_review::clock()?);
+    }
+
+    let missing = state.missing(required);
+    if !missing.is_empty() {
+        return Ok(Review::Fetch(missing));
+    }
+
+    let expected = match text(request, "kind")? {
+        "registration" => registration(&state, lookup, fee_payer)?,
+        "settings" => signed_settings(&state, request, &fee_payer)?,
+        _ => return Err("the administrative operation is unknown".to_owned()),
+    };
+
+    same_message(&decoded.wire, &expected)?;
+
+    Ok(Review::Done(json!({ "signers": [text(request, "feePayer")?] })))
+}
+
+fn registration(
+    state: &ReviewState<'_>,
+    lookup: sdp_intents_spec::Address,
+    fee_payer: sdp_intents_spec::Address,
+) -> Result<Transaction, String> {
+    if state.input.account(&lookup).flatten().is_some() {
+        return Err("the wallet is already registered".to_owned());
+    }
+
+    let control = state.input.account(&state.addresses.bunker).flatten();
+    if control.is_some_and(|control| {
+        control.owner != BUNKER_PROGRAM || bunker::bunker_owner(&control.data) != Some(state.owner)
+    }) {
+        return Err("the existing bunker account is invalid".to_owned());
+    }
+
+    bunker::wallet_registration_transaction(fee_payer, &state.owner, control.is_some())
+}
+
+fn signed_settings(
+    state: &ReviewState<'_>,
+    request: &Value,
+    fee_payer: &sdp_intents_spec::Address,
+) -> Result<Transaction, String> {
+    let account = state.owned(&state.addresses.bunker, &BUNKER_PROGRAM)?;
+    if bunker::bunker_owner(&account.data) != Some(state.owner) {
+        return Err("the bunker belongs to another owner".to_owned());
+    }
+
+    let nonces = bunker::nonces(&account.data).ok_or("the bunker's nonces are invalid")?;
+    let call = settings(state, request, nonces.epoch_nonce())?;
+    let mut signature = [0; 64];
+    if bs58::decode(text(request, "signature")?).onto(&mut signature).map_err(error)? != signature.len() {
+        return Err("the settings signature has another length".to_owned());
+    }
+
+    bunker::signed_transaction(&call, &signature, fee_payer)
+}
+
+pub(crate) fn settings(state: &ReviewState<'_>, request: &Value, nonce: EpochNonce) -> Result<BunkerCall, String> {
+    let window = state.window(number(request, "issuedAt")?, number(request, "expiresAt")?)?;
+    let seconds = u32::try_from(number(request, "maxMessageAgeSeconds")?).map_err(error)?;
+    let maximum = MessageAge::try_from(seconds).map_err(|_| "the message age is invalid")?;
+    bunker::settings_call(&Settings { owner: &state.owner, nonce, cluster: state.cluster, window, maximum })
+}
+
+fn same_message(actual: &WireMessage, transaction: &Transaction) -> Result<(), String> {
+    let expected =
+        WireMessage::compile(transaction, actual.solana().recent_blockhash().to_bytes().into(), actual.version(), &[])
+            .map_err(error)?;
+    if actual.bytes() != expected.bytes() {
+        return Err("the transaction changes the requested administrative operation".to_owned());
+    }
+
+    Ok(())
+}

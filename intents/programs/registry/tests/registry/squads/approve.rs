@@ -15,8 +15,11 @@ fn a_member_approves_a_transaction_that_the_message_names() {
     let (mut setup, voter) = keypair_setup(VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey()).unwrap();
     let expected = format!(
-        "approve Squads transaction 1 of {} as {}: transfer 1 SOL from {VAULT_LABEL} to {}",
-        setup.multisig, setup.voter, setup.to
+        "approve Squads transaction 1 of {} as {}: transfer 1 SOL from {} to {}",
+        setup.multisig,
+        setup.voter,
+        setup.vault_label(),
+        setup.to
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
@@ -81,8 +84,11 @@ fn a_bunker_approves_a_transaction_that_its_owner_read() {
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
 
     let read = format!(
-        "approve Squads transaction 1 of {} as {}: transfer 1 SOL from {VAULT_LABEL} to {}; {NOT_CHECKED}\n\n",
-        setup.multisig, setup.voter, setup.to
+        "approve Squads transaction 1 of {} as {}: transfer 1 SOL from {} to {}; {NOT_CHECKED}\n\n",
+        setup.multisig,
+        setup.voter,
+        setup.vault_label(),
+        setup.to
     );
     assert!(call.text.contains(&read), "{}", call.text);
     assert!(call.text.contains("\n\nNetwork: Mainnet\nNonce: 0-"), "{}", call.text);

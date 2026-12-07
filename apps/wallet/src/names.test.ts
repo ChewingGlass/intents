@@ -14,17 +14,17 @@ const UNNAMED = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
 const wallet = testWallet({ offered: OFFERED });
 
 describe("namedText", () => {
-  it("names a suggested token with its short address, and the own book's label alone", () => {
+  it("names a suggested token with its short address, and a contact with its full address", () => {
     expect(namedText(`At most 1 ${DEV_USDC} leaves your vault`, wallet)).toBe(
       "At most 1 devUSDC (BRjp…ok1k) leaves your vault"
     );
     expect(namedText(`Send 2 ${USDC_MINT} to ${BOB}`, wallet)).toBe(
-      "Send 2 USDC (4zMM…ncDU) to bob"
+      `Send 2 USDC (4zMM…ncDU) to bob (${BOB})`
     );
 
     const book = [{ name: "devUSDC", address: DEV_USDC, kind: "mint" }];
     expect(namedText(`At most 1 ${DEV_USDC} leaves`, testWallet({ book }))).toBe(
-      "At most 1 devUSDC leaves"
+      `At most 1 devUSDC (${DEV_USDC}) leaves`
     );
   });
 
@@ -67,7 +67,7 @@ describe("namedParts", () => {
         kind: "address",
         start: 11 + USDC_MINT.length,
         address: BOB,
-        name: { kind: "own", label: "bob" },
+        name: { kind: "own", label: "bob", address: BOB },
       },
       { kind: "text", start: 11 + USDC_MINT.length + BOB.length, text: "." },
     ]);

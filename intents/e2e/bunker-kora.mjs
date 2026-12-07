@@ -8,6 +8,7 @@ import {
   expect,
   poll,
   rpcClient,
+  registerBunkerWithLocalPayer,
   SYSTEM,
   TOKEN_PROGRAM,
   USDC,
@@ -46,11 +47,7 @@ if (fee.mint !== SYSTEM) {
   ]);
 }
 
-await call(SERVICE, "/v1/wallets", {
-  type: "bunker",
-  owner: owner.address,
-  execution: { type: "relay", relay: "local-kora" },
-});
+await registerBunkerWithLocalPayer(SERVICE, owner.address);
 const reopened = await call(SERVICE, "/v1/wallets", {
   type: "bunker",
   owner: owner.address,

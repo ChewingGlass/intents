@@ -10,7 +10,7 @@ use alloc::vec::Vec;
 
 use sdp_intents_engine::{Chain, Recipe};
 use sdp_intents_spec::builder::StepIntent;
-use sdp_intents_spec::{Address, DerivedStepIntent, Implementation, Intent, Template};
+use sdp_intents_spec::{Address, DerivedStepIntent, Implementation, Intent};
 
 use crate::{Column, Name, RenderError, Values};
 
@@ -30,6 +30,15 @@ pub fn stated_intent_message<C: Chain>(
     chain: &C,
     names: &[Name],
 ) -> Result<String, RenderError> {
+    stated_intent_message_in(stated, chain, names, Column::Message)
+}
+
+pub fn stated_intent_message_in<C: Chain>(
+    stated: &StatedIntent<'_>,
+    chain: &C,
+    names: &[Name],
+    column: Column,
+) -> Result<String, RenderError> {
     let nobody = Address::default();
     let payers = sdp_intents_engine::Payers { fee: &nobody, rent: &nobody };
     let recipe = Recipe::parse_published(stated.interface, stated.implementation, stated.intent, payers)?;
@@ -40,7 +49,7 @@ pub fn stated_intent_message<C: Chain>(
 
     let values = Values { outputs: stated.outputs, names, ..Values::new(&recipe, chain) };
 
-    render(&values, recipe.implementation().message()?)
+    values.render(recipe.implementation().message()?, column)
 }
 
 /// The stated intent's interface display, for a title that people read. A flow's display names
@@ -66,21 +75,37 @@ pub fn stated_flow_message<C: Chain>(
     chain: &C,
     names: &[Name],
 ) -> Result<String, RenderError> {
-    let outcome = flow_outcome(flow, chain, names)?;
-    let steps = steps.iter().map(|step| stated_intent_message(step, chain, names)).collect::<Result<Vec<_>, _>>()?;
+    stated_flow_message_in(flow, steps, chain, names, Column::Message)
+}
+
+pub fn stated_flow_message_in<C: Chain>(
+    flow: &StatedIntent<'_>,
+    steps: &[StatedIntent<'_>],
+    chain: &C,
+    names: &[Name],
+    column: Column,
+) -> Result<String, RenderError> {
+    let outcome = flow_outcome(flow, chain, names, column)?;
+    let steps =
+        steps.iter().map(|step| stated_intent_message_in(step, chain, names, column)).collect::<Result<Vec<_>, _>>()?;
 
     Ok(crate::flow_text(&outcome, &steps))
 }
 
 /// A recipe fills most of a 4 KB onchain stack frame, so each function that holds one holds nothing
 /// else that is large.
-fn flow_outcome<C: Chain>(flow: &StatedIntent<'_>, chain: &C, names: &[Name]) -> Result<String, RenderError> {
+fn flow_outcome<C: Chain>(
+    flow: &StatedIntent<'_>,
+    chain: &C,
+    names: &[Name],
+    column: Column,
+) -> Result<String, RenderError> {
     let nobody = Address::default();
     let payers = sdp_intents_engine::Payers { fee: &nobody, rent: &nobody };
     let recipe = Recipe::parse_published(flow.interface, flow.implementation, flow.intent, payers)?;
     let values = Values { names, ..Values::new(&recipe, chain) };
 
-    render(&values, recipe.implementation().message()?)
+    values.render(recipe.implementation().message()?, column)
 }
 
 /// The intent of the step at `position` of a stated flow, which the flow's build holds whole or
@@ -105,9 +130,4 @@ pub fn stated_step_intent<'s>(
     derived.write(&mut bytes)?;
 
     Ok(Cow::Owned(bytes))
-}
-
-/// An implementation's message names no account and no payer, which its template's place refuses.
-fn render<C: Chain>(values: &Values<'_, '_, C>, template: Template<'_>) -> Result<String, RenderError> {
-    values.render(template, Column::Message)
 }

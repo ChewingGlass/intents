@@ -1,52 +1,27 @@
 //! The signer's own labels in an intent's message (`DESIGN.md`, 4.5). Only the signer's book labels
 //! an address, because a list that another party can change could rename a worthless mint `USDC`.
 //!
-//! A message renders with the book's owner as "your vault", then every entry of the book as a name,
-//! ahead of the derived names, so a signer's label wins. It applies to nested messages too, such as a multisig vote's transaction.
-//! An entry whose address the text never prints changes nothing. So the registry, which applies
-//! only the hinted entries, renders the same text when the hints hold every entry whose label the
-//! text holds. A label that appears by chance costs a hint and changes no text.
+//! The registry checks that any hinted entry comes from the same book.
 
 use sdp_intents_engine::Chain;
-use sdp_intents_render::{Name, OWN_VAULT_NAME};
+use sdp_intents_render::Name;
 use sdp_intents_spec::labels::Labels;
 use sdp_intents_spec::Address;
 
 use crate::PlanError;
 
-/// The names that the signer's book gives a message: its owner, which the text calls "your vault",
-/// and each entry, in entry order.
-pub(crate) struct BookNames {
-    pub(crate) owner: Option<Name>,
-    pub(crate) entries: Vec<Name>,
-}
-
-impl BookNames {
-    /// The owner first, so that a label of the owner's own address loses to "your vault".
-    pub(crate) fn all(self) -> impl Iterator<Item = Name> {
-        self.owner.into_iter().chain(self.entries)
-    }
-}
-
 /// `book` must be the list of the empty name of one of `signers`, which the registry keeps at the
 /// address that it derives from the owner. A request names the book, so any other list fails, and
-/// no caller can print a label that a third party chose. A signer with no book yet has no entries,
-/// and its text still calls it "your vault".
+/// no caller can print a label that a third party chose.
 pub(crate) fn book_names<C: Chain>(
     chain: &C,
     book: Option<&Address>,
     signers: &[Address],
-) -> Result<BookNames, PlanError> {
-    let Some(book) = book else { return Ok(BookNames { owner: None, entries: Vec::new() }) };
-    let owner = signers
-        .iter()
-        .copied()
-        .find(|signer| sdp_intents_registry_client::labels_address(signer, "").is_ok_and(|own| own == *book))
-        .ok_or(PlanError::NotTheSignersBook(*book))?;
-    let owner_name = Name { address: owner, label: OWN_VAULT_NAME.to_owned() };
-
+) -> Result<Vec<Name>, PlanError> {
+    let Some(book) = book else { return Ok(Vec::new()) };
+    let owner = book_owner(book, signers).ok_or(PlanError::NotTheSignersBook(*book))?;
     let Some(account) = chain.account(book).filter(|account| *account.owner == crate::REGISTRY_PROGRAM) else {
-        return Ok(BookNames { owner: Some(owner_name), entries: Vec::new() });
+        return Ok(Vec::new());
     };
 
     let labels = Labels::parse(account.data).map_err(|_| PlanError::NotABook(*book))?;
@@ -55,7 +30,7 @@ pub(crate) fn book_names<C: Chain>(
         return Err(PlanError::NotTheSignersBook(*book));
     }
 
-    let entries = labels
+    labels
         .entries
         .iter()
         .map(|entry| {
@@ -63,14 +38,18 @@ pub(crate) fn book_names<C: Chain>(
 
             Ok(Name { address: entry.address, label: label.to_owned() })
         })
-        .collect::<Result<Vec<_>, PlanError>>()?;
+        .collect()
+}
 
-    Ok(BookNames { owner: Some(owner_name), entries })
+pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address> {
+    signers
+        .iter()
+        .copied()
+        .find(|signer| sdp_intents_registry_client::labels_address(signer, "").is_ok_and(|own| own == *book))
 }
 
 /// The hints for `text`, which rendered with the book's `entries` from [`book_names`]: each entry
-/// whose label the text holds. A signer's book always passes, so that the registry names its owner
-/// "your vault" too.
+/// whose label the text holds.
 pub(crate) fn planned_labels(book: Option<&Address>, entries: &[Name], text: &str) -> Option<PlannedLabels> {
     let hints: Vec<u16> = entries
         .iter()
@@ -103,7 +82,6 @@ impl PlannedLabels {
 mod tests {
     use super::*;
 
-    /// A book passes even with no hint, so that the registry names its owner.
     #[test]
     fn hints_each_entry_whose_label_the_text_holds() {
         let names = [

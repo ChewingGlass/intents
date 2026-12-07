@@ -16,6 +16,7 @@ use crate::buffer::{FloatBound, OpenFloat, BUFFER_SEED};
 use crate::call::Call;
 use crate::error::PrivateEarnError;
 use crate::pool::{self, LegWithAccounts};
+use crate::pool_cpi::OuterSigners;
 use crate::private::proof::{PrivateProof, NO_RECIPIENT};
 use crate::private::{recent_slot, CLUSTER, OWNER_SEED};
 use crate::state::RegistrationV1;
@@ -86,7 +87,12 @@ impl ExecutePrivate {
         let proof = PrivateProof::read(args.private)?;
         proof.check(&text, &facts, &accounts.root_registration, accounts.owner.address(), &NO_RECIPIENT)?;
 
-        pool::ring_transact(call_accounts.pool, args.spend, &[&ring_seeds, &buffer_seeds, &owner_seeds])?;
+        pool::ring_transact(
+            call_accounts.pool,
+            args.spend,
+            &[&ring_seeds, &buffer_seeds, &owner_seeds],
+            OuterSigners::Payer,
+        )?;
         checked.intent.run()?;
 
         float.close(accounts.buffer.account(), &remaining, FloatBound::AtMostOneGridStep)

@@ -9,7 +9,13 @@ import type { Wallet, WalletAccount } from "@wallet-standard/base";
 
 import { keepKeyPair, keptKeyPair } from "@/devnet/kept-keys";
 
-export const TEST_KEY_NAME = "Test key";
+const TEST_KEY_NAME = "Test key";
+const EPHEMERAL_TEST_KEY_NAME = "Temporary test key";
+
+export const isTemporaryTestKeyWallet = (name: string) => name === EPHEMERAL_TEST_KEY_NAME;
+
+export const isTestKeyWallet = (name: string) =>
+  name === TEST_KEY_NAME || name === EPHEMERAL_TEST_KEY_NAME;
 
 const KEY = "test-key";
 const CHAIN = "solana:devnet";
@@ -18,33 +24,39 @@ const ICON: `data:image/svg+xml;base64,${string}` = `data:image/svg+xml;base64,$
 )}`;
 
 /// Whether a test key is registered. The page registers one at most once.
-let registration: Promise<boolean> | null = null;
+let registration: Promise<string | null> | null = null;
+let enabling: Promise<string> | null = null;
 
-/// Registers the kept test key, so the wallet plugin can reconnect it. A browser with none registers
-/// nothing until the person asks for one.
-export function registerKeptTestKey(): Promise<boolean> {
-  registration ??= keptKeyPair(KEY).then(async (keys) => {
-    if (keys === null) return false;
+export function registerKeptTestKey(): Promise<string | null> {
+  registration ??= keptKeyPair(KEY).then(async (found) => {
+    if (found.kind !== "found") return null;
 
-    await register(keys);
-    return true;
+    await register(found.keys, TEST_KEY_NAME);
+    return TEST_KEY_NAME;
   });
 
   return registration;
 }
 
-/// Makes, keeps and registers the test key, unless one is registered already.
-export async function enableTestKey(): Promise<void> {
-  if (await registerKeptTestKey()) return;
+export function enableTestKey(): Promise<string> {
+  enabling ??= registerKeptTestKey()
+    .then(async (name) => {
+      if (name !== null) return name;
 
-  registration = keepKeyPair(KEY).then(async (keys) => {
-    await register(keys);
-    return true;
-  });
-  await registration;
+      const key = await keepKeyPair(KEY);
+      const walletName = key.kind === "persistent" ? TEST_KEY_NAME : EPHEMERAL_TEST_KEY_NAME;
+      await register(key.keys, walletName);
+      return walletName;
+    })
+    .catch((error: unknown) => {
+      registration = null;
+      enabling = null;
+      throw error;
+    });
+  return enabling;
 }
 
-async function register(keys: CryptoKeyPair): Promise<void> {
+async function register(keys: CryptoKeyPair, name: string): Promise<void> {
   const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
   const account: WalletAccount = {
     address: base58(publicKey),
@@ -56,7 +68,7 @@ async function register(keys: CryptoKeyPair): Promise<void> {
     new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(message)));
   const wallet: Wallet = {
     version: "1.0.0",
-    name: TEST_KEY_NAME,
+    name,
     icon: ICON,
     chains: [CHAIN],
     accounts: [account],

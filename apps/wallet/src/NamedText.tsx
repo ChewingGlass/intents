@@ -5,8 +5,9 @@ import type { NamedPart, ShownName } from "@/names";
 
 function shownAddress(address: string, name: ShownName): ReactNode {
   switch (name.kind) {
-    case "own":
+    case "native":
       return name.label;
+    case "own":
     case "suggested":
       return (
         <>
@@ -18,8 +19,7 @@ function shownAddress(address: string, name: ShownName): ReactNode {
   }
 }
 
-/// A text with each address that the page shortens drawn as an address with a copy button. An
-/// address that the own book labels shows its label alone.
+/// Each address has a copy button.
 export function NamedText(props: { parts: NamedPart[] }) {
   return props.parts.map((part) => (
     <span key={part.start}>

@@ -61,15 +61,15 @@ pub(super) async fn advance(
 
     match in_flight(service, &progress, &name, at.outcomes).await? {
         Flight::Pending(step) => return answer(&progress, &list, sign(step)),
-        Flight::Landing(until) => return answer(&progress, &list, until),
+        Flight::Landing(until) | Flight::Unknown(until) => return answer(&progress, &list, until),
         Flight::Gone => progress.clear_planned(&name),
         Flight::Idle => {}
     }
 
     let bindings = Bindings { progress: &progress };
     let target = PlanTarget {
-        request: bindings.steps_request(&[intent])?,
-        outer: Some(bindings.pinned_request()),
+        request: bindings.steps_request(last, &[intent], true)?,
+        outer: Some(bindings.pinned_request()?),
         position: u8::try_from(last).map_err(|_| ServiceError::refused("flow", "a flow holds at most 127 steps"))?,
         recovery: true,
         names: core::slice::from_ref(&name),
@@ -89,11 +89,11 @@ async fn settle_in_flight(
     for name in at.names.iter().skip(at.current) {
         match in_flight(service, progress, name, at.outcomes).await? {
             Flight::Pending(_) => {
-                let expires = progress.steps.get(name).and_then(|record| record.planned.as_ref()?.expires);
+                let expires = progress.steps.get(name).and_then(|record| record.planned()?.expires);
 
                 return Ok(Some(expiry_wait(name, expires.map(|expires| expires.block_height))));
             }
-            Flight::Landing(until) => return Ok(Some(until)),
+            Flight::Landing(until) | Flight::Unknown(until) => return Ok(Some(until)),
             Flight::Gone => progress.clear_planned(name),
             Flight::Idle => {}
         }

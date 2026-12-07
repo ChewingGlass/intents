@@ -23,12 +23,17 @@ use sdp_intents_spec::Address;
 
 use crate::ServiceError;
 
+mod registration;
+
+use registration::{RegistrationBudget, Setup};
+
 pub struct KoraRelay {
     client: reqwest::Client,
     endpoint: String,
     api_key: Option<String>,
     payer: Address,
     fee: RelayFee,
+    registrations: RegistrationBudget,
 }
 
 /// A key that signs the relayed message beside Kora, with its signature.
@@ -119,7 +124,19 @@ impl KoraRelay {
         let payer = address(answer.get("signer_address"))?;
         let recipient = answer.get("payment_address").map(|value| address(Some(value))).transpose()?.unwrap_or(payer);
 
-        Ok(Self { client, endpoint: endpoint.to_owned(), api_key, payer, fee: RelayFee { mint, amount, recipient } })
+        Ok(Self {
+            client,
+            endpoint: endpoint.to_owned(),
+            api_key,
+            payer,
+            fee: RelayFee { mint, amount, recipient },
+            registrations: RegistrationBudget::new(std::collections::HashSet::new(), 0),
+        })
+    }
+
+    pub fn with_registration_budget(mut self, owners: std::collections::HashSet<Address>, lamports: u64) -> Self {
+        self.registrations = RegistrationBudget::new(owners, lamports);
+        self
     }
 
     pub fn payer(&self) -> Address {
@@ -246,12 +263,7 @@ pub(crate) async fn register_wallet(
         .as_ref()
         .ok_or_else(|| ServiceError::not_found("relayDisabled", "no local Kora is configured"))?;
     let transaction = message.decode(&[])?;
-    let expected = Transaction {
-        fee_payer: relay.payer,
-        priority_fee_lamports: 0,
-        budget: transaction.budget,
-        instructions: bunker::wallet_registration(&relay.payer, owner, opened).map_err(failed)?,
-    };
+    let expected = bunker::wallet_registration_transaction(relay.payer, owner, opened).map_err(failed)?;
     let expected = WireMessage::compile(&expected, *message.solana().recent_blockhash(), message.version(), &[])
         .map_err(failed)?;
 
@@ -264,7 +276,9 @@ pub(crate) async fn register_wallet(
     }
 
     message.check_size()?;
-    let signed = relay.sign(&AdmittedRelay::sponsored(message, relay, Vec::new())?).await?;
+    let admitted = AdmittedRelay::sponsored(message, relay, Vec::new())?;
+    relay.registrations.admit(service, &Setup { message, owner, opened }).await?;
+    let signed = relay.sign(&admitted).await?;
 
     Ok(service.chain.send(&signed).await?.to_string())
 }

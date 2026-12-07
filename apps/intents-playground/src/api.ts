@@ -1,8 +1,9 @@
 // The playground's routes. The dev server forwards `/api` to the intents service and `/wallet` to
 // the local wallet, which holds the test keys.
 
+import { toBase64 } from "@sdp/intents-client/encoding";
 import { call, type Plan, post, serviceClient } from "@sdp/intents-client/service";
-import type { BunkerText } from "@sdp/intents-verifier";
+import type { ApprovedRelayTransaction, ReviewedTransaction } from "@sdp/intents-verifier";
 
 /// Where a build proves its spend. The service's prover sees the spend; it cannot sign it.
 export type Prover = "wallet" | "service";
@@ -33,22 +34,20 @@ export const api = {
   /// service's. Only the caller talks to its wallet.
   build: (spend: Record<string, unknown>, prover: Prover) =>
     post<Record<string, unknown>>(WALLET, "/shielded/build", { spend, prover }),
-  /// `unverified` lists the instructions in no segment that the caller accepts. The wallet refuses
-  /// the transaction unless its verification finds the same list. The wallet protects its keys
-  /// from those instructions.
-  /// `bunkerText` is the owner's signature of the text that a co-signed relay must run.
   send: (
-    transaction: NonNullable<Plan["transaction"]>,
-    unverified: number[],
-    intents: string[] = [],
-    bunkerText: BunkerText | null = null
+    transaction: ReviewedTransaction | ApprovedRelayTransaction,
+    presigned: NonNullable<Plan["transaction"]>["presigned"] = []
   ) =>
     post<{ signature: string; override?: string }>(WALLET, "/send", {
-      message: transaction.messageBytes,
-      presigned: transaction.presigned,
-      unverified,
-      intents,
-      ...(bunkerText === null ? {} : { bunkerText }),
+      message: toBase64(transaction.message()),
+      presigned,
+      ...("approval" in transaction
+        ? { bunkerText: transaction.approval }
+        : {
+            intents: transaction.known,
+            allowedSigners: transaction.signers,
+            ...(transaction.book === null ? {} : { labels: transaction.book }),
+          }),
     }),
   ring: () => call<{ wallets: RingBalance[] }>(WALLET, "/ring").then((body) => body.wallets),
   shield: (address: string, lamports: number) =>

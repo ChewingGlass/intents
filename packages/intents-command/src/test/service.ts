@@ -107,5 +107,6 @@ export const testCommandService: CommandService = {
     if (document === undefined) throw new Error(`no implementation ${id}@${version}`);
     return document;
   },
+  mintDecimals: async (mint) => (mint === "11111111111111111111111111111111" ? 9 : 6),
   newKey: () => Promise.reject(new Error("the tests make no new key")),
 };

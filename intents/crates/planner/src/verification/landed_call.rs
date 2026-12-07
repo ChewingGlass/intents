@@ -212,8 +212,7 @@ fn authorization<'d>(reader: &mut Reader<'d>) -> Option<CallAuthorization<'d>> {
     Some(CallAuthorization { owner, signature, suffix })
 }
 
-/// Renders `call` from `chain`, or names the accounts that it still needs. A signer's book names
-/// its owner "your vault": the registry checked, when the call ran, that the book is a signer's.
+/// Renders `call` from `chain`, or names the accounts that it still needs.
 /// `display_names` are labels that only the display prints, after the signer's own and the
 /// implementation's, such as an organization list's (`DESIGN.md`, 4.5).
 pub fn render_landed_call<C: Chain>(
@@ -261,7 +260,13 @@ fn render_call<C: Chain>(
     let (fee, rent) = (fee?, rent?);
     let payers = Payers { fee: &fee, rent: &rent };
     let signers: Vec<Address> = call.accounts.iter().map(|meta| meta.address).collect();
-    let labeled = Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref() };
+    let column = match (presentation, &call.authorization) {
+        (Presentation::History(_), Some(auth)) if !sdp_intents_bunker_text::has_execution_commitment(auth.suffix) => {
+            Column::LegacyMessage
+        }
+        _ => Column::Message,
+    };
+    let labeled = Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref(), column };
     let whole = full_intent(&verify, chain, &[])?;
     let whole = whole.as_ref().map(|whole| whole.bytes.as_slice());
 
@@ -325,8 +330,11 @@ fn display<C: Chain>(
         Presentation::History(names) => names,
         Presentation::Owner(_) => &[],
     };
-    let names: Vec<Name> =
-        shown.labeled.names(chain, &recipe)?.into_iter().chain(display_names.iter().cloned()).collect();
+    let names: Vec<Name> = Labeled { column: Column::Display, ..shown.labeled }
+        .names(chain, &recipe)?
+        .into_iter()
+        .chain(display_names.iter().cloned())
+        .collect();
     let nested = decode_witnesses(verify.nested).ok_or_else(bad)?;
     let rendering = Rendering { names: &names, column: Column::Display };
     let Witnessed::Rendered(intents) = witness_messages(verify, &nested, chain, rendering)? else { return Err(bad()) };

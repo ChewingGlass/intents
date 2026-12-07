@@ -25,7 +25,7 @@ describe("grammar", () => {
     expect(template("stake.delegate")).toBe("stake <amount> with <validator>");
   });
 
-  it("drops an input that a read fills, with the words that introduce it", () => {
+  it("keeps required quote bounds in the named options", () => {
     expect(template("token.swap")).toBe("swap <amount> <sell> for <buy>");
     expect(template("collectible.mint")).toBe("mint collectible <name> with metadata <uri>");
     expect(template("token.create")).toBe(
@@ -35,11 +35,13 @@ describe("grammar", () => {
 
   it("offers optional inputs, defaults, unbound read inputs, and via as options", () => {
     expect(options("token.transfer")).toEqual(["memo", "via"]);
-    expect(options("token.swap")).toEqual(["pool", "slippage bps", "via"]);
+    expect(options("token.swap")).toEqual(["pool", "min out", "via"]);
     expect(options("token.create")).toEqual([
       "decimals",
       "mint authority",
       "freeze authority",
+      "mint rent",
+      "max cost",
       "via",
     ]);
   });

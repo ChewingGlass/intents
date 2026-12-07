@@ -106,6 +106,8 @@ fn an_inflow_to_a_closed_account_is_refused() {
         r#""postConditions": [
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.least}" } },"#,
     );
+    let implementation = implementation
+        .replace("return rent to {inputs.owner}", "return rent to {inputs.owner} and keep at least {inputs.least}");
     let setup = setup(&interface, &implementation).unwrap();
 
     let documents = documents(&setup, [&interface, &implementation], r#", "least": "1""#).unwrap();

@@ -89,6 +89,17 @@ export const AccountData = z.nullable(
 
 export type RawAccount = NonNullable<z.infer<typeof AccountData>>;
 
+export function accountInfo(
+  address: string,
+  context?: { commitment: "finalized"; minContextSlot: number }
+): Promise<RawAccount | null> {
+  return rpc(
+    "getAccountInfo",
+    [address, { encoding: "base64", commitment: "confirmed", ...context }],
+    z.object({ value: AccountData })
+  ).then(({ value }) => value);
+}
+
 /// Each account in the order of `addresses`, with `null` for one that does not exist.
 export async function multipleAccounts(addresses: string[]): Promise<(RawAccount | null)[]> {
   const { value } = await rpc(
@@ -146,4 +157,25 @@ export async function confirm(signature: string): Promise<void> {
   }
 
   fail({ kind: "transaction", signature, reason: "it did not confirm in time" });
+}
+
+export async function landedTransaction<T>(
+  signature: string,
+  encoding: "base64" | "json",
+  commitment: "confirmed" | "finalized",
+  schema: z.ZodType<T>
+): Promise<T> {
+  const shape = z.nullable(schema);
+  for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
+    const landed = await rpc(
+      "getTransaction",
+      [signature, { encoding, commitment, maxSupportedTransactionVersion: 1 }],
+      shape
+    );
+    if (landed !== null) return landed;
+
+    await sleep(CONFIRM_POLL_MS);
+  }
+
+  return fail({ kind: "transaction", signature, reason: "it did not confirm in time" });
 }

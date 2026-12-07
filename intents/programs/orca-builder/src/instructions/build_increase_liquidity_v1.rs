@@ -11,7 +11,7 @@ use sdp_intents_builder::Build;
 
 use crate::held::{held_position, HeldAccounts};
 use crate::liquidity::{check_holds, close_sides, increase_by_amounts_data, open_paying_side};
-use crate::price::{liquidity_for_amounts, sqrt_price_bounds, Amounts, PoolPrice};
+use crate::price::{liquidity_for_amounts, Amounts, DepositPriceQuote};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::WHIRLPOOL_PROGRAM;
 
@@ -88,14 +88,14 @@ fn build_increase(
     check_holds(&held.a, held.account_a, &held.owner, request.owner_lamports, request.max.a)?;
     check_holds(&held.b, held.account_b, &held.owner, request.owner_lamports, request.max.b)?;
 
-    let sqrt_price = u128::from_le_bytes(build.stated(held.pool.sqrt_price().to_le_bytes())?);
-    let price = PoolPrice { sqrt_price, tick_current: held.pool.tick_current_index() };
+    let quote = DepositPriceQuote::record(build, held.pool.sqrt_price())?;
+    let price = quote.at_tick(held.pool.tick_current_index());
 
     if liquidity_for_amounts(price, held.position.range(), request.max).unwrap_or(0) == 0 {
         return Err(Refusal::AmountsTooSmall.into());
     }
 
-    let bounds = sqrt_price_bounds(sqrt_price, request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
+    let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
 
     open_paying_side(build, &held.a, request.max.a)?;
     open_paying_side(build, &held.b, request.max.b)?;

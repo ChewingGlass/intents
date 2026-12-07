@@ -6,7 +6,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_builder::programs::TOKEN;
 use sdp_intents_builder::Build;
 
-use crate::text::{borsh_text, output_text};
+use crate::text::{borsh_text, utf8_text};
 use crate::TOKEN_METADATA_PROGRAM;
 
 /// `Key::MetadataV1`, then the update authority and the mint, then the name.
@@ -52,7 +52,7 @@ pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMet
         && metadata_data.first() == Some(&METADATA_V1)
         && metadata_data.get(METADATA_MINT) == Some(mint.address().as_ref())
     {
-        metadata_data.get(METADATA_NAME_OFFSET..).and_then(texts).unwrap_or_default()
+        metadata_data.get(METADATA_NAME_OFFSET..).and_then(texts).ok_or(ProgramError::InvalidAccountData)?
     } else {
         Texts::default()
     };
@@ -64,7 +64,8 @@ pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMet
     let collectible = master_edition && mint_data.get(DECIMALS_OFFSET) == Some(&0) && supply == Some(1);
 
     for text in [texts.name, texts.symbol, texts.uri] {
-        output_text(&mut build, text)?;
+        let text = utf8_text(text).map_err(|_| ProgramError::InvalidAccountData)?;
+        build.output_bytes(text.as_bytes())?;
     }
 
     build.output(&[u8::from(collectible)]);
@@ -73,9 +74,9 @@ pub(crate) fn handler(ctx: &mut Context<ReadTokenMetadataV1>, args: ReadTokenMet
 }
 
 fn texts(fields: &[u8]) -> Option<Texts<'_>> {
-    let (name, rest) = borsh_text(fields)?;
-    let (symbol, rest) = borsh_text(rest)?;
-    let (uri, _) = borsh_text(rest)?;
+    let name = borsh_text(fields)?;
+    let symbol = borsh_text(name.rest)?;
+    let uri = borsh_text(symbol.rest)?;
 
-    Some(Texts { name, symbol, uri })
+    Some(Texts { name: name.text, symbol: symbol.text, uri: uri.text })
 }

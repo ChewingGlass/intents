@@ -8,7 +8,7 @@ import {
   type SignStep,
   type TextStep,
 } from "@sdp/intents-client/service";
-import type { BunkerApproval } from "@sdp/intents-verifier";
+import type { BunkerApproval, FlowCursor, ReviewedFlowStep } from "@sdp/intents-verifier";
 import type { Prover } from "@/api";
 import type { BalanceChange } from "@/landed";
 
@@ -28,6 +28,7 @@ export type Outcome<T> =
 export interface Landed {
   signature: string;
   changes: BalanceChange[];
+  flow: Readonly<ReviewedFlowStep> | null;
 }
 
 /// One HTTP call: to the intents service, or to the caller's own wallet.
@@ -62,6 +63,27 @@ export function latestAnswer(calls: Call[]): { answer: Answer; after: Call[] } |
   return answered?.kind === "service" && answered.outcome.ok
     ? { answer: answered.outcome.value, after: calls.slice(at + 1) }
     : null;
+}
+
+export function flowCursor(calls: readonly Call[]): FlowCursor {
+  const prior = [...calls].reverse().find((call) => call.kind === "send" && call.outcome.ok);
+  const sent = prior?.kind === "send" && prior.outcome.ok ? prior.outcome.value : null;
+  if (sent !== null && (sent.flow === null || sent.flow.recovery)) return { kind: "complete" };
+
+  const recovery = calls.some(
+    (call) =>
+      call.kind === "service" &&
+      call.route === "continue" &&
+      "stop" in call.body &&
+      call.body.stop === true
+  );
+  const flow = sent?.flow ?? null;
+
+  return {
+    kind: recovery ? "recovery" : "forward",
+    next: flow === null ? 0 : flow.start + flow.count,
+    key: flow?.key ?? null,
+  };
 }
 
 /// What the latest answer asks for. `null` when the request is done or a call failed.

@@ -23,7 +23,7 @@ pub(crate) async fn start(service: &Service, body: StartRequest, tamper: bool) -
     let unpinned = Progress {
         v: VERSION,
         request,
-        pins: Vec::new(),
+        pins: Default::default(),
         steps: BTreeMap::new(),
         stopping: false,
         stopped: None,
@@ -34,12 +34,11 @@ pub(crate) async fn start(service: &Service, body: StartRequest, tamper: bool) -
         outcome: None,
     };
     let pinned = pins(service, &unpinned).await?;
-    let warnings = deprecation_warnings(service, &pinned).await?;
-    let pins = pinned.into_iter().map(|pin| pin.id).collect();
+    let warnings = deprecation_warnings(service, &pinned.documents).await?;
 
     let mut answered = advance(
         service,
-        Progress { pins, ..unpinned },
+        Progress { pins: pinned.versions, ..unpinned },
         Advance { signatures: Vec::new(), built: None, tamper, stop: false },
     )
     .await?;

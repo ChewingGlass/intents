@@ -29,8 +29,9 @@ pub use error::VerifyError;
 pub use landed_call::{
     render_landed_call, render_review_call, CallAuthorization, LandedCall, LandedCallStep, RenderedCall,
 };
+pub use message::{witnessed_requests, WitnessedRequest};
 pub use movement::{MovementDirection, ReviewedMovement};
-pub use transaction::{verify_transaction, verify_transaction_labeled};
+pub use transaction::{verify_transaction, verify_transaction_labeled, verify_transaction_labeled_with_fee};
 /// A version account holds the 8-byte discriminator, the version, and the publish slot, then the
 /// document.
 /// `verify_intent` names the fee payer, the rent payer, the two indexes, then the interface version

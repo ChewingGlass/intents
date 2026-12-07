@@ -21,6 +21,7 @@ use sdp_intents_planner::{Instruction, ShieldedSpend, VerifiedTransaction};
 use sdp_intents_privacy_rings::pool_program;
 use sdp_intents_spec::Address;
 
+use super::fee::FeeDebit;
 use crate::error::WalletError;
 use crate::state::SigningPolicy;
 use crate::{fingerprint, Wallet};
@@ -55,12 +56,22 @@ impl Wallet {
             labels: book,
             presigned,
             bunker_text,
+            allowed_signers,
         } = request;
-        let approved = self.check(&message, &accepted, &known, book.as_ref(), bunker_text.as_ref())?;
+        let wire = WireMessage::parse(&message)?;
+        let approved = self.check(&wire, &accepted, &known, book.as_ref(), bunker_text.as_ref())?;
+        authorized_operation(&approved, policy)?;
         let signing = signing(&approved, |address| self.keys.keypair_of(address).is_some(), policy)?;
-        let signers: Vec<_> = signing.keys.iter().filter_map(|address| self.keys.keypair_of(address)).collect();
+        let signers: Vec<_> = signing
+            .keys
+            .iter()
+            .filter(|address| allowed_signers.as_ref().is_none_or(|allowed| allowed.contains(address)))
+            .filter_map(|address| self.keys.keypair_of(address))
+            .collect();
 
-        let signature = self.client.send_presigned(&message, &signers, &presigned)?;
+        approved.fee.check(&self.client, &wire)?;
+
+        let signature = self.client.send_presigned(wire.bytes(), &signers, &presigned)?;
         self.forget(&approved.spent)?;
 
         Ok(match signing.overridden {
@@ -71,14 +82,14 @@ impl Wallet {
 
     fn check(
         &self,
-        message: &[u8],
+        wire: &WireMessage,
         accepted: &[usize],
         known: &[Vec<u8>],
         book: Option<&Address>,
         bunker_text: Option<&ApprovedText>,
     ) -> Result<Approved, WalletError> {
-        let wire = WireMessage::parse(message)?;
-        let transaction = self.client.decode(&wire)?;
+        let transaction = self.client.decode(wire)?;
+        let fee = FeeDebit::from_message(wire, &transaction)?;
         let relay = Relay::parse(&transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
 
         if relay.as_ref().is_some_and(|relay| !relay.co_signers().is_empty()) {
@@ -124,7 +135,9 @@ impl Wallet {
             .map(|meta| meta.address)
             .collect();
 
-        Ok(Approved { spent, relay, required: wire.signers(), unverified_signers })
+        let checked = !verified.intents.is_empty() || relay.is_some();
+
+        Ok(Approved { spent, relay, required: wire.signers(), unverified_signers, checked, fee })
     }
 
     fn forget(&self, spent: &[Vec<u8>]) -> Result<(), WalletError> {
@@ -147,6 +160,16 @@ struct Approved {
     relay: Option<Relay>,
     required: Vec<Address>,
     unverified_signers: Vec<Address>,
+    checked: bool,
+    fee: FeeDebit,
+}
+
+fn authorized_operation(approved: &Approved, policy: SigningPolicy) -> Result<(), WalletError> {
+    if !approved.checked && policy == SigningPolicy::Verified {
+        return Err(WalletError::refused("noAuthorizedOperation", "the message has no checked operation"));
+    }
+
+    Ok(())
 }
 
 /// The keys of the wallet that sign, and whether the development override let an unverified
@@ -252,7 +275,21 @@ mod signing_tests {
     const OTHER: Address = Address([2; 32]);
 
     fn approved(unverified_signers: Vec<Address>) -> Approved {
-        Approved { spent: Vec::new(), relay: None, required: vec![HELD, OTHER], unverified_signers }
+        Approved {
+            spent: Vec::new(),
+            relay: None,
+            required: vec![HELD, OTHER],
+            unverified_signers,
+            checked: true,
+            fee: FeeDebit::for_test(HELD),
+        }
+    }
+
+    #[test]
+    fn verified_signing_refuses_a_message_with_no_operation() {
+        let empty = Approved { checked: false, ..approved(Vec::new()) };
+
+        assert_eq!(authorized_operation(&empty, SigningPolicy::Verified).unwrap_err().code, "noAuthorizedOperation");
     }
 
     #[test]

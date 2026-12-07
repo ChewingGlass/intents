@@ -1,7 +1,7 @@
 use super::{
     build,
     flow::{Bindings, StepIntent, Steps},
-    progress::{Expiry, PlannedStep, Progress, TextStep, UnsignedText},
+    progress::{Attempt, Expiry, PlannedStep, Progress, TextStep, UnsignedText},
     sign, sign_step, text_step, Built, PlanTarget,
 };
 use crate::{
@@ -20,14 +20,14 @@ pub(super) fn plan_target<'n>(
 ) -> Result<PlanTarget<'n>, ServiceError> {
     let position_byte =
         u8::try_from(position).map_err(|_| ServiceError::refused("flow", "a flow holds at most 127 steps"))?;
+    let bindings = Bindings { progress };
     let (request, outer) = match steps {
-        Steps::Single => (progress.request.clone(), None),
+        Steps::Single => (bindings.pinned_request()?, None),
         Steps::Flow(flow) => {
             let packed: Vec<&StepIntent> =
                 flow.steps.iter().skip(position).take(names.len()).map(|step| &step.intent).collect();
-            let bindings = Bindings { progress };
 
-            (bindings.steps_request(&packed)?, Some(bindings.pinned_request()))
+            (bindings.steps_request(position, &packed, false)?, Some(bindings.pinned_request()?))
         }
     };
 
@@ -59,7 +59,7 @@ pub(super) async fn plan_intent(
             let step = text_step(text.step, names);
             let text = TextStep { step: step.clone(), ..text };
             progress.step(name).plan.nullifier_accounts = nullifier_accounts;
-            names.iter().for_each(|packed| progress.step(packed).text = Some(text.clone()));
+            names.iter().for_each(|packed| progress.step(packed).attempt = Attempt::AwaitingText(text.clone()));
 
             return Ok(sign(step));
         }
@@ -72,7 +72,7 @@ pub(super) async fn plan_intent(
     };
 
     progress.step(name).plan.nullifier_accounts = nullifier_accounts;
-    names.iter().for_each(|packed| progress.step(packed).planned = Some(planned.clone()));
+    names.iter().for_each(|packed| progress.step(packed).attempt = Attempt::Transaction(planned.clone()));
 
     Ok(sign(step))
 }
@@ -117,8 +117,7 @@ pub(super) async fn signed_text(
 
     unsigned.steps.iter().for_each(|name| {
         let record = progress.step(name);
-        record.text = None;
-        record.planned = Some(planned.clone());
+        record.attempt = Attempt::Transaction(planned.clone());
     });
 
     Ok(step)

@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it } from "vitest";
+
+import type { CommandContext } from "#/context";
+import { parse } from "#/parse";
+import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
+import { resetService, testCommandService } from "#/test/service";
+import { BOB, SOL, VAULT, VOTE } from "#/test/wallet";
+import { wordsOf } from "#/words";
+import { prepare } from "./prepare";
+import type { CommandService } from "./service";
+
+function command(text: string, context: CommandContext, service = testCommandService) {
+  return prepare(parse(wordsOf(text), context), context, service, VAULT);
+}
+
+beforeEach(() =>
+  resetService(
+    IMPLEMENTATION_DOCUMENTS.flatMap((document) => {
+      if (
+        document.implements.startsWith("chewing.glass/token.transfer@") &&
+        document.id !== "chewing.glass/system.token.transfer"
+      )
+        return [];
+
+      if (document.id === "chewing.glass/squads.v4.propose") return [{ ...document, applies: [] }];
+
+      return [document];
+    })
+  )
+);
+
+describe("commands that enter the signing request", () => {
+  it("uses a canonical key before an alias that has the same spelling", async () => {
+    const context = testContext({ book: [{ name: BOB, address: VOTE, kind: "person" }] });
+    const parsed = await command(`send 1 sol to ${BOB}`, context);
+
+    expect(parsed).toMatchObject({ kind: "ready", prepared: { intent: { inputs: { to: BOB } } } });
+  });
+
+  it("rejects aliases that name different recipients after case folding", async () => {
+    const context = testContext({
+      book: [
+        { name: "Bob", address: BOB, kind: "person" },
+        { name: "bob", address: VOTE, kind: "person" },
+      ],
+    });
+    const parsed = await command("send 1 sol to bob", context);
+
+    expect(parsed).toMatchObject({ kind: "problem", key: "to" });
+  });
+
+  it("requires a user-stated swap minimum and retains that exact value", async () => {
+    const context = testContext();
+    const text = "swap 0.001 sol for devusdc pool orca";
+    const service: CommandService = {
+      ...testCommandService,
+      matches: async (...args) =>
+        (await testCommandService.matches(...args)).map((candidate) => ({
+          ...candidate,
+          inputs: { minOut: "1" },
+        })),
+      read: () => {
+        throw new Error("The write must not obtain a quote");
+      },
+    };
+
+    await expect(command(text, context, service)).resolves.toMatchObject({
+      kind: "problem",
+      key: "minOut",
+    });
+    await expect(command(`${text} min out 0.5`, context, service)).resolves.toMatchObject({
+      kind: "ready",
+      prepared: {
+        intent: {
+          interface: "chewing.glass/token.swap@1.3.0",
+          inputs: { minOut: { decimal: "0.5" } },
+        },
+      },
+    });
+  });
+
+  it("uses the original nested amount and the mint's decimals", async () => {
+    const context = testContext(
+      {
+        multisigs: [
+          {
+            name: "team",
+            address: VOTE,
+            vault: VAULT,
+            threshold: 1,
+            proposals: [],
+            holdings: [{ ...SOL, amount: 2, units: "2000000000" }],
+          },
+        ],
+      },
+      { kind: "multisig", name: "team" }
+    );
+    const service: CommandService = {
+      ...testCommandService,
+      matches: async (...args) =>
+        (await testCommandService.matches(...args)).map((candidate) => ({
+          ...candidate,
+          inputs: { amount: "1" },
+        })),
+      read: async (body) => ({
+        interface: body.interface,
+        implementation: body.implementation ?? "",
+        recipe: "read",
+        outputs: { transactionIndex: "42" },
+        rawOutputs: "",
+        message: "",
+        display: "",
+      }),
+    };
+
+    await expect(
+      command("propose transaction send 1.5 sol to bob", context, service)
+    ).resolves.toMatchObject({
+      kind: "ready",
+      prepared: { intent: { inputs: { transaction: { inputs: { amount: "1500000000" } } } } },
+    });
+  });
+});

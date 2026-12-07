@@ -55,6 +55,10 @@ impl Relay {
             )));
         }
 
+        if !supported_operation(transaction) {
+            return Err(ClientError::Relay("the message is not a supported relay operation".to_owned()));
+        }
+
         let co_signers = transaction
             .instructions
             .iter()
@@ -104,6 +108,37 @@ pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedTex
     match owned {
         true => Ok(()),
         false => Err(ClientError::Relay("the transaction runs more than the owner's approved text".to_owned())),
+    }
+}
+
+fn supported_operation(transaction: &Transaction) -> bool {
+    let mut operations = transaction.instructions.iter().filter(|instruction| !instruction.is_budget());
+    let Some(first) = operations.next() else { return false };
+    let operation = |instruction: &Instruction, names: &[&str]| {
+        names
+            .iter()
+            .any(|name| instruction.data.starts_with(&sdp_intents_registry_client::instruction_discriminator(name)))
+    };
+
+    match first.program {
+        BUNKER_PROGRAM if operation(first, &["open"]) => {
+            let Some(next) = operations.next() else { return false };
+
+            next.program == BUNKER_PROGRAM
+                && operation(next, &["register_wallet", "execute_compact", "execute_compact_with_fee"])
+                && operations.next().is_none()
+        }
+        BUNKER_PROGRAM => {
+            operation(
+                first,
+                &["register_wallet", "configure", "cancel", "scope", "execute_compact", "execute_compact_with_fee"],
+            ) && operations.next().is_none()
+        }
+        sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM => {
+            operation(first, &["register", "shield_private", "transfer_private", "execute", "execute_private"])
+                && operations.next().is_none()
+        }
+        _ => false,
     }
 }
 

@@ -8,8 +8,11 @@
 // the System program owns does not count. An interface stays when a kept document names it. Circuits stay out, because
 // devnet has no Privacy Rings pool.
 
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, relative } from "node:path";
+import { createHash } from "node:crypto";
+import {
+  lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync,
+} from "node:fs";
+import { dirname, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
 const { values: args } = parseArgs({
@@ -144,14 +147,72 @@ const written = [
     .map((document) => ({ ...document, json: withDevnetLabels(document.path, document.json) })),
 ];
 
-const root = join(args.out, ORGANIZATION);
-rmSync(args.out, { recursive: true, force: true });
+const MANIFEST = ".intents-devnet-generated.json";
 
-for (const { path, json } of written) {
-  const target = join(root, relative(SOURCE, path));
-  mkdirSync(dirname(target), { recursive: true });
-  writeFileSync(target, `${JSON.stringify(json, null, 2)}\n`);
+function treeEntries(directory, root = directory) {
+  return readdirSync(directory, { withFileTypes: true })
+    .sort((left, right) => left.name.localeCompare(right.name))
+    .flatMap((entry) => {
+      const path = join(directory, entry.name);
+      const name = relative(root, path);
+      if (entry.isDirectory()) return [{ name }, ...treeEntries(path, root)];
+      if (entry.isFile() && name === MANIFEST) return [];
+      if (entry.isFile()) return [{ name, sha256: createHash("sha256").update(readFileSync(path)).digest("hex") }];
+
+      throw new Error(`The output tree has an unsupported entry at ${path}`);
+    });
 }
+
+function generatedTree(directory) {
+  const stat = lstatSync(directory, { throwIfNoEntry: false });
+  if (!stat) return false;
+
+  if (!stat.isDirectory() || !lstatSync(join(directory, MANIFEST), { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(`The output path is not a generated tree: ${directory}`);
+  }
+
+  const manifest = JSON.parse(readFileSync(join(directory, MANIFEST), "utf8"));
+  const entries = treeEntries(directory);
+  if (manifest.version !== 1 || JSON.stringify(manifest.entries) !== JSON.stringify(entries)) {
+    throw new Error(`The output tree differs from its manifest: ${directory}`);
+  }
+
+  return true;
+}
+
+function publish(out, documents) {
+  mkdirSync(dirname(out), { recursive: true });
+  const work = mkdtempSync(join(dirname(out), ".devnet-definitions-"));
+  const stage = join(work, "next");
+  const backup = join(work, "previous");
+  let saved = false;
+
+  try {
+    mkdirSync(stage);
+    for (const { path, json } of documents) {
+      const target = join(stage, ORGANIZATION, relative(SOURCE, path));
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, `${JSON.stringify(json, null, 2)}\n`);
+    }
+
+    const entries = treeEntries(stage);
+    writeFileSync(join(stage, MANIFEST), JSON.stringify({ version: 1, entries }));
+
+    if (generatedTree(out)) {
+      renameSync(out, backup);
+      saved = true;
+    }
+
+    renameSync(stage, out);
+    saved = false;
+  } finally {
+    if (saved) renameSync(backup, out);
+    rmSync(work, { recursive: true });
+  }
+}
+
+publish(resolve(args.out), written);
+const root = join(args.out, ORGANIZATION);
 
 const dropped = implementations.filter(({ json }) => !keptIds.has(json.id)).map(({ json }) => json.id);
 console.log(`wrote ${keptInterfaces.length} interfaces and ${keptImplementations.length} implementations to ${root}`);

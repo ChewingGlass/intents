@@ -6,6 +6,7 @@ import type { CommandService } from "@sdp/intents-command/fill/service";
 
 import { service } from "@/devnet/config";
 import { implementationDocument } from "@/devnet/documents";
+import { mintDecimals } from "@/devnet/holdings";
 import { newKey } from "@/devnet/new-key";
 import { batchedRead } from "@/devnet/reads";
 import { serviceCall } from "@/devnet/service-call";
@@ -16,4 +17,5 @@ export const commandService: CommandService = {
   read: batchedRead,
   implementationDocument,
   newKey,
+  mintDecimals,
 };

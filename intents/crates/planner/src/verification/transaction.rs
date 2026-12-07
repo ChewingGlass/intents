@@ -30,7 +30,18 @@ pub fn verify_transaction_labeled<C: Chain>(
     known: &[&[u8]],
     book: Option<&Address>,
 ) -> Result<VerifyStep, VerifyError> {
-    TransactionReview::parse(transaction)?.verify(chain, known, book)
+    verify_transaction_labeled_with_fee(transaction, chain, known, book, transaction.fee())
+}
+
+/// Verifies a transaction with the fee estimate calculated from its message header.
+pub fn verify_transaction_labeled_with_fee<C: Chain>(
+    transaction: &Transaction,
+    chain: &C,
+    known: &[&[u8]],
+    book: Option<&Address>,
+    fee_lamports: u64,
+) -> Result<VerifyStep, VerifyError> {
+    TransactionReview::parse(transaction)?.verify(chain, known, book, fee_lamports)
 }
 
 struct TransactionReview<'t> {
@@ -69,7 +80,13 @@ impl<'t> TransactionReview<'t> {
         Ok(Self { transaction, verifies, rent_payer })
     }
 
-    fn verify<C: Chain>(self, chain: &C, known: &[&[u8]], book: Option<&Address>) -> Result<VerifyStep, VerifyError> {
+    fn verify<C: Chain>(
+        self,
+        chain: &C,
+        known: &[&[u8]],
+        book: Option<&Address>,
+        fee_lamports: u64,
+    ) -> Result<VerifyStep, VerifyError> {
         let payers = Payers { fee: &self.transaction.fee_payer, rent: &self.rent_payer };
         let signers = self.transaction.signers();
         let resolved = self
@@ -82,8 +99,14 @@ impl<'t> TransactionReview<'t> {
             .map(|ResolvedVerify { verify, intent }| {
                 let whole = intent.as_ref().map(|whole| whole.bytes.as_slice());
 
-                part(verify, whole, payers, chain, Labeled { book, signers: &signers, hints: None })
-                    .map(|part| CheckedPart { verify, part })
+                part(
+                    verify,
+                    whole,
+                    payers,
+                    chain,
+                    Labeled { book, signers: &signers, hints: None, column: sdp_intents_render::Column::Message },
+                )
+                .map(|part| CheckedPart { verify, part })
             })
             .collect::<Result<Vec<_>, _>>()?;
 
@@ -121,13 +144,14 @@ impl<'t> TransactionReview<'t> {
             })
             .collect::<Result<Vec<_>, _>>()?;
 
-        self.finish(rendered, flow)
+        self.finish(rendered, flow, fee_lamports)
     }
 
     fn finish(
         &self,
         rendered: Vec<CheckedPart<'_, 't, Rendered>>,
         flow: FlowResolved,
+        fee_lamports: u64,
     ) -> Result<VerifyStep, VerifyError> {
         let cluster = rendered.first().map(|record| record.part.cluster);
 
@@ -151,7 +175,7 @@ impl<'t> TransactionReview<'t> {
         let parts: Vec<MessagePart> = rendered.iter().map(|record| record.part.part.clone()).collect();
         let header = MessageHeader {
             cluster: cluster.as_ref(),
-            fee_lamports: self.transaction.fee(),
+            fee_lamports,
             flow: if let FlowResolved::Part(part) = &flow { Some(part) } else { None },
         };
 

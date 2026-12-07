@@ -4,7 +4,9 @@ use crate::address::program_address_json_answer;
 use crate::bunker::{bunker_json_answer, owner_messages_json_answer};
 use crate::landed::landed_json_answer;
 use crate::owner_review::owner_review_json;
+use crate::registry_interface::registry_interface_json;
 use crate::relay::relay_json_answer;
+use crate::signing_review::signing_review_json;
 use crate::verification::step_json;
 /// The input that JavaScript writes and the output that it reads. Both live in the module's memory,
 /// so JavaScript reads them through a pointer.
@@ -78,6 +80,20 @@ pub extern "C" fn bunker_relay() -> usize {
 #[no_mangle]
 pub extern "C" fn owner_review() -> usize {
     let answer = owner_review_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn signing_review() -> usize {
+    let answer = signing_review_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn registry_interface() -> usize {
+    let answer = registry_interface_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

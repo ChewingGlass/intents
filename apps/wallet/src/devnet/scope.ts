@@ -5,9 +5,11 @@
 import type { BunkerScope, ScopeMode } from "@sdp/intents-client/service";
 import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
+import { readBunkerState } from "@/devnet/bunker-state";
 import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import { signOwnerText } from "@/devnet/owner";
+import { checkRevocationNonce, type SubmittedRevocation } from "@/devnet/revocation";
 import { serviceCall } from "@/devnet/service-call";
 import type { Session } from "@/devnet/session";
 import { reviewOwnerAuthorization } from "@/devnet/verifier";
@@ -24,9 +26,12 @@ const ScopeWindow = z.object({
   expiresAt: z.number().int().nonnegative(),
 });
 
-/// Returns the signature of the change's transaction.
-export async function changeScope(session: Session, change: ScopeChange): Promise<string> {
-  const vault = session.bunker.vault;
+export async function submitScopeChange(
+  session: Session,
+  change: ScopeChange
+): Promise<SubmittedRevocation> {
+  const owner = session.owner.account.address;
+  const { bunker, vault, epoch, scope } = await readBunkerState(owner);
   const edit = { add: [...change.add], remove: [...change.remove], mode: change.mode };
   const prepared = await serviceCall(() => service.prepareScope(vault, edit, null));
   const window = ScopeWindow.parse(prepared.authorization);
@@ -34,7 +39,7 @@ export async function changeScope(session: Session, change: ScopeChange): Promis
     {
       ...edit,
       kind: "scope",
-      owner: session.owner.account.address,
+      owner,
       vault,
       cluster: CLUSTER,
       issuedAt: window.issuedAt,
@@ -46,10 +51,19 @@ export async function changeScope(session: Session, change: ScopeChange): Promis
     return fail({ kind: "wallet", reason: "The service returned another scope authorization." });
 
   const authorization = { ...edit, ...window, execution: RELAY_EXECUTION, payers: null };
-  const signature = await signOwnerText(session.owner, review);
-  const submitted = await serviceCall(() => service.submitScope(vault, authorization, signature));
+  await checkRevocationNonce(epoch, review.nonce);
+  const ownerSignature = await signOwnerText(session.owner, review);
+  const submitted = await serviceCall(() =>
+    service.submitScope(vault, authorization, ownerSignature)
+  );
+  const signature =
+    submitted.signature ?? fail({ kind: "wallet", reason: "The relay sent no scope change." });
 
-  return submitted.signature ?? fail({ kind: "wallet", reason: "The relay sent no scope change." });
+  const kept = scope.entries.filter((entry) => !edit.remove.includes(entry.name));
+  const names = [...kept.map((entry) => entry.name), ...edit.add].sort();
+  const operation = { kind: "scope", expected: { mode: edit.mode, names } } as const;
+
+  return { owner, bunker, vault, nonce: review.nonce, ownerSignature, signature, operation };
 }
 
 export const SCOPE_MODE_LABEL: Record<ScopeMode, string> = {
@@ -66,7 +80,7 @@ export function bunkerKey(owner: string): readonly unknown[] {
 
 /// The vault's scope, or `null` while it loads and before the bunker opens.
 export function useBunkerScope(owner: string): BunkerScope | null {
-  const bunker = useQuery({ queryKey: bunkerKey(owner), queryFn: () => service.bunker(owner) });
+  const bunker = useQuery({ queryKey: bunkerKey(owner), queryFn: () => readBunkerState(owner) });
 
   return bunker.data?.scope ?? null;
 }

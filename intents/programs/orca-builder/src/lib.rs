@@ -42,7 +42,7 @@ pub use ticks::{array_start, tick_array_window, window_holds};
 
 declare_id!("WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U");
 
-pub const WHIRLPOOL_PROGRAM: Address = Address::from_str_const("whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc");
+pub const WHIRLPOOL_PROGRAM: Address = Address::new_from_array(sdp_intents_spec::whirlpool::WHIRLPOOL_PROGRAM.0);
 
 #[program]
 pub mod orca_builder {

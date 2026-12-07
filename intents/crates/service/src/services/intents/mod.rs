@@ -9,6 +9,7 @@ mod landed;
 mod outcomes;
 mod planning;
 pub(crate) mod progress;
+pub(super) mod receipt;
 mod response;
 mod stop;
 #[cfg(test)]
@@ -59,7 +60,12 @@ struct StepList<'n> {
     stopped: bool,
 }
 
-struct Outcomes(BTreeMap<String, Confirmed>);
+struct Outcomes(BTreeMap<String, MatchedTransaction>);
+
+struct MatchedTransaction {
+    status: Confirmed,
+    answer: Value,
+}
 
 enum Flight {
     /// Nothing is planned.
@@ -68,7 +74,9 @@ enum Flight {
     Pending(Value),
     /// Signed and unexpired: the caller waits until it lands or expires.
     Landing(Value),
-    /// Failed, or expired with a signature that the cluster does not hold: the step plans again.
+    /// An expired attempt has no conclusive history.
+    Unknown(Value),
+    /// A matching transaction failed.
     Gone,
 }
 

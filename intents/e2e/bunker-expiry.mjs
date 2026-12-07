@@ -1,6 +1,6 @@
 // Wallet policy changes and time-based authorization on a local fork with Kora.
 import { readFileSync } from "node:fs";
-import { call, expect, rpcClient, SYSTEM, textSigner } from "./surfnet.mjs";
+import { call, expect, registerBunkerWithLocalPayer, rpcClient, SYSTEM, textSigner } from "./surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = process.argv[3] ?? "http://127.0.0.1:8787";
@@ -13,8 +13,7 @@ const metadata = () => call(SERVICE, `/v1/bunker/${owner.address}`);
 const bunker = await metadata();
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setAccount", [recipient.address, { lamports: 1_000_000 }]);
-await call(SERVICE, "/v1/wallets", { type: "bunker", owner: owner.address,
-  execution: { type: "relay", relay: "local-kora" } });
+await registerBunkerWithLocalPayer(SERVICE, owner.address);
 expect((await metadata()).maxMessageAgeSeconds === 300, "the default lifetime is five minutes");
 
 const request = {

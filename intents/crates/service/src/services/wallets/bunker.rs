@@ -7,7 +7,7 @@ use sdp_intents_chain::Freshness;
 use sdp_intents_client::bunker::{self, BUNKER_PROGRAM};
 use sdp_intents_client::json::{base58, base64, from_base58};
 use sdp_intents_client::message::{MessageVersion, WireMessage};
-use sdp_intents_planner::{Account, Budget, Transaction};
+use sdp_intents_planner::Account;
 use sdp_intents_spec::Address;
 
 use super::{Execution, Relay};
@@ -186,16 +186,7 @@ async fn setup_transaction(
     owner: &Address,
     opened: bool,
 ) -> Result<WalletSetup, ServiceError> {
-    let transaction = Transaction {
-        fee_payer: payer,
-        priority_fee_lamports: 0,
-        budget: Budget {
-            compute_unit_limit: 200_000,
-            heap_size: 32 * 1024,
-            loaded_accounts_data_size_limit: 1_000_000,
-        },
-        instructions: bunker::wallet_registration(&payer, owner, opened).map_err(refused)?,
-    };
+    let transaction = bunker::wallet_registration_transaction(payer, owner, opened).map_err(refused)?;
     let recent = service.chain.latest_blockhash().await?;
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[]).map_err(refused)?;
 

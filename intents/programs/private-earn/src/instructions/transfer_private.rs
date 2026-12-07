@@ -14,6 +14,7 @@ use sdp_intents_spec::Address as SpecAddress;
 
 use crate::error::PrivateEarnError;
 use crate::pool;
+use crate::pool_cpi::OuterSigners;
 use crate::private::proof::PrivateProof;
 use crate::private::{recent_slot, CLUSTER, OWNER_SEED};
 use crate::state::RegistrationV1;
@@ -66,7 +67,8 @@ impl TransferPrivate {
         let recipient_owner_hash = owner_hash(&recipient, &nullifier_key).map_err(|_| PrivateEarnError::BadData)?;
 
         let recent = recent_slot(accounts.slot_hashes.account(), args.recent)?;
-        let text = bunker_transfer_text(None, &SpecAddress(recipient), CLUSTER, facts.expiry, &recent);
+        let text =
+            bunker_transfer_text(None, &SpecAddress(recipient), CLUSTER, facts.expiry, &recent, &facts.private_tx_hash);
         let proof = PrivateProof::read(args.private)?;
         proof.check(
             text.as_bytes(),
@@ -79,7 +81,7 @@ impl TransferPrivate {
         let ring_seeds: [&[u8]; 2] = [RING_AUTH_SEED, &[ctx.bumps.ring_config]];
         let owner_seeds: [&[u8]; 2] = [OWNER_SEED, &[ctx.bumps.owner]];
 
-        pool::ring_transact(&pool, args.spend, &[&ring_seeds, &owner_seeds])
+        pool::ring_transact(&pool, args.spend, &[&ring_seeds, &owner_seeds], OuterSigners::Payer)
     }
 }
 

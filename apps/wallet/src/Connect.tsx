@@ -26,7 +26,7 @@ import { describeUnknown } from "@/devnet/errors";
 import type { Owner } from "@/devnet/owner";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
-import { enableTestKey, registerKeptTestKey, TEST_KEY_NAME } from "@/devnet/test-key";
+import { enableTestKey, isTestKeyWallet, registerKeptTestKey } from "@/devnet/test-key";
 import { ownerOf, walletClient } from "@/devnet/wallets";
 import { TextBox } from "./SignedText";
 
@@ -68,11 +68,9 @@ async function connectOwner(wallet: UiWallet | "test"): Promise<Owner> {
 }
 
 async function testKeyWallet(): Promise<UiWallet> {
-  await enableTestKey();
+  const name = await enableTestKey();
 
-  const found = walletClient.wallet
-    .getState()
-    .wallets.find((wallet) => wallet.name === TEST_KEY_NAME);
+  const found = walletClient.wallet.getState().wallets.find((wallet) => wallet.name === name);
   if (found === undefined) throw new Error("the test key did not register");
 
   return found;
@@ -123,7 +121,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   const warmingUp = state.status === "pending" || state.status === "reconnecting";
 
   useEffect(() => {
-    void registerKeptTestKey();
+    void registerKeptTestKey().catch(() => null);
   }, []);
 
   // A wallet that the plugin reconnected on load opens the session with no click.
@@ -211,13 +209,13 @@ function WalletChoices(props: {
       <Menu.Portal>
         <Menu.Positioner side="bottom" align="start">
           <Menu.Popup className="min-w-64">
-            {props.wallets.filter((wallet) => wallet.name !== TEST_KEY_NAME).length === 0 ? (
+            {props.wallets.filter((wallet) => !isTestKeyWallet(wallet.name)).length === 0 ? (
               <p className="px-sm py-xs type-body-sm text-subtle">
                 No Solana wallet found in this browser
               </p>
             ) : (
               props.wallets
-                .filter((wallet) => wallet.name !== TEST_KEY_NAME)
+                .filter((wallet) => !isTestKeyWallet(wallet.name))
                 .map((wallet) => (
                   <Menu.Item key={wallet.name} onClick={() => props.onChoose(wallet)}>
                     <img src={wallet.icon} alt="" className="size-icon-lg rounded-sm" />

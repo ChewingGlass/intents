@@ -9,7 +9,7 @@ import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import { cancelUnsentTexts } from "@/devnet/cancel";
+import { submitCancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
 import {
@@ -25,10 +25,12 @@ import {
   useVault,
   vaultKey,
 } from "@/devnet/queries";
+import { confirmRevocation } from "@/devnet/revocation";
 import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import { useBunkerScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
+import { isTemporaryTestKeyWallet } from "@/devnet/test-key";
 import { walletClient } from "@/devnet/wallets";
 import { ActivityList } from "./Activity";
 import { Connect } from "./Connect";
@@ -236,20 +238,17 @@ function ConnectedApp(props: {
         onDeveloper={setDeveloper}
         organizations={organizations}
         onOrganizations={chooseOrganizations}
-        onCancelTexts={() => cancelling.mutate()}
+        onCancelTexts={cancelling.start}
         onDisconnect={props.onDisconnect}
       />
       <main className="flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
-        <Notices
-          vaultError={vaultError}
-          cancel={
-            cancelling.isPending
-              ? "Cancelling every unsent text…"
-              : cancelling.isError
-                ? `The cancel failed: ${describeUnknown(cancelling.error)}`
-                : null
-          }
-        />
+        <Notices vaultError={vaultError} cancel={cancelling.notice} />
+        {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
+          <p className="type-body-xs text-subtle">
+            Browser storage is unavailable. This test key is temporary and will disappear when the
+            page closes.
+          </p>
+        )}
         {route.page === "wallet" && <WalletPage {...shared} activity={activity} before={before} />}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {route.page === "scope" && <ScopePage onLanded={onLanded} />}
@@ -288,13 +287,35 @@ function Notices(props: { vaultError: string | null; cancel: string | null }) {
 function useCancel(session: Session, onLanded: (landed: Landed) => void) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: () => cancelUnsentTexts(session),
+  const confirming = useMutation({
+    mutationFn: confirmRevocation,
     onSuccess: (signature) => {
       onLanded(landedOnDevnet("Cancelled every unsent text", signature));
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
     },
   });
+  const submitting = useMutation({
+    mutationFn: () => submitCancelUnsentTexts(session),
+    onSuccess: (receipt) => confirming.mutate(receipt),
+  });
+  const error = submitting.error ?? confirming.error;
+  const notice = submitting.isPending
+    ? "Submitting the cancellation…"
+    : confirming.isPending
+      ? "Cancellation submitted. Waiting for devnet confirmation…"
+      : error === null
+        ? null
+        : `Cancellation could not be confirmed: ${describeUnknown(error)}`;
+
+  return {
+    notice,
+    start: () => {
+      if (submitting.isPending || confirming.isPending) return;
+
+      confirming.reset();
+      submitting.mutate();
+    },
+  };
 }
 
 function WalletPage(props: {

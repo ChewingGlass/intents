@@ -14,6 +14,7 @@ use crate::nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce};
 /// can lag one another, and a node behind the one that the planner read still accepts the text.
 pub const CLOCK_SKEW_SECONDS: u64 = 30;
 
+pub const WALLET_LOOKUP_LEN: usize = 48;
 pub const WALLET_LOOKUP_DISCRIMINATOR: [u8; 8] = [125, 129, 197, 58, 215, 43, 36, 153];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -106,6 +107,7 @@ pub fn bunker_message_suffix(
     window: MessageWindow,
     rent: Option<&BunkerRent>,
     fee: Option<&RelayFee>,
+    execution: &crate::ExecutionCommitment,
 ) -> String {
     let lines = [
         rent.and_then(BunkerRent::line),
@@ -113,9 +115,12 @@ pub fn bunker_message_suffix(
         Some(format!("Network: {}", network_name(cluster))),
         Some(format!("Nonce: {}", nonce.text())),
         Some(window.text()),
+        Some(execution.line()),
     ];
 
-    format!("\n\n{}", lines.into_iter().flatten().collect::<Vec<_>>().join("\n"))
+    let lines = execution.price_lines().chain(lines.into_iter().flatten()).collect::<Vec<_>>();
+
+    format!("\n\n{}", lines.join("\n"))
 }
 
 /// A settings change moves the epoch, so it cancels every text that has not run.
@@ -175,7 +180,7 @@ pub struct WalletPolicy<'a> {
 
 impl<'a> WalletPolicy<'a> {
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
-        if bytes.len() != 48
+        if bytes.len() != WALLET_LOOKUP_LEN
             || bytes.get(..8) != Some(&WALLET_LOOKUP_DISCRIMINATOR)
             || bytes.get(8) != Some(&1)
             || bytes.get(46..) != Some(&[0; 2])
@@ -234,12 +239,17 @@ mod tests {
         let nothing = BunkerRent { max_lamports: 0 };
         let some = BunkerRent { max_lamports: 2_039_280 };
 
-        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None);
-        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None);
+        let execution = crate::ExecutionCommitment::new(b"execution", &[], None).unwrap();
+        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None, &execution);
+        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None, &execution);
 
         assert_eq!(
             plain,
-            format!("\n\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC", nonce.text())
+            format!(
+                "\n\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC\n{}",
+                nonce.text(),
+                execution.line()
+            )
         );
         assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from your vault\nNetwork: Devnet\n"), "{rented}");
     }

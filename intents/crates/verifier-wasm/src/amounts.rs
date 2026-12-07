@@ -7,8 +7,8 @@ use sdp_intents_planner::{BoundOutputSearch, BoundOutputStep};
 use sdp_intents_spec::Address;
 use serde_json::Value;
 
-use crate::owner_review::ReviewState;
 use crate::request_documents::{error, intent_source};
+use crate::Input;
 
 pub(crate) enum AmountReview {
     Fetch(Vec<Address>),
@@ -16,7 +16,7 @@ pub(crate) enum AmountReview {
 }
 
 pub(crate) fn base_unit_request(
-    state: &ReviewState<'_>,
+    input: &Input,
     catalog: &Catalog,
     expected: &Value,
     payers: Payers<'_>,
@@ -31,19 +31,19 @@ pub(crate) fn base_unit_request(
 
         for output in outputs {
             let mut search = BoundOutputSearch::new(documents, payers, output.output).map_err(error)?;
-            for (address, account) in &state.input.accounts {
+            for (address, account) in &input.accounts {
                 search.insert_fetched(&[*address], vec![account.clone()]);
             }
 
             match search.step().map_err(error)? {
                 BoundOutputStep::Found(mint) => bound.push(BoundMint { bound: output, mint }),
-                BoundOutputStep::Missing(addresses) => return Ok(AmountReview::Fetch(state.missing(addresses))),
+                BoundOutputStep::Missing(addresses) => return Ok(AmountReview::Fetch(input.missing(addresses))),
             }
         }
     }
 
     let mints = decimal_mints(expected, catalog, &bound);
-    let missing = state.missing(mints.iter().copied());
+    let missing = input.missing(mints.iter().copied());
     if !missing.is_empty() {
         return Ok(AmountReview::Fetch(missing));
     }
@@ -51,11 +51,8 @@ pub(crate) fn base_unit_request(
     let decimals = mints
         .iter()
         .map(|mint| {
-            let account = state
-                .input
-                .account(mint)
-                .flatten()
-                .map(|account| MintAccount { owner: &account.owner, data: &account.data });
+            let account =
+                input.account(mint).flatten().map(|account| MintAccount { owner: &account.owner, data: &account.data });
             let decimals = mint_decimals(mint, account).ok_or("the command's amount refers to an invalid mint")?;
 
             Ok(MintDecimals { mint: *mint, decimals })

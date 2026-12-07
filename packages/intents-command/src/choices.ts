@@ -69,9 +69,18 @@ function holdingChoice(holding: Holding): Choice {
 }
 
 function unique(choices: Choice[]): Choice[] {
-  return choices.filter(
-    (choice, at) => choices.findIndex((other) => other.value === choice.value) === at
-  );
+  return choices
+    .filter((choice, at) => choices.findIndex((other) => other.value === choice.value) === at)
+    .map((choice) => ({
+      ...choice,
+      names: [
+        ...new Set(
+          choices
+            .filter((other) => other.value === choice.value)
+            .flatMap((other) => [other.key, ...other.names])
+        ),
+      ],
+    }));
 }
 
 /// Every mint the page can name: the acting holdings, the live entries of the slot's kind, such as
@@ -202,18 +211,26 @@ export function choicesFor(step: SlotStep, slot: SlotContext): Choice[] {
   }
 }
 
-/// The value that typed text names: a choice by its key, a name or its value, a pasted address,
-/// or the text itself.
+function namesMatch(name: string, typed: string, exact = false): boolean {
+  return exact || isAddress(name) ? name === typed : name.toLowerCase() === typed.toLowerCase();
+}
+
 export function resolvedValue(choices: Choice[], typed: string): string {
-  const lower = typed.toLowerCase();
-  const found = choices.find(
-    (choice) =>
-      choice.key.toLowerCase() === lower ||
-      choice.value === typed ||
-      choice.names.some((name) => name.toLowerCase() === lower)
+  if (isAddress(typed)) return typed;
+
+  const values = new Set(
+    choices
+      .filter(
+        (choice) =>
+          choice.value === typed ||
+          namesMatch(choice.key, typed, choice.exact) ||
+          choice.names.some((name) => namesMatch(name, typed))
+      )
+      .map((choice) => choice.value)
   );
 
-  return found?.value ?? typed;
+  const [only] = values;
+  return values.size === 1 && only !== undefined ? only : typed;
 }
 
 /// Whether typed text names an address: a choice, or a pasted address.

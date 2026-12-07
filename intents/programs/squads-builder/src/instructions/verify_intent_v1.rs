@@ -117,10 +117,10 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
     }
 
     let snapshot = checked.accounts.get(SNAPSHOT).ok_or(VerifyError::WrongAccount)?;
-    require!(!args.asserted || snapshot.address().as_array() == &binding.0, VerifyError::WrongAccount);
-    let assert = segment.assert.and_then(|at| instructions.get(at));
-    require!(assert.is_some() == args.asserted, VerifyError::Uncovered);
-    require!(assert.is_none_or(|assert| asserts(assert, &vault, snapshot)), VerifyError::WrongAccount);
+    require!(args.asserted, VerifyError::Uncovered);
+    require!(snapshot.address().as_array() == &binding.0, VerifyError::WrongAccount);
+    let assert = instructions.get(segment.assert).ok_or(VerifyError::Uncovered)?;
+    require!(asserts(assert, &vault, snapshot), VerifyError::WrongAccount);
 
     let built = instructions.get(segment.span.clone()).ok_or(VerifyError::Uncovered)?;
     let passed = checked.accounts.get(CHECK_FIXED_ACCOUNTS..).ok_or(VerifyError::WrongAccount)?;

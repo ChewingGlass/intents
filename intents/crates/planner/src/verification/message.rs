@@ -4,7 +4,7 @@ use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, Intent, RecipeKind};
 
 use crate::labels::book_names;
-use crate::plan::message_part;
+use crate::plan::organization;
 use crate::shielded::{self};
 use crate::stated::{stated_message, StatedMessage};
 use crate::witness::{decode_witnesses, DecodedWitness};
@@ -20,6 +20,7 @@ pub(super) struct Labeled<'l> {
     pub(super) signers: &'l [Address],
     /// The entries of the book that a registry check names. A registry check prints only these.
     pub(super) hints: Option<&'l [u16]>,
+    pub(super) column: Column,
 }
 
 impl Labeled<'_> {
@@ -27,11 +28,17 @@ impl Labeled<'_> {
     pub(super) fn names<C: Chain>(&self, chain: &C, recipe: &Recipe<'_>) -> Result<Vec<Name>, VerifyError> {
         let book = book_names(chain, self.book, self.signers)?;
         let entries = match self.hints {
-            None => book.entries,
-            Some(hints) => hints.iter().filter_map(|hint| book.entries.get(usize::from(*hint)).cloned()).collect(),
+            None => book,
+            Some(hints) => hints.iter().filter_map(|hint| book.get(usize::from(*hint)).cloned()).collect(),
         };
 
-        Ok(book.owner.into_iter().chain(entries).chain(own_names(recipe, chain)?).collect())
+        let owner = self
+            .book
+            .filter(|_| self.column == Column::LegacyMessage)
+            .and_then(|book| crate::labels::book_owner(book, self.signers))
+            .map(|address| Name { address, label: "your vault".to_owned() });
+
+        Ok(owner.into_iter().chain(entries).chain(own_names(recipe, chain)?).collect())
     }
 }
 
@@ -75,13 +82,13 @@ pub(super) fn part<C: Chain>(
 
     let names = labeled.names(chain, &recipe)?;
     let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadVerifyIntent(verify.position))?;
-    let rendering = Rendering { names: &names, column: Column::Message };
+    let rendering = Rendering { names: &names, column: labeled.column };
     let intents = match witness_messages(verify, &nested, chain, rendering)? {
         Witnessed::Missing(addresses) => return Ok(Part::Missing(addresses)),
         Witnessed::Rendered(messages) => messages,
     };
 
-    let stated_intent = match stated_message(&recipe, nested.stated_build, chain, &names, Column::Message)? {
+    let stated_intent = match stated_message(&recipe, nested.stated_build, chain, &names, labeled.column)? {
         StatedMessage::Missing(addresses) => return Ok(Part::Missing(addresses)),
         StatedMessage::Rendered(message) => message,
     };
@@ -107,7 +114,8 @@ pub(super) fn part<C: Chain>(
         return Ok(Part::Missing(missing));
     }
 
-    let message = message_part(&values)?;
+    let publisher = recipe.implementation().id().publisher;
+    let message = values.message_in(&organization(chain, &publisher)?, labeled.column).map_err(PlanError::from)?;
     recipe_part(&recipe, chain, message, verify.rent_cap)
 }
 
@@ -142,18 +150,13 @@ pub(super) fn witness_messages<C: Chain>(
     rendering: Rendering<'_>,
 ) -> Result<Witnessed, VerifyError> {
     let bad = || VerifyError::BadVerifyIntent(verify.position);
-    let witnesses = &nested.witnesses;
-    let total: usize = witnesses.iter().map(|witness| witness.accounts_len).sum();
-    let stated_len = nested.stated_accounts();
-    let accounts = &verify.instruction.accounts;
-    let end = accounts.len().checked_sub(stated_len).ok_or_else(bad)?;
-    let mut rest = accounts.get(end.checked_sub(total).ok_or_else(bad)?..end).ok_or_else(bad)?;
+    let mut witnesses = witness_accounts(&verify.instruction.accounts, nested).ok_or_else(bad)?;
     let mut missing = Vec::new();
     let mut messages = Vec::new();
 
-    for witness in witnesses {
-        let (own, tail) = rest.split_at_checked(witness.accounts_len).ok_or_else(bad)?;
-        rest = tail;
+    for witness in &nested.witnesses {
+        let (own, tail) = witnesses.split_at_checked(witness.accounts_len).ok_or_else(bad)?;
+        witnesses = tail;
 
         match witness_message(witness, own, chain, verify.position, rendering)? {
             Witnessed::Missing(addresses) => missing.extend(addresses),
@@ -162,6 +165,42 @@ pub(super) fn witness_messages<C: Chain>(
     }
 
     Ok(if missing.is_empty() { Witnessed::Rendered(messages) } else { Witnessed::Missing(missing) })
+}
+
+fn witness_accounts<'a>(
+    accounts: &'a [crate::AccountMeta],
+    nested: &crate::witness::DecodedNested<'_>,
+) -> Option<&'a [crate::AccountMeta]> {
+    let total: usize = nested.witnesses.iter().map(|witness| witness.accounts_len).sum();
+    let end = accounts.len().checked_sub(nested.stated_accounts())?;
+
+    accounts.get(end.checked_sub(total)?..end)
+}
+
+pub struct WitnessedRequest<'a> {
+    pub intent: &'a [u8],
+    pub rent_payer: Address,
+}
+
+/// Reads the intent and payer that each output witness names.
+pub fn witnessed_requests(instruction: &crate::Instruction) -> Result<Vec<WitnessedRequest<'_>>, VerifyError> {
+    let bad = || VerifyError::BadVerifyIntent(0);
+    let args = sdp_intents_spec::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
+    let nested = decode_witnesses(args.nested).ok_or_else(bad)?;
+    let mut accounts = witness_accounts(&instruction.accounts, &nested).ok_or_else(bad)?;
+
+    nested
+        .witnesses
+        .into_iter()
+        .map(|witness| {
+            let (own, tail) = accounts.split_at_checked(witness.accounts_len).ok_or_else(bad)?;
+            accounts = tail;
+            let rent_payer =
+                own.get(WITNESS_FIXED_ACCOUNTS.saturating_add(witness.rent_payer)).ok_or_else(bad)?.address;
+
+            Ok(WitnessedRequest { intent: witness.intent, rent_payer })
+        })
+        .collect()
 }
 
 /// The two indexes and the two versions come before a witness's other accounts.
@@ -313,7 +352,7 @@ fn witness_part<C: Chain>(
     }
 
     let template = match rendering.column {
-        Column::Message => recipe.implementation().message(),
+        Column::Message | Column::LegacyMessage => recipe.implementation().message(),
         Column::Display => recipe.interface().display(),
     };
 

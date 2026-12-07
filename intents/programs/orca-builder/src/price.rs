@@ -7,6 +7,8 @@
 
 use core::num::NonZeroU16;
 
+use sdp_intents_builder::{Build, BuildError};
+
 use crate::u256::{mul_div, U256};
 
 pub const MIN_TICK_INDEX: i32 = -443_636;
@@ -58,6 +60,25 @@ const NEGATIVE_FACTORS: [(i32, u128); 18] = [
     (131_072, 26_294_789_957_452_057),
     (262_144, 37_481_735_321_082),
 ];
+
+/// The pool price that sets the deposit's execution bounds.
+pub(crate) struct DepositPriceQuote(u128);
+
+impl DepositPriceQuote {
+    pub(crate) fn record(build: &mut Build<'_>, live_sqrt_price: u128) -> Result<Self, BuildError> {
+        let quote = build.stated(live_sqrt_price.to_le_bytes())?;
+
+        Ok(Self(u128::from_le_bytes(quote)))
+    }
+
+    pub(crate) fn at_tick(&self, tick_current: i32) -> PoolPrice {
+        PoolPrice { sqrt_price: self.0, tick_current }
+    }
+
+    pub(crate) fn bounds(&self, slippage_bps: u16) -> Option<SqrtPriceBounds> {
+        sqrt_price_bounds(self.0, slippage_bps)
+    }
+}
 
 /// The sqrt price of `tick`, as Q64.64, or `None` outside the tick range.
 pub fn sqrt_price_at_tick(tick: i32) -> Option<u128> {

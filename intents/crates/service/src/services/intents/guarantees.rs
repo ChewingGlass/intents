@@ -6,24 +6,21 @@ use sdp_intents_spec::{
     check_flow_guarantees, FlowDocuments, GuaranteeError, Implementation, Interface, StepDocuments,
 };
 
-use super::{IndexKind, Pin};
+use super::progress::VersionPins;
 use crate::error::ServiceError;
 use crate::registry::{IntentReference, Registry};
 use crate::Service;
 
-/// `request_pins` are the flow's interface and implementation. `step_pins` are each step's and each
-/// recovery's interface and implementation, in the flow's order.
-pub(super) async fn check_pinned(
-    service: &Service,
-    request_pins: &[Pin],
-    step_pins: &[Pin],
-) -> Result<(), ServiceError> {
-    let references = pairs(request_pins)
-        .chain(pairs(step_pins))
-        .map(|[interface, implementation]| {
+pub(super) async fn check_pinned(service: &Service, pins: &VersionPins) -> Result<(), ServiceError> {
+    let step_pins = pins.steps.iter().flat_map(|step| [Some(&step.intent), step.recovery.as_ref()]).flatten();
+    let references = pins
+        .request
+        .iter()
+        .chain(step_pins)
+        .map(|pair| {
             Ok(IntentReference {
-                interface: IdRange::parse(&interface.id).map_err(ServiceError::invalid_request)?,
-                implementation: IdRange::parse(&implementation.id).map_err(ServiceError::invalid_request)?,
+                interface: IdRange::parse(&pair.interface).map_err(ServiceError::invalid_request)?,
+                implementation: IdRange::parse(&pair.implementation).map_err(ServiceError::invalid_request)?,
                 allow_unapproved: true,
             })
         })
@@ -75,16 +72,4 @@ pub(super) async fn check_pinned(
         )),
         Err(error) => Err(ServiceError::refused("unprovedGuarantee", format!("{error:?}"))),
     }
-}
-
-/// Each interface pin with the implementation pin after it.
-fn pairs(pins: &[Pin]) -> impl Iterator<Item = [&Pin; 2]> {
-    pins.windows(2).filter_map(|window| match window {
-        [interface, implementation]
-            if interface.kind == IndexKind::Interface && implementation.kind == IndexKind::Implementation =>
-        {
-            Some([interface, implementation])
-        }
-        _ => None,
-    })
 }

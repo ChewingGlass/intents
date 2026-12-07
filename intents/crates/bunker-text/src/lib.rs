@@ -7,9 +7,12 @@
 
 extern crate alloc;
 
+mod deposit_prices;
+mod execution;
 mod nonce;
 mod policy;
 mod scope;
+pub use execution::{has_execution_commitment, ExecutionCommitment, RelayTokenAccounts};
 pub use nonce::{
     BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET,
     BUNKER_SCOPE_MODE_OFFSET, LANES,
@@ -17,6 +20,7 @@ pub use nonce::{
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,
     WalletPolicy, CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,
+    WALLET_LOOKUP_LEN,
 };
 pub use scope::{
     bunker_account_len, bunker_scope_text, candidate_keys, implementation_key, interface_key, organization_key,
@@ -157,27 +161,36 @@ pub fn bunker_transfer_text(
     cluster: &str,
     expires_at: u64,
     recent: &RecentSlot,
+    private_tx_hash: &[u8; 32],
 ) -> String {
     let (amount, mint) = match values {
         Some(values) => (format!("{:>20}", values.amount), format!("{:>44}", base58(values.mint))),
         None => ("*".repeat(20), "*".repeat(44)),
     };
 
+    let commitment = solana_sha256_hasher::hashv(&[b"sdp-intents/private-transfer/v1", private_tx_hash]).to_bytes();
+
     format!(
-        "send {amount} base units of {mint} to {} privately{}",
+        "send {amount} base units of {mint} to {} privately{}\nSpend commitment v1: {}",
         base58(recipient),
-        bunker_private_suffix(cluster, expires_at, recent)
+        bunker_private_suffix(cluster, expires_at, recent),
+        base58(&Address(commitment))
     )
 }
 
 /// What a private call of a bunker owner through the ring program's float adds after the intent's
 /// text. The float keeps what the wallet's rounding leaves, at most one grid step of each token.
-pub const BUNKER_FLOAT_NOTE: &str = "\n\nRounding: leaves at most 0.01 of each token to the float";
+pub const FLOAT_RETAINED_DECIMAL_PLACES: u8 = 2;
 
 /// What a private call through the ring program's float adds after the intent's text: the float's
 /// note, then the private suffix.
 pub fn bunker_execute_suffix(cluster: &str, expires_at: u64, recent: &RecentSlot) -> String {
-    format!("{BUNKER_FLOAT_NOTE}{}", bunker_private_suffix(cluster, expires_at, recent))
+    let cap = with_decimals("1".to_string(), Some(FLOAT_RETAINED_DECIMAL_PLACES));
+
+    format!(
+        "\n\nRounding: leaves at most {cap} of each token to the float{}",
+        bunker_private_suffix(cluster, expires_at, recent)
+    )
 }
 
 /// A public deposit into a bunker owner's new note: the amount in base units, the mint's decimals,
@@ -199,4 +212,26 @@ pub fn bunker_shield_text(shield: &ShieldValues<'_>, cluster: &str, expires_at: 
         base58(shield.depositor),
         bunker_private_suffix(cluster, expires_at, recent)
     )
+}
+
+#[cfg(test)]
+mod private_transfer_tests {
+    use super::*;
+
+    #[test]
+    fn equal_transfer_terms_commit_to_each_spend_separately() {
+        let recent = RecentSlot { slot: 1, hash: [1; 32] };
+        let recipient = Address([2; 32]);
+        let mint = Address([3; 32]);
+        let signed = |hash| {
+            let values = TransferValues { amount: 25, mint: &mint };
+
+            bunker_transfer_text(Some(values), &recipient, "devnet", 1_800_000_000, &recent, hash)
+        };
+        let public = |hash| bunker_transfer_text(None, &recipient, "devnet", 1_800_000_000, &recent, hash);
+
+        assert_ne!(signed(&[4; 32]), signed(&[5; 32]));
+        assert_ne!(public(&[4; 32]), public(&[5; 32]));
+        assert_eq!(signed(&[4; 32]).get(88..), public(&[4; 32]).get(88..));
+    }
 }

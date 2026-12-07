@@ -289,6 +289,14 @@ fn the_message_prints_each_input_that_affects_the_transaction() {
     assert!(compile_implementation(&named, &catalog()).is_ok(), "the implementation's inflow names `to`");
 }
 
+#[test]
+fn the_message_prints_a_variable_economic_limit() {
+    let source = SYSTEM_TRANSFER.replace("transfer {inputs.amount}", "transfer");
+    let report = compile_implementation(&source, &catalog()).unwrap_err();
+
+    assert_eq!(report.codes(), [Code::UnprintedInput]);
+}
+
 /// The system transfer with `fields` after its last key, at spec `spec`.
 fn declared(spec: &str, fields: &str) -> Result<crate::CompiledImplementation, crate::diagnostic::Report> {
     let text = format!("{}, {fields} }}", SYSTEM_TRANSFER.trim_end().trim_end_matches('}'));

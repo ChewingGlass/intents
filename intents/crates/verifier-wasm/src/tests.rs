@@ -115,3 +115,5 @@ fn answers_an_error_as_json() {
 }
 
 mod owner;
+
+mod signing;

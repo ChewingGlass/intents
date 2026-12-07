@@ -9,6 +9,7 @@
 //!
 //! [`stated_build`]: crate::verify::stated_build
 
+use alloc::borrow::Cow;
 use alloc::string::String;
 use alloc::vec::Vec;
 
@@ -16,7 +17,7 @@ use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
 use sdp_intents_engine::{Payers, Recipe};
 use sdp_intents_render::{stated_step_intent, Name, StatedIntent};
-use sdp_intents_spec::builder::{StatedBuild, StatedSteps};
+use sdp_intents_spec::builder::{StatedBuild, StatedStep, StatedSteps};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address as SpecAddress, Intent, RecipeKind};
 
@@ -67,10 +68,10 @@ impl Stated<'_> {
         if !flow {
             require!(self.indexes.len() == 2, RegistryError::WrongWitness);
             let build = StatedBuild::read(build).map_err(refused_spec)?;
-            builds.check([own.document(0)?, own.document(1)?], stated.document, &build)?;
+            builds.check([own.interface()?, own.implementation()?], stated.document, &build)?;
             let stated = StatedIntent {
-                interface: own.document(0)?,
-                implementation: own.document(1)?,
+                interface: own.interface()?,
+                implementation: own.implementation()?,
                 intent: stated.document,
                 outputs: build.outputs,
             };
@@ -78,51 +79,56 @@ impl Stated<'_> {
             return sdp_intents_render::stated_intent_message(&stated, &chain, names).map(Some).map_err(not_rendered);
         }
 
-        let steps = StatedSteps::read(build)
-            .map_err(refused_spec)?
-            .collect::<core::result::Result<Vec<_>, _>>()
-            .map_err(refused_spec)?;
-        let expected = steps.len().checked_add(1).and_then(|intents| intents.checked_mul(2));
-        require!(expected == Some(self.indexes.len()), RegistryError::WrongWitness);
-
-        let flow_implementation = own.document(1)?;
-        let step_intents = steps
-            .iter()
-            .zip(0u8..)
-            .map(|(step, position)| stated_step_intent(flow_implementation, stated.document, position, step.intent))
-            .collect::<core::result::Result<Vec<_>, _>>()
-            .map_err(not_rendered)?;
-        let loaded = step_intents.iter().map(|intent| self.load(&chain, intent)).collect::<Result<Vec<_>>>()?;
-        step_intents
-            .iter()
-            .zip(&loaded)
-            .zip(1usize..)
-            .try_for_each(|((intent, documents), position)| self.approved(documents, intent, position).map(drop))?;
-        steps.iter().zip(&step_intents).zip(&loaded).try_for_each(|((step, intent), documents)| {
-            builds.check([documents.document(0)?, documents.document(1)?], intent, &step.build)
-        })?;
-
         let flow = StatedIntent {
-            interface: own.document(0)?,
-            implementation: own.document(1)?,
+            interface: own.interface()?,
+            implementation: own.implementation()?,
             intent: stated.document,
             outputs: &[],
         };
-        let steps = steps
-            .iter()
-            .zip(&step_intents)
-            .zip(&loaded)
-            .map(|((step, intent), documents)| {
-                Ok(StatedIntent {
-                    interface: documents.document(0)?,
-                    implementation: documents.document(1)?,
-                    intent,
-                    outputs: step.build.outputs,
-                })
-            })
-            .collect::<Result<Vec<_>>>()?;
 
-        sdp_intents_render::stated_flow_message(&flow, &steps, &chain, names).map(Some).map_err(not_rendered)
+        self.check_flow(&flow, &builds, build, names).map(Some)
+    }
+
+    fn check_flow(
+        &self,
+        flow: &StatedIntent<'_>,
+        builds: &StatedBuilds<'_, '_>,
+        build: &[u8],
+        names: &[Name],
+    ) -> Result<String> {
+        let steps = StatedSteps::read(build).map_err(refused_spec)?;
+        let expected = usize::try_from(steps.len())
+            .ok()
+            .and_then(|steps| steps.checked_add(1))
+            .and_then(|intents| intents.checked_mul(2));
+        require!(expected == Some(self.indexes.len()), RegistryError::WrongWitness);
+
+        let mut approved = Vec::new();
+        for (index, step) in steps.enumerate() {
+            approved.push(self.check_step(flow, builds, index, step.map_err(refused_spec)?)?);
+        }
+
+        let steps = approved.iter().map(ApprovedStep::view).collect::<Result<Vec<_>>>()?;
+
+        sdp_intents_render::stated_flow_message(flow, &steps, builds.chain, names).map_err(not_rendered)
+    }
+
+    fn check_step<'v, 'a>(
+        &self,
+        flow: &StatedIntent<'_>,
+        builds: &StatedBuilds<'_, 'v>,
+        index: usize,
+        step: StatedStep<'a>,
+    ) -> Result<ApprovedStep<'v, 'a>> {
+        let position = u8::try_from(index).map_err(|_| RegistryError::WrongWitness)?;
+        let intent =
+            stated_step_intent(flow.implementation, flow.intent, position, step.intent).map_err(not_rendered)?;
+        let documents = self.load(builds.chain, &intent)?;
+        let index = index.checked_add(1).ok_or(RegistryError::WrongWitness)?;
+        self.approved(&documents, &intent, index)?;
+        builds.check([documents.interface()?, documents.implementation()?], &intent, &step.build)?;
+
+        Ok(ApprovedStep { documents, intent, outputs: step.build.outputs })
     }
 
     /// Both documents that `intent` names, from the version accounts among the passed accounts.
@@ -144,8 +150,8 @@ impl Stated<'_> {
     fn approved(&self, documents: &Loaded<'_>, intent: &[u8], position: usize) -> Result<RecipeKind> {
         let nobody = SpecAddress::default();
         let payers = Payers { fee: &nobody, rent: &nobody };
-        let recipe =
-            Recipe::parse_published(documents.document(0)?, documents.document(1)?, intent, payers).map_err(refused)?;
+        let recipe = Recipe::parse_published(documents.interface()?, documents.implementation()?, intent, payers)
+            .map_err(refused)?;
         let first = position.checked_mul(2).ok_or(RegistryError::WrongWitness)?;
         let [interface_index, implementation_index] =
             self.indexes.get(first..).and_then(|rest| rest.first_chunk::<2>()).ok_or(RegistryError::WrongWitness)?;
@@ -155,12 +161,30 @@ impl Stated<'_> {
     }
 }
 
-impl Loaded<'_> {
-    /// The interface's document at 0, and the implementation's at 1.
-    fn document(&self, which: usize) -> Result<&[u8]> {
-        let data = if which == 0 { &self.interface } else { &self.implementation };
+struct ApprovedStep<'v, 'a> {
+    documents: Loaded<'v>,
+    intent: Cow<'a, [u8]>,
+    outputs: &'a [u8],
+}
 
-        version::document(data)
+impl ApprovedStep<'_, '_> {
+    fn view(&self) -> Result<StatedIntent<'_>> {
+        Ok(StatedIntent {
+            interface: self.documents.interface()?,
+            implementation: self.documents.implementation()?,
+            intent: &self.intent,
+            outputs: self.outputs,
+        })
+    }
+}
+
+impl Loaded<'_> {
+    fn interface(&self) -> Result<&[u8]> {
+        version::document(&self.interface)
+    }
+
+    fn implementation(&self) -> Result<&[u8]> {
+        version::document(&self.implementation)
     }
 }
 

@@ -118,3 +118,20 @@ export interface LandedIntentOutputs {
   outputs: Record<string, string | boolean>;
   absent: Record<string, string>;
 }
+
+export interface ReviewedFlowStep {
+  start: number;
+  count: number;
+  recovery: boolean;
+  key: string;
+}
+
+export interface ReviewedSigning {
+  signers: string[];
+  verified: VerifiedTransaction | null;
+  known: string[];
+  book: string | null;
+  flow: ReviewedFlowStep | null;
+}
+
+export type SigningReviewStep = { fetch: string[] } | { reviewed: ReviewedSigning };

@@ -8,11 +8,12 @@ import { List } from "@solana/ui/list";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
+import { confirmRevocation } from "@/devnet/revocation";
 import {
   bunkerKey,
-  changeScope,
   SCOPE_MODE_LABEL,
   type ScopeChange,
+  submitScopeChange,
   useBunkerScope,
 } from "@/devnet/scope";
 import { useSession } from "@/devnet/session-context";
@@ -43,13 +44,17 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   const owner = session.owner.account.address;
   const queryClient = useQueryClient();
   const scope = useBunkerScope(owner);
-  const changing = useMutation({
-    mutationFn: (change: ScopeChange) => changeScope(session, change),
+  const confirming = useMutation({
+    mutationFn: confirmRevocation,
     onSuccess: (signature) => {
       props.onLanded(landedOnDevnet("Changed the vault's scope", signature));
       void queryClient.invalidateQueries({ queryKey: bunkerKey(owner) });
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
     },
+  });
+  const submitting = useMutation({
+    mutationFn: (change: ScopeChange) => submitScopeChange(session, change),
+    onSuccess: (receipt) => confirming.mutate(receipt),
   });
   if (scope === null) {
     return (
@@ -60,9 +65,12 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   }
 
   const mode = MODE[scope.mode];
-  const busy = changing.isPending;
-  const change: Change = (edit) =>
-    changing.mutate({ add: [], remove: [], mode: scope.mode, ...edit });
+  const busy = submitting.isPending || confirming.isPending;
+  const error = submitting.error ?? confirming.error;
+  const change: Change = (edit) => {
+    confirming.reset();
+    submitting.mutate({ add: [], remove: [], mode: scope.mode, ...edit });
+  };
 
   return (
     <Page title="Scope" description="The intents that the vault runs.">
@@ -89,10 +97,17 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
             </Button>
           ))}
         </div>
-        {busy && <p className="type-body-xs text-subtle">Changing the scope…</p>}
-        {changing.isError && (
+        {submitting.isPending && (
+          <p className="type-body-xs text-subtle">Submitting the scope change…</p>
+        )}
+        {confirming.isPending && (
+          <p className="type-body-xs text-subtle">
+            Scope change submitted. Waiting for devnet confirmation…
+          </p>
+        )}
+        {error !== null && (
           <p className="type-body-xs text-danger">
-            The scope change failed: {describeUnknown(changing.error)}
+            The scope change could not be confirmed: {describeUnknown(error)}
           </p>
         )}
       </Card.Root>

@@ -4,10 +4,9 @@
 import type { InterfaceDefinition } from "@sdp/intents-client/service";
 import type { Offered, OfferedImplementation } from "@sdp/intents-command/model/offered";
 
-import { service } from "@/devnet/config";
-import { interfaceDocument, registryListing } from "@/devnet/documents";
+import { interfaceDocuments, registryListing } from "@/devnet/documents";
 import { organizationOf } from "@/devnet/organizations";
-import { serviceCall } from "@/devnet/service-call";
+import { readLabelList } from "@/devnet/registry-labels";
 
 function grouped(entries: { interface: string; implementation: OfferedImplementation }[]) {
   const groups = new Map<string, OfferedImplementation[]>();
@@ -21,9 +20,7 @@ function grouped(entries: { interface: string; implementation: OfferedImplementa
 async function listsOf(definitions: InterfaceDefinition[]) {
   const names = [...new Set(definitions.flatMap((definition) => definition.suggestions ?? []))];
   const read = await Promise.all(
-    names.map(
-      async (name) => [name, (await serviceCall(() => service.labelList(name))).entries] as const
-    )
+    names.map(async (name) => [name, await readLabelList(name)] as const)
   );
 
   return new Map(read);
@@ -43,17 +40,16 @@ export async function discover(organizations: readonly string[]): Promise<Offere
       : []
   );
   const implementations = grouped(approved);
-  const listed = registry.interfaces.filter(
-    (entry) => implementations.has(entry.id) && entry.shown !== null
+  const references = registry.interfaces.flatMap((entry) =>
+    implementations.has(entry.id) && entry.shown !== null ? [`${entry.id}@${entry.shown}`] : []
   );
-  const definitions = await Promise.all(
-    listed.map((entry) => interfaceDocument(entry.id, entry.shown ?? ""))
-  );
+  const names = registry.organizations.map((organization) => organization.name);
+  const definitions = await interfaceDocuments(references, names);
 
   return {
     definitions: new Map(definitions.map((definition) => [definition.id, definition])),
     implementations,
     lists: await listsOf(definitions),
-    organizations: registry.organizations.map((organization) => organization.name),
+    organizations: names,
   };
 }

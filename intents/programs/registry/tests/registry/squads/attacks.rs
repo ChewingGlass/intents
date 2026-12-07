@@ -10,7 +10,7 @@
 //! | The stored message raises a write that no check states | the vote, the registry's guards |
 
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_bunker_text::{bunker_message_suffix, MessageWindow};
+use sdp_intents_bunker_text::{bunker_message_suffix, ExecutionCommitment, MessageWindow};
 use sdp_intents_check_call::check_call::{CheckCall, CheckInstruction};
 use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
 use sdp_intents_engine::{index_address, version_address};
@@ -186,10 +186,13 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
     let issued_at = now.max(check.expires_at.saturating_sub(u64::from(maximum.seconds())));
     let window =
         MessageWindow::new(issued_at, check.expires_at, now, maximum).map_err(|error| failure(format!("{error:?}")))?;
-    let text = format!("{}{}", intent.text, bunker_message_suffix("mainnet", &nonce, window, None, None));
+    let keys: Vec<_> = check.accounts.iter().map(|meta| meta.address).collect();
+    let commitment =
+        ExecutionCommitment::new(&check.data, &keys, None).map_err(|error| failure(format!("{error:?}")))?;
+    let suffix = bunker_message_suffix("mainnet", &nonce, window, None, None, &commitment);
+    let text = format!("{}{suffix}", intent.text);
     let signature: [u8; 64] = owner.sign_message(text.as_bytes()).into();
 
-    let keys: Vec<_> = check.accounts.iter().map(|meta| meta.address).collect();
     let invocation =
         sdp_intents_bunker_wire::compact(&check.data, &keys).map_err(|error| failure(format!("{error:?}")))?;
     let invocation_len = u32::try_from(invocation.len()).map_err(|error| failure(error.to_string()))?;

@@ -69,17 +69,30 @@ interface Hit {
   value: string;
 }
 
-/// The choice that covers the most words from `at`, the first one on a tie.
 function matchChoice(choices: Choice[], words: Word[], at: number): Hit | null {
-  return choices
-    .map((choice) => ({
-      value: choice.key,
-      length: Math.max(...[choice.key, ...choice.names].map((name) => coverage(name, words, at))),
-    }))
-    .reduce<Hit | null>(
-      (top, hit) => (hit.length > 0 && hit.length > (top?.length ?? 0) ? hit : top),
-      null
-    );
+  const matches = choices.flatMap((choice) =>
+    [choice.key, ...choice.names].map((name) => {
+      const exactAddress = isAddress(name);
+      const length = exactAddress ? Number(words[at]?.value === name) : coverage(name, words, at);
+      const typed = words
+        .slice(at, at + length)
+        .map((word) => word.value)
+        .join(" ");
+      const exact = exactAddress ? typed === name : typed.toLowerCase() === name.toLowerCase();
+      return { choice, length, exact, typed };
+    })
+  );
+  const length = Math.max(0, ...matches.map((match) => match.length));
+  if (length === 0) return null;
+
+  const longest = matches.filter((match) => match.length === length);
+  const exact = longest.filter((match) => match.exact);
+  const best = exact.length === 0 ? longest : exact;
+  const [first] = best;
+  if (first === undefined) return null;
+
+  const unique = best.every((match) => match.choice.value === first.choice.value);
+  return { length, value: unique ? first.choice.key : first.typed };
 }
 
 /// The fewest leading words of the choice `key` that name it and no other choice, lowercase as a
@@ -116,8 +129,8 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
     case "intent":
       return null;
     case "address":
-      return isAddress(value) ? plain : choices();
     case "mint":
+      return isAddress(value) ? plain : choices();
     case "bool":
     case "implementation":
       return choices();

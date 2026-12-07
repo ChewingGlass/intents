@@ -5,7 +5,7 @@ use core::num::NonZeroU64;
 use anchor_lang::prelude::*;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
-use sdp_intents_bunker_text::RelayFee;
+use sdp_intents_bunker_text::{RelayFee, RelayTokenAccounts};
 
 use crate::BunkerError;
 
@@ -71,6 +71,17 @@ impl<'a> RelayPayment<'a> {
     pub(crate) fn terms(&self) -> RelayFee {
         self.terms
     }
+    pub(crate) fn token_accounts(&self) -> Option<RelayTokenAccounts> {
+        match self.asset {
+            FeeAsset::Sol => None,
+            FeeAsset::Token { source, destination, program } => Some(RelayTokenAccounts {
+                source: sdp_intents_spec::Address(source.address().to_bytes()),
+                destination: sdp_intents_spec::Address(destination.address().to_bytes()),
+                token_program: sdp_intents_spec::Address(program.address().to_bytes()),
+            }),
+        }
+    }
+
     pub(crate) fn intent_accounts(&self) -> &[AccountView] {
         self.intent_accounts
     }

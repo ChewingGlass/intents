@@ -48,7 +48,7 @@ impl ExecuteCompactWithFee {
             wallet_lookup: &accounts.wallet_lookup,
             vault_bump: ctx.bumps.vault,
         };
-        execution.run_compact(&args.execute, payment.intent_accounts(), Some(&payment.terms()))?;
+        execution.run_compact(&args.execute, payment.intent_accounts(), Some(&payment))?;
 
         payment.pay(accounts.vault.account(), &[VAULT_SEED, owner.as_ref(), &bump])
     }

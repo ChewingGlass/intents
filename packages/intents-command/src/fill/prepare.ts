@@ -10,15 +10,16 @@ import {
   type InterfaceRead,
   isReadAmount,
 } from "@sdp/intents-client/service";
-
 import type { SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import { type Action, caretRange, implementationName } from "#/model/actions";
+import { isAddress } from "#/model/addresses";
 import { scopeFills, slotStep, VIA } from "#/model/grammar";
-import { type Input, referencedInput, roleOf } from "#/model/inputs";
+import { type Input, referencedInput, roleOf, statedReadInputs } from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
 import type { Parsed } from "#/parse";
+import { checked } from "#/problems";
 import type { CommandService, NewKey } from "./service";
 import { literalValue, placeholderValue, typedValue } from "./values";
 
@@ -81,6 +82,33 @@ class Problem extends Error {
 
 type Inputs = Record<string, unknown>;
 
+function isDecimal(value: unknown): value is { decimal: string } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "decimal" in value &&
+    typeof value.decimal === "string"
+  );
+}
+
+function exactUnits(name: string, value: string, decimals: number): string {
+  const match = /^(\d+)(?:\.(\d+))?$/.exec(value);
+  const [, whole, fraction = ""] = match ?? [];
+  if (
+    whole === undefined ||
+    !Number.isInteger(decimals) ||
+    decimals < 0 ||
+    decimals > 255 ||
+    fraction.length > decimals
+  )
+    throw new Problem(name, "The amount does not fit the mint's decimal precision.");
+
+  const units = BigInt(whole + fraction.padEnd(decimals, "0"));
+  if (units > (1n << 64n) - 1n) throw new Problem(name, "The amount is above the maximum.");
+
+  return units.toString();
+}
+
 const isApplied = (candidate: Candidate) => candidate.approved && candidate.status === "applies";
 
 /// One command's preparation: the context it reads, and what it gathers on the way.
@@ -105,14 +133,14 @@ class Preparer {
     );
 
     return {
-      interface: caretRange(action.id, action.version),
-      implementation: caretRange(chosen.id, chosen.version),
+      interface: `${action.id}@${action.version}`,
+      implementation: `${chosen.id}@${chosen.version}`,
       inputs: { ...inputs, ...readFilled(action, outputs) },
     };
   }
 
   /// The implementation that applies to the command, its inputs, and the reads that fill the rest.
-  async applied(parsed: Parsed, nested = false): Promise<Applied> {
+  async applied(parsed: Parsed, nested = false, probeReads = false): Promise<Applied> {
     const { action } = parsed;
     if (action === null) throw new Problem(VIA, "the command names no action");
 
@@ -125,16 +153,64 @@ class Preparer {
     const stated = await this.statedInputs(parsed, slot, nested);
     const inputs = { ...stated, ...this.defaults(action, stated) };
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
-    const converted = Object.fromEntries(
-      Object.entries(inputs).map(([name, value]) => {
-        const decimal = typeof value === "object" && value !== null && "decimal" in value;
+    const explicit = statedReadInputs(action.definition);
+    const reads = (action.definition.reads ?? []).filter(
+      (read) =>
+        probeReads ||
+        action.definition.inputs.some((input) => {
+          const role = roleOf(input);
+          return role.kind === "read" && role.read === read.name && !explicit.has(input.name);
+        })
+    );
+    const converted =
+      nested || reads.length > 0 ? await this.baseUnitInputs(action, inputs) : inputs;
+    const pending = await this.pendingReads(chosen, reads, converted, slot);
 
-        return [name, decimal ? (chosen.inputs?.[name] ?? value) : value];
+    return { action, chosen, inputs: nested ? converted : inputs, reads: pending };
+  }
+
+  private async baseUnitInputs(action: Action, inputs: Inputs): Promise<Inputs> {
+    const entries = await Promise.all(
+      action.definition.inputs.map(async (input) => {
+        const value = inputs[input.name];
+        if (!isDecimal(value)) {
+          if (Array.isArray(value) && value.some(isDecimal))
+            throw new Problem(input.name, "Decimal amount lists need verified units.");
+
+          return [input.name, value] as const;
+        }
+
+        const unit = input.display?.amount;
+        const decimals = await this.amountDecimals(input.name, unit, inputs);
+        return [input.name, exactUnits(input.name, value.decimal, decimals)] as const;
       })
     );
-    const reads = await this.pendingReads(action, chosen, converted, slot);
 
-    return { action, chosen, inputs: nested ? converted : inputs, reads };
+    return Object.fromEntries(entries);
+  }
+
+  private async amountDecimals(
+    name: string,
+    unit: NonNullable<Input["display"]>["amount"],
+    inputs: Inputs
+  ): Promise<number> {
+    if (unit === undefined) throw new Problem(name, "The amount has no unit.");
+
+    if ("decimals" in unit) {
+      const reference = typeof unit.decimals === "string" ? referencedInput(unit.decimals) : null;
+      const value = reference === null ? unit.decimals : inputs[reference];
+      if (typeof value !== "number" || !Number.isInteger(value) || value < 0 || value > 255)
+        throw new Problem(name, "The amount's decimals are unavailable.");
+
+      return value;
+    }
+
+    const reference = referencedInput(unit.mint);
+    const mint = reference === null ? unit.mint : inputs[reference];
+    if (typeof mint !== "string" || !isAddress(mint))
+      throw new Problem(name, "The amount's mint cannot be verified before planning.");
+
+    return this.service.mintDecimals(mint);
   }
 
   /// Every input but the defaults: the acting address, new keys, typed values, the scope's value,
@@ -166,8 +242,16 @@ class Preparer {
         return parsed.acting.address;
       case "newKey":
         return nested ? null : this.freshKey();
-      case "read":
-        return type === null ? null : placeholderValue(type);
+      case "read": {
+        const option = slot.action.phrase.options.find(
+          (entry) => entry.required && entry.slot.key === input.name
+        );
+        if (option === undefined) return type === null ? null : placeholderValue(type);
+        if (typed === undefined || typed === "")
+          throw new Problem(input.name, `Enter ${option.slot.label}.`);
+
+        return typedValue(option.slot, typed, slot);
+      }
       case "option":
         if (typed === undefined) return role.fallback === null ? null : undefined;
         return type === null
@@ -259,12 +343,11 @@ class Preparer {
 
   /// Each read that the interface declares, with the implementation that the chosen one binds.
   private async pendingReads(
-    action: Action,
     chosen: Candidate,
+    reads: InterfaceRead[],
     inputs: Inputs,
     slot: SlotContext
   ): Promise<PendingRead[]> {
-    const reads = action.definition.reads ?? [];
     if (reads.length === 0) return [];
 
     const document = await this.service.implementationDocument(chosen.id, chosen.version);
@@ -339,9 +422,10 @@ function readProblem(read: InterfaceRead, error: unknown): Problem {
 
 /// Each input that a read's output fills.
 function readFilled(action: Action, answered: { read: InterfaceRead; outputs: Inputs }[]): Inputs {
+  const explicit = statedReadInputs(action.definition);
   const filled = action.definition.inputs.flatMap((input) => {
     const role = roleOf(input);
-    if (role.kind !== "read") return [];
+    if (role.kind !== "read" || explicit.has(input.name)) return [];
 
     const output = answered.find((entry) => entry.read.name === role.read)?.outputs[role.output];
     return [[input.name, output] as const];
@@ -393,7 +477,7 @@ export async function appliedCommand(
   feePayer: string
 ): Promise<Applied | null> {
   try {
-    return await new Preparer(context, service, feePayer).applied(parsed);
+    return await new Preparer(context, service, feePayer).applied(parsed, false, true);
   } catch (error) {
     if (error instanceof Problem) return null;
     throw error;
@@ -409,6 +493,13 @@ export async function prepare(
   const preparer = new Preparer(context, service, feePayer);
 
   try {
+    const checks = checked(parsed, context);
+    const issue = Object.entries(checks.problems)[0];
+    if (issue !== undefined) throw new Problem(issue[0], issue[1]);
+
+    const missing = checks.missing[0];
+    if (missing !== undefined) throw new Problem(missing, "Enter a value for this input.");
+
     const intent = await preparer.intentOf(parsed);
     const matched = preparer.calls.get(parsed.action?.id ?? "");
     if (matched === undefined) throw new Problem(VIA, "the command names no action");

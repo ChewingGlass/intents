@@ -2,6 +2,7 @@
 
 use solana_commitment_config::CommitmentConfig;
 use solana_keypair::Keypair;
+use solana_rpc_client::rpc_client::SerializableMessage;
 use solana_signature::Signature;
 use solana_signer::Signer as _;
 use solana_transaction::versioned::VersionedTransaction;
@@ -12,7 +13,20 @@ use crate::message::{MessageVersion, WireMessage};
 use crate::relay::{runs_only_approved_text, ApprovedText, Relay};
 use crate::{Client, ClientError};
 
+struct ExactMessage<'a>(&'a WireMessage);
+
+impl SerializableMessage for ExactMessage<'_> {
+    fn serialize(&self) -> Vec<u8> {
+        self.0.bytes().to_vec()
+    }
+}
+
 impl Client {
+    /// Quotes the exact message that the payer signs.
+    pub fn fee_for_message(&self, message: &WireMessage) -> Result<u64, ClientError> {
+        Ok(self.rpc.get_fee_for_message(&ExactMessage(message))?)
+    }
+
     /// Compiles `transaction` as v1 with a recent blockhash, signs it, and sends it.
     pub fn send(&self, transaction: &Transaction, signers: &[&Keypair]) -> Result<Signature, ClientError> {
         let message = WireMessage::compile(transaction, self.recent_blockhash()?, MessageVersion::V1, &[])?;

@@ -30,6 +30,18 @@ fn post_condition_subject(condition: &PostConditionV1) -> Option<u8> {
     }
 }
 
+fn economic_limit(condition: &PostConditionV1) -> Option<u8> {
+    let kind = CheckKind::try_from(condition.check);
+    if !matches!(kind, Ok(CheckKind::Inflow | CheckKind::Outflow | CheckKind::Delegates)) {
+        return None;
+    }
+
+    let [_, _, limit] = condition.args;
+    let limit = ValueRef::try_from(limit).ok()?;
+
+    (limit.source == ValueSource::Input).then_some(limit.index)
+}
+
 impl Build<'_, '_> {
     pub(super) fn read_recipe_names(&mut self, object: &mut Object<'_>, recipe: Option<&recipe::Recipe>) {
         if let Some(names) = object.field("names") {
@@ -157,10 +169,7 @@ impl Build<'_, '_> {
         }
     }
 
-    /// The message is the signed text, so it prints every input that can change what the transaction
-    /// does. A signer, a fresh key, an input that a postcondition names, an input that `applies` pins
-    /// or requires absent, and an input with `"affects": false` need no place in it. A read builds no
-    /// transaction, and a flow's steps each sign their own message.
+    /// A postcondition still requires the message to show its variable economic limit.
     pub(super) fn check_message_coverage(
         &mut self,
         recipe: RecipeKind,
@@ -179,9 +188,9 @@ impl Build<'_, '_> {
                 template.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(index)))
             })
         };
-        let interface_conditions = interface.post_conditions().unwrap_or_default();
+        let conditions = || self.post_conditions.iter().chain(interface.post_conditions().unwrap_or_default());
         let named = |index: u8| {
-            self.post_conditions.iter().chain(interface_conditions).any(|condition| {
+            conditions().any(|condition| {
                 condition.args.iter().any(|arg| {
                     ValueRef::try_from(*arg).is_ok_and(|value| value == ValueRef { source: ValueSource::Input, index })
                 })
@@ -202,9 +211,10 @@ impl Build<'_, '_> {
             .filter(|(input, index)| {
                 let filled_by_key =
                     matches!(interface.input_source(*index), Ok(Some(sdp_intents_spec::InputSource::New)));
-                let exempt = input.signer() || !input.affects() || filled_by_key || named(*index) || pinned(*index);
+                let limit = conditions().any(|condition| economic_limit(condition) == Some(*index));
+                let exempt = input.signer() || !input.affects() || filled_by_key || named(*index);
 
-                !exempt && !printed(*index)
+                !pinned(*index) && (limit || !exempt) && !printed(*index)
             })
             .filter_map(|(_, index)| self.schema.inputs.get(usize::from(index)).map(|field| field.name.clone()))
             .collect();

@@ -23,12 +23,7 @@ pub fn check_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<()> {
     let (chunks, rest) = outputs.as_chunks::<OUTPUT_LEN>();
     require!(chunks.len() == count && rest.is_empty(), RegistryError::WrongOutputs);
 
-    let bound_differs = (0u8..)
-        .zip(chunks)
-        .any(|(output, address)| recipe.output_address(output).is_ok_and(|bound| bound.0 != *address));
-    require!(!bound_differs, RegistryError::WrongOutputs);
-
-    Ok(())
+    recipe.check_bound_outputs(outputs).map_err(refused)
 }
 
 /// Each instruction of the built span calls a program that every `invokesOnly` of the implementation lists.

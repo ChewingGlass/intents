@@ -8,13 +8,14 @@ import type { WalletState } from "@/data";
 import { SOL_MINT } from "@/tokens";
 
 export type ShownName =
-  | { kind: "own"; label: string }
+  | { kind: "native"; label: string }
+  | { kind: "own"; label: string; address: string }
   | { kind: "suggested"; label: string; short: string }
   | { kind: "unnamed"; short: string };
 
 type Naming = Pick<WalletState, "book" | "multisigs" | "offered" | "holdings">;
 
-const SOL_NAME: ShownName = { kind: "own", label: "SOL" };
+const SOL_NAME: ShownName = { kind: "native", label: "SOL" };
 
 /// A token's symbol is its whole mint when nothing names it (`devnet/token-names.ts`).
 function suggestedName(address: string, wallet: Naming, holdings: readonly Holding[]) {
@@ -36,7 +37,7 @@ export function shownName(
   if (address === SOL_MINT) return SOL_NAME;
 
   const own = [...wallet.book, ...wallet.multisigs].find((entry) => entry.address === address);
-  if (own !== undefined) return { kind: "own", label: own.name };
+  if (own !== undefined) return { kind: "own", label: own.name, address };
 
   const suggested = suggestedName(address, wallet, holdings);
   return suggested === undefined
@@ -46,8 +47,10 @@ export function shownName(
 
 export function nameText(name: ShownName): string {
   switch (name.kind) {
-    case "own":
+    case "native":
       return name.label;
+    case "own":
+      return `${name.label} (${name.address})`;
     case "suggested":
       return `${name.label} (${name.short})`;
     case "unnamed":

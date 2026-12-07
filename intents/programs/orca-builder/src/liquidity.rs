@@ -28,7 +28,7 @@ use crate::WHIRLPOOL_PROGRAM;
 /// `sha256("global:<instruction>")[..8]` of each Whirlpool instruction that the builders name.
 pub const OPEN_POSITION_WITH_TOKEN_EXTENSIONS: [u8; 8] = [212, 47, 95, 92, 114, 102, 131, 250];
 pub const INITIALIZE_DYNAMIC_TICK_ARRAY: [u8; 8] = [41, 33, 165, 200, 120, 231, 142, 50];
-pub const INCREASE_LIQUIDITY_BY_TOKEN_AMOUNTS_V2: [u8; 8] = [239, 251, 9, 124, 210, 198, 53, 43];
+use sdp_intents_spec::whirlpool::INCREASE_LIQUIDITY_BY_TOKEN_AMOUNTS_V2;
 pub const DECREASE_LIQUIDITY_V2: [u8; 8] = [58, 127, 188, 62, 79, 82, 196, 96];
 pub const UPDATE_FEES_AND_REWARDS: [u8; 8] = [154, 230, 250, 13, 236, 209, 75, 223];
 pub const COLLECT_FEES_V2: [u8; 8] = [207, 117, 95, 191, 229, 180, 226, 15];
@@ -345,6 +345,8 @@ mod tests {
     #[test]
     fn the_increase_data_is_the_borsh_layout_of_by_token_amounts() {
         let data = increase_by_amounts_data(7, 9, 11, 13);
+        let band = sdp_intents_spec::whirlpool::DepositPriceBand::read(&data).unwrap().unwrap();
+        assert_eq!((band.min_sqrt_x64, band.max_sqrt_x64), (11, 13));
 
         assert_eq!(data.len(), 8 + 1 + 8 + 8 + 16 + 16 + 1);
         assert_eq!(data[8], 0, "ByTokenAmounts is the first variant");

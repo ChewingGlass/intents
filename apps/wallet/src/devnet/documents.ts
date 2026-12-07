@@ -5,7 +5,9 @@
 import type { ImplementationDefinition, InterfaceDefinition } from "@sdp/intents-client/service";
 
 import { service } from "@/devnet/config";
+import { interfaceDocument } from "@/devnet/interface-document";
 import { serviceCall } from "@/devnet/service-call";
+import { readRegistryInterfaces } from "@/devnet/verifier";
 
 const LISTING_FRESH_MS = 60_000;
 
@@ -27,9 +29,26 @@ export function registryListing(): Promise<Listing> {
   return listing.read;
 }
 
-export function interfaceDocument(id: string, version: string): Promise<InterfaceDefinition> {
-  return kept(interfaces, `interface:${id}@${version}`, () =>
-    serviceCall(() => service.interfaceVersion(id, version)).then((published) => published.document)
+export function interfaceDocuments(
+  references: readonly string[],
+  organizations: readonly string[]
+): Promise<InterfaceDefinition[]> {
+  const missing = [...new Set(references.filter((reference) => !interfaces.has(reference)))];
+  if (missing.length > 0) {
+    const fetched = readRegistryInterfaces(missing, organizations);
+    for (const [index, reference] of missing.entries()) {
+      const reading = fetched.then((results) => interfaceDocument(results[index]));
+      reading.catch(() => interfaces.delete(reference));
+      interfaces.set(reference, reading);
+    }
+  }
+
+  return Promise.all(
+    references.map((reference) => {
+      const found = interfaces.get(reference);
+      if (found === undefined) throw new Error("The requested interface is missing.");
+      return found;
+    })
   );
 }
 

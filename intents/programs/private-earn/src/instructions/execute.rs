@@ -12,6 +12,7 @@ use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPol
 use crate::buffer::{FloatBound, OpenFloat, BUFFER_SEED};
 use crate::call::Call;
 use crate::error::PrivateEarnError;
+use crate::pool_cpi::OuterSigners;
 use crate::{pool, RING_AUTH_SEED};
 
 #[derive(Accounts)]
@@ -56,7 +57,7 @@ impl Execute {
 
         let float = OpenFloat::open(accounts.buffer.account(), &remaining)?;
 
-        pool::ring_transact(call_accounts.pool, args.spend, &[&ring_seeds, &buffer_seeds])?;
+        pool::ring_transact(call_accounts.pool, args.spend, &[&ring_seeds, &buffer_seeds], OuterSigners::Payer)?;
         inner.check()?.run()?;
 
         float.close(accounts.buffer.account(), &remaining, FloatBound::NoDecrease)

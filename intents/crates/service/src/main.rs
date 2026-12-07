@@ -51,6 +51,14 @@ struct Args {
     #[arg(long, requires = "bunker_kora")]
     bunker_kora_unsafe_public: bool,
 
+    /// An owner approved for one sponsored registration attempt.
+    #[arg(long, requires = "bunker_kora")]
+    bunker_sponsor_owner: Vec<String>,
+
+    /// Total lamports available for sponsored registrations during this process.
+    #[arg(long, requires = "bunker_kora", default_value_t = 0)]
+    bunker_sponsor_budget: u64,
+
     /// The exact local relay quote in base units. The vault pays operation rent separately.
     #[arg(long, default_value = "5000")]
     bunker_relay_fee: NonZeroU64,
@@ -78,8 +86,8 @@ struct Args {
     #[arg(long, default_value = "mainnet")]
     cluster: String,
 
-    /// What a remote recipe's endpoint may be: `public`, https at a public host, or `local`, any
-    /// http URL. The default is `local` for an RPC on this machine and `public` otherwise.
+    /// Allow public HTTPS endpoints by default. Local mode also allows loopback origins set in
+    /// SDP_INTENTS_PROVIDER_ORIGINS.
     #[arg(long, value_parser = endpoint_policy)]
     endpoints: Option<EndpointPolicy>,
 }
@@ -105,6 +113,10 @@ fn refuse_private_bunker(args: &Args) -> Result<(), String> {
 #[cfg(feature = "private-bunker")]
 fn private_bunker(args: &Args) -> Result<Option<PrivateBunker>, String> {
     let (Some(indexer), Some(prover)) = (&args.ring_indexer, &args.prover) else { return Ok(None) };
+    if !args.listen.ip().is_loopback() {
+        return Err("the private Bunker test routes require a loopback listener".to_owned());
+    }
+
     let tree = args.ring_tree.parse().map_err(|_| format!("`{}` is not an address", args.ring_tree))?;
 
     Ok(Some(PrivateBunker::new(args.rpc.clone(), indexer.clone(), prover.clone(), tree, args.cluster.clone())))
@@ -130,6 +142,12 @@ async fn bunker_relay(args: &Args) -> Result<Option<sdp_intents_service::kora::K
             }
             let mint = sdp_intents_client::json::from_base58(&args.bunker_relay_mint)
                 .ok_or("the relay mint is not an address")?;
+            let owners = args
+                .bunker_sponsor_owner
+                .iter()
+                .map(|owner| sdp_intents_client::json::from_base58(owner).ok_or("a sponsored owner is not an address"))
+                .collect::<Result<std::collections::HashSet<_>, _>>()?;
+
             Ok(Some(
                 sdp_intents_service::kora::KoraRelay::connect(
                     endpoint,
@@ -138,7 +156,8 @@ async fn bunker_relay(args: &Args) -> Result<Option<sdp_intents_service::kora::K
                     args.bunker_relay_fee,
                 )
                 .await
-                .map_err(|error| error.message)?,
+                .map_err(|error| error.message)?
+                .with_registration_budget(owners, args.bunker_sponsor_budget),
             ))
         }
     }
@@ -154,7 +173,7 @@ async fn run(args: Args) -> Result<(), String> {
     let config =
         ChainConfig { max_age: Duration::from_millis(args.max_age_ms), simulate_in, limits: CacheLimits::DEFAULT };
     let followed = CachedRpc::connect(&args.rpc, &ws, config);
-    let endpoints = args.endpoints.unwrap_or_else(|| EndpointPolicy::for_cluster(&args.rpc));
+    let endpoints = args.endpoints.unwrap_or(EndpointPolicy::Public);
     let service = Service {
         chain: followed.chain,
         allow_tamper: args.allow_tamper,

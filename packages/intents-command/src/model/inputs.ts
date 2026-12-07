@@ -1,7 +1,7 @@
 // Where each input of an interface takes its value from (`DESIGN.md`, 4.21). The interface states
 // it, so the wallet holds no rule for any one action.
 
-import type { BoundValue, InterfaceInput } from "@sdp/intents-client/service";
+import type { BoundValue, InterfaceDefinition, InterfaceInput } from "@sdp/intents-client/service";
 
 export type Input = InterfaceInput;
 
@@ -40,4 +40,26 @@ export function capitalized(text: string): string {
 /// The input that a reference such as `{inputs.mint}` names, or null.
 export function referencedInput(reference: string): string | null {
   return /^\{inputs\.(\w+)\}$/.exec(reference)?.[1] ?? null;
+}
+
+export function statedReadInputs(definition: InterfaceDefinition): ReadonlySet<string> {
+  const conditions = JSON.stringify(definition.postConditions);
+  const related = definition.inputs.flatMap((input) => {
+    const role = roleOf(input);
+    return role.kind === "read" ? [{ input, read: role.read }] : [];
+  });
+  const economicReads = new Set(
+    related
+      .filter(
+        ({ input, read }) =>
+          read === "quote" ||
+          input.display?.amount !== undefined ||
+          (input.type !== "intent" && conditions.includes(`"{inputs.${input.name}}"`))
+      )
+      .map(({ read }) => read)
+  );
+
+  return new Set(
+    related.filter(({ read }) => economicReads.has(read)).map(({ input }) => input.name)
+  );
 }

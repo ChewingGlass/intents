@@ -1,41 +1,104 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 
 // biome-ignore lint/security/noSecrets: The value pins the public Kora commit.
 const REVISION = "938b9b26be9a991b0ca591d9b20a8a945843915f";
 const ROOT = new URL("../..", import.meta.url).pathname;
-const SOURCE = `${ROOT}/target/kora`;
+const TARGET = `${ROOT}/target`;
+const CACHE = `${TARGET}/kora`;
+const BIN = `${TARGET}/kora-bin`;
 const PATCH = `${ROOT}/programs/tools/kora-prefund.patch`;
-const run = (binary, args) => execFileSync(binary, args, { cwd: ROOT, stdio: "inherit" });
 
-mkdirSync(`${ROOT}/target`, { recursive: true });
-if (!existsSync(`${SOURCE}/.git`)) {
-  run("git", [
-    "clone",
-    "--no-checkout",
-    "--depth",
-    "1",
-    "https://github.com/solana-foundation/kora.git",
-    SOURCE,
-  ]);
-  run("git", ["-C", SOURCE, "fetch", "--depth", "1", "origin", REVISION]);
-  run("git", ["-C", SOURCE, "checkout", "--detach", REVISION]);
+function run(binary, args, cwd = ROOT, env = process.env) {
+  execFileSync(binary, args, { cwd, env, stdio: "inherit" });
 }
 
-const revision = execFileSync("git", ["-C", SOURCE, "rev-parse", "HEAD"], {
-  encoding: "utf8",
-}).trim();
-if (revision !== REVISION) throw new Error(`The local Kora source must be at ${REVISION}`);
+function updateDigest(digest, directory, scope = "") {
+  const relative = readdirSync(directory).sort();
 
+  for (const name of relative) {
+    const path = `${directory}/${name}`;
+    const label = `${scope}${name}`;
+    const stat = lstatSync(path);
+    if (stat.isDirectory()) {
+      updateDigest(digest, path, `${label}/`);
+    } else {
+      const content = stat.isSymbolicLink() ? Buffer.from(readlinkSync(path)) : readFileSync(path);
+      digest.update(JSON.stringify([label, stat.mode, content.length]));
+      digest.update(content);
+    }
+  }
+}
+
+function ensureRevision() {
+  if (!existsSync(`${CACHE}/.git`)) {
+    run("git", [
+      "clone",
+      "--no-checkout",
+      "--depth",
+      "1",
+      "https://github.com/solana-foundation/kora.git",
+      CACHE,
+    ]);
+  }
+
+  try {
+    execFileSync("git", ["-C", CACHE, "cat-file", "-e", `${REVISION}^{commit}`], {
+      stdio: "ignore",
+    });
+  } catch {
+    run("git", ["-C", CACHE, "fetch", "--depth", "1", "origin", REVISION]);
+  }
+}
+
+mkdirSync(TARGET, { recursive: true });
+ensureRevision();
+const work = mkdtempSync(`${TARGET}/kora-build-`);
 try {
-  execFileSync("git", ["-C", SOURCE, "apply", "--reverse", "--check", PATCH], { stdio: "ignore" });
-} catch {
-  run("git", ["-C", SOURCE, "apply", "--check", PATCH]);
-  run("git", ["-C", SOURCE, "apply", PATCH]);
-}
+  const source = `${work}/source`;
+  const archive = `${work}/source.tar`;
+  mkdirSync(source);
+  run("git", ["-C", CACHE, "archive", "--format=tar", `--output=${archive}`, REVISION]);
+  run("tar", ["-xf", archive, "-C", source]);
+  const gitEnv = { ...process.env, GIT_CEILING_DIRECTORIES: work };
+  run("git", ["apply", "--no-index", PATCH], source, gitEnv);
 
-const cargo = (args) =>
-  run("cargo", ["+stable", ...args, "--manifest-path", `${SOURCE}/Cargo.toml`]);
-cargo(["test", "--locked", "-p", "kora-lib", "--lib", "reconstruct_create_account_allow_prefund"]);
-cargo(["build", "--locked", "-p", "kora-cli"]);
-console.log(`Local Kora: ${SOURCE}/target/debug/kora`);
+  const digest = createHash("sha256");
+  updateDigest(digest, source);
+  const sourceSha256 = digest.digest("hex");
+  const cargo = (args) =>
+    run("cargo", ["+stable", ...args], source, {
+      ...process.env,
+      CARGO_TARGET_DIR: `${work}/build`,
+    });
+  cargo([
+    "test",
+    "--locked",
+    "-p",
+    "kora-lib",
+    "--lib",
+    "reconstruct_create_account_allow_prefund",
+  ]);
+  cargo(["build", "--locked", "-p", "kora-cli"]);
+
+  mkdirSync(BIN, { recursive: true });
+  const provenance = { revision: REVISION, sourceSha256 };
+  writeFileSync(`${work}/source.json`, `${JSON.stringify(provenance, null, 2)}\n`);
+  renameSync(`${work}/build/debug/kora`, `${BIN}/kora`);
+  renameSync(`${work}/source.json`, `${BIN}/source.json`);
+  console.log(`Local Kora: ${BIN}/kora (${sourceSha256})`);
+} finally {
+  rmSync(work, { recursive: true, force: true });
+}

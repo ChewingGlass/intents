@@ -195,8 +195,9 @@ impl Request {
         let payee = Payee { address, mint: token.mint, amount };
         let plan = self.plan(&notes, &[], &outputs, Some(&payee), target);
         let draft = plan.draft(&indexer)?;
-        let texts = payee.texts(&config.cluster, draft.expiry(), recent)?;
+        let expiry = draft.expiry();
         let spend = plan.prove(draft, [0; 32], &indexer, &config.prover)?;
+        let texts = payee.texts(&config.cluster, expiry, recent, &spend)?;
 
         Ok(Built { spend, signed: texts.signed, public: texts.public, recipient: Some(address) })
     }

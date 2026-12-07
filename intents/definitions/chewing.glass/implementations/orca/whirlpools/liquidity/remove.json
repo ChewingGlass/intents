@@ -11,7 +11,7 @@
   "annotations": {
     "release": "Whirlpool 8.0.0: decrease_liquidity_v2 of the share of the position's liquidity, with minA and minB as the program's minimums. Fees stay in the position until a collect."
   },
-  "message": "withdraw {inputs.shareBps} bps of liquidity of Orca Whirlpool position {inputs.position} as {inputs.tokenA} and {inputs.tokenB} to {inputs.owner}",
+  "message": "withdraw {inputs.shareBps} bps of liquidity of Orca Whirlpool position {inputs.position} to {inputs.owner} for at least {inputs.minA} of {inputs.tokenA} and {inputs.minB} of {inputs.tokenB}",
   "recipe": {
     "kind": "program",
     "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",

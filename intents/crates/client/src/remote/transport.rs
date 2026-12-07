@@ -4,8 +4,7 @@
 //! - Under [`EndpointPolicy::Public`], an endpoint is `https` at a host name, and the transport
 //!   connects only to the public addresses that the name resolves to. So a rebound name cannot
 //!   reach a loopback, private, or link-local address.
-//! - Under [`EndpointPolicy::Local`], for a cluster on this machine, an endpoint can be `http` at
-//!   any host.
+//! - Under [`EndpointPolicy::Local`], configured loopback origins can also receive requests.
 //!
 //! Under both, the transport follows no redirect and no proxy, and it reads at most
 //! [`MAX_ANSWER_BYTES`] of an answer.
@@ -33,7 +32,7 @@ const MAX_URL_BYTES: usize = 2_048;
 pub enum EndpointPolicy {
     /// `https` at a host name, connected at its public addresses only.
     Public,
-    /// Any `http` or `https` URL, for a cluster whose endpoints run on this machine.
+    /// Public endpoints and configured loopback origins.
     Local,
 }
 
@@ -44,21 +43,56 @@ impl EndpointPolicy {
             Self::Local => "Local",
         }
     }
+}
 
-    /// `Local` when the cluster's RPC is on this machine, and `Public` otherwise. The RPC is the
-    /// operator's choice, and a document never sets it.
-    pub fn for_cluster(rpc_url: &str) -> Self {
-        let local = Url::parse(rpc_url).ok().is_some_and(|url| match host(&url) {
-            Some(Host::Name(name)) => name == "localhost",
-            Some(Host::Ip(address)) => address.is_loopback(),
-            None => false,
-        });
+const LOCAL_ORIGINS: &str = "SDP_INTENTS_PROVIDER_ORIGINS";
 
-        if local {
-            Self::Local
-        } else {
-            Self::Public
+#[derive(Default)]
+struct LocalOrigins(Vec<reqwest::Url>);
+
+impl LocalOrigins {
+    fn configured(policy: EndpointPolicy) -> Result<Self, ClientError> {
+        if policy == EndpointPolicy::Public {
+            return Ok(Self::default());
         }
+
+        let origins = std::env::var(LOCAL_ORIGINS).map_err(|error| {
+            ClientError::Remote(format!("{LOCAL_ORIGINS} must name allowed loopback origins: {error}"))
+        })?;
+
+        Self::parse(&origins)
+    }
+
+    fn parse(origins: &str) -> Result<Self, ClientError> {
+        let urls = origins
+            .split(',')
+            .map(str::trim)
+            .map(|origin| {
+                let RemoteEndpoint { url } = RemoteEndpoint::parse(origin, EndpointPolicy::Local)?;
+                if !matches!(host(&url), Some(Host::Ip(ip)) if ip.is_loopback())
+                    || url.path() != "/"
+                    || url.query().is_some()
+                    || url.fragment().is_some()
+                {
+                    return Err(ClientError::Remote(format!("{LOCAL_ORIGINS} must contain loopback origins")));
+                }
+
+                Ok(url)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+
+        Ok(Self(urls))
+    }
+
+    fn endpoint(&self, text: &str, policy: EndpointPolicy) -> Result<RemoteEndpoint, ClientError> {
+        let endpoint = RemoteEndpoint::parse(text, policy)?;
+        if matches!(host(&endpoint.url), Some(Host::Ip(_)))
+            && !self.0.iter().any(|allowed| allowed.origin() == endpoint.url.origin())
+        {
+            return Err(ClientError::Remote("the provider's loopback origin is not configured".to_owned()));
+        }
+
+        Ok(endpoint)
     }
 }
 
@@ -83,28 +117,26 @@ impl RemoteEndpoint {
         }
 
         match (policy, url.scheme(), host(&url)) {
-            (EndpointPolicy::Public, "https", Some(Host::Name(_))) => Ok(Self { url }),
-            (EndpointPolicy::Public, "https", _) => Err(refused("is not at a host name")),
-            (EndpointPolicy::Public, _, _) => Err(refused("is not https")),
-            (EndpointPolicy::Local, "http" | "https", Some(_)) => Ok(Self { url }),
-            (EndpointPolicy::Local, _, _) => Err(refused("is not an http or https URL")),
+            (_, "https", Some(Host::Name)) => Ok(Self { url }),
+            (EndpointPolicy::Local, "http" | "https", Some(Host::Ip(ip))) if ip.is_loopback() => Ok(Self { url }),
+            (_, _, _) => Err(refused("is neither public HTTPS nor an allowed loopback origin")),
         }
     }
 }
 
-enum Host<'u> {
-    Name(&'u str),
+enum Host {
+    Name,
     Ip(IpAddr),
 }
 
 /// A URL's host, as a name or as an address. An IPv6 address is in brackets in a URL.
-fn host(url: &Url) -> Option<Host<'_>> {
+fn host(url: &Url) -> Option<Host> {
     let text = url.host_str()?;
     let unbracketed = text.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')).unwrap_or(text);
 
     Some(match unbracketed.parse::<IpAddr>() {
         Ok(address) => Host::Ip(address),
-        Err(_) => Host::Name(text),
+        Err(_) => Host::Name,
     })
 }
 
@@ -119,11 +151,17 @@ pub struct RemoteReply {
 pub struct RemoteTransport {
     http: reqwest::Client,
     policy: EndpointPolicy,
+    local: LocalOrigins,
 }
 
 impl RemoteTransport {
     #[allow(clippy::disallowed_methods, reason = "the transport builds the one client, with its limits")]
     pub fn new(policy: EndpointPolicy) -> Result<Self, ClientError> {
+        Self::with_origins(policy, LocalOrigins::configured(policy)?)
+    }
+
+    #[allow(clippy::disallowed_methods, reason = "the transport sets connection limits")]
+    fn with_origins(policy: EndpointPolicy, local: LocalOrigins) -> Result<Self, ClientError> {
         let builder = reqwest::Client::builder()
             .timeout(CALL_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
@@ -131,11 +169,11 @@ impl RemoteTransport {
             .no_proxy();
         let builder = match policy {
             EndpointPolicy::Public => builder.https_only(true).dns_resolver(Arc::new(PublicAddresses)),
-            EndpointPolicy::Local => builder,
+            EndpointPolicy::Local => builder.dns_resolver(Arc::new(PublicAddresses)),
         };
         let http = builder.build().map_err(|error| ClientError::Remote(error.to_string()))?;
 
-        Ok(Self { http, policy })
+        Ok(Self { http, policy, local })
     }
 
     pub fn policy(&self) -> EndpointPolicy {
@@ -144,7 +182,7 @@ impl RemoteTransport {
 
     /// POSTs `body` to `url`, and reads the answer as JSON.
     pub async fn post_json(&self, url: &str, body: &Value) -> Result<RemoteReply, ClientError> {
-        let endpoint = RemoteEndpoint::parse(url, self.policy)?;
+        let endpoint = self.local.endpoint(url, self.policy)?;
         let response = self.http.post(endpoint.url).json(body).send().await.map_err(failed)?;
         let status = response.status().as_u16();
         let bytes = read_capped(response).await?;
@@ -157,24 +195,30 @@ impl RemoteTransport {
 pub(crate) struct BlockingTransport {
     http: reqwest::blocking::Client,
     policy: EndpointPolicy,
+    local: LocalOrigins,
 }
 
 impl BlockingTransport {
     /// The process's one transport for `policy`, which the first call builds.
-    pub(crate) fn shared(policy: EndpointPolicy) -> Result<&'static Self, ClientError> {
-        static PUBLIC: OnceLock<Result<BlockingTransport, String>> = OnceLock::new();
-        static LOCAL: OnceLock<Result<BlockingTransport, String>> = OnceLock::new();
+    pub(crate) fn shared() -> Result<&'static Self, ClientError> {
+        static TRANSPORT: OnceLock<Result<BlockingTransport, String>> = OnceLock::new();
 
-        let shared = match policy {
-            EndpointPolicy::Public => &PUBLIC,
-            EndpointPolicy::Local => &LOCAL,
-        };
+        TRANSPORT
+            .get_or_init(|| {
+                let policy = if std::env::var_os(LOCAL_ORIGINS).is_some() {
+                    EndpointPolicy::Local
+                } else {
+                    EndpointPolicy::Public
+                };
 
-        shared.get_or_init(|| Self::new(policy)).as_ref().map_err(|error| ClientError::Remote(error.clone()))
+                Self::new(policy, LocalOrigins::configured(policy).map_err(|error| error.to_string())?)
+            })
+            .as_ref()
+            .map_err(|error| ClientError::Remote(error.clone()))
     }
 
     #[allow(clippy::disallowed_methods, reason = "the transport builds the one client, with its limits")]
-    fn new(policy: EndpointPolicy) -> Result<Self, String> {
+    fn new(policy: EndpointPolicy, local: LocalOrigins) -> Result<Self, String> {
         let builder = reqwest::blocking::Client::builder()
             .timeout(CALL_TIMEOUT)
             .connect_timeout(CONNECT_TIMEOUT)
@@ -182,14 +226,14 @@ impl BlockingTransport {
             .no_proxy();
         let builder = match policy {
             EndpointPolicy::Public => builder.https_only(true).dns_resolver(Arc::new(PublicAddresses)),
-            EndpointPolicy::Local => builder,
+            EndpointPolicy::Local => builder.dns_resolver(Arc::new(PublicAddresses)),
         };
 
-        Ok(Self { http: builder.build().map_err(|error| error.to_string())?, policy })
+        Ok(Self { http: builder.build().map_err(|error| error.to_string())?, policy, local })
     }
 
     pub(crate) fn post_json(&self, url: &str, body: &Value) -> Result<RemoteReply, ClientError> {
-        let endpoint = RemoteEndpoint::parse(url, self.policy)?;
+        let endpoint = self.local.endpoint(url, self.policy)?;
         let response = self.http.post(endpoint.url).json(body).send().map_err(failed)?;
         let status = response.status().as_u16();
 
@@ -357,13 +401,15 @@ mod tests {
     }
 
     #[test]
-    fn a_local_cluster_allows_its_own_endpoints() {
-        assert_eq!(EndpointPolicy::for_cluster("http://127.0.0.1:8899"), EndpointPolicy::Local);
-        assert_eq!(EndpointPolicy::for_cluster("http://localhost:8899"), EndpointPolicy::Local);
-        assert_eq!(EndpointPolicy::for_cluster("https://api.mainnet-beta.solana.com"), EndpointPolicy::Public);
-        assert_eq!(EndpointPolicy::for_cluster("not a url"), EndpointPolicy::Public);
-        assert!(RemoteEndpoint::parse("http://127.0.0.1:8791/jupiter", EndpointPolicy::Local).is_ok());
-        assert!(RemoteEndpoint::parse("ftp://127.0.0.1/", EndpointPolicy::Local).is_err());
+    fn local_mode_requires_a_matching_loopback_origin() {
+        let origins = LocalOrigins::parse("http://127.0.0.1:8791").unwrap();
+        let allows = |url| origins.endpoint(url, EndpointPolicy::Local).is_ok();
+
+        assert!(allows("http://127.0.0.1:8791/jupiter"));
+        assert!(!allows("http://127.0.0.1:8792/jupiter"));
+        assert!(!allows("http://localhost:8791/jupiter"));
+        assert!(!allows("http://192.168.1.1:8791/jupiter"));
+        assert!(LocalOrigins::parse("http://127.0.0.1:8791/path").is_err());
     }
 
     #[test]
@@ -412,7 +458,10 @@ mod tests {
     fn the_transport_does_not_follow_a_redirect() {
         let url =
             serve_once(b"HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:9/\r\nContent-Length: 2\r\n\r\n{}".to_vec());
-        let reply = BlockingTransport::new(EndpointPolicy::Local).unwrap().post_json(&url, &Value::Null).unwrap();
+        let reply = BlockingTransport::new(EndpointPolicy::Local, LocalOrigins::parse(&url).unwrap())
+            .unwrap()
+            .post_json(&url, &Value::Null)
+            .unwrap();
 
         assert_eq!(reply.status, 302);
     }
@@ -422,7 +471,9 @@ mod tests {
         let body = vec![b' '; MAX_ANSWER_BYTES.saturating_add(1)];
         let chunked = [&b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"[..], &body].concat();
         let url = serve_once(chunked);
-        let refused = BlockingTransport::new(EndpointPolicy::Local).unwrap().post_json(&url, &Value::Null);
+        let refused = BlockingTransport::new(EndpointPolicy::Local, LocalOrigins::parse(&url).unwrap())
+            .unwrap()
+            .post_json(&url, &Value::Null);
 
         assert!(matches!(refused, Err(ClientError::Remote(message)) if message.contains("larger than")));
     }
@@ -430,7 +481,9 @@ mod tests {
     #[test]
     fn the_public_transport_refuses_a_local_endpoint() {
         let url = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\n{}".to_vec());
-        let refused = BlockingTransport::new(EndpointPolicy::Public).unwrap().post_json(&url, &Value::Null);
+        let refused = BlockingTransport::new(EndpointPolicy::Public, LocalOrigins::default())
+            .unwrap()
+            .post_json(&url, &Value::Null);
 
         assert!(refused.is_err());
     }
@@ -440,7 +493,11 @@ mod tests {
         let small = serve_once(b"HTTP/1.1 200 OK\r\nContent-Length: 11\r\n\r\n{\"ok\":true}".to_vec());
         let declared = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", MAX_ANSWER_BYTES.saturating_add(1));
         let large = serve_once(declared.into_bytes());
-        let transport = RemoteTransport::new(EndpointPolicy::Local).unwrap();
+        let transport = RemoteTransport::with_origins(
+            EndpointPolicy::Local,
+            LocalOrigins::parse(&format!("{small},{large}")).unwrap(),
+        )
+        .unwrap();
 
         let reply = transport.post_json(&small, &Value::Null).await.unwrap();
         assert_eq!(reply.answer, serde_json::json!({ "ok": true }));

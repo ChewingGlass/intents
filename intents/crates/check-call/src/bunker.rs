@@ -7,19 +7,22 @@ mod relayed;
 mod scope;
 mod settings;
 pub use cancel::cancel_call;
-pub use scope::{scope_call, ScopeChange};
+pub use scope::{rent_exempt, scope_call, ScopeChange};
 pub use sdp_intents_bunker_text::{
-    BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
-    LANES,
+    bunker_account_len, ScopeEntry, ScopeMode, ScopeRule, StoredScope, WALLET_LOOKUP_LEN,
 };
-pub use sdp_intents_bunker_text::{ScopeEntry, ScopeMode, ScopeRule, StoredScope};
+pub use sdp_intents_bunker_text::{
+    BunkerNonces, CancelScope, EpochNonce, ExecutionCommitment, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot,
+    CLOCK_SKEW_SECONDS, LANES,
+};
 pub use settings::{settings_call, Settings};
 mod wallet;
 
 pub use compact::{compact_invocation, compact_payload, CompactPayload};
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment};
 pub use wallet::{
-    bunker_owner, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration, WALLET_LOOKUP_SEED,
+    bunker_owner, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration,
+    wallet_registration_transaction, WALLET_LOOKUP_SEED,
 };
 
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedLabels, Transaction, REGISTRY_PROGRAM};
@@ -111,13 +114,7 @@ pub struct BunkerState<'a> {
     pub maximum: MessageAge,
 }
 
-/// Existing token accounts for a relay payment. The program checks their mint and authorities;
-/// the source belongs to the vault and the destination belongs to the relay recipient.
-pub struct RelayTokenAccounts {
-    pub source: Address,
-    pub destination: Address,
-    pub token_program: Address,
-}
+pub use sdp_intents_bunker_text::RelayTokenAccounts;
 
 impl BunkerCall {
     pub fn from_plan(plan: &Plan, state: &BunkerState<'_>) -> Result<Self, String> {
@@ -164,7 +161,18 @@ impl BunkerCall {
             .map_err(|_| "the message exceeds the wallet's maximum message lifetime")?;
         let nonce =
             state.nonces.ok_or("the bunker is not open: send its open transaction first")?.lane_nonce(state.lane);
-        let suffix = sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window, rent.as_ref(), fee);
+        let keys: Vec<Address> = check.accounts.iter().map(|account| account.address).collect();
+        let relay_tokens = tokens.filter(|_| fee.is_some_and(|fee| fee.mint != SYSTEM_PROGRAM));
+        let commitment = ExecutionCommitment::new(&check.data, &keys, relay_tokens).map_err(text)?;
+        let suffix = sdp_intents_bunker_text::bunker_message_suffix(
+            state.cluster,
+            &nonce,
+            window,
+            rent.as_ref(),
+            fee,
+            &commitment,
+        );
+
         let text = format!("{}{suffix}", intent.text);
 
         let expires_at = check.expires_at;

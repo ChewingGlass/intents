@@ -10,6 +10,8 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use anchor_lang::prelude::*;
+#[cfg(feature = "test-private")]
+use sdp_intents_bunker_text::FLOAT_RETAINED_DECIMAL_PLACES;
 use sdp_intents_engine::token::{
     TokenAccount, TokenIdentity, ACCOUNT_TYPE_ACCOUNT, CLOSE_AUTHORITY, DELEGATE, TOKEN_ACCOUNT_LEN,
 };
@@ -29,10 +31,6 @@ const STATE_INITIALIZED: u8 = 1;
 const IMMUTABLE_OWNER_EXTENSION: [u8; 4] = [7, 0, 0, 0];
 /// The tag of a `COption` that holds nothing.
 const NONE_TAG: [u8; 4] = [0; 4];
-/// 0.01 SOL, the grid step of the buffer's lamports.
-#[cfg(feature = "test-private")]
-const LAMPORTS_GRID_STEP: u64 = 10_000_000;
-
 /// How much each balance of the buffer may gain in a call. None may lose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum FloatBound {
@@ -91,53 +89,97 @@ impl OpenFloat {
     /// started. A token account that the call creates starts at zero, with no delegate and no
     /// close authority.
     pub(crate) fn close(self, buffer: &AccountView, accounts: &[AccountView], bound: FloatBound) -> Result<()> {
-        check_gain(self.lamports, buffer.lamports(), bound.lamports_step())?;
+        check_gain(self.lamports, buffer.lamports(), bound.lamports_step()?)?;
 
         let all_read_again =
             self.token_accounts.iter().all(|before| accounts.iter().any(|view| *view.address() == before.address));
         require!(all_read_again, PrivateEarnError::WrongAccount);
 
-        unique(accounts).try_for_each(|view| {
+        let mut gains = FloatGains::new(bound);
+        for view in unique(accounts) {
             let before = self.token_accounts.iter().find(|before| before.address == *view.address());
             let after = ProtectedTokenAccount::read(view, buffer.address())?;
 
             match (before, after) {
-                (Some(_), None) => Err(PrivateEarnError::AccountLeftBuffer.into()),
-                (None, None) => Ok(()),
+                (Some(_), None) => return Err(PrivateEarnError::AccountLeftBuffer.into()),
+                (None, None) => {}
                 (Some(before), Some(after)) => {
                     before.check_identity(&after)?;
                     check_gain(before.lamports, after.lamports, None)?;
-
-                    check_gain(before.amount, after.amount, bound.token_step(&after, accounts)?)
+                    gains.add(before.amount, &after, accounts)?;
                 }
                 (None, Some(after)) => {
                     require!(after.is_plain(), PrivateEarnError::FloatAuthorityChanged);
-                    check_gain(0, after.amount, bound.token_step(&after, accounts)?)
+                    gains.add(0, &after, accounts)?;
                 }
             }
-        })
+        }
+
+        Ok(())
+    }
+}
+
+struct FloatGains {
+    #[cfg(feature = "test-private")]
+    bound: FloatBound,
+    #[cfg(feature = "test-private")]
+    mints: Vec<MintGain>,
+}
+
+#[cfg(feature = "test-private")]
+struct MintGain {
+    mint: SpecAddress,
+    amount: u128,
+    cap: u128,
+}
+
+impl FloatGains {
+    fn new(_bound: FloatBound) -> Self {
+        Self {
+            #[cfg(feature = "test-private")]
+            bound: _bound,
+            #[cfg(feature = "test-private")]
+            mints: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, before: u64, after: &ProtectedTokenAccount, _accounts: &[AccountView]) -> Result<()> {
+        let _gain = after.amount.checked_sub(before).ok_or(PrivateEarnError::FloatDecreased)?;
+
+        #[cfg(feature = "test-private")]
+        if self.bound == FloatBound::AtMostOneGridStep && _gain != 0 {
+            self.add_mint(after, _gain, _accounts)?;
+        }
+
+        Ok(())
+    }
+
+    #[cfg(feature = "test-private")]
+    fn add_mint(&mut self, account: &ProtectedTokenAccount, gain: u64, accounts: &[AccountView]) -> Result<()> {
+        if let Some(total) = self.mints.iter_mut().find(|total| total.mint == account.identity.mint) {
+            total.amount = total.amount.checked_add(u128::from(gain)).ok_or(PrivateEarnError::FloatChanged)?;
+            require!(total.amount <= total.cap, PrivateEarnError::FloatChanged);
+        } else {
+            let cap = token_cap(account, accounts)?;
+            let amount = u128::from(gain);
+            require!(amount <= cap, PrivateEarnError::FloatChanged);
+            self.mints.push(MintGain { mint: account.identity.mint, amount, cap });
+        }
+
+        Ok(())
     }
 }
 
 impl FloatBound {
-    /// The most that a token account may gain, or `None` for any gain.
-    #[cfg_attr(
-        not(feature = "test-private"),
-        allow(unused_variables, reason = "only the private build reads the accounts")
-    )]
-    fn token_step(self, token_account: &ProtectedTokenAccount, accounts: &[AccountView]) -> Result<Option<u64>> {
+    fn lamports_step(self) -> Result<Option<u64>> {
         match self {
             FloatBound::NoDecrease => Ok(None),
             #[cfg(feature = "test-private")]
-            FloatBound::AtMostOneGridStep => grid_step(token_account, accounts).map(Some),
-        }
-    }
+            FloatBound::AtMostOneGridStep => {
+                let cap = u64::try_from(retained_base_units(9)).map_err(|_| PrivateEarnError::BadData)?;
 
-    fn lamports_step(self) -> Option<u64> {
-        match self {
-            FloatBound::NoDecrease => None,
-            #[cfg(feature = "test-private")]
-            FloatBound::AtMostOneGridStep => Some(LAMPORTS_GRID_STEP),
+                Ok(Some(cap))
+            }
         }
     }
 }
@@ -209,9 +251,7 @@ impl ProtectedTokenAccount {
 }
 
 #[cfg(feature = "test-private")]
-/// 0.01 of the token of `token_account`, from its mint among `accounts`: 10^(decimals - 2), or 1
-/// for a mint of 2 decimals or fewer.
-fn grid_step(token_account: &ProtectedTokenAccount, accounts: &[AccountView]) -> Result<u64> {
+fn token_cap(token_account: &ProtectedTokenAccount, accounts: &[AccountView]) -> Result<u128> {
     let mint = accounts
         .iter()
         .find(|view| *view.address().as_array() == token_account.identity.mint.0)
@@ -220,7 +260,12 @@ fn grid_step(token_account: &ProtectedTokenAccount, accounts: &[AccountView]) ->
     require!(*mint.owner().as_array() == token_account.identity.program.address().0, PrivateEarnError::WrongAccount);
     let decimals = decimals(mint).ok_or(PrivateEarnError::WrongAccount)?;
 
-    Ok(10u64.checked_pow(u32::from(decimals.saturating_sub(2))).ok_or(PrivateEarnError::BadData)?)
+    Ok(retained_base_units(decimals))
+}
+
+#[cfg(feature = "test-private")]
+fn retained_base_units(decimals: u8) -> u128 {
+    decimals.checked_sub(FLOAT_RETAINED_DECIMAL_PLACES).map_or(0, |exponent| 10u128.saturating_pow(u32::from(exponent)))
 }
 
 /// The decimals of `mint`, or `None` when it is not a mint of either token program.
@@ -342,6 +387,30 @@ mod tests {
         let gained =
             call.run(|call| call.token_account.write_data(&token_data(10_005, 0)), FloatBound::AtMostOneGridStep);
         assert!(gained.is_ok(), "{gained:?}");
+    }
+
+    #[cfg(feature = "test-private")]
+    #[test]
+    fn the_cap_floors_fractional_base_units() {
+        assert_eq!([0, 1, 2, 6].map(retained_base_units), [0, 0, 1, 10_000]);
+    }
+
+    #[cfg(feature = "test-private")]
+    #[test]
+    fn two_accounts_share_one_mint_allowance() {
+        let call = Call::new(token_account(5));
+        let other = account([4; 32], TOKEN_PROGRAM.0, &token_data(5, 0), 2_039_280);
+        let (buffer, [mint, token]) = call.views();
+        #[allow(unsafe_code, reason = "the test uses a view of an initialized buffer")]
+        // SAFETY: The buffer outlives the view.
+        let other_view = unsafe { other.view() };
+        let accounts = [mint, token, other_view];
+        let float = OpenFloat::open(&buffer, &accounts).unwrap();
+
+        call.token_account.write_data(&token_data(6_005, 0));
+        other.write_data(&token_data(6_005, 0));
+
+        assert!(is(float.close(&buffer, &accounts, FloatBound::AtMostOneGridStep), PrivateEarnError::FloatChanged));
     }
 
     #[test]

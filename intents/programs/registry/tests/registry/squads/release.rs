@@ -89,12 +89,12 @@ pub(super) fn vote_on_release(
 }
 
 /// The flow's outcome, then each step's with its hash, and the vault by its label.
-fn release_text(intents: &ReleaseIntents) -> [String; 3] {
+fn release_text(setup: &Setup, intents: &ReleaseIntents) -> [String; 3] {
     let release = &intents.release;
 
     [
         format!("release: 1: {}", release.upgrade_text()),
-        format!("; verify record of {VAULT_LABEL} names "),
+        format!("; verify record of {} names ", setup.vault_label()),
         format!(", then 2: {}", release.idl_text()),
     ]
 }
@@ -110,12 +110,14 @@ fn a_member_proposes_approves_and_executes_a_release() {
         setup.multisig, setup.voter
     );
     assert!(plan.message.contains(&proposed), "{}", plan.message);
-    release_text(&intents).iter().for_each(|text| assert!(plan.message.contains(text), "{}", plan.message));
+    release_text(&setup, &intents).iter().for_each(|text| assert!(plan.message.contains(text), "{}", plan.message));
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     assert_eq!(super::checked::stored_intent(&setup, NEXT_INDEX).unwrap(), intents.flow.intent);
 
     let approve = vote_on_release(&setup, &intents, Vote::Approve, &member.pubkey()).unwrap();
-    release_text(&intents).iter().for_each(|text| assert!(approve.message.contains(text), "{}", approve.message));
+    release_text(&setup, &intents)
+        .iter()
+        .for_each(|text| assert!(approve.message.contains(text), "{}", approve.message));
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(APPROVED));
 
@@ -134,7 +136,7 @@ fn a_bunker_proposes_a_release_that_its_owner_read() {
 
     let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    release_text(&intents).iter().for_each(|text| assert!(call.text.contains(text), "{}", call.text));
+    release_text(&setup, &intents).iter().for_each(|text| assert!(call.text.contains(text), "{}", call.text));
 
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
@@ -155,7 +157,7 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
     for vote in [Vote::Approve, Vote::Execute] {
         let plan = vote_on_release(&setup, &intents, vote, &relayer.pubkey()).unwrap();
         let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-        release_text(&intents).iter().for_each(|text| assert!(call.text.contains(text), "{}", call.text));
+        release_text(&setup, &intents).iter().for_each(|text| assert!(call.text.contains(text), "{}", call.text));
 
         let relayer_address = spec_address(&relayer.pubkey());
         let signed = bunker_call::signed_transaction(&call, &[0; 64], &relayer_address).unwrap();

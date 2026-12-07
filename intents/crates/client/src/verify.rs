@@ -1,7 +1,9 @@
 //! Verifies a transaction for its signer: the planner's verifier, answered over RPC. A wallet calls
 //! [`Client::verify_message`] with the message that it signs, of any version.
 
-use sdp_intents_planner::{verify_transaction_labeled, AccountMap, Transaction, VerifiedTransaction, VerifyStep};
+use sdp_intents_planner::{
+    estimated_fee, verify_transaction_labeled_with_fee, AccountMap, Transaction, VerifiedTransaction, VerifyStep,
+};
 use sdp_intents_spec::Address;
 
 use crate::message::{LookupTable, WireMessage};
@@ -21,7 +23,10 @@ impl Client {
         known: &[&[u8]],
         book: Option<&Address>,
     ) -> Result<VerifiedTransaction, ClientError> {
-        self.verify(&self.decode(&WireMessage::parse(message)?)?, known, book)
+        let wire = WireMessage::parse(message)?;
+        let transaction = self.decode(&wire)?;
+
+        self.verify_with_fee(&transaction, known, book, wire.estimated_fee(transaction.priority_fee_lamports))
     }
 
     pub fn verify(
@@ -30,10 +35,23 @@ impl Client {
         known: &[&[u8]],
         book: Option<&Address>,
     ) -> Result<VerifiedTransaction, ClientError> {
+        let signatures = u64::try_from(transaction.signers().len()).unwrap_or(u64::MAX);
+        let fee = estimated_fee(signatures, transaction.priority_fee_lamports);
+
+        self.verify_with_fee(transaction, known, book, fee)
+    }
+
+    fn verify_with_fee(
+        &self,
+        transaction: &Transaction,
+        known: &[&[u8]],
+        book: Option<&Address>,
+        fee: u64,
+    ) -> Result<VerifiedTransaction, ClientError> {
         let mut accounts = AccountMap::default();
 
         for _ in 0..MAX_FETCH_ROUNDS {
-            match verify_transaction_labeled(transaction, &accounts, known, book)? {
+            match verify_transaction_labeled_with_fee(transaction, &accounts, known, book, fee)? {
                 VerifyStep::Fetch(addresses) => accounts.insert_fetched(&addresses, self.fetch(&addresses)?),
                 VerifyStep::Done(verified) => return Ok(*verified),
             }

@@ -11,7 +11,7 @@
   "annotations": {
     "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2, then collect_reward_v2 for each initialized reward that the position owes or that emits while it holds liquidity. A decrease updates what the position owes, so a collect after the last decrease pays every reward. The owner's token account of a reward is created when it is missing."
   },
-  "message": "collect fees and rewards of Orca Whirlpool position {inputs.position} in {inputs.tokenA}, {inputs.tokenB} and the pool's reward tokens to {inputs.owner}",
+  "message": "collect fees and rewards of Orca Whirlpool position {inputs.position} to {inputs.owner} for at least {inputs.minA} of {inputs.tokenA} and {inputs.minB} of {inputs.tokenB}, plus the pool's reward tokens",
   "recipe": {
     "kind": "program",
     "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",

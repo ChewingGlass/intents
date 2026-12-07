@@ -44,4 +44,4 @@ console.log("\nnow run the Jupiter wrapper, the stand-in provider, and the servi
 console.log("  node adapters/jupiter.mjs");
 console.log(`  cargo run -p sdp-intents-test-provider -- ${RPC}`);
 console.log(`  cargo run -p sdp-intents-local-wallet -- --rpc ${RPC} --wallets ${WALLETS} --ring-indexer http://127.0.0.1:8784`);
-console.log(`  cargo run -p sdp-intents-service --features private-bunker -- --rpc ${RPC} --allow-tamper --prover http://127.0.0.1:3001 --ring-indexer http://127.0.0.1:8784`);
+console.log(`  SDP_INTENTS_PROVIDER_ORIGINS=http://127.0.0.1:8791,http://127.0.0.1:8792 cargo run -p sdp-intents-service --features private-bunker -- --endpoints local --rpc ${RPC} --allow-tamper --prover http://127.0.0.1:3001 --ring-indexer http://127.0.0.1:8784`);

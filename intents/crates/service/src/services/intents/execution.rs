@@ -2,9 +2,9 @@ use super::{
     answer, co_signed,
     conditions::Bound,
     done,
-    flow::{Bindings, FlowStep, Steps, Which},
+    flow::{Bindings, Steps, Which},
     in_flight, now_seconds, plan_intent, plan_target, position,
-    progress::Progress,
+    progress::{Attempt, Progress},
     record_signatures, sign, signed_text, steps, wait, Advance, Flight, Outcomes, StepList,
 };
 use super::{events, landed, stop};
@@ -57,7 +57,7 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
 
     match in_flight(service, &progress, name, &outcomes).await? {
         Flight::Pending(step) => return answer(&progress, &list(&progress), sign(step)),
-        Flight::Landing(until) => return answer(&progress, &list(&progress), until),
+        Flight::Landing(until) | Flight::Unknown(until) => return answer(&progress, &list(&progress), until),
         Flight::Gone => progress.clear_planned(name),
         Flight::Idle => {}
     }
@@ -98,7 +98,7 @@ async fn authorization(
         }
         None if now_seconds() <= unsigned.text.expires_at => Ok(Authorization::Next(sign(unsigned.text.step))),
         None => {
-            unsigned.steps.iter().for_each(|step| progress.step(step).text = None);
+            unsigned.steps.iter().for_each(|step| progress.step(step).attempt = Attempt::Empty);
 
             Ok(Authorization::Absent)
         }
@@ -134,10 +134,10 @@ pub(super) async fn pack_len(
     let Steps::Flow(flow) = steps else { return Ok(1) };
     let mut len = 0usize;
 
-    for (position, step) in flow.steps.iter().enumerate().skip(current) {
+    for position in current..flow.steps.len() {
         let joins = position == current || steps.joins_earlier(position);
 
-        if !joins || !builds_on_earlier(service, progress, step).await? {
+        if !joins || !builds_on_earlier(service, progress, position).await? {
             break;
         }
 
@@ -150,11 +150,9 @@ pub(super) async fn pack_len(
 pub(super) async fn builds_on_earlier(
     service: &Service,
     progress: &Progress,
-    step: &FlowStep,
+    position: usize,
 ) -> Result<bool, ServiceError> {
-    let Some(range) = step.intent.implementation.as_deref() else { return Ok(false) };
-    let id = range.split_once('@').map_or(range, |(id, _)| id);
-    let Some(exact) = progress.pinned(id) else { return Ok(false) };
+    let exact = &progress.pins.steps.get(position).ok_or_else(super::versions::missing_pin)?.intent.implementation;
     let pinned = IdRange::parse(exact).map_err(ServiceError::invalid_request)?;
     let published =
         crate::resources::version(&service.chain, IndexKey::implementation(&pinned.id), pinned.lowest).await?;

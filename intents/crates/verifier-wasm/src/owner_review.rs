@@ -42,6 +42,7 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     match operation {
         "cancel" => {}
         "scope" => required.extend([state.lookup()?, sysvar(CLOCK)?, sysvar(RENT)?]),
+        "settings" => required.extend([state.lookup()?, sysvar(CLOCK)?]),
         "execute" => required.extend([state.lookup()?, sysvar(CLOCK)?]),
         _ => return Err("the owner authorization kind is unknown".to_owned()),
     }
@@ -61,6 +62,12 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
             Ok(Review::Done(json!({ "text": rendered.text, "nonce": scope.nonce_text() })))
         }
         "scope" => scope_review(&state, &request, account, nonces.epoch_nonce()),
+        "settings" => {
+            let call = crate::operation_review::settings(&state, &request, nonces.epoch_nonce())?;
+
+            Ok(Review::Done(json!({ "text": call.text, "nonce": nonces.epoch_nonce().text() })))
+        }
+
         "execute" => command_review::review(&state, &request, &nonces),
         _ => Err("the owner authorization kind is unknown".to_owned()),
     }
@@ -79,7 +86,7 @@ impl ReviewState<'_> {
     }
 
     pub(crate) fn missing(&self, required: impl IntoIterator<Item = Address>) -> Vec<Address> {
-        required.into_iter().filter(|address| self.input.account(address).is_none()).collect()
+        self.input.missing(required)
     }
 
     fn bunker(&self) -> Result<&[u8], String> {
@@ -92,11 +99,7 @@ impl ReviewState<'_> {
     }
 
     pub(crate) fn owned(&self, address: &Address, owner: &Address) -> Result<&Account, String> {
-        self.input
-            .account(address)
-            .flatten()
-            .filter(|account| account.owner == *owner)
-            .ok_or_else(|| format!("account {} is missing or has another owner", base58(address)))
+        self.input.owned(address, owner)
     }
 
     pub(crate) fn window(&self, issued_at: u64, expires_at: u64) -> Result<MessageWindow, String> {
@@ -162,6 +165,10 @@ fn rules<'a>(request: &'a Value, key: &str) -> Result<Vec<ScopeRule<'a>>, String
             ScopeRule::parse(name).map_err(|_| format!("invalid scope rule {name}"))
         })
         .collect()
+}
+
+pub(crate) fn clock() -> Result<Address, String> {
+    sysvar(CLOCK)
 }
 
 fn sysvar(value: &str) -> Result<Address, String> {

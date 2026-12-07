@@ -14,6 +14,8 @@ pub(crate) struct SendRequest {
     pub intents: Vec<Vec<u8>>,
     #[serde(default, deserialize_with = "presigned")]
     pub presigned: Vec<ProviderSignature>,
+    #[serde(default, rename = "allowedSigners", deserialize_with = "allowed_signers")]
+    pub allowed_signers: Option<Vec<Address>>,
     #[serde(default, deserialize_with = "labels")]
     pub labels: Option<Address>,
     /// The owner's signature of a bunker's text, which a relay with co-signers must carry.
@@ -64,6 +66,20 @@ fn presigned<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Vec<ProviderS
         .into_iter()
         .map(|entry| Ok(ProviderSignature { signer: entry.address, signature: signature(&entry.signature)? }))
         .collect()
+}
+
+fn allowed_signers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<Vec<Address>>, D::Error> {
+    Option::<Vec<String>>::deserialize(deserializer)?
+        .map(|addresses| {
+            addresses
+                .iter()
+                .map(|text| {
+                    sdp_intents_client::json::from_base58(text)
+                        .ok_or_else(|| serde::de::Error::custom("expected a base58 signer"))
+                })
+                .collect()
+        })
+        .transpose()
 }
 
 fn bunker_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<ApprovedText>, D::Error> {

@@ -283,18 +283,6 @@ export function useRefreshRing() {
 }
 
 /// A bunker owner's private notes, by the owner's derivation signature.
-export function usePrivateNotes(owner: string, derivation: string) {
-  return useQuery({
-    queryKey: ["private-notes", owner],
-    queryFn: () => api.privateNotes(owner, derivation),
-    staleTime: 0,
-  });
-}
-
-/// Reads the owner's private notes again once the indexer has read a transaction that just landed.
-export function useRefreshPrivateNotes(owner: string) {
-  return useRefreshAfterIndexing(["private-notes", owner]);
-}
 
 function useRefreshAfterIndexing(queryKey: QueryKey) {
   const client = useQueryClient();

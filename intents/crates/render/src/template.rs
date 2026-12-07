@@ -1,11 +1,6 @@
 //! Renders a compiled template, such as `Send {i3} {i2} to {i1}`, in one of two columns.
 //!
-//! The message is what a signer reads and signs. It names a token by its mint address, because
-//! anyone can name a token "USDC", unless a name prints a label in its place: a derived name of the
-//! implementation, or a label from the signer's own book. Native SOL, the System program as a mint,
-//! is `SOL` in both columns, because no other mint can hold that address. It refuses text that is not printable
-//! ASCII, so that no character can look like another. The display is for people, and shortens
-//! addresses. `DESIGN.md`, section 4.5, gives the rules.
+//! The message names an asset by its mint address or SOL. Labels accompany addresses.
 
 use alloc::borrow::ToOwned;
 use alloc::format;
@@ -24,6 +19,7 @@ use crate::RenderError;
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Column {
     Message,
+    LegacyMessage,
     Display,
 }
 
@@ -65,17 +61,17 @@ impl<C: Chain> Values<'_, '_, C> {
 }
 
 impl<C: Chain> Values<'_, '_, C> {
-    /// An address by its name when one holds it, and any other value as it is.
     fn named_value(&self, value: &Value<'_>, typed: &Typed<'_>, column: Column) -> Result<String, RenderError> {
-        let label = match (value, typed.base) {
-            (Value::Address(address), BaseType::Address | BaseType::Mint) => self.label(address),
-            _ => None,
-        };
-
-        match label {
-            Some(label) => Ok(label.to_owned()),
-            None => render_value(value, typed.base, typed.decimals, column),
+        if let (Value::Address(address), BaseType::Address | BaseType::Mint) = (value, typed.base) {
+            if let Some(label) = self.label(address, column) {
+                return Ok(match column {
+                    Column::LegacyMessage => label.to_owned(),
+                    Column::Message | Column::Display => format!("{} ({label:?})", base58(address)),
+                });
+            }
         }
+
+        render_value(value, typed.base, typed.decimals, column)
     }
 }
 
@@ -90,7 +86,7 @@ fn render_value(
     column: Column,
 ) -> Result<String, RenderError> {
     let rendered = match value {
-        Value::Absent if column == Column::Message => "none".to_owned(),
+        Value::Absent if column != Column::Display => "none".to_owned(),
         Value::Absent => String::new(),
         Value::Unsigned(integer) => with_decimals(integer.to_string(), decimals),
         Value::Signed(integer) if *integer < 0 => {
@@ -103,14 +99,23 @@ fn render_value(
             shortened(&base58(address))
         }
         Value::Address(address) => base58(address),
-        Value::Text(text) if column == Column::Message && !signable_value(text.as_bytes()) => {
+        Value::Text(text) if column != Column::Display && !signable_value(text.as_bytes()) => {
             return Err(RenderError::UnsafeText);
         }
         Value::Text(text) => (*text).to_owned(),
         Value::Bytes(bytes) => bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
         Value::List(items) => {
-            let items =
-                items.iter().map(|item| render_value(item, base, decimals, column)).collect::<Result<Vec<_>, _>>()?;
+            let items = items
+                .iter()
+                .map(|item| {
+                    let text = render_value(item, base, decimals, column)?;
+
+                    match (item, column) {
+                        (Value::Text(_), Column::Message) => Ok(format!("{text:?}")),
+                        _ => Ok(text),
+                    }
+                })
+                .collect::<Result<Vec<_>, RenderError>>()?;
             list_text(items, column)
         }
     };
@@ -121,7 +126,7 @@ fn render_value(
 /// One item as itself, and several joined with commas. An empty list reads as `none` in a message.
 fn list_text(items: Vec<String>, column: Column) -> String {
     match (items.is_empty(), column) {
-        (true, Column::Message) => "none".to_owned(),
+        (true, Column::Message | Column::LegacyMessage) => "none".to_owned(),
         _ => items.join(", "),
     }
 }
@@ -221,6 +226,16 @@ mod tests {
             render_value(&Value::Address(address), BaseType::Address, None, Column::Message).unwrap(),
             base58(&address)
         );
+    }
+
+    #[test]
+    fn text_list_separators_preserve_item_boundaries() {
+        let list = |first, second| Value::List(alloc::vec![Value::Text(first), Value::Text(second)]);
+        let left = render_value(&list("A, B", "C"), BaseType::String, None, Column::Message).unwrap();
+        let right = render_value(&list("A", "B, C"), BaseType::String, None, Column::Message).unwrap();
+
+        assert_eq!(left, r#""A, B", "C""#);
+        assert_eq!(right, r#""A", "B, C""#);
     }
 
     #[test]

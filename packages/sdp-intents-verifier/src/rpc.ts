@@ -4,22 +4,27 @@ import type { Account } from "#/types";
 
 const MAX_ACCOUNTS_PER_FETCH = 100;
 
-/// Reads at `processed`, as the Rust client and the service do.
+/// Reads at the caller's commitment.
 export async function getMultipleAccounts(
   rpc: string,
-  addresses: string[]
+  addresses: string[],
+  commitment: "processed" | "confirmed" = "processed"
 ): Promise<(Account | null)[]> {
   const chunks = Array.from(
     { length: Math.ceil(addresses.length / MAX_ACCOUNTS_PER_FETCH) },
     (_, index) =>
       addresses.slice(index * MAX_ACCOUNTS_PER_FETCH, (index + 1) * MAX_ACCOUNTS_PER_FETCH)
   );
-  const answers = await Promise.all(chunks.map((chunk) => fetchChunk(rpc, chunk)));
+  const answers = await Promise.all(chunks.map((chunk) => fetchChunk(rpc, chunk, commitment)));
 
   return answers.flat();
 }
 
-async function fetchChunk(rpc: string, addresses: string[]): Promise<(Account | null)[]> {
+async function fetchChunk(
+  rpc: string,
+  addresses: string[],
+  commitment: "processed" | "confirmed"
+): Promise<(Account | null)[]> {
   const response = await fetch(rpc, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -27,7 +32,7 @@ async function fetchChunk(rpc: string, addresses: string[]): Promise<(Account | 
       jsonrpc: "2.0",
       id: 1,
       method: "getMultipleAccounts",
-      params: [addresses, { encoding: "base64", commitment: "processed" }],
+      params: [addresses, { encoding: "base64", commitment }],
     }),
   });
   const body = parseRpcResponse(await response.json(), response.status);

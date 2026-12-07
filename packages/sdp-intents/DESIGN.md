@@ -729,6 +729,19 @@ rule 4 bounds the fee payer to the fee and the rent cap. So a slot spends at mos
 wrong kind loses only defense in depth. `verify_intent` still rebuilds the recipe, which is the
 primary check, and the other postconditions still hold.
 
+**Bunker execution commitments.** The wallet and program independently derive the same commitment from the check they inspect.
+The planner and relay can withhold an invocation. They cannot change its committed terms after the owner signs.
+An unavailable reviewer RPC stops signing. A false RPC can mislead review about the contents of a registry account.
+The program verifies the published documents and rebuilds the instructions at execution. A stale price outside the committed range stops the deposit.
+The signature authenticates exact terms even if the builder changes. A compromised builder can still act within its approved programs and conditions.
+This change requires a coordinated update of the Bunker program, registry program, service, and signing clients.
+History can reconstruct earlier signatures with the original rendering rules. Execution requires the new format.
+
+**CLI signing assurance.** A provider simulation can become stale before settlement.
+The signer supplies the original request independently of the plan and opts into simulation-only signing with a local flag.
+The RPC can fail or provide false simulation results. A failed simulation blocks signing. A false result can conceal the provider's proposed effects.
+An address book can appear only for the reviewer selected locally from the transaction's signers.
+
 **New accounts that sign.** Some operations create an account whose address must sign, such as
 Pump.fun's `create_v2` mint and Metaplex Core's `CreateV2` asset. The interface names the account as
 a signer input, such as `token.launch`'s `mint`. Under a wallet whose PDA signs by seeds, every
@@ -2120,7 +2133,7 @@ call. It builds, proves, records, checks, signs, and sends Privacy Rings spends.
 The service separates HTTP controllers, Serde request contracts, shared HTTP middleware, and service operations.
 `intents/crates/service/README.md` describes the source layout. Each controller declares its routes and their fixed RPC budgets.
 Shared middleware records metrics and enforces those budgets. Response serialization reads the current request's RPC counters.
-This organization adds no RPC requests. Valid request and response formats remain the same, including progress version 2.
+Progress version 3 stores one attempt per step and exact document versions for each step and recovery. The service reads confirmed transaction history before it returns settled outputs.
 Malformed HTTP field types return `400 invalidRequest`. Compiler diagnostics retain `422 invalidIntent` and JSON pointers.
 Registry-defined inputs remain JSON. Metrics include deserialization failures and use fixed route names without request data.
 
@@ -2217,10 +2230,11 @@ may be, and a document never does:
 
 - `public`: `https` at a host name. The transport connects only to the name's public addresses, so
   a name cannot reach loopback, private, or link-local addresses.
-- `local`: also `http` and any address, for a cluster on this machine whose endpoints run there.
+- `local`: public HTTPS and the loopback origins in `SDP_INTENTS_PROVIDER_ORIGINS`.
 
-The policy is `local` for an RPC on this machine and `public` otherwise. The service's `--endpoints`
-sets it.
+The service uses `public` unless `--endpoints local` enables configured loopback origins.
+The CLI uses `SDP_INTENTS_PROVIDER_ORIGINS` to enable those origins.
+The chain RPC URL has no effect on provider access.
 
 ### 4.17 Private intents through privacy rings
 
@@ -3044,12 +3058,39 @@ own wallet or custody, which signs only a pool instruction that it built from th
 (4.17, prototype item 6). A forged `build` gets nothing signed. The service never reads a private
 balance, and sees a spend only when the caller asks it to prove one.
 
+**Signing and settlement trust boundaries.** These controls are Critical under the Foundation SDLC.
+The owner and local signer approve operations from the locally entered request.
+The planner and relay supply candidate transactions. An exact transaction review binds their bytes and signers to that request.
+Bunker owner text includes a versioned commitment to the registry check and its account keys.
+The Bunker program derives the commitment from the execution check. The registry verifies the signed text.
+A changed recipient, economic term, builder value, or execution option requires a new owner signature.
+
+The wallet uses its configured RPC for contact data, mint precision, and confirmation.
+A withheld or inconsistent response prevents confirmation. A compromised RPC can misreport account data and settlement.
+The signing wallet keeps its own fee ceiling and checks the network quote for the final message.
+The API proxy returns JSON with headers that prohibit document execution. The API service can still fail or withhold data.
+An external quote can assist review. The signing request requires an explicit minimum output.
+The flow service requires matching transaction history before it marks a submitted attempt complete.
+An expired attempt with unknown history remains unresolved. The caller must retain its progress and transaction signature.
+A caller can still change its own progress. Onchain checks and local signing review constrain the resulting transactions.
+
+Private transfer authorizations commit to the pool's proved spend. A different set of notes requires a new signature.
+The pool prevents reuse of notes from the same spend. The seeded verifiers remain available only in the test build.
+Private playground signing requires owner-side witnesses before it can accept private spend actions.
+Private Bunker test routes require a loopback listener.
+Kora requires a local owner grant for sponsored setup. It reserves a per-process budget before submission.
+An ambiguous Kora response consumes the reservation. Restarting the process reloads the configured grant and budget.
+
 **Compact bunker authorization.** This is a Critical change to onchain authorization and fund movement.
 The compressed payload and its account indexes are untrusted. Expansion checks the format and bounds before registry validation.
 Version IDs come from registry-owned version accounts with the expected discriminators. Existing registry constraints validate the restored documents.
-A changed input account changes the canonical signed message. The actual payment accounts determine the signed fee terms.
-The relay gateway also compares these accounts and the amount with its configured quote.
-The registry verifies the full canonical text and suffix. No client flag can skip authorization, recipe checks, or postconditions.
+The owner's signature covers a versioned commitment to the expanded registry check and its ordered account keys.
+The check includes document IDs, typed inputs, builder choices, conditions, and CPI instruction bytes and roles.
+The commitment also covers the token accounts that pay relay fees. The suffix names the amount, mint, and recipient.
+The message prints the absolute Whirlpool deposit bounds from the checked CPI instructions.
+Changing a recipient, economic limit, or price quote invalidates the signature.
+The relay gateway compares the fee terms with its configured quote.
+The registry verifies the signed message before execution. An intent can state which onchain guarantees it requires.
 The compact bunker path constructs a runnable `CheckedIntent` only after registry authorization succeeds.
 Malformed compression, stale approvals, changed labels, and incorrect signatures stop execution and roll back the relay payment.
 The added registry dependency uses the existing exact `brine-ed25519` version. It requires no external service or freshness source.

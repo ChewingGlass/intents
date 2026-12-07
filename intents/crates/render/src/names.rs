@@ -1,4 +1,4 @@
-//! Labels that a message prints in place of an address: an implementation's names (`DESIGN.md`, 4.5).
+//! Labels that a message prints alongside an address.
 //! A renderer derives each address itself, so a label is true of its address.
 //! The outer message's names also apply to each nested message, such as a proposal's transaction.
 
@@ -10,11 +10,7 @@ use sdp_intents_spec::Address;
 
 use crate::{Column, RenderError, Values};
 
-/// What a signed text calls the signer whose own book the text takes labels from: the wallet that
-/// signs, such as a bunker's vault.
-pub const OWN_VAULT_NAME: &str = "your vault";
-
-/// An address and the label that a message prints in its place.
+/// A label for an address.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Name {
     pub address: Address,
@@ -40,7 +36,14 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     /// The label of `address`, when a name holds it.
-    pub(crate) fn label(&self, address: &Address) -> Option<&str> {
-        self.names.iter().find(|name| name.address == *address).map(|name| name.label.as_str())
+    pub(crate) fn label(&self, address: &Address, column: Column) -> Option<&str> {
+        self.names
+            .iter()
+            .find(|name| {
+                name.address == *address
+                    && (column == Column::LegacyMessage
+                        || sdp_intents_spec::labels::check_label_for_address(address, &name.label).is_ok())
+            })
+            .map(|name| name.label.as_str())
     }
 }

@@ -7,9 +7,11 @@ import {
   parseLanded,
   parseOwnerMessages,
   parseProgramAddress,
+  parseRegistryInterface,
   parseStep,
 } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
+import { ReviewedTransaction, type SigningReviewRequest } from "#/signing-review";
 import type {
   Account,
   BunkerAddresses,
@@ -69,6 +71,14 @@ export class Verifier {
     return ReviewedAuthorization.verify(this.#module, request, candidateText, rpc);
   }
 
+  reviewTransaction(
+    message: Uint8Array,
+    request: SigningReviewRequest,
+    rpc: string
+  ): Promise<ReviewedTransaction> {
+    return ReviewedTransaction.verify(this.#module, message, request, rpc);
+  }
+
   /// What a landed transaction reports for each intent: `transaction` is RPC's `getTransaction`
   /// answer with the transaction in base64. A landed output is an accounting value from the
   /// transaction's events and token balances, which nothing onchain checks.
@@ -93,6 +103,40 @@ export class Verifier {
     const input = new TextEncoder().encode(JSON.stringify({ program, seeds: encoded }));
 
     return parseProgramAddress(this.#module.call(input, "programAddress"));
+  }
+
+  async registryInterfaces(
+    references: readonly string[],
+    organizations: readonly string[],
+    rpc: string
+  ): Promise<Record<string, unknown>[]> {
+    const encode = (request: unknown) => new TextEncoder().encode(JSON.stringify(request));
+    const addresses = references.map((reference) =>
+      parseProgramAddress(this.#module.call(encode({ reference }), "registryInterface"))
+    );
+    const accounts = await getMultipleAccounts(rpc, addresses, "confirmed");
+
+    return references.map((reference, index) => {
+      const account = accounts[index];
+      const data =
+        account == null
+          ? null
+          : {
+              address: addresses[index],
+              owner: account.owner,
+              data: btoa(Array.from(account.data, (byte) => String.fromCharCode(byte)).join("")),
+            };
+      return parseRegistryInterface(
+        this.#module.call(
+          encode({
+            reference,
+            organizations,
+            account: data,
+          }),
+          "registryInterface"
+        )
+      );
+    });
   }
 
   /// The bytes that `owner` signs, built here rather than read from a service, so a wallet signs

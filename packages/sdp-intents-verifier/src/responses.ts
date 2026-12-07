@@ -6,8 +6,10 @@ import type {
   OwnerMessages,
   OwnerReviewStep,
   Range,
+  ReviewedFlowStep,
   ReviewedMovement,
   ShieldedStatement,
+  SigningReviewStep,
   VerifiedIntent,
   VerifiedTransaction,
   VerifyStep,
@@ -135,6 +137,45 @@ export function parseStep(value: unknown): VerifyStep {
   throw new VerifyError("badOutput", "the verifier returned an invalid verification step");
 }
 
+function flowStep(value: unknown): value is ReviewedFlowStep {
+  return (
+    record(value) &&
+    position(value.start) &&
+    position(value.count) &&
+    value.count > 0 &&
+    typeof value.recovery === "boolean" &&
+    typeof value.key === "string"
+  );
+}
+
+export function parseSigningReview(value: unknown): SigningReviewStep {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const result = response.reviewed;
+  if (
+    record(result) &&
+    strings(result.signers) &&
+    result.signers.length > 0 &&
+    (result.verified === undefined || verified(result.verified)) &&
+    (result.known === undefined || strings(result.known)) &&
+    (result.book === undefined || result.book === null || typeof result.book === "string") &&
+    (result.flow === undefined || result.flow === null || flowStep(result.flow))
+  ) {
+    return {
+      reviewed: {
+        signers: result.signers,
+        verified: result.verified ?? null,
+        known: result.known ?? [],
+        book: result.book ?? null,
+        flow: result.flow ?? null,
+      },
+    };
+  }
+
+  throw new VerifyError("badOutput", "the verifier returned an invalid signing review");
+}
+
 export function parseLanded(value: unknown): LandedIntentOutputs[] {
   const response = answer(value);
 
@@ -250,6 +291,13 @@ export function parseProgramAddress(value: unknown): string {
   if (typeof response.address === "string") return response.address;
 
   throw new VerifyError("badOutput", "the verifier returned no program address");
+}
+
+export function parseRegistryInterface(value: unknown): Record<string, unknown> {
+  const response = answer(value);
+  if (record(response.interface)) return response.interface;
+
+  throw new VerifyError("badOutput", "the verifier returned no interface document");
 }
 
 export function parseOwnerMessages(value: unknown): OwnerMessages {

@@ -131,14 +131,34 @@ impl Payee {
 
     /// The transfer's text: as the owner signs it, with the values, and as the program renders
     /// it, with the values masked.
-    pub fn texts(&self, cluster: &str, expiry: u64, recent: &RecentSlot) -> Result<TransferTexts, String> {
+    pub fn texts(
+        &self,
+        cluster: &str,
+        expiry: u64,
+        recent: &RecentSlot,
+        spend: &RingSpend,
+    ) -> Result<TransferTexts, String> {
         let recipient = sdp_intents_spec::Address(self.recipient()?.to_bytes());
         let mint = sdp_intents_spec::Address(self.mint.asset.to_bytes());
         let values = sdp_intents_bunker_text::TransferValues { amount: self.amount, mint: &mint };
 
         Ok(TransferTexts {
-            signed: sdp_intents_bunker_text::bunker_transfer_text(Some(values), &recipient, cluster, expiry, recent),
-            public: sdp_intents_bunker_text::bunker_transfer_text(None, &recipient, cluster, expiry, recent),
+            signed: sdp_intents_bunker_text::bunker_transfer_text(
+                Some(values),
+                &recipient,
+                cluster,
+                expiry,
+                recent,
+                &spend.private_tx_hash,
+            ),
+            public: sdp_intents_bunker_text::bunker_transfer_text(
+                None,
+                &recipient,
+                cluster,
+                expiry,
+                recent,
+                &spend.private_tx_hash,
+            ),
         })
     }
 }

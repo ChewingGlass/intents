@@ -5,8 +5,8 @@
 
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_render::{
-    stated_flow_message, stated_intent_display, stated_intent_message, stated_step_intent, Column, Name, StatedIntent,
-    Values,
+    stated_flow_message_in, stated_intent_display, stated_intent_message_in, stated_step_intent, Column, Name,
+    StatedIntent, Values,
 };
 use sdp_intents_spec::builder::{StatedBuild, StatedSteps};
 use sdp_intents_spec::{Address, Intent, RecipeKind};
@@ -85,8 +85,10 @@ pub(crate) fn stated_message<C: Chain>(
 
     let message = match (column, flow) {
         (Column::Display, _) => stated_intent_display(&own, chain, names)?,
-        (Column::Message, true) => stated_flow_message(&own, &stated_steps, chain, names)?,
-        (Column::Message, false) => stated_intent_message(&own, chain, names)?,
+        (Column::Message | Column::LegacyMessage, true) => {
+            stated_flow_message_in(&own, &stated_steps, chain, names, column)?
+        }
+        (Column::Message | Column::LegacyMessage, false) => stated_intent_message_in(&own, chain, names, column)?,
     };
 
     Ok(StatedMessage::Rendered(Some(message)))

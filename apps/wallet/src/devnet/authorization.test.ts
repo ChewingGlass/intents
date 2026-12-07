@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { cancelUnsentTexts } from "@/devnet/cancel";
-import { changeScope } from "@/devnet/scope";
+import { submitCancelUnsentTexts } from "@/devnet/cancel";
+import { submitScopeChange } from "@/devnet/scope";
 import { relayCoSigned, type ServiceTransaction } from "@/devnet/send";
 import type { Session } from "@/devnet/session";
 
@@ -14,6 +14,7 @@ const calls = vi.hoisted(() => ({
   reviewOwnerAuthorization: vi.fn(),
   approveBunkerRelay: vi.fn(),
   signOwnerText: vi.fn(),
+  readBunkerState: vi.fn(),
 }));
 
 vi.mock("@/devnet/config", () => ({
@@ -26,6 +27,7 @@ vi.mock("@/devnet/verifier", () => ({
   reviewOwnerAuthorization: calls.reviewOwnerAuthorization,
 }));
 vi.mock("@/devnet/owner", () => ({ signOwnerText: calls.signOwnerText }));
+vi.mock("@/devnet/bunker-state", () => ({ readBunkerState: calls.readBunkerState }));
 
 const SESSION: Session = {
   owner: {
@@ -51,6 +53,12 @@ const SESSION: Session = {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  calls.readBunkerState.mockResolvedValue({
+    bunker: "bunker",
+    vault: "vault",
+    epoch: new Uint8Array(32),
+    scope: { mode: "open", entries: [] },
+  });
 });
 
 describe("owner authorization", () => {
@@ -61,7 +69,7 @@ describe("owner authorization", () => {
     });
     calls.reviewOwnerAuthorization.mockRejectedValue(new Error("text differs"));
 
-    await expect(cancelUnsentTexts(SESSION)).rejects.toThrow("text differs");
+    await expect(submitCancelUnsentTexts(SESSION)).rejects.toThrow("text differs");
     expect(calls.reviewOwnerAuthorization).toHaveBeenCalledWith(
       { kind: "cancel", owner: "owner", vault: "vault", cluster: "devnet" },
       "unrelated text"
@@ -79,7 +87,7 @@ describe("owner authorization", () => {
     calls.reviewOwnerAuthorization.mockRejectedValue(new Error("text differs"));
 
     await expect(
-      changeScope(SESSION, { ...change, add: [...change.add], remove: [] })
+      submitScopeChange(SESSION, { ...change, add: [...change.add], remove: [] })
     ).rejects.toThrow("text differs");
     expect(calls.reviewOwnerAuthorization).toHaveBeenCalledWith(
       {

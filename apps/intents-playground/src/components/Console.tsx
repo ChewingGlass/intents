@@ -9,7 +9,7 @@ import {
   type SignStep,
   type TextStep,
 } from "@sdp/intents-client/service";
-import type { BunkerApproval } from "@sdp/intents-verifier";
+import type { BunkerApproval, FlowCursor } from "@sdp/intents-verifier";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, type Prover, type Wallet } from "@/api";
 import { LabelForm } from "@/components/AddLabel";
@@ -28,6 +28,7 @@ import {
   type Action,
   type Call,
   type CallError,
+  flowCursor,
   type Landed,
   latestAnswer,
   nextAction,
@@ -63,11 +64,9 @@ type Check =
   | { state: "done"; review: SigningReview }
   | { state: "failed"; message: string };
 
-/// What the caller chose for the next call: to stop a flow, or to sign instructions that no segment
-/// holds.
+/// The caller can stop a flow during a continuation.
 interface Choice {
   stop?: boolean;
-  acceptUnverified?: boolean;
 }
 
 export function Console(props: Props) {
@@ -173,7 +172,9 @@ function useRun(props: Props) {
   // A step to sign is verified as soon as it arrives, so its card shows the result.
   useEffect(() => {
     if (pending !== null && pendingKey !== null && checks[pendingKey] === undefined) {
-      verify(pending, bunkerApprovals(made.current)).catch(() => undefined);
+      verify(pending, bunkerApprovals(made.current), props.request, flowCursor(made.current)).catch(
+        () => undefined
+      );
     }
   });
 
@@ -184,6 +185,7 @@ function useRun(props: Props) {
         ...props,
         prover,
         approvals: bunkerApprovals(made.current),
+        flow: flowCursor(made.current),
       });
       made.current = [...made.current, call];
       if (mounted.current) setCalls(made.current);
@@ -238,7 +240,12 @@ function useRun(props: Props) {
 function useChecks() {
   const [checks, setChecks] = useState<Record<string, Check>>({});
 
-  const verify = async (step: SignStep, approvals: readonly BunkerApproval[]) => {
+  const verify = async (
+    step: SignStep,
+    approvals: readonly BunkerApproval[],
+    request: object,
+    flow: FlowCursor
+  ) => {
     const transaction = step.transaction;
 
     if (transaction === undefined) throw new Error("the step holds no transaction");
@@ -246,7 +253,7 @@ function useChecks() {
     const key = transaction.messageBytes;
     setChecks((all) => ({ ...all, [key]: { state: "checking" } }));
     try {
-      const review = await reviewStep(step, approvals);
+      const review = await reviewStep(step, approvals, request, flow);
       setChecks((all) => ({ ...all, [key]: { state: "done", review } }));
     } catch (error) {
       setChecks((all) => ({ ...all, [key]: { state: "failed", message: errorMessage(error) } }));
@@ -260,6 +267,7 @@ function useChecks() {
 interface CallContext extends Props {
   prover: Prover;
   approvals: readonly BunkerApproval[];
+  flow: FlowCursor;
 }
 
 async function callFor(action: Action, choice: Choice, context: CallContext): Promise<Call> {
@@ -287,15 +295,15 @@ async function callFor(action: Action, choice: Choice, context: CallContext): Pr
     }
     case "send": {
       const outcome = await timed(async () => {
-        const { signature } = await signAndSendStep(
+        const { signature, flow } = await signAndSendStep(
           action.step,
           context.approvals,
           context.request,
-          choice.acceptUnverified === true
+          context.flow
         );
         context.onSent(signature);
 
-        return { signature, changes: await balanceChanges(signature) } satisfies Landed;
+        return { signature, flow, changes: await balanceChanges(signature) } satisfies Landed;
       });
 
       return { kind: "send", step: action.step, outcome };
@@ -537,24 +545,15 @@ function SendCard(props: { number: number; step: SignStep; run: Run; props: Prop
   const verified = review?.kind === "registry" ? review.verified : null;
   const proves =
     review?.kind === "bunker" || (verified?.matches === true && verified.intents.length > 0);
-  const unverified = verified?.unverified.length ?? 0;
 
   return (
     <Card number={props.number} title="POST /send" host="your wallet">
       <SendBody step={step} run={run} wallets={props.props.wallets} />
       <RunButton
-        label={
-          run.busy
-            ? "Signing…"
-            : unverified > 0
-              ? `Sign with ${unverified} unchecked instruction${unverified === 1 ? "" : "s"}`
-              : "Sign and send"
-        }
+        label={run.busy ? "Signing…" : "Sign and send"}
         disabled={run.busy || !proves}
         onClick={() => {
-          run
-            .perform({ kind: "send", step }, { acceptUnverified: unverified > 0 })
-            .catch(() => undefined);
+          run.perform({ kind: "send", step }, {}).catch(() => undefined);
         }}
       />
     </Card>

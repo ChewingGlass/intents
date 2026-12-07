@@ -25,7 +25,7 @@ pub enum Coverage {
 pub struct Segment {
     pub check: usize,
     pub span: Range<usize>,
-    pub assert: Option<usize>,
+    pub assert: usize,
 }
 
 /// `binding` is the transaction's first ephemeral signer, which a transaction with no ephemeral
@@ -65,13 +65,16 @@ pub fn coverage(instructions: &[LoadedInstruction<'_>], binding: Option<&Address
             return Err(Refusal::Uncovered);
         }
 
-        let assert = check.asserted.then_some(span.end);
+        if !check.asserted {
+            return Err(Refusal::AssertionsRequired);
+        }
 
-        if assert.is_some_and(|at| !instructions.get(at).is_some_and(is_assert_intent)) {
+        let assert = span.end;
+        if !instructions.get(assert).is_some_and(is_assert_intent) {
             return Err(Refusal::Uncovered);
         }
 
-        position = span.end.checked_add(usize::from(check.asserted)).ok_or(Refusal::Uncovered)?;
+        position = span.end.checked_add(1).ok_or(Refusal::Uncovered)?;
         segments.push(Segment { check: check.at.into(), span, assert });
     }
 
@@ -121,5 +124,24 @@ impl ReadChecks {
                 Ok(StatedSpan { span: span.clone(), roles: roles.collect::<Result<Vec<_>, _>>()? })
             })
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use squads_builder_layout::VERIFY_STORED_INTENT;
+
+    use super::*;
+
+    #[test]
+    fn coverage_requires_an_assertion_for_each_stored_segment() {
+        let binding = Address([1; 32]);
+        let header = [&VERIFY_STORED_INTENT[..], &2u32.to_le_bytes(), &[0, 1]].concat();
+        let instructions = [
+            LoadedInstruction { program: Address(crate::ID.to_bytes()), accounts: Vec::new(), data: &header },
+            LoadedInstruction { program: Address([2; 32]), accounts: Vec::new(), data: &[] },
+        ];
+
+        assert!(matches!(coverage(&instructions, Some(&binding)), Err(Refusal::AssertionsRequired)));
     }
 }

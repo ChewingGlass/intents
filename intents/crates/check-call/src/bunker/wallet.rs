@@ -1,4 +1,4 @@
-use sdp_intents_planner::Instruction;
+use sdp_intents_planner::{Budget, Instruction, Transaction};
 use sdp_intents_registry_client::{account_discriminator, instruction_discriminator};
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -21,6 +21,19 @@ pub fn wallet_maximum(data: &[u8]) -> Option<super::MessageAge> {
 
 pub fn wallet_lookup_owner(data: &[u8]) -> Option<Address> {
     sdp_intents_bunker_text::WalletPolicy::parse(data).ok().map(|policy| policy.owner())
+}
+
+pub fn wallet_registration_transaction(payer: Address, owner: &Address, opened: bool) -> Result<Transaction, String> {
+    Ok(Transaction {
+        fee_payer: payer,
+        priority_fee_lamports: 0,
+        budget: Budget {
+            compute_unit_limit: 200_000,
+            heap_size: 32 * 1024,
+            loaded_accounts_data_size_limit: 1_000_000,
+        },
+        instructions: wallet_registration(&payer, owner, opened)?,
+    })
 }
 
 pub fn wallet_registration(payer: &Address, owner: &Address, opened: bool) -> Result<Vec<Instruction>, String> {

@@ -76,7 +76,7 @@ impl KindV1 {
 
 impl LabelV1 {
     pub fn new(address: Address, kind: u8, label: &str) -> Result<Self, LabelError> {
-        check_label(label)?;
+        check_label_for_address(&address, label)?;
         let mut stored = [0; MAX_LABEL_LEN];
         stored.get_mut(..label.len()).ok_or(LabelError::LabelLength)?.copy_from_slice(label.as_bytes());
         let label_len = u8::try_from(label.len()).map_err(|_| LabelError::LabelLength)?;
@@ -151,6 +151,7 @@ impl<'a> Labels<'a> {
 pub enum LabelError {
     LabelLength,
     LabelText,
+    ReservedLabel,
     KindLength,
     KindText,
 }
@@ -162,6 +163,7 @@ impl core::fmt::Display for LabelError {
             Self::LabelText => {
                 "a label is printable ASCII without `|`, `{`, or `}`, and does not start or end with a space"
             }
+            Self::ReservedLabel => "this label is reserved for use in intent messages",
             Self::KindLength => "a kind holds 1 to 31 characters",
             Self::KindText => "a kind holds lowercase letters, digits, and `.`, such as `kamino.vault`",
         })
@@ -177,9 +179,22 @@ pub fn label_taken<'h>(holders: impl IntoIterator<Item = (Address, &'h str)>, ad
 
 /// A label is printable ASCII, so that no character looks like another, and holds no `|`, which
 /// separates the parts of a message. At 30 characters it is shorter than any address.
+pub fn check_label_for_address(address: &Address, label: &str) -> Result<(), LabelError> {
+    check_label(label)?;
+    if label.eq_ignore_ascii_case("SOL") && *address != crate::mint::NATIVE_MINT {
+        return Err(LabelError::ReservedLabel);
+    }
+
+    Ok(())
+}
+
 pub fn check_label(label: &str) -> Result<(), LabelError> {
     if label.is_empty() || label.len() > MAX_LABEL_LEN {
         return Err(LabelError::LabelLength);
+    }
+
+    if label.eq_ignore_ascii_case("your vault") || label.eq_ignore_ascii_case("none") {
+        return Err(LabelError::ReservedLabel);
     }
 
     let printable = crate::text::signable_literal(label.as_bytes());
@@ -265,6 +280,10 @@ mod tests {
         assert_eq!(check_label("{inputs.x}"), Err(LabelError::LabelText));
         assert_eq!(check_label(" USDC"), Err(LabelError::LabelText));
         assert_eq!(check_label("USDС"), Err(LabelError::LabelText));
+        assert_eq!(check_label("Your Vault"), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label("None"), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label_for_address(&Address([2; 32]), "SOL"), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label_for_address(&crate::mint::NATIVE_MINT, "SOL"), Ok(()));
         assert_eq!(check_kind("kamino.vault"), Ok(()));
         assert_eq!(check_kind("Mint"), Err(LabelError::KindText));
     }

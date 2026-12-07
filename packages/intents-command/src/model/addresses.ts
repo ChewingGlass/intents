@@ -4,6 +4,8 @@ import { fromBase58 } from "@sdp/intents-client/encoding";
 
 /// Whether `text` is base58 that decodes to 32 bytes.
 export function isAddress(text: string): boolean {
+  if (text.length < 32 || text.length > 44) return false;
+
   try {
     return fromBase58(text).length === 32;
   } catch {

@@ -166,29 +166,53 @@ impl Bindings<'_> {
         }
     }
 
-    fn pinned_range(&self, range: &str) -> String {
-        let id = range.split_once('@').map_or(range, |(id, _)| id);
-
-        self.progress.pinned(id).unwrap_or(range).to_owned()
-    }
-
-    pub fn pinned_request(&self) -> PlanRequest {
+    pub fn pinned_request(&self) -> Result<PlanRequest, ServiceError> {
         let mut request = self.progress.request.clone();
-        if let Some(intent) = request.intents.first_mut() {
-            intent.interface = self.pinned_range(&intent.interface);
-            intent.implementation = intent.implementation.as_deref().map(|range| self.pinned_range(range));
+        let pins = &self.progress.pins.request;
+        if request.intents.len() != pins.len() {
+            return Err(super::versions::missing_pin());
         }
 
-        request
+        for (intent, pair) in request.intents.iter_mut().zip(pins) {
+            check_versions(&intent.interface, intent.implementation.as_deref(), pair)?;
+            intent.interface = pair.interface.clone();
+            intent.implementation = Some(pair.implementation.clone());
+        }
+
+        Ok(request)
     }
 
-    pub fn steps_request(&self, intents: &[&StepIntent]) -> Result<PlanRequest, ServiceError> {
-        let intents = intents.iter().map(|intent| self.step_intent(intent)).collect::<Result<Vec<_>, _>>()?;
+    pub fn steps_request(
+        &self,
+        position: usize,
+        intents: &[&StepIntent],
+        recovery: bool,
+    ) -> Result<PlanRequest, ServiceError> {
+        let pins = &self.progress.pins.steps;
+        let intents = intents
+            .iter()
+            .enumerate()
+            .map(|(offset, intent)| {
+                let step = pins.get(position.saturating_add(offset)).ok_or_else(super::versions::missing_pin)?;
+                let pair = if recovery {
+                    step.recovery.as_ref().ok_or_else(super::versions::missing_pin)?
+                } else {
+                    &step.intent
+                };
+
+                self.step_intent(intent, pair)
+            })
+            .collect::<Result<Vec<_>, _>>()?;
 
         Ok(PlanRequest { intents, ..self.progress.request.clone() })
     }
 
-    fn step_intent(&self, intent: &StepIntent) -> Result<IntentRequest, ServiceError> {
+    fn step_intent(
+        &self,
+        intent: &StepIntent,
+        pair: &super::progress::IntentVersions,
+    ) -> Result<IntentRequest, ServiceError> {
+        check_versions(&intent.interface, intent.implementation.as_deref(), pair)?;
         let inputs = intent
             .inputs
             .iter()
@@ -196,11 +220,24 @@ impl Bindings<'_> {
             .collect::<Result<Map<String, Value>, ServiceError>>()?;
 
         Ok(IntentRequest {
-            interface: self.pinned_range(&intent.interface),
-            implementation: intent.implementation.as_deref().map(|range| self.pinned_range(range)),
+            interface: pair.interface.clone(),
+            implementation: Some(pair.implementation.clone()),
             inputs,
             options: self.intent().and_then(|outer| outer.options.clone()),
             ..IntentRequest::default()
         })
     }
+}
+
+fn check_versions(
+    interface: &str,
+    implementation: Option<&str>,
+    pair: &super::progress::IntentVersions,
+) -> Result<(), ServiceError> {
+    use super::versions::{check_exact, missing_pin};
+
+    check_exact(interface, &pair.interface)?;
+    check_exact(implementation.ok_or_else(missing_pin)?, &pair.implementation)?;
+
+    Ok(())
 }

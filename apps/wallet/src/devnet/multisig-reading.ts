@@ -2,11 +2,13 @@
 // proposals, each named by what it does. The offered `multisig.state` and `multisig.proposals`
 // reads read the multisig, so the page decodes no account of the multisig program.
 
+import { fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import { NOTHING_OFFERED, type Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
 
 import type { MultisigAccount, Proposal } from "@/data";
+import { hash, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
 import { tokenBalances } from "@/devnet/holdings";
 import { storedDescription } from "@/devnet/proposal-names";
@@ -20,8 +22,9 @@ import {
   text,
   textList,
 } from "@/devnet/reads";
-import { LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
+import { accountInfo, LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { tokenNames } from "@/devnet/token-names";
+import { programAddress } from "@/devnet/verifier";
 import { SOL } from "@/tokens";
 
 export type MultisigReading = Omit<MultisigAccount, "name">;
@@ -105,6 +108,27 @@ function proposalsOf(
   );
 }
 
+// biome-ignore lint/security/noSecrets: This is a public program address.
+const SQUADS_V4 = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+
+async function squadsVault(multisig: string): Promise<string> {
+  const account = await accountInfo(multisig);
+  const discriminator = (await hash(utf8("account:Multisig"))).subarray(0, 8);
+  if (account?.owner !== SQUADS_V4 || account.data[1] !== "base64")
+    return fail({ kind: "notOnDevnet", reason: "the account is not a Squads v4 multisig" });
+
+  const bytes = fromBase64(account.data[0]);
+  if (!discriminator.every((byte, index) => byte === bytes[index]))
+    return fail({ kind: "notOnDevnet", reason: "the account is not a Squads v4 multisig" });
+
+  return programAddress(SQUADS_V4, [
+    utf8("multisig"),
+    fromBase58(multisig),
+    utf8("vault"),
+    Uint8Array.of(0),
+  ]);
+}
+
 /// The multisig at `address`.
 export async function readMultisig(
   address: string,
@@ -112,11 +136,11 @@ export async function readMultisig(
 ): Promise<MultisigReading> {
   const reads = multisigReads(offered);
   const inputs = { multisig: address };
-  const [state, proposals] = await Promise.all([
+  const [vault, state, proposals] = await Promise.all([
+    squadsVault(address),
     readAny(reads.state, inputs),
     readAny(reads.proposals, inputs),
   ]);
-  const vault = text(state, "vault");
   const [holdings, open] = await Promise.all([
     vaultHoldings(vault, offered),
     proposalsOf(address, proposals, offered),

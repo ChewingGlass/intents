@@ -13,6 +13,7 @@ use sdp_intents_spec::Address as SpecAddress;
 
 use crate::error::PrivateEarnError;
 use crate::pool::{self, Leg, LegWithAccounts};
+use crate::pool_cpi::{OuterSigners, ShieldDepositor};
 use crate::private::proof::{PrivateProof, NO_RECIPIENT};
 use crate::private::{recent_slot, CLUSTER, OWNER_SEED};
 use crate::state::RegistrationV1;
@@ -51,7 +52,7 @@ impl ShieldPrivate {
         };
         let deposit = Leg::Deposit(*amount).accounts(leg_accounts)?;
         let depositor = deposit.authority.ok_or(PrivateEarnError::WrongLegs)?;
-        require!(depositor.is_signer(), PrivateEarnError::WrongLegs);
+        let signer = ShieldDepositor::from_leg(&pool, depositor)?;
 
         let recent = recent_slot(accounts.slot_hashes.account(), args.recent)?;
         let text = shield_text(*amount, deposit.mint, depositor.address(), facts.expiry, &recent)?;
@@ -66,7 +67,7 @@ impl ShieldPrivate {
         let ring_seeds: [&[u8]; 2] = [RING_AUTH_SEED, &[ctx.bumps.ring_config]];
         let owner_seeds: [&[u8]; 2] = [OWNER_SEED, &[ctx.bumps.owner]];
 
-        pool::ring_transact(&pool, args.spend, &[&ring_seeds, &owner_seeds])
+        pool::ring_transact(&pool, args.spend, &[&ring_seeds, &owner_seeds], OuterSigners::Shield(signer))
     }
 }
 

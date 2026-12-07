@@ -9,14 +9,13 @@ use serde_json::Value;
 use crate::error::ServiceError;
 use crate::wallets::{Execution, Signer, Wallet};
 
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Progress {
     pub v: u8,
     pub request: crate::requests::plan::PlanRequest,
-    /// Exact ids, such as `chewing.glass/privacyRings.private.shield@1.0.0`, read when the flow started.
-    pub pins: Vec<String>,
+    pub pins: VersionPins,
     #[serde(default)]
     pub steps: BTreeMap<String, StepRecord>,
     /// The caller asked to stop the flow. It stops once no planned step can still land.
@@ -42,17 +41,63 @@ pub struct Progress {
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct VersionPins {
+    pub request: Vec<IntentVersions>,
+    pub steps: Vec<StepVersions>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct IntentVersions {
+    pub interface: String,
+    pub implementation: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct StepVersions {
+    pub intent: IntentVersions,
+    pub recovery: Option<IntentVersions>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct StepRecord {
     #[serde(default, skip_serializing_if = "StepFacts::is_empty")]
     pub plan: StepFacts,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub planned: Option<PlannedStep>,
-    /// A bunker's text until its owner signs it. The step's transaction plans from the signature.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub text: Option<TextStep>,
-    /// What the step's transaction reported once it landed (`DESIGN.md`, 4.1).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(default)]
+    pub attempt: Attempt,
+    #[serde(skip)]
     pub landed: Option<crate::landed::LandedRecord>,
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[serde(tag = "state", content = "value", rename_all = "camelCase")]
+pub enum Attempt {
+    #[default]
+    Empty,
+    AwaitingText(TextStep),
+    Transaction(PlannedStep),
+}
+
+impl StepRecord {
+    pub fn planned(&self) -> Option<&PlannedStep> {
+        match &self.attempt {
+            Attempt::Transaction(planned) => Some(planned),
+            Attempt::Empty | Attempt::AwaitingText(_) => None,
+        }
+    }
+
+    pub fn planned_mut(&mut self) -> Option<&mut PlannedStep> {
+        match &mut self.attempt {
+            Attempt::Transaction(planned) => Some(planned),
+            Attempt::Empty | Attempt::AwaitingText(_) => None,
+        }
+    }
+
+    fn text(&self) -> Option<&TextStep> {
+        match &self.attempt {
+            Attempt::AwaitingText(text) => Some(text),
+            Attempt::Empty | Attempt::Transaction(_) => None,
+        }
+    }
 }
 
 /// A text that waits for its owner's signature, and the steps that one transaction packs with it.
@@ -126,14 +171,9 @@ impl Progress {
         Ok(())
     }
 
-    /// The exact id that the flow pinned for `id`, such as `chewing.glass/privacyRings.private.shield`.
-    pub fn pinned(&self, id: &str) -> Option<&str> {
-        self.pins.iter().map(String::as_str).find(|pin| pin.split_once('@').is_some_and(|(pinned, _)| pinned == id))
-    }
-
     /// How many steps after `names[current]` its planned transaction packs.
     pub fn packed_after(&self, names: &[String], current: usize) -> usize {
-        let planned = |name: &String| self.steps.get(name.as_str()).and_then(|record| record.planned.as_ref());
+        let planned = |name: &String| self.steps.get(name.as_str()).and_then(StepRecord::planned);
         let Some(first) = names.get(current).and_then(planned) else { return 0 };
 
         names
@@ -145,25 +185,23 @@ impl Progress {
 
     /// Forgets the step's planned transaction, for each step that it packs.
     pub fn clear_planned(&mut self, name: &str) {
-        let Some(step) =
-            self.steps.get(name).and_then(|record| record.planned.as_ref()).map(|planned| planned.step.clone())
-        else {
+        let Some(step) = self.steps.get(name).and_then(StepRecord::planned).map(|planned| planned.step.clone()) else {
             return;
         };
 
         self.steps
             .values_mut()
-            .filter(|record| record.planned.as_ref().is_some_and(|planned| planned.step == step))
-            .for_each(|record| record.planned = None);
+            .filter(|record| record.planned().is_some_and(|planned| planned.step == step))
+            .for_each(|record| record.attempt = Attempt::Empty);
     }
 
     /// The text that the owner of the step's bunker has not signed yet, and the steps that share it.
     pub fn unsigned_text(&self, name: &str) -> Option<UnsignedText> {
-        let text = self.steps.get(name)?.text.clone()?;
+        let text = self.steps.get(name)?.text()?.clone();
         let steps = self
             .steps
             .iter()
-            .filter(|(_, record)| record.text.as_ref() == Some(&text))
+            .filter(|(_, record)| record.text() == Some(&text))
             .map(|(other, _)| other.clone())
             .collect();
 
@@ -172,7 +210,7 @@ impl Progress {
 
     /// Whether some step's text waits for its owner's signature, so that the last `sign` signed text.
     pub fn awaits_text(&self) -> bool {
-        self.steps.values().any(|record| record.text.is_some())
+        self.steps.values().any(|record| record.text().is_some())
     }
 
     pub fn step(&mut self, name: &str) -> &mut StepRecord {

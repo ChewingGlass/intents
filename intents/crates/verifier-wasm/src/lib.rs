@@ -30,15 +30,23 @@ mod address;
 mod amounts;
 mod bunker;
 mod command_review;
+mod flow_review;
 mod input;
 mod landed;
+mod operation_review;
 mod owner_review;
+mod registry_interface;
+mod registry_review;
 mod relay;
 mod request_documents;
+mod signing_review;
 #[cfg(test)]
 mod tests;
 mod verification;
 
-pub use abi::{bunker, bunker_relay, input, landed, output, owner_messages, owner_review, verify};
+pub use abi::{
+    bunker, bunker_relay, input, landed, output, owner_messages, owner_review, registry_interface, signing_review,
+    verify,
+};
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};

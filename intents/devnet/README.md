@@ -73,6 +73,8 @@ node devnet/idls.mjs --keypair <admin>
 `devnet/definitions.mjs` writes `target/devnet/definitions` from `definitions/chewing.glass`. It keeps
 only what the chain can run. A labels list keeps its entries that devnet holds, after the entries of
 the same list in `devnet/labels`, such as devnet's USDC mint in place of mainnet's.
+The generator replaces an existing output only when its files match its generation manifest.
+Use a new output directory for a tree from an older generator or for one with local edits.
 
 ```sh
 node devnet/definitions.mjs

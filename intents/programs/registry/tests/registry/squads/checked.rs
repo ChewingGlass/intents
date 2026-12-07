@@ -117,7 +117,7 @@ fn a_vote_says_that_the_registry_checks_a_proposed_transaction_when_it_runs() {
     assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), witness.intent);
 
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    let expected = format!("transfer 1 SOL from {VAULT_LABEL} to {}; {CHECKED}", setup.to);
+    let expected = format!("transfer 1 SOL from {} to {}; {CHECKED}", setup.vault_label(), setup.to);
     assert!(vote.message.contains(&expected), "{}", vote.message);
 }
 

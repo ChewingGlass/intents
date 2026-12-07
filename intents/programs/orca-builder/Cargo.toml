@@ -22,6 +22,7 @@ anchor-lang.workspace = true
 bytemuck.workspace = true
 pinocchio.workspace = true
 sdp-intents-builder = { path = "../../crates/builder" }
+sdp-intents-spec.workspace = true
 
 [dev-dependencies]
 anchor-v2-testing.workspace = true

@@ -7,7 +7,7 @@ use serde_json::Value;
 use sdp_intents_client::json::from_base58;
 use sdp_intents_compiler::diagnostic::{Code, Diagnostic, Report};
 use sdp_intents_registry_client::LabelEntry;
-use sdp_intents_spec::labels::{check_kind, check_label};
+use sdp_intents_spec::labels::{check_kind, check_label_for_address};
 
 use crate::tree::LabelsFile;
 
@@ -68,7 +68,8 @@ fn entry(item: &Value, index: usize, findings: &mut Vec<Diagnostic>) -> Option<L
     let pointer = format!("/labels/{index}");
     let text = |key: &str| item.get(key).and_then(Value::as_str);
     let address = text("address").and_then(from_base58);
-    let label = text("label").map(|label| check_label(label).map(|()| label));
+    let label =
+        text("label").zip(address).map(|(label, address)| check_label_for_address(&address, label).map(|()| label));
     let kind = text("kind").map(|kind| check_kind(kind).map(|()| kind));
 
     match (address, label, kind) {

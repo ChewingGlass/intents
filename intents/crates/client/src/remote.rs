@@ -172,9 +172,8 @@ pub fn frozen_from_parts(
 }
 
 impl Client {
-    /// The endpoint policy follows the client's cluster ([`EndpointPolicy::for_cluster`]).
     pub(crate) fn call_remote(&self, call: &RemoteCall) -> Result<RemoteAnswer, ClientError> {
-        let transport = transport::BlockingTransport::shared(EndpointPolicy::for_cluster(&self.rpc.url()))?;
+        let transport = transport::BlockingTransport::shared()?;
         let reply = transport.post_json(&call.url, &request_body(call))?;
         let answer = answered(reply.status, &reply.answer)?;
         let tables = self.lookup_tables(&answer.lookup_tables())?;

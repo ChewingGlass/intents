@@ -49,11 +49,13 @@ export function unitsQuantity(units: bigint, decimals: number | null): string {
 export function Named(props: { name: ShownName }) {
   const { name } = props;
   if (name.kind === "unnamed") return name.short;
-  if (name.kind === "own") return name.label;
+  if (name.kind === "native") return name.label;
+
+  const address = name.kind === "own" ? name.address : name.short;
 
   return (
     <>
-      {name.label} <span className="type-body-xs text-subtle">({name.short})</span>
+      {name.label} <span className="type-body-xs text-subtle">({address})</span>
     </>
   );
 }

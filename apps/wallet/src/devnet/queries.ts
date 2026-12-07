@@ -5,10 +5,10 @@ import { NOTHING_OFFERED, type Offered } from "@sdp/intents-command/model/offere
 import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
-import type { Contact } from "@/data";
 import { service } from "@/devnet/config";
 import { readMultisig } from "@/devnet/multisig-reading";
 import { discover } from "@/devnet/offered";
+import { readBook } from "@/devnet/registry-labels";
 import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
@@ -56,18 +56,12 @@ export function useVault(vault: string, offered: Offered | undefined) {
   });
 }
 
-/// The vault's label book. Only the owner's own label actions change it, so the page reads it once,
-/// and again after each landed action.
 export function useBook(vault: string) {
   return useQuery({
     queryKey: bookKey(vault),
-    queryFn: async (): Promise<Contact[]> =>
-      (await serviceCall(() => service.book(vault))).entries.map((entry) => ({
-        name: entry.label,
-        address: entry.address,
-        kind: entry.kind,
-      })),
-    staleTime: Number.POSITIVE_INFINITY,
+    queryFn: () => readBook(vault),
+    staleTime: VAULT_REFRESH_MS,
+    refetchInterval: VAULT_REFRESH_MS,
   });
 }
 

@@ -5,15 +5,22 @@ import { getMultipleAccounts } from "#/rpc";
 import type { Account, ReviewedExecution, ReviewedText } from "#/types";
 import type { WasmModule } from "#/wasm";
 
-interface OwnerContext {
+export interface OwnerContext {
   owner: string;
   vault: string;
   cluster: string;
 }
 
+export interface SettingsTerms {
+  maxMessageAgeSeconds: number;
+  issuedAt: number;
+  expiresAt: number;
+}
+
 export type OwnerReviewRequest = OwnerContext &
   (
     | { kind: "cancel" }
+    | ({ kind: "settings" } & SettingsTerms)
     | {
         kind: "scope";
         add: string[];

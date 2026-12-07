@@ -24,9 +24,7 @@ use crate::liquidity::{
     check_holds, close_sides, increase_by_amounts_data, open_paying_side, pool_of, range_array_starts, side,
     tick_array_address, LiquidityAccounts, INITIALIZE_DYNAMIC_TICK_ARRAY, OPEN_POSITION_WITH_TOKEN_EXTENSIONS,
 };
-use crate::price::{
-    liquidity_for_amounts, range_for_prices, sqrt_price_bounds, Amounts, PoolPrice, Price, RangeError, TickRange,
-};
+use crate::price::{liquidity_for_amounts, range_for_prices, Amounts, DepositPriceQuote, Price, RangeError, TickRange};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::whirlpool::WhirlpoolHeadV1;
 use crate::WHIRLPOOL_PROGRAM;
@@ -120,14 +118,14 @@ fn build_open(
     check_holds(&a, account_a, owner, request.owner_lamports, request.max.a)?;
     check_holds(&b, account_b, owner, request.owner_lamports, request.max.b)?;
 
-    let sqrt_price = u128::from_le_bytes(build.stated(pool.sqrt_price().to_le_bytes())?);
-    let price = PoolPrice { sqrt_price, tick_current: pool.tick_current_index() };
+    let quote = DepositPriceQuote::record(build, pool.sqrt_price())?;
+    let price = quote.at_tick(pool.tick_current_index());
 
     if liquidity_for_amounts(price, range, request.max).unwrap_or(0) == 0 {
         return Err(Refusal::AmountsTooSmall.into());
     }
 
-    let bounds = sqrt_price_bounds(sqrt_price, request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
+    let bounds = quote.bounds(request.slippage_bps).ok_or(ProgramError::ArithmeticOverflow)?;
     let missing = [is_uninitialized(lower_array), is_uninitialized(upper_array) && upper_start != lower_start];
     let [create_lower, create_upper] = build.stated(missing.map(u8::from))?;
 

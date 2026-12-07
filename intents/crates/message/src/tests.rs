@@ -4,6 +4,7 @@ use crate::lookup::{LOOKUP_TABLE_HEADER_LEN, LOOKUP_TABLE_PROGRAM, LOOKUP_TABLE_
 use sdp_intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 use solana_hash::Hash;
+use solana_message::VersionedMessage;
 const FEE_PAYER: Address = Address([1; 32]);
 const PROGRAM: Address = Address([9; 32]);
 
@@ -173,4 +174,35 @@ fn a_landed_transaction_names_the_keys_that_it_writes() {
     let keys = LandedKeys::read(&signed).unwrap();
 
     assert_eq!(keys.written, [FEE_PAYER, Address([3; 32])]);
+}
+
+#[test]
+fn the_fee_estimate_includes_a_signer_used_only_by_the_header() {
+    let wire = WireMessage::compile(&transaction(0), Hash::default(), MessageVersion::Legacy, &[]).unwrap();
+    let VersionedMessage::Legacy(mut message) = wire.solana().clone() else { panic!("expected legacy") };
+    let original_count = message.header.num_required_signatures;
+    message.account_keys.insert(usize::from(original_count), solana_address::Address::new_from_array([41; 32]));
+    message.header.num_required_signatures = original_count.checked_add(1).unwrap();
+    message.header.num_readonly_signed_accounts = message.header.num_readonly_signed_accounts.checked_add(1).unwrap();
+
+    for instruction in &mut message.instructions {
+        if instruction.program_id_index >= original_count {
+            instruction.program_id_index = instruction.program_id_index.checked_add(1).unwrap();
+        }
+
+        for index in &mut instruction.accounts {
+            if *index >= original_count {
+                *index = index.checked_add(1).unwrap();
+            }
+        }
+    }
+
+    let wire = WireMessage::new(VersionedMessage::Legacy(message)).unwrap();
+    let decoded = wire.decode(&[]).unwrap();
+
+    assert_eq!(decoded.signers().len(), usize::from(original_count));
+    assert_eq!(
+        wire.estimated_fee(decoded.priority_fee_lamports),
+        u64::from(wire.required_signatures()).saturating_mul(5_000)
+    );
 }

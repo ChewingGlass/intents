@@ -149,7 +149,11 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let payer = spec_address(&user.pubkey());
     let documents = Documents { interface, implementation, intent, fee_payer: payer, rent_payer: payer };
     let plan = prepare(&svm, &documents).unwrap();
-    assert!(plan.message.contains(&format!("label {treasury} as Treasury, of kinds wallet")), "{}", plan.message);
+    assert!(
+        plan.message.contains(&format!("label {treasury} as \"Treasury\", of kinds \"wallet\"")),
+        "{}",
+        plan.message
+    );
     send_plan(&mut svm, &plan, &[&user]).unwrap();
 
     let book = registry_client::labels_address(&spec_address(&user.pubkey()), "").unwrap();
@@ -162,7 +166,8 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let documents = published.compile(&transfer, &user.pubkey()).unwrap();
     let request = PlanRequest { labels: Some(book), ..documents.request() };
     let plan = prepare_request(&svm, &request, Vec::new()).unwrap();
-    assert!(plan.message.contains("transfer 1 SOL from your vault to Treasury\n\n"), "{}", plan.message);
+    let labeled = format!("transfer 1 SOL from {} to {treasury} (\"Treasury\")\n\n", user.pubkey());
+    assert!(plan.message.contains(&labeled), "{}", plan.message);
 
     let verified = verify_labeled(&svm, &plan.transaction, &[], Some(&book)).unwrap();
     assert_eq!(verified.message, plan.message);

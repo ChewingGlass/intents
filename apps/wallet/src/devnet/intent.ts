@@ -16,6 +16,7 @@ import type { ReviewedAuthorization } from "@sdp/intents-verifier";
 
 import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
+import { confirmExecution } from "@/devnet/execution-receipt";
 import { sleep } from "@/devnet/rpc";
 import { relayCoSigned, sending } from "@/devnet/send";
 import { serviceCall } from "@/devnet/service-call";
@@ -34,6 +35,7 @@ export interface Planned {
   };
   authorization: ReviewedAuthorization<"execute">;
   relayOwner: string;
+  relayFeePayer: string;
   /// The intent as the page sent it, with its implementation resolved.
   intent: IntentRequest;
 }
@@ -117,6 +119,7 @@ export async function plan(
     intent,
     authorization,
     relayOwner: acting.owner,
+    relayFeePayer: acting.relay.feePayer,
     text: {
       text: authorization.text,
       display: [execution.display],
@@ -162,17 +165,27 @@ export async function run(
       signatures: [signature],
     })
   );
-  let coSigned: string | null = null;
-  const landed = (): Ran => ({
-    signatures: [
-      ...new Set([
-        ...answer.transactions.map((sent) => sent.signature),
-        ...(coSigned === null ? [] : [coSigned]),
-      ]),
-    ],
-    outputs: landedOutputs(answer),
-    answer,
-  });
+  let coSigned: Awaited<ReturnType<typeof relayCoSigned>> | null = null;
+  const landed = async (): Promise<Ran> => {
+    const signatures = new Set(answer.transactions.map((sent) => sent.signature));
+    if (coSigned !== null) signatures.add(coSigned.signature);
+
+    const [signature] = signatures;
+    if (signature === undefined || signatures.size !== 1)
+      return fail({
+        kind: "wallet",
+        reason: "The relay did not identify one transaction for this command.",
+      });
+
+    await confirmExecution({
+      signature,
+      approval,
+      feePayer: planned.relayFeePayer,
+      expectedMessage: coSigned?.message ?? null,
+    });
+
+    return { signatures: [signature], outputs: landedOutputs(answer), answer };
+  };
 
   for (;;) {
     const { next } = answer;
@@ -199,6 +212,8 @@ export async function run(
     coSigned = sent;
     if (next.then === "done") return landed();
 
-    answer = await sending(() => service.resume({ progress: answer.progress, signatures: [sent] }));
+    answer = await sending(() =>
+      service.resume({ progress: answer.progress, signatures: [sent.signature] })
+    );
   }
 }

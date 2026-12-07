@@ -35,9 +35,8 @@ impl<'a> SegmentPlanner<'a> {
         let payers = self.recipe.payers();
         let signers: Vec<Address> =
             remote::signer_inputs(&self.recipe)?.into_iter().chain([*payers.fee, *payers.rent]).collect();
-        let book_names = book_names(earlier.chain, self.labels.as_ref(), &signers)?;
-        let book = book_names.entries.clone();
-        let names: Vec<Name> = book_names.all().chain(self.names(earlier.chain)?).collect();
+        let book = book_names(earlier.chain, self.labels.as_ref(), &signers)?;
+        let names: Vec<Name> = book.iter().cloned().chain(self.names(earlier.chain)?).collect();
 
         if expected.len() != self.witnesses.len() {
             return Err(PlanError::WitnessCount { outputs: expected.len(), witnesses: self.witnesses.len() });

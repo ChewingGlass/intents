@@ -112,7 +112,7 @@ build-kora:
     node programs/tools/build-kora.mjs
 
 playground-kora rpc="http://127.0.0.1:8899": build-kora
-    just playground {{rpc}} target/kora/target/debug/kora
+    just playground {{rpc}} target/kora-bin/kora
 
 e2e-bunker-kora rpc="http://127.0.0.1:8899" service="http://127.0.0.1:8787":
     node e2e/bunker-kora.mjs {{rpc}} {{service}}

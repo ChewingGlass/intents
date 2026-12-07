@@ -135,7 +135,12 @@ export function checked(parsed: Parsed, context: CommandContext): Checked {
   const required = action.phrase.steps.flatMap((step) =>
     step.kind === "slot" && step.type.kind !== "intent" ? [step.key] : []
   );
-  const missing = required.filter((key) => (parsed.values[key] ?? "") === "");
+  const requiredOptions = action.phrase.options
+    .filter((option) => option.required)
+    .map((option) => option.slot.key);
+  const missing = [...required, ...requiredOptions].filter(
+    (key) => (parsed.values[key] ?? "") === ""
+  );
   const intent = action.phrase.steps.find(
     (step) => step.kind === "slot" && step.type.kind === "intent"
   );

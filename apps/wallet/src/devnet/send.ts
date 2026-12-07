@@ -30,13 +30,12 @@ export async function sending<T>(call: () => Promise<T>): Promise<T> {
 }
 
 /// Signs as each key that the page made for this request, and has the relay sign as the fee payer
-/// and send. The service refuses a transaction that needs any other signer. Returns the signature
-/// once it lands.
+/// and send. The signature is a submission receipt until the wallet verifies it onchain.
 export async function relayCoSigned(
   transaction: ServiceTransaction,
   approval: BunkerApproval,
   newKeys: readonly NewKey[]
-): Promise<string> {
+): Promise<{ signature: string; message: Uint8Array }> {
   const approved = await approveBunkerRelay(fromBase64(transaction.messageBytes), approval);
   if (
     approved === null ||
@@ -60,5 +59,5 @@ export async function relayCoSigned(
     service.relayTransaction(transaction.messageBytes, signatures)
   );
 
-  return relayed.signature;
+  return { signature: relayed.signature, message: approved.message() };
 }

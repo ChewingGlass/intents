@@ -137,8 +137,12 @@ impl Transaction {
     pub(crate) fn fee(&self) -> u64 {
         let signatures = u64::try_from(self.signers().len()).unwrap_or(u64::MAX);
 
-        SIGNATURE_FEE.saturating_mul(signatures).saturating_add(self.priority_fee_lamports)
+        estimated_fee(signatures, self.priority_fee_lamports)
     }
+}
+
+pub fn estimated_fee(signatures: u64, priority_fee_lamports: u64) -> u64 {
+    SIGNATURE_FEE.saturating_mul(signatures).saturating_add(priority_fee_lamports)
 }
 
 fn unique(addresses: impl Iterator<Item = Address>) -> Vec<Address> {

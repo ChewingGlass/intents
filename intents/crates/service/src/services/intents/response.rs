@@ -133,7 +133,7 @@ pub(super) fn answer(progress: &Progress, list: &StepList<'_>, mut next: Value) 
     let pending_until = progress
         .steps
         .values()
-        .filter_map(|record| record.planned.as_ref()?.expires)
+        .filter_map(|record| record.planned()?.expires)
         .map(|expires| expires.block_height)
         .max();
 
@@ -149,7 +149,7 @@ pub(super) fn answer(progress: &Progress, list: &StepList<'_>, mut next: Value) 
         "steps": list.json(),
         "landed": landed::json(progress, list.names, list.current),
         "transactions": progress.steps.iter().filter_map(|(step, record)| {
-            let planned = record.planned.as_ref()?;
+            let planned = record.planned()?;
             let signature = planned.signatures.first()?;
             Some(json!({ "step": step, "signature": signature }))
         }).collect::<Vec<_>>(),

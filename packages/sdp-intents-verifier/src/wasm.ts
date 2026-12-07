@@ -8,6 +8,8 @@ interface Exports {
   bunker(): number;
   bunkerRelay(): number;
   ownerReview(): number;
+  signingReview(): number;
+  registryInterface(): number;
   ownerMessages(): number;
   programAddress(): number;
   output(): number;
@@ -32,6 +34,8 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     bunker,
     bunker_relay,
     owner_review,
+    signing_review,
+    registry_interface,
     owner_messages,
     program_address,
     output,
@@ -45,6 +49,8 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof bunker !== "function" ||
     typeof bunker_relay !== "function" ||
     typeof owner_review !== "function" ||
+    typeof signing_review !== "function" ||
+    typeof registry_interface !== "function" ||
     typeof owner_messages !== "function" ||
     typeof program_address !== "function" ||
     typeof output !== "function"
@@ -60,6 +66,8 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     bunker: () => Number(bunker()),
     bunkerRelay: () => Number(bunker_relay()),
     ownerReview: () => Number(owner_review()),
+    signingReview: () => Number(signing_review()),
+    registryInterface: () => Number(registry_interface()),
     ownerMessages: () => Number(owner_messages()),
     programAddress: () => Number(program_address()),
     output: () => Number(output()),
@@ -72,6 +80,8 @@ type Entry =
   | "bunker"
   | "bunkerRelay"
   | "ownerReview"
+  | "signingReview"
+  | "registryInterface"
   | "ownerMessages"
   | "programAddress";
 

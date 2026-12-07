@@ -79,7 +79,10 @@ const treeVersion = (kind, name) =>
 /// Starts `command` and waits until `url` answers. The service answers once its warm-up reads the
 /// registry, which takes longer as the definitions grow.
 async function start(command, args, url) {
-  const child = spawn(command, args, { stdio: ["ignore", "ignore", "inherit"] });
+  const child = spawn(command, args, {
+    stdio: ["ignore", "ignore", "inherit"],
+    env: { ...process.env, SDP_INTENTS_PROVIDER_ORIGINS: "http://127.0.0.1:8791,http://127.0.0.1:8792" },
+  });
   const answers = () => fetch(url).then((response) => response.status < 500, () => false);
 
   if ((await poll(answers, (up) => up, { attempts: 600, intervalMs: 100 })) !== undefined) return child;
@@ -93,7 +96,7 @@ async function start(command, args, url) {
 const startService = () =>
   start(
     SERVICE_BINARY,
-    ["--rpc", RPC, "--listen", SERVICE_LISTEN, "--allow-tamper", "--prover", "http://127.0.0.1:3001"],
+    ["--rpc", RPC, "--listen", SERVICE_LISTEN, "--allow-tamper", "--prover", "http://127.0.0.1:3001", "--endpoints", "local"],
     `${SERVICE}/health`,
   );
 

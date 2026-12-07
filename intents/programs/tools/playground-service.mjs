@@ -128,6 +128,8 @@ async function run() {
     "--listen",
     LISTEN,
     "--allow-tamper",
+    "--endpoints",
+    "local",
     "--prover",
     "http://127.0.0.1:3001",
     "--ring-indexer",
@@ -147,7 +149,11 @@ async function run() {
   }
 
   const service = start(`${ROOT}/target/debug/sdp-intents-service`, args, {
-    env: { ...process.env, ...(relay ? { INTENTS_KORA_API_KEY: relay.apiKey } : {}) },
+    env: {
+      ...process.env,
+      SDP_INTENTS_PROVIDER_ORIGINS: "http://127.0.0.1:8791,http://127.0.0.1:8792",
+      ...(relay ? { INTENTS_KORA_API_KEY: relay.apiKey } : {}),
+    },
   });
   service.on("exit", (code) => {
     cleanup();

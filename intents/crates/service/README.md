@@ -22,12 +22,22 @@ This organization adds no RPC calls. Existing route budgets and concurrency limi
 Request types describe HTTP fields. Registry-defined inputs remain JSON because each interface defines their shape.
 The compiler still validates these inputs and reports unknown plan fields with JSON pointers.
 Malformed HTTP field types return `400 invalidRequest`. Compiler diagnostics return `422 invalidIntent`.
-Valid request and response formats remain the same. Progress uses version 2.
+Progress version 3 stores exact document pairs by request, step, and recovery occurrence.
+An older continuation requires the original application version to interpret its history.
+A continuation compares each confirmed transaction with the planned message or caller-compiled instruction set.
+An expired attempt with unknown history remains pending until the RPC reports its outcome.
 The read endpoint applies `allowUnapproved` during registry resolution. It omits this HTTP field from compiled intent options.
 
 Wallet resolution reads the chain before an operation uses a bunker signing authority.
 Progress cannot deserialize an internal signer. Continuations resolve the wallet again.
 The authorization checks do not depend on the controller or a client-provided signer.
+
+## Provider endpoints
+
+The service uses public HTTPS endpoints by default. Local tests can set `SDP_INTENTS_PROVIDER_ORIGINS`
+to a comma-separated list of exact loopback origins such as `http://127.0.0.1:8791` and start the
+service with `--endpoints local`. The CLI uses the same environment variable for local providers.
+The chain RPC URL has no effect on provider access.
 
 ## Bunker relay
 
@@ -36,9 +46,14 @@ Kora holds the fee payer's key. The service holds no key. `INTENTS_KORA_API_KEY`
 calls to Kora. `--bunker-relay-fee` is the fee for each signature, in base units of
 `--bunker-relay-mint`. The vault pays it once for each key that signs the transaction.
 
-The relay starts only when the service listens on loopback, because any caller of the service can
-make Kora pay the rent of a bunker open. `--bunker-kora-unsafe-public` removes that check for a
-prototype in a container. Kora must still listen on loopback beside the service.
+The relay starts only on loopback by default. `--bunker-kora-unsafe-public` permits a public
+listener. Kora still listens on loopback.
+
+Sponsored setup requires one `--bunker-sponsor-owner <address>` for each eligible owner.
+`--bunker-sponsor-budget <lamports>` sets the total budget. The default budget is zero.
+The service reserves the current rent and network fee before asking Kora to sign.
+Each grant permits one attempt. A failed send keeps its reservation because it may settle later.
+Restarting the process reloads the configured grants and budget.
 
 Run checks from `intents/`:
 

@@ -25,16 +25,21 @@ it at faucet.solana.com, and the page moves the spare SOL into the vault.
 The service runs on Cloud Run (`intents/crates/service/cloud-run.yaml`). The wallet runs on
 Cloudflare Pages, and `functions/api/[[path]].ts` forwards `/api/*` to the service, so the page calls
 only its own origin. The `Bunker wallet deploy` workflow builds the verifier module and the wallet
-and deploys both. It needs the Pages variable `SERVICE_ORIGIN` and the repository secrets
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+and deploys both from protected `main` after the `wallet-production` environment approves the job.
+Configure the environment to require reviewers and allow deployments from `main`. Set the
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets on that environment. Set the Pages
+variable `SERVICE_ORIGIN` to the HTTPS origin of the service. The function forwards only API
+requests and serves JSON responses with a restrictive content policy.
 
 ## What runs on devnet
 
 The wallet knows no action, protocol or input by name. It offers one command for each interface that
 the chosen organizations' registry approves, and takes the grammar from the interface's display and
 input declarations. A signer is the acting address, a `new` signer gets a fresh key, a default fills
-what the command leaves out, and each read that the interface declares fills its inputs. The
-service's matches pick the implementation, or the command names one after `via`. The implementation
+what the command leaves out, and a read may fill structural inputs. State economic bounds in the
+command, such as `swap 1 sol for devusdc pool orca min out 10`. When the mint is an output,
+enter the bound in base units. The service's matches pick the implementation, or the command
+names one after `via`. The implementation
 binds the read implementation of each read. The service renders the text and the guarantees.
 
 When no implementation applies, the wallet tries the listed choices of each optional input that the

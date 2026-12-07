@@ -6,6 +6,7 @@ use anchor_lang::prelude::*;
 
 use crate::error::PrivateEarnError;
 use crate::pool::{CREATE_RING_CONFIG, POOL};
+use crate::pool_cpi::OuterSigners;
 use crate::RING_AUTH_SEED;
 
 const UPGRADEABLE_LOADER: Address = Address::from_str_const("BPFLoaderUpgradeab1e11111111111111111111111");
@@ -46,7 +47,13 @@ impl InitRing {
             *accounts.system_program.account(),
         ];
 
-        crate::pool_cpi::invoke_signed(&POOL, &pool_accounts, &data, &[&[RING_AUTH_SEED, &[ctx.bumps.ring_config]]])
+        crate::pool_cpi::invoke_signed(
+            &POOL,
+            &pool_accounts,
+            &data,
+            &[&[RING_AUTH_SEED, &[ctx.bumps.ring_config]]],
+            OuterSigners::Payer,
+        )
     }
 }
 

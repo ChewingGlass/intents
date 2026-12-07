@@ -112,9 +112,13 @@ pub fn printable(bytes: &[u8]) -> Result<&str, RenderError> {
 impl<C: Chain> Values<'_, '_, C> {
     /// The organization name comes from its registry account. The implementation fixes the interface.
     pub fn message(&self, organization: &str) -> Result<MessagePart, RenderError> {
+        self.message_in(organization, Column::Message)
+    }
+
+    pub fn message_in(&self, organization: &str, column: Column) -> Result<MessagePart, RenderError> {
         let interface = self.recipe.interface();
         let implementation = self.recipe.implementation();
-        let rendered = self.render(implementation.message()?, Column::Message)?;
+        let rendered = self.render(implementation.message()?, column)?;
         let id = implementation.id();
 
         let checks = checks_text(*implementation, self.recipe.intent().options()?)?;

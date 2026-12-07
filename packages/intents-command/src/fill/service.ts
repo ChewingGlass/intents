@@ -29,4 +29,5 @@ export interface CommandService {
     version: string
   ) => Promise<Pick<ImplementationDefinition, "reads">>;
   newKey: () => Promise<NewKey>;
+  mintDecimals: (mint: string) => Promise<number>;
 }

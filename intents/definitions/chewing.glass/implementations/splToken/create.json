@@ -10,7 +10,7 @@
     "release": "SPL Token InitializeMint2 and Metaplex Token Metadata CreateMetadataAccountV3, as mpl-token-metadata states it.",
     "rent": "The creator funds the mint with mintRent lamports, the rent of 82 bytes, and pays Token Metadata for the metadata account's rent and its creation fee. maxCost bounds all three. The rent payer funds the creator's token account."
   },
-  "message": "create SPL Token mint {inputs.mint} with {inputs.decimals} decimals and Metaplex metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}; mint rent {inputs.mintRent}",
+  "message": "create SPL Token mint {inputs.mint} with {inputs.decimals} decimals and Metaplex metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}; mint rent {inputs.mintRent}, total cost up to {inputs.maxCost} SOL",
   "recipe": {
     "kind": "static",
     "accounts": [

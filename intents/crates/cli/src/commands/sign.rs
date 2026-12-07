@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use base64::Engine as _;
 use serde_json::Value;
 
-use sdp_intents_client::{json, plan_request, remote, Client, Keypair, MessageVersion};
+use sdp_intents_client::{json, plan_request, remote, Client, Keypair, MessageVersion, Signer, WireMessage};
 use sdp_intents_planner::json::presigned_from_json;
 use sdp_intents_planner::{Budget, ProviderSignature, Transaction, VerifiedTransaction};
 use sdp_intents_spec::Address;
@@ -24,6 +24,14 @@ pub struct VerifyArgs {
 
     #[arg(long)]
     rpc: String,
+
+    /// The locally chosen transaction signer whose address book can appear in the review.
+    #[arg(long, value_parser = address)]
+    reviewer: Option<Address>,
+
+    /// The original request file, obtained separately from a provider's plan.
+    #[arg(long)]
+    request: Option<PathBuf>,
 
     /// The definitions that a provider's transaction is planned again against.
     #[arg(long, default_value = "definitions")]
@@ -57,16 +65,33 @@ pub struct SendArgs {
     #[arg(long = "keypair", required = true)]
     keypairs: Vec<PathBuf>,
 
-    /// Sends a transaction whose message the transaction does not prove, or that holds instructions
-    /// that no segment holds.
+    #[command(flatten)]
+    signing: SigningPolicy,
+
+    /// The original request file, obtained separately from a provider's plan.
     #[arg(long)]
-    allow_unverified: bool,
+    request: Option<PathBuf>,
+
+    /// The held signer whose address book can appear in the review.
+    #[arg(long, value_parser = address)]
+    reviewer: Option<Address>,
 
     #[arg(long, default_value = "definitions")]
     root: PathBuf,
 
     #[command(flatten)]
     compile: CompileArgs,
+}
+
+#[derive(clap::Args)]
+struct SigningPolicy {
+    /// Sends a transaction with an unproved message or uncovered instructions.
+    #[arg(long)]
+    allow_unverified: bool,
+
+    /// Signs a provider transaction whose guarantees pass only in a local simulation.
+    #[arg(long, requires = "request")]
+    allow_simulation_only: bool,
 }
 
 /// A plan file: the message that the service rendered, the compiled message, and, for a provider's
@@ -81,10 +106,43 @@ struct PlanFile {
     intents: Vec<Vec<u8>>,
 }
 
-/// What the signer reviewed: the outcome, and the bytes and the provider's signatures that the
-/// review covers. `send` signs these bytes, never the plan file's.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Assurance {
+    Registry(Outcome),
+    Simulation(Outcome),
+}
+
+impl Assurance {
+    fn outcome(self) -> Outcome {
+        match self {
+            Self::Registry(outcome) => outcome,
+            Self::Simulation(_) => Outcome::Findings,
+        }
+    }
+
+    fn permit(self, policy: &SigningPolicy) -> Result<(), String> {
+        match self {
+            Self::Simulation(_) if !policy.allow_simulation_only => {
+                return Err(
+                    "the guarantees pass only in simulation. Pass --allow-simulation-only and --request to send."
+                        .into(),
+                );
+            }
+            Self::Registry(_) | Self::Simulation(_) => {}
+        }
+
+        match self {
+            Self::Registry(Outcome::Findings) | Self::Simulation(Outcome::Findings) if !policy.allow_unverified => {
+                Err("the transaction does not prove the plan. Pass --allow-unverified to send it anyway.".into())
+            }
+            Self::Registry(_) | Self::Simulation(_) => Ok(()),
+        }
+    }
+}
+
+/// The assurance and exact message bytes that the signer reviewed.
 struct Reviewed {
-    outcome: Outcome,
+    assurance: Assurance,
     message: Vec<u8>,
     presigned: Vec<ProviderSignature>,
 }
@@ -93,19 +151,20 @@ pub fn verify(args: &VerifyArgs) -> Result<Outcome, String> {
     let client = Client::new(&args.rpc);
     let plan = read_plan(&args.plan, &client, &args.compile)?;
 
-    Ok(reviewed(plan, &client, &args.root)?.outcome)
+    let review = ReviewPolicy { root: &args.root, request: args.request.as_deref(), reviewer: args.reviewer };
+
+    Ok(reviewed(plan, &client, &review)?.assurance.outcome())
 }
 
 pub fn send(args: &SendArgs) -> Result<Outcome, String> {
     let client = Client::new(&args.rpc);
     let plan = read_plan(&args.plan, &client, &args.compile)?;
-    let reviewed = reviewed(plan, &client, &args.root)?;
-
-    if reviewed.outcome == Outcome::Findings && !args.allow_unverified {
-        return Err("the transaction does not prove the plan. Pass --allow-unverified to send it anyway.".into());
-    }
-
     let keypairs = args.keypairs.iter().map(|path| keypair(path)).collect::<Result<Vec<Keypair>, _>>()?;
+    let reviewer = reviewing_signer(args.reviewer, &keypairs)?;
+    let policy = ReviewPolicy { root: &args.root, request: args.request.as_deref(), reviewer };
+    let reviewed = reviewed(plan, &client, &policy)?;
+    reviewed.assurance.permit(&args.signing)?;
+
     let signers: Vec<&Keypair> = keypairs.iter().collect();
     let signature =
         client.send_presigned(&reviewed.message, &signers, &reviewed.presigned).map_err(|error| error.to_string())?;
@@ -115,25 +174,44 @@ pub fn send(args: &SendArgs) -> Result<Outcome, String> {
     Ok(Outcome::Clean)
 }
 
+fn reviewing_signer(reviewer: Option<Address>, keypairs: &[Keypair]) -> Result<Option<Address>, String> {
+    let signer = |keypair: &Keypair| Address(keypair.pubkey().to_bytes());
+
+    match (reviewer, keypairs) {
+        (Some(reviewer), _) if keypairs.iter().map(signer).all(|key| key != reviewer) => {
+            Err("--reviewer must identify a held signer".into())
+        }
+        (Some(reviewer), _) => Ok(Some(reviewer)),
+        (None, [keypair]) => Ok(Some(signer(keypair))),
+        (None, _) => Ok(None),
+    }
+}
+
+struct ReviewPolicy<'a> {
+    root: &'a Path,
+    request: Option<&'a Path>,
+    reviewer: Option<Address>,
+}
+
 /// A provider's transaction holds no `verify_intent`, so the signer plans the request again with the
 /// transaction as the endpoint's answer, which checks every postcondition in a new simulation.
 /// That replan fails unless the request's recipe consumes these exact bytes, so a plan file that
 /// claims provider signatures cannot pass off a request that plans without them. Any other
 /// transaction proves its message through its `verify_intent`.
-fn reviewed(plan: PlanFile, client: &Client, root: &Path) -> Result<Reviewed, String> {
+fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Result<Reviewed, String> {
     if plan.presigned.is_empty() {
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();
-        let book = sdp_intents_client::json::book(plan.request.as_ref().and_then(|request| request.get("labels")))?;
+        let book = reviewing_book(&plan, policy.reviewer)?;
         let verified =
             client.verify_message(&plan.compiled, &known, book.as_ref()).map_err(|error| error.to_string())?;
         let outcome = report(&plan, &verified);
 
-        return Ok(Reviewed { outcome, message: plan.compiled, presigned: Vec::new() });
+        return Ok(Reviewed { assurance: Assurance::Registry(outcome), message: plan.compiled, presigned: Vec::new() });
     }
 
-    let request = plan.request.as_ref().ok_or("the plan of a provider's transaction has no request")?;
-    let text = serde_json::to_string(request).map_err(|error| error.to_string())?;
-    let tree = Tree::read(root)?;
+    let path = policy.request.ok_or("provider review needs the original request in a separate --request file")?;
+    let text = std::fs::read_to_string(path).map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
+    let tree = Tree::read(policy.root)?;
     let checked = crate::lint::check(&tree).map_err(|findings| findings.render(crate::output::Format::Human))?;
     let catalog = checked.catalog();
     let text = match crate::prepare::in_base_units(client, catalog, &text)? {
@@ -153,11 +231,28 @@ fn reviewed(plan: PlanFile, client: &Client, root: &Path) -> Result<Reviewed, St
     println!("{}", if matches { "The message matches the plan." } else { "The message differs from the plan." });
 
     Ok(Reviewed {
-        outcome: if matches { Outcome::Clean } else { Outcome::Findings },
+        assurance: Assurance::Simulation(if matches { Outcome::Clean } else { Outcome::Findings }),
         message: verified.signable_message().to_vec(),
         presigned: verified.presigned().to_vec(),
     })
 }
+fn reviewing_book(plan: &PlanFile, reviewer: Option<Address>) -> Result<Option<Address>, String> {
+    let book = json::book(plan.request.as_ref().and_then(|request| request.get("labels")))?;
+    let Some(book) = book else { return Ok(None) };
+    let reviewer = reviewer.ok_or("this plan uses labels. Select the local signer with --reviewer.")?;
+    let wire = WireMessage::parse(&plan.compiled).map_err(|error| error.to_string())?;
+    if !wire.signers().contains(&reviewer) {
+        return Err("--reviewer must identify a required signer in the transaction".into());
+    }
+
+    let own = sdp_intents_registry_client::labels_address(&reviewer, "").map_err(|error| error.to_string())?;
+    if book != own {
+        return Err("the plan uses another signer's address book".into());
+    }
+
+    Ok(Some(own))
+}
+
 /// Prints what the transaction proves. A message that differs from the plan's, or an instruction
 /// that no segment holds, is a finding.
 fn report(plan: &PlanFile, verified: &VerifiedTransaction) -> Outcome {
@@ -237,4 +332,62 @@ fn planned_transaction(plan: &Value) -> Result<Transaction, String> {
 
 fn parse_version(text: &str) -> Result<MessageVersion, String> {
     MessageVersion::parse(text).ok_or_else(|| "the version is `legacy`, `0`, or `1`".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sdp_intents_client::Blockhash;
+    use sdp_intents_planner::{AccountMeta, Instruction};
+    use sdp_intents_spec::AccountRole;
+
+    #[test]
+    fn only_a_local_opt_in_permits_simulation_only_signing() {
+        let simulation = Assurance::Simulation(Outcome::Clean);
+        let mut policy = SigningPolicy { allow_unverified: true, allow_simulation_only: false };
+
+        assert_eq!(simulation.outcome(), Outcome::Findings);
+        assert!(simulation.permit(&policy).is_err());
+        assert!(Assurance::Registry(Outcome::Clean).permit(&policy).is_ok());
+
+        policy.allow_simulation_only = true;
+        assert!(simulation.permit(&policy).is_ok());
+
+        policy.allow_unverified = false;
+        assert!(Assurance::Simulation(Outcome::Findings).permit(&policy).is_err());
+    }
+
+    #[test]
+    fn the_book_must_belong_to_the_reviewing_signer() {
+        let reviewer = Address([1; 32]);
+        let cosigner = Address([2; 32]);
+        let instruction = Instruction {
+            program: Address([3; 32]),
+            accounts: vec![AccountMeta { address: cosigner, role: AccountRole::ReadonlySigner }],
+            data: Vec::new(),
+        };
+        let transaction = Transaction {
+            fee_payer: reviewer,
+            instructions: vec![instruction],
+            budget: Budget { compute_unit_limit: 20_000, loaded_accounts_data_size_limit: 9_000, heap_size: 65_536 },
+            priority_fee_lamports: 0,
+        };
+        let wire = WireMessage::compile(&transaction, Blockhash::default(), MessageVersion::V1, &[]).unwrap();
+        let own_book = sdp_intents_registry_client::labels_address(&reviewer, "").unwrap();
+        let other_book = sdp_intents_registry_client::labels_address(&cosigner, "").unwrap();
+        let request = |book| Some(serde_json::json!({ "labels": sdp_intents_planner::json::base58(&book) }));
+        let mut plan = PlanFile {
+            message: String::new(),
+            compiled: wire.bytes().to_vec(),
+            presigned: Vec::new(),
+            request: request(other_book),
+            intents: Vec::new(),
+        };
+
+        assert!(reviewing_book(&plan, None).is_err());
+        assert!(reviewing_book(&plan, Some(reviewer)).is_err());
+
+        plan.request = request(own_book);
+        assert_eq!(reviewing_book(&plan, Some(reviewer)), Ok(Some(own_book)));
+    }
 }

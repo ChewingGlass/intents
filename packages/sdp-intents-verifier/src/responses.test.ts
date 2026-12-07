@@ -26,6 +26,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "owner_review",
     "owner_messages",
     "program_address",
+    "registry_interface",
     "output",
   ];
   assert.ok(required.every((name) => exports.includes(name)));
@@ -35,6 +36,10 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
   const addresses = verifier.bunker(owner);
   assert.notEqual(addresses.bunker, addresses.vault);
   assert.ok(verifier.ownerMessages(owner).derivation.length > 0);
+  await assert.rejects(
+    verifier.registryInterfaces(["test/interface@^1"], [], "https://rpc.example"),
+    (error: unknown) => error instanceof VerifyError && error.code === "registryInterface"
+  );
 });
 
 test("typed responses accept valid values and preserve verifier errors", () => {

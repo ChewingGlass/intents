@@ -324,13 +324,14 @@ impl Bunker {
         let plan = self.plan(&notes, &[], &[], &outputs, Some(&payee));
         let draft = plan.draft(&self.services.indexer)?;
         let recent = recent_slot(&self.services.rpc)?;
-        let texts = payee.texts(CLUSTER, draft.expiry(), &recent)?;
+        let expiry = draft.expiry();
         let spend = self.prove_pool(&plan, draft, [0; 32])?;
+        let texts = payee.texts(CLUSTER, expiry, &recent, &spend)?;
         let record = private::user_record(&recipient.address());
         println!("   the owner signs: {}", texts.signed);
         println!("   the program renders: {}", texts.public);
 
-        let other = Payee { amount: PAID / 4, ..payee }.texts(CLUSTER, 0, &recent)?.signed;
+        let other = Payee { amount: PAID / 4, ..payee }.texts(CLUSTER, expiry, &recent, &spend)?.signed;
         let lying = Texts { signed: &other, public: &texts.public, recipient: Some(&payee.address) };
         assert!(self.sign(&spend, &lying, self.owner_signs()).is_err(), "a proof of a text that names another amount");
         println!("   refused: no proof holds for a text that names another amount");

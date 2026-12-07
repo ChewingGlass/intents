@@ -1,7 +1,7 @@
 use super::{
     flow::{Flow, FlowStep, Steps},
     guarantees,
-    progress::Progress,
+    progress::{IntentVersions, Progress, StepVersions, VersionPins},
     IndexKind, Pin,
 };
 use crate::{
@@ -14,19 +14,13 @@ use serde_json::Value;
 
 /// The request's steps. A request of one intent whose implementation is a flow has the flow's steps.
 pub(super) async fn steps(service: &Service, progress: &Progress) -> Result<Steps, ServiceError> {
-    let intents = &progress.request.intents;
-    let [intent] = intents.as_slice() else {
+    let [intent] = progress.pins.request.as_slice() else {
         return Ok(Steps::Single);
     };
-    let Some(range) = intent.implementation.as_deref() else {
-        return Ok(Steps::Single);
-    };
-    let id = range.split_once('@').map_or(range, |(id, _)| id);
-    let Some(exact) = progress.pinned(id) else {
-        return Ok(Steps::Single);
-    };
+    let exact = &intent.implementation;
 
-    let pinned = IdRange::parse(exact).map_err(ServiceError::invalid_request)?;
+    let intent = progress.request.intents.first().ok_or_else(missing_pin)?;
+    let pinned = check_exact(intent.implementation.as_deref().ok_or_else(missing_pin)?, exact)?;
     let published =
         crate::resources::version(&service.chain, IndexKey::implementation(&pinned.id), pinned.lowest).await?;
 
@@ -56,18 +50,19 @@ pub(super) async fn steps(service: &Service, progress: &Progress) -> Result<Step
 
 /// The exact version of each interface and implementation that the request and its flow name, so
 /// that a new version cannot change a flow that has started.
-pub(super) async fn pins(service: &Service, progress: &Progress) -> Result<Vec<Pin>, ServiceError> {
-    let intents = &progress.request.intents;
-    let ranges = intents
+pub(super) async fn pins(service: &Service, progress: &Progress) -> Result<Pinned, ServiceError> {
+    let ranges = progress
+        .request
+        .intents
         .iter()
         .flat_map(|intent| VersionRange::of(&intent.interface, intent.implementation.as_deref()))
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, _>>()?;
     let request_pins = exact_all(service, &ranges).await?;
-    let ids = |pins: &[Pin]| pins.iter().map(|pin| pin.id.clone()).collect::<Vec<_>>();
-
-    let pinned = Progress { pins: ids(&request_pins), ..progress.clone() };
+    let request_versions = request_pins.as_chunks::<2>().0.iter().map(exact_pair).collect();
+    let versions = VersionPins { request: request_versions, steps: Vec::new() };
+    let pinned = Progress { pins: versions.clone(), ..progress.clone() };
     let Steps::Flow(flow) = steps(service, &pinned).await? else {
-        return Ok(request_pins);
+        return Ok(Pinned { versions, documents: request_pins });
     };
 
     let step_ranges = flow
@@ -76,13 +71,45 @@ pub(super) async fn pins(service: &Service, progress: &Progress) -> Result<Vec<P
         .flat_map(|step| [Some(&step.intent), step.recover.as_ref()])
         .flatten()
         .flat_map(|intent| VersionRange::of(&intent.interface, intent.implementation.as_deref()))
-        .collect::<Vec<_>>();
+        .collect::<Result<Vec<_>, _>>()?;
     let step_pins = exact_all(service, &step_ranges).await?;
-
     check_step_tiers(&request_pins, &step_pins)?;
-    guarantees::check_pinned(service, &request_pins, &step_pins).await?;
 
-    Ok(request_pins.into_iter().chain(step_pins).collect())
+    let mut pairs = step_pins.as_chunks::<2>().0.iter().map(exact_pair);
+    let mut next = || pairs.next().ok_or_else(missing_pin);
+    let steps = flow
+        .steps
+        .iter()
+        .map(|step| Ok(StepVersions { intent: next()?, recovery: step.recover.as_ref().map(|_| next()).transpose()? }))
+        .collect::<Result<Vec<_>, ServiceError>>()?;
+    let versions = VersionPins { steps, ..versions };
+    guarantees::check_pinned(service, &versions).await?;
+
+    Ok(Pinned { versions, documents: request_pins.into_iter().chain(step_pins).collect() })
+}
+
+pub(super) struct Pinned {
+    pub versions: VersionPins,
+    pub documents: Vec<Pin>,
+}
+
+pub(super) fn missing_pin() -> ServiceError {
+    ServiceError::refused("flow", "an intent has no exact interface and implementation pair")
+}
+
+pub(super) fn check_exact(requested: &str, exact: &str) -> Result<IdRange, ServiceError> {
+    let range = IdRange::parse(requested).map_err(ServiceError::invalid_request)?;
+    let pinned = IdRange::parse(exact).map_err(ServiceError::invalid_request)?;
+
+    if !pinned.exact || pinned.id != range.id || !range.covers(pinned.lowest) {
+        return Err(missing_pin());
+    }
+
+    Ok(pinned)
+}
+
+fn exact_pair([interface, implementation]: &[Pin; 2]) -> IntentVersions {
+    IntentVersions { interface: interface.id.clone(), implementation: implementation.id.clone() }
 }
 
 /// One warning for each deprecated document that the request pins, with its replacement.
@@ -125,11 +152,13 @@ struct VersionRange {
 }
 
 impl VersionRange {
-    fn of(interface: &str, implementation: Option<&str>) -> impl Iterator<Item = Self> {
-        let interface = Some(Self { kind: IndexKind::Interface, text: interface.to_owned() });
-        let implementation = implementation.map(|text| Self { kind: IndexKind::Implementation, text: text.to_owned() });
+    fn of(interface: &str, implementation: Option<&str>) -> [Result<Self, ServiceError>; 2] {
+        let interface = Ok(Self { kind: IndexKind::Interface, text: interface.to_owned() });
+        let implementation = implementation
+            .map(|text| Self { kind: IndexKind::Implementation, text: text.to_owned() })
+            .ok_or_else(missing_pin);
 
-        [interface, implementation].into_iter().flatten()
+        [interface, implementation]
     }
 
     fn parse(&self) -> Result<ParsedRange, ServiceError> {
@@ -163,6 +192,9 @@ async fn exact_all(service: &Service, ranges: &[VersionRange]) -> Result<Vec<Pin
     let parsed = ranges.iter().map(VersionRange::parse).collect::<Result<Vec<_>, _>>()?;
     let keys = parsed.iter().map(ParsedRange::key).collect();
     let indexes = Registry { chain: &service.chain }.indexes(keys).await?;
+    if indexes.len() != parsed.len() {
+        return Err(missing_pin());
+    }
 
     parsed.into_iter().zip(indexes).map(|(range, index)| range.pin(index)).collect()
 }

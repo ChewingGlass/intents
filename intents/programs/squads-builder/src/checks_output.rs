@@ -25,9 +25,11 @@ impl StoredChecks {
             true => "the registry checks its instructions and guarantees again when it runs",
             false => "the registry checks its instructions again when it runs",
         };
-        let rent = match self.rent_cap {
-            0 => String::new(),
-            rent_cap => alloc::format!(", the vault loses at most {} SOL more than each intent states", sol(rent_cap)),
+        let rent = match (self.asserted, self.rent_cap) {
+            (false, _) | (true, 0) => String::new(),
+            (true, rent_cap) => {
+                alloc::format!(", the vault loses at most {} SOL more than each intent states", sol(rent_cap))
+            }
         };
         let expiry = match self.expires_at {
             NO_EXPIRY => String::new(),

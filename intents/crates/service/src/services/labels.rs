@@ -9,7 +9,7 @@ use sdp_intents_client::json::{base58, from_base58};
 use sdp_intents_planner::Name;
 use sdp_intents_registry_client::{labels_address, organization_address};
 use sdp_intents_spec::labels::Labels;
-use sdp_intents_spec::Address;
+use sdp_intents_spec::{Address, REGISTRY_PROGRAM};
 
 use crate::error::ServiceError;
 use crate::Service;
@@ -33,6 +33,10 @@ pub async fn book(service: &Service, owner: &str) -> Result<Value, ServiceError>
 async fn entries(service: &Service, address: &Address) -> Result<Value, ServiceError> {
     let account = service.chain.accounts(&[*address], Freshness::Live).await?.into_iter().next().flatten();
     let Some(account) = account else { return Ok(json!({ "address": base58(address), "entries": [] })) };
+    if account.owner != REGISTRY_PROGRAM {
+        return Err(refused("a labels list must belong to the registry"));
+    }
+
     let labels = Labels::parse(&account.data).map_err(|error| refused(format!("not a labels list: {error}")))?;
 
     let entries = labels
@@ -67,11 +71,12 @@ pub async fn display_names(service: &Service, lists: &[String]) -> Result<Vec<Na
             labels_address(&organization_address(organization).map_err(refused)?, name).map_err(refused)
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let accounts = service.chain.accounts(&addresses, Freshness::Published).await?;
+    let accounts = service.chain.accounts(&addresses, Freshness::Live).await?;
 
     Ok(accounts
         .into_iter()
         .flatten()
+        .filter(|account| account.owner == REGISTRY_PROGRAM)
         .filter_map(|account| Labels::parse(&account.data).ok().map(|labels| labels_names(&labels)))
         .flatten()
         .collect())

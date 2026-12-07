@@ -22,3 +22,7 @@ export function u64le(value: bigint): Uint8Array {
 
   return bytes;
 }
+
+export async function hash(bytes: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(bytes)));
+}

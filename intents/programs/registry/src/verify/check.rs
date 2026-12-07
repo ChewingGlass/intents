@@ -22,7 +22,7 @@ use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
-use sdp_intents_render::{printable, Name, RenderError, Values, OWN_VAULT_NAME};
+use sdp_intents_render::{printable, Name, RenderError, Values};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
 use sdp_intents_spec::labels::{Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use sdp_intents_spec::wire::PodU16;
@@ -51,10 +51,10 @@ pub fn check_intent(accounts: &CheckIntent, passed: &[AccountView], args: CheckA
     let interface = accounts.interface_version.document()?;
     let implementation = accounts.implementation_version.document()?;
     let documents = [&*interface, &*implementation];
-    let (fee_payer, rent_payer) = payers(accounts);
+    let payers = CheckPayers::from_accounts(accounts);
     let (target, passed) = GuardTarget::split(passed, &args.layout)?;
     let witnesses = Witnesses::split(passed, args.nested)?;
-    let payers = Payers { fee: &fee_payer, rent: &rent_payer };
+    let payers = payers.borrow();
     let checked =
         checked(witnesses.own, witnesses.stated_build, &args, documents, payers, CheckContext { accounts, target })?;
     witnesses.check_stated(&checked.recipe, &[])?;
@@ -130,11 +130,11 @@ fn checked_part(
     let interface = accounts.interface_version.document()?;
     let implementation = accounts.implementation_version.document()?;
     let documents = [&*interface, &*implementation];
-    let (fee_payer, rent_payer) = payers(accounts);
+    let payers = CheckPayers::from_accounts(accounts);
     let (target, passed) = GuardTarget::split(passed, &check.layout)?;
     let witnesses = Witnesses::split(passed, check.nested)?;
     let own = witnesses.own;
-    let payers = Payers { fee: &fee_payer, rent: &rent_payer };
+    let payers = payers.borrow();
     let Checked { recipe, returned } =
         checked(own, witnesses.stated_build, &check, documents, payers, CheckContext { accounts, target })?;
 
@@ -203,11 +203,7 @@ fn names(recipe: &Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<Vec<Name>> {
     values.own_names().map_err(not_rendered)
 }
 
-/// The names of the signer's book: its owner as "your vault", then each hinted entry. `labels` is
-/// the book's address, then each entry's index as a `u16`. The book is the own book of a signer
-/// input, and a book that does not exist yet has no entries. The caller passes the book among the
-/// accounts. A program that acts for a signer checks that the book is that signer's, because any
-/// signer's book is a valid source here.
+/// The label hints carry the signer's book address and the index of each entry.
 fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) -> Result<Vec<Name>> {
     let Some((book, hints)) = labels.split_first_chunk::<32>() else {
         require!(labels.is_empty(), RegistryError::WrongLabelHint);
@@ -223,7 +219,12 @@ fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) ->
     require!(exists || hints.is_empty(), RegistryError::WrongLabelHint);
 
     let entries = match exists {
-        true => Labels::parse(account.data).map_err(|_| RegistryError::WrongAccount)?.entries,
+        true => {
+            let labels = Labels::parse(account.data).map_err(|_| RegistryError::WrongAccount)?;
+            require!(labels.header.owner == owner, RegistryError::WrongLabelHint);
+
+            labels.entries
+        }
         false => Default::default(),
     };
     let hinted = hints
@@ -242,9 +243,7 @@ fn book_names(chain: &PassedAccounts<'_>, labels: &[u8], recipe: &Recipe<'_>) ->
         .any(|(at, name)| hinted.iter().skip(at.saturating_add(1)).any(|other| other.address == name.address));
     require!(!repeated, RegistryError::WrongLabelHint);
 
-    let owner = Name { address: owner, label: OWN_VAULT_NAME.to_owned() };
-
-    Ok(core::iter::once(owner).chain(hinted).collect())
+    Ok(hinted)
 }
 
 /// The signer input whose own book, the registry's list of the empty name, is at `book`.
@@ -575,8 +574,19 @@ pub(super) fn not_rendered(error: RenderError) -> anchor_lang::Error {
     RegistryError::BadMessage.into()
 }
 
-fn payers(accounts: &CheckIntent) -> (SpecAddress, SpecAddress) {
-    (spec_address(accounts.fee_payer.address()), spec_address(accounts.rent_payer.address()))
+struct CheckPayers {
+    fee: SpecAddress,
+    rent: SpecAddress,
+}
+
+impl CheckPayers {
+    fn from_accounts(accounts: &CheckIntent) -> Self {
+        Self { fee: spec_address(accounts.fee_payer.address()), rent: spec_address(accounts.rent_payer.address()) }
+    }
+
+    fn borrow(&self) -> Payers<'_> {
+        Payers { fee: &self.fee, rent: &self.rent }
+    }
 }
 
 fn parts<'v>(passed: &'v [AccountView], args: &CheckArgs<'v>) -> Result<Parts<'v>> {

@@ -85,9 +85,19 @@ impl WireMessage {
         &self.message
     }
 
+    /// The signature count that the runtime charges for the message header.
+    pub fn required_signatures(&self) -> u8 {
+        self.message.header().num_required_signatures
+    }
+
+    /// The estimated fee before any additional precompile signatures.
+    pub fn estimated_fee(&self, priority_fee_lamports: u64) -> u64 {
+        sdp_intents_planner::estimated_fee(u64::from(self.required_signatures()), priority_fee_lamports)
+    }
+
     /// The accounts that must sign, in the order of the signatures.
     pub fn signers(&self) -> Vec<Address> {
-        let required = usize::from(self.message.header().num_required_signatures);
+        let required = usize::from(self.required_signatures());
 
         self.message.static_account_keys().iter().take(required).map(|key| Address(key.to_bytes())).collect()
     }
@@ -205,7 +215,7 @@ impl WireMessage {
     /// Fails with `DoesNotFit` when the signed transaction is over its version's limit: 4,096 bytes
     /// for v1, and one packet for legacy and v0.
     pub fn check_size(&self) -> Result<(), MessageError> {
-        let signatures = usize::from(self.message.header().num_required_signatures);
+        let signatures = usize::from(self.required_signatures());
         let signature_bytes = signatures.saturating_mul(SIGNATURE_SIZE);
         let (size, max) = match self.version() {
             MessageVersion::V1 => (self.bytes.len().saturating_add(signature_bytes), v1::MAX_TRANSACTION_SIZE),

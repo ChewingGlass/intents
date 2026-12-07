@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 
 use crate::error::PrivateEarnError;
+use crate::pool_cpi::OuterSigners;
 use crate::reader::Reader;
 
 pub const POOL: Address = Address::from_str_const("ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW");
@@ -174,10 +175,15 @@ pub(crate) fn legs_with_accounts<'v>(facts: &SpendFacts, pool: &'v [AccountView]
 
 /// Passes `spend` to the pool's `ring_transact` with `accounts`, in the pool's order. The program
 /// signs for each PDA of `signers`: the ring's config, and the buffer when a leg deposits from it.
-pub(crate) fn ring_transact(accounts: &[AccountView], spend: &[u8], signers: &[&[&[u8]]]) -> Result<()> {
+pub(crate) fn ring_transact(
+    accounts: &[AccountView],
+    spend: &[u8],
+    signers: &[&[&[u8]]],
+    outer: OuterSigners,
+) -> Result<()> {
     let data = [&[RING_TRANSACT][..], spend].concat();
 
-    crate::pool_cpi::invoke_signed(&POOL, accounts, &data, signers)
+    crate::pool_cpi::invoke_signed(&POOL, accounts, &data, signers, outer)
 }
 
 #[cfg(all(test, feature = "test-private"))]

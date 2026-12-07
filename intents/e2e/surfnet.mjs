@@ -130,6 +130,18 @@ export function intentsOf(plan) {
   return plan.flowIntent ? [...intents, plan.flowIntent] : intents;
 }
 
+export async function registerBunkerWithLocalPayer(service, owner) {
+  const wallet = "http://127.0.0.1:8794";
+  const { wallets } = await call(wallet, "/wallets");
+  const payer = wallets.find((entry) => entry.name === "treasury")?.address;
+  if (payer === undefined) throw new Error("The playground wallet has no treasury key.");
+
+  const setup = await call(service, "/v1/wallets", { type: "bunker", owner, payers: { fee: payer } });
+  if (setup.transaction !== null) {
+    await call(wallet, "/send", { message: setup.transaction.messageBytes });
+  }
+}
+
 /// A new Ed25519 key that stands in for a browser wallet, which signs bytes and text only.
 export async function textSigner() {
   const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);

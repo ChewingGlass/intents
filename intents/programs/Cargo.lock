@@ -2386,6 +2386,7 @@ dependencies = [
  "sdp-intents-builder",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
+ "sdp-intents-spec",
  "solana-account",
  "solana-address 2.7.0",
  "solana-clock 4.0.0",
@@ -3055,6 +3056,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.23.1",
  "bs58",
+ "sdp-intents-bunker-text",
  "sdp-intents-engine",
  "sdp-intents-guards",
  "sdp-intents-registry-client",

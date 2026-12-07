@@ -7,7 +7,7 @@ use sdp_intents_planner::{Instruction, Transaction};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
-use super::{addresses, BUNKER_PROGRAM};
+use super::{addresses, RelayTokenAccounts, BUNKER_PROGRAM, SYSTEM_PROGRAM};
 
 /// The accounts of an execute before its payment: the bunker, the vault, the registry, and the
 /// wallet lookup.
@@ -38,6 +38,7 @@ pub struct RelayedPayment {
     pub amount: u64,
     pub recipient: Address,
     pub mint: Address,
+    pub token_accounts: Option<RelayTokenAccounts>,
 }
 
 impl RelayedCall {
@@ -78,7 +79,18 @@ impl RelayedCall {
                     return Err("the paid execute has no payment".to_owned());
                 };
 
-                Some(RelayedPayment { amount, recipient, mint })
+                let token_accounts = match mint == SYSTEM_PROGRAM {
+                    true => None,
+                    false => {
+                        let [Some(source), Some(destination), Some(token_program)] = [6, 7, 8].map(account) else {
+                            return Err("the token relay has no payment accounts".to_owned());
+                        };
+
+                        Some(RelayTokenAccounts { source, destination, token_program })
+                    }
+                };
+
+                Some(RelayedPayment { amount, recipient, mint, token_accounts })
             }
             Some(prefix) if prefix == instruction_discriminator("execute_compact") => None,
             _ => return Err("the execute is no compact bunker execute".to_owned()),

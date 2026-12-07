@@ -8,7 +8,8 @@ use sdp_intents_spec::{
 };
 use serde_json::{json, Value};
 
-use crate::owner_review::{text, ReviewState};
+use crate::owner_review::text;
+use crate::Input;
 
 #[derive(Clone, Copy)]
 pub(crate) struct VersionAddresses {
@@ -30,9 +31,9 @@ impl VersionAddresses {
         [self.interface, self.implementation]
     }
 
-    pub(crate) fn documents<'a>(self, state: &'a ReviewState<'_>) -> Result<Documents<'a>, String> {
+    pub(crate) fn documents<'a>(self, input: &'a Input) -> Result<Documents<'a>, String> {
         let version = |address, discriminator: &[u8]| {
-            let account = state.owned(&address, &REGISTRY_PROGRAM)?;
+            let account = input.owned(&address, &REGISTRY_PROGRAM)?;
             if !account.data.starts_with(discriminator) {
                 return Err("the registry account has another document kind".to_owned());
             }
@@ -123,15 +124,21 @@ pub(crate) fn intent_source(expected: &Value) -> Result<Value, String> {
 }
 
 pub(crate) fn match_compiled(catalog: &Catalog, expected: Value, bytes: &[u8]) -> Result<(), String> {
-    let mut plan = json!({ "intents": [expected] });
-    sdp_intents_check_call::set_stated_signers(catalog, &mut plan)?;
-    let source = intent_source(plan.pointer("/intents/0").ok_or("the request has no intent")?)?.to_string();
-    let compiled = catalog.compile_intent(&source).map_err(|report| report.render("the requested command", &source))?;
-    if compiled.bytes != bytes {
+    let compiled = compile_requested(catalog, expected)?;
+    if compiled != bytes {
         return Err("the authorization changes the requested command's inputs or options".to_owned());
     }
 
     Ok(())
+}
+
+pub(crate) fn compile_requested(catalog: &Catalog, expected: Value) -> Result<Vec<u8>, String> {
+    let mut plan = json!({ "intents": [expected] });
+    sdp_intents_check_call::set_stated_signers(catalog, &mut plan)?;
+    let source = intent_source(plan.pointer("/intents/0").ok_or("the request has no intent")?)?.to_string();
+    let compiled = catalog.compile_intent(&source).map_err(|report| report.render("the requested command", &source))?;
+
+    Ok(compiled.bytes)
 }
 
 pub(crate) fn error(error: impl std::fmt::Display) -> String {

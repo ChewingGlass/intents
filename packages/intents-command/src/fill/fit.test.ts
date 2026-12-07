@@ -20,7 +20,9 @@ const DEV_USDC_POOL = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
 const USDC_POOL = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
 const FEE_PAYER = "11111111111111111111111111111111";
 const SWAP = "chewing.glass/token.swap";
-const COMMAND = "swap 0.001 sol for devusdc";
+const SWAP_INPUTS = "swap 0.001 sol for devusdc";
+const MINIMUM = "min out 0.5";
+const COMMAND = `${SWAP_INPUTS} ${MINIMUM}`;
 
 const usdcPool: LabelEntry = { address: USDC_POOL, label: "Orca SOL/USDC", kind: "pool" };
 
@@ -54,7 +56,7 @@ describe("fitOf", () => {
 
     expect(preparation.kind).toBe("problem");
     expect(fit).toEqual({ kind: "one", key: "pool", value: "Orca SOL/devUSDC" });
-    expect(placement?.text).toBe(`${COMMAND} pool orca sol/devusdc`);
+    expect(placement?.text).toBe(`${SWAP_INPUTS} pool orca sol/devusdc ${MINIMUM}`);
     expect(serviceState.calls).toEqual({ matches: 3, reads: 1 });
   });
 
@@ -108,7 +110,7 @@ describe("fitOf", () => {
 
     expect(preparation.kind).toBe("ready");
     expect(fit).toEqual({ kind: "none" });
-    expect(serviceState.calls).toEqual({ matches: 1, reads: 1 });
+    expect(serviceState.calls).toEqual({ matches: 1, reads: 0 });
   });
 
   it("fills an optional input by its declaration, whatever its name", async () => {
@@ -125,6 +127,6 @@ describe("fitOf", () => {
     const { fit, placement } = await fitIn({ ...OFFERED, definitions });
 
     expect(fit).toEqual({ kind: "one", key: "venue", value: "Orca SOL/devUSDC" });
-    expect(placement?.text).toBe(`${COMMAND} venue orca`);
+    expect(placement?.text).toBe(`${SWAP_INPUTS} venue orca ${MINIMUM}`);
   });
 });

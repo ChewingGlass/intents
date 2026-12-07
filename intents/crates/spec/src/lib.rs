@@ -57,6 +57,7 @@ pub mod text;
 pub mod token;
 mod value_type;
 pub mod verify_args;
+pub mod whirlpool;
 
 #[cfg(test)]
 mod test_support;

@@ -1,11 +1,21 @@
 use alloc::vec::Vec;
 use anchor_lang::prelude::*;
+use sdp_intents_bunker_text::{ExecutionCommitment, RelayTokenAccounts};
 use sdp_intents_bunker_wire::{Invocation, VersionIds, VERSION_DOCUMENT_OFFSET};
 use sdp_intents_inner_intent::{discriminator, REGISTRY};
 
 use crate::BunkerError;
 
-pub(crate) fn expand(bytes: &[u8], accounts: &[AccountView]) -> Result<Vec<u8>> {
+pub(crate) struct ExpandedCheck {
+    pub data: Vec<u8>,
+    pub commitment: ExecutionCommitment,
+}
+
+pub(crate) fn expand(
+    bytes: &[u8],
+    accounts: &[AccountView],
+    relay: Option<&RelayTokenAccounts>,
+) -> Result<ExpandedCheck> {
     let [_, _, _, _, interface, implementation, ..] = accounts else {
         return Err(BunkerError::WrongAccount.into());
     };
@@ -22,9 +32,12 @@ pub(crate) fn expand(bytes: &[u8], accounts: &[AccountView]) -> Result<Vec<u8>> 
     let addresses =
         accounts.iter().map(|account| sdp_intents_spec::Address(account.address().to_bytes())).collect::<Vec<_>>();
 
-    Invocation::decode(bytes, &addresses)
+    let data = Invocation::decode(bytes, &addresses)
         .and_then(|invocation| invocation.expand(ids, &discriminator(b"global:check_intent_digest")))
-        .map_err(|_| BunkerError::BadData.into())
+        .map_err(|_| BunkerError::BadData)?;
+    let commitment = ExecutionCommitment::new(&data, &addresses, relay).map_err(|_| BunkerError::BadData)?;
+
+    Ok(ExpandedCheck { data, commitment })
 }
 
 fn document<'a>(account: &'a AccountView, name: &[u8]) -> Result<pinocchio::account::Ref<'a, [u8]>> {

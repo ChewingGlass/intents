@@ -328,9 +328,7 @@ struct AmountDisplay {
 }
 
 async fn landed_displays(service: &Service, progress: &Progress) -> Result<Vec<AmountDisplay>, ServiceError> {
-    let range = progress.request.intents.first().map(|intent| intent.interface.as_str()).unwrap_or_default();
-    let id = range.split_once('@').map_or(range, |(id, _)| id);
-    let exact = progress.pinned(id).unwrap_or(range);
+    let exact = &progress.pins.request.first().ok_or_else(super::versions::missing_pin)?.interface;
     let pinned = IdRange::parse(exact).map_err(ServiceError::invalid_request)?;
     let published = crate::resources::version(&service.chain, IndexKey::interface(&pinned.id), pinned.lowest).await?;
     let listed = published.pointer("/document/landedOutputs").and_then(Value::as_array).cloned().unwrap_or_default();

@@ -3,11 +3,11 @@
 // names the vault as its wallet. The service resolves the signing authority from chain state.
 
 import { type Connected, signMessageChecked } from "@sdp/intents-client/browser-wallet";
-import { base58 } from "@sdp/intents-client/encoding";
+import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 import type { Bunker } from "@sdp/intents-client/service";
 import { createStore } from "@sdp/intents-client/store";
 import { api } from "@/api";
-import { bunkerAddresses } from "@/verifier";
+import { bunkerAddresses, reviewOwnerAuthorization, reviewTransaction } from "@/verifier";
 
 const BUNKER_MODE_KEY = "intents-playground.bunkerMode";
 
@@ -60,8 +60,10 @@ export async function bunkerOf(owner: string): Promise<Bunker> {
   }
 
   if (!served.walletRegistered) {
-    const wallets = served.relay ? [] : await api.wallets();
-    const payer = served.relay ? null : wallets.find((wallet) => wallet.name === "alice")?.address;
+    const wallets = await api.wallets();
+    const payer =
+      wallets.find((wallet) => wallet.name === "alice")?.address ??
+      (served.relay ? null : undefined);
     if (payer === undefined) throw new Error("No fee payer is available for wallet setup.");
 
     const created = await api.createBunkerWallet(owner, payer);
@@ -70,7 +72,16 @@ export async function bunkerOf(owner: string): Promise<Bunker> {
     }
 
     if (created.transaction !== null) {
-      await api.send(created.transaction, []);
+      if (payer === null) throw new Error("Sponsored setup returned an unexpected transaction.");
+
+      const reviewed = await reviewTransaction(fromBase64(created.transaction.messageBytes), {
+        kind: "registration",
+        owner,
+        vault: derived.vault,
+        cluster: "mainnet",
+        feePayer: payer,
+      });
+      await api.send(reviewed);
       await waitForRegistration(owner);
     }
 
@@ -100,35 +111,39 @@ export async function saveBunkerPolicy(
   if (payer === undefined) throw new Error("No fee payer is available.");
 
   const prepared = await api.prepareWalletSettings(bunker.vault, seconds, payer);
-  const authorization = prepared.authorization;
-  const expected =
-    `set maximum message lifetime to ${seconds} seconds for your vault and cancel every unexecuted text` +
-    `\n\nNetwork: Mainnet\nNonce: ${authorization.nonce}` +
-    `\n${validLine(authorization.issuedAt, authorization.expiresAt)}`;
-  if (
-    authorization.maxMessageAgeSeconds !== seconds ||
-    prepared.text !== expected ||
-    authorization.expiresAt <= authorization.issuedAt ||
-    authorization.expiresAt - authorization.issuedAt > bunker.maxMessageAgeSeconds
-  ) {
+  const { maxMessageAgeSeconds, issuedAt, expiresAt } = prepared.authorization;
+  if (maxMessageAgeSeconds !== seconds) {
     throw new Error("The service returned another settings authorization.");
   }
 
-  const signature = await signText(connected, expected);
-  const completed = await api.submitWalletSettings(bunker.vault, authorization, signature);
-  if (completed.transaction !== null) await api.send(completed.transaction, []);
-}
-
-/// `Valid: <date> <time> to <time> UTC`, with the second date only when the window crosses a day,
-/// as `bunker-text` writes it.
-function validLine(issuedAt: number, expiresAt: number): string {
-  const parts = (seconds: number) => {
-    const iso = new Date(seconds * 1000).toISOString();
-    return { date: iso.slice(0, 10), time: iso.slice(11, 19) };
+  const owner = connected.account.address;
+  const terms = {
+    kind: "settings",
+    owner,
+    vault: bunker.vault,
+    cluster: "mainnet",
+    maxMessageAgeSeconds: seconds,
+    issuedAt,
+    expiresAt,
+  } as const;
+  const review = await reviewOwnerAuthorization(terms, prepared.text);
+  const authorization = {
+    maxMessageAgeSeconds: seconds,
+    issuedAt,
+    expiresAt,
+    nonce: review.nonce,
+    execution: payer === null ? { type: "relay", relay: "local-kora" } : { type: "wallet" },
+    ...(payer === null ? {} : { payers: { fee: payer } }),
   };
-  const from = parts(issuedAt);
-  const to = parts(expiresAt);
-  const end = from.date === to.date ? to.time : `${to.date} ${to.time}`;
+  const signature = await signText(connected, review.consume(owner));
+  const completed = await api.submitWalletSettings(bunker.vault, authorization, signature);
+  if (completed.transaction === null) return;
+  if (payer === null) throw new Error("Sponsored settings returned an unexpected transaction.");
 
-  return `Valid: ${from.date} ${from.time} to ${end} UTC`;
+  const reviewed = await reviewTransaction(fromBase64(completed.transaction.messageBytes), {
+    ...terms,
+    feePayer: payer,
+    signature,
+  });
+  await api.send(reviewed);
 }

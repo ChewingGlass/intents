@@ -7,7 +7,8 @@
 //! `bumps`, `builder_bumps` as `Vec<u8>`, the 19-byte segment layout, then `flow` and `nested` as
 //! `Vec<u8>`.
 
-use crate::SpecError;
+use crate::builder::IndexedInstructions;
+use crate::{Address, SpecError};
 
 /// Anchor's instruction discriminator.
 pub const DISCRIMINATOR_LEN: usize = 8;
@@ -170,6 +171,37 @@ impl<'a> SegmentLayoutView<'a> {
 
     fn count(&self, at: usize) -> u8 {
         self.bytes.get(at).copied().unwrap_or_default()
+    }
+}
+
+/// The indexed instructions that a registry check verifies for a CPI caller.
+pub struct CheckedInstructions<'a> {
+    pub accounts: &'a [Address],
+    pub instructions: IndexedInstructions<'a>,
+}
+
+impl<'a> CheckedInstructions<'a> {
+    pub fn parse(check: &'a [u8], accounts: &'a [Address]) -> Result<Self, SpecError> {
+        let mut rest = check.get(DISCRIMINATOR_LEN..).ok_or(SpecError::Truncated)?;
+        for _ in 0..4 {
+            vec_bytes(&mut rest)?;
+        }
+
+        let (layout, tail) = rest.split_first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(SpecError::Truncated)?;
+        let place = SegmentLayoutView::from_bytes(layout).snapshot_place().ok_or(SpecError::BadCode)?;
+        let indexed_at = match place {
+            SnapshotPlace::Off | SnapshotPlace::Returned => 6,
+            SnapshotPlace::Account => 8,
+        };
+        let accounts = accounts.get(indexed_at..).ok_or(SpecError::BadIndex)?;
+        let (_, mut rest) = tail.split_first().ok_or(SpecError::Truncated)?;
+        let instructions = IndexedInstructions::parse(vec_bytes(&mut rest)?)?;
+
+        Ok(Self { accounts, instructions })
+    }
+
+    pub fn address(&self, index: u8) -> Result<Address, SpecError> {
+        self.accounts.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)
     }
 }
 

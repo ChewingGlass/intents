@@ -31,6 +31,13 @@ export async function programAddress(
   return (await verifier()).programAddress(program, seeds);
 }
 
+export async function readRegistryInterfaces(
+  references: readonly string[],
+  organizations: readonly string[]
+): Promise<Record<string, unknown>[]> {
+  return (await verifier()).registryInterfaces(references, organizations, RPC_URL);
+}
+
 export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
   request: T,
   candidate: string

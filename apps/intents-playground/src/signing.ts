@@ -1,16 +1,18 @@
 import {
   connectedWallet,
   signedTransaction,
-  signerAddresses,
   signTransaction,
 } from "@sdp/intents-client/browser-wallet";
 import { base58, fromBase58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
 import { newKeySignatures } from "@sdp/intents-client/new-keys";
-import { knownIntents, type SignStep, type TextStep } from "@sdp/intents-client/service";
+import type { SignStep, TextStep } from "@sdp/intents-client/service";
 import type {
   ApprovedRelayTransaction,
   BunkerApproval,
+  FlowCursor,
   OwnerReviewRequest,
+  ReviewedFlowStep,
+  ReviewedTransaction,
 } from "@sdp/intents-verifier";
 import { api } from "@/api";
 import { signText } from "@/bunker";
@@ -18,8 +20,8 @@ import { surfnetRpc } from "@/rpc";
 import {
   approveBunkerRelay,
   reviewOwnerAuthorization,
+  reviewTransaction,
   type Verified,
-  verifyPlan,
 } from "@/verifier";
 
 type Transaction = NonNullable<SignStep["transaction"]>;
@@ -29,57 +31,32 @@ export type SigningReview = { kind: "bunker"; approved: ApprovedRelayTransaction
 interface RegistryReview {
   kind: "registry";
   verified: Verified;
-  intents: string[];
-  message: Uint8Array;
-}
-
-class VerifiedIntentTransaction {
-  readonly #message: Uint8Array;
-  readonly unverified: number[];
-  readonly intents: string[];
-
-  private constructor(review: RegistryReview) {
-    this.#message = review.message.slice();
-    this.unverified = [...review.verified.unverified];
-    this.intents = [...review.intents];
-  }
-
-  static approved(review: RegistryReview, acceptUnverified: boolean): VerifiedIntentTransaction {
-    const { verified } = review;
-    if (!verified.matches || verified.intents.length === 0)
-      throw new Error(
-        "The transaction does not prove the step's message, so the wallet does not sign."
-      );
-
-    if (verified.unverified.length > 0 && !acceptUnverified)
-      throw new Error(`Instructions ${verified.unverified.join(", ")} are in no checked segment.`);
-
-    return new VerifiedIntentTransaction(review);
-  }
-
-  message(): Uint8Array {
-    return this.#message.slice();
-  }
+  transaction: ReviewedTransaction;
 }
 
 export async function reviewStep(
   step: SignStep,
-  approvals: readonly BunkerApproval[]
+  approvals: readonly BunkerApproval[],
+  request: object,
+  flow: FlowCursor
 ): Promise<SigningReview> {
+  if (flow.kind === "complete") throw new Error("This request already has a signed operation.");
+
   const transaction = step.transaction;
-  if (transaction === undefined) throw new Error("the step holds no transaction");
+  if (transaction === undefined) throw new Error("The step holds no transaction.");
 
   const message = fromBase64(transaction.messageBytes);
   const approved = await approveBunkerRelay(message, approvals);
   if (approved !== null) return { kind: "bunker", approved };
 
-  const intents = knownIntents(step);
+  const reviewed = await reviewTransaction(message, { kind: "registry", request, flow });
+  const verified = reviewed.verified;
+  if (verified === null) throw new Error("The transaction has no registry review.");
 
   return {
     kind: "registry",
-    verified: await verifyPlan(message, step.message, intents),
-    intents,
-    message,
+    verified: { ...verified, matches: verified.message === step.message },
+    transaction: reviewed,
   };
 }
 
@@ -87,22 +64,35 @@ export async function signAndSendStep(
   step: SignStep,
   approvals: readonly BunkerApproval[],
   request: object,
-  acceptUnverified: boolean
-): Promise<{ signature: string }> {
+  flow: FlowCursor
+): Promise<{ signature: string; flow: Readonly<ReviewedFlowStep> | null }> {
   const transaction = step.transaction;
-  if (transaction === undefined) throw new Error("the step holds no transaction");
+  if (transaction === undefined) throw new Error("The step holds no transaction.");
 
-  const review = await reviewStep({ ...step, transaction }, approvals);
+  const presigned = transaction.presigned.map((entry) => ({ ...entry }));
+  const review = await reviewStep(step, approvals, request, flow);
   if (review.kind === "bunker") {
     const { approved } = review;
     const requestedKeys = approved.coSigners.filter((key) => hasInput(request, key));
+    await checkNetworkFee(approved.message());
     const newKeys = await newKeySignatures(approved, requestedKeys);
-    const presigned = [...transaction.presigned, ...newKeys];
 
-    return signAndSend({ ...transaction, presigned }, approved);
+    const sent = await signAndSend(approved, [...presigned, ...newKeys]);
+
+    return { ...sent, flow: null };
   }
 
-  return signAndSend(transaction, VerifiedIntentTransaction.approved(review, acceptUnverified));
+  if (!review.verified.matches) throw new Error("The transaction proves another plan message.");
+
+  await checkNetworkFee(review.transaction.message());
+
+  const sent = review.verified.intents.some((intent) => intent.spend !== null)
+    ? await api.send(review.transaction, presigned)
+    : await signAndSend(review.transaction, presigned);
+
+  if (review.transaction.flow !== null) await confirmFlowStep(sent.signature);
+
+  return { ...sent, flow: review.transaction.flow };
 }
 
 function containsAddress(value: unknown, address: string): boolean {
@@ -120,43 +110,70 @@ function hasInput(value: unknown, address: string): boolean {
 }
 
 async function signAndSend(
-  planned: Transaction,
-  signing: VerifiedIntentTransaction | ApprovedRelayTransaction
+  signing: ReviewedTransaction | ApprovedRelayTransaction,
+  presigned: Transaction["presigned"]
 ): Promise<{ signature: string }> {
   const message = signing.message();
-  const transaction = { ...planned, messageBytes: toBase64(message) };
-  const { unverified, intents, relay } =
-    signing instanceof VerifiedIntentTransaction
-      ? { unverified: signing.unverified, intents: signing.intents, relay: null }
-      : { unverified: [], intents: [], relay: signing };
+  const signers = "signers" in signing ? signing.signers : [signing.feePayer];
   const connected = connectedWallet.get();
-  const address = connected?.account.address;
-  const signs = address !== undefined && signerAddresses(message).includes(address);
-  const approval = relay?.approval ?? null;
+  if (connected === null || !signers.includes(connected.account.address)) {
+    return api.send(signing, presigned);
+  }
 
-  if (connected === null || !signs) return api.send(transaction, unverified, intents, approval);
-
-  if (relay !== null && address !== relay.feePayer)
-    throw new Error("Only the fee payer's wallet signs a bunker relay transaction.");
-
-  const presigned = transaction.presigned.map((entry) => ({
+  const signatures = presigned.map((entry) => ({
     address: entry.address,
     signature: fromBase58(entry.signature),
   }));
-  const signature = await signTransaction(connected, message, presigned);
-  const all = [...presigned, { address: connected.account.address, signature }];
+  const signature = await signTransaction(connected, message, signatures);
+  const all = [...signatures, { address: connected.account.address, signature }];
   const complete = signedTransaction(message, all);
   if (complete !== null) return { signature: await sendRaw(complete) };
 
   return api.send(
-    {
-      ...transaction,
-      presigned: all.map((entry) => ({ ...entry, signature: base58(entry.signature) })),
-    },
-    unverified,
-    intents,
-    approval
+    signing,
+    all.map((entry) => ({ ...entry, signature: base58(entry.signature) }))
   );
+}
+
+const MAX_NETWORK_FEE_LAMPORTS = 100_000;
+
+async function checkNetworkFee(message: Uint8Array): Promise<void> {
+  const response = await surfnetRpc("getFeeForMessage", [
+    toBase64(message),
+    { commitment: "confirmed" },
+  ]);
+  const result = record(response) ? response.result : null;
+  const fee = record(result) ? result.value : null;
+
+  if (typeof fee !== "number" || !Number.isSafeInteger(fee) || fee <= 0) {
+    throw new Error("The RPC did not return a valid network fee for this transaction.");
+  }
+
+  if (fee > MAX_NETWORK_FEE_LAMPORTS) {
+    throw new Error(`The network fee of ${fee} lamports exceeds the playground's limit.`);
+  }
+}
+
+async function confirmFlowStep(signature: string): Promise<void> {
+  for (let attempt = 0; attempt < 40; attempt++) {
+    const response = await surfnetRpc("getSignatureStatuses", [
+      [signature],
+      { searchTransactionHistory: true },
+    ]);
+    const result = record(response) ? response.result : null;
+    const values = record(result) ? result.value : null;
+    const status: unknown = Array.isArray(values) ? values[0] : null;
+    if (record(status)) {
+      if (status.err !== null) throw new Error("The flow transaction failed.");
+      if (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized") {
+        return;
+      }
+    }
+
+    await new Promise((resolve) => setTimeout(resolve, 400));
+  }
+
+  throw new Error("The RPC did not confirm the flow transaction.");
 }
 
 async function sendRaw(transaction: Uint8Array): Promise<string> {

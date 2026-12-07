@@ -65,6 +65,16 @@ impl Input {
         Ok(Self { message, accounts, intents, book })
     }
 
+    pub(crate) fn missing(&self, required: impl IntoIterator<Item = Address>) -> Vec<Address> {
+        required.into_iter().filter(|address| self.account(address).is_none()).collect()
+    }
+
+    pub(crate) fn owned(&self, address: &Address, owner: &Address) -> Result<&Account, String> {
+        self.account(address).flatten().filter(|account| account.owner == *owner).ok_or_else(|| {
+            format!("account {} is missing or has another owner", sdp_intents_planner::json::base58(address))
+        })
+    }
+
     /// `None` when the caller did not fetch `address`, and `Some(None)` when it does not exist.
     pub fn account(&self, address: &Address) -> Option<Option<&Account>> {
         self.accounts.iter().find(|(fetched, _)| fetched == address).map(|(_, account)| account.as_ref())

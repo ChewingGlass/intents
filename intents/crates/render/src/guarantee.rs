@@ -242,7 +242,12 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     fn name(&self, address: &Address) -> String {
-        self.label(address).map_or_else(|| base58(address), str::to_string)
+        let key = base58(address);
+
+        match self.label(address, crate::Column::Display) {
+            Some(label) => format!("{key} ({label:?})"),
+            None => key,
+        }
     }
 
     /// Other programs, such as the registry, also run at the top level of the transaction, so the

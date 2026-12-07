@@ -4,7 +4,6 @@
 //! onchain, and the plan's postconditions still bound what moved.
 
 use base64::Engine as _;
-use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use sdp_intents_chain::{CachedRpc, Freshness};
@@ -19,17 +18,12 @@ use crate::error::ServiceError;
 use crate::registry::{Registry, VersionChoice};
 use crate::Service;
 
-/// What one landed transaction reported, which `progress` keeps so that each step's transaction is
-/// read once.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+/// The outputs and slot of a matching landed transaction.
+#[derive(Clone, Debug)]
 pub struct LandedRecord {
-    pub signature: String,
     pub slot: u64,
     /// One entry for each intent of the plan, in order: `{ outputs, absent }`.
     pub intents: Vec<Value>,
-    /// Why the transaction's outputs do not read, such as an event that does not fit its layout.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub error: Option<String>,
 }
 
 /// `{ signature, plan }`: the plan, or a `sign` step, whose transaction landed with `signature`. The
@@ -51,9 +45,26 @@ pub async fn landed_route(
 /// The landed outputs of each intent of `plan`, or `None` while the RPC does not hold the
 /// transaction. One `getTransaction`, one read of the documents, and one of the mints.
 pub async fn landed(service: &Service, plan: &Value, signature: &str) -> Result<Option<LandedRecord>, ServiceError> {
+    let key = signature.parse().map_err(|_| ServiceError::invalid_request("the transaction signature is invalid"))?;
     let Some(answer) = service.chain.landed_with_meta(signature).await? else { return Ok(None) };
-    let transaction = read(&answer)?;
-    service.chain.forget_written(&written(&answer)?, transaction.slot);
+    if !answer.pointer("/meta/err").is_some_and(Value::is_null) {
+        return Err(ServiceError::refused("landed", "the transaction does not report successful settlement"));
+    }
+
+    if !super::intents::receipt::matches(service, plan, &key, &answer).await? {
+        return Err(ServiceError::refused("signatureMismatch", "the transaction does not match the plan"));
+    }
+
+    landed_from_answer(service, plan, &answer).await.map(Some)
+}
+
+pub(crate) async fn landed_from_answer(
+    service: &Service,
+    plan: &Value,
+    answer: &Value,
+) -> Result<LandedRecord, ServiceError> {
+    let transaction = read(answer)?;
+    service.chain.forget_written(&written(answer)?, transaction.slot);
 
     let planned = planned_intents(plan)?;
     let documents = documents(&service.chain, &planned).await?;
@@ -89,7 +100,7 @@ pub async fn landed(service: &Service, plan: &Value, signature: &str) -> Result<
         })
         .collect::<Result<Vec<_>, ServiceError>>()?;
 
-    Ok(Some(LandedRecord { signature: signature.to_owned(), slot: transaction.slot, intents: entries, error: None }))
+    Ok(LandedRecord { slot: transaction.slot, intents: entries })
 }
 
 /// A `getTransaction` answer, read by the keys and the programs of its own message.

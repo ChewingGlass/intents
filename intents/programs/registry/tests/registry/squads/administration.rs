@@ -74,8 +74,9 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
     registry_setup(&mut setup).unwrap();
     let approval = format!(
-        "approve chewing.glass/bpf.program.upgrade@1.1.0 for chewing.glass/program.upgrade as {VAULT_LABEL}; approved versions \
-         after: 1.0.2, 1.1.0"
+        "approve chewing.glass/bpf.program.upgrade@1.1.0 for chewing.glass/program.upgrade as {}; approved versions \
+         after: 1.0.2, 1.1.0",
+        setup.vault_label()
     );
 
     let plan = propose_approval(&setup, &member.pubkey()).unwrap();
@@ -119,7 +120,7 @@ fn a_member_moves_the_registry_admin_that_the_vault_holds() {
     let transaction = stated_text(operation.0, operation.1, &inputs);
     let plan = propose(&setup, catalog, &transaction, &member.pubkey(), &[], &ProposalOptions::default()).unwrap();
     assert!(
-        plan.message.contains(&format!("move the registry admin from {VAULT_LABEL} to {}", admin.pubkey())),
+        plan.message.contains(&format!("move the registry admin from {} to {}", setup.vault_label(), admin.pubkey())),
         "{}",
         plan.message
     );
