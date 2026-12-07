@@ -23,16 +23,18 @@ use crate::proposing::{Multisig, Proposer};
 use crate::sync::{Step, StepSigner, Sync};
 use crate::tree::Tree;
 
+use super::batching::{buffers_are_distinct, is_write, send_packed, send_parallel, writes};
+
 /// The budget of each registry transaction. The largest, `publish`, hashes a document of at most
 /// 10,000 bytes.
-const REGISTRY_BUDGET: Budget =
+pub(crate) const REGISTRY_BUDGET: Budget =
     Budget { compute_unit_limit: 400_000, loaded_accounts_data_size_limit: 16 * 1024 * 1024, heap_size: 32 * 1024 };
 
 #[derive(clap::Args)]
 pub struct SyncArgs {
     /// The cluster that holds the registry.
     #[arg(long)]
-    rpc: String,
+    pub(crate) rpc: String,
 
     /// The keypair that writes each buffer. Without `--multisig`, it is also the authority.
     #[arg(long)]
@@ -56,6 +58,17 @@ pub struct SyncArgs {
     /// The folder that holds `<organization>/<kind>/<name>/<version>.json`.
     #[arg(long, default_value = "definitions")]
     root: PathBuf,
+
+    /// How many buffer writes `apply` sends at once. Any write creates its buffer, so the writes
+    /// of every step go first, before the steps that publish them.
+    #[arg(long, default_value_t = 1)]
+    pub(crate) parallel_writes: usize,
+
+    /// The most steps that `apply` sends in one transaction, in order. A transaction of several
+    /// steps that the cluster refuses is sent again as one transaction per step, so a failure
+    /// names its step.
+    #[arg(long, default_value_t = 1)]
+    pub(crate) steps_per_transaction: usize,
 }
 
 pub fn plan(args: &SyncArgs) -> Result<Outcome, String> {
@@ -80,8 +93,26 @@ pub fn apply(args: &SyncArgs) -> Result<Outcome, String> {
     let actor = Actor { client: &client, catalog: checked.catalog(), settings: checked.settings(), keypair: &keypair };
     let proposer = multisig.map(|multisig| Proposer { actor: &actor, multisig, execute: args.execute });
 
+    // A proposal without `--execute` stops `apply` after its step, so the writes of later steps wait.
+    let written_first =
+        (proposer.is_none() || args.execute) && args.parallel_writes > 1 && buffers_are_distinct(&steps);
+
+    if written_first {
+        let writes: Vec<_> = steps.iter().flat_map(writes).collect();
+        send_parallel(args, &keypair, &writes)?;
+    }
+
+    if written_first && proposer.is_none() && args.steps_per_transaction > 1 {
+        send_packed(&client, &keypair, &steps, args.steps_per_transaction)?;
+        println!("The registry holds every definition.");
+
+        return Ok(Outcome::Clean);
+    }
+
     for step in &steps {
-        for transaction in &step.transactions {
+        let remaining = step.transactions.iter().filter(|transaction| !(written_first && is_write(transaction)));
+
+        for transaction in remaining {
             match (transaction.signer, &proposer) {
                 (StepSigner::Authority, Some(proposer)) => {
                     let intent = transaction.intent.as_ref().ok_or_else(|| {
