@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import { actionsIn } from "#/model/actions";
 import { testContext } from "#/test/definitions";
-import { USDC_MINT, VAULT } from "#/test/wallet";
+import { BOB, USDC_MINT, VAULT } from "#/test/wallet";
+import { wordsOf } from "#/words";
+import { parse } from "./parse";
 import { rowActions } from "./row-actions";
 
 const context = testContext();
@@ -90,5 +92,16 @@ describe("rowActions", () => {
     expect(label?.action.id).toBe("chewing.glass/labels.add");
     expect(label?.placement.text).toBe(`label ${VAULT} as "my vault"`);
     expect(ids(vault)).not.toContain("chewing.glass/token.transfer");
+  });
+
+  it("writes the kind that the row's label keeps, so a multisig stays one in the book", () => {
+    const multisig = { kind: "address" as const, address: BOB, name: "Ops", bookKind: "multisig" };
+    const label = rowActions(multisig, context).find((offered) => offered.names);
+    expect(label?.placement.text).toBe("label bob as Ops kinds multisig");
+    expect(parse(wordsOf(label?.placement.text ?? ""), context).values).toEqual({
+      addresses: "bob",
+      labels: "Ops",
+      kinds: "multisig",
+    });
   });
 });

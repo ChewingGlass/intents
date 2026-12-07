@@ -1,7 +1,6 @@
 // An address as the page names it outside a signed text, as the signed text names it: a label of the
-// vault's book stands alone, because the registry holds each label of a book once. A saved multisig
-// name carries the whole address, because only this browser holds it. A suggested name carries the
-// short address, because anyone can give a token or a list entry any name.
+// vault's book stands alone, because the registry holds each label of a book once. A suggested name
+// carries the short address, because anyone can give a token or a list entry any name.
 
 import { isAddress, short } from "@sdp/intents-command/model/addresses";
 import type { Holding } from "@sdp/intents-command/model/holdings";
@@ -12,11 +11,10 @@ import { SOL_MINT } from "@/tokens";
 export type ShownName =
   | { kind: "native"; label: string }
   | { kind: "book"; label: string }
-  | { kind: "saved"; label: string; address: string }
   | { kind: "suggested"; label: string; short: string }
   | { kind: "unnamed"; short: string };
 
-type Naming = Pick<WalletState, "book" | "multisigs" | "offered" | "holdings">;
+type Naming = Pick<WalletState, "book" | "offered" | "holdings">;
 
 const SOL_NAME: ShownName = { kind: "native", label: "SOL" };
 
@@ -42,9 +40,6 @@ export function shownName(
   const booked = wallet.book.find((entry) => entry.address === address);
   if (booked !== undefined) return { kind: "book", label: booked.name };
 
-  const saved = wallet.multisigs.find((multisig) => multisig.address === address);
-  if (saved !== undefined) return { kind: "saved", label: saved.name, address };
-
   const suggested = suggestedName(address, wallet, holdings);
   return suggested === undefined
     ? { kind: "unnamed", short: short(address) }
@@ -56,8 +51,6 @@ export function nameText(name: ShownName): string {
     case "native":
     case "book":
       return name.label;
-    case "saved":
-      return `${name.label} (${name.address})`;
     case "suggested":
       return `${name.label} (${name.short})`;
     case "unnamed":

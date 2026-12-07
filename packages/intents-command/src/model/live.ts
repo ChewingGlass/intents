@@ -5,7 +5,7 @@
 //   kind. The caller runs the read, as the wallet's `listRead` does.
 // - `validator`: the cluster's vote accounts. No read lists them, because a recipe reads accounts
 //   and the cluster's validator set is no account.
-// - `multisig`: the person's own saved multisigs, a list that they chose.
+// - `multisig`: the multisigs that the person's own book labels with this kind.
 // - The label kind of a held position, such as `liquidity.position`: the held tokens that a
 //   position read applies to (`positions.ts`).
 

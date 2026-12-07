@@ -21,7 +21,7 @@ export interface Proposal {
   approvals: string[];
 }
 
-/// A multisig that the vault is a member of. The name is the person's own label for it.
+/// A multisig that the vault is a member of. The name is its label in the person's own book.
 export interface Multisig {
   name: string;
   address: string;

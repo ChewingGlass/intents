@@ -1,0 +1,70 @@
+import { OFFERED } from "@sdp/intents-command/test/definitions";
+import { VAULT } from "@sdp/intents-command/test/wallet";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+
+import { AppSidebar, hashOf, routeOf } from "@/Shell";
+import { testWallet } from "@/test/wallet";
+
+vi.mock("@/devnet/scope", () => ({ SCOPE_MODE_LABEL: {} }));
+
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const OPS = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+
+const ops = {
+  name: "Ops",
+  address: OPS,
+  vault: VAULT,
+  members: [VAULT],
+  threshold: 1,
+  holdings: [],
+  proposals: [],
+};
+
+function sidebar(): string {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  const wallet = testWallet({
+    offered: OFFERED,
+    book: [{ name: "Ops", address: OPS, kind: "multisig" }],
+    multisigs: [ops],
+  });
+  const context = {
+    wallet,
+    offered: OFFERED,
+    scope: { kind: "wallet" as const },
+    matches: new Map(),
+    fits: new Map(),
+    recent: [],
+  };
+
+  return renderToStaticMarkup(
+    <AppSidebar
+      route={{ page: "multisig", address: OPS }}
+      wallet={wallet}
+      commands={{ context, onStart: () => undefined }}
+      scopeMode={null}
+      developer={false}
+      onDeveloper={() => undefined}
+      organizations={[]}
+      onOrganizations={() => undefined}
+      onCancelTexts={() => undefined}
+      onDisconnect={() => undefined}
+    />
+  );
+}
+
+describe("the sidebar", () => {
+  it("shows a followed multisig by its book label, and links its page by address", () => {
+    const markup = sidebar();
+    expect(markup).toContain(">Ops<");
+    expect(markup).toContain(`href="#ms-${OPS}"`);
+    expect(markup).toContain("Actions");
+  });
+
+  it("routes a multisig's page by its address", () => {
+    expect(routeOf(hashOf({ page: "multisig", address: OPS }))).toEqual({
+      page: "multisig",
+      address: OPS,
+    });
+  });
+});

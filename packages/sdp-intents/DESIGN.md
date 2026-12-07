@@ -3001,8 +3001,8 @@ and the interface's `suggestions` list holds the organization's entries of them 
 holds entries of the kind `program`, which a UI shows in place of a program's address.
 
 An output can state a `labelKind` too, from spec 1.8, such as `multisig.create`'s `multisig`. A
-client that keeps a kind, such as a wallet's saved multisigs, adds the address that a landed intent
-output to that list. No message prints it. A read's array output of a kind lists the entries of that
+client that keeps a kind, such as a wallet that follows the multisigs that its book labels with the
+kind, offers to add the address that a landed intent output. No message prints it. A read's array output of a kind lists the entries of that
 kind, such as `stake.list`'s `accounts` of `stake.account`, so a client finds the read by the kind
 of its input.
 

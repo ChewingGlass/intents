@@ -164,6 +164,20 @@ describe("parse", () => {
     expect(parsed.roles.at(-1)).toEqual({ kind: "slot", key: "transaction/to" });
   });
 
+  it("names a multisig by the label of the own book, in a slot of any address", () => {
+    const book = [{ name: "team", address: TEAM.address, kind: "multisig" }];
+    const context = testContext({ book, multisigs: [TEAM] });
+    const parsed = parse(wordsOf("send 1 sol to team"), context);
+    const to = parsed.action?.phrase.steps.find(
+      (step) => step.kind === "slot" && step.key === "to"
+    );
+    if (to?.kind !== "slot" || parsed.action === null) throw new Error("no recipient slot");
+    const slot = { context, action: parsed.action, values: parsed.values, acting: parsed.acting };
+    const choices = choicesFor(to, slot);
+    expect(resolvedValue(choices, "team")).toBe(TEAM.address);
+    expect(choices.filter((choice) => choice.value === TEAM.address)).toHaveLength(1);
+  });
+
   it("reads a proposal by its number", () => {
     const parsed = read("approve transaction #3", { kind: "multisig", name: "team" }, [TEAM]);
     expect(parsed.values).toEqual({ transactionIndex: "#3" });

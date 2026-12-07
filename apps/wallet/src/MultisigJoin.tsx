@@ -6,18 +6,27 @@ import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";
 import { Input } from "@solana/ui/input";
 import { useMutation } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
+import { labelRow } from "@/devnet/book-label";
 import { describeUnknown } from "@/devnet/errors";
-import { findMultisig } from "@/devnet/multisig-reading";
+import { followedRow } from "@/devnet/followed-multisigs";
+import { useLane } from "@/devnet/lanes";
+import { findMultisig, type MultisigReading } from "@/devnet/multisig-reading";
+import { useSession } from "@/devnet/session-context";
 
-import { type MultisigAccount, memberName, type WalletState } from "./data";
+import { type Landed, memberName, type WalletState } from "./data";
+import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
 
 interface Props {
   wallet: WalletState;
-  developer: boolean;
-  onAdd: (multisig: MultisigAccount, created: boolean) => void;
+  /** The commands of the vault's own page, which label the multisig in the owner's book. */
+  commands: RowCommands;
+  /** A multisig to find at once, such as one that the vault just created. */
+  address?: string;
+  /** Resolves once the page shows the multisig that the label follows. */
+  onAdd: (multisig: MultisigReading, landed: Landed) => Promise<void>;
 }
 
 /// Joining a multisig needs nothing from the wallet: a member adds the vault's address to theirs.
@@ -30,8 +39,8 @@ export function JoinMultisig(props: Props) {
       <div className="grid grid-cols-1 gap-xl lg:grid-cols-[minmax(0,1fr)_minmax(0,20rem)]">
         <div className="flex min-w-0 max-w-sm flex-col gap-lg">
           <p className="type-body-sm text-subtle">
-            To create one, type create multisig in the wallet's box. Its address shows in the
-            activity once it lands. Add it here by that address.
+            To create one, type create multisig in the wallet's box. Once it lands, this page asks
+            for its name.
           </p>
           <AddForm {...props} />
         </div>
@@ -50,7 +59,7 @@ export function JoinMultisig(props: Props) {
 }
 
 type Lookup =
-  | { kind: "found"; multisig: MultisigAccount }
+  | { kind: "found"; multisig: MultisigReading }
   | { kind: "notMember" }
   | { kind: "notMultisig" }
   | { kind: "notAddress" };
@@ -63,14 +72,20 @@ async function lookUp(address: string, wallet: WalletState): Promise<Lookup> {
   if (read === null) return { kind: "notMultisig" };
   if (!read.members.includes(wallet.vault)) return { kind: "notMember" };
 
-  return { kind: "found", multisig: { ...read, name: "" } };
+  return { kind: "found", multisig: read };
 }
 
 function AddForm(props: Props) {
-  const [address, setAddress] = useState("");
-  const [name, setName] = useState("");
+  const [address, setAddress] = useState(props.address ?? "");
   const finding = useMutation({ mutationFn: (value: string) => lookUp(value, props.wallet) });
   const lookup = finding.data ?? null;
+  const { mutate: find, isIdle } = finding;
+  const given = props.address;
+  const offered = props.wallet.offered !== null;
+
+  useEffect(() => {
+    if (given !== undefined && offered && isIdle) find(given);
+  }, [given, offered, isIdle, find]);
 
   return (
     <div className="flex flex-col gap-lg">
@@ -119,19 +134,26 @@ function AddForm(props: Props) {
           </div>
         </Alert.Root>
       )}
-      {lookup?.kind === "found" && (
-        <FoundMultisig {...props} multisig={lookup.multisig} name={name} onName={setName} />
-      )}
+      {lookup?.kind === "found" && <FoundMultisig {...props} multisig={lookup.multisig} />}
     </div>
   );
 }
 
-function FoundMultisig(
-  props: Props & { multisig: MultisigAccount; name: string; onName: (name: string) => void }
-) {
+/// Adding a multisig labels it in the owner's book, which the owner signs. The registry refuses a
+/// label that the book holds for another address.
+function FoundMultisig(props: Props & { multisig: MultisigReading }) {
   const { multisig } = props;
+  const session = useSession();
+  const lane = useLane();
+  const [name, setName] = useState("");
+  const adding = useMutation({
+    mutationFn: async (taken: number) => {
+      const row = followedRow({ address: multisig.address, name: name.trim() });
+      const landed = await labelRow(session, props.commands.context, taken, row);
+      await props.onAdd(multisig, landed);
+    },
+  });
   const added = props.wallet.multisigs.some((m) => m.address === multisig.address);
-  const taken = props.wallet.multisigs.some((m) => m.name === props.name.trim());
   const others = multisig.members
     .filter((member) => member !== props.wallet.vault)
     .map((member) => memberName(member, props.wallet));
@@ -147,22 +169,26 @@ function FoundMultisig(
         <Field.Label>Name it</Field.Label>
         <Input
           id="found-name"
-          value={props.name}
+          value={name}
           placeholder="Ops"
-          onChange={(e) => props.onName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            adding.reset();
+          }}
         />
-        {taken && !added && (
-          <Field.Description className="text-danger">
-            You already have a multisig with that name
-          </Field.Description>
-        )}
+        <Field.Description>
+          The name is a label in your book, so the texts you sign print it.
+        </Field.Description>
       </Field.Root>
+      {adding.isError && (
+        <p className="type-body-xs text-danger">{describeUnknown(adding.error)}</p>
+      )}
       <Button
         className="self-start"
-        disabled={added || taken || props.name.trim() === ""}
-        onClick={() => props.onAdd({ ...multisig, name: props.name.trim() }, false)}
+        disabled={added || name.trim() === "" || lane === null || adding.isPending}
+        onClick={() => lane !== null && adding.mutate(lane)}
       >
-        {added ? "Already added" : "Add multisig"}
+        {added ? "Already added" : adding.isPending ? "Signing the label…" : "Add multisig"}
       </Button>
     </Card.Root>
   );

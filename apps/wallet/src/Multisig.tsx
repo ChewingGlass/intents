@@ -4,10 +4,12 @@ import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 
+import { followedRow } from "@/devnet/followed-multisigs";
 import type { Landed } from "./data";
 import { type MultisigAccount, memberName, type Proposal, type WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
+import { RowActions, type RowCommands } from "./RowActions";
 import { Page, waitingOnYou } from "./Shell";
 
 interface Props {
@@ -15,20 +17,33 @@ interface Props {
   wallet: WalletState;
   onLanded: (landed: Landed) => void;
   multisig: MultisigAccount;
+  /** The commands of the vault's own page, where the owner's book changes. */
+  commands: RowCommands;
 }
 
 /// The wallet page's layout, where every action becomes a proposal. Votes and execution start from
 /// the proposals list, and other members vote from their own wallets.
 export function MultisigPage(props: Props) {
   const { multisig } = props;
+  const vaultName = props.wallet.book.find((entry) => entry.address === multisig.vault)?.name;
+  const vaultRow = { kind: "address" as const, address: multisig.vault, name: vaultName ?? null };
 
   return (
     <Page
       title={multisig.name}
+      actions={
+        <RowActions row={followedRow(multisig)} commands={props.commands} hintLabel={false} />
+      }
       description={
         <span className="flex flex-col gap-2xs">
           <span className="flex flex-wrap items-center gap-xs">
-            Vault <Address value={multisig.vault} className="text-strong" />
+            Vault {vaultName !== undefined && <span className="text-strong">{vaultName}</span>}
+            <Address value={multisig.vault} className="text-strong" />
+            <RowActions
+              row={vaultRow}
+              commands={props.commands}
+              hintLabel={vaultName === undefined}
+            />
           </span>
           <span>
             Each action becomes a proposal. It runs once {multisig.threshold} of{" "}

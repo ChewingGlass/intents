@@ -1,8 +1,7 @@
-import type { KeptOutput } from "@sdp/intents-client/service";
-import { short } from "@sdp/intents-command/model/addresses";
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
+import { placeName } from "@sdp/intents-command/model/wallet";
 import type { Placement } from "@sdp/intents-command/parse";
 import { recentInterfaces } from "@sdp/intents-command/rank";
 import { Address } from "@solana/ui/address";
@@ -11,6 +10,8 @@ import { useEffect, useState } from "react";
 
 import { submitCancelUnsentTexts } from "@/devnet/cancel";
 import { describeUnknown } from "@/devnet/errors";
+import { useFollowedMultisigs } from "@/devnet/followed-multisigs";
+import type { MultisigReading } from "@/devnet/multisig-reading";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
 import {
   bookKey,
@@ -19,14 +20,12 @@ import {
   multisigKey,
   useBook,
   useHistory,
-  useMultisigs,
   useOffered,
   useValidators,
   useVault,
   vaultKey,
 } from "@/devnet/queries";
 import { confirmRevocation } from "@/devnet/revocation";
-import { savedMultisigs, saveMultisigs } from "@/devnet/saved-multisigs";
 import { useBunkerScope } from "@/devnet/scope";
 import type { Session } from "@/devnet/session";
 import { SessionContext } from "@/devnet/session-context";
@@ -35,14 +34,7 @@ import { walletClient } from "@/devnet/wallets";
 import { ActivityList } from "./Activity";
 import { Connect } from "./Connect";
 import { ContactsPage } from "./Contacts";
-import {
-  type Activity,
-  type Landed,
-  landedOnDevnet,
-  type MultisigAccount,
-  now,
-  type WalletState,
-} from "./data";
+import { type Activity, type Landed, landedOnDevnet, type WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
@@ -108,37 +100,33 @@ interface SessionWallet {
   /** The vault's holdings before the last landing, so the holdings show what it changed. */
   before: Holding[] | null;
   vaultError: string | null;
-  /** The names of added multisigs that devnet has not answered for yet. */
+  /** The followed multisigs that devnet has not answered for yet. */
   readingMultisigs: string[];
   /** Whether the owner's book, once read, has no label for the vault. */
   vaultUnlabeled: boolean;
-  onLanded: (landed: Landed) => void;
-  addMultisig: (multisig: MultisigAccount, created: boolean) => void;
+  /** Resolves once the owner's book is read again. */
+  onLanded: (landed: Landed) => Promise<void>;
 }
 
 /// The wallet as the pages show it: the vault and its multisigs read from devnet, and the activity
 /// that the page keeps.
-function useSessionWallet(session: Session, organizations: readonly string[]): SessionWallet {
+function useSessionWallet(
+  session: Session,
+  organizations: readonly string[],
+  onCreated: (multisig: string) => void
+): SessionWallet {
   const queryClient = useQueryClient();
-  const [saved, setSaved] = useState(() => savedMultisigs(session.bunker.vault));
   const [activity, setActivity] = useState<Activity[]>([]);
   const [before, setBefore] = useState<Holding[] | null>(null);
   const offered = useOffered(organizations);
   const vault = useVault(session.bunker.vault, offered.data);
   const book = useBook(session.bunker.vault);
   const validators = useValidators();
-  const multisigReads = useMultisigs(
-    saved.map((entry) => entry.address),
-    offered.data
-  );
+  const followed = useFollowedMultisigs(book.data ?? [], offered.data);
   const reading = vault.data;
-  const multisigs = saved.flatMap((entry, at) => {
-    const read = multisigReads[at]?.data;
-    return read === undefined ? [] : [{ ...read, name: entry.name }];
-  });
 
   const wallet: WalletState = {
-    multisigs,
+    multisigs: followed.multisigs,
     holdings: reading?.holdings ?? [],
     earn: reading?.earn ?? [],
     liquid: reading?.liquid ?? [],
@@ -156,49 +144,18 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
   const onLanded = (landed: Landed) => {
     setActivity((current) => [landed.activity, ...current]);
     setBefore(wallet.holdings);
-    keepCreated(landed.kept);
+
+    const created = landed.kept.find((output) => output.kind === SCOPE_LABEL_KIND);
+    if (created !== undefined) onCreated(created.value);
+
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
-    void queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: historyKey(session.bunker.vault) });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
+    return queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
   };
 
-  /// A new account of a kind that the page keeps joins its list, such as a multisig that a
-  /// `multisig.create` output names. The kinds come from the interfaces' outputs, not the actions.
-  const keepCreated = (kept: KeptOutput[]) => {
-    const multisigs = kept
-      .filter((output) => output.kind === SCOPE_LABEL_KIND)
-      .filter((output) => !saved.some((entry) => entry.address === output.value))
-      .map((output) => ({ name: `multisig ${short(output.value)}`, address: output.value }));
-    if (multisigs.length === 0) return;
-
-    const next = [...saved, ...multisigs];
-    setSaved(next);
-    saveMultisigs(session.bunker.vault, next);
-  };
-
-  const addMultisig = (multisig: MultisigAccount, created: boolean) => {
-    const { name, ...read } = multisig;
-    const others = saved.filter((entry) => entry.address !== multisig.address);
-    const next = [...others, { name, address: multisig.address }];
-    queryClient.setQueryData(multisigKey(multisig.address), read);
-    setSaved(next);
-    saveMultisigs(session.bunker.vault, next);
-
-    const title = created ? `Created ${multisig.name}` : `Added ${multisig.name}`;
-    const description = `${multisig.threshold} of ${multisig.members.length} multisig`;
-    setActivity((current) => [{ title, description, time: now() }, ...current]);
-  };
-
-  const failure =
-    vault.error ??
-    validators.error ??
-    multisigReads.find((read) => read.error !== null)?.error ??
-    null;
+  const failure = vault.error ?? validators.error ?? followed.error ?? null;
   const vaultError = failure === null ? null : describeUnknown(failure);
-  const readingMultisigs = saved
-    .filter((_, at) => multisigReads[at]?.isPending ?? false)
-    .map((entry) => entry.name);
 
   const vaultUnlabeled =
     book.data !== undefined && !book.data.some((entry) => entry.address === session.bunker.vault);
@@ -208,10 +165,9 @@ function useSessionWallet(session: Session, organizations: readonly string[]): S
     activity,
     before,
     vaultError,
-    readingMultisigs,
+    readingMultisigs: followed.reading,
     vaultUnlabeled,
     onLanded,
-    addMultisig,
   };
 }
 
@@ -224,8 +180,12 @@ function ConnectedApp(props: {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
   const [organizations, setOrganizations] = useState(savedOrganizations);
-  const { wallet, activity, before, vaultError, readingMultisigs, onLanded, addMultisig, ...rest } =
-    useSessionWallet(session, organizations);
+  /// A multisig that the vault creates opens its page, which asks for the label that follows it.
+  const { wallet, activity, before, vaultError, readingMultisigs, onLanded, ...rest } =
+    useSessionWallet(session, organizations, (address) =>
+      props.onRoute({ page: "multisig", address })
+    );
+  const walletCommands = useWalletCommands(wallet, route, props.onRoute);
   const chooseOrganizations = (chosen: readonly string[]) => {
     saveOrganizations(chosen);
     setOrganizations(chosen);
@@ -233,20 +193,13 @@ function ConnectedApp(props: {
   const shared = { developer, wallet, onLanded };
   const cancelling = useCancel(session, onLanded);
   const scope = useBunkerScope(session.owner.account.address);
-  const multisig =
-    route.page === "multisig" ? wallet.multisigs.find((m) => m.name === route.name) : undefined;
-  const reading = route.page === "multisig" && readingMultisigs.includes(route.name);
-
-  const onAdd = (added: MultisigAccount, created: boolean) => {
-    addMultisig(added, created);
-    props.onRoute({ page: "multisig", name: added.name });
-  };
 
   return (
     <div className="flex min-h-dvh max-md:flex-col">
       <AppSidebar
         route={route}
         wallet={wallet}
+        commands={walletCommands.commands}
         scopeMode={scope?.mode ?? null}
         developer={developer}
         onDeveloper={setDeveloper}
@@ -269,27 +222,69 @@ function ConnectedApp(props: {
             activity={activity}
             before={before}
             vaultUnlabeled={rest.vaultUnlabeled}
+            started={walletCommands.started}
+            onStart={walletCommands.commands.onStart}
           />
         )}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {route.page === "scope" && <ScopePage onLanded={onLanded} />}
-        {reading && route.page === "multisig" && (
-          <Page title={route.name} description="Reading it from devnet…">
-            {null}
-          </Page>
-        )}
-        {(route.page === "join" ||
-          (route.page === "multisig" && multisig === undefined && !reading)) && (
-          <JoinMultisig wallet={wallet} developer={developer} onAdd={onAdd} />
-        )}
-        {multisig !== undefined && (
-          <MultisigPage key={multisig.name} {...shared} multisig={multisig} />
+        {(route.page === "join" || route.page === "multisig") && (
+          <MultisigRoute
+            {...shared}
+            route={route}
+            onRoute={props.onRoute}
+            reading={readingMultisigs}
+            commands={walletCommands.commands}
+          />
         )}
         <p className="mt-auto type-body-xs text-subtle">
           A devnet demo. Its programs are unaudited, so use it only with test tokens.
         </p>
       </main>
     </div>
+  );
+}
+
+/// A followed multisig's page, or the page that adds a multisig that the owner's book does not follow.
+function MultisigRoute(props: {
+  developer: boolean;
+  wallet: WalletState;
+  onLanded: (landed: Landed) => Promise<void>;
+  route: Extract<Route, { page: "join" | "multisig" }>;
+  onRoute: (route: Route) => void;
+  /** The followed multisigs that devnet has not answered for yet. */
+  reading: string[];
+  commands: RowCommands;
+}) {
+  const { route, wallet } = props;
+  const queryClient = useQueryClient();
+  const address = route.page === "multisig" ? route.address : undefined;
+  const multisig = wallet.multisigs.find((followed) => followed.address === address);
+
+  const onAdd = async (read: MultisigReading, landed: Landed) => {
+    queryClient.setQueryData(multisigKey(read.address), read);
+    await props.onLanded(landed);
+    props.onRoute({ page: "multisig", address: read.address });
+  };
+
+  if (multisig !== undefined)
+    return <MultisigPage key={multisig.address} {...props} multisig={multisig} />;
+
+  if (address !== undefined && props.reading.includes(address))
+    return (
+      <Page title={placeName(address, wallet)} description="Reading it from devnet…">
+        {null}
+      </Page>
+    );
+
+  return (
+    <JoinMultisig
+      key={hashOf(route)}
+      wallet={wallet}
+      commands={props.commands}
+      address={address}
+      onAdd={onAdd}
+    />
   );
 }
 
@@ -339,6 +334,23 @@ function useCancel(session: Session, onLanded: (landed: Landed) => void) {
   };
 }
 
+/// The vault's own commands, which a row of any page starts in the wallet page's box. A started
+/// command belongs to one visit of the wallet page.
+function useWalletCommands(wallet: WalletState, route: Route, onRoute: (route: Route) => void) {
+  const [started, setStarted] = useState<Placement | null>(null);
+  if (route.page !== "wallet" && started !== null) setStarted(null);
+
+  const commands: RowCommands = {
+    context: walletContext(wallet),
+    onStart: (placement) => {
+      setStarted(placement);
+      onRoute({ page: "wallet" });
+    },
+  };
+
+  return { started, commands };
+}
+
 /// The command context of the vault's own page.
 function walletContext(
   wallet: WalletState,
@@ -361,13 +373,15 @@ function WalletPage(props: {
   activity: Activity[];
   before: Holding[] | null;
   vaultUnlabeled: boolean;
+  /** A command that a row starts in the box, here or on a multisig's page. */
+  started: Placement | null;
+  onStart: (placement: Placement) => void;
 }) {
-  const [started, setStarted] = useState<Placement | null>(null);
   const history = useHistory(props.wallet.vault);
   const recent = recentInterfaces(history.data?.pages.flatMap((page) => page.transactions) ?? []);
   const commands: RowCommands = {
     context: walletContext(props.wallet, recent),
-    onStart: setStarted,
+    onStart: props.onStart,
   };
 
   return (
@@ -386,7 +400,7 @@ function WalletPage(props: {
       }
     >
       <BalanceCards wallet={props.wallet} />
-      <IntentPanel {...props} scope={{ kind: "wallet" }} started={started} />
+      <IntentPanel {...props} scope={{ kind: "wallet" }} />
       <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={props.wallet.holdings} before={props.before} commands={commands} />

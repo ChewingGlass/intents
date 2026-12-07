@@ -99,12 +99,7 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
 }
 
 function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
-  const { wallet } = slot.context;
-  const labeled = [
-    ...wallet.book,
-    ...wallet.multisigs.map((multisig) => ({ ...multisig, kind: "multisig" })),
-  ];
-  const book = labeled
+  const book = slot.context.wallet.book
     .filter((entry) => kind === null || entry.kind === kind)
     .map((entry) => ({
       key: entry.name,

@@ -25,9 +25,11 @@ import { Menu } from "@solana/ui/menu";
 import { Sidebar } from "@solana/ui/sidebar";
 import { type ReactNode, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
+import { followedRow } from "@/devnet/followed-multisigs";
 import { SCOPE_MODE_LABEL } from "@/devnet/scope";
 
 import type { MultisigAccount, WalletState } from "./data";
+import { RowActions, type RowCommands } from "./RowActions";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
@@ -41,14 +43,16 @@ export type Route =
   | { page: "contacts" }
   | { page: "scope" }
   | { page: "join" }
-  | { page: "multisig"; name: string };
+  | { page: "multisig"; address: string };
 
 export function hashOf(route: Route): string {
-  return route.page === "multisig" ? `#ms-${encodeURIComponent(route.name)}` : `#${route.page}`;
+  return route.page === "multisig" ? `#ms-${encodeURIComponent(route.address)}` : `#${route.page}`;
 }
 
 export function routeOf(hash: string): Route | null {
-  if (hash.startsWith("#ms-")) return { page: "multisig", name: decodeURIComponent(hash.slice(4)) };
+  if (hash.startsWith("#ms-"))
+    return { page: "multisig", address: decodeURIComponent(hash.slice(4)) };
+
   if (hash === "#wallet" || hash === "#contacts" || hash === "#scope" || hash === "#join")
     return { page: hash.slice(1) } as Route;
   return null;
@@ -64,6 +68,8 @@ export function waitingOnYou(multisig: MultisigAccount, vault: string): number {
 interface SidebarProps {
   route: Route;
   wallet: WalletState;
+  /** The commands of the vault's own page, which a multisig's entry starts. */
+  commands: RowCommands;
   /** The vault's scope mode, or `null` while it loads. */
   scopeMode: ScopeMode | null;
   developer: boolean;
@@ -152,17 +158,26 @@ export function AppSidebar(props: SidebarProps) {
             </Sidebar.GroupAction>
           </Sidebar.GroupLabel>
           {props.wallet.multisigs.map((multisig) => (
-            <Sidebar.Item
-              key={multisig.name}
-              href={hashOf({ page: "multisig", name: multisig.name })}
-              selected={is({ page: "multisig", name: multisig.name })}
-            >
-              <TeamIcon />
-              {multisig.name}
-              {waitingOnYou(multisig, props.wallet.vault) > 0 && (
-                <Badge size="sm">{waitingOnYou(multisig, props.wallet.vault)}</Badge>
-              )}
-            </Sidebar.Item>
+            <div key={multisig.address} className="flex items-center">
+              <Sidebar.Item
+                className="min-w-0 flex-1"
+                href={hashOf({ page: "multisig", address: multisig.address })}
+                selected={is({ page: "multisig", address: multisig.address })}
+              >
+                <TeamIcon />
+                {multisig.name}
+                {waitingOnYou(multisig, props.wallet.vault) > 0 && (
+                  <Badge size="sm">{waitingOnYou(multisig, props.wallet.vault)}</Badge>
+                )}
+              </Sidebar.Item>
+              <div className="group-data-collapsed/sidebar:hidden">
+                <RowActions
+                  row={followedRow(multisig)}
+                  commands={props.commands}
+                  hintLabel={false}
+                />
+              </div>
+            </div>
           ))}
           {props.wallet.multisigs.length === 0 && (
             <Sidebar.Item href="#join" selected={is({ page: "join" })}>

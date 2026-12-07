@@ -52,4 +52,5 @@ proposals (`src/model/live.ts`).
 
 Multisigs are Squads v4 multisigs on devnet, with the vault as a member. `create multisig` in the box
 creates one, and the multisig's page adds it by address. On that page, `propose transaction` takes
-any other command, which vault 0 signs. Browser storage keeps the multisigs that the owner added.
+any other command, which vault 0 signs. The owner's book holds the multisigs that the owner added:
+adding one is a `labels.add` of the kind `multisig`, and its label is its name.
