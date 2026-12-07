@@ -18,14 +18,14 @@ A `CommandService` carries every call to the intents service. The caller builds 
 
 `index.ts` exports these functions. Each takes the command as text.
 
-| Function                                             | Result                                                                     |
-| ---------------------------------------------------- | -------------------------------------------------------------------------- |
-| `parse(text, context)`                               | The action, its values, the problems and the missing slots                 |
-| `hintAt(text, caret, context)`                       | The slot at the caret, its suggestions, the ghost text and what Tab writes |
-| `accept(text, caret, insert, context)`               | The command after a suggestion is accepted                                 |
-| `rank(actions, context)`                             | The actions, recently used and fillable first                              |
-| `prepare(text, context, service, feePayer)`          | The intent of a complete command, or the problem that stops it             |
-| `fit(text, preparation, context, service, feePayer)` | The optional input that one listed choice fits, when nothing applies       |
+| Function                                             | Result                                                                       |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `parse(text, context)`                               | The action, its values, the problems and the missing slots                   |
+| `hintAt(text, caret, context)`                       | The slot at the caret, its suggestions, the ghost text and what Tab writes   |
+| `accept(text, caret, insert, context)`               | The command after a suggestion is accepted                                   |
+| `rank(actions, context)`                             | The actions, recently used and fillable first                                |
+| `prepare(text, context, service, feePayer)`          | The intent of a complete command, or the problem that stops it               |
+| `fit(text, preparation, context, service, feePayer)` | The optional input that one listed choice fits, when nothing applies         |
 | `rowActions(row, context)`                           | The commands that a token's, a collectible's or a held position's row starts |
 
 The wallet's page also imports the modules under these functions by path, such as
