@@ -4,16 +4,21 @@
 # their fixed ports never meet a process on the host. When a script ends, its namespace ends, and
 # every process in it stops.
 #
-#   e2e/run-all.sh [--build] [script ...] [-- flag ...]     default: run.mjs squads.mjs
+#   e2e/run-all.sh [--doppler] [--build] [script ...] [-- flag ...]     default: run.mjs squads.mjs
 #
 # `--build` first builds the programs, the verifier and the binaries, and fetches Zolana. Each flag
-# after `--` goes to every script, such as `-- --skip=ondo` or `-- --profile`.
+# after `--` goes to every script, such as `-- --skip=ondo` or `-- --profile`. `--doppler` or
+# DOPPLER=1 runs again under `doppler run` with the project `intents` and the config `dev_personal`,
+# as `scripts/rpc.mjs` does.
 #
 # E2E_LOGS names the folder for the logs (default `target/e2e-logs`). E2E_PROFILE=1 prints a
 # profile. E2E_SLOT_TIME sets the surfnet's slot time in milliseconds (default 200). A blockhash
 # expires after 150 slots, so a shorter slot can expire a provider's signed transaction before it
-# is sent. E2E_UPSTREAM names the mainnet RPC that the surfnet forks. The scripts need the Solana
-# CLI on the PATH.
+# is sent. The scripts need the Solana CLI on the PATH.
+#
+# The surfnet forks mainnet through the datasource proxy. The proxy reads its upstream from
+# E2E_UPSTREAM, else from MAINNET_RPC_URL with RPC_KEY, else it uses the public mainnet RPC. Only
+# the proxy gets these variables, in its environment.
 #
 # Each run reads the mainnet accounts that the last run cloned in a few batched calls at its
 # start. Their addresses live in `target/e2e-cache` (E2E_CACHE). Delete the folder to start over.
@@ -24,7 +29,6 @@ INTENTS=$(cd "$(dirname "$0")/.." && pwd)
 SELF="$INTENTS/e2e/run-all.sh"
 LOGS=${E2E_LOGS:-$INTENTS/target/e2e-logs}
 SLOT_TIME=${E2E_SLOT_TIME:-200}
-UPSTREAM=${E2E_UPSTREAM:-https://api.mainnet-beta.solana.com}
 CACHE=${E2E_CACHE:-$INTENTS/target/e2e-cache}
 RPC=http://127.0.0.1:8899
 
@@ -43,8 +47,14 @@ inside() {
 
   local manifest=()
   [[ $CACHE != off ]] && mkdir -p "$CACHE" && manifest=("$CACHE/${script%.mjs}-accounts.json")
-  node "$INTENTS/e2e/datasource.mjs" 8898 "$UPSTREAM" "$logs/datasource.jsonl" "${manifest[@]}" 2> "$logs/datasource.log" &
-  for _ in $(seq 1 100); do curl -s -m 1 -o /dev/null http://127.0.0.1:8898 && break; sleep 0.05; done
+  node "$INTENTS/e2e/datasource.mjs" 8898 "$logs/datasource.jsonl" "${manifest[@]}" 2> "$logs/datasource.log" &
+  unset E2E_UPSTREAM MAINNET_RPC_URL RPC_URL RPC_KEY
+
+  local proxy_up=0
+  for _ in $(seq 1 100); do curl -s -m 1 -o /dev/null http://127.0.0.1:8898 && proxy_up=1 && break; sleep 0.05; done
+  [[ $proxy_up == 1 ]] || { echo "$script: the datasource proxy did not start"; tail -n 3 "$logs/datasource.log"; return 1; }
+  echo "$script: $(head -n 1 "$logs/datasource.log")"
+
   (cd "$logs/surfpool" && exec surfpool start --rpc-url http://127.0.0.1:8898 --slot-time "$SLOT_TIME" \
     --no-tui --no-studio --no-deploy --airdrop-amount 0 > "$logs/surfpool.log" 2>&1) &
 
@@ -74,6 +84,24 @@ if [[ ${1-} == --inside ]]; then
   exit
 fi
 
+wants_doppler() {
+  [[ ${DOPPLER-} == 1 ]] && return 0
+  local arg
+  for arg in "$@"; do
+    [[ $arg == -- ]] && return 1
+    [[ $arg == --doppler ]] && return 0
+  done
+  return 1
+}
+
+if wants_doppler "$@" && [[ ${INTENTS_DOPPLER_WRAPPED-} != 1 ]]; then
+  scope=()
+  [[ -n ${DOPPLER_SCOPE-} ]] && scope=(--scope "$DOPPLER_SCOPE")
+  doppler=(doppler run "${scope[@]}" --project intents --config "${DOPPLER_CONFIG:-dev_personal}" --)
+  echo "upstream: ${doppler[*]} $SELF $*"
+  INTENTS_DOPPLER_WRAPPED=1 exec "${doppler[@]}" "$SELF" "$@"
+fi
+
 build() {
   (cd "$INTENTS" && programs/build-sbf.sh)
   node "$INTENTS/../packages/sdp-intents-verifier/build-wasm.mjs"
@@ -87,6 +115,7 @@ scripts=()
 while [[ $# -gt 0 ]]; do
   case $1 in
     --build) build ;;
+    --doppler) ;;
     --) shift; break ;;
     *) scripts+=("$1") ;;
   esac

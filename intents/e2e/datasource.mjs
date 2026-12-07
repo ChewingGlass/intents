@@ -1,10 +1,12 @@
 // A JSON-RPC proxy between a surfnet and its mainnet datasource. It records how long each upstream
 // call takes, so that a profile shows the time that the surfnet spends cloning accounts.
 //
-//   node e2e/datasource.mjs <port> [upstream] [log] [manifest]
+//   node e2e/datasource.mjs <port> [log] [manifest]
 //
 // Start the surfnet with `--rpc-url http://127.0.0.1:<port>`. The proxy appends one JSON line per
-// upstream call to `log`.
+// upstream call to `log`. The upstream comes from `resolveUpstream` in `scripts/rpc.mjs`, through
+// the environment, because a URL with a key must not show in `ps`. The proxy redacts that URL and
+// its key from each answer and each message.
 //
 // With a manifest, the proxy reads each account from mainnet once in a run, and answers each later
 // read of it from that first read.
@@ -19,11 +21,21 @@
 
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
+import { redactor, resolveUpstream } from "../scripts/rpc.mjs";
 
 const PORT = Number(process.argv[2] ?? 8898);
-const UPSTREAM = process.argv[3] ?? "https://api.mainnet-beta.solana.com";
-const LOG = process.argv[4];
-const MANIFEST = process.argv[5];
+const LOG = process.argv[3];
+const MANIFEST = process.argv[4];
+
+// The proxy prints only an error's message. A printed error object can hold the URL, such as the
+// `input` of an invalid URL. The messages of `resolveUpstream` hold no URL.
+const stop = (redact) => (error) => {
+  console.error(`datasource proxy: ${redact(error.message)}`);
+  process.exit(1);
+};
+const { url: UPSTREAM, source: UPSTREAM_SOURCE } = await resolveUpstream().catch(stop((text) => text));
+const redact = redactor(UPSTREAM);
+process.on("uncaughtException", stop(redact));
 
 /// The read configuration of the surfnet's clones. The proxy answers only reads with this encoding.
 const ENCODING = "base64+zstd";
@@ -59,9 +71,12 @@ async function forward(text) {
       continue;
     }
 
-    return { status: response.status, body: await response.text() };
+    return { status: response.status, body: redact(await response.text()) };
   }
 }
+
+/// The answer of a call that did not reach the upstream. Its message can name the upstream's URL.
+const failedAnswer = (error) => ({ status: 502, body: JSON.stringify({ error: redact(error.message) }) });
 
 function record(entry) {
   if (LOG) appendFileSync(LOG, `${JSON.stringify({ at: Date.now(), ...entry })}\n`);
@@ -151,7 +166,7 @@ async function readMissing(addresses, config) {
 
   const started = performance.now();
   const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "getMultipleAccounts", params: [missing, config] });
-  const answer = await forward(body).catch((error) => ({ status: 502, body: JSON.stringify({ error: error.message }) }));
+  const answer = await forward(body).catch(failedAnswer);
   record({ ms: Math.round(performance.now() - started), status: answer.status, bytes: answer.body.length, methods: ["getMultipleAccounts"], addresses: missing.length, keys: missing });
 
   const { result } = answer.status === 200 ? parseExact(answer.body) : {};
@@ -247,7 +262,7 @@ createServer(async (request, response) => {
   }
 
   const started = performance.now();
-  const answer = await forward(text).catch((error) => ({ status: 502, body: JSON.stringify({ error: error.message }) }));
+  const answer = await forward(text).catch(failedAnswer);
   record({
     ms: Math.round(performance.now() - started),
     status: answer.status,
@@ -261,4 +276,4 @@ createServer(async (request, response) => {
 
   response.writeHead(answer.status, { "content-type": "application/json" });
   response.end(answer.body);
-}).listen(PORT, "127.0.0.1", () => console.error(`datasource proxy on http://127.0.0.1:${PORT} over ${UPSTREAM}`));
+}).listen(PORT, "127.0.0.1", () => console.error(`datasource proxy on http://127.0.0.1:${PORT} over ${UPSTREAM_SOURCE}`));

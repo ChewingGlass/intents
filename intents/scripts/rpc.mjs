@@ -6,7 +6,8 @@
 //
 // `DOPPLER=1` or `--doppler` runs the script again under `doppler run`, with the project `intents`
 // and the cluster's config. `DOPPLER_CONFIG` names another config, and `DOPPLER_SCOPE` the folder
-// whose Doppler login or token to use. As a command, it runs another command with the RPC:
+// whose Doppler login or token to use. `resolveUpstream` gives the mainnet RPC that an e2e surfnet
+// forks, from `MAINNET_RPC_URL` and `RPC_KEY`. As a command, it runs another command with the RPC:
 //
 //     node scripts/rpc.mjs devnet [--doppler] -- cargo run -p sdp-intents-cli -- apply ...
 
@@ -20,6 +21,7 @@ import { parseEnv } from "node:util";
 const ENV_FILE = new URL("../../.env.local", import.meta.url).pathname;
 const DOPPLER_PROJECT = "intents";
 const WRAPPED = "INTENTS_DOPPLER_WRAPPED";
+const PUBLIC_MAINNET_RPC = "https://api.mainnet-beta.solana.com";
 
 /// A cluster without `publicRpc` needs `RPC_URL`. A cluster without `dopplerConfig` needs
 /// `DOPPLER_CONFIG`.
@@ -79,6 +81,13 @@ function loadEnvLocal() {
   }
 }
 
+/// Where the variable `name` comes from. It must run before `loadEnvLocal`.
+function sourceOf(name) {
+  if (!process.env[name]) return ".env.local";
+
+  return process.env[WRAPPED] === "1" ? "Doppler" : "the environment";
+}
+
 function withKey(url, key) {
   if (!key || url.includes("api-key=")) return url;
 
@@ -87,7 +96,7 @@ function withKey(url, key) {
   return keyed.href;
 }
 
-async function expectCluster(url, cluster) {
+async function expectCluster(url, cluster, name = "RPC_URL") {
   let answer;
   try {
     const response = await fetch(url, {
@@ -99,13 +108,13 @@ async function expectCluster(url, cluster) {
     answer = (await response.json()).result;
   } catch (error) {
     throw new Error(
-      `The RPC in RPC_URL did not answer getGenesisHash: ${redactor(url)(error.message)}`
+      `The RPC in ${name} did not answer getGenesisHash: ${redactor(url)(error.message)}`
     );
   }
 
   const found = Object.keys(CLUSTERS).find((name) => CLUSTERS[name].genesis === answer);
   if (found !== cluster)
-    throw new Error(`RPC_URL names ${found ?? "an unknown cluster"}, not ${cluster}`);
+    throw new Error(`${name} names ${found ?? "an unknown cluster"}, not ${cluster}`);
 }
 
 /// The RPC URL for `cluster`, with its key. It prints its source in one line and never the URL.
@@ -114,11 +123,7 @@ export async function resolveRpc(cluster) {
     throw new Error(`${cluster} is not one of ${Object.keys(CLUSTERS).join(", ")}`);
 
   runUnderDoppler(cluster);
-  const source = process.env.RPC_URL
-    ? process.env[WRAPPED] === "1"
-      ? "Doppler"
-      : "the environment"
-    : ".env.local";
+  const source = sourceOf("RPC_URL");
   loadEnvLocal();
 
   const { RPC_URL: url, RPC_KEY: key } = process.env;
@@ -137,6 +142,22 @@ export async function resolveRpc(cluster) {
   await expectCluster(keyed, cluster);
   console.error(`RPC: RPC_URL from ${source}${key ? " with RPC_KEY" : ""}, checked as ${cluster}.`);
   return keyed;
+}
+
+/// The mainnet RPC that a surfnet forks, and its source in words. `E2E_UPSTREAM` is used as it is.
+/// Else `MAINNET_RPC_URL` with `RPC_KEY` is checked as mainnet. Else the public mainnet RPC is used.
+export async function resolveUpstream() {
+  const source = sourceOf("MAINNET_RPC_URL");
+  loadEnvLocal();
+
+  const { E2E_UPSTREAM: explicit, MAINNET_RPC_URL: url, RPC_KEY: key } = process.env;
+  if (explicit) return { url: explicit, source: "E2E_UPSTREAM" };
+  if (!url)
+    return { url: PUBLIC_MAINNET_RPC, source: `the public mainnet RPC ${PUBLIC_MAINNET_RPC}` };
+
+  const keyed = withKey(url, key);
+  await expectCluster(keyed, "mainnet", "MAINNET_RPC_URL");
+  return { url: keyed, source: `MAINNET_RPC_URL from ${source}${key ? " with RPC_KEY" : ""}` };
 }
 
 /// The environment of a child process that uses `url`. The key is in `url`, so `RPC_KEY` stays out.
