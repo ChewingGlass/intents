@@ -16,8 +16,6 @@ import { lamports, sleep } from "@/devnet/rpc";
 export interface Session {
   owner: Owner;
   bunker: RelayedBunker;
-  /// Whether this setup opened the vault, so the owner's book does not name it yet.
-  opened: boolean;
 }
 
 export const SETUP_STEPS = [
@@ -46,9 +44,9 @@ export interface SetupHooks {
 const VAULT_FLOAT_LAMPORTS = 50_000_000n;
 /// A vault that holds less is funded before the session starts.
 const VAULT_MINIMUM_LAMPORTS = 10_000_000n;
-/// What the owner's wallet keeps beside the float: the network fee, at most the rent of the bunker
-/// and its wallet lookup, and the rent-exempt minimum of an account with no data.
-const WALLET_RESERVE_LAMPORTS = 5_000n + 5_000_000n + 890_880n;
+/// What the owner's wallet keeps beside the float: the network fee, at most the rent of the bunker,
+/// its wallet lookup and the vault's book, and the rent-exempt minimum of an account with no data.
+const WALLET_RESERVE_LAMPORTS = 5_000n + 7_000_000n + 890_880n;
 const FUNDS_POLL_MS = 3000;
 /// The key of the page's former fee payer. Kora pays every fee now.
 const FORMER_FEE_PAYER = "fee-payer";
@@ -67,7 +65,7 @@ export async function startSession(owner: Owner, hooks: SetupHooks): Promise<Ses
   hooks.onStep(2);
   const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner.account.address);
 
-  return { owner, bunker, opened: !served.walletRegistered };
+  return { owner, bunker };
 }
 
 /// The owner's wallet opens and funds the vault in one approval when it can. Otherwise the person

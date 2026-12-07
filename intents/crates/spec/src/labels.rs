@@ -21,6 +21,9 @@ pub const OWN_BOOK_NAME_HASH: [u8; 32] = [
 ];
 /// The first 8 bytes of the SHA-256 of `account:LabelsV1`, as Anchor writes it.
 pub const LABELS_DISCRIMINATOR: [u8; 8] = [87, 209, 80, 56, 189, 153, 126, 248];
+/// The label that names only the owner of its book, so a signed text that prints it names the signer.
+/// A bunker's `open` writes it for the vault into the vault's book.
+pub const OWN_LABEL: &str = "my vault";
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
 pub const MAX_KINDS: usize = 255;
@@ -75,8 +78,9 @@ impl KindV1 {
 }
 
 impl LabelV1 {
-    pub fn new(address: Address, kind: u8, label: &str) -> Result<Self, LabelError> {
-        check_label_for_address(&address, label)?;
+    /// An entry of the book of `book_owner`.
+    pub fn new(book_owner: &Address, address: Address, kind: u8, label: &str) -> Result<Self, LabelError> {
+        check_label_for_address(&address, label, Some(book_owner))?;
         let mut stored = [0; MAX_LABEL_LEN];
         stored.get_mut(..label.len()).ok_or(LabelError::LabelLength)?.copy_from_slice(label.as_bytes());
         let label_len = u8::try_from(label.len()).map_err(|_| LabelError::LabelLength)?;
@@ -152,6 +156,7 @@ pub enum LabelError {
     LabelLength,
     LabelText,
     ReservedLabel,
+    OwnLabel,
     KindLength,
     KindText,
 }
@@ -164,6 +169,7 @@ impl core::fmt::Display for LabelError {
                 "a label is printable ASCII without `|`, `{`, or `}`, and does not start or end with a space"
             }
             Self::ReservedLabel => "this label is reserved for use in intent messages",
+            Self::OwnLabel => "\"my vault\" names only the owner of its book",
             Self::KindLength => "a kind holds 1 to 31 characters",
             Self::KindText => "a kind holds lowercase letters, digits, and `.`, such as `kamino.vault`",
         })
@@ -192,10 +198,16 @@ pub fn repeats_a_label<'n>(names: impl IntoIterator<Item = (Address, &'n str)> +
 
 /// A label is printable ASCII, so that no character looks like another, and holds no `|`, which
 /// separates the parts of a message. At 30 characters it is shorter than any address.
-pub fn check_label_for_address(address: &Address, label: &str) -> Result<(), LabelError> {
+/// `book_owner` owns the book or list that holds the label. A name from no book, such as an
+/// implementation's, has none, so it can never be [`OWN_LABEL`].
+pub fn check_label_for_address(address: &Address, label: &str, book_owner: Option<&Address>) -> Result<(), LabelError> {
     check_label(label)?;
     if label.eq_ignore_ascii_case("SOL") && *address != crate::mint::NATIVE_MINT {
         return Err(LabelError::ReservedLabel);
+    }
+
+    if same_label(label, OWN_LABEL) && book_owner != Some(address) {
+        return Err(LabelError::OwnLabel);
     }
 
     Ok(())
@@ -265,7 +277,8 @@ mod tests {
     #[test]
     fn reads_an_entry_by_its_hint() {
         let usdc = Address([1; 32]);
-        let data = account(&[KindV1::new("mint").unwrap()], &[LabelV1::new(usdc, 0, "USDC").unwrap()]);
+        let data =
+            account(&[KindV1::new("mint").unwrap()], &[LabelV1::new(&Address([9; 32]), usdc, 0, "USDC").unwrap()]);
         let labels = Labels::parse(&data).unwrap();
         let entry = labels.hinted(0, &usdc).unwrap();
 
@@ -277,7 +290,7 @@ mod tests {
 
     #[test]
     fn refuses_a_length_that_does_not_fit_the_counts() {
-        let mut data = account(&[], &[LabelV1::new(Address([1; 32]), 0, "USDC").unwrap()]);
+        let mut data = account(&[], &[LabelV1::new(&Address([9; 32]), Address([1; 32]), 0, "USDC").unwrap()]);
         data.push(0);
 
         assert!(Labels::parse(&data).is_err());
@@ -295,10 +308,25 @@ mod tests {
         assert_eq!(check_label("USDС"), Err(LabelError::LabelText));
         assert_eq!(check_label("Your Vault"), Err(LabelError::ReservedLabel));
         assert_eq!(check_label("None"), Err(LabelError::ReservedLabel));
-        assert_eq!(check_label_for_address(&Address([2; 32]), "SOL"), Err(LabelError::ReservedLabel));
-        assert_eq!(check_label_for_address(&crate::mint::NATIVE_MINT, "SOL"), Ok(()));
+        assert_eq!(check_label_for_address(&Address([2; 32]), "SOL", None), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label_for_address(&crate::mint::NATIVE_MINT, "SOL", None), Ok(()));
         assert_eq!(check_kind("kamino.vault"), Ok(()));
         assert_eq!(check_kind("Mint"), Err(LabelError::KindText));
+    }
+
+    #[test]
+    fn my_vault_names_only_the_owner_of_its_book() {
+        let [owner, other] = [Address([1; 32]), Address([2; 32])];
+
+        for label in ["my vault", "My Vault", "MY VAULT"] {
+            assert_eq!(check_label_for_address(&owner, label, Some(&owner)), Ok(()));
+            assert_eq!(check_label_for_address(&other, label, Some(&owner)), Err(LabelError::OwnLabel));
+            assert_eq!(check_label_for_address(&owner, label, None), Err(LabelError::OwnLabel));
+            assert_eq!(LabelV1::new(&owner, other, 0, label), Err(LabelError::OwnLabel));
+        }
+
+        assert!(LabelV1::new(&owner, owner, 0, OWN_LABEL).is_ok());
+        assert_eq!(check_label_for_address(&other, "my vaults", Some(&owner)), Ok(()));
     }
 
     #[test]

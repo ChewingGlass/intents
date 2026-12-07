@@ -7,7 +7,7 @@ import { accountInfo } from "@/devnet/rpc";
 import { programAddress } from "@/devnet/verifier";
 
 // biome-ignore lint/security/noSecrets: This is a public program address.
-const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
+export const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
 const LABELS_V1 = [87, 209, 80, 56, 189, 153, 126, 248];
 const HEADER_BYTES = 109;
 const KIND_BYTES = 32;

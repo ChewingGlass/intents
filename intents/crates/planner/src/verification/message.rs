@@ -36,7 +36,11 @@ impl Labeled<'_> {
             .book
             .filter(|_| self.column == Column::LegacyMessage)
             .and_then(|book| crate::labels::book_owner(book, self.signers))
-            .map(|address| Name { address, label: "your vault".to_owned(), source: NameSource::SignersBook });
+            .map(|owner| Name {
+                address: owner,
+                label: "your vault".to_owned(),
+                source: NameSource::SignersBook { owner },
+            });
 
         Ok(owner.into_iter().chain(entries).chain(own_names(recipe, chain)?).collect())
     }

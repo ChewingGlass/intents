@@ -36,7 +36,8 @@ impl RegistrationBudget {
         let fee = setup.message.estimated_fee(0);
         let debit = costs
             .bunker
-            .checked_add(costs.lookup)
+            .checked_add(costs.book)
+            .and_then(|rent| rent.checked_add(costs.lookup))
             .and_then(|rent| rent.checked_add(fee))
             .ok_or_else(|| refused("the registration cost overflows"))?;
 
@@ -65,21 +66,25 @@ pub(super) struct Setup<'a> {
     pub(super) opened: bool,
 }
 
+/// The rent that a registration costs Kora. An open also writes the vault's book, at most a new one.
 struct RegistrationCosts {
     bunker: u64,
+    book: u64,
     lookup: u64,
 }
 
 impl RegistrationCosts {
     fn read(rent: &[u8], opened: bool) -> Result<Self, ServiceError> {
         let price = |len| bunker::rent_exempt(rent, len).ok_or_else(|| refused("the Rent sysvar has an invalid price"));
-        let bunker = if opened {
-            0
+        let (bunker, book) = if opened {
+            (0, 0)
         } else {
-            price(bunker::bunker_account_len(0).ok_or_else(|| refused("the bunker size is invalid"))?)?
+            let len = bunker::bunker_account_len(0).ok_or_else(|| refused("the bunker size is invalid"))?;
+
+            (price(len)?, price(bunker::OPENED_BOOK_LEN)?)
         };
 
-        Ok(Self { bunker, lookup: price(bunker::WALLET_LOOKUP_LEN)? })
+        Ok(Self { bunker, book, lookup: price(bunker::WALLET_LOOKUP_LEN)? })
     }
 }
 

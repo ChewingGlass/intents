@@ -165,6 +165,11 @@ fn the_organization_authority_labels_and_unlabels_a_list() {
     let refused = setup.plan(ADD_LABELS, &taken).unwrap_err();
     assert!(refused.to_string().contains("labelTaken"), "{refused}");
 
+    // `my vault` names only the list's owner, so the builder refuses it for any other address.
+    let own = taken.replace(r#"["usdc"]"#, r#"["My Vault"]"#);
+    let refused = setup.plan(ADD_LABELS, &own).unwrap_err();
+    assert!(refused.to_string().contains("badLabel"), "{refused}");
+
     let stranger = funded(&mut setup.svm, SOL).unwrap();
     let refused =
         setup.plan(REMOVE_LABELS, &remove.replace(&authority.pubkey().to_string(), &stranger.pubkey().to_string()));

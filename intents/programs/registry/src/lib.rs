@@ -47,6 +47,10 @@ pub mod registry {
         instructions::remove_labels(ctx, args)
     }
 
+    pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, owner: Address) -> Result<()> {
+        instructions::label_bunker_vault(ctx, owner)
+    }
+
     pub fn set_registry_admin(ctx: &mut Context<ChangeConfig>, new_admin: Address) -> Result<()> {
         instructions::set_registry_admin(ctx, new_admin)
     }

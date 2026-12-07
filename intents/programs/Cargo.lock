@@ -841,6 +841,7 @@ dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
  "brine-ed25519",
+ "bytemuck",
  "pinocchio",
  "sdp-intents-bunker-text",
  "sdp-intents-bunker-wire",

@@ -9,7 +9,7 @@ use alloc::vec::Vec;
 use anchor_lang::prelude::*;
 use anchor_lang::InstructionData;
 use sdp_intents_builder::{Build, RENT_PAYER};
-use sdp_intents_spec::labels::{label_taken, Labels, LABELS_SEED};
+use sdp_intents_spec::labels::{check_label_for_address, label_taken, Labels, LABELS_SEED};
 use sdp_intents_spec::Address as SpecAddress;
 
 use super::add_labels::ChangeLabelsArgs;
@@ -96,6 +96,18 @@ impl OwnedList {
     }
 }
 
+/// Refuses an add that the registry would refuse with `BadLabel`, such as `my vault` for an address
+/// other than the organization.
+fn refuse_bad_labels(organization: &Address, args: &BuildAddLabelsV1Args<'_>) -> core::result::Result<(), Stop> {
+    let owner = SpecAddress(organization.to_bytes());
+    let mut labeled = args.addresses.iter().map(|address| SpecAddress(*address)).zip(&args.labels);
+
+    match labeled.all(|(address, label)| check_label_for_address(&address, label, Some(&owner)).is_ok()) {
+        true => Ok(()),
+        false => Err(Refusal::BadLabel.into()),
+    }
+}
+
 /// Refuses an add that the registry would refuse with `LabelTaken`, in the order that the registry
 /// adds the entries. A list that does not exist yet holds no label.
 fn refuse_taken_labels(list: &AccountView, args: &BuildAddLabelsV1Args<'_>) -> core::result::Result<(), Stop> {
@@ -132,6 +144,7 @@ fn add_labels(
     }
 
     let list = OwnedList::derive(build, args.organization, args.list)?;
+    refuse_bad_labels(&list.organization, &args)?;
     let Some(views) = build.require_accounts(&[list.organization, list.labels])? else { return Ok(()) };
     list.require_authority(views.first(), authority)?;
     refuse_taken_labels(views.get(1).ok_or(Refusal::NotAList)?, &args)?;

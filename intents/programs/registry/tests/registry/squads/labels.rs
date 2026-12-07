@@ -32,7 +32,8 @@ fn write_book(
     let entries = labels
         .iter()
         .map(|(address, label)| {
-            LabelV1::new(spec_address(address), 0, label).map_err(|error| failure(error.to_string()))
+            LabelV1::new(&spec_address(owner), spec_address(address), 0, label)
+                .map_err(|error| failure(error.to_string()))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let data = [
@@ -151,4 +152,70 @@ fn a_label_that_changes_after_signing_fails_closed() {
 
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
     assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+}
+
+/// `open` labels the vault `my vault` in its own book, so the owner's first send reads so with no
+/// label step.
+#[test]
+fn the_first_text_of_a_new_vault_names_it_my_vault() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let vault = setup.voter;
+    let to = Address::new_unique();
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+             "implementation": "chewing.glass/system.token.transfer@^1",
+             "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#
+    );
+    let documents = compile(
+        &setup.organization,
+        definitions::TOKEN_TRANSFER,
+        definitions::SYSTEM_TRANSFER,
+        &intent,
+        &relayer.pubkey(),
+    )
+    .unwrap();
+    let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
+    let request = PlanRequest { labels: Some(book), ..documents.request() };
+    let plan = sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
+
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    assert!(call.text.contains(&format!("\ntransfer 1 SOL from my vault to {to}\n\n")), "{}", call.text);
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(lamports(&setup.svm, &to), SOL);
+}
+
+/// An older vault's book lacks the entry that `open` now writes. Its owner adds `my vault` with
+/// `labels.add`, and the planner fails the add for any other address.
+#[test]
+fn the_owner_labels_an_older_vault_my_vault() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let vault = setup.voter;
+    write_book(&mut setup, &vault, &[]).unwrap();
+    let interface = read("interfaces/labels.add").unwrap();
+    let implementation = read("implementations/sdp.labels.add").unwrap();
+    let plan_add = |setup: &Setup, address: &Address| {
+        let intent = format!(
+            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
+                 "implementation": "chewing.glass/sdp.labels.add@^1",
+                 "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["My Vault"], "kinds": ["wallet"] }} }}"#
+        );
+        let documents = compile(&setup.organization, &interface, &implementation, &intent, &relayer.pubkey())?
+            .with_rent_payer(&vault);
+
+        prepare_for_voter(setup, &documents, &[], &[])
+    };
+
+    let refused = plan_add(&setup, &Address::new_unique()).unwrap_err();
+    assert!(refused.error.contains("names only the owner of its book"), "{}", refused.error);
+
+    let plan = plan_add(&setup, &vault).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
+    let data = setup.svm.get_account(&solana(&book)).unwrap().data;
+    let labels = sdp_intents_spec::labels::Labels::parse(&data).unwrap();
+    let entry = labels.find(&spec_address(&vault)).map(|(_, entry)| entry.label());
+    assert_eq!(entry, Some(Ok("My Vault")));
 }

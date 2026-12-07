@@ -36,7 +36,7 @@ pub(crate) fn book_names<C: Chain>(
         .map(|entry| {
             let label = entry.label().map_err(|_| PlanError::NotABook(*book))?;
 
-            Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook })
+            Ok(Name { address: entry.address, label: label.to_owned(), source: NameSource::SignersBook { owner } })
         })
         .collect::<Result<Vec<_>, PlanError>>()?;
 
@@ -90,9 +90,10 @@ mod tests {
 
     #[test]
     fn hints_each_entry_whose_label_the_text_holds() {
+        let owner = Address([8; 32]);
         let names = [
-            Name { address: Address([1; 32]), label: "USDC".to_owned(), source: NameSource::SignersBook },
-            Name { address: Address([2; 32]), label: "Bob".to_owned(), source: NameSource::SignersBook },
+            Name { address: Address([1; 32]), label: "USDC".to_owned(), source: NameSource::SignersBook { owner } },
+            Name { address: Address([2; 32]), label: "Bob".to_owned(), source: NameSource::SignersBook { owner } },
         ];
         let book = Address([9; 32]);
 

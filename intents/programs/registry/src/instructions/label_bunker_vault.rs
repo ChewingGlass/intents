@@ -1,0 +1,61 @@
+use anchor_lang::prelude::*;
+use pinocchio::cpi::{Seed, Signer as PdaSigner};
+use pinocchio::sysvars::rent::Rent;
+use pinocchio::sysvars::Sysvar;
+use pinocchio_system::instructions::{CreateAccountAllowPrefund, Funding};
+use sdp_intents_bunker_text::{BUNKER_SEED, BUNKER_VAULT_SEED};
+use sdp_intents_spec::labels::{ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_SEED, OWN_BOOK_NAME_HASH};
+
+use crate::state::labels;
+
+/// A new book holds the kind and the entry that `add_own_label` adds. Its creation funds that
+/// length, so neither realloc transfers lamports.
+const NEW_BOOK_LEN: usize = HEADER_LEN + KIND_LEN + ENTRY_LEN;
+
+/// The bunker program, whose bunker PDA is the only signer that this instruction accepts.
+pub const BUNKER_PROGRAM: Address = Address::new_from_array(sdp_intents_bunker_text::BUNKER_PROGRAM.0);
+
+/// Labels a bunker's vault [`sdp_intents_spec::labels::OWN_LABEL`] in the vault's own book, which it
+/// creates when it is missing. The bunker's `open` calls it, so only the bunker PDA of `owner` signs.
+/// Anyone can open a bunker for any owner, so the data holds only the owner: no caller chooses the
+/// label or the address.
+#[derive(Accounts)]
+// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
+// warning.
+#[instruction(_owner: Address)]
+pub struct LabelBunkerVault {
+    #[account(mut)]
+    pub payer: Signer,
+    #[account(seeds = [BUNKER_SEED, _owner.as_ref()], bump, seeds::program = BUNKER_PROGRAM)]
+    pub bunker: Signer,
+    #[account(seeds = [BUNKER_VAULT_SEED, _owner.as_ref()], bump, seeds::program = BUNKER_PROGRAM)]
+    pub vault: UncheckedAccount,
+    #[account(mut, seeds = [LABELS_SEED, vault.address().as_ref(), OWN_BOOK_NAME_HASH.as_ref()], bump)]
+    pub book: UncheckedAccount,
+    pub system_program: Program<System>,
+}
+
+pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, _owner: Address) -> Result<()> {
+    let accounts = &ctx.accounts;
+    let vault = accounts.vault.address();
+
+    if accounts.book.data_len() == 0 {
+        let bump = [ctx.bumps.book];
+        let seeds =
+            [Seed::from(LABELS_SEED), Seed::from(vault.as_ref()), Seed::from(&OWN_BOOK_NAME_HASH), Seed::from(&bump)];
+        let required = Rent::get()?.try_minimum_balance(NEW_BOOK_LEN)?;
+        let lamports = required.saturating_sub(accounts.book.lamports());
+        CreateAccountAllowPrefund {
+            to: accounts.book.account(),
+            space: u64::try_from(HEADER_LEN).map_err(|_| ProgramError::ArithmeticOverflow)?,
+            owner: &crate::ID,
+            funding: (lamports > 0).then_some(Funding { from: accounts.payer.account(), lamports }),
+        }
+        .invoke_signed(&[PdaSigner::from(&seeds)])?;
+    }
+
+    let mut view = *accounts.book.as_ref();
+    labels::initialize(&mut view, vault, OWN_BOOK_NAME_HASH)?;
+
+    labels::add_own_label(&mut view, accounts.payer.as_ref())
+}

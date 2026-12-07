@@ -33,6 +33,7 @@ sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
 brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
 
 [dev-dependencies]
+bytemuck.workspace = true
 solana-clock = { version = "=4.0.0", features = ["wincode"] }
 anchor-v2-testing.workspace = true
 solana-account = "=4.7.0"

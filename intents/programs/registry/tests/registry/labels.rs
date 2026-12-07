@@ -197,6 +197,16 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let names_the_label = r#"add_labels: the list holds \"treasury\", in some case, for another address"#;
     assert!(format!("{refused:?}").contains(names_the_label), "{refused:?}");
 
+    // `my vault` names only the signer. The plan of an add for another address fails, and the
+    // signer's own add plans and lands.
+    let other_vault = add.replace(r#"["Treasury"]"#, r#"["My Vault"]"#);
+    let intent = labels_catalog.compile_intent(&other_vault).unwrap().bytes;
+    let refused = prepare(&svm, &add_documents(intent)).unwrap_err();
+    assert!(format!("{refused:?}").contains("names only the owner of its book"), "{refused:?}");
+    let own = other_vault.replace(&format!(r#"["{treasury}"]"#), &format!(r#"["{}"]"#, user.pubkey()));
+    let plan = prepare(&svm, &add_documents(labels_catalog.compile_intent(&own).unwrap().bytes)).unwrap();
+    send_plan(&mut svm, &plan, &[&user]).unwrap();
+
     // Another sender's request and verifier cannot print this user's labels in its own text (F45).
     let other = funded(&mut svm, 10 * SOL).unwrap();
     let other_transfer = transfer.replace(&user.pubkey().to_string(), &other.pubkey().to_string());
@@ -206,4 +216,62 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
 
     let unlabeled = prepare_request(&svm, &documents.request(), Vec::new()).unwrap();
     assert!(verify_labeled(&svm, &unlabeled.transaction, &[], Some(&book)).is_err());
+}
+
+/// `my vault`, in any case, names only the owner of its book or list. So a text that prints it from
+/// the signer's book names the signer.
+#[test]
+fn my_vault_names_only_the_owner_of_the_book() {
+    let mut svm = svm().unwrap();
+    let user = funded(&mut svm, SOL).unwrap();
+    let other = Address::new_unique();
+
+    for label in ["my vault", "My Vault", "MY VAULT"] {
+        let refused = add(&mut svm, &user, &user.pubkey(), "", &[entry(&other, label, "wallet")]).unwrap_err();
+        assert!(refused.is(RegistryError::BadLabel), "{label}: {refused}");
+        assert!(refused.logs.iter().any(|line| line.contains("names only the owner of its book")), "{refused}");
+    }
+
+    add(&mut svm, &user, &user.pubkey(), "", &[entry(&user.pubkey(), "my vault", "wallet")]).unwrap();
+    let data = list(&svm, &user.pubkey(), "");
+    let book = Labels::parse(&data).unwrap();
+    assert_eq!(book.find(&spec_address(&user.pubkey())).map(|(_, entry)| entry.label()), Some(Ok("my vault")));
+
+    let organization = Organization::create(&mut svm, "chewing.glass").unwrap();
+    let refused =
+        add(&mut svm, &organization.authority, &organization.address, "tokens", &[entry(&other, "my vault", "wallet")])
+            .unwrap_err();
+    assert!(refused.is(RegistryError::BadLabel), "{refused}");
+}
+
+/// Only the bunker PDA of `owner` signs `label_bunker_vault`, by CPI from the bunker's `open`. A
+/// direct call has no such signature, and another signer fails the seeds.
+#[test]
+fn label_bunker_vault_takes_only_the_bunkers_signature() {
+    use anchor_lang::InstructionData;
+
+    let mut svm = svm().unwrap();
+    let payer = funded(&mut svm, SOL).unwrap();
+    let impostor = funded(&mut svm, SOL).unwrap();
+    let owner = Address::new_unique();
+    let pda = |seed: &[u8]| Address::find_program_address(&[seed, owner.as_ref()], &bunker::ID).0;
+    let vault = pda(bunker::VAULT_SEED);
+    let book = Address::new_from_array(registry_client::labels_address(&spec_address(&vault), "").unwrap().0);
+    let call = |bunker: Address, signs: bool| Instruction {
+        program_id: registry::ID,
+        accounts: vec![
+            AccountMeta::new(payer.pubkey(), true),
+            AccountMeta { pubkey: bunker, is_signer: signs, is_writable: false },
+            AccountMeta::new_readonly(vault, false),
+            AccountMeta::new(book, false),
+            AccountMeta::new_readonly(anchor_lang::system_program::ID, false),
+        ],
+        data: registry::instruction::LabelBunkerVault { owner }.data(),
+    };
+
+    let unsigned = send(&mut svm, &[call(pda(bunker::BUNKER_SEED), false)], &[&payer]).unwrap_err();
+    assert!(unsigned.error.contains("MissingRequiredSignature"), "{unsigned}");
+    let refused = send(&mut svm, &[call(impostor.pubkey(), true)], &[&payer, &impostor]).unwrap_err();
+    assert!(refused.error.contains("InvalidSeeds"), "{refused}");
+    assert!(svm.get_account(&book).is_none());
 }

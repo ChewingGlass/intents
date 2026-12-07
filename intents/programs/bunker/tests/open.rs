@@ -1,0 +1,222 @@
+//! `open` labels the vault `my vault` in the vault's own book, through the registry. Each book that
+//! the owner can make still lets a later open succeed, and only the missing entry is written.
+
+use anchor_lang::Address;
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
+use bunker::{BUNKER_SEED, VAULT_SEED};
+use sdp_intents_spec::labels::{
+    KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_KINDS, OWN_BOOK_NAME_HASH, OWN_LABEL,
+};
+use sdp_intents_spec::wire::PodU32;
+
+mod support;
+
+use support::{book, pda, REGISTRY};
+
+const SOL: u64 = 1_000_000_000;
+
+type Tested<T = ()> = Result<T, String>;
+
+struct Opening {
+    svm: LiteSVM,
+    payer: Keypair,
+    owner: Address,
+}
+
+impl Opening {
+    fn new() -> Tested<Self> {
+        let mut svm = support::svm()?;
+        let payer = Keypair::new();
+        svm.airdrop(&payer.pubkey(), 10 * SOL).map_err(debug)?;
+
+        Ok(Self { svm, payer, owner: Address::new_unique() })
+    }
+
+    fn vault(&self) -> Address {
+        pda(VAULT_SEED, &self.owner)
+    }
+
+    fn open(&mut self) -> Tested {
+        let instruction = support::open(&self.payer.pubkey(), &self.owner);
+        let blockhash = self.svm.latest_blockhash();
+        let message = Message::new_with_blockhash(&[instruction], Some(&self.payer.pubkey()), &blockhash);
+        let transaction =
+            VersionedTransaction::try_new(VersionedMessage::Legacy(message), &[&self.payer]).map_err(debug)?;
+        self.svm.send_transaction(transaction).map_err(|failed| format!("{:?}", failed.err))?;
+        self.svm.expire_blockhash();
+
+        Ok(())
+    }
+
+    fn book_data(&self) -> Tested<Vec<u8>> {
+        Ok(self.svm.get_account(&book(&self.owner)).ok_or("no book")?.data)
+    }
+
+    /// The labels of the book, by address.
+    fn entries(&self) -> Tested<Vec<(Address, String)>> {
+        let data = self.book_data()?;
+        let labels = Labels::parse(&data).map_err(debug)?;
+
+        labels
+            .entries
+            .iter()
+            .map(|entry| Ok((Address::new_from_array(entry.address.0), entry.label().map_err(debug)?.to_owned())))
+            .collect()
+    }
+
+    /// Writes the vault's book as the registry would, because the vault is a PDA that cannot sign
+    /// `add_labels` here.
+    fn write_book(&mut self, kinds: &[&str], entries: &[(Address, &str)]) -> Tested {
+        let owner = sdp_intents_spec::Address(self.vault().to_bytes());
+        let header = LabelsHeaderV1 {
+            authority: owner,
+            owner,
+            name_hash: OWN_BOOK_NAME_HASH,
+            kind_count: u8::try_from(kinds.len()).map_err(debug)?,
+            count: PodU32::new(u32::try_from(entries.len()).map_err(debug)?),
+        };
+        let kinds = kinds.iter().map(|kind| KindV1::new(kind).map_err(debug)).collect::<Tested<Vec<_>>>()?;
+        let entries = entries
+            .iter()
+            .map(|(address, label)| LabelV1::new(&owner, spec(address), 0, label).map_err(debug))
+            .collect::<Tested<Vec<_>>>()?;
+        let data = [
+            &LABELS_DISCRIMINATOR[..],
+            bytemuck::bytes_of(&header),
+            bytemuck::cast_slice(&kinds),
+            bytemuck::cast_slice(&entries),
+        ]
+        .concat();
+
+        self.set_book(data, REGISTRY)
+    }
+
+    fn set_book(&mut self, data: Vec<u8>, owner: Address) -> Tested {
+        let account = solana_account::Account {
+            lamports: self.svm.minimum_balance_for_rent_exemption(data.len()),
+            data,
+            owner,
+            executable: false,
+            rent_epoch: 0,
+        };
+
+        self.svm.set_account(book(&self.owner), account).map_err(debug)
+    }
+}
+
+#[test]
+fn open_creates_the_book_with_the_vault_as_my_vault() -> Tested {
+    let mut opening = Opening::new()?;
+    opening.open()?;
+
+    let data = opening.book_data()?;
+    let labels = Labels::parse(&data).map_err(debug)?;
+    assert_eq!(labels.header.owner.0, opening.vault().to_bytes());
+    assert_eq!(labels.header.authority.0, opening.vault().to_bytes());
+    assert_eq!(labels.header.name_hash, OWN_BOOK_NAME_HASH);
+    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+    let entry = labels.entries.first().ok_or("no entry")?;
+    assert_eq!(labels.kind(entry), Ok("wallet"));
+    assert_eq!(opening.svm.get_account(&book(&opening.owner)).ok_or("no book")?.owner, REGISTRY);
+
+    Ok(())
+}
+
+#[test]
+fn open_adds_the_entry_to_an_existing_book() -> Tested {
+    let mut opening = Opening::new()?;
+    let usdc = Address::new_unique();
+    opening.write_book(&["mint"], &[(usdc, "USDC")])?;
+    opening.open()?;
+
+    assert_eq!(opening.entries()?, [(usdc, "USDC".to_owned()), (opening.vault(), OWN_LABEL.to_owned())]);
+
+    Ok(())
+}
+
+/// A closed bunker opens again. Its book already holds the entry, so the book does not change.
+#[test]
+fn a_reopen_leaves_the_book_as_it_is() -> Tested {
+    let mut opening = Opening::new()?;
+    opening.open()?;
+    let before = opening.book_data()?;
+
+    opening.svm.set_account(pda(BUNKER_SEED, &opening.owner), solana_account::Account::default()).map_err(debug)?;
+    opening.open()?;
+
+    assert_eq!(opening.book_data()?, before);
+
+    Ok(())
+}
+
+/// The owner can name the vault otherwise, fill every kind, or hold `my vault` for another address
+/// in a book from before the rule. Open still succeeds, and the book stays as the owner left it.
+#[test]
+fn open_succeeds_on_every_book_that_the_owner_can_make() -> Tested {
+    let other = Address::new_unique();
+    let every_kind: Vec<String> = (0..MAX_KINDS).map(|kind| format!("kind{kind}")).collect();
+    let every_kind: Vec<&str> = every_kind.iter().map(String::as_str).collect();
+
+    for vault_label in [Some("savings"), Some("My Vault"), None] {
+        let mut opening = Opening::new()?;
+        match vault_label {
+            Some(label) => opening.write_book(&["wallet"], &[(opening.vault(), label)])?,
+            None => opening.write_book(&every_kind, &[])?,
+        }
+
+        let before = opening.book_data()?;
+        opening.open()?;
+        assert_eq!(opening.book_data()?, before);
+    }
+
+    let mut opening = Opening::new()?;
+    let mut data = Vec::new();
+    {
+        let owner = sdp_intents_spec::Address(opening.vault().to_bytes());
+        let header = LabelsHeaderV1 {
+            authority: owner,
+            owner,
+            name_hash: OWN_BOOK_NAME_HASH,
+            kind_count: 1,
+            count: PodU32::new(1),
+        };
+        let label_len = u8::try_from(OWN_LABEL.len()).map_err(debug)?;
+        let entry = LabelV1 { address: spec(&other), kind: 0, label_len, label: label_bytes(OWN_LABEL) };
+        let kind = KindV1::new("wallet").map_err(debug)?;
+        data.extend([&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), bytemuck::bytes_of(&kind)].concat());
+        data.extend_from_slice(bytemuck::bytes_of(&entry));
+    }
+    opening.set_book(data.clone(), REGISTRY)?;
+    opening.open()?;
+    assert_eq!(opening.book_data()?, data);
+
+    Ok(())
+}
+
+/// Lamports at the book's address before it exists do not stop the open.
+#[test]
+fn open_creates_a_book_whose_address_holds_lamports() -> Tested {
+    let mut opening = Opening::new()?;
+    opening.svm.airdrop(&book(&opening.owner), SOL).map_err(|failed| format!("{:?}", failed.err))?;
+    opening.open()?;
+
+    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+
+    Ok(())
+}
+
+fn spec(address: &Address) -> sdp_intents_spec::Address {
+    sdp_intents_spec::Address(address.to_bytes())
+}
+
+fn label_bytes(label: &str) -> [u8; 30] {
+    let mut bytes = [0; 30];
+    bytes.iter_mut().zip(label.bytes()).for_each(|(slot, byte)| *slot = byte);
+
+    bytes
+}
+
+fn debug(error: impl std::fmt::Debug) -> String {
+    format!("{error:?}")
+}

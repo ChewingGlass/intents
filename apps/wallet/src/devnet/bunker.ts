@@ -1,6 +1,7 @@
 // The owner's bunker on devnet. The owner's wallet signs texts, and the service's Kora relay sends
 // the transaction of each one, so the page holds no key. Opening the bunker creates its account and
-// its wallet lookup, which the service reads to find the owner of a vault.
+// its wallet lookup, which the service reads to find the owner of a vault, and labels the vault
+// "my vault" in its own book.
 
 import { fromBase58 } from "@sdp/intents-client/encoding";
 import type { Bunker, RelayQuote } from "@sdp/intents-client/service";
@@ -11,6 +12,7 @@ import { service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import type { Instruction } from "@/devnet/legacy-message";
 import type { Owner } from "@/devnet/owner";
+import { REGISTRY } from "@/devnet/registry-labels";
 import { sleep } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
@@ -92,6 +94,7 @@ async function discriminator(name: string): Promise<Uint8Array> {
   return new Uint8Array(hash).slice(0, 8);
 }
 
+/// `open` also labels the vault "my vault" in the vault's own book, through the registry.
 async function openInstruction(payer: string, bunker: Bunker): Promise<Instruction> {
   return {
     program: BUNKER_PROGRAM,
@@ -100,6 +103,9 @@ async function openInstruction(payer: string, bunker: Bunker): Promise<Instructi
       { address: bunker.bunker, signer: false, writable: true },
       { address: SYSTEM_PROGRAM, signer: false, writable: false },
       { address: SLOT_HASHES, signer: false, writable: false },
+      { address: bunker.vault, signer: false, writable: false },
+      { address: bunker.book, signer: false, writable: true },
+      { address: REGISTRY, signer: false, writable: false },
     ],
     data: Uint8Array.from([...(await discriminator("open")), ...fromBase58(bunker.owner)]),
   };
