@@ -123,6 +123,15 @@ impl<'d> LandedCall<'d> {
         self.book
     }
 
+    /// The label that a hinted entry of the call's book in `chain` gives `address`.
+    pub fn hinted_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
+        let book = chain.account(&self.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
+        let labels = sdp_intents_spec::labels::Labels::parse(book.data).ok()?;
+        let entry = self.hints.as_ref()?.iter().find_map(|hint| labels.hinted(*hint, address))?;
+
+        entry.label().ok().map(ToOwned::to_owned)
+    }
+
     fn verify(data: &'d [u8], accounts: Vec<AccountMeta>) -> Result<Self, VerifyError> {
         let arguments = VerifyArgsView::parse(data).map_err(|_| VerifyError::BadVerifyIntent(0))?;
 

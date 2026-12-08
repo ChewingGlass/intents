@@ -154,11 +154,13 @@ impl BunkerCall {
             }
         }
 
-        let rent = check
-            .accounts
-            .get(1)
-            .filter(|payer| payer.address == addresses.vault)
-            .map(|_| sdp_intents_bunker_text::BunkerRent { max_lamports: check.rent_cap_lamports });
+        let rent = check.accounts.get(1).filter(|payer| payer.address == addresses.vault).map(|_| {
+            sdp_intents_bunker_text::BunkerRent {
+                max_lamports: check.rent_cap_lamports,
+                vault: &addresses.vault,
+                vault_label: intent.labels.as_ref().and_then(|labels| labels.owner_label.as_deref()),
+            }
+        });
 
         let issued_at = start_within(state.issued_at, check.expires_at, state.maximum);
         let window = MessageWindow::new(issued_at, check.expires_at, issued_at, state.maximum)
@@ -360,7 +362,7 @@ mod tests {
     #[test]
     fn a_plan_may_print_only_the_vaults_book() {
         let vault = Address([7; 32]);
-        let labels = |book| PlannedLabels { book, hints: vec![0] };
+        let labels = |book| PlannedLabels { book, hints: vec![0], owner_label: None };
         let own = labels_address(&vault, "").unwrap();
         let foreign = labels_address(&Address([8; 32]), "").unwrap();
 

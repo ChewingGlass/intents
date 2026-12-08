@@ -1083,6 +1083,8 @@ with no data, holds the funds, and anyone sends and pays.
 3. After a blank line, the suffix names the rent that the vault pays when it pays any, a relay's
    fee, `Network: <cluster>`, `Nonce:`, and `Valid:`, one per line. The nonce derives from the
    bunker's address, so the text names the bunker without a line of its own.
+   The rent line names the vault as the registry's part does: by the label of the hinted entry
+   of the vault's own book that names the vault, or else by its address. The planner hints that entry.
    The bunker reads the nonce from its state. The nonce increases after authorization, so the text runs once.
 4. Clock must be at or after the signed start and strictly before expiry. The duration must not exceed the wallet policy.
    The default maximum is 300 seconds. The owner can set another positive duration, including 86,400 seconds.
@@ -1628,7 +1630,7 @@ add: interface:chewing.glass/token.transfer@^1
 add: impl:chewing.glass/orca.whirlpools.swap@1.0.4
 mode: narrow only. Only the intents in the scope run. Entries can only be removed.
 The scope then has 2 entries.
-Rent: up to 0.00089088 SOL from your vault
+Rent: up to 0.00089088 SOL from the vault
 
 Network: Devnet
 Nonce: <epoch nonce>

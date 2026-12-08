@@ -1,3 +1,5 @@
+use alloc::borrow::ToOwned;
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use pinocchio::cpi::{get_return_data, invoke_signed_with_slice, Seed, Signer};
@@ -5,8 +7,9 @@ use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
+use sdp_intents_spec::labels::Labels;
 use sdp_intents_spec::verify_args::SnapshotPlace;
-use sdp_intents_spec::ASSERT_INTENT;
+use sdp_intents_spec::{Address as SpecAddress, ASSERT_INTENT};
 
 use crate::check_data::CheckData;
 use crate::fresh::FreshAccount;
@@ -101,6 +104,25 @@ impl<'a> InnerIntent<'a> {
 
         (rent_payer.address() == self.signer.address())
             .then_some(PdaRentAllowance { payer: *self.signer.address(), max_lamports: self.data.rent_cap_lamports })
+    }
+
+    /// The label that a hinted entry of the PDA's own book gives the PDA. The registry prints it in
+    /// place of the PDA's address, so the program's own lines can name the PDA the same way.
+    pub fn signer_label(&self) -> Result<Option<String>, InnerError> {
+        let Some(book) = self.data.book else { return Ok(None) };
+        let Some(account) = self.accounts.iter().find(|account| account.address().to_bytes() == book) else {
+            return Ok(None);
+        };
+
+        if !account.owned_by(&REGISTRY) {
+            return Ok(None);
+        }
+
+        let data = account.try_borrow().map_err(|_| InnerError::BadData)?;
+        let labels = Labels::parse(&data).map_err(|_| InnerError::BadData)?;
+        let signer = SpecAddress(self.signer.address().to_bytes());
+
+        Ok(labels.hinted_label(self.data.hints, &signer).map(ToOwned::to_owned))
     }
 
     /// The check's expiry, which a signed text names.

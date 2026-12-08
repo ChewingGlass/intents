@@ -2,7 +2,7 @@
 // text format writes (`crates/bunker-text`). The page shows them beside the text, which states them.
 
 const RELAY = /^Relay: (.+) to \S+$/m;
-const RENT = /^Rent: up to (\d+(?:\.\d+)? SOL) from your vault$/m;
+const RENT = /^Rent: up to (\d+(?:\.\d+)? SOL) from .+$/m;
 const VALID =
   /^Valid: (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2}) to (?:(\d{4}-\d{2}-\d{2}) )?(\d{2}:\d{2}:\d{2}) UTC$/m;
 

@@ -3,7 +3,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::num::NonZeroU32;
-use sdp_intents_render::{network_name, utc_time};
+use sdp_intents_render::{base58, network_name, utc_time};
 
 use crate::{BunkerRent, RelayFee};
 use sdp_intents_spec::{Address, SpecError};
@@ -105,7 +105,7 @@ pub fn bunker_message_suffix(
     cluster: &str,
     nonce: &LaneNonce,
     window: MessageWindow,
-    rent: Option<&BunkerRent>,
+    rent: Option<&BunkerRent<'_>>,
     fee: Option<&RelayFee>,
     execution: &crate::ExecutionCommitment,
 ) -> String {
@@ -123,11 +123,19 @@ pub fn bunker_message_suffix(
     format!("\n\n{}", lines.join("\n"))
 }
 
-/// A settings change moves the epoch, so it cancels every text that has not run.
-pub fn bunker_settings_text(cluster: &str, nonce: &EpochNonce, maximum: MessageAge, window: MessageWindow) -> String {
+/// A settings change moves the epoch, so it cancels every text that has not run. No book labels the
+/// vault here, so the text names it by its address.
+pub fn bunker_settings_text(
+    cluster: &str,
+    vault: &Address,
+    nonce: &EpochNonce,
+    maximum: MessageAge,
+    window: MessageWindow,
+) -> String {
     format!(
-        "set maximum message lifetime to {} seconds for your vault and cancel every unexecuted text\n\nNetwork: {}\nNonce: {}\n{}",
+        "set maximum message lifetime to {} seconds for vault {} and cancel every unexecuted text\n\nNetwork: {}\nNonce: {}\n{}",
         maximum.seconds(),
+        base58(vault),
         network_name(cluster),
         nonce.text(),
         window.text()
@@ -159,15 +167,17 @@ impl CancelScope {
     }
 }
 
-/// A cancel has no window. It stays valid until the nonce that it names moves.
-pub fn bunker_cancel_text(cluster: &str, scope: &CancelScope) -> String {
+/// A cancel has no window. It stays valid until the nonce that it names moves. It names the vault by
+/// its address.
+pub fn bunker_cancel_text(cluster: &str, vault: &Address, scope: &CancelScope) -> String {
     let what = match scope {
         CancelScope::All(_) => String::new(),
         CancelScope::Lane(nonce) => format!(" in lane {}", nonce.lane.get()),
     };
 
     format!(
-        "cancel every unexecuted text{what} of your vault\n\nNetwork: {}\nNonce: {}",
+        "cancel every unexecuted text{what} of vault {}\n\nNetwork: {}\nNonce: {}",
+        base58(vault),
         network_name(cluster),
         scope.nonce_text()
     )
@@ -236,12 +246,15 @@ mod tests {
     fn the_suffix_names_the_network_the_nonce_and_the_window() {
         let nonce = BunkerNonces::opened(&Address([3; 32]), &[4; 32]).lane_nonce(Lane::try_from(0).unwrap());
         let window = MessageWindow::new(1_796_398_000, 1_796_398_300, 1_796_398_000, MessageAge::DEFAULT).unwrap();
-        let nothing = BunkerRent { max_lamports: 0 };
-        let some = BunkerRent { max_lamports: 2_039_280 };
+        let vault = Address([5; 32]);
+        let nothing = BunkerRent { max_lamports: 0, vault: &vault, vault_label: Some("my vault") };
+        let some = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: Some("my vault") };
+        let unlabeled = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: None };
 
         let execution = crate::ExecutionCommitment::new(b"execution", &[], None).unwrap();
         let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None, &execution);
         let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None, &execution);
+        let addressed = bunker_message_suffix("devnet", &nonce, window, Some(&unlabeled), None, &execution);
 
         assert_eq!(
             plain,
@@ -251,7 +264,9 @@ mod tests {
                 execution.line()
             )
         );
-        assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from your vault\nNetwork: Devnet\n"), "{rented}");
+        assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from my vault\nNetwork: Devnet\n"), "{rented}");
+        let from_address = format!("\n\nRent: up to 0.00203928 SOL from {}\nNetwork: Devnet\n", base58(&vault));
+        assert!(addressed.starts_with(&from_address), "{addressed}");
     }
 
     #[test]

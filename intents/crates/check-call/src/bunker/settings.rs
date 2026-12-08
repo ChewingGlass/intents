@@ -18,6 +18,7 @@ pub fn settings_call(settings: &Settings<'_>) -> Result<BunkerCall, String> {
     let addresses = addresses(settings.owner)?;
     let text = sdp_intents_bunker_text::bunker_settings_text(
         settings.cluster,
+        &addresses.vault,
         &settings.nonce,
         settings.maximum,
         settings.window,

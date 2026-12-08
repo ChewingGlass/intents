@@ -151,7 +151,7 @@ fn the_scope_text_names_every_change() {
              add: impl:chewing.glass/orca.whirlpools.swap@1.0.4\n\
              mode: narrow only. Only the intents in the scope run. Entries can only be removed.\n\
              The scope then has 2 entries.\n\
-             Rent: up to 0.00089088 SOL from your vault\n\n\
+             Rent: up to 0.00089088 SOL from the vault\n\n\
              Network: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC",
             base58(&Address([9; 32])),
             nonce.text()
@@ -165,7 +165,7 @@ fn the_scope_text_names_every_change() {
     let open = ScopeEdit { add: &[], remove: &[], mode: ScopeMode::Open };
     let effect = ScopeEffect { entries_after: 0, rent: ScopeRent::Refund(5) };
     let text = bunker_scope_text("devnet", &Address([9; 32]), &open, effect, &nonce, window);
-    assert!(text.contains("\nThe scope then has 0 entries.\nRent: at least 0.000000005 SOL back to your vault"));
+    assert!(text.contains("\nThe scope then has 0 entries.\nRent: at least 0.000000005 SOL back to the vault"));
 }
 
 #[test]

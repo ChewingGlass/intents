@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_cancel_text, CancelScope};
+use sdp_intents_spec::Address as SpecAddress;
 
 use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED};
 use crate::{BunkerError, CLUSTER};
@@ -27,7 +28,8 @@ impl Cancel {
     pub fn handler(ctx: &mut Context<Self>, args: &CancelArgs) -> Result<()> {
         let accounts = &mut ctx.accounts;
         let scope = CancelScope::of(&accounts.bunker.nonces(), args.lane).map_err(|_| BunkerError::BadLane)?;
-        let text = bunker_cancel_text(CLUSTER, &scope);
+        let vault = SpecAddress(accounts.vault.address().to_bytes());
+        let text = bunker_cancel_text(CLUSTER, &vault, &scope);
         brine_ed25519::verify_strict(&accounts.bunker.owner, &args.signature, &[text.as_bytes()])
             .map_err(|_| BunkerError::WrongSignature)?;
 

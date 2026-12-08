@@ -1,5 +1,6 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_settings_text, MessageAge};
+use sdp_intents_spec::Address as SpecAddress;
 
 use crate::state::{Bunker, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 use crate::{policy, BunkerError, CLUSTER};
@@ -34,7 +35,8 @@ impl Configure {
         let current = MessageAge::stored(u32::from_le_bytes(accounts.lookup.max_message_age_seconds));
         let window = policy::window(args.issued_at, args.expires_at, current)?;
         let nonce = accounts.bunker.nonces().epoch_nonce();
-        let text = bunker_settings_text(CLUSTER, &nonce, maximum, window);
+        let vault = SpecAddress(accounts.vault.address().to_bytes());
+        let text = bunker_settings_text(CLUSTER, &vault, &nonce, maximum, window);
         brine_ed25519::verify_strict(&accounts.bunker.owner, &args.signature, &[text.as_bytes()])
             .map_err(|_| BunkerError::WrongSignature)?;
         accounts.bunker.epoch = nonce.next(&args.signature);

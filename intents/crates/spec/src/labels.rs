@@ -134,6 +134,17 @@ impl<'a> Labels<'a> {
         self.entries.get(usize::from(index)).filter(|entry| entry.address == *address)
     }
 
+    /// The label of the hinted entry that names `address`. `hints` are a check's hints, each a
+    /// little-endian `u16`, which the registry reads and refuses when bytes are left over.
+    pub fn hinted_label(&self, hints: &[u8], address: &Address) -> Option<&'a str> {
+        let (hints, _) = hints.as_chunks::<2>();
+
+        hints
+            .iter()
+            .find_map(|hint| self.hinted(u16::from_le_bytes(*hint), address))
+            .and_then(|entry| entry.label().ok())
+    }
+
     pub fn find(&self, address: &Address) -> Option<(u16, &'a LabelV1)> {
         let position = self.entries.iter().position(|entry| entry.address == *address)?;
 
@@ -286,6 +297,9 @@ mod tests {
         assert_eq!(labels.kind(entry), Ok("mint"));
         assert!(labels.hinted(0, &Address([2; 32])).is_none());
         assert!(labels.hinted(1, &usdc).is_none());
+        assert_eq!(labels.hinted_label(&[1, 0, 0, 0], &usdc), Some("USDC"));
+        assert_eq!(labels.hinted_label(&[1, 0], &usdc), None);
+        assert_eq!(labels.hinted_label(&[], &usdc), None);
     }
 
     #[test]

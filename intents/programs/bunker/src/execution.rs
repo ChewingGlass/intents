@@ -1,6 +1,7 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, Lane, LaneNonce};
 use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy};
+use sdp_intents_spec::Address as SpecAddress;
 
 use crate::fee::RelayPayment;
 use crate::policy;
@@ -29,10 +30,20 @@ impl Execution<'_> {
         let bump = [self.vault_bump];
         let vault_seeds = [VAULT_SEED, owner.as_ref(), &bump];
         let vault = PdaSigner::new(&vault_seeds, &crate::ID).map_err(ProgramError::from)?;
+        let vault_address = SpecAddress(vault.address().to_bytes());
         let inner =
             InnerIntent::as_pda(remaining, &check.data, vault, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)
                 .map_err(ProgramError::from)?;
-        let rent = inner.rent_allowance().map(|rent| BunkerRent { max_lamports: rent.max_lamports });
+        let allowance = inner.rent_allowance();
+        let vault_label = match allowance {
+            Some(_) => inner.signer_label().map_err(ProgramError::from)?,
+            None => None,
+        };
+        let rent = allowance.map(|rent| BunkerRent {
+            max_lamports: rent.max_lamports,
+            vault: &vault_address,
+            vault_label: vault_label.as_deref(),
+        });
         let maximum = policy::maximum(self.wallet_lookup.account(), &owner)?;
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);

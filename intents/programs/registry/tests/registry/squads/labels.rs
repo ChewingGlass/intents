@@ -185,6 +185,33 @@ fn the_first_text_of_a_new_vault_names_it_my_vault() {
     assert_eq!(lamports(&setup.svm, &to), SOL);
 }
 
+/// The bunker's rent line names the vault by the label of its book, as the registry's part does.
+#[test]
+fn the_rent_line_names_the_vault_by_its_books_label() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let vault = setup.voter;
+    let interface = read("interfaces/labels.add").unwrap();
+    let implementation = read("implementations/sdp.labels.add").unwrap();
+    let bob = Address::new_unique();
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
+             "implementation": "chewing.glass/sdp.labels.add@^1",
+             "inputs": {{ "owner": "{vault}", "addresses": ["{bob}"], "labels": ["Bob"], "kinds": ["wallet"] }} }}"#
+    );
+    let documents = compile(&setup.organization, &interface, &implementation, &intent, &relayer.pubkey())
+        .unwrap()
+        .with_rent_payer(&vault);
+    let book = registry_client::labels_address(&spec_address(&vault), "").unwrap();
+    let request = PlanRequest { labels: Some(book), ..documents.request() };
+    let plan = sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
+
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let rent = call.text.lines().find(|line| line.starts_with("Rent: up to ")).unwrap_or_default();
+    assert!(rent.ends_with(" SOL from my vault"), "{}", call.text);
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+}
+
 /// An older vault's book lacks the entry that `open` now writes. Its owner adds `my vault` with
 /// `labels.add`, and the planner fails the add for any other address.
 #[test]

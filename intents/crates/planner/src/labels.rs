@@ -55,23 +55,28 @@ pub(crate) fn book_owner(book: &Address, signers: &[Address]) -> Option<Address>
 }
 
 /// The hints for `text`, which rendered with the book's `entries` from [`book_names`]: each entry
-/// whose label the text holds.
+/// whose label the text holds, and the entry that labels the book's owner. A bunker prints that
+/// label in its own lines after the text (`BunkerRent` of `sdp-intents-bunker-text`).
 pub(crate) fn planned_labels(book: Option<&Address>, entries: &[Name], text: &str) -> Option<PlannedLabels> {
+    let names_owner = |name: &Name| name.source.book_owner() == Some(&name.address);
     let hints: Vec<u16> = entries
         .iter()
         .zip(0u16..)
-        .filter(|(name, _)| text.contains(name.label.as_str()))
+        .filter(|(name, _)| text.contains(name.label.as_str()) || names_owner(name))
         .map(|(_, hint)| hint)
         .collect();
+    let owner_label = entries.iter().find(|name| names_owner(name)).map(|name| name.label.clone());
 
-    Some(PlannedLabels { book: *book?, hints })
+    Some(PlannedLabels { book: *book?, hints, owner_label })
 }
 
-/// The book that an intent's message took labels from, and the index of each entry that it used.
+/// The book that an intent's message took labels from, the index of each entry that it used, and
+/// the label that a hinted entry gives the book's owner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlannedLabels {
     pub book: Address,
     pub hints: Vec<u16>,
+    pub owner_label: Option<String>,
 }
 
 impl PlannedLabels {
@@ -102,5 +107,20 @@ mod tests {
         assert_eq!(PlannedLabels::check_argument(Some(&labels)).len(), 34);
         assert_eq!(planned_labels(Some(&book), &names, "nothing").map(|labels| labels.hints), Some(Vec::new()));
         assert!(planned_labels(None, &names, "USDC").is_none());
+    }
+
+    #[test]
+    fn hints_the_entry_that_labels_the_books_owner() {
+        let owner = Address([8; 32]);
+        let names = [
+            Name { address: Address([1; 32]), label: "USDC".to_owned(), source: NameSource::SignersBook { owner } },
+            Name { address: owner, label: "my vault".to_owned(), source: NameSource::SignersBook { owner } },
+        ];
+
+        let labels = planned_labels(Some(&Address([9; 32])), &names, "transfer 1 USDC to someone").unwrap();
+        assert_eq!(labels.hints, [0, 1]);
+        assert_eq!(labels.owner_label.as_deref(), Some("my vault"));
+        let unnamed = planned_labels(Some(&Address([9; 32])), &names[..1], "nothing").unwrap();
+        assert_eq!(unnamed.owner_label, None);
     }
 }

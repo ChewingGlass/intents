@@ -197,39 +197,54 @@ impl Draft {
         }
 
         let window = state.window(self.issued_at, call.expires_at())?;
-        let rent = BunkerRent { max_lamports: call.check_rent_cap() };
         let fee = relay_fee(request, relay, transaction.signers().len())?;
-        let suffix =
-            bunker_message_suffix(state.cluster, &self.nonce, window, Some(&rent), fee.as_ref(), check_commitment);
         let mut accounts = AccountMap::default();
         for (address, account) in &state.input.accounts {
             accounts.insert_fetched(&[*address], vec![account.clone()]);
         }
 
-        match render_review_call(call, &accounts, state.addresses.vault).map_err(error)? {
+        let vault = state.addresses.vault;
+        match render_review_call(call, &accounts, vault).map_err(error)? {
             LandedCallStep::Fetch(addresses) => Ok(Review::Fetch(state.missing(addresses))),
-            LandedCallStep::Done(rendered) => Ok(Review::Done(json!({
-                "text": format!("{}{suffix}", rendered.text),
-                "nonce": self.nonce.text(),
-                "display": rendered.display,
-                "guarantees": rendered.guarantees.iter().cloned().chain(check_commitment.price_lines()).collect::<Vec<_>>(),
-                "keptOutputs": rendered.kept_outputs.iter().map(|entry| json!({
-                    "name": entry.name, "kind": entry.kind, "value": entry.value,
-                })).collect::<Vec<_>>(),
-                "commitment": commitment(transaction)?,
-                "coSigners": co_signers.iter().map(base58).collect::<Vec<_>>(),
-                "movements": rendered.movements.iter().map(|movement| json!({
-                    "direction": match movement.direction {
-                        MovementDirection::Gives => "gives",
-                        MovementDirection::Gets => "gets",
-                    },
-                    "condition": movement.condition,
-                    "mint": base58(&movement.mint),
-                    "mintReference": movement.mint_reference,
-                    "amount": movement.amount.to_string(),
-                    "decimals": movement.decimals,
-                })).collect::<Vec<_>>(),
-            }))),
+            LandedCallStep::Done(rendered) => {
+                let vault_label = call.hinted_label(&accounts, &vault);
+                let rent = BunkerRent {
+                    max_lamports: call.check_rent_cap(),
+                    vault: &vault,
+                    vault_label: vault_label.as_deref(),
+                };
+                let suffix = bunker_message_suffix(
+                    state.cluster,
+                    &self.nonce,
+                    window,
+                    Some(&rent),
+                    fee.as_ref(),
+                    check_commitment,
+                );
+
+                Ok(Review::Done(json!({
+                    "text": format!("{}{suffix}", rendered.text),
+                    "nonce": self.nonce.text(),
+                    "display": rendered.display,
+                    "guarantees": rendered.guarantees.iter().cloned().chain(check_commitment.price_lines()).collect::<Vec<_>>(),
+                    "keptOutputs": rendered.kept_outputs.iter().map(|entry| json!({
+                        "name": entry.name, "kind": entry.kind, "value": entry.value,
+                    })).collect::<Vec<_>>(),
+                    "commitment": commitment(transaction)?,
+                    "coSigners": co_signers.iter().map(base58).collect::<Vec<_>>(),
+                    "movements": rendered.movements.iter().map(|movement| json!({
+                        "direction": match movement.direction {
+                            MovementDirection::Gives => "gives",
+                            MovementDirection::Gets => "gets",
+                        },
+                        "condition": movement.condition,
+                        "mint": base58(&movement.mint),
+                        "mintReference": movement.mint_reference,
+                        "amount": movement.amount.to_string(),
+                        "decimals": movement.decimals,
+                    })).collect::<Vec<_>>(),
+                })))
+            }
         }
     }
 }

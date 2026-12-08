@@ -80,7 +80,10 @@ fn cancel_text_uses_the_configured_network_and_the_owners_chain_nonce() {
         owner_review_json(&encoded(text.as_bytes(), &target)),
         json!({
             "reviewed": {
-                "text": format!("cancel every unexecuted text of your vault\n\nNetwork: Devnet\nNonce: {nonce}"),
+                "text": format!(
+                    "cancel every unexecuted text of vault {}\n\nNetwork: Devnet\nNonce: {nonce}",
+                    base58(&addresses.vault)
+                ),
                 "nonce": nonce,
             }
         })

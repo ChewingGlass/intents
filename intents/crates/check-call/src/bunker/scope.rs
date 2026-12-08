@@ -128,7 +128,7 @@ mod tests {
         };
         let call = scope_call(&change).unwrap();
         assert!(call.text.contains("\nadd: org:ore.com\n"), "{}", call.text);
-        assert!(call.text.contains("Rent: up to 0.00089088 SOL from your vault"), "{}", call.text);
+        assert!(call.text.contains("Rent: up to 0.00089088 SOL from the vault"), "{}", call.text);
 
         let payer = Address([9; 32]);
         let mut instruction = call.instructions[0].clone();

@@ -398,8 +398,8 @@ impl ScopeRent {
 
         match self {
             Self::Unchanged => None,
-            Self::Charge(lamports) => Some(format!("Rent: up to {} SOL from your vault", sol(lamports))),
-            Self::Refund(lamports) => Some(format!("Rent: at least {} SOL back to your vault", sol(lamports))),
+            Self::Charge(lamports) => Some(format!("Rent: up to {} SOL from the vault", sol(lamports))),
+            Self::Refund(lamports) => Some(format!("Rent: at least {} SOL back to the vault", sol(lamports))),
         }
     }
 }

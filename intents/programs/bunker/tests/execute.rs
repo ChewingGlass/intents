@@ -111,7 +111,7 @@ impl Bunker {
             Some(lane) => CancelScope::Lane(nonces.lane_nonce(Lane::try_from(lane).map_err(debug)?)),
         };
         let vault = self.pda(VAULT_SEED);
-        let text = bunker_cancel_text("mainnet", &scope);
+        let text = bunker_cancel_text("mainnet", &sdp_intents_spec::Address(vault.to_bytes()), &scope);
         let args = bunker::CancelArgs { lane, signature: signer.sign_message(text.as_bytes()).into() };
 
         Ok(Instruction {
@@ -237,7 +237,9 @@ impl Bunker {
         let window = MessageWindow::new(now, now.checked_add(60).ok_or("time overflow")?, now, MessageAge::DEFAULT)
             .map_err(debug)?;
         let vault = self.pda(VAULT_SEED);
-        let text = bunker_settings_text("mainnet", &nonce, MessageAge::try_from(maximum).map_err(debug)?, window);
+        let maximum_age = MessageAge::try_from(maximum).map_err(debug)?;
+        let text =
+            bunker_settings_text("mainnet", &sdp_intents_spec::Address(vault.to_bytes()), &nonce, maximum_age, window);
         let signature = signer.sign_message(text.as_bytes()).into();
         let args = bunker::ConfigureArgs {
             max_message_age_seconds: maximum,

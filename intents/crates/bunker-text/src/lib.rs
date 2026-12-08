@@ -113,16 +113,22 @@ impl RelayFee {
     }
 }
 
-/// The most rent that the vault pays for the text's new accounts.
-pub struct BunkerRent {
+/// The most rent that the vault pays for the text's new accounts. `vault_label` is the label that
+/// a hinted entry of the vault's own book gives the vault. The registry's part of the text prints
+/// that label in place of the address, so the rent line does too.
+pub struct BunkerRent<'a> {
     pub max_lamports: u64,
+    pub vault: &'a Address,
+    pub vault_label: Option<&'a str>,
 }
 
-impl BunkerRent {
+impl BunkerRent<'_> {
     /// No line when the vault pays nothing.
     fn line(&self) -> Option<String> {
         (self.max_lamports > 0).then(|| {
-            format!("Rent: up to {} SOL from your vault", with_decimals(self.max_lamports.to_string(), Some(9)))
+            let vault = self.vault_label.map_or_else(|| base58(self.vault), ToString::to_string);
+
+            format!("Rent: up to {} SOL from {vault}", with_decimals(self.max_lamports.to_string(), Some(9)))
         })
     }
 }

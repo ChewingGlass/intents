@@ -296,7 +296,8 @@ fn frozen_refuses_everything_but_cancel() -> Tested {
     }
 
     let before = bunker.nonces()?;
-    let text = bunker_cancel_text("mainnet", &CancelScope::All(before.epoch_nonce()));
+    let vault = sdp_intents_spec::Address(bunker.pda(VAULT_SEED).to_bytes());
+    let text = bunker_cancel_text("mainnet", &vault, &CancelScope::All(before.epoch_nonce()));
     let args = bunker::CancelArgs { lane: None, signature: bunker.owner.sign_message(text.as_bytes()).into() };
     let cancel = Instruction {
         program_id: bunker::ID,
