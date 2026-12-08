@@ -531,7 +531,7 @@ const FLOWS = {
         },
       ]),
     );
-    const addsInFull = labelsAdd.message.includes(`label ${USDC}, ${receiver.address} as "USDC", "Receiver"`);
+    const addsInFull = labelsAdd.message.includes(`label ${USDC}, ${receiver.address} as USDC, Receiver of kinds mint, wallet`);
     expect(addsInFull, `the message of labels.add shows each address in full${addsInFull ? "" : `:\n${labelsAdd.message}`}`);
     const book = await bookOf(SERVICE, sender.address, 2);
     expect(book.entries.length === 2, "the sender's book holds its 2 labels");

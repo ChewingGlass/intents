@@ -168,7 +168,7 @@ const addLabels = {
 };
 const labelsAdded = await send({ request: addLabels });
 console.log(`  text: ${labelsAdded.text}`);
-expect(labelsAdded.text.includes(`label ${USDC}, ${bob} as "USDC", "Bob"`), "the text of labels.add shows each address in full");
+expect(labelsAdded.text.includes(`label ${USDC}, ${bob} as USDC, Bob of kinds mint, wallet`), "the text of labels.add shows each address in full");
 const book = await bookOf(SERVICE, bunker.vault, 3);
 expect(book.address === bunker.book && book.entries.length === 3, "the vault's book holds my vault from open and its 2 labels");
 
