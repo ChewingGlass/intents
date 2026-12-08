@@ -4,7 +4,7 @@
   "id": "chewing.glass/squads.v4.proposals",
   "version": "1.1.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/multisig.proposals@^1.2",
+  "implements": "chewing.glass/multisig.proposals@^2",
   "annotations": {
     "window": "squads-builder reads the proposals of the last 20 transactions. A config proposal's change is in words, and a vault proposal's is empty.",
     "statuses": "active or approved.",
