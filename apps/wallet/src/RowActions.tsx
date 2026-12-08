@@ -46,8 +46,16 @@ function NameButton(props: { naming: RowAction; commands: RowCommands }) {
 
 /// A menu of the actions that the row's address fills. `hintLabel` also shows a quiet button for
 /// the first action that names the address, for an address that the own book does not label.
-export function RowActions(props: { row: RowAddress; commands: RowCommands; hintLabel: boolean }) {
-  const actions = rowActions(props.row, props.commands.context);
+/// `nameable: false` leaves out the actions that name the address, for a row such as native SOL.
+export function RowActions(props: {
+  row: RowAddress;
+  commands: RowCommands;
+  hintLabel: boolean;
+  nameable?: boolean;
+}) {
+  const actions = rowActions(props.row, props.commands.context).filter(
+    (offered) => props.nameable !== false || !offered.names
+  );
   const all = actions.map((offered) => offered.action);
   const naming = props.hintLabel ? actions.find((offered) => offered.names) : undefined;
   if (actions.length === 0) return null;
