@@ -109,7 +109,7 @@ pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Valu
     }
 
     let opened = state == Registration::LookupMissing;
-    let setup = setup_transaction(service, payer, &owner, opened).await?;
+    let setup = setup_transaction(service, payer, &owner, opened, execution).await?;
     let result = match execution {
         Execution::Wallet => SetupResult {
             signature: None,
@@ -187,9 +187,10 @@ async fn setup_transaction(
     payer: Address,
     owner: &Address,
     opened: bool,
+    execution: Execution,
 ) -> Result<WalletSetup, ServiceError> {
     let transaction = bunker::wallet_registration_transaction(payer, owner, opened).map_err(refused)?;
-    let recent = service.chain.latest_blockhash().await?;
+    let recent = execution.recent_blockhash(&service.chain).await?;
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[]).map_err(refused)?;
 
     Ok(WalletSetup { message, last_valid_block_height: recent.last_valid_block_height })

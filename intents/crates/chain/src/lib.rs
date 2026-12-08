@@ -56,7 +56,7 @@ pub const DEFAULT_MAX_AGE: Duration = Duration::from_millis(400);
 /// keeps most of its time to be signed.
 pub const BLOCKHASH_MAX_AGE: Duration = Duration::from_secs(2);
 
-/// A `confirmed` blockhash, and the last block height at which a transaction can use it.
+/// A recent blockhash and the last block height at which a transaction can use it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecentBlockhash {
     pub blockhash: Hash,
@@ -102,7 +102,8 @@ pub(crate) struct Inner {
     commands: Commands,
     simulator: Option<simulator::Simulator>,
     /// Held while a fetch runs, so that requests at once share one call.
-    blockhash: tokio::sync::Mutex<Option<CachedBlockhash>>,
+    confirmed_blockhash: tokio::sync::Mutex<Option<CachedBlockhash>>,
+    finalized_blockhash: tokio::sync::Mutex<Option<CachedBlockhash>>,
 }
 
 /// Where a simulation runs.

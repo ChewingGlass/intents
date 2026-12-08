@@ -35,7 +35,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: CancelRequest) 
     };
 
     let signature = owner_signature(&call, &identity.owner, &signature, "cancel")?;
-    let signed = SignedCall::compile(service, &call, &signature, &payer).await?;
+    let signed = SignedCall::compile(service, &call, &signature, &payer, authorization.execution).await?;
     match authorization.execution {
         Execution::Relay { .. } => {
             let bunker = bunker::addresses(&identity.owner).map_err(invalid)?.bunker;

@@ -7,6 +7,8 @@ mod signed;
 
 use serde::{Deserialize, Serialize};
 
+use sdp_intents_chain::{CachedRpc, ChainError, RecentBlockhash};
+
 use crate::error::ServiceError;
 use crate::Service;
 
@@ -28,6 +30,15 @@ pub(crate) enum Execution {
     Relay {
         relay: Relay,
     },
+}
+
+impl Execution {
+    pub(crate) async fn recent_blockhash(self, chain: &CachedRpc) -> Result<RecentBlockhash, ChainError> {
+        match self {
+            Self::Wallet => chain.latest_blockhash().await,
+            Self::Relay { relay: Relay::LocalKora } => chain.latest_finalized_blockhash().await,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

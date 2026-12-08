@@ -50,7 +50,8 @@ impl CachedRpc {
             commands: Commands::new(),
             simulator: (config.simulate_in == SimulateIn::Process)
                 .then(|| simulator::Simulator::new(config.limits.simulator_bytes)),
-            blockhash: tokio::sync::Mutex::new(None),
+            confirmed_blockhash: tokio::sync::Mutex::new(None),
+            finalized_blockhash: tokio::sync::Mutex::new(None),
         };
 
         let inner = Arc::new(inner);
@@ -83,7 +84,20 @@ impl CachedRpc {
 
     /// A `confirmed` blockhash, as a signer needs, at most [`BLOCKHASH_MAX_AGE`] old.
     pub async fn latest_blockhash(&self) -> Result<RecentBlockhash, ChainError> {
-        let mut cached = self.inner.blockhash.lock().await;
+        self.blockhash(&self.inner.confirmed_blockhash, CommitmentConfig::confirmed()).await
+    }
+
+    /// Kora simulates with the exact hash. A finalized hash gives its RPC more time to see it.
+    pub async fn latest_finalized_blockhash(&self) -> Result<RecentBlockhash, ChainError> {
+        self.blockhash(&self.inner.finalized_blockhash, CommitmentConfig::finalized()).await
+    }
+
+    async fn blockhash(
+        &self,
+        cache: &tokio::sync::Mutex<Option<CachedBlockhash>>,
+        commitment: CommitmentConfig,
+    ) -> Result<RecentBlockhash, ChainError> {
+        let mut cached = cache.lock().await;
 
         if let Some(cached) = cached.as_ref().filter(|cached| cached.read_at.elapsed() < BLOCKHASH_MAX_AGE) {
             return Ok(cached.recent);
@@ -91,8 +105,7 @@ impl CachedRpc {
 
         let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetLatestBlockhash, 1)?);
         let read_at = Instant::now();
-        let (blockhash, last_valid_block_height) =
-            client.get_latest_blockhash_with_commitment(CommitmentConfig::confirmed()).await?;
+        let (blockhash, last_valid_block_height) = client.get_latest_blockhash_with_commitment(commitment).await?;
         let recent = RecentBlockhash { blockhash, last_valid_block_height };
         *cached = Some(CachedBlockhash { read_at, recent });
 

@@ -34,9 +34,10 @@ impl SignedCall {
         call: &BunkerCall,
         signature: &OwnerSignature<'_>,
         payer: &Address,
+        execution: Execution,
     ) -> Result<Self, ServiceError> {
         let transaction = bunker::signed_transaction(call, signature, payer).map_err(invalid)?;
-        let recent = service.chain.latest_blockhash().await?;
+        let recent = execution.recent_blockhash(&service.chain).await?;
         let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[]).map_err(invalid)?;
 
         Ok(Self { message, last_valid_block_height: recent.last_valid_block_height })

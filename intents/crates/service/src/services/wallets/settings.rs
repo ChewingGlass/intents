@@ -67,7 +67,7 @@ async fn submit(
     signature: &SignedText,
 ) -> Result<Value, ServiceError> {
     let signature = owner_signature(call, settings.owner, signature, "settings change")?;
-    let signed = SignedCall::compile(service, call, &signature, &payer).await?;
+    let signed = SignedCall::compile(service, call, &signature, &payer, execution).await?;
     match execution {
         Execution::Relay { .. } => {
             let addresses = bunker::addresses(settings.owner).map_err(invalid)?;

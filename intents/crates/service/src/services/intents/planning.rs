@@ -97,7 +97,8 @@ pub(super) async fn signed_text(
         .as_ref()
         .ok_or_else(|| ServiceError::invalid_request("the text has no resolved wallet"))?
         .owner();
-    let signed = crate::bunker::signed_step(service, &unsigned.text, owner, signature, &fee_payer).await?;
+    let signed =
+        crate::bunker::signed_step(service, &unsigned.text, owner, signature, &fee_payer, progress.execution).await?;
     let step = sign_step(signed.json, &unsigned.steps);
     let signatures = match progress.execution {
         Execution::Wallet => Vec::new(),

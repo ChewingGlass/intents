@@ -18,6 +18,7 @@ use sdp_intents_spec::Address;
 use crate::error::ServiceError;
 use crate::intents::progress::TextStep;
 use crate::owner_signature::SignedText;
+use crate::wallets::Execution;
 use crate::Service;
 
 /// The owner's bunker: its account, its vault, and each lane's nonce. Before `open` it has no
@@ -216,6 +217,7 @@ pub(crate) async fn signed_step(
     owner: &Address,
     signed: &SignedText,
     fee_payer: &str,
+    execution: Execution,
 ) -> Result<SignedStep, ServiceError> {
     let fee_payer = address(Some(&json!(fee_payer)), "payers.fee")?;
     let call = call_of(&text.call)?;
@@ -223,7 +225,7 @@ pub(crate) async fn signed_step(
         .verified(owner, &call.text, "the signature is not the owner's signature of the text")
         .map_err(refused)?;
     let transaction = bunker::signed_transaction(&call, &signature, &fee_payer).map_err(refused)?;
-    let recent = service.chain.latest_blockhash().await?;
+    let recent = execution.recent_blockhash(&service.chain).await?;
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[])
         .map_err(|error| refused(error.to_string()))?;
     let fee_payer_signer = json!({ "address": base58(&fee_payer), "role": "payer:fee" });
@@ -361,8 +363,16 @@ mod tests {
         let signature = bs58::encode(owner.sign_message(b"launch").as_ref()).into_string();
         let signature = SignedText::read(&signature, None).unwrap();
 
-        let signed =
-            signed_step(&service, &text, &address(&owner), &signature, &base58(&address(&fee_payer))).await.unwrap();
+        let signed = signed_step(
+            &service,
+            &text,
+            &address(&owner),
+            &signature,
+            &base58(&address(&fee_payer)),
+            Execution::Wallet,
+        )
+        .await
+        .unwrap();
 
         assert_eq!(
             signed.json["signers"],
@@ -383,7 +393,15 @@ mod tests {
         let signature = bs58::encode(owner.sign_message(b"launch").as_ref()).into_string();
         let signature = SignedText::read(&signature, None).unwrap();
 
-        let refused = signed_step(&service, &text, &address(&owner), &signature, &base58(&address(&fee_payer))).await;
+        let refused = signed_step(
+            &service,
+            &text,
+            &address(&owner),
+            &signature,
+            &base58(&address(&fee_payer)),
+            Execution::Wallet,
+        )
+        .await;
 
         assert!(refused.is_err());
     }
