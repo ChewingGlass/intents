@@ -3041,7 +3041,9 @@ reads them. The postconditions bound every value, whatever its source.
 ]
 ```
 
-1. `from`: the client fills the input from that read's output and never asks the person.
+1. `from`: the client fills the input from that read's output and never asks the person. An
+   economic bound, such as a `quote` output or an amount, is the exception. The person states it,
+   and the client offers the read's output as a suggestion that the person accepts.
 2. `default`: the client fills the input and offers it as an option that the person can change. A
    default is a literal or another input of the same type.
 3. `new`: the client makes a fresh key for the input. Only a signer address takes it.
@@ -3201,6 +3203,7 @@ A withheld or inconsistent response prevents confirmation. A compromised RPC can
 The signing wallet keeps its own fee ceiling and checks the network quote for the final message.
 The API proxy returns JSON with headers that prohibit document execution. The API service can still fail or withhold data.
 An external quote can assist review. The signing request requires an explicit minimum output.
+The wallet offers the quote as a row that the person accepts into the command.
 The flow service requires matching transaction history before it marks a submitted attempt complete.
 An expired attempt with unknown history remains unresolved. The caller must retain its progress and transaction signature.
 A caller can still change its own progress. Onchain checks and local signing review constrain the resulting transactions.

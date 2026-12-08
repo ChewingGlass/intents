@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { CommandContext, Scope } from "#/context";
 import type { Offered, OfferedImplementation } from "#/model/offered";
 import type { CommandWallet } from "#/model/wallet";
+import { NO_QUOTES } from "#/quotes";
 import { testWallet } from "#/test/wallet";
 
 const INTERFACES = import.meta.glob(
@@ -152,6 +153,7 @@ export function testContext(
     scope,
     matches,
     fits: new Map(),
+    quotes: NO_QUOTES,
     recent,
   };
 }

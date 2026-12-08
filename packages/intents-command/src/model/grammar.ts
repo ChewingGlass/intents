@@ -161,15 +161,15 @@ function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
   });
 }
 
-/// Each read input that the interface leaves unbound, which takes the read interface's default.
+/// Each read input that the interface leaves unbound, which takes the read interface's default. A
+/// quote's inputs, such as its slippage, change what the quote suggests for a stated bound.
 function readOptions(
   definition: InterfaceDefinition,
   definitions: ReadonlyMap<string, InterfaceDefinition>
 ): OptionStep[] {
-  const stated = statedReadInputs(definition);
   const used = definition.inputs.flatMap((input) => {
     const role = roleOf(input);
-    return role.kind === "read" && !stated.has(input.name) ? [role.read] : [];
+    return role.kind === "read" ? [role.read] : [];
   });
   return (definition.reads ?? [])
     .filter((read) => used.includes(read.name))

@@ -1,6 +1,7 @@
 // The problems that the box finds before it asks the service: a value that fails its type, an
-// amount above what the acting address holds of a mint it sends, and a required slot left empty.
-// Each problem is keyed by its slot, and a nested command's by `<intent key>/<key>`.
+// amount above what the acting address holds of a mint it sends, a stated bound that its quote
+// refuses, and a required slot left empty. Each problem is keyed by its slot, and a nested
+// command's by `<intent key>/<key>`.
 
 import type { SlotStep } from "#/model/grammar";
 import {
@@ -14,6 +15,7 @@ import {
 import type { CommandContext } from "./context";
 import { sendsMint, spendsAmount } from "./outflows";
 import type { Parsed } from "./parse";
+import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
 
 export interface Checked {
   problems: Record<string, string>;
@@ -109,6 +111,50 @@ export function valueProblem(step: SlotStep, typed: string, slot: SlotContext): 
   return problems.find((problem) => problem !== null) ?? null;
 }
 
+function boundProblem(typed: string, quote: Extract<Quote, { kind: "quoted" }>): string | null {
+  const decimals = quote.decimals ?? 0;
+  const stated = baseUnits(typed, decimals);
+  const quoted = baseUnits(quote.text, decimals);
+  if (stated === null || quoted === null) return null;
+
+  switch (quote.bound) {
+    case "minimum":
+      return stated > quoted ? `above the quote of ${quote.text}` : null;
+    case "maximum":
+      return stated < quoted ? `below the quote of ${quote.text}` : null;
+    case "unordered":
+      return null;
+  }
+}
+
+/// A failed or outdated quote is a problem only while the input is empty, because a value that the
+/// person states needs no quote.
+function quoteProblem(typed: string, quote: QuoteState | undefined, words: string): string | null {
+  switch (quote?.kind) {
+    case undefined:
+      return null;
+    case "outdated":
+      return typed === "" ? "the quote is out of date. A new quote is loading" : null;
+    case "failed":
+      return typed === "" ? `${quote.message}. Enter ${words}` : null;
+    case "quoted":
+      return typed === "" ? null : boundProblem(typed, quote);
+  }
+}
+
+function quoteProblems(parsed: Parsed, context: CommandContext): [string, string][] {
+  const { action } = parsed;
+  if (action === null) return [];
+
+  const command = quoteKey(action, parsed.values, parsed.acting.address);
+  return quotedOptions(action).flatMap((option) => {
+    const { key } = option.slot;
+    const quote = quoteFor(context.quotes, key, command);
+    const problem = quoteProblem(parsed.values[key] ?? "", quote, option.words.join(" "));
+    return problem === null ? [] : [[key, problem]];
+  });
+}
+
 function prefixedChecks(checked: Checked, key: string): Checked {
   return {
     problems: Object.fromEntries(
@@ -118,7 +164,7 @@ function prefixedChecks(checked: Checked, key: string): Checked {
   };
 }
 
-export function checked(parsed: Parsed, context: CommandContext): Checked {
+function slotChecks(parsed: Parsed, context: CommandContext): Checked {
   const { action } = parsed;
   if (action === null) return { problems: {}, missing: [] };
 
@@ -147,7 +193,7 @@ export function checked(parsed: Parsed, context: CommandContext): Checked {
   const inner =
     parsed.nested === null
       ? null
-      : prefixedChecks(checked(parsed.nested.parsed, context), parsed.nested.key);
+      : prefixedChecks(slotChecks(parsed.nested.parsed, context), parsed.nested.key);
   const intentMissing =
     intent?.kind === "slot" && (parsed.nested?.parsed.action ?? null) === null ? [intent.key] : [];
 
@@ -155,6 +201,13 @@ export function checked(parsed: Parsed, context: CommandContext): Checked {
     problems: { ...Object.fromEntries(typed), ...inner?.problems },
     missing: [...missing, ...intentMissing, ...(inner?.missing ?? [])],
   };
+}
+
+/// The wallet reads the quotes of the top command only, so a nested command's bounds have none.
+export function checked(parsed: Parsed, context: CommandContext): Checked {
+  const slots = slotChecks(parsed, context);
+  const quoted = Object.fromEntries(quoteProblems(parsed, context));
+  return { ...slots, problems: { ...quoted, ...slots.problems } };
 }
 
 export function isComplete(result: Checked): boolean {

@@ -1,0 +1,190 @@
+import type { BatchedRead } from "@sdp/intents-client/service";
+import { beforeEach, describe, expect, it } from "vitest";
+import { acceptedRow } from "#/accept";
+import type { CommandContext } from "#/context";
+import { FIRST, tabInsert } from "#/highlight";
+import { parse } from "#/parse";
+import { checked } from "#/problems";
+import { NO_QUOTES, type Quotes } from "#/quotes";
+import { hintAt } from "#/suggest";
+import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
+import { resetService, testCommandService } from "#/test/service";
+import { USDC_MINT, VAULT } from "#/test/wallet";
+import { wordsOf } from "#/words";
+import { prepare } from "./prepare";
+import { quotesOf, quotesWanted } from "./quote-reads";
+import type { CommandService } from "./service";
+
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const KAMINO_USDC = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
+const DEPOSIT = "deposit 1 usdc into kamino lend usdc";
+const SWAP = "swap 0.001 sol for devusdc pool orca sol/devusdc";
+
+/// The service answers the Kamino Lend quote with `minShares` and the swap quote with `minOut`.
+function quoting(minShares: string, sent: BatchedRead[] = []): CommandService {
+  return {
+    ...testCommandService,
+    read: async (read) => {
+      sent.push(read);
+      const outputs = read.interface.startsWith("chewing.glass/vault.deposit.quote")
+        ? { minShares }
+        : { minOut: { amount: "1000", decimals: 6, uiAmountString: "0.001", mint: "x" } };
+      return {
+        interface: read.interface,
+        implementation: read.implementation ?? "",
+        recipe: "read",
+        outputs,
+        rawOutputs: "",
+        message: "",
+        display: "",
+      };
+    },
+  };
+}
+
+const failing: CommandService = {
+  ...testCommandService,
+  read: () => Promise.reject(new Error("the reserve is stale")),
+};
+
+const read = (text: string, context: CommandContext) => parse(wordsOf(text), context);
+
+async function quoted(text: string, service: CommandService) {
+  const context = testContext();
+  const quotes = await quotesOf(read(text, context), context, service, VAULT);
+  return { ...context, quotes };
+}
+
+/// The command after Tab with the first row preselected, as the bar writes it.
+function tabbed(text: string, context: CommandContext): string {
+  const hint = hintAt(text, text.length, context);
+  const insert = tabInsert({ hint, highlight: FIRST, listShown: true }) ?? "";
+  return acceptedRow(text, hint, insert, context).placement.text;
+}
+
+// Kamino Lend's `applies` reads the reserve, which the test service cannot. The checks on inputs stay.
+beforeEach(() =>
+  resetService(
+    IMPLEMENTATION_DOCUMENTS.map((document) =>
+      document.id === "chewing.glass/kamino.lend.vault.deposit"
+        ? { ...document, applies: (document.applies ?? []).filter((check) => "value" in check) }
+        : document
+    )
+  )
+);
+
+describe("quotes of stated bounds", () => {
+  it("reads the quote that the implementation binds, with the amount in base units", async () => {
+    const sent: BatchedRead[] = [];
+    const context = await quoted(DEPOSIT, quoting("990000", sent));
+
+    expect(sent).toEqual([
+      {
+        interface: "chewing.glass/vault.deposit.quote@^1",
+        implementation: "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.1",
+        inputs: { vault: KAMINO_USDC, asset: USDC_MINT, amount: "1000000", slippageBps: 100 },
+      },
+    ]);
+    expect(context.quotes.inputs.get("minShares")).toEqual({
+      kind: "quoted",
+      text: "990000",
+      decimals: null,
+      bound: "minimum",
+      source: "suggested from the kamino lend quote",
+    });
+  });
+
+  it("offers the quote as the first row, and Tab writes it into the command", async () => {
+    const context = await quoted(DEPOSIT, quoting("990000"));
+    const hint = hintAt(`${DEPOSIT} `, DEPOSIT.length + 1, context);
+
+    expect(hint.items[0]).toMatchObject({
+      label: "min shares 990000",
+      detail: "suggested from the kamino lend quote",
+    });
+    expect(tabbed(`${DEPOSIT} `, context)).toBe(`${DEPOSIT} min shares 990000 `);
+  });
+
+  it("prepares the accepted minimum as the person's value, and reads no quote", async () => {
+    const context = await quoted(DEPOSIT, quoting("990000"));
+    const text = tabbed(`${DEPOSIT} `, context);
+    const service: CommandService = {
+      ...testCommandService,
+      read: () => Promise.reject(new Error("the write must not read a quote")),
+    };
+
+    await expect(prepare(read(text, context), context, service, VAULT)).resolves.toMatchObject({
+      kind: "ready",
+      prepared: { intent: { inputs: { minShares: "990000", amount: { decimal: "1" } } } },
+    });
+  });
+
+  it("offers the quote first whenever the caret is in the option's value", async () => {
+    const context = await quoted(DEPOSIT, quoting("990000"));
+    const open = `${DEPOSIT} min shares `;
+    const typed = `${DEPOSIT} min shares 5`;
+    const source = "suggested from the kamino lend quote";
+
+    expect(hintAt(open, open.length, context).items[0]).toMatchObject({ word: "990000" });
+    expect(hintAt(typed, typed.length, context).items[0]).toMatchObject({ word: "990000" });
+    expect(hintAt(typed, open.length, context).items[0]).toMatchObject({ detail: source });
+    expect(tabbed(typed, context)).toBe(`${typed} `);
+    expect(tabbed(`${DEPOSIT} min shares 99`, context)).toBe(`${DEPOSIT} min shares 990000 `);
+  });
+
+  it("writes an amount's quote as a decimal of its mint", async () => {
+    const context = await quoted(SWAP, quoting("0"));
+
+    expect(context.quotes.inputs.get("minOut")).toEqual({
+      kind: "quoted",
+      text: "0.001",
+      decimals: 6,
+      bound: "minimum",
+      source: "suggested from the orca whirlpools quote",
+    });
+    expect(tabbed(`${SWAP} `, context)).toBe(`${SWAP} min out 0.001 `);
+  });
+
+  it("shows a failed quote as the input's problem", async () => {
+    const context = await quoted(DEPOSIT, failing);
+
+    expect(checked(read(DEPOSIT, context), context).problems).toEqual({
+      minShares: "the quote read failed: the reserve is stale. Enter min shares",
+    });
+    expect(checked(read(`${DEPOSIT} min shares 5`, context), context).problems).toEqual({});
+  });
+
+  it("keeps a stated minimum when the amount changes, and flags one above the new quote", async () => {
+    const context = await quoted(DEPOSIT, quoting("990000"));
+    const typed = "deposit 2 usdc into kamino lend usdc min shares 1500000";
+
+    expect(checked(read(typed, context), context).problems).toEqual({});
+    expect(
+      checked(read("deposit 2 usdc into kamino lend usdc", context), context).problems
+    ).toEqual({ minShares: "the quote is out of date. A new quote is loading" });
+    expect(hintAt(`${typed} `, typed.length + 1, context).items[0]?.id).not.toBe("quote-minShares");
+
+    const requoted = await quoted("deposit 2 usdc into kamino lend usdc", quoting("1400000"));
+    expect(read(typed, requoted).values.minShares).toBe("1500000");
+    expect(checked(read(typed, requoted), requoted).problems).toEqual({
+      minShares: "above the quote of 1400000",
+    });
+  });
+
+  it("reads quotes only once every other value is whole", () => {
+    const context = { ...testContext(), quotes: NO_QUOTES };
+
+    expect(quotesWanted(read(DEPOSIT, context), context)).toBe(true);
+    expect(quotesWanted(read(`${DEPOSIT} min shares 5`, context), context)).toBe(true);
+    expect(quotesWanted(read("deposit 1 usdc into", context), context)).toBe(false);
+    expect(quotesWanted(read("send 1 sol to bob", context), context)).toBe(false);
+  });
+
+  it("states a failed match as the problem of each quoted input", async () => {
+    resetService([]);
+    const context = await quoted(DEPOSIT, quoting("990000"));
+    const quotes: Quotes = context.quotes;
+
+    expect(quotes.inputs.get("minShares")).toMatchObject({ kind: "failed" });
+  });
+});

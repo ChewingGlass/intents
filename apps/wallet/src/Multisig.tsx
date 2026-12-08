@@ -2,6 +2,7 @@ import type { CommandContext } from "@sdp/intents-command/context";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import type { Placement } from "@sdp/intents-command/parse";
+import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
@@ -42,6 +43,7 @@ export function MultisigPage(props: Props) {
     scope: { kind: "multisig", name: multisig.name },
     matches: new Map(),
     fits: new Map(),
+    quotes: NO_QUOTES,
     recent: [],
   };
 

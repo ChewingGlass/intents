@@ -36,7 +36,7 @@ describe("grammar", () => {
 
   it("offers optional inputs, defaults, unbound read inputs, and via as options", () => {
     expect(options("token.transfer")).toEqual(["memo", "via"]);
-    expect(options("token.swap")).toEqual(["pool", "min out", "via"]);
+    expect(options("token.swap")).toEqual(["pool", "min out", "slippage bps", "via"]);
     expect(options("token.create")).toEqual([
       "decimals",
       "mint authority",

@@ -63,6 +63,10 @@ export interface PendingRead {
   body: BatchedRead;
 }
 
+/// Which reads a command waits for: those that fill an input, every read when the wallet probes a
+/// fit, or the quotes of the bounds that the person states. Quotes take a placeholder in each bound.
+type ReadSet = "filling" | "all" | "quotes";
+
 /// A command whose implementation applies: its inputs, and the reads that fill the rest.
 export interface Applied {
   action: Action;
@@ -140,7 +144,7 @@ class Preparer {
   }
 
   /// The implementation that applies to the command, its inputs, and the reads that fill the rest.
-  async applied(parsed: Parsed, nested = false, probeReads = false): Promise<Applied> {
+  async applied(parsed: Parsed, nested = false, readSet: ReadSet = "filling"): Promise<Applied> {
     const { action } = parsed;
     if (action === null) throw new Problem(VIA, "the command names no action");
 
@@ -150,18 +154,10 @@ class Preparer {
       values: parsed.values,
       acting: parsed.acting,
     };
-    const stated = await this.statedInputs(parsed, slot, nested);
+    const stated = await this.statedInputs(parsed, slot, nested, readSet === "quotes");
     const inputs = { ...stated, ...this.defaults(action, stated) };
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
-    const explicit = statedReadInputs(action.definition);
-    const reads = (action.definition.reads ?? []).filter(
-      (read) =>
-        probeReads ||
-        action.definition.inputs.some((input) => {
-          const role = roleOf(input);
-          return role.kind === "read" && role.read === read.name && !explicit.has(input.name);
-        })
-    );
+    const reads = readsIn(action, readSet);
     const converted =
       nested || reads.length > 0 ? await this.baseUnitInputs(action, inputs) : inputs;
     const pending = await this.pendingReads(chosen, reads, converted, slot);
@@ -215,10 +211,15 @@ class Preparer {
 
   /// Every input but the defaults: the acting address, new keys, typed values, the scope's value,
   /// a nested intent, and a placeholder for each read's output.
-  private async statedInputs(parsed: Parsed, slot: SlotContext, nested: boolean): Promise<Inputs> {
+  private async statedInputs(
+    parsed: Parsed,
+    slot: SlotContext,
+    nested: boolean,
+    quoting: boolean
+  ): Promise<Inputs> {
     const entries = await Promise.all(
       slot.action.definition.inputs.map(async (input): Promise<[string, unknown] | null> => {
-        const value = await this.statedValue(input, parsed, slot, nested);
+        const value = await this.statedValue(input, parsed, slot, nested, quoting);
         return value === undefined ? null : [input.name, value];
       })
     );
@@ -231,7 +232,8 @@ class Preparer {
     input: Input,
     parsed: Parsed,
     slot: SlotContext,
-    nested: boolean
+    nested: boolean,
+    quoting: boolean
   ): Promise<unknown> {
     const role = roleOf(input);
     const type = slotTypeOf(input);
@@ -246,7 +248,7 @@ class Preparer {
         const option = slot.action.phrase.options.find(
           (entry) => entry.required && entry.slot.key === input.name
         );
-        if (option === undefined) return type === null ? null : placeholderValue(type);
+        if (option === undefined || quoting) return type === null ? null : placeholderValue(type);
         if (typed === undefined || typed === "")
           throw new Problem(input.name, `Enter ${option.slot.label}.`);
 
@@ -420,6 +422,23 @@ function readProblem(read: InterfaceRead, error: unknown): Problem {
     : new Problem(`read:${read.name}`, `The ${read.name} read failed: ${errorText(error)}`);
 }
 
+/// The reads of `readSet`, by the inputs that each read's outputs fill.
+function readsIn(action: Action, readSet: ReadSet): InterfaceRead[] {
+  const explicit = statedReadInputs(action.definition);
+  const fills = (read: InterfaceRead, stated: boolean) =>
+    action.definition.inputs.some((input) => {
+      const role = roleOf(input);
+      return role.kind === "read" && role.read === read.name && explicit.has(input.name) === stated;
+    });
+
+  const wanted: Record<ReadSet, (read: InterfaceRead) => boolean> = {
+    filling: (read) => fills(read, false),
+    all: () => true,
+    quotes: (read) => fills(read, true),
+  };
+  return (action.definition.reads ?? []).filter(wanted[readSet]);
+}
+
 /// Each input that a read's output fills.
 function readFilled(action: Action, answered: { read: InterfaceRead; outputs: Inputs }[]): Inputs {
   const explicit = statedReadInputs(action.definition);
@@ -477,9 +496,30 @@ export async function appliedCommand(
   feePayer: string
 ): Promise<Applied | null> {
   try {
-    return await new Preparer(context, service, feePayer).applied(parsed, false, true);
+    return await new Preparer(context, service, feePayer).applied(parsed, false, "all");
   } catch (error) {
     if (error instanceof Problem) return null;
+    throw error;
+  }
+}
+
+export type QuotedCommand =
+  | { kind: "applied"; applied: Applied }
+  | { kind: "problem"; message: string };
+
+/// The implementation that applies to the command and the quote reads of its stated bounds. It
+/// sends no read.
+export async function quotedCommand(
+  parsed: Parsed,
+  context: CommandContext,
+  service: CommandService,
+  feePayer: string
+): Promise<QuotedCommand> {
+  try {
+    const applied = await new Preparer(context, service, feePayer).applied(parsed, false, "quotes");
+    return { kind: "applied", applied };
+  } catch (error) {
+    if (error instanceof Problem) return { kind: "problem", message: error.message };
     throw error;
   }
 }

@@ -3,6 +3,7 @@ import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import { placeName } from "@sdp/intents-command/model/wallet";
 import type { Placement } from "@sdp/intents-command/parse";
+import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { recentInterfaces } from "@sdp/intents-command/rank";
 import { Address } from "@solana/ui/address";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -362,6 +363,7 @@ function walletContext(
     scope: { kind: "wallet" },
     matches: new Map(),
     fits: new Map(),
+    quotes: NO_QUOTES,
     recent,
   };
 }

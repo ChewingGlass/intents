@@ -5,11 +5,13 @@ import type { Answer, InterfaceDefinition } from "@sdp/intents-client/service";
 import type { CommandContext } from "@sdp/intents-command/context";
 import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
 import { type Matches, type MatchesCall, prepare } from "@sdp/intents-command/fill/prepare";
+import { quotesOf, quotesWanted } from "@sdp/intents-command/fill/quote-reads";
 import type { NewKey } from "@sdp/intents-command/fill/service";
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Parsed } from "@sdp/intents-command/parse";
 import { checked, isComplete } from "@sdp/intents-command/problems";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { NO_QUOTES, type Quotes, quoteKey } from "@sdp/intents-command/quotes";
+import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { bookFingerprint, sendingSignedWithBook } from "@/devnet/book-change";
@@ -31,6 +33,8 @@ const PLAN_DEBOUNCE_MS = 500;
 const PLAN_FRESH_MS = 30_000;
 /// Which choices fit a command changes only when the registry or the chain changes.
 export const FIT_FRESH_MS = 60_000;
+/// A quote moves with the market, so the page reads it again this often.
+const QUOTE_FRESH_MS = 15_000;
 
 export type Phase = "draft" | "signing" | "landing" | "done";
 
@@ -87,6 +91,9 @@ export interface Flow {
   matches: Matches;
   /// The optional input that fits the command, once the wallet tried its choices.
   fit: FoundFit | null;
+  /// The quotes of the bounds that the person states. A new command keeps the last quotes, which
+  /// are then out of date, until its own quotes arrive.
+  quotes: Quotes;
   signature: string | undefined;
   /** Signs once the preview is ready. Returns whether signing started. */
   sign: () => boolean;
@@ -175,6 +182,24 @@ function useFit(parsed: Parsed, context: CommandContext, planning: ReturnType<ty
   });
 
   return { wanted, found };
+}
+
+function useQuotes(parsed: Parsed, context: CommandContext, draft: boolean): Quotes {
+  const session = useSession();
+  const key = quoteKey(parsed.action, parsed.values, parsed.acting.address);
+  const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
+  const wanted = draft && quotesWanted(parsed, context);
+  const found = useQuery({
+    queryKey: ["quotes", session.bunker.vault, key],
+    queryFn: () => quotesOf(parsed, context, commandService, session.bunker.relay.feePayer),
+    enabled: wanted && settled,
+    staleTime: QUOTE_FRESH_MS,
+    refetchInterval: QUOTE_FRESH_MS,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+
+  return wanted ? (found.data ?? NO_QUOTES) : NO_QUOTES;
 }
 
 function previewOf(
@@ -295,6 +320,7 @@ export function useFlow(
   const fitting = useFit(parsed, context, planning);
   const preview = previewOf(planning, fitting, parsed);
   const fit = fitting.wanted ? fitting.found.data : undefined;
+  const quotes = useQuotes(parsed, context, phase === "draft");
 
   return {
     phase,
@@ -303,6 +329,7 @@ export function useFlow(
       : preview,
     matches: planning.planned.data?.matches ?? EMPTY_MATCHES,
     fit: fit === undefined ? null : { command: planning.key, fit },
+    quotes,
     signature: signing.data?.signature,
     sign: () => {
       if (preview.kind !== "ready" || phase !== "draft") return false;

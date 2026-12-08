@@ -7,6 +7,7 @@ import type { Holding } from "#/model/holdings";
 import { type LiveContext, liveEntries } from "#/model/live";
 import type { Offered } from "#/model/offered";
 import type { CommandWallet, Multisig } from "#/model/wallet";
+import type { Quotes } from "#/quotes";
 
 /// Where the person acts: their own vault, or one multisig they belong to, by its name.
 export type Scope = { kind: "wallet" } | { kind: "multisig"; name: string };
@@ -20,6 +21,8 @@ export interface CommandContext<Wallet extends CommandWallet = CommandWallet> {
   matches: ReadonlyMap<string, readonly string[]>;
   /// The choices that fit each optional input, by the slot's key, once the wallet tried them.
   fits: ReadonlyMap<string, readonly string[]>;
+  /// The quote of each bound that the person states, once the wallet read them.
+  quotes: Quotes;
   /// The interfaces that the vault used, the most recent first, which the lists of actions rank first.
   recent: readonly string[];
 }

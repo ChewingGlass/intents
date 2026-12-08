@@ -4,6 +4,7 @@ import { addressesIn, expect, test } from "./wallet";
 
 const RECIPIENT = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
+const DEPOSIT = process.env.WALLET_SMOKE_DEPOSIT ?? "deposit 1 usdc into kamino lend usdc";
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
 const VOTE_BUTTON = /^(Approve|Reject|Cancel|Execute)\b/;
@@ -175,4 +176,33 @@ test("the command bar keeps the caret in a list slot and completes with Tab", as
   await expect(options.first()).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(command).toHaveValue(/^send\b/);
+});
+
+test("a quote suggests the deposit's minimum, and a click accepts it (lands nothing)", async ({
+  wallet,
+}) => {
+  const { page, command } = wallet;
+  await wallet.open("#wallet");
+
+  await wallet.type(`${DEPOSIT} `);
+  const suggested = page.getByRole("option").first();
+  const unheld = page.getByText(/you hold no /);
+  await expect(
+    suggested.filter({ hasText: "suggested from the" }).or(unheld).first()
+  ).toBeVisible();
+  test.skip(
+    await unheld.isVisible(),
+    "The vault holds none of the deposit's asset. Set WALLET_SMOKE_DEPOSIT to a deposit that it can fund."
+  );
+
+  await expect(suggested).toContainText(/^min shares \d+/);
+  await expect(suggested).toContainText("suggested from the");
+  await expect(suggested).toContainText("quote");
+  const row = ((await suggested.locator("span").first().textContent()) ?? "").trim();
+  await suggested.click();
+  await expect(command).toHaveValue(`${DEPOSIT} ${row} `);
+
+  await wallet.ready();
+  expect(await wallet.signedText()).toMatch(/for at least \S+ of /);
+  expect(wallet.errors).toEqual([]);
 });

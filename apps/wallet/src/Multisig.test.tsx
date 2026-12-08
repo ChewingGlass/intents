@@ -1,4 +1,5 @@
 import { short } from "@sdp/intents-command/model/addresses";
+import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -44,6 +45,7 @@ describe("the multisig page", () => {
       scope: { kind: "wallet" as const },
       matches: new Map(),
       fits: new Map(),
+      quotes: NO_QUOTES,
       recent: [],
     };
     const markup = renderToStaticMarkup(
@@ -138,6 +140,7 @@ describe("the multisig page", () => {
       scope: { kind: "wallet" as const },
       matches: new Map(),
       fits: new Map(),
+      quotes: NO_QUOTES,
       recent: [],
     };
     const markup = renderToStaticMarkup(

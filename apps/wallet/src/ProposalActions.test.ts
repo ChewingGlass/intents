@@ -1,3 +1,4 @@
+import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
 import { describe, expect, it } from "vitest";
@@ -38,6 +39,7 @@ function placed(shown: Proposal, threshold = 1) {
     scope: { kind: "multisig" as const, name: "Ops" },
     matches: new Map(),
     fits: new Map(),
+    quotes: NO_QUOTES,
     recent: [],
   };
   const { votes, candidates } = proposalActions(shown, multisig, context);

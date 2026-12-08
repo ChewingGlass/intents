@@ -22,6 +22,7 @@ import { type Action, actionsIn } from "@sdp/intents-command/model/actions";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import { commandAt, type Parsed, type Placement, parse } from "@sdp/intents-command/parse";
+import { NO_QUOTES, type Quotes } from "@sdp/intents-command/quotes";
 import { recentInterfaces } from "@sdp/intents-command/rank";
 import { wordsOf } from "@sdp/intents-command/words";
 import { Badge } from "@solana/ui/badge";
@@ -78,6 +79,7 @@ function useCommand(props: Props) {
   const [history, setHistory] = useState(loadHistory);
   const [matches, setMatches] = useState<Matches>(new Map());
   const [fits, setFits] = useState<CommandContext["fits"]>(NO_FITS);
+  const [quotes, setQuotes] = useState<Quotes>(NO_QUOTES);
   const placedFits = useRef(new Set<string>());
   const [landed, setLanded] = useState<LandedCommand | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -88,6 +90,7 @@ function useCommand(props: Props) {
     scope: props.scope,
     matches,
     fits,
+    quotes,
     recent: recentInterfaces(vaultHistory.data?.pages.flatMap((page) => page.transactions) ?? []),
   };
   const parsed = parse(wordsOf(text), context);
@@ -103,6 +106,7 @@ function useCommand(props: Props) {
   });
 
   useEffect(() => setMatches(flow.matches), [flow.matches]);
+  useEffect(() => setQuotes(flow.quotes), [flow.quotes]);
 
   // A fit writes each command once, so a value that the person removes stays removed.
   const found = flow.fit;

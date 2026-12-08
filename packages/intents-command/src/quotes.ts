@@ -1,0 +1,71 @@
+// A quote read suggests each bound that the person states, such as a deposit's minimum shares
+// (`DESIGN.md`, "Signing and settlement trust boundaries"). The wallet never writes a quote into
+// the intent. A row offers it, and the person accepts it into the command. A quote belongs to the
+// command that it was read for, and a value that the person typed never changes the quote.
+
+import type { InterfaceDefinition } from "@sdp/intents-client/service";
+import { z } from "zod";
+
+import type { Action } from "#/model/actions";
+import type { OptionStep } from "#/model/grammar";
+
+/// How a stated value relates to its quote: a floor that the person receives, a ceiling that the
+/// person pays, or a value without an order, such as a mint.
+export type Bound = "minimum" | "maximum" | "unordered";
+
+/// `text` is the value as the command takes it. `decimals` places its point, and is null for base
+/// units. `source` names the read that suggests it, such as "suggested from the kamino lend quote".
+export type Quote =
+  | { kind: "quoted"; text: string; decimals: number | null; bound: Bound; source: string }
+  | { kind: "failed"; message: string };
+
+/// A quote as the command stands: its own, or one read for another command.
+export type QuoteState = Quote | { kind: "outdated" };
+
+/// `command` is the `quoteKey` of the command that the quotes were read for.
+export interface Quotes {
+  command: string;
+  inputs: ReadonlyMap<string, Quote>;
+}
+
+export const NO_QUOTES: Quotes = { command: "", inputs: new Map() };
+
+/// The options that a quote suggests: each bound that the person must state.
+export const quotedOptions = (action: Action): OptionStep[] =>
+  action.phrase.options.filter((option) => option.required === true);
+
+/// What a quote depends on: the action, every value but the quoted ones, and who acts.
+export function quoteKey(
+  action: Action | null,
+  values: Readonly<Record<string, string>>,
+  acting: string
+): string {
+  if (action === null) return "";
+
+  const quoted = new Set(quotedOptions(action).map((option) => option.slot.key));
+  const read = Object.entries(values).filter(([key]) => !quoted.has(key));
+  return JSON.stringify([action.id, Object.fromEntries(read), acting]);
+}
+
+const InflowMinimum = z.object({ inflow: z.object({ min: z.string() }) });
+const OutflowMaximum = z.object({ outflow: z.object({ max: z.string() }) });
+
+export function boundOf(definition: InterfaceDefinition, input: string): Bound {
+  const reference = `{inputs.${input}}`;
+  const conditions = definition.postConditions;
+  if (conditions.some((check) => InflowMinimum.safeParse(check).data?.inflow.min === reference))
+    return "minimum";
+  if (conditions.some((check) => OutflowMaximum.safeParse(check).data?.outflow.max === reference))
+    return "maximum";
+
+  return "unordered";
+}
+
+/// The quote of an input when it was read for the command as it stands. A quote of another
+/// command is out of date, and suggests nothing.
+export function quoteFor(quotes: Quotes, key: string, command: string): QuoteState | undefined {
+  const quote = quotes.inputs.get(key);
+  if (quote === undefined) return undefined;
+
+  return quotes.command === command ? quote : { kind: "outdated" };
+}

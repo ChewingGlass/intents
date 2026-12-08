@@ -1,3 +1,4 @@
+import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { VAULT } from "@sdp/intents-command/test/wallet";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -36,6 +37,7 @@ function sidebar(): string {
     scope: { kind: "wallet" as const },
     matches: new Map(),
     fits: new Map(),
+    quotes: NO_QUOTES,
     recent: [],
   };
 

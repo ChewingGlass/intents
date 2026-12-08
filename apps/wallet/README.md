@@ -24,7 +24,7 @@ it at faucet.solana.com, and the page moves the spare SOL into the vault.
 
 `pnpm -C apps/wallet smoke` drives the wallet in headless Chromium against devnet. It opens a copy
 of a Chromium profile whose IndexedDB for `http://localhost:5180` holds the test key, so the
-original profile never changes. It checks six things:
+original profile never changes. It checks seven things:
 
 1. The page loads its vault, holdings and book with no console errors.
 2. A send previews its signed text, and the intent names its parties by labels only.
@@ -33,6 +33,8 @@ original profile never changes. It checks six things:
 5. A vote button of a proposal writes its command in the bar, and the preview builds. The case
    skips when it finds no button. Set `WALLET_SMOKE_PROPOSAL` to require a specific proposal.
 6. A list slot keeps the caret after a value, and Tab completes.
+7. A quote suggests a deposit's minimum shares as the first row, a click writes it into the command,
+   and the preview builds. The case skips when the vault holds none of the deposit's asset.
 
 | Variable                  | Use                                                                                                                      |
 | :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
@@ -44,6 +46,7 @@ original profile never changes. It checks six things:
 | `WALLET_SMOKE_RECIPIENT`  | The book label that the send cases name. Default `solflare-main`.                                                        |
 | `WALLET_SMOKE_PROPOSAL`   | A followed multisig address and a usable proposal index, separated by `#`. The vote case fails if its button is missing. |
 | `WALLET_SMOKE_MULTISIG`   | The book label of the multisig that the proposal case uses. Its vault must hold 0.001 SOL. Default: the first one.       |
+| `WALLET_SMOKE_DEPOSIT`    | The deposit command of the quote case. Default `deposit 1 usdc into kamino lend usdc`.                                   |
 | `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                                     |
 | `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                                |
 
@@ -70,7 +73,9 @@ the chosen organizations' registry approves, and takes the grammar from the inte
 input declarations. A signer is the acting address, a `new` signer gets a fresh key, a default fills
 what the command leaves out, and a read may fill structural inputs. State economic bounds in the
 command, such as `swap 1 sol for devusdc pool orca min out 10`. When the mint is an output,
-enter the bound in base units. The service's matches pick the implementation, or the command
+enter the bound in base units. The bound's quote read suggests a value as the first row of the
+list. A click, Tab or Enter writes it into the command, so the signed text holds the value that the
+person accepted. A failed quote shows as the bound's problem. The service's matches pick the implementation, or the command
 names one after `via`. The implementation
 binds the read implementation of each read. The service renders the text and the guarantees.
 

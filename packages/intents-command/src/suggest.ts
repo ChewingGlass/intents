@@ -9,6 +9,7 @@ import { formatAmount } from "#/model/holdings";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
+import { type Quote, quoteFor, quoteKey } from "./quotes";
 import { rankedActions } from "./rank";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
@@ -240,13 +241,11 @@ function slotHint(
   const at = chosenSlot(steps, chosen) ?? slotAt(steps, parsed);
   const unset = options.filter((option) => !(option.slot.key in parsed.values));
   if (at === null)
-    return optionsHint(
-      caret,
-      raw,
-      unset,
-      viaPending(slot, parsed),
-      fillersFrom(steps, parsed.next)
-    );
+    return optionsHint(caret, raw, unset, {
+      via: viaPending(slot, parsed),
+      fillers: fillersFrom(steps, parsed.next),
+      quoted: quoteRows(slot, unset, caret.typed),
+    });
 
   const typingLead =
     at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
@@ -265,14 +264,46 @@ function slotHint(
   };
 }
 
+/// The quote of an option, when it was read for the command as it stands.
+function freshQuote(slot: SlotContext, key: string): Extract<Quote, { kind: "quoted" }> | null {
+  const command = quoteKey(slot.action, slot.values, slot.acting.address);
+  const quote = quoteFor(slot.context.quotes, key, command);
+  return quote?.kind === "quoted" ? quote : null;
+}
+
+/// A row for each unset bound that its quote suggests, with the option's words and the value.
+function quoteRows(slot: SlotContext, unset: OptionStep[], typed: string): Suggestion[] {
+  return unset.flatMap((option) => {
+    const quote = freshQuote(slot, option.slot.key);
+    const word = [...option.words, quote?.text ?? ""].join(" ");
+    if (quote === null || !startsWith(word, typed)) return [];
+
+    return [
+      {
+        id: `quote-${option.slot.key}`,
+        insert: `${word} `,
+        word,
+        label: word,
+        detail: quote.source,
+      },
+    ];
+  });
+}
+
+/// What the options list holds besides the options: `via` comes first when the service found
+/// several implementations, and else the rows that quotes suggest.
+interface OptionsExtra {
+  via: boolean;
+  fillers: string[];
+  quoted: Suggestion[];
+}
+
 /// Once the template is whole: the options not set yet, each with what the wallet sends without it.
-/// `via` comes first when the service found several implementations.
 function optionsHint(
   caret: CaretWord,
   raw: string,
   unset: OptionStep[],
-  via: boolean,
-  fillers: string[]
+  { via, fillers, quoted }: OptionsExtra
 ): Hinted {
   const ordered = via
     ? [...unset.filter((o) => o.slot.key === VIA), ...unset.filter((o) => o.slot.key !== VIA)]
@@ -288,7 +319,8 @@ function optionsHint(
       label: phrase,
       detail: option.fallback,
     }));
-  const items = !typed && !via && unset.length > 0 ? [...options, LEAVE_OUT] : options;
+  const listed = via ? options : [...quoted, ...options];
+  const items = !typed && !via && unset.length > 0 ? [...listed, LEAVE_OUT] : listed;
   const header = via
     ? { label: "Implementation", hint: "several apply, so pick one with via" }
     : unset.length === 0
@@ -308,6 +340,22 @@ function optionsHint(
     rest: restOf(typed, [...fillers, ...(typed ? [] : pending)]),
     active: null,
   };
+}
+
+/// The quote's row in an option's value, first whatever the caret word holds, so the person sees it
+/// whenever the caret is in the slot. Tab writes it only when the caret word starts it.
+function quoteValueRow(option: OptionStep, slot: SlotContext, typed: string) {
+  const quote = freshQuote(slot, option.slot.key);
+  if (quote === null) return null;
+
+  const row: Suggestion = {
+    id: `quote-${option.slot.key}`,
+    insert: rowInsert(option.slot, [], quote.text, []),
+    word: quote.text,
+    label: quote.text,
+    detail: quote.source,
+  };
+  return { row, matches: startsWith(quote.text, typed) };
 }
 
 /// The value of an option whose words precede the caret: the choices that fit the command first,
@@ -339,12 +387,16 @@ function optionValueHint(
       detail: fits(choice) ? `fits · ${choice.detail}` : choice.detail,
     }));
   const typed = caret.typed !== "";
+  const quote = quoteValueRow(option, slot, caret.typed);
+  const offered =
+    quote === null ? items : [quote.row, ...items.filter((item) => item.word !== quote.row.word)];
+  const matching = quote?.matches === true ? [quote.row, ...items] : items;
 
   return {
     header: headerOf(option.slot, slot),
-    items,
-    tab: typed ? (items[0]?.insert ?? `${closed(raw, caret)} `) : null,
-    completion: completionOf(items, caret.typed),
+    items: offered,
+    tab: typed ? (matching[0]?.insert ?? `${closed(raw, caret)} `) : null,
+    completion: completionOf(matching, caret.typed),
     rest: typed ? "" : placeholder(option.slot.label),
     active: { kind: "slot", key: option.slot.key },
   };
