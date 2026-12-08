@@ -1,7 +1,5 @@
 use base64::Engine as _;
-use sdp_intents_bunker_text::{
-    bunker_message_suffix, BunkerNonces, BunkerRent, DepositPrices, Lane, LaneNonce, RelayFee,
-};
+use sdp_intents_bunker_text::{bunker_message_suffix, BunkerNonces, BunkerRent, Lane, LaneNonce, RelayFee};
 use sdp_intents_bunker_wire::{Invocation, VersionIds};
 use sdp_intents_check_call::bunker::{compact_payload, wallet_lookup_address, RelayedCall};
 use sdp_intents_compiler::Catalog;
@@ -95,8 +93,7 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
         return Err("only new signer inputs of the requested intent may co-sign".to_owned());
     }
 
-    let prices = DepositPrices::read(&check, &verified.accounts).map_err(error)?;
-    let reviewed = Execution { call: &call, transaction: &transaction, relay: &relay, co_signers, prices };
+    let reviewed = Execution { call: &call, transaction: &transaction, relay: &relay, co_signers };
     verified.review(state, request, &reviewed)
 }
 
@@ -127,7 +124,6 @@ struct Execution<'a> {
     transaction: &'a Transaction,
     relay: &'a RelayedCall,
     co_signers: Vec<Address>,
-    prices: DepositPrices,
 }
 
 struct Draft {
@@ -192,7 +188,7 @@ impl Draft {
     }
 
     fn review(&self, state: &ReviewState<'_>, request: &Value, execution: &Execution<'_>) -> Result<Review, String> {
-        let Execution { call, transaction, relay, co_signers, prices } = execution;
+        let Execution { call, transaction, relay, co_signers } = execution;
         let book = labels_address(&state.addresses.vault, "").map_err(error)?;
         if call.book().is_some_and(|used| used != book) {
             return Err("the execute uses another vault's label book".to_owned());
@@ -215,14 +211,13 @@ impl Draft {
                     vault: &vault,
                     vault_label: vault_label.as_deref(),
                 };
-                let suffix =
-                    bunker_message_suffix(state.cluster, &self.nonce, window, Some(&rent), fee.as_ref(), prices);
+                let suffix = bunker_message_suffix(state.cluster, &self.nonce, window, Some(&rent), fee.as_ref());
 
                 Ok(Review::Done(json!({
                     "text": format!("{}{suffix}", rendered.text),
                     "nonce": self.nonce.text(),
                     "display": rendered.display,
-                    "guarantees": rendered.guarantees.iter().cloned().chain(prices.lines()).collect::<Vec<_>>(),
+                    "guarantees": rendered.guarantees,
                     "keptOutputs": rendered.kept_outputs.iter().map(|entry| json!({
                         "name": entry.name, "kind": entry.kind, "value": entry.value,
                     })).collect::<Vec<_>>(),

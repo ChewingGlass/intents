@@ -98,16 +98,15 @@ impl DateTime {
     }
 }
 
-/// What the bunker adds to the intents' text, after a blank line: the price bounds of each deposit,
-/// the rent that the vault pays, a relay's fee, the network, the nonce, and the window. The nonce
-/// derives from the bunker's address, so it names the bunker.
+/// What the bunker adds to the intents' text, after a blank line: the rent that the vault pays, a
+/// relay's fee, the network, the nonce, and the window. The nonce derives from the bunker's address,
+/// so it names the bunker.
 pub fn bunker_message_suffix(
     cluster: &str,
     nonce: &LaneNonce,
     window: MessageWindow,
     rent: Option<&BunkerRent<'_>>,
     fee: Option<&RelayFee>,
-    prices: &crate::DepositPrices,
 ) -> String {
     let lines = [
         rent.and_then(BunkerRent::line),
@@ -117,7 +116,7 @@ pub fn bunker_message_suffix(
         Some(window.text()),
     ];
 
-    let lines = prices.lines().chain(lines.into_iter().flatten()).collect::<Vec<_>>();
+    let lines = lines.into_iter().flatten().collect::<Vec<_>>();
 
     format!("\n\n{}", lines.join("\n"))
 }
@@ -250,10 +249,9 @@ mod tests {
         let some = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: Some("my vault") };
         let unlabeled = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: None };
 
-        let prices = crate::DepositPrices::default();
-        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None, &prices);
-        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None, &prices);
-        let addressed = bunker_message_suffix("devnet", &nonce, window, Some(&unlabeled), None, &prices);
+        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None);
+        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None);
+        let addressed = bunker_message_suffix("devnet", &nonce, window, Some(&unlabeled), None);
 
         assert_eq!(
             plain,

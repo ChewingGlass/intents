@@ -13,8 +13,8 @@ pub use sdp_intents_bunker_text::{
     bunker_account_len, ScopeEntry, ScopeMode, ScopeRule, StoredScope, WALLET_LOOKUP_LEN,
 };
 pub use sdp_intents_bunker_text::{
-    BunkerNonces, CancelScope, DepositPrices, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot,
-    CLOCK_SKEW_SECONDS, LANES,
+    BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
+    LANES,
 };
 pub use settings::{settings_call, Settings};
 pub use signed_form::{envelope_from_json, signed_form_json};
@@ -171,10 +171,7 @@ impl BunkerCall {
             .map_err(|_| "the message exceeds the wallet's maximum message lifetime")?;
         let nonce =
             state.nonces.ok_or("the bunker is not open: send its open transaction first")?.lane_nonce(state.lane);
-        let keys: Vec<Address> = check.accounts.iter().map(|account| account.address).collect();
-        let prices = DepositPrices::read(&check.data, &keys).map_err(text)?;
-        let suffix =
-            sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window, rent.as_ref(), fee, &prices);
+        let suffix = sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window, rent.as_ref(), fee);
 
         let text = format!("{}{suffix}", intent.text);
 

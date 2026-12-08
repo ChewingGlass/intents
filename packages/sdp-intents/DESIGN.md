@@ -3220,7 +3220,7 @@ Version IDs come from registry-owned version accounts with the expected discrimi
 The owner's signature covers a versioned commitment to the expanded registry check and its ordered account keys.
 The check includes document IDs, typed inputs, builder choices, conditions, and CPI instruction bytes and roles.
 The commitment also covers the token accounts that pay relay fees. The suffix names the amount, mint, and recipient.
-The message prints the absolute Whirlpool deposit bounds from the checked CPI instructions.
+A Whirlpool deposit's text prints the plan price and `slippageBps`. The builder derives the deposit's price bounds from them alone.
 Changing a recipient, economic limit, or price quote invalidates the signature.
 The relay gateway compares the fee terms with its configured quote.
 The registry verifies the signed message before execution. An intent can state which onchain guarantees it requires.

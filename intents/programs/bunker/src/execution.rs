@@ -33,9 +33,8 @@ impl Execution<'_> {
         let vault = PdaSigner::new(&vault_seeds, &crate::ID).map_err(ProgramError::from)?;
         let vault_address = SpecAddress(vault.address().to_bytes());
         let book = BookBeforeSpan::read(vault.address(), remaining)?;
-        let inner =
-            InnerIntent::as_pda(remaining, &check.data, vault, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)
-                .map_err(ProgramError::from)?;
+        let inner = InnerIntent::as_pda(remaining, &check, vault, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)
+            .map_err(ProgramError::from)?;
         let allowance = inner.rent_allowance();
         let vault_label = match allowance {
             Some(_) => inner.signer_label().map_err(ProgramError::from)?,
@@ -49,7 +48,7 @@ impl Execution<'_> {
         let maximum = policy::maximum(self.wallet_lookup.account(), &owner)?;
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
-        let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref(), &check.prices);
+        let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref());
         let signed = OwnerSigned { signature: &args.signature, envelope: form.wire() };
         let checked = inner.authorized(&owner, signed, suffix.as_bytes(), outputs)?;
         self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));
