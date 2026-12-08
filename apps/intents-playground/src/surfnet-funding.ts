@@ -5,7 +5,7 @@
 import { createStore } from "@sdp/intents-client/store";
 import { useSyncExternalStore } from "react";
 import { bunkerOf } from "@/bunker";
-import { surfnetRpc } from "@/rpc";
+import { pageRpc } from "@/rpc";
 
 const FUNDED_LAMPORTS = 10_000_000_000;
 const FUNDED_TOKEN_UNITS = 1_000_000_000;
@@ -52,7 +52,7 @@ export async function fundOnSurfnet(address: string, mints: FundedMint[]): Promi
 }
 
 async function cheat(method: string, params: unknown[]) {
-  const body = await surfnetRpc(method, params);
+  const body = await pageRpc(method, params);
   const error = typeof body === "object" && body !== null ? Reflect.get(body, "error") : null;
 
   if (error !== null && error !== undefined) throw new Error(`${method}: ${JSON.stringify(error)}`);

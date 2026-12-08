@@ -17,7 +17,7 @@ import type {
 } from "@sdp/intents-verifier";
 import { api } from "@/api";
 import { signText } from "@/bunker";
-import { surfnetRpc } from "@/rpc";
+import { pageRpc } from "@/rpc";
 import {
   approveBunkerRelay,
   reviewOwnerAuthorization,
@@ -139,7 +139,7 @@ async function signAndSend(
 const MAX_NETWORK_FEE_LAMPORTS = 100_000;
 
 async function checkNetworkFee(message: Uint8Array): Promise<void> {
-  const response = await surfnetRpc("getFeeForMessage", [
+  const response = await pageRpc("getFeeForMessage", [
     toBase64(message),
     { commitment: "confirmed" },
   ]);
@@ -157,7 +157,7 @@ async function checkNetworkFee(message: Uint8Array): Promise<void> {
 
 async function confirmFlowStep(signature: string): Promise<void> {
   for (let attempt = 0; attempt < 40; attempt++) {
-    const response = await surfnetRpc("getSignatureStatuses", [
+    const response = await pageRpc("getSignatureStatuses", [
       [signature],
       { searchTransactionHistory: true },
     ]);
@@ -178,7 +178,7 @@ async function confirmFlowStep(signature: string): Promise<void> {
 }
 
 async function sendRaw(transaction: Uint8Array): Promise<string> {
-  const body = await surfnetRpc("sendTransaction", [
+  const body = await pageRpc("sendTransaction", [
     toBase64(transaction),
     { encoding: "base64", preflightCommitment: "confirmed" },
   ]);

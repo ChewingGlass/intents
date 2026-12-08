@@ -26,7 +26,7 @@ import { bunkerMode, bunkerOf } from "@/bunker";
 import { type LabelRun, labelRuns } from "@/label-runs";
 import { type Suggestion, suggestionsOf } from "@/labels";
 import { NATIVE_DECIMALS, NATIVE_MINT } from "@/names";
-import { surfnetRpc } from "@/rpc";
+import { pageRpc } from "@/rpc";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -163,13 +163,13 @@ const MintAccounts = (value: unknown) =>
   (Reflect.get((value ?? {}) as object, "result") as { value?: unknown[] } | undefined)?.value ??
   [];
 
-/// The decimals and the token program of each mint, from the surfnet. A mint never changes them.
+/// The decimals and the token program of each mint, from the chain. A mint never changes them.
 export function useMintFacts(mints: string[]): Map<string, MintFact> {
   const key = [...new Set(mints)].sort();
   const facts = useQuery({
     queryKey: ["mint-facts", ...key],
     queryFn: async () => {
-      const answer = await surfnetRpc("getMultipleAccounts", [key, { encoding: "jsonParsed" }]);
+      const answer = await pageRpc("getMultipleAccounts", [key, { encoding: "jsonParsed" }]);
       return MintAccounts(answer).map(mintFact);
     },
     enabled: key.length > 0,

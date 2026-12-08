@@ -1,9 +1,9 @@
 # Intents playground
 
-A local explorer for the intents registry: an interface is an endpoint, an implementation is a
+An explorer for the intents registry: an interface is an endpoint, an implementation is a
 provider behind it, and an intent is the request. It reads the registry on a local surfnet through
-`sdp-intents-service`, and it is never deployed. `packages/sdp-intents/DESIGN.md`, section 4.14,
-describes it.
+`sdp-intents-service`. `packages/sdp-intents/DESIGN.md`, section 4.14, describes it. A devnet build
+runs at `registry.chewing.glass`, as "Hosted on devnet" below says.
 
 The backend's [source guide](../../intents/crates/service/README.md) describes its controllers, request contracts, and service operations.
 
@@ -57,6 +57,15 @@ VITE_PLAYGROUND_SERVICE=http://127.0.0.1:8790 VITE_PLAYGROUND_RPC=https://api.de
 ```
 
 The page still lists the local wallet's keys, which hold nothing on devnet.
+
+### Hosted on devnet
+
+`intents/scripts/host.mjs` builds the page for devnet and deploys it to Cloudflare Pages. See
+`intents/devnet/README.md`, "Hosted wallet". The browser calls public devnet itself, because
+`VITE_PLAYGROUND_PAGE_RPC` names it. Public devnet refuses calls from Cloudflare's servers, so no
+function forwards `/rpc`. `functions/api` forwards to the service through the wallet's proxy. The
+hosted page has no local wallet and no Jupiter wrapper, so `/wallet` and `/adapter` answer 501.
+`public/_headers` makes the page cross-origin isolated, as the dev server does.
 
 `just idl` writes the IDL of each Anchor program, and `deploy-surfnet.mjs` places each IDL beside
 its program, so Solana Explorer decodes the registry's instructions and errors.

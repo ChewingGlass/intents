@@ -1,7 +1,7 @@
-// What a landed transaction changed, read from the surfnet through the dev server's `/rpc`: each
-// token balance by owner and mint, and the SOL of each account that the transaction names.
+// What a landed transaction changed, read through the page's RPC (`@/rpc`): each token balance by
+// owner and mint, and the SOL of each account that the transaction names.
 
-import { surfnetRpc } from "@/rpc";
+import { pageRpc } from "@/rpc";
 
 export interface BalanceChange {
   owner: string;
@@ -47,7 +47,7 @@ export async function balanceChanges(signature: string): Promise<BalanceChange[]
 }
 
 async function getTransaction(signature: string): Promise<LandedTransaction | null> {
-  const body = (await surfnetRpc("getTransaction", [
+  const body = (await pageRpc("getTransaction", [
     signature,
     { encoding: "json", maxSupportedTransactionVersion: 1, commitment: "confirmed" },
   ])) as { result?: LandedTransaction | null };

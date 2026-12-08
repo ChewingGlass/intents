@@ -1,0 +1,5 @@
+# Cloudflare Pages reads this file. The page is cross-origin isolated, as the dev server serves it,
+# so the bunker's prover runs its worker pool on shared memory.
+/*
+  Cross-Origin-Opener-Policy: same-origin
+  Cross-Origin-Embedder-Policy: credentialless

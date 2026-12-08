@@ -1,5 +1,5 @@
-// Verifies a plan's transaction in the browser with `@sdp/intents-verifier`. It reads the surfnet
-// through the dev server's `/rpc`, so the service that planned the transaction takes no part.
+// Verifies a plan's transaction in the browser with `@sdp/intents-verifier`. It reads the chain
+// through the page's RPC (`@/rpc`), so the service that planned the transaction takes no part.
 
 import { ownerSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
 import type { SignedText } from "@sdp/intents-client/service";
@@ -10,7 +10,7 @@ import {
   type VerifiedTransaction,
   Verifier,
 } from "@sdp/intents-verifier";
-import { SURFNET_RPC } from "@/rpc";
+import { PAGE_RPC } from "@/rpc";
 
 export interface Verified extends VerifiedTransaction {
   /// Whether the transaction proves the message that the plan shows.
@@ -51,16 +51,16 @@ export async function approveBunkerRelay(
   message: Uint8Array,
   approvals: readonly BunkerApproval[]
 ) {
-  return (await verifier()).approveBunkerRelay(message, SURFNET_RPC, approvals);
+  return (await verifier()).approveBunkerRelay(message, PAGE_RPC, approvals);
 }
 
 export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
   request: T,
   candidate: string
 ) {
-  return (await verifier()).reviewOwnerAuthorization(request, candidate, SURFNET_RPC);
+  return (await verifier()).reviewOwnerAuthorization(request, candidate, PAGE_RPC);
 }
 
 export async function reviewTransaction(message: Uint8Array, request: SigningReviewRequest) {
-  return (await verifier()).reviewTransaction(message, request, SURFNET_RPC);
+  return (await verifier()).reviewTransaction(message, request, PAGE_RPC);
 }

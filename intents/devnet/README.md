@@ -110,9 +110,9 @@ podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.
 
 ## Hosted wallet
 
-`scripts/host.mjs` deploys the bunker wallet to `bunker.chewing.glass`. The service and a Kora
-container run in one Cloud Run instance (`crates/service/cloud-run.yaml`), and the wallet runs on
-Cloudflare Pages. Each run first refuses a GCP project or billing account that an organization
+`scripts/host.mjs` deploys the bunker wallet to `bunker.chewing.glass` and the registry explorer to
+`registry.chewing.glass`. The service and a Kora container run in one Cloud Run instance
+(`crates/service/cloud-run.yaml`), and both pages run on Cloudflare Pages. Each run first refuses a GCP project or billing account that an organization
 holds. The script header lists the phases and the variables that name other targets.
 
 ```sh
