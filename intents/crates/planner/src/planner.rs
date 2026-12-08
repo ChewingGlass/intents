@@ -537,7 +537,8 @@ mod tests {
         assert_eq!(
             plan.message,
             format!(
-                "chewing.glass/splToken.transfer@1.0.3\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet"
+                "chewing.glass/splToken.transfer@1.0.3\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL from {FEE_PAYER}\n\nFee: 0.000015 SOL from \
+                 {FEE_PAYER}\nNetwork: Mainnet"
             )
         );
         assert_eq!(plan.intents[0].display, format!("Send 100 {USDC} to 9WzD…AWWM"));

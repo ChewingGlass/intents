@@ -20,6 +20,16 @@ pub struct MessagePart {
     pub implementation: String,
     pub outcome: String,
     pub details: String,
+    /// The payers that the `Rent:` and `Fee:` lines name. Only a transaction's text has them.
+    pub payers: PayerNames,
+}
+
+/// How a transaction's text names its fee payer and its rent payer. A payer is `None` when it is the
+/// intent's one signer input, which the outcome names already.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PayerNames {
+    pub fee: Option<String>,
+    pub rent: Option<String>,
 }
 
 impl MessagePart {
@@ -28,7 +38,8 @@ impl MessagePart {
         match rent_cap {
             0 => self,
             _ => {
-                let rent = format!("Rent: up to {} SOL", sol(rent_cap));
+                let from = self.payers.rent.as_ref().map_or_else(String::new, |payer| format!(" from {payer}"));
+                let rent = format!("Rent: up to {} SOL{from}", sol(rent_cap));
                 let details = match self.details.is_empty() {
                     true => rent,
                     false => format!("{}\n{rent}", self.details),
@@ -194,6 +205,7 @@ impl<C: Chain> Values<'_, '_, C> {
                 implementation: implementation_id(organization, *implementation)?,
                 outcome: self.render(implementation.message()?, column)?,
                 details: checked_text(*implementation, self.recipe.intent().options()?, Place::Nested(checks))?,
+                payers: PayerNames::default(),
             }),
             RecipeKind::Static
             | RecipeKind::Program
@@ -217,7 +229,29 @@ impl<C: Chain> Values<'_, '_, C> {
             implementation: implementation_id(organization, *implementation)?,
             outcome: format!("{rendered}{settlement}"),
             details: checks,
+            payers: PayerNames::default(),
         })
+    }
+
+    /// The part of a transaction's text, with the payers that its `Rent:` and `Fee:` lines name.
+    pub fn transaction_part(&self, organization: &str, column: Column) -> Result<MessagePart, RenderError> {
+        let payers = self.recipe.payers();
+        let payers =
+            PayerNames { fee: self.payer_name(payers.fee, column)?, rent: self.payer_name(payers.rent, column)? };
+
+        Ok(MessagePart { payers, ..self.message_in(organization, column)? })
+    }
+
+    /// `payer` as the text names it, or `None` when it is the intent's one signer input.
+    fn payer_name(&self, payer: &Address, column: Column) -> Result<Option<String>, RenderError> {
+        let signers = self.recipe.present_signers()?.map(|signer| signer.map(|signer| signer.address));
+        let signers = signers.collect::<Result<Vec<Address>, _>>()?;
+
+        if signers.iter().all(|signer| signer == payer) && !signers.is_empty() {
+            return Ok(None);
+        }
+
+        Ok(Some(self.named(payer, column).unwrap_or_else(|| crate::base58(payer))))
     }
 }
 
@@ -247,7 +281,12 @@ mod tests {
     use super::*;
 
     fn part(implementation: &str, details: &str) -> MessagePart {
-        MessagePart { implementation: implementation.into(), outcome: "outcome".into(), details: details.into() }
+        MessagePart {
+            implementation: implementation.into(),
+            outcome: "outcome".into(),
+            details: details.into(),
+            payers: PayerNames::default(),
+        }
     }
 
     #[test]

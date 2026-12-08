@@ -390,7 +390,7 @@ content a plan.
   "land": "inOrder",
   "steps": [{
     "signs": "transaction",
-    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL\n\nFee: 0.000015 SOL\nNetwork: Mainnet",
+    "message": "chewing.glass/token2022.transfer@1.0.0\n\ntransfer 100 2b1kV6… from 7xKX… to 9aBc…\n\nRent: up to 0.00203928 SOL from KoRa…\n\nFee: 0.000015 SOL from KoRa…\nNetwork: Mainnet",
     "intents": [{ "display": "Send 100 PYUSD to 9aBc…", "digests": { "…": "…" }, "builder": { "program": "2gMF…" }, "verify": 0, "span": { "start": 2, "end": 4 } }],
     "signers": [{ "address": "KoRa…", "role": "payer:fee" }, { "address": "7xKX…", "role": "input:from" }],
     "priorityFeeLamports": "5000",
@@ -412,6 +412,7 @@ content a plan.
    `Checked:` lists guarantees before instructions. An external builder permits program checks instead of instruction reconstruction.
    `Builder:` names an external builder. `Rent:` states a nonzero rent cap.
    `Fee:` states the total transaction fee, including the signature fees and priority fee.
+   Each names its payer after `from`, unless the payer is the intent's one signer input.
    `Network:` names the network, such as `Mainnet`, or its genesis hash when unknown.
    Relay approvals use `Relay: <amount> to <recipient>` for the exact reimbursement.
    A Bunker authorization adds its nonce and validity window after the network.

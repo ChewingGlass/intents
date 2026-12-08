@@ -4,7 +4,7 @@ use sdp_intents_engine::{Chain, Recipe};
 use sdp_intents_spec::builder::Ready;
 use sdp_intents_spec::{Address, ValueRef, ValueSource};
 
-use sdp_intents_render::{base58, network_name, sol, MessagePart, Table, Values};
+use sdp_intents_render::{base58, network_name, sol, Column, MessagePart, Table, Values};
 
 use crate::flow_step::FlowPart;
 use crate::{FrozenTransaction, Instruction, PlanError, RequiredSignature, SignerRole, Transaction};
@@ -151,8 +151,10 @@ pub(crate) fn plan_message(header: &MessageHeader<'_>, parts: &[MessagePart]) ->
         },
     );
     let fee = sol(header.fee_lamports);
+    let fee_payer = parts.iter().find_map(|part| part.payers.fee.as_ref());
+    let from = fee_payer.map_or_else(String::new, |payer| format!(" from {payer}"));
 
-    format!("{intents}{flow}\n\nFee: {fee} SOL\nNetwork: {cluster}")
+    format!("{intents}{flow}\n\nFee: {fee} SOL{from}\nNetwork: {cluster}")
 }
 
 /// What the recipe built: the instructions, the new accounts a builder signs for, and the outputs.
@@ -243,7 +245,7 @@ pub(crate) fn organization<C: Chain>(chain: &C, publisher: &Address) -> Result<S
 pub(crate) fn message_part<C: Chain>(values: &Values<'_, '_, C>) -> Result<MessagePart, PlanError> {
     let publisher = values.recipe.implementation().id().publisher;
 
-    Ok(values.message(&organization(values.chain, &publisher)?)?)
+    Ok(values.transaction_part(&organization(values.chain, &publisher)?, Column::Message)?)
 }
 
 /// Each present signer input of the interface, in order, with the state of its account in `chain`

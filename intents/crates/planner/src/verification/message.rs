@@ -122,7 +122,8 @@ pub(super) fn part<C: Chain>(
     }
 
     let publisher = recipe.implementation().id().publisher;
-    let message = values.message_in(&organization(chain, &publisher)?, labeled.column).map_err(PlanError::from)?;
+    let message =
+        values.transaction_part(&organization(chain, &publisher)?, labeled.column).map_err(PlanError::from)?;
     recipe_part(&recipe, chain, message, verify.rent_cap)
 }
 

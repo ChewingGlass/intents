@@ -311,6 +311,8 @@ fn verifies_an_spl_token_transfer_whose_sender_pays_the_fee() {
     setup.wallets.fee_payer = setup.wallets.from.insecure_clone();
     let tokens = token_accounts(&mut setup).unwrap();
     let verified = plan_and_verify(&setup, "splToken.transfer", &tokens.mint, 100_000_000).unwrap();
+    let fee_line = verified.plan.message.lines().find(|line| line.starts_with("Fee: ")).unwrap_or_default();
+    assert!(fee_line.ends_with(" SOL"), "the text names no payer other than the sender: {}", verified.plan.message);
 
     send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &[&setup.wallets.from]).unwrap();
 
