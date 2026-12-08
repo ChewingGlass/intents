@@ -19,7 +19,7 @@ use sdp_intents_planner::{render_landed_call, Account, AccountMap, LandedCall, L
 use sdp_intents_spec::Address;
 
 use super::landed::LandedRead;
-use super::render::{SignedText, MAX_RENDER_ROUNDS};
+use super::render::{as_signed, SignedText, MAX_RENDER_ROUNDS};
 use super::{failure_reason, PageQuery, MAX_PAGE};
 
 const SEND: &str = include_str!("fixtures/send.json");
@@ -53,14 +53,24 @@ fn account(recorded: &Value) -> Option<Account> {
     })
 }
 
-/// Renders `call` from the recorded accounts, one round at a time, as a page does.
+/// A call rendered from the recorded accounts, and the accounts that it read.
+struct Recorded {
+    rendered: RenderedCall,
+    accounts: AccountMap,
+}
+
 fn rendered(call: &LandedCall<'_>) -> RenderedCall {
+    recorded(call).rendered
+}
+
+/// Renders `call` from the recorded accounts, one round at a time, as a page does.
+fn recorded(call: &LandedCall<'_>) -> Recorded {
     let recorded = recorded_accounts();
     let mut accounts = AccountMap::default();
 
     for _ in 0..MAX_RENDER_ROUNDS {
         match render_landed_call(call, &accounts, &[]).unwrap() {
-            LandedCallStep::Done(rendered) => return *rendered,
+            LandedCallStep::Done(rendered) => return Recorded { rendered: *rendered, accounts },
             LandedCallStep::Fetch(addresses) => {
                 let unrecorded: Vec<String> =
                     addresses.iter().map(base58).filter(|address| !recorded.contains_key(address)).collect();
@@ -114,6 +124,19 @@ fn another_text_fails_the_signature() {
     let changed = rendered(&call).text.replace("0.001 SOL", "0.002 SOL");
 
     assert_eq!(SignedText::of(&changed, call.authorization.as_ref()).verified, Some(false));
+}
+
+/// A text that fails the owner's signature renders again with no hinted label of today's book.
+#[test]
+fn a_text_that_fails_the_signature_renders_with_no_hinted_label() {
+    let read = send();
+    let call = send_call(&read);
+    let Recorded { rendered, accounts } = recorded(&call);
+    let changed = RenderedCall { text: rendered.text.replace(RECIPIENT, "Dev"), ..rendered.clone() };
+
+    assert_eq!(SignedText::of(&changed.text, call.authorization.as_ref()).verified, Some(false));
+    assert_eq!(as_signed(&call, changed, &accounts, &[]), rendered);
+    assert_eq!(as_signed(&call, rendered.clone(), &accounts, &[]), rendered);
 }
 
 #[test]

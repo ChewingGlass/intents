@@ -123,6 +123,11 @@ impl<'d> LandedCall<'d> {
         self.book
     }
 
+    /// The call with no hinted entry, so that its text prints no label of the book.
+    pub fn without_hints(&self) -> Self {
+        Self { hints: self.hints.as_ref().map(|_| Vec::new()), ..self.clone() }
+    }
+
     /// The label that a hinted entry of the call's book in `chain` gives `address`.
     pub fn hinted_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
         let book = chain.account(&self.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;

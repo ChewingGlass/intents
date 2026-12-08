@@ -59,10 +59,30 @@ pub async fn render_page(
         .zip(results)
         .map(|(call, result)| {
             let rendered = result.unwrap_or_else(|| Err("the text needs more reads than a page allows".to_owned()));
+            let rendered = rendered.map(|rendered| as_signed(call, rendered, &accounts, display_names));
 
             intent_json(call, rendered, &accounts)
         })
         .collect())
+}
+
+/// The call rendered with the entries that its hints name in today's book. When the owner's
+/// signature fails that text, an entry changed after signing. Then the call renders with no hinted
+/// entry, so no label of today's book prints in place of an address.
+pub(super) fn as_signed(
+    call: &LandedCall<'_>,
+    rendered: RenderedCall,
+    accounts: &AccountMap,
+    names: &[Name],
+) -> RenderedCall {
+    if SignedText::of(&rendered.text, call.authorization.as_ref()).verified != Some(false) {
+        return rendered;
+    }
+
+    match render_landed_call(&call.without_hints(), accounts, names) {
+        Ok(LandedCallStep::Done(unlabeled)) => *unlabeled,
+        Ok(LandedCallStep::Fetch(_)) | Err(_) => rendered,
+    }
 }
 
 /// The version accounts and the publishers of every call, which every render and every intent's

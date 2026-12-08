@@ -104,6 +104,15 @@ export function namedParts(
   return [...between, tail].filter((part) => part.kind === "address" || part.text !== "");
 }
 
+/// A history row names its addresses as its signed text did. The service renders the row's display
+/// with the labels that the call's hints chose when the owner signed. So the page adds no label of
+/// today's book and no suggested name, which a later label action can change.
+export function signedParts(text: string, printed: readonly string[]): NamedPart[] {
+  return namedParts(text, NAMES_AT_SIGNING, [], printed);
+}
+
+const NAMES_AT_SIGNING: Naming = { book: [], offered: null, holdings: [] };
+
 /// The text with each address in it named, such as a guarantee or a display, which name only what
 /// the signer's own book labels. A display writes an address short, so `printed` lists the intent's
 /// own addresses, and a short run that none of them writes stays as it is.

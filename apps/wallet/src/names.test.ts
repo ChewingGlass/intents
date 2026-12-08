@@ -2,7 +2,7 @@ import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { BOB, USDC_MINT } from "@sdp/intents-command/test/wallet";
 import { describe, expect, it } from "vitest";
 
-import { inputAddresses, namedParts, namedText } from "@/names";
+import { inputAddresses, namedParts, namedText, signedParts } from "@/names";
 
 import { testWallet } from "@/test/wallet";
 
@@ -76,5 +76,18 @@ describe("namedParts", () => {
       },
       { kind: "text", start: 11 + USDC_MINT.length + BOB.length, text: "." },
     ]);
+  });
+});
+
+describe("signedParts", () => {
+  it("names an address in a history row only as the signed text did", () => {
+    const book = [{ name: "USDC", address: USDC_MINT, kind: "mint" }];
+    const display = `Label ${USDC_MINT.slice(0, 4)}…${USDC_MINT.slice(-4)} as USDC`;
+    const today = testWallet({ book, offered: OFFERED });
+    const shown = (parts: ReturnType<typeof signedParts>) =>
+      parts.map((part) => (part.kind === "text" ? part.text : part.name.kind)).join("");
+
+    expect(namedText(display, today, [], [USDC_MINT])).toBe("Label USDC as USDC");
+    expect(shown(signedParts(display, [USDC_MINT]))).toBe("Label unnamed as USDC");
   });
 });

@@ -18,7 +18,7 @@ import { describeUnknown } from "@/devnet/errors";
 import { useHistory } from "@/devnet/queries";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { NamedText } from "@/NamedText";
-import { inputAddresses, namedParts } from "@/names";
+import { inputAddresses, signedParts } from "@/names";
 import { TextBox } from "@/SignedText";
 
 export function ActivityList(props: { activity: Activity[]; wallet: WalletState }) {
@@ -132,8 +132,8 @@ function SignedTextOf(props: { intent: HistoryIntent }) {
       <TextBox text={intent.message} />
       {intent.signed === false && (
         <p className="type-body-xs text-subtle">
-          This text uses the vault's labels as they are now. The text that you signed named some
-          addresses differently.
+          This text names each address in full, because the vault's labels changed after you signed
+          it. The text that you signed named some addresses by a label.
         </p>
       )}
     </div>
@@ -158,7 +158,7 @@ function ServedDisplay(props: { intent: HistoryIntent; wallet: WalletState }) {
   const { intent, wallet } = props;
   const display = intent.display ?? intent.interface ?? "An intent that the wallet cannot read";
   const multisig = multisigOf(intent, wallet);
-  const parts = namedParts(display, wallet, [], inputAddresses(intent.inputs ?? {}));
+  const parts = signedParts(display, inputAddresses(intent.inputs ?? {}));
 
   return (
     <>
