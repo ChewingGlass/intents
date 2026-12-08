@@ -1,7 +1,8 @@
 // The bunker lanes that this page's open actions hold. A text names one lane's nonce, and texts on
 // different lanes land in any order. Each open action holds its own lane, so two of them never
 // sign texts that cancel each other. Another tab or device can still take the same lane; then one
-// text fails with `StaleNonce`, and its action plans again.
+// text fails with `StaleNonce`, and its action plans again. A change to the vault's book moves
+// every lane (`@/devnet/book-change`).
 
 import { useEffect, useState } from "react";
 

@@ -12,6 +12,7 @@ import { checked, isComplete } from "@sdp/intents-command/problems";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { bookFingerprint, sendingSignedWithBook } from "@/devnet/book-change";
 import { commandService } from "@/devnet/command-service";
 import { rememberCreated } from "@/devnet/created";
 import { describeUnknown } from "@/devnet/errors";
@@ -47,6 +48,7 @@ export type Preview =
       movements: Movement[];
       decimals: Map<string, number>;
       matched: MatchesCall;
+      bookAtPlan: string;
     }
   | { kind: "failed"; message: string };
 
@@ -115,6 +117,7 @@ type Planning =
       decimals: Map<string, number>;
       matched: MatchesCall;
       matches: Matches;
+      bookAtPlan: string;
     };
 
 function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
@@ -123,9 +126,10 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
   const key = fingerprint(parsed);
   const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
   const complete = parsed.action !== null && isComplete(checked(parsed, context));
+  const bookAtPlan = bookFingerprint(context.wallet.book);
 
   const planned = useQuery({
-    queryKey: ["plan", session.bunker.vault, lane, key],
+    queryKey: ["plan", session.bunker.vault, lane, key, bookAtPlan],
     queryFn: async (): Promise<Planning> => {
       const prepared = await prepare(
         parsed,
@@ -146,7 +150,7 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
       const { newKeys, decimals, matched } = prepared.prepared;
       const answer = await plan(prepared.prepared.intent, acting, newKeys);
       const { matches } = prepared;
-      return { kind: "ready", planned: answer, newKeys, decimals, matched, matches };
+      return { kind: "ready", planned: answer, newKeys, decimals, matched, matches, bookAtPlan };
     },
     enabled: draft && complete && settled && lane !== null,
     staleTime: PLAN_FRESH_MS,
@@ -200,7 +204,7 @@ function previewOf(
     mint: movement.mint,
     bound: { kind: "units", units: BigInt(movement.amount) },
   }));
-  const { newKeys, decimals, matched } = data;
+  const { newKeys, decimals, matched, bookAtPlan } = data;
   return {
     kind: "ready",
     planned: data.planned,
@@ -209,6 +213,7 @@ function previewOf(
     movements,
     decimals,
     matched,
+    bookAtPlan,
   };
 }
 
@@ -255,7 +260,9 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
       setTextSigned(false);
       const textSignature = await signOwnerText(session.owner, ready.planned.authorization);
       setTextSigned(true);
-      const ran = await run(ready.planned, textSignature, ready.newKeys);
+      const ran = await sendingSignedWithBook(session.bunker.vault, ready.bookAtPlan, () =>
+        run(ready.planned, textSignature, ready.newKeys)
+      );
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.bunker.vault, created);
 

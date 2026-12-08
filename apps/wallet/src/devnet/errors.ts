@@ -14,6 +14,7 @@ export type DevnetFailure =
     }
   | { kind: "wallet"; reason: string }
   | { kind: "staleNonce" }
+  | { kind: "bookChanged" }
   | { kind: "notOnDevnet"; reason: string };
 
 function assertNever(value: never): never {
@@ -32,6 +33,8 @@ export function describe(failure: DevnetFailure): string {
       return [failure.message, ...failure.findings, ...failure.logs].join("\n");
     case "staleNonce":
       return "Another text on this lane ran first, so this one cannot. Review the new text and sign again.";
+    case "bookChanged":
+      return "The vault's labels changed after you signed, so this text expired. Review the new text and sign again.";
     case "wallet":
     case "notOnDevnet":
       return failure.reason;
