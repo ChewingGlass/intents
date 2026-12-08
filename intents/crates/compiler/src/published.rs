@@ -53,7 +53,7 @@ impl Catalog {
         let outputs = view
             .outputs()?
             .iter()
-            .map(|output| field(output.name, output.value_type()?, false))
+            .map(|output| field(output.name, output.value_type()?, output.optional()))
             .collect::<Result<_, _>>()?;
         let landed = view
             .landed_outputs()?

@@ -1,6 +1,7 @@
 //! Checks that bytes hold one borsh value of a value type. `Recipe::bind` checks every input once,
 //! so a later read of an input never reaches past it.
 
+use sdp_intents_spec::wire::OutputV1;
 use sdp_intents_spec::{BaseType, ValueType};
 
 /// The `u32` length before a borsh string, byte vector, or vector.
@@ -16,6 +17,19 @@ pub(crate) fn is_value(value_type: ValueType, optional: bool, bytes: &[u8]) -> b
     };
 
     value_len(value_type, value) == Some(value.len())
+}
+
+/// The length of output `output`'s value at the front of `bytes`. An optional output starts with
+/// its tag, and an absent one is the tag alone.
+pub fn output_len(output: &OutputV1, bytes: &[u8]) -> Option<usize> {
+    let value_type = output.value_type().ok()?;
+
+    match (output.optional(), bytes.split_first()) {
+        (false, _) => value_len(value_type, bytes),
+        (true, Some((0, _))) => Some(1),
+        (true, Some((1, rest))) => value_len(value_type, rest)?.checked_add(1),
+        (true, _) => None,
+    }
 }
 
 /// The value of an unsigned integer of type `base` in little endian, or `None` when `base` is not
@@ -92,6 +106,16 @@ mod tests {
 
     fn of(base: BaseType) -> ValueType {
         ValueType { base, array: false }
+    }
+
+    #[test]
+    fn an_optional_output_starts_with_its_tag() {
+        let output = |optional| OutputV1::new(Default::default(), of(BaseType::U64), optional);
+
+        assert_eq!(output_len(&output(true), &[0, 9]), Some(1));
+        assert_eq!(output_len(&output(true), &[1, 0, 0, 0, 0, 0, 0, 0, 0, 9]), Some(9));
+        assert_eq!(output_len(&output(true), &[2]), None);
+        assert_eq!(output_len(&output(false), &[0; 9]), Some(8));
     }
 
     #[test]

@@ -74,7 +74,7 @@ mod value;
 #[cfg(test)]
 mod test_support;
 
-pub use borsh::value_len;
+pub use borsh::{output_len, value_len};
 pub use chain::{AccountData, Chain, NoAccounts};
 #[cfg(not(target_os = "solana"))]
 pub use compute::Computed;

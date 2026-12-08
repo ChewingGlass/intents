@@ -125,6 +125,7 @@ impl Build {
         pointer: &str,
     ) -> Option<Vec<u8>> {
         let parts = Parts {
+            optional_outputs: document.outputs.iter().any(|output| output.shape.optional),
             checked: !document.intent_checks.is_empty(),
             nested: document.nested,
             guarantees: document.guarantees,
@@ -483,6 +484,7 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let value_type = object.required("type", sink).and_then(|value_type| read_value_type(&value_type, sink));
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
+    let optional = object.field("optional").and_then(|optional| optional.bool(sink)).unwrap_or(false);
     let rent_payer = object.field("rentPayer");
     let (witness, check) = match object.field("builds") {
         Some(builds) => (None, super::intent_checks::read_check(builds, rent_payer, sink)),
@@ -491,7 +493,7 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     object.finish(sink);
 
     let display = amount_unit.zip(name_node).map(|(unit, name)| AmountDisplay { name_pointer: name.pointer, unit });
-    let field = Field { name: name?, shape: Shape { value_type: value_type?, optional: false } };
+    let field = Field { name: name?, shape: Shape { value_type: value_type?, optional } };
 
     Some(OutputDraft { field, witness, check, display, label_kind })
 }

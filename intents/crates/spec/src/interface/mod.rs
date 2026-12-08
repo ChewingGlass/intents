@@ -16,6 +16,6 @@ pub use sources::{InputSource, InputSourceKind, InputSourceV1, InterfaceReadV1, 
 pub use view::{AmountUnit, Interface};
 pub use wire::{
     InputKindV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1,
-    LandedOutputV1, OutputV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
+    LandedOutputV1, OutputV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND, OUTPUT_OPTIONAL,
 };
 pub use witnesses::{InterfaceWitnessesV1, WitnessSourceV1};

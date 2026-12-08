@@ -15,7 +15,9 @@ use sdp_intents_spec::{BaseType, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic, Report};
-use crate::envelope::{parse_json, SPEC, SPEC_1_1, SPEC_1_10, SPEC_1_11, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8};
+use crate::envelope::{
+    parse_json, SPEC, SPEC_1_1, SPEC_1_10, SPEC_1_11, SPEC_1_13, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8,
+};
 use crate::id::Id;
 use crate::reader::{Node, Sink};
 use crate::scope::{Field, Schema};
@@ -132,6 +134,7 @@ struct Document<'d> {
 
 #[derive(Clone, Copy)]
 pub(crate) struct Parts {
+    pub(crate) optional_outputs: bool,
     pub(crate) checked: bool,
     pub(crate) nested: bool,
     pub(crate) guarantees: bool,
@@ -142,7 +145,8 @@ pub(crate) struct Parts {
 }
 
 impl Parts {
-    /// A read whose `intent` output states what it builds states spec 1.11. An interface with a
+    /// An interface with an optional output states spec 1.13. A read whose `intent` output states
+    /// what it builds states spec 1.11. An interface with a
     /// witness source or a read's `intent` output states spec 1.10. One with a
     /// postcondition and no message, or an output kind, states spec 1.8. One with
     /// input sources states spec 1.5, one with suggestions spec 1.4, and one with landed outputs spec
@@ -150,6 +154,7 @@ impl Parts {
     /// every other interface states 1.0.
     pub(crate) fn spec(self) -> &'static str {
         match self {
+            Parts { optional_outputs: true, .. } => SPEC_1_13,
             Parts { checked: true, .. } => SPEC_1_11,
             Parts { nested: true, .. } => SPEC_1_10,
             Parts { guarantees: true, .. } => SPEC_1_8,

@@ -4,7 +4,7 @@
 use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
 use sdp_intents_spec::{Address, Implementation, Intent, Interface, RecipeKind};
 
-use crate::borsh::value_len;
+use crate::borsh::output_len;
 use crate::documents::{Checked, Documents};
 use crate::hints::HintAccounts;
 use crate::instructions::build;
@@ -301,7 +301,7 @@ impl<'a> Recipe<'a> {
         let mut rest = outputs;
 
         for (output, index) in self.documents.interface.outputs()?.iter().zip(0u8..) {
-            let len = value_len(output.value_type()?, rest).ok_or(EngineError::WrongOutput { output: index })?;
+            let len = output_len(output, rest).ok_or(EngineError::WrongOutput { output: index })?;
             let (value, after) = rest.split_at_checked(len).ok_or(EngineError::WrongOutput { output: index })?;
 
             match self.output_address(index) {

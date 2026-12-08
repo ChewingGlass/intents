@@ -18,7 +18,13 @@ pub(crate) fn encode_outputs(interface: &Interface<'_>, outputs: &Map<String, Va
         let name = core::str::from_utf8(interface.text(output.name)?).map_err(|_| PlanError::ReadOutput(index))?;
         let value = outputs.get(name).ok_or(PlanError::ReadOutput(index))?;
 
-        encode(value, output.value_type()?).ok_or(PlanError::ReadOutput(index))
+        let encoded = match (output.optional(), value) {
+            (true, Value::Null) => Some(vec![0]),
+            (true, value) => encode(value, output.value_type()?).map(|value| [vec![1], value].concat()),
+            (false, value) => encode(value, output.value_type()?),
+        };
+
+        encoded.ok_or(PlanError::ReadOutput(index))
     });
 
     Ok(encoded.collect::<Result<Vec<_>, _>>()?.concat())
@@ -34,7 +40,7 @@ pub fn outputs_json(interface: &Interface<'_>, outputs: &[u8]) -> Result<Map<Str
         .map(|output| {
             let name = String::from_utf8_lossy(interface.text(output.name)?).into_owned();
 
-            Ok((name, value_json(&reader.read(output.value_type()?, false)?)))
+            Ok((name, value_json(&reader.read(output.value_type()?, output.optional())?)))
         })
         .collect()
 }

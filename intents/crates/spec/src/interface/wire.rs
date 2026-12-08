@@ -115,10 +115,25 @@ impl InputV1 {
 }
 
 impl OutputV1 {
+    pub fn new(name: PoolRefV1, value_type: ValueType, optional: bool) -> Self {
+        let flag = if optional { OUTPUT_OPTIONAL } else { 0 };
+
+        Self { name, value_type: u8::from(value_type) | flag }
+    }
+
     pub fn value_type(&self) -> Result<ValueType, SpecError> {
-        ValueType::try_from(self.value_type)
+        ValueType::try_from(self.value_type & !OUTPUT_OPTIONAL)
+    }
+
+    /// Whether the output can be absent. Its borsh value then starts with an option tag, as an
+    /// optional input's does.
+    pub fn optional(&self) -> bool {
+        self.value_type & OUTPUT_OPTIONAL != 0
     }
 }
+
+/// Marks an output's value type as optional. Spec 1.13 adds it.
+pub const OUTPUT_OPTIONAL: u8 = 0x40;
 
 /// Spec 1.4 adds it after `InterfaceLandedV1`: the labels list that suggests values for the inputs,
 /// and the kind of entry that each input takes. A UI lists them. No message prints them, because the

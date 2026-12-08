@@ -19,9 +19,8 @@ impl Build {
         let outputs: Vec<OutputV1> = document
             .outputs
             .iter()
-            .map(|output| OutputV1 {
-                name: self.pool.add(output.name.as_bytes()),
-                value_type: output.shape.value_type.into(),
+            .map(|output| {
+                OutputV1::new(self.pool.add(output.name.as_bytes()), output.shape.value_type, output.shape.optional)
             })
             .collect();
         limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
@@ -114,9 +113,12 @@ fn write_extensions(
     suggestions: SuggestionTables,
     keywords: &[PoolRefV1],
 ) {
+    // A reader of spec 1.13 expects every part of the extension, so an optional output writes each.
+    let optional_outputs = document.outputs.iter().any(|output| output.shape.optional);
     let displays_outputs =
         !landed.is_empty() || document.output_mints.iter().any(|mint| *mint != ValueRefV1::default());
-    let sourced = document.guarantees
+    let sourced = optional_outputs
+        || document.guarantees
         || document.nested
         || !document.sources.is_empty()
         || document.inputs.iter().any(|input| !input.affects());
@@ -141,18 +143,22 @@ fn write_extensions(
         write_sources(writer, document.sources);
     }
 
-    if document.guarantees {
+    if document.guarantees || optional_outputs {
         let keywords = writer.table(keywords);
         writer.keywords(&InterfaceKeywordsV1 { keywords });
     }
 
-    if document.nested {
+    if document.nested || optional_outputs {
         let witness_sources = writer.table(&document.sources.witness_sources);
         writer.witnesses(&InterfaceWitnessesV1 { witness_sources });
     }
 
-    if !document.intent_checks.is_empty() {
+    if !document.intent_checks.is_empty() || optional_outputs {
         let intent_checks = writer.table(document.intent_checks);
         writer.intent_checks(&InterfaceIntentChecksV1 { intent_checks });
+    }
+
+    if optional_outputs {
+        writer.optional_outputs();
     }
 }

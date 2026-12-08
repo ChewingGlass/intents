@@ -6,7 +6,7 @@
 use sdp_intents_spec::wire::PostConditionV1;
 use sdp_intents_spec::{Address, CheckKind, SpecError, ValueRef, ValueSource, ValueType};
 
-use crate::borsh::{unsigned, value_len};
+use crate::borsh::{output_len, unsigned};
 use crate::{EngineError, Recipe};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -251,7 +251,7 @@ impl ConditionValues<'_, '_> {
 
         for (output, position) in self.recipe.interface().outputs()?.iter().zip(0u8..) {
             let value_type = output.value_type()?;
-            let len = value_len(value_type, rest).ok_or(EngineError::BadCondition)?;
+            let len = output_len(output, rest).ok_or(EngineError::BadCondition)?;
             let (bytes, after) = rest.split_at_checked(len).ok_or(EngineError::BadCondition)?;
 
             if position == index {

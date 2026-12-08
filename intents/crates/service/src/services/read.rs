@@ -10,7 +10,7 @@ use sdp_intents_client::fresh_address;
 use sdp_intents_client::json::from_base58;
 use sdp_intents_client::remote::{self, RemoteTransport};
 use sdp_intents_compiler::{decompile_expression, IdRange};
-use sdp_intents_engine::{value_len, EngineError};
+use sdp_intents_engine::{output_len, EngineError};
 use sdp_intents_planner::{
     outputs_with_amounts_json, AccountMap, Funder, PlanError, ReadRequest, ReadResult, ReadStep, Reader, RemoteCall,
 };
@@ -135,7 +135,7 @@ fn output_values<'o>(interface: &Interface<'_>, outputs: &'o [u8]) -> Result<Vec
     (0u8..)
         .zip(interface.outputs()?)
         .map(|(index, output)| {
-            let len = value_len(output.value_type()?, rest).ok_or(PlanError::ReadOutput(index))?;
+            let len = output_len(output, rest).ok_or(PlanError::ReadOutput(index))?;
             let (value, after) = rest.split_at_checked(len).ok_or(PlanError::ReadOutput(index))?;
             rest = after;
 

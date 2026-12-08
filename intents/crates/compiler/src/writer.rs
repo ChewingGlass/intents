@@ -10,7 +10,7 @@ use bytemuck::{bytes_of, cast_slice, Pod};
 use sdp_intents_spec::wire::{
     DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1, CHECKS_MINOR, COMPUTE_MINOR,
     DECLARATIONS_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR,
-    READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+    OPTIONAL_OUTPUTS_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
 };
 use sdp_intents_spec::Address;
 
@@ -201,6 +201,11 @@ impl Writer {
     pub fn intent_checks<Fixed: Pod>(&mut self, fixed: &Fixed) {
         self.extension.extend_from_slice(bytes_of(fixed));
         self.spec_minor = CHECKS_MINOR;
+    }
+
+    /// An interface whose output can be absent (spec 1.13). It holds no part of its own.
+    pub fn optional_outputs(&mut self) {
+        self.spec_minor = self.spec_minor.max(OPTIONAL_OUTPUTS_MINOR);
     }
 
     /// An interface's keywords, after its input sources (spec 1.8). An interface of spec 1.8 writes

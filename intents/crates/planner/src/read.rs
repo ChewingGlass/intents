@@ -4,7 +4,7 @@
 
 use serde_json::{Map, Value};
 
-use sdp_intents_engine::{value_len, Chain, Computed, EngineError, NoAccounts, Payers, Recipe, Resolution};
+use sdp_intents_engine::{output_len, Chain, Computed, EngineError, NoAccounts, Payers, Recipe, Resolution};
 use sdp_intents_render::{Column, Values};
 use sdp_intents_spec::{Address, RecipeKind, ValueType};
 
@@ -283,7 +283,7 @@ impl<'a> Reader<'a> {
 /// The outputs hold exactly one value of each output's type, in order.
 fn check_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<(), PlanError> {
     let rest = recipe.interface().outputs()?.iter().zip(0u8..).try_fold(outputs, |rest, (output, index)| {
-        let len = value_len(output.value_type()?, rest).ok_or(PlanError::ReadOutput(index))?;
+        let len = output_len(output, rest).ok_or(PlanError::ReadOutput(index))?;
 
         rest.get(len..).ok_or(PlanError::ReadOutput(index))
     })?;

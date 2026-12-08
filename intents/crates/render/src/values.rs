@@ -95,7 +95,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 
         for (output, position) in self.recipe.interface().outputs()?.iter().zip(0u8..) {
             let base = output.value_type()?.base;
-            let value = match (reader.read(output.value_type()?, false)?, base) {
+            let value = match (reader.read(output.value_type()?, output.optional())?, base) {
                 (_, BaseType::Intent) => Value::Text(intents.next().ok_or(RenderError::NoWitness)?),
                 (value, _) => value,
             };
@@ -295,7 +295,8 @@ pub fn intent_outputs(recipe: &Recipe<'_>, outputs: &[u8]) -> Result<Vec<[u8; 32
     recipe.interface().outputs()?.iter().try_fold(Vec::new(), |mut found, output| {
         let value_type = output.value_type()?;
 
-        if let (BaseType::Intent, Value::Bytes(bytes)) = (value_type.base, reader.read(value_type, false)?) {
+        if let (BaseType::Intent, Value::Bytes(bytes)) = (value_type.base, reader.read(value_type, output.optional())?)
+        {
             found.push(<[u8; 32]>::try_from(bytes).map_err(|_| SpecError::Truncated)?);
         }
 

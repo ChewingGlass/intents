@@ -234,6 +234,7 @@ impl Interface<'_> {
         }
 
         counts.check_value(amount_mint)?;
+        self.check_not_optional_output(amount_mint.into())?;
 
         // A decimals value with a display of its own could name the first value back.
         if let AmountUnit::Decimals(value) = self.amount_unit(amount_mint)? {
@@ -276,6 +277,10 @@ impl Interface<'_> {
         self.text(output.name)?;
         let read_states = self.is_read() && self.fixed().header.spec_minor >= crate::NESTED_MINOR;
 
+        if output.optional() {
+            return self.check_optional_output(output.value_type()?);
+        }
+
         match output.value_type()? {
             ValueType { base: BaseType::Intent, array: true }
             | ValueType { base: BaseType::StatedIntent, array: true } => Err(SpecError::BadCode),
@@ -284,8 +289,38 @@ impl Interface<'_> {
         }
     }
 
+    /// An optional output can be absent, so no check or display can take its value.
+    fn check_not_optional_output(&self, value: crate::ValueRefV1) -> Result<(), SpecError> {
+        let Ok(value) = ValueRef::try_from(value) else { return Ok(()) };
+        let output = (value.source == ValueSource::Output).then(|| self.outputs()).transpose()?;
+        let optional = output.and_then(|outputs| outputs.get(usize::from(value.index))).is_some_and(OutputV1::optional);
+
+        match optional {
+            true => Err(SpecError::BadCode),
+            false => Ok(()),
+        }
+    }
+
+    /// From spec 1.13 an output can be absent: a number, a bool or a string that a message prints
+    /// in an optional segment. No postcondition, binding, display or read takes such a value.
+    fn check_optional_output(&self, value_type: ValueType) -> Result<(), SpecError> {
+        let printable = value_type.base.is_unsigned()
+            || value_type.base.is_signed()
+            || matches!(value_type.base, BaseType::Bool | BaseType::String);
+        let fits = self.fixed().header.spec_minor >= crate::OPTIONAL_OUTPUTS_MINOR
+            && printable
+            && !value_type.array
+            && !self.is_read();
+
+        match fits {
+            true => Ok(()),
+            false => Err(SpecError::BadCode),
+        }
+    }
+
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
         condition.check_message_absent(self.fixed().header.spec_minor)?;
+        condition.args.iter().try_for_each(|arg| self.check_not_optional_output(*arg))?;
         self.post_condition_message(condition)?.check(counts)?;
 
         match CheckKind::try_from(condition.check)? {

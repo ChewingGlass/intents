@@ -130,7 +130,9 @@ the service writes the intent, so a waiver in it would let the service choose to
 }
 ```
 
-Interface postconditions bound every implementation. Inputs have value types and no encoding. A
+Interface postconditions bound every implementation. Inputs have value types and no encoding. From
+spec 1.13 an output can state `"optional": true`: a number, a bool or a string that can be absent,
+which only an optional segment of a message prints. No postcondition or display takes its value. A
 postcondition on an output, such as a vault's share mint, trusts the recipe (4.3).
 
 An `amount` display places the decimal point with the decimals of the mint that it names. A mint

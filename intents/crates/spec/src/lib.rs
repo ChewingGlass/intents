@@ -97,7 +97,7 @@ pub mod wire {
     pub use crate::document::{
         DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, CHECKS_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
         ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR,
-        READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+        OPTIONAL_OUTPUTS_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
     };
     pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1, StatedSignersDocV1};
     pub use crate::implementation::{
@@ -114,7 +114,7 @@ pub mod wire {
     pub use crate::interface::{
         InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceReadV1,
         InterfaceSourcesV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, ReadInputV1, INTERFACE_READ,
-        INTERFACE_SETTLES_LATER, OUTPUT_KIND,
+        INTERFACE_SETTLES_LATER, OUTPUT_KIND, OUTPUT_OPTIONAL,
     };
     pub use crate::interface::{
         IntentCheckV1, InterfaceIntentChecksV1, InterfaceKeywordsV1, InterfaceWitnessesV1, WitnessSourceV1,

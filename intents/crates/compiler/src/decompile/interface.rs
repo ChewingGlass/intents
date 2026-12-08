@@ -106,6 +106,7 @@ fn parts(interface: &Interface<'_>) -> Result<Parts, DecompileError> {
         || interface.inputs()?.iter().any(|input| !input.affects());
 
     Ok(Parts {
+        optional_outputs: interface.outputs()?.iter().any(sdp_intents_spec::wire::OutputV1::optional),
         checked: !interface.intent_checks()?.is_empty(),
         nested: interface.spec_minor() >= sdp_intents_spec::wire::NESTED_MINOR,
         guarantees: interface.spec_minor() >= GUARANTEES_MINOR,
@@ -169,6 +170,7 @@ fn output_entry(
     Ok(sparse_object([
         ("name", Some(Value::from(name))),
         ("type", Some(value_type(output.value_type()?))),
+        ("optional", output.optional().then_some(Value::Bool(true))),
         ("display", amount_display(described.unit, names)?),
         ("labelKind", described.kind.map(Value::from)),
         ("from", named("from")),

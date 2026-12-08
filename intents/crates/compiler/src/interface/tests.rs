@@ -271,3 +271,22 @@ fn a_check_names_a_bytes_output_and_an_address_output_of_a_read() {
         assert!(compile_interface(&text, &publishers()).is_err(), "{text}");
     }
 }
+
+/// From spec 1.13 an output can be absent. It is a number, a bool or a string, so that only an
+/// optional segment of a message prints it.
+#[test]
+fn an_optional_output_states_spec_1_13() {
+    let outputs = r#""outputs": [{ "name": "expiresAt", "type": "u64", "optional": true }],"#;
+    let text = edit(TOKEN_TRANSFER, r#""outputs": [],"#, outputs);
+    let newer = edit(&text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.13""#);
+    let report = publishers().compile_interface(&text).map(|_| ()).unwrap_err();
+    assert!(report.codes().contains(&Code::InvalidValue));
+
+    let compiled = publishers().compile_interface(&newer).map(|compiled| compiled.bytes.clone()).unwrap();
+    let interface = Interface::parse(&compiled).unwrap();
+    let output = *interface.outputs().unwrap().first().unwrap();
+    assert!(output.optional() && output.value_type().unwrap().base == sdp_intents_spec::BaseType::U64);
+
+    let address = edit(&newer, r#""type": "u64", "optional": true"#, r#""type": "address", "optional": true"#);
+    assert!(publishers().compile_interface(&address).is_err());
+}
