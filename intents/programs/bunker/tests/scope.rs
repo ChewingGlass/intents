@@ -27,7 +27,7 @@ const SCOPE_ENTRY_CONFLICT: u32 = 6011;
 const NO_SCOPE_CHANGE: u32 = 6012;
 
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
-const SWAP: &str = "impl:chewing.glass/orca.whirlpools.swap@1.0.4";
+const SWAP: &str = "impl:chewing.glass/orca.whirlpools.swap@1.0.5";
 const ORE: &str = "org:ore.com";
 
 type Tested<T = ()> = Result<T, String>;

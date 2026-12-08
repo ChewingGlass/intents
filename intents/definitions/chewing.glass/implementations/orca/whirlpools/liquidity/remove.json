@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.remove",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.remove@^1",
   "reads": {
-    "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1"
+    "quote": "chewing.glass/orca.whirlpools.liquidity.remove.quote@^1.0.1"
   },
   "annotations": {
     "release": "Whirlpool 8.0.0: decrease_liquidity_v2 of the share of the position's liquidity, with minA and minB as the program's minimums. Fees stay in the position until a collect."

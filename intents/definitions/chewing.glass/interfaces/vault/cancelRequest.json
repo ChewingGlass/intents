@@ -7,7 +7,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/hastra.wylds.vault.cancelRequest": ["1.0.2"]
+      "chewing.glass/hastra.wylds.vault.cancelRequest": ["1.0.3"]
     }
   },
   "inputs": [

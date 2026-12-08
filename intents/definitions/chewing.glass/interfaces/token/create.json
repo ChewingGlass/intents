@@ -7,8 +7,8 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splToken.create": ["3.1.4"],
-      "chewing.glass/token2022.create": ["3.1.4"]
+      "chewing.glass/splToken.create": ["3.1.5"],
+      "chewing.glass/token2022.create": ["3.1.5"]
     }
   },
   "reads": [

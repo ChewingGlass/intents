@@ -7,8 +7,8 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splToken.paymentAll": ["1.0.0"],
-      "chewing.glass/token2022.paymentAll": ["1.0.0"]
+      "chewing.glass/splToken.paymentAll": ["1.0.1"],
+      "chewing.glass/token2022.paymentAll": ["1.0.1"]
     }
   },
   "inputs": [

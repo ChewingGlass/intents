@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/testProvider.vault.requestDeposit",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "index": {
     "deprecated": {
       "endOfLife": "2027-06-30"

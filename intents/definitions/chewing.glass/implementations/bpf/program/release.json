@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
   "id": "chewing.glass/bpf.program.release",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/program.release@^1.3",
   "message": "release",
@@ -13,7 +13,7 @@
         "name": "upgrade",
         "intent": {
           "interface": "chewing.glass/program.upgrade@^1",
-          "implementation": "chewing.glass/bpf.program.upgrade@^1",
+          "implementation": "chewing.glass/bpf.program.upgrade@^1.0.3",
           "inputs": {
             "authority": "{inputs.authority}",
             "program": "{inputs.program}",
@@ -26,7 +26,7 @@
         "name": "idl",
         "intent": {
           "interface": "chewing.glass/program.setIdl@^1",
-          "implementation": "chewing.glass/pmp.program.setIdl@^1",
+          "implementation": "chewing.glass/pmp.program.setIdl@^1.0.3",
           "inputs": {
             "authority": "{inputs.authority}",
             "program": "{inputs.program}",

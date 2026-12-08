@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/testProvider.vault.requestDeposit": ["1.0.2"]
+      "chewing.glass/testProvider.vault.requestDeposit": ["1.0.3"]
     }
   },
   "settlement": "async",

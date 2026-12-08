@@ -7,7 +7,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/privacyRings.private.shield": ["2.1.0"]
+      "chewing.glass/privacyRings.private.shield": ["2.1.1"]
     }
   },
   "inputs": [

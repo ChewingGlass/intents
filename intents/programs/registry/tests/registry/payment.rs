@@ -92,7 +92,7 @@ impl Setup {
         let amounts = payment.amounts();
         let intent = format!(
             r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
-                 "interface": "chewing.glass/{}@1.0.0", "implementation": "chewing.glass/{}@1.0.0",
+                 "interface": "chewing.glass/{}@1.0.0", "implementation": "chewing.glass/{}@^1",
                  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", {amounts} }}
                }}"#,
             self.interface,

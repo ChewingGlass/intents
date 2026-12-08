@@ -6,8 +6,8 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/token2022.metadata": ["1.0.0"],
-      "chewing.glass/metaplex.tokenMetadata.metadata": ["1.0.0"]
+      "chewing.glass/token2022.metadata": ["1.0.1"],
+      "chewing.glass/metaplex.tokenMetadata.metadata": ["1.0.1"]
     }
   },
   "read": true,

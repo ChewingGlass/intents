@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.1",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.transfer.shieldFirst",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
   "applies": [{ "value": "{inputs.memo}", "present": false }],
@@ -14,7 +14,7 @@
         "name": "shield",
         "intent": {
           "interface": "chewing.glass/private.shield@^2",
-          "implementation": "chewing.glass/privacyRings.private.shield@^2",
+          "implementation": "chewing.glass/privacyRings.private.shield@^2.1.1",
           "inputs": {
             "owner": "{inputs.from}",
             "mint": "{inputs.mint}",
@@ -23,7 +23,7 @@
         },
         "recover": {
           "interface": "chewing.glass/private.unshield@^2",
-          "implementation": "chewing.glass/privacyRings.private.unshield@^2",
+          "implementation": "chewing.glass/privacyRings.private.unshield@^2.1.1",
           "inputs": {
             "owner": "{inputs.from}",
             "to": "{inputs.from}",
@@ -36,7 +36,7 @@
         "name": "transfer",
         "intent": {
           "interface": "chewing.glass/token.transfer@^1",
-          "implementation": "chewing.glass/privacyRings.token.transfer@^1",
+          "implementation": "chewing.glass/privacyRings.token.transfer@^1.1.1",
           "inputs": {
             "from": "{inputs.from}",
             "to": "{inputs.to}",

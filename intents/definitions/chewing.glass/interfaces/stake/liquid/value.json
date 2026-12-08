@@ -6,8 +6,8 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splStakePool.liquid.value": ["1.0.1"],
-      "chewing.glass/marinade.liquid.value": ["1.0.1"]
+      "chewing.glass/splStakePool.liquid.value": ["1.0.2"],
+      "chewing.glass/marinade.liquid.value": ["1.0.2"]
     }
   },
   "read": true,

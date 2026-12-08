@@ -260,7 +260,7 @@ fn a_rent_sysvar_with_another_threshold_fails_the_read() {
         catalog.compile_implementation(&definition("implementations/token2022/create/quote")).unwrap().bytes.clone();
     let intent = json!({
         "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.create.quote@1.0.0",
-        "implementation": "chewing.glass/token2022.create.quote@1.0.0",
+        "implementation": "chewing.glass/token2022.create.quote@1.0.1",
         "inputs": { "name": "a", "symbol": "b", "uri": "c" },
     });
     let intent = catalog.compile_intent(&intent.to_string()).unwrap().bytes;

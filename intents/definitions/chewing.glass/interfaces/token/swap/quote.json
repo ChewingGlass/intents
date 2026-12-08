@@ -7,13 +7,13 @@
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/orca.whirlpools.swap.quote": [
-        "1.1.0"
+        "1.1.1"
       ],
       "chewing.glass/pumpFun.curve.swap.buy.quote": [
-        "1.0.0"
+        "1.0.1"
       ],
       "chewing.glass/pumpFun.curve.swap.sell.quote": [
-        "1.0.0"
+        "1.0.1"
       ]
     }
   },

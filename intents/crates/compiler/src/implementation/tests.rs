@@ -266,7 +266,7 @@ fn an_interface_that_failed_is_not_unknown() {
 
 #[test]
 fn a_syntax_error_keeps_its_line() {
-    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.1","#, r#""version": "1.0.1""#);
+    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.2","#, r#""version": "1.0.2""#);
     let report = compile_implementation(&text, &catalog()).unwrap_err();
 
     assert_eq!(report.syntax.as_ref().map(|syntax| syntax.line), Some(6));

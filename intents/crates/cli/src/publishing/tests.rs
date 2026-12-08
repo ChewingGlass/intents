@@ -89,7 +89,7 @@ fn plans_an_empty_registry_in_the_order_that_it_accepts() {
 
     assert!(
         position("approve chewing.glass/system.token.transfer for chewing.glass/token.transfer")
-            < position("publish chewing.glass/system.token.transfer@1.0.1")
+            < position("publish chewing.glass/system.token.transfer@1.0.2")
     );
 
     assert!(steps.last().is_some_and(|step| step.starts_with("set the head of ")));

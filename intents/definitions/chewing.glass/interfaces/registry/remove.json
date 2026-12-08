@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.registry.remove": ["1.0.1"]
+      "chewing.glass/sdp.registry.remove": ["1.0.2"]
     }
   },
   "inputs": [

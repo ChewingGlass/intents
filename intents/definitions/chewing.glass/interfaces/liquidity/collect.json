@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/orca.whirlpools.liquidity.collect": ["1.0.1"]
+      "chewing.glass/orca.whirlpools.liquidity.collect": ["1.0.2"]
     }
   },
   "reads": [

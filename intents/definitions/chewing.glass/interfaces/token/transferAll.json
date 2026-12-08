@@ -8,13 +8,13 @@
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/splToken.transferAll": [
-        "1.0.1"
+        "1.0.2"
       ],
       "chewing.glass/token2022.transferAll": [
-        "1.1.0"
+        "1.1.1"
       ],
       "chewing.glass/token2022.transferAll.withTransferFee": [
-        "1.0.0"
+        "1.0.1"
       ]
     }
   },

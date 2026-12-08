@@ -7,10 +7,10 @@
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/metaplex.core.mint.quote": [
-        "1.0.0"
+        "1.0.1"
       ],
       "chewing.glass/metaplex.tokenMetadata.mint.quote": [
-        "1.0.0"
+        "1.0.1"
       ]
     }
   },

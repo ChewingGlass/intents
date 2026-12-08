@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.open",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.open@^1",
   "reads": {
-    "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1"
+    "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.1"
   },
   "annotations": {
     "release": "Whirlpool 8.0.0: open_position_with_token_extensions with Orca's token metadata, then increase_liquidity_by_token_amounts_v2, which buys the most liquidity that the maximums allow at the live price. initialize_dynamic_tick_array, idempotent, creates each tick array of the range that does not exist.",

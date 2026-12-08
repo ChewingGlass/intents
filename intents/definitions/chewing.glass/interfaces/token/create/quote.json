@@ -7,10 +7,10 @@
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/token2022.create.quote": [
-        "1.0.0"
+        "1.0.1"
       ],
       "chewing.glass/splToken.create.quote": [
-        "1.0.0"
+        "1.0.1"
       ]
     }
   },

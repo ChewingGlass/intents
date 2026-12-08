@@ -189,7 +189,7 @@ mod tests {
         let value = decompiled(TRANSFER);
 
         assert_eq!(value["interface"], "chewing.glass/token.transfer@1.1.0");
-        assert_eq!(value["implementation"], "chewing.glass/splToken.transfer@1.0.2");
+        assert_eq!(value["implementation"], "chewing.glass/splToken.transfer@1.0.3");
         assert_eq!(value["inputs"]["amount"], "100000000");
         assert_eq!(value["inputs"]["memo"], "rent");
         assert_eq!(value["options"], serde_json::json!({ "assertions": false }));

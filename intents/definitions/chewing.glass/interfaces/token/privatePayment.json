@@ -7,7 +7,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/privacyRings.token.privatePayment": ["1.0.0"]
+      "chewing.glass/privacyRings.token.privatePayment": ["1.0.1"]
     }
   },
   "inputs": [

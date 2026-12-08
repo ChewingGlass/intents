@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.core.mint",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/collectible.mint@^1.2",
-  "reads": { "quote": "chewing.glass/metaplex.core.mint.quote@^1" },
+  "reads": { "quote": "chewing.glass/metaplex.core.mint.quote@^1.0.1" },
   "annotations": {
     "release": "Metaplex Core CreateV2, as idls/mpl_core.json of metaplex-foundation/mpl-core states it. A missing optional account is the Core program's own address."
   },

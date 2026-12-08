@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/pmp.program.setIdl": ["1.0.2"]
+      "chewing.glass/pmp.program.setIdl": ["1.0.3"]
     }
   },
   "inputs": [

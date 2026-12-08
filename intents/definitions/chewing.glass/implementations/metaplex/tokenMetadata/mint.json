@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.tokenMetadata.mint",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/collectible.mint@^1.2",
-  "reads": { "quote": "chewing.glass/metaplex.tokenMetadata.mint.quote@^1" },
+  "reads": { "quote": "chewing.glass/metaplex.tokenMetadata.mint.quote@^1.0.1" },
   "annotations": {
     "release": "Metaplex Token Metadata CreateV1 and MintV1, as idls/token_metadata.json of metaplex-foundation/mpl-token-metadata states them. A missing optional account is the Token Metadata program's own address.",
     "rent": "CreateV1 creates the mint because the mint signs. The owner pays the rent of the mint, the metadata, the master edition and the token account, and Token Metadata's creation fee. maxPrice bounds all of them."

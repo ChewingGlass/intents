@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposeThreshold",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.proposeThreshold@^1.2",
-  "reads": { "next": "chewing.glass/squads.v4.propose.quote@^1" },
+  "reads": { "next": "chewing.glass/squads.v4.propose.quote@^1.0.1" },
   "applies": [
     {
       "account": "{inputs.multisig}",

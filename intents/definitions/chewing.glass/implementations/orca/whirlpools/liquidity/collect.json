@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.collect",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.collect@^1",
   "reads": {
-    "quote": "chewing.glass/orca.whirlpools.liquidity.collect.quote@^1"
+    "quote": "chewing.glass/orca.whirlpools.liquidity.collect.quote@^1.0.1"
   },
   "annotations": {
     "release": "Whirlpool 8.0.0: update_fees_and_rewards when the position holds liquidity, then collect_fees_v2, then collect_reward_v2 for each initialized reward that the position owes or that emits while it holds liquidity. A decrease updates what the position owes, so a collect after the last decrease pays every reward. The owner's token account of a reward is created when it is missing."

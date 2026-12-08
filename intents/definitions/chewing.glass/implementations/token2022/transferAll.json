@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transferAll",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transferAll@^1.1",
   "annotations": {

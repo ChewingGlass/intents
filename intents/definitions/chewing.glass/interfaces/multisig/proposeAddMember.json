@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.proposeAddMember": ["1.1.0"]
+      "chewing.glass/squads.v4.proposeAddMember": ["1.1.1"]
     }
   },
   "reads": [

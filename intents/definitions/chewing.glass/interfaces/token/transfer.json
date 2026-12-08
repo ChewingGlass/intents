@@ -7,14 +7,14 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/system.token.transfer": ["1.0.1"],
-      "chewing.glass/system.token.transfer.memo": ["1.0.1"],
-      "chewing.glass/splToken.transfer.memo": ["1.0.2"],
-      "chewing.glass/splToken.transfer": ["1.0.2"],
-      "chewing.glass/token2022.transfer": ["1.1.0"],
-      "chewing.glass/token2022.transfer.withTransferFee": ["1.0.0"],
-      "chewing.glass/privacyRings.token.transfer": ["1.1.0"],
-      "chewing.glass/privacyRings.token.transfer.shieldFirst": ["2.0.1"]
+      "chewing.glass/system.token.transfer": ["1.0.2"],
+      "chewing.glass/system.token.transfer.memo": ["1.0.2"],
+      "chewing.glass/splToken.transfer.memo": ["1.0.3"],
+      "chewing.glass/splToken.transfer": ["1.0.3"],
+      "chewing.glass/token2022.transfer": ["1.1.1"],
+      "chewing.glass/token2022.transfer.withTransferFee": ["1.0.1"],
+      "chewing.glass/privacyRings.token.transfer": ["1.1.1"],
+      "chewing.glass/privacyRings.token.transfer.shieldFirst": ["2.0.2"]
     }
   },
   "inputs": [

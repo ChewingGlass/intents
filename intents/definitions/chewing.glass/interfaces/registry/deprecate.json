@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/sdp.registry.deprecate": ["1.1.0"]
+      "chewing.glass/sdp.registry.deprecate": ["1.1.1"]
     }
   },
   "inputs": [

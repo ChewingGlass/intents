@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/kamino.vault.position",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.position@^1.2",
   "annotations": { "assets": "kamino-builder prices the shares as build_withdraw_v1 does, before the withdrawal penalty." },

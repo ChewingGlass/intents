@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/kamino.vault.list": ["1.0.0"]
+      "chewing.glass/kamino.vault.list": ["1.0.1"]
     }
   },
   "read": true,

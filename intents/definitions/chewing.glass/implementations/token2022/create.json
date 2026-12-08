@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/token2022.create",
-  "version": "3.1.4",
+  "version": "3.1.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.create@^3.2",
-  "reads": { "quote": "chewing.glass/token2022.create.quote@^1" },
+  "reads": { "quote": "chewing.glass/token2022.create.quote@^1.0.1" },
   "annotations": {
     "release": "Token-2022 with the metadata pointer and token metadata extensions, as spl-token-2022 and spl-token-metadata-interface state them.",
     "rent": "The creator funds the mint with mintRent lamports. The mint grows when the metadata is written, so mintRent must be the rent of its final size: 319 bytes plus the UTF-8 bytes of the name, the symbol and the uri. The rent payer funds the creator's token account."

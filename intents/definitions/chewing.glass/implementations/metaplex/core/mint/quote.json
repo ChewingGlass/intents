@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.6",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.core.mint.quote",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/collectible.mint.quote@^1",
   "annotations": {

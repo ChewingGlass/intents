@@ -7,7 +7,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/pumpFun.curve.launch": ["1.0.3"]
+      "chewing.glass/pumpFun.curve.launch": ["1.0.4"]
     }
   },
   "reads": [

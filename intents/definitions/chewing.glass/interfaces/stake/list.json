@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/stakeProgram.list": ["1.0.1"]
+      "chewing.glass/stakeProgram.list": ["1.0.2"]
     }
   },
   "read": true,
