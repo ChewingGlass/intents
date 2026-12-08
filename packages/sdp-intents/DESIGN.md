@@ -756,13 +756,18 @@ rule 4 bounds the fee payer to the fee and the rent cap. So a slot spends at mos
 wrong kind loses only defense in depth. `verify_intent` still rebuilds the recipe, which is the
 primary check, and the other postconditions still hold.
 
-**Bunker execution commitments.** The wallet and program independently derive the same commitment from the check they inspect.
-The planner and relay can withhold an invocation. They cannot change its committed terms after the owner signs.
-An unavailable reviewer RPC stops signing. A false RPC can mislead review about the contents of a registry account.
-The program verifies the published documents and rebuilds the instructions at execution. A stale price outside the committed range stops the deposit.
-The signature authenticates exact terms even if the builder changes. A compromised builder can still act within its approved programs and conditions.
-This change requires a coordinated update of the Bunker program, registry program, service, and signing clients.
-History can reconstruct earlier signatures with the original rendering rules. Execution requires the new format.
+**Bunker texts.** A bunker text holds no hash that its owner cannot review, so the text alone names
+one operation:
+
+1. A string or a label that is not a plain token prints in quotes (**Rendering**).
+2. The interface version follows from the implementation line and the interface's head (4.10).
+3. A builder value that shapes the instructions is rebuilt from the chain, or the text prints it,
+   such as a Whirlpool deposit's plan price.
+4. A token relay fee moves between the associated token accounts of the printed mint and recipient.
+5. The order of the accounts changes nothing that the registry compares.
+
+History renders a text that states `Commitment v1:` with the rules from before quotes. It renders a
+text from before that line with the legacy rules when only they match the owner's signature.
 
 **CLI signing assurance.** A provider simulation can become stale before settlement.
 The signer supplies the original request independently of the plan and opts into simulation-only signing with a local flag.
@@ -964,8 +969,8 @@ such an entry of an older book as its address, and never prints an implementatio
 So an attacker can make a text name the attacker's address by a trusted label only with a
 `labels.add` that the signer signed. That text prints each address that the book does not hold in
 full. An implementation's name prints beside its address, so it never reads as a book label. A
-relabel after a signature cannot move the signature to another address: a bunker signature
-commits to the ordered account keys, and a transaction signature commits to its instructions.
+relabel after a signature cannot move the signature to another address: the bunker renders the text
+with the book as it is when the text runs, and a transaction signature commits to its instructions.
 
 `chewing.glass/labels.add` writes a book. Its inputs are the owner and three arrays of one length: the
 addresses, the labels, and the kinds. Its message prints each address that the book does not hold in

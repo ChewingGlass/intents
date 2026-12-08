@@ -8,7 +8,8 @@ use sdp_intents_chain::{CachedRpc, Freshness};
 use sdp_intents_client::bunker::SignedForm;
 use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use sdp_intents_planner::{
-    render_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name, RenderedCall,
+    render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,
+    RenderedCall,
 };
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{Address, Intent};
@@ -93,9 +94,14 @@ pub async fn render_page(
         }
     }
 
-    let rendered: Vec<Result<RenderedCall, String>> = results
+    let rendered: Vec<Result<EraRendered, String>> = results
         .into_iter()
-        .map(|result| result.unwrap_or_else(|| Err("the text needs more reads than a page allows".to_owned())))
+        .zip(calls)
+        .map(|(result, page)| {
+            let rendered = result.unwrap_or_else(|| Err("the text needs more reads than a page allows".to_owned()));
+
+            rendered.map(|rendered| legacy_if_signed(&page.call, rendered, &accounts, display_names))
+        })
         .collect();
     let verified: Vec<Option<bool>> = calls
         .iter()
@@ -103,7 +109,7 @@ pub async fn render_page(
         .map(|(page, rendered)| {
             let rendered = rendered.as_ref().ok()?;
 
-            SignedText::of(&rendered.text, page.call.authorization.as_ref()).verified
+            SignedText::of(&rendered.rendered.text, page.call.authorization.as_ref()).verified
         })
         .collect();
 
@@ -120,25 +126,69 @@ pub async fn render_page(
         .collect())
 }
 
+/// The rules that a bunker text in history was signed under.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Era {
+    Current,
+    /// Before `Commitment v1:`.
+    Legacy,
+}
+
+/// A call rendered under the rules of its era.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct EraRendered {
+    pub(super) rendered: RenderedCall,
+    pub(super) era: Era,
+}
+
+fn render_in(call: &LandedCall<'_>, accounts: &AccountMap, names: &[Name], era: Era) -> Option<RenderedCall> {
+    let rendered = match era {
+        Era::Current => render_landed_call(call, accounts, names),
+        Era::Legacy => render_legacy_landed_call(call, accounts, names),
+    };
+
+    match rendered {
+        Ok(LandedCallStep::Done(rendered)) => Some(*rendered),
+        Ok(LandedCallStep::Fetch(_)) | Err(_) => None,
+    }
+}
+
+/// The call under the rules from before `Commitment v1:` when only those rules match the owner's
+/// signature. A text of that era states nothing that tells it from a current one.
+pub(super) fn legacy_if_signed(
+    call: &LandedCall<'_>,
+    rendered: RenderedCall,
+    accounts: &AccountMap,
+    names: &[Name],
+) -> EraRendered {
+    let signed = |rendered: &RenderedCall| SignedText::of(&rendered.text, call.authorization.as_ref()).verified;
+    let legacy = (signed(&rendered) == Some(false))
+        .then(|| render_in(call, accounts, names, Era::Legacy))
+        .flatten()
+        .filter(|legacy| signed(legacy) == Some(true));
+
+    match legacy {
+        Some(legacy) => EraRendered { rendered: legacy, era: Era::Legacy },
+        None => EraRendered { rendered, era: Era::Current },
+    }
+}
+
 /// The call rendered with the entries that its hints name in today's book. `labels_signed` tells
 /// whether the owner's signature covers the text that holds these labels. When it fails, an entry
 /// changed after signing. Then the call renders with no hinted entry, so no label of today's book
 /// prints in place of an address.
 pub(super) fn as_signed(
     call: &LandedCall<'_>,
-    rendered: RenderedCall,
+    rendered: EraRendered,
     accounts: &AccountMap,
     names: &[Name],
     labels_signed: Option<bool>,
 ) -> RenderedCall {
     if labels_signed != Some(false) {
-        return rendered;
+        return rendered.rendered;
     }
 
-    match render_landed_call(&call.without_hints(), accounts, names) {
-        Ok(LandedCallStep::Done(unlabeled)) => *unlabeled,
-        Ok(LandedCallStep::Fetch(_)) | Err(_) => rendered,
-    }
+    render_in(&call.without_hints(), accounts, names, rendered.era).unwrap_or(rendered.rendered)
 }
 
 /// The version accounts and the publishers of every call, which every render and every intent's

@@ -232,7 +232,7 @@ fn review_renders_and_binds_an_execution_to_the_requested_inputs() {
     let review = owner_review_json(&encoded(fixture.request.to_string().as_bytes(), &fixture.chain));
     let text = review["reviewed"]["text"].as_str().unwrap_or_else(|| panic!("{review}"));
     assert!(text.contains("transfer 1.5 SOL"), "{text}");
-    assert!(text.lines().any(|line| line.starts_with("Commitment v1: ")), "{text}");
+    assert!(!text.lines().any(|line| line.starts_with("Commitment v1: ")), "{text}");
     assert_eq!(review["reviewed"]["movements"][0]["amount"], "1500000000");
 
     let info = relay_json_answer(&encoded(fixture.wire.bytes(), &[]));

@@ -27,7 +27,8 @@ mod transaction;
 
 pub use error::VerifyError;
 pub use landed_call::{
-    render_landed_call, render_review_call, CallAuthorization, LandedCall, LandedCallStep, RenderedCall,
+    render_landed_call, render_legacy_landed_call, render_review_call, CallAuthorization, LandedCall, LandedCallStep,
+    RenderedCall,
 };
 pub use message::{witnessed_requests, WitnessedRequest};
 pub use movement::{MovementDirection, ReviewedMovement};

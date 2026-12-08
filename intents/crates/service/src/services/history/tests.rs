@@ -23,7 +23,9 @@ use sdp_intents_planner::{render_landed_call, Account, AccountMap, LandedCall, L
 use sdp_intents_spec::Address;
 
 use super::landed::LandedRead;
-use super::render::{as_signed, page_calls, PageCall, SignedText, MAX_RENDER_ROUNDS};
+use super::render::{
+    as_signed, legacy_if_signed, page_calls, Era, EraRendered, PageCall, SignedText, MAX_RENDER_ROUNDS,
+};
 use super::{failure_reason, PageQuery, MAX_PAGE};
 
 const SEND: &str = include_str!("fixtures/send.json");
@@ -64,6 +66,7 @@ fn account(recorded: &Value) -> Option<Account> {
 /// A call rendered from the recorded accounts, and the accounts that it read.
 struct Recorded {
     rendered: RenderedCall,
+    era: Era,
     accounts: AccountMap,
 }
 
@@ -83,7 +86,11 @@ fn recorded_in(call: &LandedCall<'_>, fixture: &str) -> Recorded {
 
     for _ in 0..=MAX_RENDER_ROUNDS {
         match render_landed_call(call, &accounts, &[]).unwrap() {
-            LandedCallStep::Done(rendered) => return Recorded { rendered: *rendered, accounts },
+            LandedCallStep::Done(rendered) => {
+                let EraRendered { rendered, era } = legacy_if_signed(call, *rendered, &accounts, &[]);
+
+                return Recorded { rendered, era, accounts };
+            }
             LandedCallStep::Fetch(addresses) => {
                 let unrecorded: Vec<String> =
                     addresses.iter().map(base58).filter(|address| !recorded.contains_key(address)).collect();
@@ -144,14 +151,20 @@ fn another_text_fails_the_signature() {
 fn a_text_that_fails_the_signature_renders_with_no_hinted_label() {
     let read = send();
     let call = send_call(&read);
-    let Recorded { rendered, accounts } = recorded(&call);
+    let Recorded { rendered, era, accounts } = recorded(&call);
     let changed = RenderedCall { text: rendered.text.replace(RECIPIENT, "Dev"), ..rendered.clone() };
 
     let signature = |text: &str| SignedText::of(text, call.authorization.as_ref()).verified;
 
     assert_eq!(signature(&changed.text), Some(false));
-    assert_eq!(as_signed(&call, changed.clone(), &accounts, &[], signature(&changed.text)), rendered);
-    assert_eq!(as_signed(&call, rendered.clone(), &accounts, &[], signature(&rendered.text)), rendered);
+    assert_eq!(
+        as_signed(&call, EraRendered { rendered: changed.clone(), era }, &accounts, &[], signature(&changed.text)),
+        rendered
+    );
+    assert_eq!(
+        as_signed(&call, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], signature(&rendered.text)),
+        rendered
+    );
 }
 
 fn squads_execute() -> LandedRead {
@@ -192,11 +205,14 @@ fn a_nested_intent_drops_the_labels_when_its_parents_signature_fails() {
     let read = squads_execute();
     let page = page_calls(&[squads_execute_calls(&read)]);
     let transfer = &page[1].call;
-    let Recorded { rendered, accounts } = recorded_in(transfer, SQUADS_EXECUTE_ACCOUNTS);
+    let Recorded { rendered, era, accounts } = recorded_in(transfer, SQUADS_EXECUTE_ACCOUNTS);
 
-    let unlabeled = as_signed(transfer, rendered.clone(), &accounts, &[], Some(false));
+    let unlabeled = as_signed(transfer, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], Some(false));
 
-    assert_eq!(as_signed(transfer, rendered.clone(), &accounts, &[], Some(true)), rendered);
+    assert_eq!(
+        as_signed(transfer, EraRendered { rendered: rendered.clone(), era }, &accounts, &[], Some(true)),
+        rendered
+    );
     assert!(!unlabeled.text.contains("Bob"), "{}", unlabeled.text);
 }
 
