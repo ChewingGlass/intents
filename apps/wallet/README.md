@@ -43,7 +43,7 @@ original profile never changes. It checks six things:
 | `WALLET_SMOKE_CHROMIUM`   | Another browser binary. Default: the headless shell of `@playwright/test`.                                               |
 | `WALLET_SMOKE_RECIPIENT`  | The book label that the send cases name. Default `solflare-main`.                                                        |
 | `WALLET_SMOKE_PROPOSAL`   | A followed multisig address and a usable proposal index, separated by `#`. The vote case fails if its button is missing. |
-| `WALLET_SMOKE_MULTISIG`   | The book label of the multisig that the proposal case uses. Its vault must hold 0.001 SOL. Default: the first one. |
+| `WALLET_SMOKE_MULTISIG`   | The book label of the multisig that the proposal case uses. Its vault must hold 0.001 SOL. Default: the first one.       |
 | `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                                     |
 | `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                                |
 
