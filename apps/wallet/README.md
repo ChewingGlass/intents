@@ -54,13 +54,14 @@ saves a screenshot under `test-results/smoke`.
 ## Hosting
 
 The service runs on Cloud Run (`intents/crates/service/cloud-run.yaml`). The wallet runs on
-Cloudflare Pages, and `functions/api/[[path]].ts` forwards `/api/*` to the service, so the page calls
-only its own origin. The `Bunker wallet deploy` workflow builds the verifier module and the wallet
-and deploys both from protected `main` after the `wallet-production` environment approves the job.
-Configure the environment to require reviewers and allow deployments from `main`. Set the
-`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets on that environment. Set the Pages
-variable `SERVICE_ORIGIN` to the HTTPS origin of the service. The function forwards only API
-requests and serves JSON responses with a restrictive content policy.
+Cloudflare Pages at `bunker.chewing.glass`, and `intents/scripts/host.mjs` deploys both. See
+`intents/devnet/README.md`, "Hosted wallet". In Pages, `functions/api/[[path]].ts` forwards `/api/*`
+to the service, so the page calls only its own origin. The `Bunker wallet deploy` workflow builds
+the verifier module and the wallet and deploys both from protected `main` after the
+`wallet-production` environment approves the job. Configure the environment to require reviewers and
+allow deployments from `main`. Set the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets on
+that environment. Set the Pages variable `SERVICE_ORIGIN` to the HTTPS origin of the service. The
+function forwards only API requests and serves JSON responses with a restrictive content policy.
 
 ## What runs on devnet
 

@@ -108,4 +108,21 @@ podman build -f crates/service/Dockerfile -t sdp-intents-service .
 podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.com sdp-intents-service
 ```
 
-`crates/service/cloud-run.yaml` deploys the image to Cloud Run.
+## Hosted wallet
+
+`scripts/host.mjs` deploys the bunker wallet to `bunker.chewing.glass`. The service and a Kora
+container run in one Cloud Run instance (`crates/service/cloud-run.yaml`), and the wallet runs on
+Cloudflare Pages. Each run first refuses a GCP project or billing account that an organization
+holds. The script header lists the phases and the variables that name other targets.
+
+```sh
+node scripts/host.mjs --dry-run
+node scripts/host.mjs
+node scripts/host.mjs --only images,service
+```
+
+It needs `gcloud` with the configuration `personal`, `podman`, a wrangler login, and a Doppler
+service token for the config `dev_cloud` at the scope `~/.config/intents-deploy`. The config holds
+`RPC_URL`, `RPC_KEY`, `KORA_API_KEY` and `KORA_FEE_PAYER_PRIVATE_KEY`. The secrets phase copies
+them to Secret Manager, and only the runtime account `bunker-runtime` reads them. Fund the fee
+payer `KORA_FEE_PAYER_ADDRESS` with devnet SOL. Any caller can spend it on a bunker open.
