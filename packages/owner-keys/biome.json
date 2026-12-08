@@ -1,0 +1,25 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
+  "root": false,
+  "extends": "//",
+  "linter": {
+    "rules": {
+      "style": {
+        "noRestrictedGlobals": {
+          "level": "error",
+          "options": {
+            "deniedGlobals": {
+              "window": "The package runs outside a browser. Take what the page holds as a parameter.",
+              "document": "The package runs outside a browser. Take what the page holds as a parameter.",
+              "navigator": "The package runs outside a browser. Take what the page holds as a parameter.",
+              "localStorage": "The package keeps nothing. A secret never leaves the caller.",
+              "sessionStorage": "The package keeps nothing. A secret never leaves the caller.",
+              "indexedDB": "The package keeps nothing. A secret never leaves the caller.",
+              "fetch": "The package makes no network call."
+            }
+          }
+        }
+      }
+    }
+  }
+}
