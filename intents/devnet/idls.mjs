@@ -1,7 +1,9 @@
 // Writes the IDL of each Anchor program that devnet holds to the Program Metadata program, where
 // Solana Explorer reads it to decode instructions:
 //
-//     node devnet/idls.mjs --keypair <upgrade authority> [--doppler]
+//     node devnet/idls.mjs --keypair <upgrade authority> [--doppler] [--dry-run]
+//
+// `--dry-run` prints each IDL that it would write, and writes none.
 //
 // The RPC comes from `scripts/rpc.mjs`. The `solana` and `program-metadata` calls read it from a
 // temporary Solana CLI config, never from their command lines.
@@ -20,6 +22,7 @@ const { values: args } = parseArgs({
   options: {
     keypair: { type: "string" },
     doppler: { type: "boolean" },
+    "dry-run": { type: "boolean" },
   },
 });
 
@@ -97,6 +100,11 @@ for (const name of readdirSync(IDLS).filter((file) => file.endsWith(".json")).so
 
   if (JSON.stringify(publishedIdl(idl.address)) === JSON.stringify(idl)) {
     console.log(`keep ${idl.metadata.name}: devnet holds this IDL`);
+    continue;
+  }
+
+  if (args["dry-run"]) {
+    console.log(`would write ${idl.metadata.name} to ${idl.address}`);
     continue;
   }
 

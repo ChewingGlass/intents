@@ -3,17 +3,8 @@
 The demo runs on devnet under the organization `chewing.glass`. The registry admin and every
 upgrade authority is `devnvWJS2kS48VAT4HwMmwUpHHYxRpp7R7r9DMUMMkE`.
 
-| Program | Address |
-| :-- | :-- |
-| registry | `RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky` |
-| bunker | `BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3` |
-| squads-builder | `Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr` |
-| token-2022-builder | `Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp` |
-| program-builder | `ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc` |
-| stake-builder | `StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA` |
-| orca-builder | `WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U` |
-| kamino-builder | `Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu` |
-| metaplex-builder | `MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK` |
+`devnet/programs.json` lists each program, its address and its build features, in deploy order.
+`scripts/ship.mjs` checks each address against the program's `declare_id!`.
 
 ## RPC
 
@@ -102,7 +93,8 @@ node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- apply --keypair <
 `devnet/start.mjs` starts Kora on port 18093 and the service on `127.0.0.1:8790`, in the foreground.
 `KORA_DIR` holds the fee payer `fee-payer.json` and the relay's `api-key`, and defaults to
 `target/devnet/kora`. `KORA_BIN` defaults to `target/kora-bin/kora`, which `programs/tools/build-kora.mjs`
-builds. The logs in `target/devnet` show `<redacted>` in place of the RPC.
+builds. `BUNKER_SPONSOR_OWNERS` and `BUNKER_SPONSOR_BUDGET` name the sponsored bunker registrations.
+Each of these comes from the environment or from `devnet/.env.local`, which git ignores. The logs in `target/devnet` show `<redacted>` in place of the RPC.
 
 ```sh
 KORA_DIR=<folder with fee-payer.json> node devnet/start.mjs --doppler

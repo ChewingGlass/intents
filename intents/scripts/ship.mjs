@@ -1,0 +1,178 @@
+// Ships `main` to devnet in one command, in phases:
+//
+//     node scripts/ship.mjs [--dry-run] [--changed] [--skip <phases>] [--only <phases>] [--jobs <n>]
+//
+// check    formats, Clippy and tests of both Cargo workspaces, the definitions lint, and the
+//          TypeScript packages; `--changed` runs only what the diff against origin/main touches
+// push     fast-forwards origin/main to a clean, signed `main`
+// build    verified builds of the declared programs whose inputs changed, in `target/ship-cache`
+// deploy   upgrades the programs that devnet runs differently, closes buffers, writes changed IDLs
+// publish  applies only the registry steps that the new definitions need
+// restart  rebuilds the verifier module and the service, restarts Kora, the service and the Vites
+// smoke    runs the wallet's browser smoke suite against :5180
+//
+// `--dry-run` reads devnet and prints what each phase would do, and changes nothing. The phases that
+// read devnet run under Doppler, with `scripts/ship/rpc-door.mjs`. Logs go to `target/ship-logs`.
+
+import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { parseArgs } from "node:util";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the devnet settings.
+import { localConfig } from "../devnet/local-config.mjs";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
+import { base58 } from "../e2e/surfnet.mjs";
+import { checkPlan } from "./ship/check.mjs";
+import { deploy } from "./ship/deploy.mjs";
+import { build } from "./ship/programs.mjs";
+import { publish } from "./ship/publish.mjs";
+import { push } from "./ship/push.mjs";
+import { restart } from "./ship/restart.mjs";
+import { openRpcDoor, runUnderDoppler } from "./ship/rpc-door.mjs";
+import { runGraph, runLogged, seconds } from "./ship/tasks.mjs";
+
+const PHASES = ["check", "push", "build", "deploy", "publish", "restart", "smoke"];
+const NEEDS_RPC = new Set(["deploy", "publish", "restart", "smoke"]);
+
+/// The Solana 4.3.2 release. The 3.1.10 `cargo-build-sbf` of `active_release` unlinks the shared
+/// rustup SBF toolchains, so ship refuses any other.
+const SOLANA_BIN =
+  process.env.SHIP_SOLANA_BIN ??
+  join(
+    homedir(),
+    ".local/share/solana/install/releases/stable-0f131d36599bd5f4474b8a9ffc79e4cdc76f52e9/solana-release/bin"
+  );
+
+const { values: args } = parseArgs({
+  options: {
+    "dry-run": { type: "boolean" },
+    changed: { type: "boolean" },
+    skip: { type: "string", default: "" },
+    only: { type: "string", default: "" },
+    jobs: { type: "string", default: "4" },
+    keypair: {
+      type: "string",
+      default: process.env.SHIP_KEYPAIR ?? join(homedir(), ".config/solana/id-dev.json"),
+    },
+  },
+});
+
+function chosenPhases() {
+  const list = (text) =>
+    text
+      .split(",")
+      .map((phase) => phase.trim())
+      .filter(Boolean);
+  const named = [...list(args.skip), ...list(args.only)];
+  const unknown = named.filter((phase) => !PHASES.includes(phase));
+  if (unknown.length > 0)
+    throw new Error(`unknown phases ${unknown.join(", ")}. The phases: ${PHASES.join(", ")}`);
+
+  const only = list(args.only);
+  return PHASES.filter(
+    (phase) => (only.length === 0 || only.includes(phase)) && !list(args.skip).includes(phase)
+  );
+}
+
+/// Puts the 4.3.2 release first on the PATH, and checks that `cargo-build-sbf` resolves there.
+function useToolchain() {
+  if (!existsSync(join(SOLANA_BIN, "cargo-build-sbf")))
+    throw new Error(`no Solana 4.3.2 release at ${SOLANA_BIN}`);
+
+  process.env.PATH = `${SOLANA_BIN}:${process.env.PATH}`;
+  const found = process.env.PATH.split(":")
+    .map((dir) => join(dir, "cargo-build-sbf"))
+    .find((path) => existsSync(path));
+  if (realpathSync(found) !== realpathSync(join(SOLANA_BIN, "cargo-build-sbf"))) {
+    throw new Error(
+      `cargo-build-sbf resolves to ${found}, not the 4.3.2 release. Ship refuses it.`
+    );
+  }
+}
+
+async function check(ship) {
+  const plan = checkPlan(ship);
+  for (const line of plan.scope) console.log(`  ${line}`);
+
+  if (ship.dryRun) {
+    for (const task of plan.tasks)
+      console.log(`  would run ${task.name}: ${task.command.join(" ").slice(0, 140)}`);
+    return;
+  }
+
+  const failed = await runGraph(plan.tasks, { jobs: ship.jobs, logs: ship.logs });
+  if (failed) throw new Error(`${failed.task.name} failed. See ${failed.result.log}`);
+}
+
+/// The page's public RPC calls go to the RPC door, so the public rate limit does not fail a case.
+async function smoke(ship, door) {
+  const command = ["pnpm", "-C", join(ship.repo, "apps/wallet"), "smoke"];
+  if (ship.dryRun) {
+    console.log(`  would run ${command.join(" ")}, whose send case spends 0.001 devnet SOL`);
+    return;
+  }
+
+  const env = door.proxyEnv({ ...localConfig().smokeEnv, WALLET_SMOKE_RPC: door.proxy });
+  const result = await runLogged({
+    command,
+    cwd: ship.repo,
+    env,
+    log: join(ship.logs, "smoke.log"),
+  });
+  for (const line of result.output
+    .split("\n")
+    .filter((line) => /^\s+([✓✘-]\s+\d+ |\d+ (passed|failed|skipped))/.test(line))) {
+    console.log(`  ${line.trim()}`);
+  }
+  if (!result.ok) throw new Error(`the smoke suite failed. See ${result.log}`);
+}
+
+const RUNNERS = { check, push, build, deploy, publish, restart, smoke };
+
+async function main() {
+  const phases = chosenPhases();
+  const dryRun = args["dry-run"] ?? false;
+  if (phases.some((phase) => NEEDS_RPC.has(phase))) runUnderDoppler();
+
+  useToolchain();
+  const intents = new URL("..", import.meta.url).pathname.replace(/\/$/, "");
+  const keypairBytes = JSON.parse(readFileSync(args.keypair, "utf8"));
+  const ship = {
+    repo: join(intents, ".."),
+    intents,
+    dryRun,
+    changed: args.changed ?? false,
+    jobs: Math.max(1, Number(args.jobs)),
+    keypair: args.keypair,
+    authority: base58(Uint8Array.from(keypairBytes).subarray(32)),
+    logs: join(intents, "target/ship-logs/run"),
+  };
+  mkdirSync(ship.logs, { recursive: true });
+
+  const door = phases.some((phase) => NEEDS_RPC.has(phase)) ? await openRpcDoor() : undefined;
+  console.log(
+    `ship ${dryRun ? "--dry-run " : ""}${phases.join(", ")}, authority ${ship.authority}`
+  );
+
+  const times = [];
+  const started = Date.now();
+  for (const phase of phases) {
+    console.log(`\n== ${phase}`);
+    const phaseStarted = Date.now();
+    try {
+      await RUNNERS[phase](ship, door);
+    } finally {
+      times.push(`${phase} ${seconds(Date.now() - phaseStarted)}`);
+      console.log(`== ${phase} ${seconds(Date.now() - phaseStarted)}`);
+    }
+  }
+
+  console.log(`\n${times.join(" · ")}\ntotal ${seconds(Date.now() - started)}`);
+}
+
+try {
+  await main();
+} catch (error) {
+  console.error(`\nship: ${error.message}`);
+  process.exitCode = 1;
+}

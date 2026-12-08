@@ -1,0 +1,49 @@
+{
+  "programs": [
+    {
+      "library": "registry",
+      "address": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+      "features": ["devnet"]
+    },
+    {
+      "library": "bunker",
+      "address": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+      "features": ["devnet"]
+    },
+    {
+      "library": "squads_builder",
+      "address": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+      "features": []
+    },
+    {
+      "library": "token_2022_builder",
+      "address": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
+      "features": []
+    },
+    {
+      "library": "program_builder",
+      "address": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
+      "features": []
+    },
+    {
+      "library": "stake_builder",
+      "address": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+      "features": []
+    },
+    {
+      "library": "orca_builder",
+      "address": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+      "features": []
+    },
+    {
+      "library": "kamino_builder",
+      "address": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+      "features": []
+    },
+    {
+      "library": "metaplex_builder",
+      "address": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK",
+      "features": []
+    }
+  ]
+}

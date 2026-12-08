@@ -3,10 +3,10 @@
 //
 //     node devnet/start.mjs [--doppler] [--kora-port 18093] [--listen 127.0.0.1:8790]
 //
-// The RPC comes from `scripts/rpc.mjs`. `KORA_DIR` holds the fee payer `fee-payer.json` and the
-// relay's `api-key`, which the script makes when it is missing. `KORA_BIN` is the Kora binary. A Kora
-// that answers on its port with that key stays, and the script uses it. The logs in `target/devnet`
-// hold `<redacted>` in place of the RPC.
+// The RPC comes from `scripts/rpc.mjs`. `devnet/local-config.mjs` reads `KORA_DIR`, `KORA_BIN` and
+// the sponsored owners. `KORA_DIR` holds the fee payer `fee-payer.json` and the relay's `api-key`,
+// which the script makes when it is missing. A Kora that answers on its port with that key stays,
+// and the script uses it. The logs in `target/devnet` hold `<redacted>` in place of the RPC.
 
 import { execFileSync, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -17,6 +17,7 @@ import { parseArgs } from "node:util";
 import { base58, SYSTEM } from "../e2e/surfnet.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { pipeRedacted, redactor, resolveRpc, rpcEnv } from "../scripts/rpc.mjs";
+import { localConfig, sponsorFlags } from "./local-config.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -28,8 +29,9 @@ const { values: args } = parseArgs({
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const LOGS = `${ROOT}target/devnet`;
-const KORA_DIR = process.env.KORA_DIR ?? `${LOGS}/kora`;
-const KORA_BIN = process.env.KORA_BIN ?? `${ROOT}target/kora-bin/kora`;
+const LOCAL = localConfig();
+const KORA_DIR = LOCAL.koraDir;
+const KORA_BIN = LOCAL.koraBin;
 const KORA = `http://127.0.0.1:${args["kora-port"]}`;
 const SERVICE = `http://${args.listen}`;
 const RELAY_FEE = "5000";
@@ -171,7 +173,9 @@ async function startService(apiKey) {
     RELAY_FEE,
     "--bunker-relay-mint",
     SYSTEM,
+    ...sponsorFlags(LOCAL.sponsor ?? { owners: [] }),
   ];
+  if (!LOCAL.sponsor) console.error(`Service: no sponsored registrations. See ${LOCAL.file}`);
   start("service", "cargo", service, rpcEnv(rpc, { INTENTS_KORA_API_KEY: apiKey }));
   await waitFor(() => answers(`${SERVICE}/v1/registry`), "service");
   console.error(`Service: ${SERVICE}. Ctrl-C stops what this script started.`);
