@@ -7,6 +7,7 @@ import type { BoundValue, InterfaceDefinition } from "@sdp/intents-client/servic
 import {
   capitalized,
   type Input,
+  nameWords,
   referencedInput,
   roleOf,
   statedReadInputs,
@@ -137,7 +138,7 @@ function inputOptions(definition: InterfaceDefinition, named: ReadonlySet<string
     if (role.kind !== "option" || type === null || named.has(input.name)) return [];
 
     const slot = slotStep(input.name, input.name, type);
-    return [{ words: wordsIn(words(input.name)), slot, fallback: fallbackText(role.fallback) }];
+    return [{ words: nameWords(input.name), slot, fallback: fallbackText(role.fallback) }];
   });
 }
 
@@ -156,7 +157,7 @@ function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
       input.name,
       needsOutput ? { ...type, kind: "integer", unit: null } : type
     );
-    return [{ words: wordsIn(words(input.name)), slot, fallback: "required", required: true }];
+    return [{ words: nameWords(input.name), slot, fallback: "required", required: true }];
   });
 }
 
@@ -185,7 +186,7 @@ function readOptions(
         const slot = slotStep(`${read.name}.${input.name}`, input.name, type);
         return [
           {
-            words: wordsIn(words(input.name)),
+            words: nameWords(input.name),
             slot,
             fallback: fallbackText(input.default ?? null),
           },

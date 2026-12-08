@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { actionsIn, implementationName } from "#/model/actions";
 import { phraseOf } from "#/model/grammar";
+import { nameWords } from "#/model/inputs";
 import { templateOf } from "#/template";
 import { definition, OFFERED } from "#/test/definitions";
 
@@ -44,6 +45,13 @@ describe("grammar", () => {
       "max cost",
       "via",
     ]);
+  });
+
+  it("names an option by every word of its camelCase input name", () => {
+    expect(nameWords("tokenA")).toEqual(["token", "a"]);
+    expect(nameWords("minA")).toEqual(["min", "a"]);
+    expect(nameWords("mintAuthority")).toEqual(["mint", "authority"]);
+    expect(nameWords("memo")).toEqual(["memo"]);
   });
 
   it("fills the multisig from the scope, and moves the intent slot to the end", () => {

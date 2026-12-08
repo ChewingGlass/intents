@@ -33,6 +33,14 @@ export function words(name: string): string {
   return name.replace(/([A-Z])/g, " $1").toLowerCase();
 }
 
+/// The words that name an input in a command, from its camelCase name. Every part stays, so
+/// `tokenA` is "token a", and a single letter is never read as the article "a".
+export function nameWords(name: string): string[] {
+  return words(name)
+    .split(/[\s_]+/)
+    .filter((word) => word !== "");
+}
+
 export function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
