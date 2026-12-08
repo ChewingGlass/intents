@@ -34,6 +34,9 @@ pub enum Freshness {
     /// Any cached copy of an account that exists. A registry version account never changes while it
     /// exists, and the caller reads the live index that lists it first.
     Published,
+    /// A read that this call sends. A transaction that the service did not send can change an
+    /// account within `max_age`, and a confirmed write can create one that the cache holds as absent.
+    Uncached,
 }
 
 /// The bounds of the cache's shared state.
@@ -110,6 +113,7 @@ impl State {
         let fresh = match freshness {
             Freshness::Live => covered && entry.account.is_some() || entry.read_at.elapsed() < max_age,
             Freshness::Published => entry.account.is_some(),
+            Freshness::Uncached => false,
         };
 
         fresh.then(|| entry.account.clone())
@@ -162,20 +166,16 @@ impl CachedRpc {
         });
     }
 
-    /// A confirmed write can create an account that the cache still records as absent.
-    pub async fn accounts_after_write(&self, addresses: &[Address]) -> Result<Vec<Option<Account>>, ChainError> {
-        let fetched = self.inner.fetch_unbudgeted(addresses).await?;
-        self.inner.state().store_fetched(addresses, &fetched);
-
-        Ok(fetched.accounts)
-    }
-
     /// Each account at `addresses`, in order. `None` is an account that does not exist.
     pub async fn accounts(
         &self,
         addresses: &[Address],
         freshness: Freshness,
     ) -> Result<Vec<Option<Account>>, ChainError> {
+        if freshness == Freshness::Uncached {
+            return self.uncached(addresses).await;
+        }
+
         let mut accounts = Vec::with_capacity(addresses.len());
 
         for source in self.sources(addresses, freshness)? {
@@ -193,6 +193,18 @@ impl CachedRpc {
         }
 
         Ok(accounts)
+    }
+
+    /// A fetch in flight can have started before the write that the caller must see, so this read
+    /// joins none. It stores what it read for later requests.
+    async fn uncached(&self, addresses: &[Address]) -> Result<Vec<Option<Account>>, ChainError> {
+        self.inner.rpc.note(CacheEvent::Misses, count(addresses.len()));
+        let calls = count(addresses.len().div_ceil(MAX_ACCOUNTS_PER_FETCH));
+        let permit = self.inner.rpc.spend(RpcMethod::GetMultipleAccounts, calls)?;
+        let fetched = self.inner.fetch(permit, addresses).await?;
+        self.inner.state().store_fetched(addresses, &fetched);
+
+        Ok(fetched.accounts)
     }
 
     /// What the cache holds now.
@@ -379,10 +391,26 @@ mod tests {
         assert_eq!(rpc.accounts(&[address], Freshness::Live).await.unwrap(), vec![None]);
         assert_eq!(rpc.calls().get_multiple_accounts, 0);
 
-        let refreshed = rpc.accounts_after_write(&[address]).await.unwrap();
+        let refreshed = rpc.accounts(&[address], Freshness::Uncached).await.unwrap();
         assert!(refreshed.first().unwrap().is_some());
         rpc.inner.state().store(address, absent);
         assert_eq!(rpc.accounts(&[address], Freshness::Live).await.unwrap(), refreshed);
+        assert_eq!(rpc.calls().get_multiple_accounts, 1);
+    }
+
+    /// An uncached read fetches although the cache holds a fresh copy. A live read then serves the
+    /// copy that it stored.
+    #[tokio::test]
+    async fn an_uncached_read_fetches_past_a_fresh_copy() {
+        let rpc = rpc(1, Duration::from_secs(60));
+        let address = Address([1; 32]);
+        rpc.inner.state().store(address, Observed { account: None, slot: 5, read_at: Instant::now() });
+
+        let uncached = rpc.accounts(&[address], Freshness::Uncached).await.unwrap();
+        let live = rpc.accounts(&[address], Freshness::Live).await.unwrap();
+
+        assert!(uncached.first().unwrap().is_some());
+        assert_eq!(live, uncached);
         assert_eq!(rpc.calls().get_multiple_accounts, 1);
     }
 

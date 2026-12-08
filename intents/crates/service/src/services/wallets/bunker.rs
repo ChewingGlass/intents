@@ -48,6 +48,8 @@ impl BunkerOwners {
     }
 }
 
+/// A transaction that the service did not send can move a lane within the cache's `max_age`. The
+/// owner signs the lane's nonce, so the reads of the lookup and the bunker's account are uncached.
 pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity, ServiceError> {
     let vault =
         from_base58(vault).ok_or_else(|| ServiceError::invalid_request("wallet.address is not a base58 address"))?;
@@ -56,7 +58,7 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
     let known_bunker = known_owner.map(|owner| bunker::addresses(&owner).map(|addresses| addresses.bunker));
     let known_bunker = known_bunker.transpose().map_err(refused)?;
     let reads: Vec<Address> = std::iter::once(lookup_address).chain(known_bunker).collect();
-    let found = service.chain.accounts(&reads, Freshness::Live).await?;
+    let found = service.chain.accounts(&reads, Freshness::Uncached).await?;
     let lookup = found
         .first()
         .and_then(Option::as_ref)
@@ -71,7 +73,7 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
 
     let bunker_state = match (known_owner == Some(owner), found.get(1)) {
         (true, Some(account)) => account.clone(),
-        _ => service.chain.accounts(&[addresses.bunker], Freshness::Live).await?.into_iter().next().flatten(),
+        _ => service.chain.accounts(&[addresses.bunker], Freshness::Uncached).await?.into_iter().next().flatten(),
     };
     let control = bunker_state
         .as_ref()
@@ -127,7 +129,7 @@ pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Valu
     if let Some(signature) = &result.signature {
         let registered = service
             .chain
-            .accounts_after_write(&[lookup_address, addresses.bunker])
+            .accounts(&[lookup_address, addresses.bunker], Freshness::Uncached)
             .await
             .map_err(|error| ServiceError::confirmed_read(signature, error))?;
         if registration(&owner, &registered)? != Registration::Ready {
@@ -219,4 +221,65 @@ fn setup_payer(
 
 fn refused(error: impl core::fmt::Display) -> ServiceError {
     ServiceError::refused("wallet", error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use base64::Engine as _;
+    use serde_json::json;
+    use solana_rpc_client_api::request::RpcRequest;
+
+    use sdp_intents_registry_client::account_discriminator;
+
+    use super::*;
+
+    const OWNER: Address = Address([3; 32]);
+    /// Lane 0's value, after the discriminator and the header's owner, mode and epoch.
+    const LANE_ZERO_OFFSET: usize = 8 + 66;
+
+    fn lookup() -> Vec<u8> {
+        [account_discriminator("WalletLookupV1").as_slice(), &[1], &OWNER.0, &[255], &[0; 6]].concat()
+    }
+
+    fn bunker_account(lane_zero: [u8; 32]) -> Vec<u8> {
+        let mut data = vec![0; bunker::bunker_account_len(0).unwrap()];
+        data[..8].copy_from_slice(&account_discriminator(bunker::BUNKER_ACCOUNT));
+        data[8..40].copy_from_slice(&OWNER.0);
+        data[LANE_ZERO_OFFSET..LANE_ZERO_OFFSET + 32].copy_from_slice(&lane_zero);
+
+        data
+    }
+
+    fn answer(accounts: &[Vec<u8>]) -> Value {
+        let account = |data: &Vec<u8>| {
+            let data = base64::engine::general_purpose::STANDARD.encode(data);
+
+            json!({ "lamports": 1, "data": [data, "base64"], "owner": base58(&BUNKER_PROGRAM), "executable": false, "rentEpoch": 0 })
+        };
+
+        json!({ "context": { "slot": 5 }, "value": accounts.iter().map(account).collect::<Vec<_>>() })
+    }
+
+    /// The payer's wallet sends a text, which moves lane 0, between two plans. The cache holds the
+    /// bunker's account for a minute, and the second plan still reads the new nonce.
+    #[tokio::test]
+    async fn a_plan_reads_the_nonce_that_another_send_moved() {
+        let (before, after) = ([0; 32], [7; 32]);
+        let mocks = [
+            (RpcRequest::GetMultipleAccounts, answer(&[lookup()])),
+            (RpcRequest::GetMultipleAccounts, answer(&[bunker_account(before)])),
+            (RpcRequest::GetMultipleAccounts, answer(&[lookup(), bunker_account(after)])),
+        ];
+        let service = crate::tests::service_with_max_age(mocks.into_iter().collect(), Duration::from_secs(60));
+        let vault = base58(&bunker::addresses(&OWNER).unwrap().vault);
+
+        let first = identity(&service, &vault).await.unwrap();
+        let second = identity(&service, &vault).await.unwrap();
+
+        assert_eq!(first.nonces.lanes[0], before);
+        assert_eq!(second.nonces.lanes[0], after);
+        assert_eq!(service.chain.calls().get_multiple_accounts, 3);
+    }
 }

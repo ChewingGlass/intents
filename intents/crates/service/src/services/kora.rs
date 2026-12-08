@@ -14,6 +14,7 @@ use serde_json::{json, Value};
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
+use sdp_intents_chain::Freshness;
 use sdp_intents_client::bunker::{self, BunkerCall, RelayFee};
 use sdp_intents_client::json::{base58, base64, from_base58};
 use sdp_intents_client::message::{read_transaction, WireMessage};
@@ -316,7 +317,7 @@ async fn send(
     let signature = service.chain.send(&signed).await?.to_string();
     service
         .chain
-        .accounts_after_write(&admitted.written)
+        .accounts(&admitted.written, Freshness::Uncached)
         .await
         .map_err(|error| ServiceError::confirmed_read(&signature, error))?;
 

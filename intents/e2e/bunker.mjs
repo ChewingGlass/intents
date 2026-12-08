@@ -6,7 +6,7 @@
 //
 // It sends 1 USDC from the vault to bob, then shows the bunker refuse other text and a replay.
 
-import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, pause, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
+import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = "http://127.0.0.1:8787";
@@ -52,19 +52,12 @@ const transfer = {
 /// the bunker by editing `progress`, as a lying service or caller could: `edit` rewrites the call's
 /// text, `signer` signs in place of the owner, and `started` replays an earlier answer. `envelope`
 /// signs the text in an off-chain message of that version, as a wallet does for a Ledger.
-async function send(options = {}) {
-  return sendOnce(options).catch(async (error) => {
-    if (options.started || !error.message.includes(STALE_NONCE)) throw error;
+async function send({ request = transfer, edit = (call) => call, signer = ownerKey, started = null, envelope = null } = {}) {
+  if (started === null) {
+    started = await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker" } });
+    console.log(`  the plan's RPC calls: ${JSON.stringify(started.rpcCalls)}`);
+  }
 
-    // The service can plan with a lane's old nonce for a moment after /v1/bunker reads the new one.
-    console.log("  the service planned with a nonce that its lane left; planning again");
-    await pause(1000);
-    return sendOnce(options);
-  });
-}
-
-async function sendOnce({ request = transfer, edit = (call) => call, signer = ownerKey, started = null, envelope = null } = {}) {
-  started ??= await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker" } });
   const [step] = started.next.steps;
   const progress = structuredClone(started.progress);
   const text = progress.steps[step.name].attempt.value;
@@ -76,19 +69,8 @@ async function sendOnce({ request = transfer, edit = (call) => call, signer = ow
   const answer = await call(SERVICE, "/v1/intents/continue", { progress, signatures: [signed.signature], signedForm: signed.signedForm });
   const [built] = answer.next.steps;
   const sent = await call(WALLET, "/send", { message: built.transaction.messageBytes, presigned: [] });
-  await nextNonce(text.call.text);
 
   return { started, text: step.text, sent };
-}
-
-/// Waits until the service reads that the lane which `text` names moved past the text's nonce. The
-/// service caches the bunker's account for a moment, and a text planned with the old nonce fails as
-/// StaleNonce.
-async function nextNonce(text) {
-  const [, lane, used] = /\nNonce: (\d)-(\w+)\n/.exec(text) ?? [];
-
-  const moved = await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (bunker) => bunker.lanes[Number(lane)].nonce !== used, { attempts: 40, intervalMs: 250 });
-  expect(moved !== undefined, `the service reads that lane ${lane} moved past ${used}`);
 }
 
 /// The registry rejects a signature that does not match the canonical message.

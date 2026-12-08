@@ -26,8 +26,13 @@ fn service() -> Arc<Service> {
 
 /// A service over a mock RPC that answers `mocks` first.
 pub(crate) fn service_with(mocks: MocksMap) -> Arc<Service> {
+    service_with_max_age(mocks, DEFAULT_MAX_AGE)
+}
+
+/// A service whose cache serves an account for `max_age`, so a test does not depend on its speed.
+pub(crate) fn service_with_max_age(mocks: MocksMap, max_age: Duration) -> Arc<Service> {
     let rpc = RpcClient::new_mock_with_mocks_map("succeeds", mocks);
-    let chain = CachedRpc::with_client(rpc, "ws://unused", DEFAULT_MAX_AGE, SimulateIn::Rpc);
+    let chain = CachedRpc::with_client(rpc, "ws://unused", max_age, SimulateIn::Rpc);
 
     Arc::new(Service {
         chain,
