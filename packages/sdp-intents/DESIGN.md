@@ -212,7 +212,9 @@ The compiler and the CLI's lint enforce four rules on the signed text. Lint fail
 4. **Round trip** (`notInjective`). The CLI's lint renders 48 sample intents of each
    implementation and reads each value back from the text (`sdp_intents_render::parse`). The
    samples hold book labels and strings with separators, quotes and template words, empty values,
-   and the bounds of each integer type.
+   and the bounds of each integer type. Kani proves that an amount of up to 3 digits with up to 4
+   decimals, and a string of up to 4 bytes, read back from their printed forms
+   (`crates/render/src/proofs.rs`).
 
 **Implementation, builder.**
 

@@ -111,7 +111,7 @@ dead_code = "warn"
 unused_variables = "warn"
 deprecated = "warn"
 unsafe_code = "forbid"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(kani)'] }
 
 # Each crate whose code runs onchain also denies `integer_division`, `print_stdout` and `print_stderr`
 # at its root. Cargo cannot set a lint for part of a workspace. The tools and the service print by

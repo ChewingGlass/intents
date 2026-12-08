@@ -5,7 +5,6 @@
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use sdp_intents_spec::text::is_token_byte;
 use sdp_intents_spec::unambiguous::{Slot, ValueSlot};
 use sdp_intents_spec::{Placeholder, SpecError, Template, TemplatePart};
 
@@ -154,55 +153,24 @@ pub enum PrintedText {
 /// The string or label at the start of `text`, as [`crate::printed_text`] or [`crate::quoted`]
 /// prints it, and the text after it. A plain token is the longest run of token bytes.
 pub fn read_printed(text: &str) -> Option<(PrintedText, &str)> {
-    let Some(quoted) = text.strip_prefix('"') else {
-        let end = text.bytes().position(|byte| !is_token_byte(byte)).unwrap_or(text.len());
-        let (token, rest) = text.split_at_checked(end).filter(|(token, _)| !token.is_empty())?;
+    let mut out = alloc::vec![0; text.len()];
+    let read = crate::printed::read_printed(text.as_bytes(), &mut out)?;
+    out.truncate(read.len);
+    let read_text = String::from_utf8(out).ok()?;
+    let printed = if read.quoted { PrintedText::Quoted(read_text) } else { PrintedText::Token(read_text) };
 
-        return Some((PrintedText::Token(token.into()), rest));
-    };
-
-    let mut unescaped = String::new();
-    let mut characters = quoted.char_indices();
-
-    while let Some((at, character)) = characters.next() {
-        match character {
-            '"' => return Some((PrintedText::Quoted(unescaped), quoted.get(at.saturating_add(1)..)?)),
-            '\\' => unescaped.push(characters.next()?.1),
-            other => unescaped.push(other),
-        }
-    }
-
-    None
+    Some((printed, text.get(read.consumed..)?))
 }
 
 /// The digits in base units that [`crate::with_decimals`] printed as `token`, or `None` for a token
 /// that it never prints. So `1.5` with 6 decimals is `1500000`.
 pub fn decimal_digits(token: &str, decimals: Option<u8>) -> Option<String> {
     let decimals = usize::from(decimals.unwrap_or(0));
-    let canonical = |digits: &str| {
-        let all_digits = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+    let mut out = alloc::vec![0; token.len().saturating_add(decimals).saturating_add(1)];
+    let len = crate::printed::read_decimal(token.as_bytes(), decimals, &mut out)?;
+    out.truncate(len);
 
-        all_digits && (digits == "0" || !digits.starts_with('0'))
-    };
-
-    let (whole, fraction) = match token.split_once('.') {
-        Some((whole, fraction)) => (whole, fraction),
-        None => (token, ""),
-    };
-    let fraction_fits = fraction.len() <= decimals
-        && fraction.bytes().all(|byte| byte.is_ascii_digit())
-        && !fraction.ends_with('0')
-        && (fraction.is_empty() == !token.contains('.'));
-
-    if !canonical(whole) || !fraction_fits {
-        return None;
-    }
-
-    let padding = core::iter::repeat_n('0', decimals.saturating_sub(fraction.len()));
-    let digits: String = whole.chars().chain(fraction.chars()).chain(padding).collect();
-    let trimmed = digits.trim_start_matches('0');
-
-    Some(if trimmed.is_empty() { "0".into() } else { trimmed.into() })
+    String::from_utf8(out).ok()
 }
 
 #[cfg(test)]

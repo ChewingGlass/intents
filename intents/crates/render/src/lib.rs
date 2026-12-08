@@ -14,6 +14,9 @@ mod guarantee;
 mod intent;
 mod names;
 pub mod parse;
+mod printed;
+#[cfg(kani)]
+mod proofs;
 mod stated;
 mod template;
 mod time;

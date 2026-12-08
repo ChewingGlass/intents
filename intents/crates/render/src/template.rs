@@ -44,13 +44,11 @@ pub fn printed_text(text: &str) -> String {
 
 /// `text` in quotes, with `"` and `\` escaped, so that the quotes end where the text ends.
 pub fn quoted(text: &str) -> String {
-    let escaped = text.chars().flat_map(|character| {
-        let escape = matches!(character, '"' | '\\').then_some('\\');
+    let mut out = alloc::vec![0; text.len().saturating_mul(2).saturating_add(2)];
+    let len = crate::printed::write_quoted(text.as_bytes(), &mut out).unwrap_or(0);
+    out.truncate(len);
 
-        escape.into_iter().chain([character])
-    });
-
-    core::iter::once('"').chain(escaped).chain(['"']).collect()
+    String::from_utf8(out).unwrap_or_default()
 }
 
 impl<C: Chain> Values<'_, '_, C> {
@@ -302,15 +300,11 @@ pub fn with_decimals(digits: String, decimals: Option<u8>) -> String {
         return digits;
     };
 
-    let padded = format!("{digits:0>width$}", width = decimals.saturating_add(1));
-    let (whole, fraction) = padded.split_at(padded.len().saturating_sub(decimals));
-    let fraction = fraction.trim_end_matches('0');
+    let mut out = alloc::vec![0; digits.len().saturating_add(decimals).saturating_add(2)];
+    let len = crate::printed::write_decimal(digits.as_bytes(), decimals, &mut out).unwrap_or(0);
+    out.truncate(len);
 
-    if fraction.is_empty() {
-        whole.to_owned()
-    } else {
-        format!("{whole}.{fraction}")
-    }
+    String::from_utf8(out).unwrap_or_default()
 }
 
 #[cfg(test)]
