@@ -1,5 +1,6 @@
-# Kora for the devnet bunker wallet, run on this machine only. The intents service's gateway admits
-# one paid bunker execute, a bunker open with its registration, a settings change or a cancel.
+# Kora for the devnet bunker wallet. Only the intents service on the same machine, or in the same
+# Cloud Run instance, calls it. The intents service's gateway admits one paid bunker execute, a
+# bunker open with its registration, a settings change or a cancel.
 # Kora checks its own policies below and simulates before it signs.
 [kora]
 rate_limit = 100

@@ -1,12 +1,14 @@
-# The devnet service on Cloud Run:
+# The devnet service and its Kora relay on Cloud Run, behind the bunker wallet. `scripts/host.mjs`
+# replaces `REGION`, `PROJECT` and each `DIGEST`, and deploys it. The service holds no key. Only
+# Kora holds the fee payer's key, and its port is open only inside the instance.
 #
-#     gcloud run services replace crates/service/cloud-run.yaml --region <region>
+# One instance at most, so every request shares one cache, one LiteSVM and one sponsorship budget.
+# The instance stops when idle and runs only while it serves a request, which keeps it inside the
+# free tier. The follower stalls between requests, so a value-bearing read stays live and a registry
+# read can be stale. A new instance starts the sponsorship budget again.
 #
-# Replace `image` with the pushed image's digest first. The service holds no key.
-#
-# One instance at most, so every request shares one cache and one LiteSVM. The instance stops when
-# idle and runs only while it serves a request, which keeps it inside the free tier. The follower
-# stalls between requests, so a value-bearing read stays live and a registry read can be stale.
+# The runtime account `bunker-runtime` has no project role. It reads only the three secrets below,
+# and the instance has no VPC egress.
 apiVersion: serving.knative.dev/v1
 kind: Service
 metadata:
@@ -21,18 +23,39 @@ spec:
         autoscaling.knative.dev/maxScale: "1"
         run.googleapis.com/cpu-throttling: "true"
         run.googleapis.com/startup-cpu-boost: "true"
+        run.googleapis.com/container-dependencies: '{"service":["kora"]}'
     spec:
+      serviceAccountName: bunker-runtime@PROJECT.iam.gserviceaccount.com
       # The router's own limits: `MAX_CONCURRENT_REQUESTS` and `REQUEST_TIMEOUT` in `src/http/mod.rs`.
       containerConcurrency: 64
       timeoutSeconds: 90
       containers:
-        - image: REGION-docker.pkg.dev/PROJECT/intents/sdp-intents-service@sha256:DIGEST
+        - name: service
+          image: REGION-docker.pkg.dev/PROJECT/intents/sdp-intents-service@sha256:DIGEST
+          # `--bunker-kora-unsafe-public` lets any caller have Kora's fee payer fund a bunker open.
+          # The fee payer holds only devnet SOL.
+          args:
+            - --cluster
+            - devnet
+            - --bunker-kora
+            - http://127.0.0.1:18093
+            - --bunker-kora-unsafe-public
+            - --bunker-relay-fee
+            - "5000"
+            - --bunker-relay-mint
+            - "11111111111111111111111111111111"
+            - --bunker-sponsor-any-owner
+            - --bunker-sponsor-budget
+            - "1000000000"
           ports:
             - containerPort: 8080
           env:
-            # A keyed RPC goes in Secret Manager: `valueFrom.secretKeyRef` in place of `value`.
             - name: INTENTS_RPC
-              value: https://api.devnet.solana.com
+              valueFrom:
+                secretKeyRef: { name: devnet-rpc, key: latest }
+            - name: INTENTS_KORA_API_KEY
+              valueFrom:
+                secretKeyRef: { name: kora-api-key, key: latest }
           resources:
             limits:
               cpu: "1"
@@ -43,3 +66,24 @@ spec:
               path: /health
             periodSeconds: 2
             failureThreshold: 60
+        - name: kora
+          image: REGION-docker.pkg.dev/PROJECT/intents/intents-kora@sha256:DIGEST
+          env:
+            - name: RPC_URL
+              valueFrom:
+                secretKeyRef: { name: devnet-rpc, key: latest }
+            - name: KORA_API_KEY
+              valueFrom:
+                secretKeyRef: { name: kora-api-key, key: latest }
+            - name: INTENTS_KORA_PRIVATE_KEY
+              valueFrom:
+                secretKeyRef: { name: kora-fee-payer, key: latest }
+          resources:
+            limits:
+              cpu: "1"
+              memory: 512Mi
+          startupProbe:
+            tcpSocket:
+              port: 18093
+            periodSeconds: 2
+            failureThreshold: 30
