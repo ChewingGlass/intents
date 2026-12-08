@@ -85,7 +85,12 @@ impl From<PlanError> for ServiceError {
     fn from(error: PlanError) -> Self {
         match &error {
             PlanError::Simulation { logs, .. } => {
-                Self { details: json!({ "logs": logs }), ..Self::refused("plan", error.to_string()) }
+                let message = crate::registry_errors::registry_refusal(logs).map_or_else(
+                    || error.to_string(),
+                    |refused| format!("The registry refused the plan: {} ({}).", refused.message, refused.name),
+                );
+
+                Self { details: json!({ "logs": logs }), ..Self::refused("plan", message) }
             }
             PlanError::DoesNotFit { .. } | PlanError::MessageTooLong { .. } => {
                 Self::refused(DOES_NOT_FIT, error.to_string())

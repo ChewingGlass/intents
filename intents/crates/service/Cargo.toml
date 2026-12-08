@@ -55,6 +55,11 @@ private-bunker = [
     "dep:spr-transaction",
 ]
 
+# `syn` reads the registry's error enum, from which `build.rs` generates the error table. The
+# workspace already locks this version.
+[build-dependencies]
+syn = { version = "=2.0.119", default-features = false, features = ["full", "parsing"] }
+
 [dev-dependencies]
 solana-keypair = "=3.1.2"
 solana-rpc-client = "=4.3.2"

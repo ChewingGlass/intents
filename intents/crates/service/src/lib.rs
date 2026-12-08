@@ -44,6 +44,7 @@ mod controllers;
 mod error;
 mod http;
 mod metrics;
+mod registry_errors;
 pub mod requests;
 mod services;
 mod state;

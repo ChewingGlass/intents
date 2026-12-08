@@ -4460,6 +4460,7 @@ dependencies = [
  "spr-interface",
  "spr-keypair",
  "spr-transaction",
+ "syn 2.0.119",
  "tokio",
  "tower",
  "wincode",
