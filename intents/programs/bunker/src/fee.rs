@@ -1,4 +1,7 @@
 //! The fee clause binds the amount, mint and recipient. Payment follows the checked intent.
+//!
+//! A token fee moves from the vault's associated token account to the recipient's, so the text's
+//! mint and recipient fix every account of the payment. The mint's owner fixes the token program.
 
 use core::num::NonZeroU64;
 
@@ -12,6 +15,7 @@ use crate::BunkerError;
 const SYSTEM: Address = Address::new_from_array([0; 32]);
 const TOKEN: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
 const TOKEN_2022: Address = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 const TOKEN_MINT: core::ops::Range<usize> = 0..32;
 const TOKEN_OWNER: core::ops::Range<usize> = 32..64;
@@ -42,6 +46,7 @@ impl<'a> RelayPayment<'a> {
     // The asset selects the remaining-account layout. Anchor checks the common accounts first.
     pub(crate) fn parse(
         args: &RelayFeeArgs,
+        vault: &Address,
         mint: &'a AccountView,
         recipient: &'a AccountView,
         remaining: &'a [AccountView],
@@ -64,6 +69,14 @@ impl<'a> RelayPayment<'a> {
         require!(*program.address() == TOKEN || *program.address() == TOKEN_2022, BunkerError::WrongAccount);
         require!(mint.owner() == program.address(), BunkerError::WrongAccount);
         require!(source.address() != destination.address(), BunkerError::WrongAccount);
+        require!(
+            *source.address() == associated_token_account(vault, mint.address(), program.address()),
+            BunkerError::WrongAccount
+        );
+        require!(
+            *destination.address() == associated_token_account(recipient.address(), mint.address(), program.address()),
+            BunkerError::WrongAccount
+        );
 
         Ok(Self { terms, mint, recipient, asset: FeeAsset::Token { source, destination, program }, intent_accounts })
     }
@@ -146,6 +159,10 @@ impl<'a> RelayPayment<'a> {
         );
         Ok(())
     }
+}
+
+fn associated_token_account(owner: &Address, mint: &Address, program: &Address) -> Address {
+    anchor_lang::find_program_address(&[owner.as_ref(), program.as_ref(), mint.as_ref()], &ASSOCIATED_TOKEN).0
 }
 
 fn token_account(view: &AccountView, mint: &Address, owner: &Address, program: &Address) -> Result<()> {

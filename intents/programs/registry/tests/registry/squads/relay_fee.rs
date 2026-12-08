@@ -2,17 +2,29 @@
 
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
-use sdp_intents_check_call::bunker::RelayFee;
+use sdp_intents_check_call::bunker::{RelayFee, RelayTokenAccounts};
 use sdp_intents_squads::VOTE;
 
 use super::*;
 use crate::intents::spec_address;
 use crate::svm::lamports;
+use crate::token::{associated_token_account, set_mint, set_token_account, token_amount, TOKEN_PROGRAM};
 
 const FEE: u64 = 1_000_000;
 
 /// The bunker's call for `plan` on lane 0 that pays `fee` to the relay.
 fn paid_call(setup: &Setup, plan: &Plan, owner: &Keypair, fee: &RelayFee) -> Result<BunkerCall, Failure> {
+    token_paid_call(setup, plan, owner, fee, None)
+}
+
+/// `paid_call` for a token fee, which moves between `tokens`.
+fn token_paid_call(
+    setup: &Setup,
+    plan: &Plan,
+    owner: &Keypair,
+    fee: &RelayFee,
+    tokens: Option<&RelayTokenAccounts>,
+) -> Result<BunkerCall, Failure> {
     let owner = spec_address(&owner.pubkey());
     let bunker = bunker_call::addresses(&owner).map_err(failure)?.bunker;
     let state = BunkerState {
@@ -25,7 +37,7 @@ fn paid_call(setup: &Setup, plan: &Plan, owner: &Keypair, fee: &RelayFee) -> Res
         maximum: bunker_call::MessageAge::DEFAULT,
     };
 
-    BunkerCall::from_plan_with_fee(plan, &state, Some(fee), None).map_err(failure)
+    BunkerCall::from_plan_with_fee(plan, &state, Some(fee), tokens).map_err(failure)
 }
 
 /// The signed transaction's instructions, with `edit` applied to the execute instruction.
@@ -93,4 +105,44 @@ fn the_relay_fee_is_paid_once_and_bound_to_the_text() {
     let failed = send(&mut setup.svm, &relayer, &[execute], &[&relayer]).unwrap_err();
     assert!(failed.is(bunker::BunkerError::StaleNonce), "{failed}");
     assert_eq!(lamports(&setup.svm, &recipient), FEE);
+}
+
+/// A token fee moves from the vault's associated token account to the recipient's. The text names
+/// only the mint and the recipient, so the bunker refuses any other account, even one that the
+/// vault owns and that the owner's signature covers.
+#[test]
+fn a_token_relay_fee_moves_only_between_associated_token_accounts() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    setup.svm.airdrop(&setup.voter, SOL).unwrap();
+    let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+
+    let (mint, recipient, other_source) = (Address::new_unique(), Address::new_unique(), Address::new_unique());
+    let [source, destination] = [setup.voter, recipient].map(|holder| associated_token_account(&holder, &mint));
+    set_mint(&mut setup.svm, &mint, 6).unwrap();
+    set_token_account(&mut setup.svm, &source, &mint, &setup.voter, FEE).unwrap();
+    set_token_account(&mut setup.svm, &other_source, &mint, &setup.voter, FEE).unwrap();
+    set_token_account(&mut setup.svm, &destination, &mint, &recipient, 0).unwrap();
+
+    let fee = RelayFee {
+        mint: spec_address(&mint),
+        amount: core::num::NonZeroU64::new(FEE).unwrap(),
+        recipient: spec_address(&recipient),
+    };
+    let tokens = |source: &Address| RelayTokenAccounts {
+        source: spec_address(source),
+        destination: spec_address(&destination),
+        token_program: spec_address(&TOKEN_PROGRAM),
+    };
+
+    let elsewhere = token_paid_call(&setup, &plan, &owner, &fee, Some(&tokens(&other_source))).unwrap();
+    let instructions = signed_instructions(&elsewhere, &owner, &relayer, |_| {}).unwrap();
+    let failed = send(&mut setup.svm, &relayer, &instructions, &[&relayer]).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::WrongAccount), "{failed}");
+
+    let call = token_paid_call(&setup, &plan, &owner, &fee, Some(&tokens(&source))).unwrap();
+    let instructions = signed_instructions(&call, &owner, &relayer, |_| {}).unwrap();
+    send(&mut setup.svm, &relayer, &instructions, &[&relayer]).unwrap();
+    assert_eq!(token_amount(&setup.svm, &destination), Some(FEE));
+    assert_eq!(token_amount(&setup.svm, &other_source), Some(FEE));
 }

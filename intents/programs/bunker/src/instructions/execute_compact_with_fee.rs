@@ -39,8 +39,13 @@ impl ExecuteCompactWithFee {
             mint: *accounts.fee_mint.address(),
             recipient: *accounts.relay_recipient.address(),
         };
-        let payment =
-            RelayPayment::parse(&fee, accounts.fee_mint.account(), accounts.relay_recipient.account(), &remaining)?;
+        let payment = RelayPayment::parse(
+            &fee,
+            accounts.vault.address(),
+            accounts.fee_mint.account(),
+            accounts.relay_recipient.account(),
+            &remaining,
+        )?;
         let owner = accounts.bunker.owner;
         let bump = [ctx.bumps.vault];
         let mut execution = Execution {
