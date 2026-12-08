@@ -187,10 +187,10 @@ fn a_bunker_signature_binds_the_implementation_checks_and_network() {
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@1.3.1\n\n"));
+    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@1.3.2\n\n"));
 
     let edits = [
-        ("chewing.glass/squads.v4.approve@1.3.1", "chewing.glass/squads.v4.approve@1.3.1 altered".to_owned()),
+        ("chewing.glass/squads.v4.approve@1.3.2", "chewing.glass/squads.v4.approve@1.3.2 altered".to_owned()),
         (SYSTEM_TRANSFER_ID, "chewing.glass/system.token.lookalikeTransfer@1.0.2".to_owned()),
         (NOT_CHECKED, CHECKED.to_owned()),
         ("Network: Mainnet", "Network: Mainnet altered".to_owned()),
