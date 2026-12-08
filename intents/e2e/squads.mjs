@@ -229,7 +229,7 @@ async function proposals() {
   );
   log(`  text: ${proposed.text}`);
   const VAULT_LABEL = "multisig vault 0";
-  const refusesAfter = `, refused after ${new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z")}\n  chewing.glass/system.token.transfer@`;
+  const expiry = `, expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`;
   const transferBlock = `\n  transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}\n  Checked: guarantees, instructions\n\n`;
   expect(proposed.text.includes(`propose tx ${index} of ${multisig} as "my vault", expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
   expect(proposed.text.includes(transferBlock), "the text shows the transfer, with the vault by its label, and its checks");
@@ -243,8 +243,8 @@ async function proposals() {
 
   /// A vote names the stored transaction only. The service reads the stored intent from its check.
   const vote = (verb, inputs = member) => ({
-    interface: `chewing.glass/multisig.${verb}@^1`,
-    implementation: `chewing.glass/squads.v4.${verb}@^1`,
+    interface: `chewing.glass/multisig.${verb}@^2`,
+    implementation: `chewing.glass/squads.v4.${verb}@^2`,
     inputs,
   });
 
@@ -258,7 +258,7 @@ async function proposals() {
   const approved = await send(plan(vote("approve")));
   log(`  text: ${approved.text}`);
   expect(approved.text.includes(`approve tx ${index} of ${multisig}`), "the text names the transaction");
-  expect(approved.text.includes(refusesAfter), "the approval names the expiry of the stored checks");
+  expect(approved.text.includes(expiry), "the approval names the expiry of the stored checks");
   expect(approved.text.includes(transferBlock), "the approval shows the transfer and its checks");
 
   log("the bunker executes it");

@@ -1499,9 +1499,10 @@ holds it, and the check derives the step's intent from the flow's implementation
 binds the flow's intent and each step as the checks hold them, and checks the steps' binding to the
 flow through its witness.
 
-**Approval.** A vote checks the coverage of rule 3. Its `checks` output states the bounds of the
-stored checks, the vault's loss beyond each intent and the expiry, each after a comma, and is empty
-when they have none. The vote's `transaction` output binds the segments' instructions and the intent that each
+**Approval.** A vote checks the coverage of rule 3. Its optional `expiresAt` and `rentCap` outputs
+state the bounds of the stored checks: the earliest expiry, and the vault's loss in lamports beyond
+each intent when every segment is guarded. The text prints each in an optional segment, as
+`, expiry <unix time>` and `, rent cap <lamports> lamports`. The vote's `transaction` output binds the segments' instructions and the intent that each
 check verifies, from `BoundIntents` (4.7). Each account takes its role in the message, so a write
 that the message raises shows, except the vault's: a check raises the vault to a writable signer to
 fund the snapshot, so the vault takes the roles that the checks state. The vote's witness is the
@@ -1650,7 +1651,7 @@ The check over-approximates. A version account that an intent only names, such a
 
 **Nesting.** Every intent of the tree must pass, outer and inner. A Squads vote binds the stored
 intents that its witness names, and a proposal states its intent, so a scope of
-`{multisig.approve@^1, token.transfer@^1}` lets the vault approve only proposals whose stored intents
+`{multisig.approve@^2, token.transfer@^1}` lets the vault approve only proposals whose stored intents
 are transfers. A proposal that stores a Kamino deposit fails with `OutOfScope`. A raw proposal with no
 stored check fails with `UncheckedOutput`. A Squads configuration change is an interface of its own,
 such as `multisig.proposeAddMember`, so the scope names it as any other intent. A flow passes only

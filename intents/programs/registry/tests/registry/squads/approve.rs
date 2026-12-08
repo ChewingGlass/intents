@@ -15,7 +15,7 @@ fn a_member_approves_a_transaction_that_the_message_names() {
     let (mut setup, voter) = keypair_setup(VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey()).unwrap();
     let expected =
-        format!("approve tx 1 of {} as {}\"\"{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
+        format!("approve tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
     let verified = sdp_intents_program_testing::verify(&setup.svm, &plan.transaction).unwrap();
@@ -79,7 +79,7 @@ fn a_bunker_approves_a_transaction_that_its_owner_read() {
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
 
     let read =
-        format!("approve tx 1 of {} as {}\"\"{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
+        format!("approve tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
     assert!(call.text.contains(&read), "{}", call.text);
     assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
     assert!(call.text.contains("\n\nNetwork: Mainnet\nNonce: 0-"), "{}", call.text);
@@ -187,10 +187,10 @@ fn a_bunker_signature_binds_the_implementation_checks_and_network() {
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@1.3.2\n\n"));
+    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@2.0.0\n\n"));
 
     let edits = [
-        ("chewing.glass/squads.v4.approve@1.3.2", "chewing.glass/squads.v4.approve@1.3.2 altered".to_owned()),
+        ("chewing.glass/squads.v4.approve@2.0.0", "chewing.glass/squads.v4.approve@2.0.0 altered".to_owned()),
         (SYSTEM_TRANSFER_ID, "chewing.glass/system.token.lookalikeTransfer@1.0.2".to_owned()),
         (NOT_CHECKED, CHECKED.to_owned()),
         ("Network: Mainnet", "Network: Mainnet altered".to_owned()),

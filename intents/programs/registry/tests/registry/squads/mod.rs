@@ -411,8 +411,8 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "chewing.glass/multisig.{verb}@^1",
-  "implementation": "chewing.glass/squads.v4.{verb}@^1",
+  "interface": "chewing.glass/multisig.{verb}@^2",
+  "implementation": "chewing.glass/squads.v4.{verb}@^2",
   "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }}
 }}"#,
         setup.voter, setup.multisig,

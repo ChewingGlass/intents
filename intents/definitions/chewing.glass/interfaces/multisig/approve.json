@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.10",
+  "spec": "sdp-intents@1.13",
   "kind": "interface",
   "id": "chewing.glass/multisig.approve",
-  "version": "1.5.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.approve": ["1.3.2"]
+      "chewing.glass/squads.v4.approve": ["2.0.0"]
     }
   },
   "reads": [
@@ -19,9 +19,10 @@
   ],
   "outputs": [
     { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}" },
-    { "name": "checks", "type": "string" }
+    { "name": "expiresAt", "type": "u64", "optional": true },
+    { "name": "rentCap", "type": "u64", "optional": true }
   ],
-  "display": "Approve transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}{outputs.checks}",
+  "display": "Approve transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.member}" } }
   ]

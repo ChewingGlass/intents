@@ -17,7 +17,7 @@ use crate::svm::lamports;
 const RENT_SYSVAR: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
 
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
-const APPROVE: &str = "interface:chewing.glass/multisig.approve@^1";
+const APPROVE: &str = "interface:chewing.glass/multisig.approve@^2";
 const PROPOSE: &str = "interface:chewing.glass/multisig.propose@^1";
 
 /// The exact entry of a definition: `impl:<id>@<version>`.

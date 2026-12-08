@@ -284,18 +284,16 @@ fn the_check_refuses_to_run_after_the_proposers_expiry() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).unwrap();
     let expires_at = now + 3_600;
-    let refuses =
-        format!("\", refused after {}\"{}", sdp_intents_render::utc_time(expires_at), setup.transfer_block(CHECKED));
+    let expiry = format!(", expiry {expires_at}{}", setup.transfer_block(CHECKED));
 
     let options = ProposalOptions { expires_at: Some(expires_at), ..ProposalOptions::default() };
     let plan = propose_transfer(&setup, &member.pubkey(), Transfer::Static, &options).unwrap();
-    let proposed = format!(", expiry {expires_at}{}", setup.transfer_block(CHECKED));
-    assert!(plan.message.contains(&proposed), "{}", plan.message);
+    assert!(plan.message.contains(&expiry), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     let message = Compact::of_plan(&plan).unwrap();
 
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    assert!(vote.message.contains(&refuses), "{}", vote.message);
+    assert!(vote.message.contains(&expiry), "{}", vote.message);
     send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
 
     let mut clock = setup.svm.get_sysvar::<solana_clock::Clock>();
