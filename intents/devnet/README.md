@@ -94,6 +94,7 @@ node scripts/rpc.mjs devnet -- cargo run -p sdp-intents-cli -- apply --keypair <
 `KORA_DIR` holds the fee payer `fee-payer.json` and the relay's `api-key`, and defaults to
 `target/devnet/kora`. `KORA_BIN` defaults to `target/kora-bin/kora`, which `programs/tools/build-kora.mjs`
 builds. `BUNKER_SPONSOR_OWNERS` and `BUNKER_SPONSOR_BUDGET` name the sponsored bunker registrations.
+`BUNKER_SPONSOR_OWNERS=any` gives each owner one sponsored registration, and the service allows it only on devnet.
 Each of these comes from the environment or from `devnet/.env.local`, which git ignores. The logs in `target/devnet` show `<redacted>` in place of the RPC.
 
 ```sh

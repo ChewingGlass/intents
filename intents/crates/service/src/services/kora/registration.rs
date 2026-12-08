@@ -10,8 +10,43 @@ use sdp_intents_spec::Address;
 use super::refused;
 use crate::{Service, ServiceError};
 
+/// The owners that Kora sponsors a registration for. Every policy gives an owner one attempt, and all
+/// attempts draw from one budget.
+pub enum Sponsorship {
+    None,
+    Listed(HashSet<Address>),
+    AnyOwner(Devnet),
+}
+
+impl Sponsorship {
+    fn covers(&self, owner: &Address) -> Result<(), ServiceError> {
+        let covered = match self {
+            Self::None => false,
+            Self::Listed(owners) => owners.contains(owner),
+            Self::AnyOwner(Devnet(())) => true,
+        };
+
+        covered.then_some(()).ok_or_else(|| refused("the owner has no grant for sponsored registration"))
+    }
+}
+
+/// Proof that the service runs against devnet. Only [`Devnet::check`] makes one.
+pub struct Devnet(());
+
+impl Devnet {
+    pub fn check(cluster_flag: &str, rpc_genesis_hash: &Address) -> Result<Self, String> {
+        if cluster_flag != "devnet" || *rpc_genesis_hash != sdp_intents_spec::cluster::DEVNET {
+            return Err(
+                "sponsorship of any owner needs `--cluster devnet` and an RPC with the devnet genesis hash".to_owned()
+            );
+        }
+
+        Ok(Self(()))
+    }
+}
+
 pub(super) struct RegistrationBudget {
-    allowed: HashSet<Address>,
+    sponsorship: Sponsorship,
     remaining: Mutex<Remaining>,
 }
 
@@ -22,14 +57,12 @@ struct Remaining {
 }
 
 impl RegistrationBudget {
-    pub(super) fn new(allowed: HashSet<Address>, lamports: u64) -> Self {
-        Self { allowed, remaining: Mutex::new(Remaining { lamports, ..Remaining::default() }) }
+    pub(super) fn new(sponsorship: Sponsorship, lamports: u64) -> Self {
+        Self { sponsorship, remaining: Mutex::new(Remaining { lamports, ..Remaining::default() }) }
     }
 
     pub(super) async fn admit(&self, service: &Service, setup: &Setup<'_>) -> Result<(), ServiceError> {
-        if !self.allowed.contains(setup.owner) {
-            return Err(refused("the owner has no grant for sponsored registration"));
-        }
+        self.sponsorship.covers(setup.owner)?;
 
         let rent = rent_sysvar(service).await?;
         let costs = RegistrationCosts::read(&rent, setup.opened)?;
@@ -110,14 +143,67 @@ async fn rent_sysvar(service: &Service) -> Result<Vec<u8>, ServiceError> {
 mod tests {
     use std::sync::Arc;
 
+    use sdp_intents_spec::cluster::{DEVNET, MAINNET};
+
     use super::*;
+
+    const FIRST: Address = Address([1; 32]);
+    const SECOND: Address = Address([2; 32]);
+
+    fn grant(budget: &RegistrationBudget, owner: &Address, debit: u64) -> Result<(), ServiceError> {
+        budget.sponsorship.covers(owner)?;
+
+        budget.reserve(owner, debit)
+    }
+
+    fn any_owner() -> Sponsorship {
+        Sponsorship::AnyOwner(Devnet::check("devnet", &DEVNET).unwrap())
+    }
+
+    #[test]
+    fn no_sponsorship_covers_no_owner() {
+        let budget = RegistrationBudget::new(Sponsorship::None, 100);
+
+        assert!(grant(&budget, &FIRST, 5).is_err());
+    }
+
+    #[test]
+    fn a_listed_sponsorship_covers_only_its_owners() {
+        let budget = RegistrationBudget::new(Sponsorship::Listed(HashSet::from([FIRST])), 100);
+
+        assert!(grant(&budget, &SECOND, 5).is_err());
+        assert!(grant(&budget, &FIRST, 5).is_ok());
+    }
+
+    #[test]
+    fn any_owner_sponsorship_covers_each_new_owner_once() {
+        let budget = RegistrationBudget::new(any_owner(), 100);
+
+        assert!(grant(&budget, &FIRST, 5).is_ok());
+        assert!(grant(&budget, &SECOND, 5).is_ok());
+        assert!(grant(&budget, &FIRST, 5).is_err());
+    }
+
+    #[test]
+    fn any_owner_sponsorship_stops_when_the_budget_runs_out() {
+        let budget = RegistrationBudget::new(any_owner(), 10);
+
+        assert!(grant(&budget, &FIRST, 7).is_ok());
+        assert!(grant(&budget, &SECOND, 7).is_err());
+    }
+
+    #[test]
+    fn any_owner_sponsorship_needs_devnet_by_name_and_genesis_hash() {
+        assert!(Devnet::check("mainnet", &MAINNET).is_err());
+        assert!(Devnet::check("devnet", &MAINNET).is_err());
+        assert!(Devnet::check("mainnet", &DEVNET).is_err());
+        assert!(Devnet::check("devnet", &DEVNET).is_ok());
+    }
 
     #[test]
     fn concurrent_registrations_share_one_budget() {
-        let first = Address([1; 32]);
-        let second = Address([2; 32]);
-        let budget = Arc::new(RegistrationBudget::new(HashSet::from([first, second]), 10));
-        let attempts = [first, second, first].map(|owner| {
+        let budget = Arc::new(RegistrationBudget::new(Sponsorship::Listed(HashSet::from([FIRST, SECOND])), 10));
+        let attempts = [FIRST, SECOND, FIRST].map(|owner| {
             let budget = Arc::clone(&budget);
             std::thread::spawn(move || budget.reserve(&owner, 7).is_ok())
         });
@@ -128,10 +214,9 @@ mod tests {
 
     #[test]
     fn one_owner_cannot_reuse_a_grant() {
-        let owner = Address([1; 32]);
-        let budget = RegistrationBudget::new(HashSet::from([owner]), 100);
+        let budget = RegistrationBudget::new(Sponsorship::Listed(HashSet::from([FIRST])), 100);
 
-        assert!(budget.reserve(&owner, 5).is_ok());
-        assert!(budget.reserve(&owner, 5).is_err());
+        assert!(grant(&budget, &FIRST, 5).is_ok());
+        assert!(grant(&budget, &FIRST, 5).is_err());
     }
 }

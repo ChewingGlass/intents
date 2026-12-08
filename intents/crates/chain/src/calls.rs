@@ -71,6 +71,7 @@ pub struct RpcCalls {
     pub get_signature_statuses: u64,
     pub get_signatures_for_address: u64,
     pub get_transaction: u64,
+    pub get_genesis_hash: u64,
     /// Accounts that the cache served.
     pub cache_hits: u64,
     /// Accounts that a request fetched, or waited for while another request fetched them.
@@ -93,6 +94,7 @@ pub(crate) enum RpcMethod {
     GetSignatureStatuses,
     GetSignaturesForAddress,
     GetTransaction,
+    GetGenesisHash,
 }
 
 /// What the cache did, which costs no call.
@@ -168,6 +170,7 @@ struct Calls {
     get_signature_statuses: AtomicU64,
     get_signatures_for_address: AtomicU64,
     get_transaction: AtomicU64,
+    get_genesis_hash: AtomicU64,
     cache_hits: AtomicU64,
     cache_misses: AtomicU64,
     subscription_restarts: AtomicU64,
@@ -188,6 +191,7 @@ impl Calls {
             get_signature_statuses: read(&self.get_signature_statuses),
             get_signatures_for_address: read(&self.get_signatures_for_address),
             get_transaction: read(&self.get_transaction),
+            get_genesis_hash: read(&self.get_genesis_hash),
             cache_hits: read(&self.cache_hits),
             cache_misses: read(&self.cache_misses),
             subscription_restarts: read(&self.subscription_restarts),
@@ -206,6 +210,7 @@ impl Calls {
             RpcMethod::GetSignatureStatuses => &self.get_signature_statuses,
             RpcMethod::GetSignaturesForAddress => &self.get_signatures_for_address,
             RpcMethod::GetTransaction => &self.get_transaction,
+            RpcMethod::GetGenesisHash => &self.get_genesis_hash,
         }
     }
 

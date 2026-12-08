@@ -49,7 +49,9 @@ calls to Kora. `--bunker-relay-fee` is the fee for each signature, in base units
 The relay starts only on loopback by default. `--bunker-kora-unsafe-public` permits a public
 listener. Kora still listens on loopback.
 
-Sponsored setup requires one `--bunker-sponsor-owner <address>` for each eligible owner.
+Sponsored setup requires one `--bunker-sponsor-owner <address>` for each eligible owner, or
+`--bunker-sponsor-any-owner` for every owner. The service starts with `--bunker-sponsor-any-owner` only
+when `--cluster` is `devnet` and the RPC returns the devnet genesis hash.
 `--bunker-sponsor-budget <lamports>` sets the total budget. The default budget is zero.
 The service reserves the current rent and network fee before asking Kora to sign.
 Each grant permits one attempt. A failed send keeps its reservation because it may settle later.

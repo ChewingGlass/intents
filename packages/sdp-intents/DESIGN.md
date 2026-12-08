@@ -3135,6 +3135,8 @@ The pool prevents reuse of notes from the same spend. The seeded verifiers remai
 Private playground signing requires owner-side witnesses before it can accept private spend actions.
 Private Bunker test routes require a loopback listener.
 Kora requires a local owner grant for sponsored setup. It reserves a per-process budget before submission.
+`--bunker-sponsor-any-owner` gives every owner one sponsored open. The service accepts it only when its RPC returns the devnet genesis hash.
+New owner keys can then use all of the budget.
 An ambiguous Kora response consumes the reservation. Restarting the process reloads the configured grant and budget.
 
 **Compact bunker authorization.** This is a Critical change to onchain authorization and fund movement.

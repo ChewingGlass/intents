@@ -173,7 +173,7 @@ async function startService(apiKey) {
     RELAY_FEE,
     "--bunker-relay-mint",
     SYSTEM,
-    ...sponsorFlags(LOCAL.sponsor ?? { owners: [] }),
+    ...sponsorFlags(LOCAL.sponsor ?? { kind: "none" }),
   ];
   if (!LOCAL.sponsor) console.error(`Service: no sponsored registrations. See ${LOCAL.file}`);
   start("service", "cargo", service, rpcEnv(rpc, { INTENTS_KORA_API_KEY: apiKey }));

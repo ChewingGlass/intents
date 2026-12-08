@@ -12,6 +12,7 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 
 use sdp_intents_chain::{CacheLimits, CachedRpc, ChainConfig, SimulateIn};
 use sdp_intents_client::remote::{EndpointPolicy, RemoteTransport};
+use sdp_intents_service::kora::{Devnet, Sponsorship};
 #[cfg(feature = "private-bunker")]
 use sdp_intents_service::private_bunker::PrivateBunker;
 use sdp_intents_service::{router, BunkerOwners, Metrics, RegistryListing, Service};
@@ -63,6 +64,11 @@ struct Args {
     /// An owner approved for one sponsored registration attempt.
     #[arg(long, requires = "bunker_kora")]
     bunker_sponsor_owner: Vec<String>,
+
+    /// Gives every owner one sponsored registration attempt. The service refuses to start unless
+    /// `--cluster` is devnet and the RPC returns the devnet genesis hash.
+    #[arg(long, requires = "bunker_kora", conflicts_with = "bunker_sponsor_owner")]
+    bunker_sponsor_any_owner: bool,
 
     /// Total lamports available for sponsored registrations during this process.
     #[arg(long, requires = "bunker_kora", default_value_t = 0)]
@@ -165,7 +171,7 @@ async fn main() -> ExitCode {
     }
 }
 
-async fn bunker_relay(args: &Args) -> Result<Option<sdp_intents_service::kora::KoraRelay>, String> {
+async fn bunker_relay(args: &Args, chain: &CachedRpc) -> Result<Option<sdp_intents_service::kora::KoraRelay>, String> {
     match &args.bunker_kora {
         None => Ok(None),
         Some(endpoint) => {
@@ -174,11 +180,7 @@ async fn bunker_relay(args: &Args) -> Result<Option<sdp_intents_service::kora::K
             }
             let mint = sdp_intents_client::json::from_base58(&args.bunker_relay_mint)
                 .ok_or("the relay mint is not an address")?;
-            let owners = args
-                .bunker_sponsor_owner
-                .iter()
-                .map(|owner| sdp_intents_client::json::from_base58(owner).ok_or("a sponsored owner is not an address"))
-                .collect::<Result<std::collections::HashSet<_>, _>>()?;
+            let sponsorship = sponsorship(args, chain).await?;
 
             Ok(Some(
                 sdp_intents_service::kora::KoraRelay::connect(
@@ -189,22 +191,38 @@ async fn bunker_relay(args: &Args) -> Result<Option<sdp_intents_service::kora::K
                 )
                 .await
                 .map_err(|error| error.message)?
-                .with_registration_budget(owners, args.bunker_sponsor_budget),
+                .with_registration_budget(sponsorship, args.bunker_sponsor_budget),
             ))
         }
     }
+}
+
+async fn sponsorship(args: &Args, chain: &CachedRpc) -> Result<Sponsorship, String> {
+    if args.bunker_sponsor_any_owner {
+        let genesis_hash = chain.genesis_hash().await.map_err(|error| error.to_string())?;
+
+        return Ok(Sponsorship::AnyOwner(Devnet::check(&args.cluster, &genesis_hash)?));
+    }
+
+    let owners = args
+        .bunker_sponsor_owner
+        .iter()
+        .map(|owner| sdp_intents_client::json::from_base58(owner).ok_or("a sponsored owner is not an address"))
+        .collect::<Result<std::collections::HashSet<_>, _>>()?;
+
+    Ok(if owners.is_empty() { Sponsorship::None } else { Sponsorship::Listed(owners) })
 }
 
 async fn run(args: Args) -> Result<(), String> {
     #[cfg(not(feature = "private-bunker"))]
     refuse_private_bunker(&args)?;
 
-    let bunker_relay = bunker_relay(&args).await?;
     let ws = args.ws.clone().map_or_else(|| websocket_url(&args.rpc), Ok)?;
     let simulate_in = if args.simulate_on_rpc { SimulateIn::Rpc } else { SimulateIn::Process };
     let config =
         ChainConfig { max_age: Duration::from_millis(args.max_age_ms), simulate_in, limits: CacheLimits::DEFAULT };
     let followed = CachedRpc::connect(&args.rpc, &ws, config);
+    let bunker_relay = bunker_relay(&args, &followed.chain).await?;
     let endpoints = args.endpoints.unwrap_or(EndpointPolicy::Public);
     let service = Service {
         chain: followed.chain,
@@ -291,6 +309,20 @@ fn websocket_url(rpc: &str) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn any_owner_conflicts_with_listed_owners() {
+        let parsed = Args::try_parse_from([
+            "sdp-intents-service",
+            "--bunker-kora",
+            "http://127.0.0.1:18093",
+            "--bunker-sponsor-any-owner",
+            "--bunker-sponsor-owner",
+            "11111111111111111111111111111111",
+        ]);
+
+        assert!(parsed.is_err());
+    }
 
     #[test]
     fn the_websocket_is_at_the_next_port() {

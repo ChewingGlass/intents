@@ -25,6 +25,7 @@ use crate::ServiceError;
 
 mod registration;
 
+pub use registration::{Devnet, Sponsorship};
 use registration::{RegistrationBudget, Setup};
 
 pub struct KoraRelay {
@@ -130,12 +131,12 @@ impl KoraRelay {
             api_key,
             payer,
             fee: RelayFee { mint, amount, recipient },
-            registrations: RegistrationBudget::new(std::collections::HashSet::new(), 0),
+            registrations: RegistrationBudget::new(Sponsorship::None, 0),
         })
     }
 
-    pub fn with_registration_budget(mut self, owners: std::collections::HashSet<Address>, lamports: u64) -> Self {
-        self.registrations = RegistrationBudget::new(owners, lamports);
+    pub fn with_registration_budget(mut self, sponsorship: Sponsorship, lamports: u64) -> Self {
+        self.registrations = RegistrationBudget::new(sponsorship, lamports);
         self
     }
 

@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the devnet settings.
-import { localConfig, sponsorFlags } from "../../devnet/local-config.mjs";
+import { describeSponsor, localConfig, sponsorFlags } from "../../devnet/local-config.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
 import { base58, SYSTEM } from "../../e2e/surfnet.mjs";
 import { runLogged } from "./tasks.mjs";
@@ -61,9 +61,9 @@ function runningSponsor() {
   const values = (flag) =>
     words.flatMap((word, index) => (word === flag ? [words[index + 1]] : []));
   const owners = values("--bunker-sponsor-owner");
-  return owners.length > 0
-    ? { owners, budget: values("--bunker-sponsor-budget")[0] ?? "0" }
-    : undefined;
+  const budget = values("--bunker-sponsor-budget")[0] ?? "0";
+  if (words.includes("--bunker-sponsor-any-owner")) return { kind: "any", budget };
+  return owners.length > 0 ? { kind: "listed", owners, budget } : undefined;
 }
 
 /// Starts a process that outlives ship, with its own session and its output in `log`.
@@ -111,17 +111,15 @@ const withoutRpc = ({ RPC_URL: _url, RPC_KEY: _key, INTENTS_RPC: _rpc, ...rest }
 const answers = async (url) =>
   (await fetch(url, { signal: AbortSignal.timeout(2000) })).status === 200;
 
-const owners = (count) => `${count} ${count === 1 ? "owner" : "owners"}`;
-
 /// The sponsorship to start with, or the refusal to drop the running one by omission.
 function chosenSponsor(local) {
   const running = runningSponsor();
   if (local.sponsor) return { sponsor: local.sponsor };
-  if (!running) return { sponsor: { owners: [], budget: "0" } };
+  if (!running) return { sponsor: { kind: "none" } };
 
   return {
     refusal:
-      `the service on :8790 sponsors ${owners(running.owners.length)} with ${running.budget} lamports, and no setting ` +
+      `the service on :8790 sponsors ${describeSponsor(running)}, and no setting ` +
       `names a sponsorship. Set BUNKER_SPONSOR_OWNERS and BUNKER_SPONSOR_BUDGET in ${local.file}, or ` +
       "BUNKER_SPONSOR_OWNERS=none to stop it.",
   };
@@ -183,7 +181,7 @@ async function startService(ship, door, sponsor, keys, logs) {
     log,
   });
   await waitFor("the service", log, () => answers(`http://${SERVICE}/v1/registry`));
-  console.log(`  service on ${SERVICE}, sponsoring ${owners(sponsor.owners.length)}`);
+  console.log(`  service on ${SERVICE}, sponsoring ${describeSponsor(sponsor)}`);
 }
 
 async function startVite(ship, { name, app, port }, logs) {
@@ -240,9 +238,7 @@ export async function restart(ship, door) {
   console.log(
     `  Kora ${running.kora.length > 0 ? "runs" : "is stopped"}, the service ${running.service.length > 0 ? "runs" : "is stopped"}, ${vites.join(", ")}`
   );
-  console.log(
-    `  the service will sponsor ${owners(sponsor.owners.length)} with ${sponsor.budget} lamports`
-  );
+  console.log(`  the service will sponsor ${describeSponsor(sponsor)}`);
   if (ship.dryRun) {
     console.log("  would rebuild the verifier module and the service, then restart all four");
     return;

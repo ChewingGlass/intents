@@ -8,6 +8,7 @@ use solana_transaction::versioned::VersionedTransaction;
 
 use sdp_intents_client::rpc;
 use sdp_intents_planner::{Simulation, SimulationResult};
+use sdp_intents_spec::Address;
 
 use crate::cache::State;
 use crate::calls::{Metered, RpcMethod};
@@ -103,6 +104,13 @@ impl CachedRpc {
         let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetBlockHeight, 1)?);
 
         Ok(client.get_block_height_with_commitment(CommitmentConfig::confirmed()).await?)
+    }
+
+    /// The genesis hash, which names the cluster that the RPC serves.
+    pub async fn genesis_hash(&self) -> Result<Address, ChainError> {
+        let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetGenesisHash, 1)?);
+
+        Ok(Address(client.get_genesis_hash().await?.to_bytes()))
     }
 
     /// Sends a signed transaction and waits until it is confirmed.
