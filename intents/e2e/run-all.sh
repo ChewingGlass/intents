@@ -20,6 +20,13 @@
 # E2E_UPSTREAM, else from MAINNET_RPC_URL with RPC_KEY, else it uses the public mainnet RPC. Only
 # the proxy gets these variables, in its environment.
 #
+# A bunker script (`bunker*.mjs`) runs against the playground's stack, as after `just
+# playground-kora`: the script's run funds the playground wallets, publishes the definitions, and
+# starts the test provider, the local wallet, and the service with a local Kora. E2E_KORA names
+# Kora (default `target/kora-bin/kora`, which `--build` makes with `build-kora.mjs` when it is
+# missing). Each namespace mounts its own `target/playground`, so two runs never share a wallet.
+# `bunker-private.mjs` also needs the WebAssembly prover (`just build-prover`) and Zolana.
+#
 # Each run reads the mainnet accounts that the last run cloned in a few batched calls at its
 # start. Their addresses live in `target/e2e-cache` (E2E_CACHE). Delete the folder to start over.
 # E2E_CACHE=off lets the surfnet clone each account from mainnet when it first needs it.
@@ -31,9 +38,36 @@ LOGS=${E2E_LOGS:-$INTENTS/target/e2e-logs}
 SLOT_TIME=${E2E_SLOT_TIME:-200}
 CACHE=${E2E_CACHE:-$INTENTS/target/e2e-cache}
 RPC=http://127.0.0.1:8899
+SERVICE=http://127.0.0.1:8787
+KORA=${E2E_KORA:-$INTENTS/target/kora-bin/kora}
 
 healthy() {
   curl -s -m 2 "$RPC" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok
+}
+
+answers() {
+  curl -s -m 2 -o /dev/null "$1"
+}
+
+# The playground's stack in the background, which a bunker script runs against. It returns once the
+# service and the local wallet answer.
+playground() {
+  local script=$1 logs=$2
+  node "$INTENTS/e2e/playground.mjs" "$RPC" > "$logs/playground.log" 2>&1 \
+    || { echo "$script: the playground setup failed"; tail -n 5 "$logs/playground.log"; return 1; }
+
+  (cd "$INTENTS" && exec node programs/tools/zolana-services.mjs "$RPC" > "$logs/zolana.log" 2>&1) &
+  (cd "$INTENTS" && exec node adapters/jupiter.mjs > "$logs/jupiter.log" 2>&1) &
+  (cd "$INTENTS" && exec ./target/debug/sdp-intents-test-provider "$RPC" > "$logs/test-provider.log" 2>&1) &
+  (cd "$INTENTS" && exec ./target/debug/sdp-intents-local-wallet --rpc "$RPC" --wallets target/playground/wallets \
+    --ring-indexer http://127.0.0.1:8784 --ring-asset EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v \
+    > "$logs/local-wallet.log" 2>&1) &
+  (cd "$INTENTS" && exec node programs/tools/playground-service.mjs "$RPC" "$KORA" > "$logs/service.log" 2>&1) &
+
+  for _ in $(seq 1 600); do answers "$SERVICE/v1/registry" && answers http://127.0.0.1:8794/wallets && return 0; sleep 0.1; done
+  echo "$script: the playground did not start"
+  tail -n 5 "$logs/service.log" "$logs/local-wallet.log"
+  return 1
 }
 
 # Starts the datasource proxy and the surfnet, places the programs, and runs the script. It runs as
@@ -66,6 +100,10 @@ inside() {
     node "$INTENTS/programs/tools/deploy-surfnet.mjs" "$RPC" > "$logs/deploy.log" 2>&1 && break
     [[ $attempt == 3 ]] && { echo "$script: the deploy failed"; tail -n 5 "$logs/deploy.log"; return 1; }
   done
+
+  if [[ $script == bunker* ]]; then
+    playground "$script" "$logs" || return 1
+  fi
 
   local started=$SECONDS status=0
   export E2E_STABLE_KEYS=1 E2E_OUT="$logs/out"
@@ -102,19 +140,31 @@ if wants_doppler "$@" && [[ ${INTENTS_DOPPLER_WRAPPED-} != 1 ]]; then
   INTENTS_DOPPLER_WRAPPED=1 exec "${doppler[@]}" "$SELF" "$@"
 fi
 
+# The playground's service takes the Privacy Rings flags, so the service builds with
+# `private-bunker`. The playground's setup runs `bunker-setup` and places the ring program. A bunker script needs Kora, which takes minutes to build, so it builds only
+# when it is missing.
 build() {
   (cd "$INTENTS" && programs/build-sbf.sh)
   node "$INTENTS/../packages/sdp-intents-verifier/build-wasm.mjs"
   node "$INTENTS/programs/tools/fetch-zolana.mjs"
-  (cd "$INTENTS" && cargo build -q -p sdp-intents-cli -p sdp-intents-service -p sdp-intents-test-provider -p sdp-intents-local-wallet)
+  (cd "$INTENTS" && cargo build -q -p sdp-intents-cli -p sdp-intents-test-provider -p sdp-intents-local-wallet)
+  (cd "$INTENTS" && cargo build -q -p sdp-intents-service --features private-bunker)
+  (cd "$INTENTS" && cargo build -q -p sdp-intents-private-earn-spike --features private-earn --bin bunker-setup)
+  (cd "$INTENTS" && INTENTS_TEST_VERIFIERS=1 programs/build-sbf.sh --manifest-path private-earn/Cargo.toml \
+    --features test-private --sbf-out-dir target/local-test -- --locked)
+
+  if [[ " ${scripts[*]} " == *" bunker"* && ! -x $KORA ]]; then
+    node "$INTENTS/programs/tools/build-kora.mjs"
+  fi
 }
 
 command -v solana > /dev/null || { echo "the Solana CLI is not on the PATH"; exit 1; }
 
 scripts=()
+build_first=0
 while [[ $# -gt 0 ]]; do
   case $1 in
-    --build) build ;;
+    --build) build_first=1 ;;
     --doppler) ;;
     --) shift; break ;;
     *) scripts+=("$1") ;;
@@ -123,6 +173,7 @@ while [[ $# -gt 0 ]]; do
 done
 export E2E_FLAGS="$*"
 [[ ${#scripts[@]} -eq 0 ]] && scripts=(run.mjs squads.mjs)
+[[ $build_first == 1 ]] && build
 
 if ! command -v pasta > /dev/null || ! command -v unshare > /dev/null; then
   echo "pasta or unshare is missing, so the scripts run one at a time on the host's ports"
@@ -131,16 +182,18 @@ if ! command -v pasta > /dev/null || ! command -v unshare > /dev/null; then
   exit "$status"
 fi
 
-mkdir -p "$LOGS"
+mkdir -p "$LOGS" "$INTENTS/target/playground"
 resolv="$LOGS/resolv.conf"
 echo "nameserver 10.0.2.3" > "$resolv"
 
 pids=()
 for script in "${scripts[@]}"; do
+  own_playground="$LOGS/${script%.mjs}-playground"
+  rm -rf "$own_playground" && mkdir -p "$own_playground"
   pasta --config-net -t none -u none -T none -U none --dns-forward 10.0.2.3 --quiet -- \
     unshare --mount --pid --fork --kill-child \
-    sh -c 'mount --bind "$1" /etc/resolv.conf && exec "$2" --inside "$3" "$4"' sh \
-    "$resolv" "$SELF" "$script" "$LOGS/${script%.mjs}" &
+    sh -c 'mount --bind "$1" /etc/resolv.conf && mount --bind "$5" "$6" && exec "$2" --inside "$3" "$4"' sh \
+    "$resolv" "$SELF" "$script" "$LOGS/${script%.mjs}" "$own_playground" "$INTENTS/target/playground" &
   pids+=($!)
 done
 
