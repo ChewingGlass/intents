@@ -264,7 +264,7 @@ mod tests {
                 execution.line()
             )
         );
-        assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from my vault\nNetwork: Devnet\n"), "{rented}");
+        assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from \"my vault\"\nNetwork: Devnet\n"), "{rented}");
         let from_address = format!("\n\nRent: up to 0.00203928 SOL from {}\nNetwork: Devnet\n", base58(&vault));
         assert!(addressed.starts_with(&from_address), "{addressed}");
     }

@@ -86,7 +86,7 @@ fn a_bunker_vote_prints_the_vaults_labels_in_the_stored_transaction() {
 
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     let read = format!(
-        "approve tx 1 of Ops multisig as my vault\n  {SYSTEM_TRANSFER_ID}\n  transfer 1 SOL from treasury to Bob\n  {NOT_CHECKED}\n\n"
+        "approve tx 1 of \"Ops multisig\" as \"my vault\"\"\"\n  {SYSTEM_TRANSFER_ID}\n  transfer 1 SOL from treasury to Bob\n  {NOT_CHECKED}\n\n"
     );
     assert!(call.text.contains(&read), "{}", call.text);
 
@@ -182,7 +182,7 @@ fn the_first_text_of_a_new_vault_names_it_my_vault() {
     let plan = sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
 
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.contains(&format!("\ntransfer 1 SOL from my vault to {to}\n\n")), "{}", call.text);
+    assert!(call.text.contains(&format!("\ntransfer 1 SOL from \"my vault\" to {to}\n\n")), "{}", call.text);
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(lamports(&setup.svm, &to), SOL);
 }
@@ -210,7 +210,7 @@ fn the_rent_line_names_the_vault_by_its_books_label() {
 
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     let rent = call.text.lines().find(|line| line.starts_with("Rent: up to ")).unwrap_or_default();
-    assert!(rent.ends_with(" SOL from my vault"), "{}", call.text);
+    assert!(rent.ends_with(" SOL from \"my vault\""), "{}", call.text);
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
 }
 

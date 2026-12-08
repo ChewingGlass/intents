@@ -20,6 +20,8 @@ pub enum Table {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Value<'v> {
     Absent,
+    /// An input that the signed transaction does not bind, which prints as [`UNBOUND`].
+    Unbound,
     Unsigned(u128),
     Signed(i128),
     Bool(bool),
@@ -70,7 +72,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         let value_type = input.value_type()?;
 
         if self.unbound.checked_shr(u32::from(index)).is_some_and(|bits| bits & 1 == 1) {
-            return Ok(Typed { value: Value::Text(UNBOUND), base: BaseType::String, decimals: None });
+            return Ok(Typed { value: Value::Unbound, base: BaseType::String, decimals: None });
         }
 
         if value_type.base == BaseType::StatedIntent {
@@ -148,6 +150,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         match typed {
             Value::Address(address) => Ok(address),
             Value::Absent
+            | Value::Unbound
             | Value::Unsigned(_)
             | Value::Signed(_)
             | Value::Bool(_)
@@ -177,6 +180,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         match typed {
             Value::Unsigned(integer) => Ok(integer),
             Value::Absent
+            | Value::Unbound
             | Value::Signed(_)
             | Value::Bool(_)
             | Value::Address(_)

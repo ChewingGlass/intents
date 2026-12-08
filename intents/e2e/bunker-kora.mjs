@@ -379,7 +379,7 @@ const rentSol =
     ""
   );
 expect(
-  createAccount.text.includes(`Rent: up to ${rentSol} SOL from my vault`),
+  createAccount.text.includes(`Rent: up to ${rentSol} SOL from "my vault"`),
   "the signed text binds the vault, by the label that open wrote in its book, and its account-creation rent cap"
 );
 await relay(createAccount);

@@ -75,14 +75,14 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     registry_setup(&mut setup).unwrap();
     let approval = format!(
         "approve chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade as {}; approved versions \
-         after: 2.0.0, 2.1.0",
+         after: \"2.0.0, 2.1.0\"",
         setup.vault_label()
     );
 
     let plan = propose_approval(&setup, &member.pubkey()).unwrap();
     let proposed =
         format!("propose tx 2 of {} as {}\n  chewing.glass/sdp.registry.approve@", setup.multisig, setup.voter);
-    let checks = format!("own approval\n  {CHECKED}\n\n");
+    let checks = format!("own approval\"\n  {CHECKED}\n\n");
     assert!(plan.message.contains(&format!("\n  {approval}")) && plan.message.contains(&checks), "{}", plan.message);
     assert!(plan.message.contains(&proposed), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();

@@ -902,6 +902,11 @@ transaction carries the planned amount, so it burns or sends that amount or fail
 address, because anyone can name a token "USDC", unless the signer's own book labels it. It renders
 an amount in decimal units. The display can use token symbols.
 
+A string or a book label prints as it is when it is a plain token: letters, digits, `.`, `_`, `/`,
+`@` and `-`, and not `none`. Any other string or label prints in quotes, with `"` and `\` escaped,
+such as `"Bonk Inu"`. So each value ends where its token or its quotes end, and no value can hold
+the words of the template around it. An absent value prints `none`.
+
 **Names.** An implementation can name addresses that it derives, so that the message prints a label
 beside a base58 address, such as `<address> ("multisig vault 0")`. Each entry of `names` is an
 address, a `pda` or an `{accounts.<name>}`, and a label template that names only inputs:
@@ -935,7 +940,7 @@ without `|`, `{`, or `}`, so it is shorter than any address. A kind is lowercase
 `.`.
 
 **A book label stands alone.** A label of the signer's book prints in place of its address, such as
-`transfer 1 BNKR from my vault to solflare-main`. Any other label prints beside its address. Three
+`transfer 1 BNKR from "my vault" to solflare-main`. Any other label prints beside its address. Three
 rules make a book label name exactly one address:
 
 1. Labels come only from the book of the signer who reads the text. The registry accepts only the
@@ -1382,7 +1387,7 @@ or a bunker's owner, reads what the vote is for:
 ```
 chewing.glass/squads.v4.approve@1.3.1
 
-approve tx 1 of <multisig> as <vault> ("my vault")
+approve tx 1 of <multisig> as "my vault"
   chewing.glass/system.token.transfer@1.0.2
   transfer 1 SOL from <vault 0> ("multisig vault 0") to <recipient>
   Checked: guarantees, instructions

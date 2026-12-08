@@ -285,7 +285,7 @@ fn the_check_refuses_to_run_after_the_proposers_expiry() {
     let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).unwrap();
     let expires_at = now + 3_600;
     let refuses =
-        format!(", refused after {}{}", sdp_intents_render::utc_time(expires_at), setup.transfer_block(CHECKED));
+        format!("\", refused after {}\"{}", sdp_intents_render::utc_time(expires_at), setup.transfer_block(CHECKED));
 
     let options = ProposalOptions { expires_at: Some(expires_at), ..ProposalOptions::default() };
     let plan = propose_transfer(&setup, &member.pubkey(), Transfer::Static, &options).unwrap();

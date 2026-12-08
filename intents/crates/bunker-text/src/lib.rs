@@ -34,7 +34,7 @@ use alloc::format;
 use alloc::string::{String, ToString};
 use core::num::NonZeroU64;
 
-use sdp_intents_render::{base58, network_name, utc_time, with_decimals};
+use sdp_intents_render::{base58, network_name, printed_text, utc_time, with_decimals};
 use sdp_intents_spec::Address;
 
 /// `BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3`, the bunker program (`programs/bunker`).
@@ -127,7 +127,7 @@ impl BunkerRent<'_> {
     /// No line when the vault pays nothing.
     fn line(&self) -> Option<String> {
         (self.max_lamports > 0).then(|| {
-            let vault = self.vault_label.map_or_else(|| base58(self.vault), ToString::to_string);
+            let vault = self.vault_label.map_or_else(|| base58(self.vault), printed_text);
 
             format!("Rent: up to {} SOL from {vault}", with_decimals(self.max_lamports.to_string(), Some(9)))
         })

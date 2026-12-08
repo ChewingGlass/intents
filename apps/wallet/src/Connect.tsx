@@ -37,7 +37,7 @@ const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 /// line names the fee that the vault pays Kora.
 const SAMPLE = `chewing.glass/system.token.transfer@1.0.0
 
-transfer 0.5 SOL from my vault to alice
+transfer 0.5 SOL from "my vault" to alice
 
 Relay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx
 Network: Devnet

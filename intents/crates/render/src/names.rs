@@ -10,6 +10,7 @@ use alloc::vec::Vec;
 use sdp_intents_engine::Chain;
 use sdp_intents_spec::Address;
 
+use crate::template::{printed_text, quoted};
 use crate::{base58, Column, RenderError, Values};
 
 /// A label for an address.
@@ -64,13 +65,13 @@ impl<C: Chain> Values<'_, '_, C> {
     pub(crate) fn named(&self, address: &Address, column: Column) -> Option<String> {
         let name = self.name_of(address, column)?;
 
-        Some(match (column, name.source) {
-            (Column::LegacyMessage, _) | (Column::Message | Column::Display, NameSource::SignersBook { .. }) => {
-                name.label.clone()
-            }
-            (Column::Message | Column::Display, NameSource::Implementation | NameSource::OrganizationList) => {
-                format!("{} ({:?})", base58(address), name.label)
-            }
+        let book = matches!(name.source, NameSource::SignersBook { .. });
+
+        Some(match (column, book) {
+            (Column::Message, true) => printed_text(&name.label),
+            (Column::Message, false) => format!("{} ({})", base58(address), quoted(&name.label)),
+            (Column::LegacyMessage, _) | (Column::BareMessage | Column::Display, true) => name.label.clone(),
+            (Column::BareMessage | Column::Display, false) => format!("{} ({:?})", base58(address), name.label),
         })
     }
 

@@ -4,7 +4,7 @@ import { relayFee, rentCap, validMinutes } from "./text-lines";
 
 const TEXT = `chewing.glass/orca.whirlpools.swap.fromSol@1.0.3
 
-swap 0.001 SOL from my vault for at least 0.022297 of devUSDC
+swap 0.001 SOL from "my vault" for at least 0.022297 of devUSDC
 
 Relay: 0.000005 SOL to A3oZgzSpuCm6sKnGWpURQc8vLdxrWGmWRVg4S9cVhWPx
 Network: Devnet
@@ -25,7 +25,7 @@ describe("text lines", () => {
   });
 
   it("reads the rent cap whether the text names the vault by its label or its address", () => {
-    expect(rentCap("Rent: up to 0.00203928 SOL from my vault\nNetwork: Devnet")).toBe(
+    expect(rentCap('Rent: up to 0.00203928 SOL from "my vault"\nNetwork: Devnet')).toBe(
       "0.00203928 SOL"
     );
     expect(rentCap(`Rent: up to 0.002 SOL from ${"A".repeat(44)}`)).toBe("0.002 SOL");

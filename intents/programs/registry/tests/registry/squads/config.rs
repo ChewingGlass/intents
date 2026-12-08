@@ -46,7 +46,7 @@ fn a_member_adds_a_member_through_a_config_transaction() {
 
     let approve = config_plan(&setup, "multisig.approveConfig", "squads.v4.approveConfig", "", &fee_payer).unwrap();
     let change = format!(
-        "approve config tx 2 of {} as {}: add {joining} with permissions vote",
+        "approve config tx 2 of {} as {}: \"add {joining} with permissions vote\"",
         setup.multisig,
         member.pubkey()
     );

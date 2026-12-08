@@ -271,7 +271,7 @@ pub(crate) fn implementation_signers(recipe: &Recipe<'_>) -> Result<Vec<Address>
 impl From<Value<'_>> for InputValue {
     fn from(value: Value<'_>) -> Self {
         match value {
-            Value::Absent => Self::Absent,
+            Value::Absent | Value::Unbound => Self::Absent,
             Value::Unsigned(integer) => Self::Unsigned(integer),
             Value::Signed(integer) => Self::Signed(integer),
             Value::Bool(flag) => Self::Bool(flag),

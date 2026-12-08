@@ -308,9 +308,10 @@ fn render_call<C: Chain>(
     let signers: Vec<Address> =
         call.accounts.iter().map(|meta| meta.address).chain(call.labeling_accounts.iter().copied()).collect();
     let column = match (presentation, &call.authorization) {
-        (Presentation::History(_), Some(auth)) if !sdp_intents_bunker_text::has_execution_commitment(auth.suffix) => {
-            Column::LegacyMessage
+        (Presentation::History(_), Some(auth)) if sdp_intents_bunker_text::has_execution_commitment(auth.suffix) => {
+            Column::BareMessage
         }
+        (Presentation::History(_), Some(_)) => Column::LegacyMessage,
         _ => Column::Message,
     };
     let labeled = Labeled { book: call.book.as_ref(), signers: &signers, hints: call.hints.as_deref(), column };

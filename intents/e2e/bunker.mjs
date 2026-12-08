@@ -189,7 +189,7 @@ const bobBeforeLabels = await tokenAmount(rpc, bob, USDC);
 const labeledSend = await send();
 console.log(`  text: ${labeledSend.text}`);
 expect(
-  labeledSend.text.includes(`transfer 1 USDC from my vault to Bob\n\n`),
+  labeledSend.text.includes(`transfer 1 USDC from "my vault" to Bob\n\n`),
   "the owner's text names USDC and bob by the vault's own labels, and the bunker checks the same text",
 );
 expect((await tokenAmount(rpc, bob, USDC)) - bobBeforeLabels === 1_000_000n, "bob holds 1 USDC more");

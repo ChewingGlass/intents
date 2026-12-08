@@ -231,7 +231,7 @@ async function proposals() {
   const VAULT_LABEL = "multisig vault 0";
   const refusesAfter = `, refused after ${new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z")}\n  chewing.glass/system.token.transfer@`;
   const transferBlock = `\n  transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}\n  Checked: guarantees, instructions\n\n`;
-  expect(proposed.text.includes(`propose tx ${index} of ${multisig} as my vault, expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
+  expect(proposed.text.includes(`propose tx ${index} of ${multisig} as "my vault", expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
   expect(proposed.text.includes(transferBlock), "the text shows the transfer, with the vault by its label, and its checks");
 
   const read = await call(SERVICE, "/v1/read", {

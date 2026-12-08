@@ -187,8 +187,8 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
     let mut setup = setup().unwrap();
     let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
     let expected = format!(
-        "approve chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade as {}; approved versions after: 2.0.0, \
-         2.1.0; each later version needs its own approval",
+        "approve chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade as {}; approved versions after: \"2.0.0, \
+         2.1.0\"; \"each later version needs its own approval\"",
         setup.authority()
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
@@ -205,12 +205,12 @@ fn an_approval_names_each_version_that_it_approves_again() {
     let mut setup = setup().unwrap();
     let off = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade")).unwrap();
     assert!(off.message.contains("for chewing.glass/program.upgrade as "), "{}", off.message);
-    assert!(off.message.contains("; approved versions after: none\n\n"), "{}", off.message);
+    assert!(off.message.contains("; approved versions after: \"none\"\n\n"), "{}", off.message);
     setup.send(&off).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 0, 0)], false));
 
     let back = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
-    assert!(back.message.contains("approved versions after: 2.0.0, 2.1.0"), "{}", back.message);
+    assert!(back.message.contains("approved versions after: \"2.0.0, 2.1.0\""), "{}", back.message);
     assert_eq!(sdp_intents_program_testing::built(&back).len(), 2);
     setup.send(&back).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 0, 0), version(2, 1, 0)], true));
@@ -223,7 +223,7 @@ fn the_approve_authority_unapproves_one_version() {
     assert!(plan
         .message
         .contains("unapprove chewing.glass/bpf.program.upgrade@2.0.0 for chewing.glass/program.upgrade"));
-    assert!(plan.message.contains("; approved versions after: none\n\n"), "{}", plan.message);
+    assert!(plan.message.contains("; approved versions after: \"none\"\n\n"), "{}", plan.message);
 
     setup.send(&plan).unwrap();
     assert_eq!(setup.approvals(), approvals(&[], true));
@@ -293,7 +293,7 @@ fn the_update_authority_deprecates_a_document_and_clears_the_mark() {
     let plan = setup.plan(OPERATIONS[4], &inputs).unwrap();
     let expected = format!(
         "deprecate interface chewing.glass/program.setIdl as {}; replaced by chewing.glass/program.upgrade; end of life \
-         2026-11-14T20:00:00Z",
+         \"2026-11-14T20:00:00Z\"",
         setup.authority()
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
@@ -324,8 +324,8 @@ fn authorities_hand_their_roles_to_other_keys() {
 
     let update = setup.plan(OPERATIONS[6], &inputs("chewing.glass/bpf.program.upgrade", "update")).unwrap();
     let expected = format!(
-        "set update authority of implementation chewing.glass/bpf.program.upgrade to {next} as {authority}, in place of the \
-         organization authority, now {authority}"
+        "set update authority of implementation chewing.glass/bpf.program.upgrade to {next} as {authority}, in place of \
+         \"the organization authority, now {authority}\""
     );
     assert!(update.message.contains(&expected), "{}", update.message);
     setup.send(&update).unwrap();
@@ -359,8 +359,8 @@ fn the_approve_authority_sets_the_approval_policy() {
     let plan = setup.plan(OPERATIONS[7], &inputs).unwrap();
     assert!(
         plan.message.contains(
-            "to: approve each later version of an approved implementation when it is published, unless it is a flow \
-             or its tier is worse; in place of: approve each version by hand\n\n"
+            "to: \"approve each later version of an approved implementation when it is published, unless it is a \
+             flow or its tier is worse\"; in place of: \"approve each version by hand\"\n\n"
         ),
         "{}",
         plan.message
@@ -383,9 +383,9 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
     let plan = setup.plan(OPERATIONS[8], &inputs).unwrap();
     let hash: String = anchor_lang::sha256(&document).iter().map(|byte| format!("{byte:02x}")).collect();
     let expected = format!(
-        "publish implementation chewing.glass/bpf.program.upgrade@2.2.0 from buffer {buffer} as {}; its SHA-256 is {hash}; it \
-         implements chewing.glass/program.upgrade@^2.0.0; it is not approved until the interface's approve authority \
-         approves it; the head stays 2.0.0",
+        "publish implementation chewing.glass/bpf.program.upgrade@2.2.0 from buffer {buffer} as {}; its SHA-256 is {hash}; \
+         \"it implements chewing.glass/program.upgrade@^2.0.0; it is not approved until the interface's approve \
+         authority approves it; the head stays 2.0.0\"",
         setup.authority()
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
@@ -475,7 +475,7 @@ fn publishing_a_new_implementation_creates_its_index() {
     assert!(
         plan.message.contains(
             "; it creates the index, whose authorities are the organization authority; it is not approved until the \
-             interface's approve authority approves it; no version is the head\n\n"
+             interface's approve authority approves it; no version is the head\"\n\n"
         ),
         "{}",
         plan.message

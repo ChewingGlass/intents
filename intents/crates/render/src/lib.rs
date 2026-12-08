@@ -26,6 +26,6 @@ pub use stated::{
     stated_flow_message, stated_flow_message_in, stated_intent_display, stated_intent_message,
     stated_intent_message_in, stated_step_intent, StatedIntent,
 };
-pub use template::{base58, with_decimals, Column};
+pub use template::{base58, printed_text, quoted, with_decimals, Column};
 pub use time::utc_time;
 pub use values::{intent_outputs, Reader, Table, Typed, Value, Values, UNBOUND};

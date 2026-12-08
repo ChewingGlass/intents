@@ -70,7 +70,7 @@ pub fn outputs_with_amounts_json(
 
 fn value_json(value: &Read<'_>) -> Value {
     match value {
-        Read::Absent => Value::Null,
+        Read::Absent | Read::Unbound => Value::Null,
         Read::Unsigned(integer) => Value::String(integer.to_string()),
         Read::Signed(integer) => Value::String(integer.to_string()),
         Read::Bool(flag) => Value::Bool(*flag),

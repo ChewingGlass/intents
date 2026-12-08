@@ -100,7 +100,10 @@ fn a_label_of_the_signers_book_prints_in_place_of_its_address() {
     chain.insert_fetched(&[book_address], vec![Some(book(&entries))]);
     let names = crate::labels::book_names(&chain, Some(&book_address), &[account(FROM)]).unwrap();
 
-    assert_eq!(message(TRANSFER, "null", &chain, &names).unwrap(), "transfer 100 BNKR from my vault to solflare-main");
+    assert_eq!(
+        message(TRANSFER, "null", &chain, &names).unwrap(),
+        r#"transfer 100 BNKR from "my vault" to solflare-main"#
+    );
 }
 
 #[test]
@@ -138,7 +141,7 @@ fn an_absent_memo_leaves_its_clause_out() {
     );
     assert_eq!(
         message(TRANSFER, r#""""#, &chain, &names).unwrap(),
-        format!("transfer 100 {MINT} from {FROM} to solflare-main; memo ")
+        format!("transfer 100 {MINT} from {FROM} to solflare-main; memo \"\"")
     );
     assert_eq!(
         message(TRANSFER, "null", &chain, &names).unwrap(),

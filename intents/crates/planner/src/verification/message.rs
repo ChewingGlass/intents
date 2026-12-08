@@ -175,10 +175,10 @@ pub(super) fn witness_messages<C: Chain>(
         witnesses = tail;
         let checks = match (rendering.column, rendering.outputs.get(at)) {
             (Column::Display, _) => NestedChecks::Own,
-            (Column::Message | Column::LegacyMessage, Some(output)) => {
+            (Column::Message | Column::BareMessage | Column::LegacyMessage, Some(output)) => {
                 witness_checks(witness, own, output, verify.position)?
             }
-            (Column::Message | Column::LegacyMessage, None) => return Err(bad()),
+            (Column::Message | Column::BareMessage | Column::LegacyMessage, None) => return Err(bad()),
         };
         let shown = WitnessRendering { rendering, checks };
 
@@ -336,7 +336,7 @@ fn witness_message<C: Chain>(
     }
 
     let text = match rendering.rendering.column {
-        Column::Message | Column::LegacyMessage => {
+        Column::Message | Column::BareMessage | Column::LegacyMessage => {
             let mut steps: Vec<MessagePart> = parts.into_iter().filter_map(PartText::part).collect();
             let flow = steps.pop().ok_or(VerifyError::BadVerifyIntent(position))?;
 
@@ -441,7 +441,7 @@ fn witness_part<C: Chain>(
     }
 
     match rendering.column {
-        Column::Message | Column::LegacyMessage => {
+        Column::Message | Column::BareMessage | Column::LegacyMessage => {
             let publisher = recipe.implementation().id().publisher;
             let publishers = [Publisher { address: publisher, name: organization(chain, &publisher)? }];
             let part = values.nested_part(&publishers, rendering.column, shown.checks).map_err(PlanError::from)?;

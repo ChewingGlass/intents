@@ -187,7 +187,7 @@ impl Release {
     pub(crate) fn upgrade_text(&self) -> String {
         format!(
             "upgrade program {} to executable with SHA-256 {} from buffer {}; its upgrade authority's verify record \
-             names {REPOSITORY} at commit {COMMIT}",
+             names \"{REPOSITORY}\" at commit {COMMIT}",
             self.program,
             hex_hash(trimmed_executable()),
             self.buffer
@@ -196,7 +196,7 @@ impl Release {
 
     pub(crate) fn idl_text(&self) -> String {
         format!(
-            "set IDL of program {} to json, utf8, uncompressed bytes with SHA-256 {} from buffer {}",
+            "set IDL of program {} to \"json, utf8, uncompressed\" bytes with SHA-256 {} from buffer {}",
             self.program,
             hex_hash(NEW_IDL),
             self.idl_buffer
