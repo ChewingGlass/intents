@@ -22,7 +22,7 @@ use super::message::{part, witness_messages, Labeled, Rendering, Witnessed};
 use super::movement::{movements, ReviewedMovement};
 use super::{DecodedVerify, Part, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER};
 use crate::stated::{stated_message, StatedMessage};
-use crate::witness::decode_witnesses;
+use crate::witness::{decode_steps, decode_witnesses};
 
 /// A call of the registry that holds an intent, decoded from its data and its accounts.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -38,6 +38,9 @@ pub struct LandedCall<'d> {
     hints: Option<Vec<u16>>,
     /// The instructions sysvar, then the accounts of a check, as `verify_intent` orders them.
     accounts: Vec<AccountMeta>,
+    /// The accounts of the call whose labels this call takes ([`LandedCall::with_labels_of`]). One
+    /// of them owns the book.
+    labeling_accounts: Vec<Address>,
     pub authorization: Option<CallAuthorization<'d>>,
 }
 
@@ -130,6 +133,29 @@ impl<'d> LandedCall<'d> {
         Self { hints: self.hints.as_ref().map(|_| Vec::new()), ..self.clone() }
     }
 
+    /// Whether a witness of the call holds `intent`, as its own intent or as a step of its flow.
+    pub fn witnesses_intent(&self, intent: &[u8]) -> bool {
+        let witnesses = decode_witnesses(self.nested).map(|nested| nested.witnesses).unwrap_or_default();
+
+        witnesses.iter().any(|witness| {
+            let steps = decode_steps(witness.steps).unwrap_or_default();
+
+            witness.intent == intent || steps.iter().any(|step| step.intent == intent)
+        })
+    }
+
+    /// The call with the book and the hints of `parent`, whose witness holds the call's intent. The
+    /// parent's signed text printed this intent with those labels, such as a Squads transfer that a
+    /// stored check runs after the proposal's execution.
+    pub fn with_labels_of(&self, parent: &Self) -> Self {
+        Self {
+            book: parent.book,
+            hints: parent.hints.clone(),
+            labeling_accounts: parent.accounts.iter().map(|meta| meta.address).collect(),
+            ..self.clone()
+        }
+    }
+
     /// The label that a hinted entry of the call's book in `chain` gives `address`.
     pub fn hinted_label<C: Chain>(&self, chain: &C, address: &Address) -> Option<String> {
         let book = chain.account(&self.book?).filter(|account| *account.owner == REGISTRY_PROGRAM)?;
@@ -153,6 +179,7 @@ impl<'d> LandedCall<'d> {
             book: None,
             hints: None,
             accounts,
+            labeling_accounts: Vec::new(),
             authorization: None,
         })
     }
@@ -196,6 +223,7 @@ impl<'d> LandedCall<'d> {
             book: labels.book,
             hints: labels.hints,
             accounts,
+            labeling_accounts: Vec::new(),
             authorization,
         })
     }
@@ -277,7 +305,8 @@ fn render_call<C: Chain>(
     let [fee, rent] = [FEE_PAYER, RENT_PAYER].map(|index| account(&verify, index));
     let (fee, rent) = (fee?, rent?);
     let payers = Payers { fee: &fee, rent: &rent };
-    let signers: Vec<Address> = call.accounts.iter().map(|meta| meta.address).collect();
+    let signers: Vec<Address> =
+        call.accounts.iter().map(|meta| meta.address).chain(call.labeling_accounts.iter().copied()).collect();
     let column = match (presentation, &call.authorization) {
         (Presentation::History(_), Some(auth)) if !sdp_intents_bunker_text::has_execution_commitment(auth.suffix) => {
             Column::LegacyMessage

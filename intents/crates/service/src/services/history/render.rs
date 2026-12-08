@@ -20,11 +20,49 @@ use crate::ServiceError;
 /// the signer's book. Nested witnesses take a round each.
 pub const MAX_RENDER_ROUNDS: usize = 6;
 
+/// A call of a page, and the position of the call whose owner's signature covers the labels that it
+/// prints: its own, or the call whose witness holds its intent.
+pub struct PageCall<'d> {
+    pub call: LandedCall<'d>,
+    labeled_by: usize,
+}
+
+/// The calls of each transaction, in order. A call that holds no labels takes those of the call in
+/// its transaction whose witness holds its intent ([`LandedCall::with_labels_of`]).
+pub fn page_calls<'d>(transactions: &[Vec<Result<LandedCall<'d>, String>>]) -> Vec<PageCall<'d>> {
+    let decoded: Vec<Vec<&LandedCall<'d>>> =
+        transactions.iter().map(|calls| calls.iter().filter_map(|call| call.as_ref().ok()).collect()).collect();
+    let starts = decoded.iter().scan(0usize, |next, calls| {
+        let start = *next;
+        *next = next.saturating_add(calls.len());
+
+        Some(start)
+    });
+
+    decoded
+        .iter()
+        .zip(starts)
+        .flat_map(|(calls, start)| {
+            calls.iter().enumerate().map(move |(at, call)| {
+                let parent = calls.iter().position(|parent| {
+                    call.book().is_none() && parent.book().is_some() && parent.witnesses_intent(call.intent())
+                });
+                let labeled = parent.and_then(|parent| calls.get(parent)).map(|parent| call.with_labels_of(parent));
+
+                PageCall {
+                    call: labeled.unwrap_or_else(|| (*call).clone()),
+                    labeled_by: start.saturating_add(parent.unwrap_or(at)),
+                }
+            })
+        })
+        .collect()
+}
+
 /// Each call's intent as JSON, its text, and its display, in the order of `calls`.
 /// `display_names` are labels that only the displays print, after the signer's own.
 pub async fn render_page(
     chain: &CachedRpc,
-    calls: &[&LandedCall<'_>],
+    calls: &[PageCall<'_>],
     display_names: &[Name],
 ) -> Result<Vec<Value>, ServiceError> {
     let mut accounts = AccountMap::default();
@@ -39,8 +77,8 @@ pub async fn render_page(
 
         missing = Vec::new();
 
-        for (call, result) in calls.iter().zip(results.iter_mut()).filter(|(_, result)| result.is_none()) {
-            match render_landed_call(call, &accounts, display_names) {
+        for (page, result) in calls.iter().zip(results.iter_mut()).filter(|(_, result)| result.is_none()) {
+            match render_landed_call(&page.call, &accounts, display_names) {
                 Ok(LandedCallStep::Fetch(addresses)) => missing.extend(addresses),
                 Ok(LandedCallStep::Done(rendered)) => *result = Some(Ok(*rendered)),
                 Err(error) => *result = Some(Err(error.to_string())),
@@ -55,28 +93,45 @@ pub async fn render_page(
         }
     }
 
+    let rendered: Vec<Result<RenderedCall, String>> = results
+        .into_iter()
+        .map(|result| result.unwrap_or_else(|| Err("the text needs more reads than a page allows".to_owned())))
+        .collect();
+    let verified: Vec<Option<bool>> = calls
+        .iter()
+        .zip(&rendered)
+        .map(|(page, rendered)| {
+            let rendered = rendered.as_ref().ok()?;
+
+            SignedText::of(&rendered.text, page.call.authorization.as_ref()).verified
+        })
+        .collect();
+
     Ok(calls
         .iter()
-        .zip(results)
-        .map(|(call, result)| {
-            let rendered = result.unwrap_or_else(|| Err("the text needs more reads than a page allows".to_owned()));
-            let rendered = rendered.map(|rendered| as_signed(call, rendered, &accounts, display_names));
+        .zip(rendered)
+        .map(|(page, rendered)| {
+            let labels_signed = verified.get(page.labeled_by).copied().flatten();
+            let rendered =
+                rendered.map(|rendered| as_signed(&page.call, rendered, &accounts, display_names, labels_signed));
 
-            intent_json(call, rendered, &accounts)
+            intent_json(&page.call, rendered, &accounts)
         })
         .collect())
 }
 
-/// The call rendered with the entries that its hints name in today's book. When the owner's
-/// signature fails that text, an entry changed after signing. Then the call renders with no hinted
-/// entry, so no label of today's book prints in place of an address.
+/// The call rendered with the entries that its hints name in today's book. `labels_signed` tells
+/// whether the owner's signature covers the text that holds these labels. When it fails, an entry
+/// changed after signing. Then the call renders with no hinted entry, so no label of today's book
+/// prints in place of an address.
 pub(super) fn as_signed(
     call: &LandedCall<'_>,
     rendered: RenderedCall,
     accounts: &AccountMap,
     names: &[Name],
+    labels_signed: Option<bool>,
 ) -> RenderedCall {
-    if SignedText::of(&rendered.text, call.authorization.as_ref()).verified != Some(false) {
+    if labels_signed != Some(false) {
         return rendered;
     }
 
@@ -88,10 +143,10 @@ pub(super) fn as_signed(
 
 /// The version accounts and the publishers of every call, which every render and every intent's
 /// JSON reads.
-fn documents_and_publishers(calls: &[&LandedCall<'_>]) -> Vec<Address> {
+fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
     let mut addresses: Vec<Address> = calls
         .iter()
-        .filter_map(|call| Intent::parse(call.intent()).ok())
+        .filter_map(|page| Intent::parse(page.call.intent()).ok())
         .flat_map(|intent| {
             let ids = [
                 (DocumentKind::Interface, *intent.interface()),

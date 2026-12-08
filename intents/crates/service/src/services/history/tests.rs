@@ -2,6 +2,10 @@
 //! signed, with Kora's relay fee, and a plain transfer in. `send-accounts.json` holds each account that the text renders
 //! from, as devnet held it after the send. The implementation's version account has no build byte, which the spec no
 //! longer holds.
+//!
+//! `squads-execute.json` is a bunker's execution of a Squads proposal on a surfnet that forks mainnet. The bunker's
+//! book labels USDC and the recipient. The proposal's stored check runs the transfer in the same transaction.
+//! `squads-execute-accounts.json` holds each account that the transaction names, and the book.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -19,12 +23,16 @@ use sdp_intents_planner::{render_landed_call, Account, AccountMap, LandedCall, L
 use sdp_intents_spec::Address;
 
 use super::landed::LandedRead;
-use super::render::{as_signed, SignedText, MAX_RENDER_ROUNDS};
+use super::render::{as_signed, page_calls, PageCall, SignedText, MAX_RENDER_ROUNDS};
 use super::{failure_reason, PageQuery, MAX_PAGE};
 
 const SEND: &str = include_str!("fixtures/send.json");
 const SEND_ACCOUNTS: &str = include_str!("fixtures/send-accounts.json");
 const TRANSFER_IN: &str = include_str!("fixtures/transfer-in.json");
+const SQUADS_EXECUTE: &str = include_str!("fixtures/squads-execute.json");
+const SQUADS_EXECUTE_ACCOUNTS: &str = include_str!("fixtures/squads-execute-accounts.json");
+const SQUADS_BUNKER_VAULT: &str = "4azr3NMiKQACqSzKpQ3qiooA8fRuU5vDX9V6e7MwEFxS";
+const SQUADS_VAULT: &str = "Ch8CNiBtTuyodhYxdBgT1TKPK7T4pPNbTqUrXWL415qT";
 const TRANSFER_IN_SIGNATURE: &str =
     "4tPBf3x9wCtFXXDVPwjwMdzHhyqRZFT34HsWYNbLYGTtKxZTmta9ifmcWhSvTLgfQHvbi7HaTqrnDLEw2DCyW6c6";
 const VAULT: &str = "FKcp37wZubqWYNNa75QJLcXxXxiZYDLwwuRYLardhZqR";
@@ -39,8 +47,8 @@ fn send() -> LandedRead {
 }
 
 /// The recorded accounts, by address. `null` is an account that did not exist.
-fn recorded_accounts() -> BTreeMap<String, Value> {
-    serde_json::from_str(SEND_ACCOUNTS).unwrap()
+fn recorded_accounts(fixture: &str) -> BTreeMap<String, Value> {
+    serde_json::from_str(fixture).unwrap()
 }
 
 fn account(recorded: &Value) -> Option<Account> {
@@ -63,12 +71,17 @@ fn rendered(call: &LandedCall<'_>) -> RenderedCall {
     recorded(call).rendered
 }
 
-/// Renders `call` from the recorded accounts, one round at a time, as a page does.
 fn recorded(call: &LandedCall<'_>) -> Recorded {
-    let recorded = recorded_accounts();
+    recorded_in(call, SEND_ACCOUNTS)
+}
+
+/// Renders `call` from the accounts that `fixture` records, one round at a time, as a page does. A
+/// page reads the versions and the publishers in its first round, and here they take a round more.
+fn recorded_in(call: &LandedCall<'_>, fixture: &str) -> Recorded {
+    let recorded = recorded_accounts(fixture);
     let mut accounts = AccountMap::default();
 
-    for _ in 0..MAX_RENDER_ROUNDS {
+    for _ in 0..=MAX_RENDER_ROUNDS {
         match render_landed_call(call, &accounts, &[]).unwrap() {
             LandedCallStep::Done(rendered) => return Recorded { rendered: *rendered, accounts },
             LandedCallStep::Fetch(addresses) => {
@@ -134,9 +147,57 @@ fn a_text_that_fails_the_signature_renders_with_no_hinted_label() {
     let Recorded { rendered, accounts } = recorded(&call);
     let changed = RenderedCall { text: rendered.text.replace(RECIPIENT, "Dev"), ..rendered.clone() };
 
-    assert_eq!(SignedText::of(&changed.text, call.authorization.as_ref()).verified, Some(false));
-    assert_eq!(as_signed(&call, changed, &accounts, &[]), rendered);
-    assert_eq!(as_signed(&call, rendered.clone(), &accounts, &[]), rendered);
+    let signature = |text: &str| SignedText::of(text, call.authorization.as_ref()).verified;
+
+    assert_eq!(signature(&changed.text), Some(false));
+    assert_eq!(as_signed(&call, changed.clone(), &accounts, &[], signature(&changed.text)), rendered);
+    assert_eq!(as_signed(&call, rendered.clone(), &accounts, &[], signature(&rendered.text)), rendered);
+}
+
+fn squads_execute() -> LandedRead {
+    LandedRead::read(&serde_json::from_str(SQUADS_EXECUTE).unwrap(), &from_base58(SQUADS_BUNKER_VAULT).unwrap())
+        .unwrap()
+}
+
+/// The registry calls of the recorded Squads execution: the bunker's authorization, then the
+/// stored check of the transfer, which holds no labels.
+fn squads_execute_calls(read: &LandedRead) -> Vec<Result<LandedCall<'_>, String>> {
+    read.calls.iter().filter_map(|call| LandedCall::parse(&call.data, &call.accounts).unwrap()).map(Ok).collect()
+}
+
+/// The stored check of an executed proposal prints the transfer with the labels of the bunker's
+/// signed text, whose witness holds the same intent.
+#[test]
+fn a_nested_intent_prints_the_labels_of_its_parents_signed_text() {
+    let read = squads_execute();
+    let calls = squads_execute_calls(&read);
+    let page = page_calls(std::slice::from_ref(&calls));
+    let [execute, transfer] = <[PageCall<'_>; 2]>::try_from(page).ok().unwrap();
+    let render = |call: &LandedCall<'_>| recorded_in(call, SQUADS_EXECUTE_ACCOUNTS).rendered;
+
+    let signed = SignedText::of(&render(&execute.call).text, execute.call.authorization.as_ref());
+    let labeled = format!("transfer 1 USDC from {SQUADS_VAULT} to Bob");
+    let nested = render(&transfer.call).text;
+    let unlabeled = render(calls[1].as_ref().unwrap()).text;
+
+    assert_eq!(signed.verified, Some(true));
+    assert!(signed.text.contains(&format!("transfer 1 USDC from {SQUADS_VAULT} (\"multisig vault 0\") to Bob")));
+    assert!(nested.contains(&labeled), "{nested}");
+    assert!(!unlabeled.contains("USDC") && !unlabeled.contains("Bob"), "the stored check holds no labels");
+}
+
+/// When the parent's signature fails its text, the nested intent prints no hinted label either.
+#[test]
+fn a_nested_intent_drops_the_labels_when_its_parents_signature_fails() {
+    let read = squads_execute();
+    let page = page_calls(&[squads_execute_calls(&read)]);
+    let transfer = &page[1].call;
+    let Recorded { rendered, accounts } = recorded_in(transfer, SQUADS_EXECUTE_ACCOUNTS);
+
+    let unlabeled = as_signed(transfer, rendered.clone(), &accounts, &[], Some(false));
+
+    assert_eq!(as_signed(transfer, rendered.clone(), &accounts, &[], Some(true)), rendered);
+    assert!(!unlabeled.text.contains("Bob"), "{}", unlabeled.text);
 }
 
 #[test]

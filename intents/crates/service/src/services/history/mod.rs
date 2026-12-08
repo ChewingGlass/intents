@@ -2,7 +2,9 @@
 //! text that the owner signed for each intent. A transaction carries its intents in its registry
 //! calls: a top-level `verify_intent`, or a bunker's `authorize_intent` by CPI, which RPC lists
 //! among the inner instructions. The registry keeps every published version, so each intent renders
-//! from the exact documents that it names. A transaction with no registry call is `other`.
+//! from the exact documents that it names. A call that holds no labels, such as a Squads stored
+//! check, prints the labels of the call in its transaction whose witness holds its intent. A
+//! transaction with no registry call is `other`.
 //!
 //! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the
 //! service has not read, at most [`READS_AT_ONCE`] at a time, and at most
@@ -159,8 +161,8 @@ async fn read_entries<'e>(
         .collect::<Result<Vec<_>, _>>()?;
 
     let calls: Vec<Vec<Result<LandedCall<'_>, String>>> = landed.iter().map(Landed::intent_calls).collect();
-    let decoded: Vec<&LandedCall<'_>> = calls.iter().flatten().filter_map(|call| call.as_ref().ok()).collect();
-    let mut rendered = render::render_page(&service.chain, &decoded, display_names).await?.into_iter();
+    let page = render::page_calls(&calls);
+    let mut rendered = render::render_page(&service.chain, &page, display_names).await?.into_iter();
 
     Ok(landed
         .iter()
