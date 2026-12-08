@@ -8,7 +8,7 @@ mod commands;
 mod definitions;
 mod publishing;
 use commands::{config, lint, multisig, prepare, registry, sign};
-use definitions::{bounds, indexes, labels, settings, tree};
+use definitions::{bounds, indexes, labels, round_trip, settings, tree};
 use publishing as sync;
 mod output;
 mod proposing;

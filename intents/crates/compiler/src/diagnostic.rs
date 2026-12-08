@@ -37,6 +37,7 @@ pub enum Code {
     UnprintedWritableInput,
     UnprintedInput,
     AmbiguousTemplate,
+    NotInjective,
     MissingReadBinding,
     Internal,
 }
@@ -72,6 +73,7 @@ impl Code {
             Self::UnprintedWritableInput => "unprintedWritableInput",
             Self::UnprintedInput => "unprintedInput",
             Self::AmbiguousTemplate => "ambiguousTemplate",
+            Self::NotInjective => "notInjective",
             Self::MissingReadBinding => "missingReadBinding",
             Self::Internal => "internal",
         }

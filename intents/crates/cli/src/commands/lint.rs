@@ -174,12 +174,34 @@ pub fn compile_tree(tree: &Tree) -> CompiledTree<'_> {
     let (served_reads, writes): (Vec<&Definition>, Vec<&Definition>) =
         others.into_iter().partition(|definition| serves_read(&definition.text, &read_ids));
 
+    let mut compiled = Vec::new();
+
     for definition in served_reads.into_iter().chain(writes).chain(flows) {
         let report = catalog.compile_implementation(&definition.text).err().unwrap_or_default();
+        if report.is_empty() {
+            compiled.push(definition);
+        }
+
         reports.push(with_position_findings(definition, report, &versions));
     }
 
+    // A sample intent can state an intent of another implementation, so the samples render after
+    // every implementation compiled.
+    for definition in compiled {
+        let report = round_trip_report(&catalog, definition);
+        reports.push(FileReport { path: &definition.path, text: &definition.text, report });
+    }
+
     CompiledTree { catalog, reports: reports.into_iter().filter(|report| !report.report.is_empty()).collect() }
+}
+
+/// A finding when the implementation's message reads back another value than a sample intent holds.
+fn round_trip_report(catalog: &Catalog, definition: &Definition) -> Report {
+    let Err(message) = crate::round_trip::check(catalog, &definition.text) else { return Report::default() };
+    let diagnostic = Diagnostic::new(Code::NotInjective, "/message", message)
+        .help("make each value end where a reader can see it end, as `ambiguousTemplate` describes");
+
+    Report { diagnostics: vec![diagnostic], syntax: None }
 }
 
 fn is_read(text: &str) -> bool {

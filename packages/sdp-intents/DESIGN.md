@@ -188,7 +188,7 @@ not `Create the token {inputs.name}`. Keep every fact that the signer needs: eac
 authority and bound. Each verb is unique in its organization, and no verb is the first words of
 another, so `Issue {inputs.amount} {inputs.mint}` and `Mint collectible {inputs.name}` do not clash.
 
-The compiler enforces three rules on the signed text. Lint fails on any of them.
+The compiler and the CLI's lint enforce four rules on the signed text. Lint fails on any of them.
 
 1. **Display coverage.** Each input is in the display, has a source that the client fills (4.21),
    is a signer, or is optional. A client then has a place for every value. From spec 1.5,
@@ -209,6 +209,10 @@ The compiler enforces three rules on the signed text. Lint fails on any of them.
    segment starts with words that the text after it does not start with. An optional list needs
    its own segment. A nested intent ends the template, outside any optional segment.
    The compiler checks these boundaries for each implementation.
+4. **Round trip** (`notInjective`). The CLI's lint renders 48 sample intents of each
+   implementation and reads each value back from the text (`sdp_intents_render::parse`). The
+   samples hold book labels and strings with separators, quotes and template words, empty values,
+   and the bounds of each integer type.
 
 **Implementation, builder.**
 

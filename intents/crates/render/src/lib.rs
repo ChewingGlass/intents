@@ -13,6 +13,7 @@ mod error;
 mod guarantee;
 mod intent;
 mod names;
+pub mod parse;
 mod stated;
 mod template;
 mod time;
