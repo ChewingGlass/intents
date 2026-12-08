@@ -3217,9 +3217,9 @@ An ambiguous Kora response consumes the reservation. Restarting the process relo
 **Compact bunker authorization.** This is a Critical change to onchain authorization and fund movement.
 The compressed payload and its account indexes are untrusted. Expansion checks the format and bounds before registry validation.
 Version IDs come from registry-owned version accounts with the expected discriminators. Existing registry constraints validate the restored documents.
-The owner's signature covers a versioned commitment to the expanded registry check and its ordered account keys.
+The owner's signature covers the rendered text, and that text names exactly one expanded registry check (4.5).
 The check includes document IDs, typed inputs, builder choices, conditions, and CPI instruction bytes and roles.
-The commitment also covers the token accounts that pay relay fees. The suffix names the amount, mint, and recipient.
+The relay fee moves between associated token accounts. The suffix names the amount, mint, and recipient.
 A Whirlpool deposit's text prints the plan price and `slippageBps`. The builder derives the deposit's price bounds from them alone.
 Changing a recipient, economic limit, or price quote invalidates the signature.
 The relay gateway compares the fee terms with its configured quote.
