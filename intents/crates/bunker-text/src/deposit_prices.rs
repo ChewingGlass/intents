@@ -8,22 +8,6 @@ use sdp_intents_spec::verify_args::CheckedInstructions;
 use sdp_intents_spec::whirlpool::{DepositPriceBand, WHIRLPOOL_PROGRAM};
 use sdp_intents_spec::{Address, SpecError};
 
-/// The price bounds of each Whirlpool deposit that a check builds. A bunker text states them after
-/// the outcome.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct DepositPrices(Vec<DepositPrice>);
-
-impl DepositPrices {
-    /// The bounds in the expanded check `check`, whose instructions index `accounts`.
-    pub fn read(check: &[u8], accounts: &[Address]) -> Result<Self, SpecError> {
-        DepositPrice::read(check, accounts).map(Self)
-    }
-
-    pub fn lines(&self) -> impl Iterator<Item = String> + '_ {
-        self.0.iter().map(DepositPrice::line)
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DepositPrice {
     pool: Address,

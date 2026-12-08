@@ -13,7 +13,7 @@ pub use sdp_intents_bunker_text::{
     bunker_account_len, ScopeEntry, ScopeMode, ScopeRule, StoredScope, WALLET_LOOKUP_LEN,
 };
 pub use sdp_intents_bunker_text::{
-    BunkerNonces, CancelScope, DepositPrices, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot,
+    BunkerNonces, CancelScope, EpochNonce, ExecutionCommitment, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot,
     CLOCK_SKEW_SECONDS, LANES,
 };
 pub use settings::{settings_call, Settings};
@@ -172,9 +172,16 @@ impl BunkerCall {
         let nonce =
             state.nonces.ok_or("the bunker is not open: send its open transaction first")?.lane_nonce(state.lane);
         let keys: Vec<Address> = check.accounts.iter().map(|account| account.address).collect();
-        let prices = DepositPrices::read(&check.data, &keys).map_err(text)?;
-        let suffix =
-            sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window, rent.as_ref(), fee, &prices);
+        let relay_tokens = tokens.filter(|_| fee.is_some_and(|fee| fee.mint != SYSTEM_PROGRAM));
+        let commitment = ExecutionCommitment::new(&check.data, &keys, relay_tokens).map_err(text)?;
+        let suffix = sdp_intents_bunker_text::bunker_message_suffix(
+            state.cluster,
+            &nonce,
+            window,
+            rent.as_ref(),
+            fee,
+            &commitment,
+        );
 
         let text = format!("{}{suffix}", intent.text);
 

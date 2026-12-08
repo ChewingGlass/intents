@@ -25,7 +25,8 @@ impl Execution<'_> {
     ) -> Result<()> {
         let form = crate::owner_signature::signed_form(args.envelope)?;
         let nonce = self.current_nonce(args)?;
-        let check = crate::compact::expand(args.invocation, remaining)?;
+        let relay = payment.and_then(RelayPayment::token_accounts);
+        let check = crate::compact::expand(args.invocation, remaining, relay.as_ref())?;
         let outputs = crate::scope_check::check(self.bunker, remaining)?;
         let owner = self.bunker.owner;
         let bump = [self.vault_bump];
@@ -49,7 +50,7 @@ impl Execution<'_> {
         let maximum = policy::maximum(self.wallet_lookup.account(), &owner)?;
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
-        let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref(), &check.prices);
+        let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref(), &check.commitment);
         let signed = OwnerSigned { signature: &args.signature, envelope: form.wire() };
         let checked = inner.authorized(&owner, signed, suffix.as_bytes(), outputs)?;
         self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));

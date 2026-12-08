@@ -98,16 +98,16 @@ impl DateTime {
     }
 }
 
-/// What the bunker adds to the intents' text, after a blank line: the price bounds of each deposit,
-/// the rent that the vault pays, a relay's fee, the network, the nonce, and the window. The nonce
-/// derives from the bunker's address, so it names the bunker.
+/// What the bunker adds to the intents' text, after a blank line: the rent that the vault pays,
+/// a relay's fee, the network, the nonce, and the window. The nonce derives from the bunker's
+/// address, so it names the bunker.
 pub fn bunker_message_suffix(
     cluster: &str,
     nonce: &LaneNonce,
     window: MessageWindow,
     rent: Option<&BunkerRent<'_>>,
     fee: Option<&RelayFee>,
-    prices: &crate::DepositPrices,
+    execution: &crate::ExecutionCommitment,
 ) -> String {
     let lines = [
         rent.and_then(BunkerRent::line),
@@ -115,9 +115,10 @@ pub fn bunker_message_suffix(
         Some(format!("Network: {}", network_name(cluster))),
         Some(format!("Nonce: {}", nonce.text())),
         Some(window.text()),
+        Some(execution.line()),
     ];
 
-    let lines = prices.lines().chain(lines.into_iter().flatten()).collect::<Vec<_>>();
+    let lines = execution.price_lines().chain(lines.into_iter().flatten()).collect::<Vec<_>>();
 
     format!("\n\n{}", lines.join("\n"))
 }
@@ -250,14 +251,18 @@ mod tests {
         let some = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: Some("my vault") };
         let unlabeled = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: None };
 
-        let prices = crate::DepositPrices::default();
-        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None, &prices);
-        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None, &prices);
-        let addressed = bunker_message_suffix("devnet", &nonce, window, Some(&unlabeled), None, &prices);
+        let execution = crate::ExecutionCommitment::new(b"execution", &[], None).unwrap();
+        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None, &execution);
+        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None, &execution);
+        let addressed = bunker_message_suffix("devnet", &nonce, window, Some(&unlabeled), None, &execution);
 
         assert_eq!(
             plain,
-            format!("\n\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC", nonce.text())
+            format!(
+                "\n\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC\n{}",
+                nonce.text(),
+                execution.line()
+            )
         );
         assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from \"my vault\"\nNetwork: Devnet\n"), "{rented}");
         let from_address = format!("\n\nRent: up to 0.00203928 SOL from {}\nNetwork: Devnet\n", base58(&vault));
