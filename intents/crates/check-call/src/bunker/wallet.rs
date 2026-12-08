@@ -23,6 +23,10 @@ pub fn wallet_lookup_owner(data: &[u8]) -> Option<Address> {
     sdp_intents_bunker_text::WalletPolicy::parse(data).ok().map(|policy| policy.owner())
 }
 
+/// The program data that a registration loads counts toward its loaded data. The bunker program
+/// holds about 0.8 MB, and `open` also calls the registry, which holds about 1.2 MB.
+const REGISTRATION_LOADED_DATA: u32 = 4 * 1024 * 1024;
+
 pub fn wallet_registration_transaction(payer: Address, owner: &Address, opened: bool) -> Result<Transaction, String> {
     Ok(Transaction {
         fee_payer: payer,
@@ -30,7 +34,7 @@ pub fn wallet_registration_transaction(payer: Address, owner: &Address, opened: 
         budget: Budget {
             compute_unit_limit: 200_000,
             heap_size: 32 * 1024,
-            loaded_accounts_data_size_limit: 1_000_000,
+            loaded_accounts_data_size_limit: REGISTRATION_LOADED_DATA,
         },
         instructions: wallet_registration(&payer, owner, opened)?,
     })
