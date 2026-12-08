@@ -83,6 +83,7 @@ describe("the multisig page", () => {
         matches: new Map(),
         fits: new Map(),
         recent: [],
+        quotes: NO_QUOTES,
       };
 
       return renderToStaticMarkup(
