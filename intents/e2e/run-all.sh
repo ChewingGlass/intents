@@ -14,7 +14,8 @@
 # E2E_LOGS names the folder for the logs (default `target/e2e-logs`). E2E_PROFILE=1 prints a
 # profile. E2E_SLOT_TIME sets the surfnet's slot time in milliseconds (default 200). A blockhash
 # expires after 150 slots, so a shorter slot can expire a provider's signed transaction before it
-# is sent. The scripts need the Solana CLI on the PATH.
+# is sent. The run puts the Solana release that `programs/solana-release` names first on the PATH,
+# as `programs/build-sbf.sh` does. SHIP_SOLANA_BIN names another folder of the release.
 #
 # The surfnet forks mainnet through the datasource proxy. The proxy reads its upstream from
 # E2E_UPSTREAM, else from MAINNET_RPC_URL with RPC_KEY, else it uses the public mainnet RPC. Only
@@ -23,8 +24,9 @@
 # A bunker script (`bunker*.mjs`) runs against the playground's stack, as after `just
 # playground-kora`: the script's run funds the playground wallets, publishes the definitions, and
 # starts the test provider, the local wallet, and the service with a local Kora. E2E_KORA names
-# Kora (default `target/kora-bin/kora`, which `--build` makes with `build-kora.mjs` when it is
-# missing). Each namespace mounts its own `target/playground`, so two runs never share a wallet.
+# Kora. The default is `target/kora-bin/kora`, else the main worktree's when it holds the revision
+# that `build-kora.mjs` pins. `--build` makes it with `build-kora.mjs` when both are missing. Each
+# namespace mounts its own `target/playground`, so two runs never share a wallet.
 # `bunker-private.mjs` also needs the WebAssembly prover (`just build-prover`) and Zolana.
 #
 # Each run reads the mainnet accounts that the last run cloned in a few batched calls at its
@@ -39,7 +41,29 @@ SLOT_TIME=${E2E_SLOT_TIME:-200}
 CACHE=${E2E_CACHE:-$INTENTS/target/e2e-cache}
 RPC=http://127.0.0.1:8899
 SERVICE=http://127.0.0.1:8787
-KORA=${E2E_KORA:-$INTENTS/target/kora-bin/kora}
+OWN_KORA=$INTENTS/target/kora-bin/kora
+
+# The release that `solana-release` names, never `active_release`, as `programs/build-sbf.sh` uses.
+SOLANA_BIN="${SHIP_SOLANA_BIN:-$HOME/.local/share/solana/install/releases/$(<"$INTENTS/programs/solana-release")/solana-release/bin}"
+[[ -x "$SOLANA_BIN/solana" ]] || { echo "no solana in $SOLANA_BIN; install that release or set SHIP_SOLANA_BIN"; exit 1; }
+export PATH="$SOLANA_BIN:$PATH"
+
+# A new worktree has no Kora, which takes minutes to build. The main worktree's Kora serves when it
+# holds the pinned revision.
+default_kora() {
+  local main revision
+  main=$(git -C "$INTENTS" worktree list --porcelain | sed -n '1s/^worktree //p')
+  revision=$(sed -n 's/^const REVISION = "\([0-9a-f]*\)";$/\1/p' "$INTENTS/programs/tools/build-kora.mjs")
+
+  if [[ ! -x $OWN_KORA && -x $main/intents/target/kora-bin/kora ]] \
+    && grep -q "\"revision\": \"$revision\"" "$main/intents/target/kora-bin/source.json" 2> /dev/null; then
+    echo "$main/intents/target/kora-bin/kora"
+  else
+    echo "$OWN_KORA"
+  fi
+}
+
+KORA=${E2E_KORA:-$(default_kora)}
 
 healthy() {
   curl -s -m 2 "$RPC" -H 'content-type: application/json' -d '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' | grep -q ok
@@ -158,8 +182,6 @@ build() {
   fi
 }
 
-command -v solana > /dev/null || { echo "the Solana CLI is not on the PATH"; exit 1; }
-
 scripts=()
 build_first=0
 while [[ $# -gt 0 ]]; do
@@ -174,6 +196,11 @@ done
 export E2E_FLAGS="$*"
 [[ ${#scripts[@]} -eq 0 ]] && scripts=(run.mjs squads.mjs)
 [[ $build_first == 1 ]] && build
+
+if [[ " ${scripts[*]} " == *" bunker"* && ! -x $KORA ]]; then
+  echo "no Kora at $KORA: run with --build, run node programs/tools/build-kora.mjs, or set E2E_KORA"
+  exit 1
+fi
 
 if ! command -v pasta > /dev/null || ! command -v unshare > /dev/null; then
   echo "pasta or unshare is missing, so the scripts run one at a time on the host's ports"
