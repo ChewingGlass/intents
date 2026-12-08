@@ -70,6 +70,12 @@ impl BunkerV2 {
         *lane.entry_mut(&mut self.lanes) = value;
     }
 
+    /// Moves every lane past its nonce after the text that `signature` signs changes the vault's
+    /// own book. No other text signed before the change can then run.
+    pub fn move_every_lane(&mut self, signature: &[u8; 64]) {
+        self.lanes = self.nonces().lanes_after_book_change(signature);
+    }
+
     pub fn scope_mode(&self) -> Result<ScopeMode> {
         ScopeMode::try_from(self.scope_mode).map_err(|_| BunkerError::WrongVersion.into())
     }

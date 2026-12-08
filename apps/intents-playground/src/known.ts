@@ -16,7 +16,8 @@ const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
     "0x1772": "WrongSignature: the signature is not the owner's signature of the text",
     "0x1773":
       "InvalidWindow: the text has expired, starts in the future, or outlives the wallet's maximum",
-    "0x1774": "StaleNonce: the text's lane already ran a text, or a cancel moved it",
+    "0x1774":
+      "StaleNonce: the text's lane already ran a text, or a cancel or a change to the vault's book moved it",
     "0x1775": "BadLane: a bunker has lanes 0 to 7",
   },
 };

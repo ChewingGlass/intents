@@ -2,6 +2,7 @@
 //! Compact execution asks the registry to reconstruct that text and verify the signature.
 //! The signed suffix binds a lane's nonce, validity window, rent cap, and optional relay payment.
 //! Texts on different lanes land in any order. A signed cancel stops one lane's texts or all of them.
+//! A text that changes the vault's own book moves every lane, because a text prints the book's labels.
 //! The vault executes the checked instructions. The registry checks the postconditions.
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
@@ -15,6 +16,7 @@ mod error;
 mod execution;
 mod fee;
 mod instructions;
+mod own_book;
 mod owner_signature;
 mod policy;
 mod scope_check;

@@ -7,6 +7,7 @@
 mod administration;
 mod approve;
 mod attacks;
+mod book_change;
 mod checked;
 mod config;
 mod envelope;
@@ -213,8 +214,9 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
 
 /// The interfaces that the tests read from the definitions, with their Squads implementations: the
 /// config changes and the rejection.
-const FILED_PAIRS: [(&str, &str); 8] = [
+const FILED_PAIRS: [(&str, &str); 9] = [
     ("labels.add", "sdp.labels.add"),
+    ("labels.remove", "sdp.labels.remove"),
     ("multisig.reject", "squads.v4.reject"),
     ("multisig.approveConfig", "squads.v4.approveConfig"),
     ("multisig.executeConfig", "squads.v4.executeConfig"),
@@ -504,12 +506,16 @@ fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Fa
 
 /// The bunker's call for `plan` on lane 0, with the nonces that the bunker's account holds.
 fn bunker_call(setup: &mut Setup, plan: &Plan, owner: &Keypair) -> Result<BunkerCall, Failure> {
+    bunker_call_in(setup, plan, owner, 0)
+}
+
+fn bunker_call_in(setup: &Setup, plan: &Plan, owner: &Keypair, lane: u8) -> Result<BunkerCall, Failure> {
     let owner = spec_address(&owner.pubkey());
     let bunker = bunker_call::addresses(&owner).map_err(failure)?.bunker;
     let nonces = setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data));
     let issued_at = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
         .map_err(|error| failure(error.to_string()))?;
-    let lane = bunker_call::Lane::try_from(0).map_err(|_| failure("no lane 0".to_owned()))?;
+    let lane = bunker_call::Lane::try_from(lane).map_err(|_| failure(format!("no lane {lane}")))?;
     let state = BunkerState {
         owner: &owner,
         nonces,

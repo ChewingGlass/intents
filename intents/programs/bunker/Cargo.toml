@@ -28,6 +28,7 @@ sdp-intents-bunker-text = { path = "../../crates/bunker-text" }
 sdp-intents-render = { path = "../../crates/render" }
 sdp-intents-spec.workspace = true
 sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
+solana-sha256-hasher.workspace = true
 # The owner's signature is checked in the program, so the transaction pays for no Ed25519
 # precompile signature. `fast-sha512` hashes in the program: mainnet has no `sol_sha512` syscall yet.
 brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }

@@ -1102,6 +1102,10 @@ with no data, holds the funds, and anyone sends and pays.
    The registry still verifies these instructions. Builders need no new return format or return account.
    The vault can pay account rent within the signed cap. A signed fee can reimburse a relay.
 6. The text uses the vault's book or no book. A changed label changes the canonical text and invalidates the signature.
+   A change to the vault's book makes every unused text on a lane invalid. When a span changes the
+   book's bytes, the bunker moves every lane. The epoch stays, because the texts that name it print
+   no labels. A value that the owner does not see may make a text fail. It must never select between
+   operations.
 
 **Open.** `open` also calls the registry's `label_bunker_vault`, signed by the bunker PDA, which
 writes the vault as `my vault` into the vault's book and creates the book when it is missing. The

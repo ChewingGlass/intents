@@ -850,6 +850,7 @@ dependencies = [
  "sdp-intents-spec",
  "solana-account",
  "solana-clock 4.0.0",
+ "solana-sha256-hasher 3.1.0",
 ]
 
 [[package]]

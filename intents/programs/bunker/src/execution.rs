@@ -4,6 +4,7 @@ use sdp_intents_inner_intent::{InnerIntent, OwnerSigned, PdaSigner, RentPolicy, 
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::fee::RelayPayment;
+use crate::own_book::BookBeforeSpan;
 use crate::policy;
 use crate::state::{Bunker, VAULT_SEED};
 use crate::CompactExecuteArgs;
@@ -32,6 +33,7 @@ impl Execution<'_> {
         let vault_seeds = [VAULT_SEED, owner.as_ref(), &bump];
         let vault = PdaSigner::new(&vault_seeds, &crate::ID).map_err(ProgramError::from)?;
         let vault_address = SpecAddress(vault.address().to_bytes());
+        let book = BookBeforeSpan::read(vault.address(), remaining)?;
         let inner =
             InnerIntent::as_pda(remaining, &check.data, vault, SignedTextPolicy::PdaBook, RentPolicy::SignedByOwner)
                 .map_err(ProgramError::from)?;
@@ -52,8 +54,13 @@ impl Execution<'_> {
         let signed = OwnerSigned { signature: &args.signature, envelope: form.wire() };
         let checked = inner.authorized(&owner, signed, suffix.as_bytes(), outputs)?;
         self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));
+        checked.run()?;
 
-        checked.run()
+        if book.changed()? {
+            self.bunker.move_every_lane(&args.signature);
+        }
+
+        Ok(())
     }
 
     /// The nonce of the text's lane, when it is the one that the text names. A text whose lane

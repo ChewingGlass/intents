@@ -1,8 +1,8 @@
 //! A bunker's nonces (`programs/bunker`). The bunker keeps an epoch and eight lanes. A text names
 //! one lane's nonce, which hashes the lane and the epoch, so texts on different lanes land in any
 //! order. A text that runs moves its lane, and a cancel of every text moves the epoch, which moves
-//! every lane's nonce at once. Each next value hashes the nonce with the owner's signature, so a
-//! moved nonce never comes back.
+//! every lane's nonce at once. A text that changes the vault's own book also moves every lane. Each
+//! next value hashes the nonce with the owner's signature, so a moved nonce never comes back.
 
 use sdp_intents_render::base58;
 use sdp_intents_spec::Address;
@@ -153,6 +153,12 @@ impl BunkerNonces {
     pub fn epoch_nonce(&self) -> EpochNonce {
         EpochNonce(hash(&[EPOCH_NONCE_TAG, &self.epoch]))
     }
+
+    /// The lanes after the text that `signature` signs changes the vault's own book. Each lane moves
+    /// past the nonce that it holds, and the epoch stays.
+    pub fn lanes_after_book_change(&self, signature: &[u8; 64]) -> [[u8; 32]; LANES] {
+        Lane::ALL.map(|lane| self.lane_nonce(lane).next(signature))
+    }
 }
 
 fn hash(parts: &[&[u8]]) -> [u8; 32] {
@@ -194,6 +200,16 @@ mod tests {
         nonces.epoch = nonces.epoch_nonce().next(&[9; 64]);
 
         assert!(lanes.iter().zip(&before).all(|(lane, old)| nonces.lane_nonce(*lane) != *old));
+    }
+
+    #[test]
+    fn a_book_change_moves_every_lane_and_keeps_the_epoch() {
+        let nonces = BunkerNonces::opened(&BUNKER, &[1; 32]);
+        let moved = BunkerNonces { lanes: nonces.lanes_after_book_change(&[9; 64]), ..nonces };
+
+        assert_eq!(moved.epoch, nonces.epoch);
+        assert!(Lane::ALL.iter().all(|lane| moved.lane_nonce(*lane) != nonces.lane_nonce(*lane)));
+        assert_eq!(*Lane::L3.entry(&moved.lanes), nonces.lane_nonce(Lane::L3).next(&[9; 64]));
     }
 
     #[test]

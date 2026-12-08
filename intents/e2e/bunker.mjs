@@ -47,14 +47,14 @@ const transfer = {
   ],
 };
 
-/// Runs the loop for `request` with the bunker as its signer: the owner signs the step's text, and
-/// the payer's wallet sends the transaction that carries the signature. A test changes what reaches
-/// the bunker by editing `progress`, as a lying service or caller could: `edit` rewrites the call's
-/// text, `signer` signs in place of the owner, and `started` replays an earlier answer. `envelope`
-/// signs the text in an off-chain message of that version, as a wallet does for a Ledger.
-async function send({ request = transfer, edit = (call) => call, signer = ownerKey, started = null, envelope = null } = {}) {
+/// Plans `request` on `lane` with the bunker as its signer, and the owner signs the step's text. A
+/// test changes what reaches the bunker by editing `progress`, as a lying service or caller could:
+/// `edit` rewrites the call's text, `signer` signs in place of the owner, and `started` replays an
+/// earlier answer. `envelope` signs the text in an off-chain message of that version, as a wallet
+/// does for a Ledger.
+async function sign({ request = transfer, lane = 0, edit = (call) => call, signer = ownerKey, started = null, envelope = null } = {}) {
   if (started === null) {
-    started = await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker" } });
+    started = await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker", lane } });
     console.log(`  the plan's RPC calls: ${JSON.stringify(started.rpcCalls)}`);
   }
 
@@ -66,11 +66,21 @@ async function send({ request = transfer, edit = (call) => call, signer = ownerK
   const signed = envelope === null
     ? { signature: await signer.signText(text.call.text), signedForm: { kind: "text" } }
     : await signer.signEnvelope(text.call.text, envelope);
+
+  return { started, text: step.text, progress, signed };
+}
+
+/// The payer's wallet sends the transaction that carries the owner's signature of `text`.
+async function deliver({ started, text, progress, signed }) {
   const answer = await call(SERVICE, "/v1/intents/continue", { progress, signatures: [signed.signature], signedForm: signed.signedForm });
   const [built] = answer.next.steps;
   const sent = await call(WALLET, "/send", { message: built.transaction.messageBytes, presigned: [] });
 
-  return { started, text: step.text, sent };
+  return { started, text, sent };
+}
+
+async function send(options) {
+  return deliver(await sign(options));
 }
 
 /// The registry rejects a signature that does not match the canonical message.
@@ -144,6 +154,8 @@ const otherEnveloped = await send({ envelope: 0, edit: (call) => ({ ...call, tex
 expect(otherEnveloped.includes(WRONG_AUTHORIZATION), "an off-chain message of other text fails with WrongAuthorization");
 
 console.log("the vault labels USDC and bob by intent, and the next text prints the labels");
+const waiting = await sign({ lane: 1 });
+const lanesBeforeLabels = (await call(SERVICE, `/v1/bunker/${owner}`)).lanes;
 const addLabels = {
   ...transfer,
   intents: [
@@ -159,6 +171,19 @@ console.log(`  text: ${labelsAdded.text}`);
 expect(labelsAdded.text.includes(`label ${USDC}, ${bob} as "USDC", "Bob"`), "the text of labels.add shows each address in full");
 const book = await bookOf(SERVICE, bunker.vault, 3);
 expect(book.address === bunker.book && book.entries.length === 3, "the vault's book holds my vault from open and its 2 labels");
+
+console.log("the label change moves every lane, so a text signed before it does not run");
+const everyLaneMoved = await poll(
+  () => call(SERVICE, `/v1/bunker/${owner}`),
+  (read) => read.lanes.every((lane, index) => lane.nonce !== lanesBeforeLabels[index].nonce),
+  { attempts: 40, intervalMs: 250 },
+);
+expect(everyLaneMoved !== undefined, "a change to the vault's book moves every lane");
+const expired = await deliver(waiting).then(
+  () => "",
+  (error) => error.message,
+);
+expect(expired.includes(STALE_NONCE), "a text signed on lane 1 before the label change names a nonce that its lane left");
 
 const bobBeforeLabels = await tokenAmount(rpc, bob, USDC);
 const labeledSend = await send();
