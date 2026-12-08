@@ -58,14 +58,14 @@ test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async (
   await wallet.ready();
   await page.keyboard.press("Enter");
 
-  const landed = page.getByRole("status").filter({ hasText: /^Landed$/ });
-  const failed = page.getByText(/failed|refused/i);
+  // After it lands, the command bar clears and shows the landed card in its place.
+  const bar = page.getByRole("region", { name: "Command" });
+  const landed = bar.locator("[aria-live=polite]").filter({ hasText: /promises? held onchain/ });
+  const failed = bar.getByText(/failed|refused/i);
   await expect(landed.or(failed).first()).toBeVisible({ timeout: 150_000 });
   await expect(failed).toHaveCount(0);
-  await expect(page.locator("[aria-live=polite]").getByRole("link")).toHaveAttribute(
-    "href",
-    /explorer\.solana\.com\/tx\//
-  );
+  await expect(landed).toContainText(RECIPIENT);
+  await expect(landed.getByRole("link")).toHaveAttribute("href", /explorer\.solana\.com\/tx\//);
 });
 
 test("a multisig page shows its book label and builds a proposal", async ({ wallet }) => {
