@@ -122,18 +122,26 @@ function useCommand(props: Props) {
     if (flow.phase === "done") place({ text: "", caret: 0 });
   }, [flow.phase]);
 
-  const place = (next: Placement) => {
+  const written = (next: Placement) => {
     flow.reset();
     setText(next.text);
     setPlacement(next);
+  };
+  const place = (next: Placement) => {
+    written(next);
     input.current?.focus();
   };
 
+  // A focus during the render selects the old text, and that caret would replace the started one.
   const started = props.started ?? null;
   if (started !== seen) {
     setSeen(started);
-    if (started !== null) place(started);
+    if (started !== null) written(started);
   }
+
+  useEffect(() => {
+    if (seen !== null) input.current?.focus();
+  }, [seen]);
 
   const write = (next: string) => {
     flow.reset();

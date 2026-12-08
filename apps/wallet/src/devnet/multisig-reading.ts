@@ -93,19 +93,31 @@ function proposalsOf(
   return Promise.all(
     list.indexes.map(async (index, at) => {
       const change = list.changes[at] ?? "";
-      const description =
+      const described =
         change === ""
           ? await storedDescription(address, BigInt(index), list.transactions[at] ?? "", offered)
-          : change;
+          : { text: change, addresses: [] };
 
       return {
         index: Number(index),
         transaction: list.transactions[at] ?? "",
-        description,
+        status: list.statuses[at] ?? "",
+        description: described.text,
+        addresses: described.addresses,
         approvals: approvalsAt(at),
       };
     })
   );
+}
+
+/// The bits of a member's mask in the `permissions` output of `multisig.state`.
+const VOTES = 2;
+const EXECUTES = 4;
+
+/// The members whose mask holds `bit`. The masks are in the order of the members.
+function membersWith(state: ReadOutputs, bit: number): string[] {
+  const masks = textList(state, "permissions").map(Number);
+  return textList(state, "members").filter((_, at) => ((masks[at] ?? 0) & bit) !== 0);
 }
 
 // biome-ignore lint/security/noSecrets: This is a public program address.
@@ -150,6 +162,8 @@ export async function readMultisig(
     address,
     vault,
     members: textList(state, "members"),
+    voters: membersWith(state, VOTES),
+    executors: membersWith(state, EXECUTES),
     threshold: Number(text(state, "threshold")),
     holdings,
     proposals: open,

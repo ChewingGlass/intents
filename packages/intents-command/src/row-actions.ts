@@ -3,11 +3,12 @@
 // own label kind. Any address fills a list of addresses that follows the verb directly, as in
 // "label <addresses> as <labels>". When a list of text follows that list, the row's name fills it as
 // a suggestion that the person can change. A row whose label keeps a kind in the book, such as a
-// multisig's, writes that kind in the action's option that takes a list of text.
+// multisig's, writes that kind in the action's option that takes a list of text. A row of values,
+// such as a proposal, offers the actions whose every template slot takes one of its values.
 
 import { type Action, actionsIn } from "#/model/actions";
 import type { OptionStep, SlotStep } from "#/model/grammar";
-import { choicesFor } from "./choices";
+import { choicesFor, type SlotContext } from "./choices";
 import { type CommandContext, topActing } from "./context";
 import { valuesPlacement } from "./jump";
 import type { Placement } from "./parse";
@@ -88,6 +89,57 @@ export function rowActions(
 ): RowAction[] {
   return actions.flatMap((action) => {
     const offered = rowAction(action, row, context);
+    return offered === null ? [] : [offered];
+  });
+}
+
+/// A row that holds a value of each of several label kinds, such as a proposal: its multisig and its
+/// index.
+export interface ValuesRow {
+  values: Readonly<Record<string, string>>;
+}
+
+/// The slot's choice whose value is `value`, by its key, or the value as it is.
+function valueKey(step: SlotStep, value: string, slot: SlotContext): string {
+  return choicesFor(step, slot).find((candidate) => candidate.value === value)?.key ?? value;
+}
+
+function valuesRowAction(
+  action: Action,
+  row: ValuesRow,
+  context: CommandContext
+): RowAction | null {
+  const slots = action.phrase.steps.filter((step): step is SlotStep => step.kind === "slot");
+  const filled = slots.flatMap((step) => {
+    const value = step.type.labelKind === null ? undefined : row.values[step.type.labelKind];
+    return value === undefined ? [] : [{ step, value }];
+  });
+  const last = filled.at(-1);
+  if (last === undefined || filled.length < slots.length) return null;
+
+  const slot = { context, action, values: {}, acting: topActing(context) };
+  const values = Object.fromEntries(
+    filled.map(({ step, value }) => [step.key, valueKey(step, value, slot)])
+  );
+  const placement = valuesPlacement(action, values, last.step.key, context);
+
+  return placement === null ? null : { action, placement, names: false };
+}
+
+/// The actions whose template the row's values fill whole, in the order of `actions`, which is the
+/// rank order by default. A multisig's page fills the multisig itself, so there the row's index
+/// alone fills a vote.
+export function valuesRowActions(
+  row: ValuesRow,
+  context: CommandContext,
+  actions: Action[] = rankedActions(
+    actionsIn(context.offered, context.scope.kind),
+    context,
+    topActing(context)
+  )
+): RowAction[] {
+  return actions.flatMap((action) => {
+    const offered = valuesRowAction(action, row, context);
     return offered === null ? [] : [offered];
   });
 }

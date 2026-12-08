@@ -30,7 +30,7 @@ const PLAN_DEBOUNCE_MS = 500;
 /// A plan's text stays valid for minutes, so a planned preview holds for this long.
 const PLAN_FRESH_MS = 30_000;
 /// Which choices fit a command changes only when the registry or the chain changes.
-const FIT_FRESH_MS = 60_000;
+export const FIT_FRESH_MS = 60_000;
 
 export type Phase = "draft" | "signing" | "landing" | "done";
 

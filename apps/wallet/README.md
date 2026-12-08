@@ -24,13 +24,15 @@ it at faucet.solana.com, and the page moves the spare SOL into the vault.
 
 `pnpm -C apps/wallet smoke` drives the wallet in headless Chromium against devnet. It opens a copy
 of a Chromium profile whose IndexedDB for `http://localhost:5180` holds the test key, so the
-original profile never changes. It checks five things:
+original profile never changes. It checks six things:
 
 1. The page loads its vault, holdings and book with no console errors.
 2. A send previews its signed text, and the intent names its parties by labels only.
 3. A send of 0.001 SOL to a book label signs and lands. Only this case spends.
 4. A multisig page shows its book label, and a `propose transaction send …` preview builds.
-5. A list slot keeps the caret after a value, and Tab completes.
+5. A vote button of a proposal writes its command in the bar, and the preview builds. The case
+   skips when no followed multisig has a proposal that the vault can vote on.
+6. A list slot keeps the caret after a value, and Tab completes.
 
 | Variable                  | Use                                                                                                               |
 | :------------------------ | :---------------------------------------------------------------------------------------------------------------- |
@@ -81,3 +83,9 @@ Multisigs are Squads v4 multisigs on devnet, with the vault as a member. `create
 creates one, and the multisig's page adds it by address. On that page, `propose transaction` takes
 any other command, which vault 0 signs. The owner's book holds the multisigs that the owner added:
 adding one is a `labels.add` of the kind `multisig`, and its label is its name.
+
+Each proposal row shows a button for each offered action that its multisig and index fill, whose
+verb starts with approve, reject or execute. Approve and reject show while the proposal is active
+and the vault has not approved it, and execute once the approvals reach the threshold. Each needs
+the vault's permission. A button shows only when the action fits, as an optional choice fits above.
+A button writes the command into the multisig's bar.

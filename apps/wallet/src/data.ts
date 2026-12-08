@@ -26,7 +26,11 @@ export interface Proposal {
   index: number;
   /** The account that holds the proposal's transaction or change. */
   transaction: string;
+  /** The status that the proposal list reads, such as `active` or `approved`. */
+  status: string;
   description: string;
+  /** The addresses of the intent that the description names, which it may print short. */
+  addresses: string[];
   /** Member addresses. Your vault's address stands for you. */
   approvals: string[];
 }
@@ -37,6 +41,9 @@ export interface MultisigAccount {
   address: string;
   vault: string;
   members: string[];
+  /** The members that may vote, and those that may execute. */
+  voters: string[];
+  executors: string[];
   threshold: number;
   holdings: Holding[];
   proposals: Proposal[];

@@ -1,14 +1,23 @@
+import type { CommandContext } from "@sdp/intents-command/context";
+import { capitalized } from "@sdp/intents-command/model/inputs";
+import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
+import type { Placement } from "@sdp/intents-command/parse";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
 import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
+import { Timeline } from "@solana/ui/timeline";
+import { useState } from "react";
 
 import { followedRow } from "@/devnet/followed-multisigs";
+import { NamedText } from "@/NamedText";
+import { type NamedPart, namedParts } from "@/names";
 import type { Landed } from "./data";
 import { type MultisigAccount, memberName, type Proposal, type WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
+import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
 import { RowActions, type RowCommands } from "./RowActions";
 import { Page, waitingOnYou } from "./Shell";
 
@@ -27,6 +36,15 @@ export function MultisigPage(props: Props) {
   const { multisig } = props;
   const vaultName = props.wallet.book.find((entry) => entry.address === multisig.vault)?.name;
   const vaultRow = { kind: "address" as const, address: multisig.vault, name: vaultName ?? null };
+  const [started, setStarted] = useState<Placement | null>(null);
+  const context: CommandContext<WalletState> = {
+    wallet: props.wallet,
+    offered: props.wallet.offered ?? NOTHING_OFFERED,
+    scope: { kind: "multisig", name: multisig.name },
+    matches: new Map(),
+    fits: new Map(),
+    recent: [],
+  };
 
   return (
     <Page
@@ -80,10 +98,10 @@ export function MultisigPage(props: Props) {
         </Card.Root>
       </section>
 
-      <IntentPanel {...props} scope={{ kind: "multisig", name: multisig.name }} />
+      <IntentPanel {...props} scope={context.scope} started={started} />
 
       <div className="grid grid-cols-1 gap-xl lg:grid-cols-2">
-        <Proposals {...props} />
+        <Proposals multisig={multisig} context={context} onStart={setStarted} />
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={multisig.holdings} title="Vault" />
           <Members multisig={multisig} wallet={props.wallet} />
@@ -93,11 +111,14 @@ export function MultisigPage(props: Props) {
   );
 }
 
-function capitalized(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
+interface ProposalProps {
+  multisig: MultisigAccount;
+  /** The multisig's own commands, which a vote starts in its bar. */
+  context: CommandContext<WalletState>;
+  onStart: (placement: Placement) => void;
 }
 
-function Proposals(props: { multisig: MultisigAccount; wallet: WalletState }) {
+function Proposals(props: ProposalProps) {
   return (
     <section className="flex flex-col gap-xs" aria-labelledby="proposals">
       <h2 id="proposals" className="type-heading-xs text-strong">
@@ -106,26 +127,53 @@ function Proposals(props: { multisig: MultisigAccount; wallet: WalletState }) {
       {props.multisig.proposals.length === 0 ? (
         <p className="type-body-sm text-subtle">No proposals yet.</p>
       ) : (
-        <List.Root aria-label="Proposals">
+        <Timeline.Root line aria-label="Proposals">
           {props.multisig.proposals.map((proposal) => (
-            <List.Item key={proposal.index}>
-              <List.Content>
-                <List.Title className="wrap-anywhere">
-                  #{proposal.index} {capitalized(proposal.description)}
-                </List.Title>
-                <List.Description className="wrap-anywhere">
-                  <Address value={proposal.transaction} />
-                </List.Description>
-              </List.Content>
-              <List.End>
-                <ProposalStatus proposal={proposal} threshold={props.multisig.threshold} />
-              </List.End>
-            </List.Item>
+            <ProposalRow key={proposal.index} {...props} proposal={proposal} />
           ))}
-        </List.Root>
+        </Timeline.Root>
       )}
     </section>
   );
+}
+
+/// The description names each address as the vault's book does, and wraps at any width.
+function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
+  const { proposal, multisig, context } = props;
+  const buttons = useProposalButtons(proposal, multisig, context);
+
+  return (
+    <Timeline.Item status="current">
+      <Timeline.Indicator />
+      <Timeline.Content>
+        <Timeline.Title className="wrap-anywhere">
+          #{proposal.index} <NamedText parts={proposalParts(proposal, multisig, context.wallet)} />
+        </Timeline.Title>
+        <Timeline.Description className="wrap-anywhere">
+          <Address value={proposal.transaction} />
+        </Timeline.Description>
+        <VoteButtonRow buttons={buttons} onStart={props.onStart} />
+      </Timeline.Content>
+      <div className="flex shrink-0 flex-col items-end gap-2xs">
+        <ProposalStatus proposal={proposal} threshold={multisig.threshold} />
+        <VoteMenu buttons={buttons} onStart={props.onStart} />
+      </div>
+    </Timeline.Item>
+  );
+}
+
+/// A display prints an address short, so the intent's addresses and the members say which address
+/// a short run is.
+function proposalParts(
+  proposal: Proposal,
+  multisig: MultisigAccount,
+  wallet: WalletState
+): NamedPart[] {
+  const printed = [...proposal.addresses, ...multisig.members];
+  const parts = namedParts(proposal.description, wallet, multisig.holdings, printed);
+  const [first, ...rest] = parts;
+
+  return first?.kind === "text" ? [{ ...first, text: capitalized(first.text) }, ...rest] : parts;
 }
 
 function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {

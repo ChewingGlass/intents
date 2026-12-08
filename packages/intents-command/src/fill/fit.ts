@@ -64,6 +64,16 @@ function answers(applied: Applied | null, service: CommandService): Promise<bool
   );
 }
 
+/// Whether a whole command fits: an implementation applies to it, and each of its reads answers.
+export async function commandFits(
+  parsed: Parsed,
+  context: CommandContext,
+  service: CommandService,
+  feePayer: string
+): Promise<boolean> {
+  return answers(await appliedCommand(parsed, context, service, feePayer), service);
+}
+
 /// The keys of the option's choices that fit: one `matches` call for each choice, then one batch for
 /// the reads of every choice that applies.
 async function fittingChoices(

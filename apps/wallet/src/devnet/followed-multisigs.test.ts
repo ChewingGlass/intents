@@ -16,6 +16,8 @@ const read: MultisigReading = {
   address: OPS,
   vault: VAULT,
   members: [VAULT, BOB],
+  voters: [VAULT, BOB],
+  executors: [VAULT, BOB],
   threshold: 1,
   holdings: [],
   proposals: [],

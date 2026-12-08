@@ -16,6 +16,8 @@ const ops = {
   address: OPS,
   vault: VAULT,
   members: [VAULT],
+  voters: [VAULT],
+  executors: [VAULT],
   threshold: 1,
   holdings: [],
   proposals: [],

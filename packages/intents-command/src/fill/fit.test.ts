@@ -1,6 +1,7 @@
 import type { BatchedRead, InterfaceDefinition, LabelEntry } from "@sdp/intents-client/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Offered } from "#/model/offered";
+import type { Multisig } from "#/model/wallet";
 import { parse } from "#/parse";
 import { hintAt } from "#/suggest";
 import { IMPLEMENTATION_DOCUMENTS, OFFERED, testContext } from "#/test/definitions";
@@ -10,8 +11,9 @@ import {
   type TestImplementation,
   testCommandService,
 } from "#/test/service";
+import { BOB } from "#/test/wallet";
 import { wordsOf } from "#/words";
-import { fitOf, fitPlacement, fitsOf, needsFit, problemAfterFit } from "./fit";
+import { commandFits, fitOf, fitPlacement, fitsOf, needsFit, problemAfterFit } from "./fit";
 import { prepare } from "./prepare";
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
@@ -128,5 +130,43 @@ describe("fitOf", () => {
 
     expect(fit).toEqual({ kind: "one", key: "venue", value: "Orca SOL/devUSDC" });
     expect(placement?.text).toBe(`${SWAP_INPUTS} venue orca sol/devusdc ${MINIMUM}`);
+  });
+});
+
+describe("commandFits", () => {
+  const team: Multisig = {
+    name: "team",
+    // biome-ignore lint/security/noSecrets: a public devnet address.
+    address: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+    vault: BOB,
+    threshold: 1,
+    holdings: [],
+    proposals: [{ index: 3, description: "token transfer", approvals: [] }],
+  };
+  const context = testContext({ multisigs: [team] }, { kind: "multisig", name: "team" });
+  const fits = (text: string) =>
+    commandFits(parse(wordsOf(text), context), context, testCommandService, FEE_PAYER);
+  const vote = (name: string, extra: Partial<TestImplementation>): TestImplementation => ({
+    id: `chewing.glass/squads.v4.${name}`,
+    version: "1.0.0",
+    implements: `chewing.glass/multisig.${name}@^1`,
+    ...extra,
+  });
+
+  it("fits a command whose implementation applies and whose reads answer", async () => {
+    const stored = { stored: "chewing.glass/squads.v4.storedIntent@^2" };
+    resetService([vote("approve", { reads: stored }), vote("reject", {})]);
+
+    expect(await fits("approve transaction #3")).toBe(false);
+    serviceState.answers = () => true;
+    expect(await fits("approve transaction #3")).toBe(true);
+    expect(await fits("reject transaction #3")).toBe(true);
+  });
+
+  it("does not fit a command that no implementation applies to", async () => {
+    const config = { account: "{accounts.transaction}", owner: BOB, discriminator: "00" };
+    resetService([vote("approveConfig", { applies: [config] })]);
+
+    expect(await fits("approve change #3")).toBe(false);
   });
 });

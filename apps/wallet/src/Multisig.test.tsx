@@ -1,5 +1,7 @@
+import { short } from "@sdp/intents-command/model/addresses";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -8,6 +10,9 @@ import { testWallet } from "@/test/wallet";
 
 vi.mock("@/Intent", () => ({ IntentPanel: () => null }));
 vi.mock("@/devnet/scope", () => ({ SCOPE_MODE_LABEL: {} }));
+vi.mock("@/devnet/session-context", () => ({
+  useSession: () => ({ bunker: { relay: { feePayer: VAULT } } }),
+}));
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const OPS = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
@@ -19,6 +24,8 @@ describe("the multisig page", () => {
       address: OPS,
       vault: BOB,
       members: [VAULT],
+      voters: [VAULT],
+      executors: [VAULT],
       threshold: 1,
       holdings: [],
       proposals: [],
@@ -51,5 +58,57 @@ describe("the multisig page", () => {
 
     expect(markup).toMatch(/<h1[^>]*>Ops<\/h1>/);
     expect(markup).toContain("ops vault");
+  });
+
+  it("names each address of a proposal by the book, in full, with a copy button", () => {
+    const proposal = {
+      index: 3,
+      transaction: VAULT,
+      status: "active",
+      description: `send 0.001 SOL to ${short(BOB)}`,
+      addresses: [VAULT, BOB],
+      approvals: [],
+    };
+    const ops = {
+      name: "Ops",
+      address: OPS,
+      vault: VAULT,
+      members: [VAULT],
+      voters: [VAULT],
+      executors: [VAULT],
+      threshold: 1,
+      holdings: [],
+      proposals: [proposal],
+    };
+    const wallet = testWallet({
+      offered: OFFERED,
+      book: [
+        { name: "Ops", address: OPS, kind: "multisig" },
+        { name: "solflare-main", address: BOB, kind: "wallet" },
+      ],
+      multisigs: [ops],
+    });
+    const context = {
+      wallet,
+      offered: OFFERED,
+      scope: { kind: "wallet" as const },
+      matches: new Map(),
+      fits: new Map(),
+      recent: [],
+    };
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <MultisigPage
+          developer={false}
+          wallet={wallet}
+          onLanded={() => undefined}
+          multisig={ops}
+          commands={{ context, onStart: () => undefined }}
+        />
+      </QueryClientProvider>
+    );
+
+    expect(markup).toContain("#3 <span>Send 0.001 SOL to </span><span>solflare-main</span>");
+    expect(markup).not.toContain(short(BOB));
   });
 });

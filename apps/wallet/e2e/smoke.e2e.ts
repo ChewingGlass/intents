@@ -1,3 +1,5 @@
+import type { Locator } from "@playwright/test";
+
 import { addressesIn, expect, test } from "./wallet";
 
 const RECIPIENT = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
@@ -86,6 +88,43 @@ test("a multisig page shows its book label and builds a proposal", async ({ wall
   await expect(preview).toContainText(`of ${label}`);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByText(/refused/i)).toHaveCount(0);
+});
+
+test("a proposal's vote button writes its command and previews it (lands nothing)", async ({
+  wallet,
+}) => {
+  const { page, command } = wallet;
+  await wallet.open("#wallet");
+
+  const multisigs = page.getByRole("navigation", { name: "Main" }).locator('a[href^="#ms-"]');
+  await expect(multisigs.first()).toBeVisible();
+  const hashes = await multisigs.evaluateAll((links) =>
+    links.map((link) => link.getAttribute("href"))
+  );
+  const votes = page
+    .getByRole("list", { name: "Proposals" })
+    .getByRole("button", { name: /^(Approve|Reject|Execute)\b/ });
+
+  for (const hash of hashes) {
+    await wallet.open(hash ?? "#wallet");
+    await expect(page.getByRole("region", { name: "Summary" })).toBeVisible();
+    const shown = (locator: Locator, timeout: number) =>
+      locator.waitFor({ timeout }).then(
+        () => true,
+        () => false
+      );
+    if (!(await shown(page.getByRole("list", { name: "Proposals" }), 20_000))) continue;
+    if (!(await shown(votes.first(), 30_000))) continue;
+
+    const label = ((await votes.first().textContent()) ?? "").trim();
+    await votes.first().click();
+    await expect(command).toHaveValue(new RegExp(`^${label.toLowerCase()}\\b.* #\\d+$`));
+    await wallet.ready();
+    expect(wallet.errors).toEqual([]);
+    return;
+  }
+
+  test.skip(true, "No followed multisig has a proposal that the vault can vote on");
 });
 
 test("the command bar keeps the caret in a list slot and completes with Tab", async ({

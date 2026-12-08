@@ -3,8 +3,9 @@
 // the display does not render (`DESIGN.md`, 4.7.1). The read says whether the intent builds the
 // stored instructions and is what the stored checks verify (spec 1.11). Only a match names the
 // transaction by the intent. Otherwise the text says that the transaction only states it. A vote's
-// own text renders the whole intent. A transaction never changes after the multisig stores it, so
-// the page keeps each answer it reads.
+// own text renders the whole intent. A read takes no label hints, so the display prints addresses
+// short, and the intent's input addresses let the page name each by the vault's book. A transaction
+// never changes after the multisig stores it, so the page keeps each answer it reads.
 
 import { words } from "@sdp/intents-command/model/inputs";
 import type { Offered } from "@sdp/intents-command/model/offered";
@@ -12,14 +13,25 @@ import { z } from "zod";
 
 import { DevnetError } from "@/devnet/errors";
 import { offeredRead, readAny } from "@/devnet/reads";
+import { inputAddresses } from "@/names";
 
-const OUTSIDE_REGISTRY = "a transaction proposed outside the registry";
+/// What a stored transaction does in words, and the addresses that the words may print short.
+export interface StoredDescription {
+  text: string;
+  addresses: string[];
+}
+
+const OUTSIDE_REGISTRY: StoredDescription = {
+  text: "a transaction proposed outside the registry",
+  addresses: [],
+};
 
 const StoredIntent = z.object({
   interface: z.string(),
   display: z.string().nullable(),
   matches: z.boolean().nullable(),
   unchecked: z.string().optional(),
+  inputs: z.record(z.string(), z.unknown()).optional(),
 });
 
 /// The name of a stored transaction by the intent that its check states.
@@ -36,7 +48,7 @@ function named(stored: z.infer<typeof StoredIntent>): string {
   }
 }
 
-const descriptions = new Map<string, string>();
+const descriptions = new Map<string, StoredDescription>();
 
 /// "chewing.glass/token.transfer@1.0.0" as "token transfer".
 function interfaceWords(reference: string): string {
@@ -56,14 +68,15 @@ async function described(
   multisig: string,
   index: bigint,
   offered: Offered | null
-): Promise<string> {
+): Promise<StoredDescription> {
   const read = offeredRead(offered, "multisig.storedIntent");
   if (read === null) return OUTSIDE_REGISTRY;
 
   const inputs = { multisig, transactionIndex: index.toString() };
   try {
     const outputs = await readAny(read, inputs);
-    return named(StoredIntent.parse(outputs.intent));
+    const stored = StoredIntent.parse(outputs.intent);
+    return { text: named(stored), addresses: inputAddresses(stored.inputs ?? {}) };
   } catch (error) {
     if (unchecked(error)) return OUTSIDE_REGISTRY;
 
@@ -77,7 +90,7 @@ export async function storedDescription(
   index: bigint,
   transaction: string,
   offered: Offered | null
-): Promise<string> {
+): Promise<StoredDescription> {
   const kept = descriptions.get(transaction);
   if (kept !== undefined) return kept;
 
