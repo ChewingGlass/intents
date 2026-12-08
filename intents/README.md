@@ -63,6 +63,13 @@ cargo test -p registry -p bunker
 cargo clippy -p sdp-intents-program-testing --all-targets --all-features -- -D warnings
 ```
 
+The Kani harnesses of the registry's stored-check compare and signature check run in under a
+minute. They need Kani 0.68 (`cargo install --locked kani-verifier@0.68.0 && cargo kani setup`):
+
+```sh
+cargo kani -p registry -Z stubbing
+```
+
 Run the end-to-end scripts from `intents/`. The command starts a new surfnet that forks mainnet for
 each script, places the programs, runs the script, and stops everything. With `pasta` and
 `unshare`, each script runs in its own network namespace, so the scripts run at the same time and

@@ -25,6 +25,8 @@ mod guards;
 mod nested;
 mod position;
 mod program_recipe;
+#[cfg(kani)]
+mod proofs;
 mod registry;
 mod remote_recipe;
 mod roles;

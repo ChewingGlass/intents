@@ -94,7 +94,7 @@ dead_code = "warn"
 # `deny`, not `forbid`: one test builds account views over its own buffers, which only an unsafe
 # constructor can do, and allows it there.
 unsafe_code = "deny"
-unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("idl-build", "custom-heap", "custom-panic", "anchor-debug", "cpi", "no-log-ix-name"))'] }
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))', 'cfg(feature, values("idl-build", "custom-heap", "custom-panic", "anchor-debug", "cpi", "no-log-ix-name"))', 'cfg(kani)'] }
 
 # Not `mem_forget`: the `wincode::SchemaRead` derive of Anchor expands to `mem::forget` in each program.
 [workspace.lints.clippy]

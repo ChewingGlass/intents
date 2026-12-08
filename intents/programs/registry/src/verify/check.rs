@@ -92,17 +92,26 @@ pub fn authorize_intent(
 ) -> Result<()> {
     let form = SignedForm::parse(args.envelope).map_err(|_| RegistryError::BadEnvelope)?;
     let part = checked_part(accounts, passed, args.check, unchecked)?;
-    let text = [part.text.as_bytes(), args.suffix];
-    let preamble = form.preamble(&args.owner.to_bytes(), &text).map_err(|_| RegistryError::BadEnvelope)?;
-    let [domain, wire, length] = preamble.pieces();
-    brine_ed25519::verify_strict(
-        &args.owner,
-        &args.signature,
-        &[domain, wire, length, part.text.as_bytes(), args.suffix],
-    )
-    .map_err(|_| RegistryError::WrongAuthorization)?;
+    verify_signed(&form, &args.owner, &args.signature, part.text.as_bytes(), args.suffix)?;
 
     part.guards.map_or(Ok(()), |guards| returned(&guards, &[]))
+}
+
+/// The owner signed `part`, then `suffix`, as they are or inside the off-chain message that `form` heads.
+/// `proofs.rs` checks it. It is inlined, so the handler pays no extra call.
+#[inline(always)]
+pub(super) fn verify_signed(
+    form: &SignedForm<'_>,
+    owner: &Address,
+    signature: &[u8; 64],
+    part: &[u8],
+    suffix: &[u8],
+) -> core::result::Result<(), RegistryError> {
+    let preamble = form.preamble(&owner.to_bytes(), &[part, suffix]).map_err(|_| RegistryError::BadEnvelope)?;
+    let [domain, wire, length] = preamble.pieces();
+
+    brine_ed25519::verify_strict(owner, signature, &[domain, wire, length, part, suffix])
+        .map_err(|_| RegistryError::WrongAuthorization)
 }
 
 /// The most return data that a program can set.
@@ -371,10 +380,7 @@ impl SpanBuild<'_> {
                 require!(built.len() == hashed.num_instructions, RegistryError::WrongSegmentLayout);
 
                 let section = section(built, passed)?;
-                require!(
-                    anchor_lang::sha256(&section) == hashed.instructions_hash,
-                    RegistryError::WrongInstructionsHash
-                );
+                hashed.check_section(&section)?;
                 require!(
                     hashed.signers.iter().all(|signer| signs(built, passed, signer)),
                     RegistryError::UnsignedBuilderSigner

@@ -43,6 +43,17 @@ pub struct Hashed {
     pub outputs: Vec<u8>,
 }
 
+impl Hashed {
+    /// The section must hash to the builder's hash. `proofs.rs` checks it. It is inlined, so the
+    /// callers pay no extra call.
+    #[inline(always)]
+    pub(super) fn check_section(&self, section: &[u8]) -> Result<()> {
+        require!(anchor_lang::sha256(section) == self.instructions_hash, RegistryError::WrongInstructionsHash);
+
+        Ok(())
+    }
+}
+
 /// Calls the builder. `chain` holds the implementation's accounts, then the accounts of the builder's last
 /// round. `stated_build` is the stated intent's build, which the builder names as `{builder.intent}`.
 pub fn call<'a>(
@@ -92,7 +103,7 @@ pub(crate) fn call_with<'a>(
 /// The built span must hash to the builder's hash, with the builder's roles.
 pub fn verify(hashed: &Hashed, sysvar: &SysvarInstructions, builder_roles: &[u8], built: &Range<usize>) -> Result<()> {
     let section = instruction_section(sysvar, built.clone(), builder_roles)?;
-    require!(anchor_lang::sha256(&section) == hashed.instructions_hash, RegistryError::WrongInstructionsHash);
+    hashed.check_section(&section)?;
 
     let signs = |signer: &sdp_intents_spec::Address| {
         built.clone().any(|position| {

@@ -293,10 +293,7 @@ impl Part<'_> {
                 require!(hashed.signers.is_empty(), RegistryError::UnexpectedSigner);
 
                 let section = section(built, accounts)?;
-                require!(
-                    anchor_lang::sha256(&section) == hashed.instructions_hash,
-                    RegistryError::WrongInstructionsHash
-                );
+                hashed.check_section(&section)?;
             }
             RecipeKind::Remote
             | RecipeKind::RemoteTransaction
