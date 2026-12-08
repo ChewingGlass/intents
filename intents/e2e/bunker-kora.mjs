@@ -195,7 +195,7 @@ async function refused(label, run, expectedCode = null) {
   if (expectedCode !== null) {
     expect(
       error.message.includes(`custom program error: ${expectedCode}`),
-      "the expected onchain check rejects the call"
+      `the expected onchain check rejects the call: ${error.message}`
     );
   }
 
@@ -299,10 +299,13 @@ await refused("the program rejects text that the registry did not render", async
   koraDirect(await prepare(() => {}, request, (text) => text.replace("transfer 0.001 SOL", "transfer 0.002 SOL"))),
   AUTHORIZATION_ERROR
 );
+// The relay's fee payer signs, so the registry would refuse it as a payer before it checks the
+// text. Another address reaches the text check.
+const stranger = (await textSigner()).address;
 await refused("the program rejects a changed input account", async () =>
   koraDirect(await prepare((call) => {
     for (const account of call.instructions.at(-1).accounts) {
-      if (account.address === recipient.address) account.address = fee.recipient;
+      if (account.address === recipient.address) account.address = stranger;
     }
   })), AUTHORIZATION_ERROR
 );
@@ -351,17 +354,20 @@ await refused(
   async () => koraDirect(await prepare((call) => setRentCap(call, 1n), rentRequest)),
   AUTHORIZATION_ERROR
 );
+// A zero cap prints no rent line, so the text that the owner signs leaves the line out. The
+// commitment line binds the check's bytes, and the cap with them, so the registry refuses the text
+// before the account creation runs.
 await refused(
-  "the signed rent cap bounds account creation",
+  "the commitment binds the signed rent cap",
   async () =>
     koraDirect(
       await prepare(
         (call) => setRentCap(call, 0n),
         rentRequest,
-        (text) => text.replace(/\nRent: up to [\d.]+ SOL from /, "\nRent: up to 0 SOL from ")
+        (text) => text.replace(/\nRent: up to [\d.]+ SOL from [^\n]+\n/, "\n")
       )
     ),
-  "0x179d"
+  AUTHORIZATION_ERROR
 );
 const rentBefore = await balance(bunker.vault);
 const payerBefore = await balance(fee.feePayer);

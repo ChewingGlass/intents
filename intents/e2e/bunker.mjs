@@ -6,7 +6,7 @@
 //
 // It sends 1 USDC from the vault to bob, then shows the bunker refuse other text and a replay.
 
-import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
+import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, pause, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = "http://127.0.0.1:8787";
@@ -26,9 +26,9 @@ const setup = await call(SERVICE, "/v1/wallets", {
 if (setup.transaction) {
   await call(WALLET, "/send", { message: setup.transaction.messageBytes, presigned: [] });
 }
-await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (wallet) => wallet.walletRegistered, { attempts: 40, intervalMs: 100 });
+const opened = await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (wallet) => wallet.walletRegistered, { attempts: 40, intervalMs: 100 });
 
-console.log(`owner ${owner}, vault ${bunker.vault}, lane 0 nonce ${bunker.lanes[0].nonce}`);
+console.log(`owner ${owner}, vault ${bunker.vault}, lane 0 nonce ${opened.lanes[0].nonce}`);
 
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
@@ -51,7 +51,18 @@ const transfer = {
 /// the payer's wallet sends the transaction that carries the signature. A test changes what reaches
 /// the bunker by editing `progress`, as a lying service or caller could: `edit` rewrites the call's
 /// text, `signer` signs in place of the owner, and `started` replays an earlier answer.
-async function send({ request = transfer, edit = (call) => call, signer = ownerKey, started = null } = {}) {
+async function send(options = {}) {
+  return sendOnce(options).catch(async (error) => {
+    if (options.started || !error.message.includes(STALE_NONCE)) throw error;
+
+    // The service can plan with a lane's old nonce for a moment after /v1/bunker reads the new one.
+    console.log("  the service planned with a nonce that its lane left; planning again");
+    await pause(1000);
+    return sendOnce(options);
+  });
+}
+
+async function sendOnce({ request = transfer, edit = (call) => call, signer = ownerKey, started = null } = {}) {
   started ??= await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker" } });
   const [step] = started.next.steps;
   const progress = structuredClone(started.progress);
@@ -73,7 +84,8 @@ async function send({ request = transfer, edit = (call) => call, signer = ownerK
 async function nextNonce(text) {
   const [, lane, used] = /\nNonce: (\d)-(\w+)\n/.exec(text) ?? [];
 
-  await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (bunker) => bunker.lanes[Number(lane)].nonce !== used, { attempts: 20, intervalMs: 250 });
+  const moved = await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (bunker) => bunker.lanes[Number(lane)].nonce !== used, { attempts: 40, intervalMs: 250 });
+  expect(moved !== undefined, `the service reads that lane ${lane} moved past ${used}`);
 }
 
 /// The registry rejects a signature that does not match the canonical message.
@@ -88,7 +100,11 @@ console.log(`  text: ${first.text}`);
 console.log(`  landed: ${first.sent.signature}`);
 expect((await tokenAmount(rpc, bob, USDC)) - bobBefore === 1_000_000n, "bob holds 1 USDC more");
 expect((await tokenAmount(rpc, bunker.vault, USDC)) === 9_000_000n, "the vault holds 9 USDC");
-expect(!first.text.includes((await call(SERVICE, `/v1/bunker/${owner}`)).lanes[0].nonce), "the text moves its lane");
+const moved = await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (read) => !first.text.includes(read.lanes[0].nonce), {
+  attempts: 40,
+  intervalMs: 250,
+});
+expect(moved !== undefined, "the text moves its lane");
 
 console.log("the bunker refuses other text");
 const other = await send({ edit: (call) => ({ ...call, text: call.text.replace("transfer 1 ", "transfer 2 ") }) }).then(

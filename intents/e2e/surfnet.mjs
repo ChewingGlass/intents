@@ -161,6 +161,12 @@ export async function registerBunkerWithLocalPayer(service, owner) {
   if (setup.transaction !== null) {
     await call(wallet, "/send", { message: setup.transaction.messageBytes });
   }
+
+  const registered = await poll(() => call(service, `/v1/bunker/${owner}`), (bunker) => bunker.walletRegistered, {
+    attempts: 40,
+    intervalMs: 100,
+  });
+  if (registered === undefined) throw new Error("The service does not read the bunker's registration.");
 }
 
 /// A new Ed25519 key that stands in for a browser wallet, which signs bytes and text only.

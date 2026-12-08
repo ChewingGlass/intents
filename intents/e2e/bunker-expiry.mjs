@@ -26,7 +26,7 @@ const request = {
 async function refused(label, work, expected = null) {
   const error = await work().then(() => null, (error) => error);
   expect(error !== null, label);
-  if (expected !== null) expect(error.message.includes(expected), "the onchain expiry policy rejects the message");
+  if (expected !== null) expect(error.message.includes(expected), `the onchain expiry policy rejects the message: ${error.message}`);
 }
 
 const settingsPath = `/v1/wallets/${bunker.vault}/settings`;
@@ -40,20 +40,34 @@ async function saveSettings(prepared, signer = owner) {
   return call(SERVICE, settingsPath, { kind: "submit", authorization: prepared.authorization, signature });
 }
 
+/// The window line of a bunker text, as `MessageWindow::text` writes it.
+function windowLine(from, to) {
+  const at = (seconds) => new Date(Number(seconds) * 1000).toISOString().slice(0, 19).split("T");
+  const [[fromDate, fromTime], [toDate, toTime]] = [at(from), at(to)];
+
+  return fromDate === toDate
+    ? `Valid: ${fromDate} ${fromTime} to ${toTime} UTC`
+    : `Valid: ${fromDate} ${fromTime} to ${toDate} ${toTime} UTC`;
+}
+
+/// The unsigned execute ends with the issue time, the lane, and the lane's nonce.
+const ISSUED_AT_FROM_END = 8 + 1 + 32;
+
 async function transaction(source = request, age = 0) {
   const started = await call(SERVICE, "/v1/intents", source);
   const [step] = started.next.steps;
   const progress = structuredClone(started.progress);
   progress.execution = { type: "wallet" };
-  const callData = progress.steps[step.name].attempt.value.call;
+  const text = progress.steps[step.name].attempt.value;
+  const callData = text.call;
   if (age !== 0) {
     const instruction = callData.instructions.at(-1);
     const bytes = Buffer.from(instruction.data, "base64");
-    const issuedAt = bytes.readBigUInt64LE(bytes.length - 8) - BigInt(age);
-    bytes.writeBigUInt64LE(issuedAt, bytes.length - 8);
+    const at = bytes.length - ISSUED_AT_FROM_END;
+    const issuedAt = bytes.readBigUInt64LE(at) - BigInt(age);
+    bytes.writeBigUInt64LE(issuedAt, at);
     instruction.data = bytes.toString("base64");
-    const utc = new Date(Number(issuedAt) * 1000).toISOString().replace(".000Z", "Z");
-    callData.text = callData.text.replace(/Valid from: [^\n]+/, `Valid from: ${utc}`);
+    callData.text = callData.text.replace(/^Valid: .+ UTC$/m, windowLine(issuedAt, text.expiresAt));
   }
   const signature = await owner.signText(callData.text);
   const completed = await call(SERVICE, "/v1/intents/continue", { progress, signatures: [signature] });
@@ -79,8 +93,9 @@ await refused("requests cannot exceed the default cap", () => call(SERVICE, "/v1
   { ...request, options: { validForSeconds: 86400 } }));
 await refused("the program rejects a signed window above the cap without the gateway", async () =>
   simulateDirect(await transaction(request, 600)), INVALID_WINDOW);
+// The bunker allows a start up to CLOCK_SKEW_SECONDS (30) ahead of its clock.
 await refused("the program rejects a signed start in the future", async () =>
-  simulateDirect(await transaction(request, -30)), INVALID_WINDOW);
+  simulateDirect(await transaction(request, -120)), INVALID_WINDOW);
 const pendingDefault = await transaction();
 const day = await prepareSettings(86400);
 expect(day.text.includes("86400 seconds") && day.text.includes(bunker.vault), "settings text binds the cap and vault");
