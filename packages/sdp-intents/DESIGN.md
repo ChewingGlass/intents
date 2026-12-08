@@ -1194,6 +1194,7 @@ The owner signs the text and sends its signature to `continue`.
 **Signed forms.** The owner signs the raw text, or a Solana off-chain message v0 or v1 whose content is the text, as a wallet does for a Ledger.
 The request then carries the message's header (`signedForm`: version, application domain, format and signers), never the text.
 The bunker program and the registry rebuild the message around the text that they render, and require that the signers name the owner and that the version, the format and the length are ones the spec defines (`bunker-text/src/offchain.rs`).
+Format 0 admits printable ASCII and line feeds, as the Ledger app checks it. The strict spec admits only `0x20..=0x7e`, but the format byte is only a display hint.
 The leading `0xff` stops a runtime from reading the message as a transaction, and the signed content is still exactly the text, so the header adds no trust.
 With relay execution, the service builds, validates, signs through Kora, and submits the transaction itself.
 It records the submission and advances the flow. The response includes `transactions: [{ step, signature }]`.

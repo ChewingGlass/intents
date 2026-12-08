@@ -58,7 +58,7 @@ pub const EXTENDED_MESSAGE_MAX: usize = 65535;
 /// The v0 content formats.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MessageFormat {
-    /// Only the bytes `0x20..=0x7e`. A line feed is outside it.
+    /// Printable ASCII and line feeds, as the Ledger app checks it, not the strict spec. The format is a display hint.
     RestrictedAscii,
     LimitedUtf8,
     ExtendedUtf8,
@@ -92,7 +92,7 @@ impl MessageFormat {
     fn admits(self, message_len: usize, content: &[&[u8]]) -> bool {
         match self {
             Self::RestrictedAscii => {
-                message_len <= LIMITED_MESSAGE_MAX && content.iter().all(|piece| piece.iter().all(is_restricted_ascii))
+                message_len <= LIMITED_MESSAGE_MAX && content.iter().all(|piece| piece.iter().all(is_ledger_ascii))
             }
             Self::LimitedUtf8 => message_len <= LIMITED_MESSAGE_MAX && is_utf8(content),
             Self::ExtendedUtf8 => message_len <= EXTENDED_MESSAGE_MAX && is_utf8(content),
@@ -108,8 +108,9 @@ impl MessageFormat {
     }
 }
 
-fn is_restricted_ascii(byte: &u8) -> bool {
-    (0x20..=0x7e).contains(byte)
+/// Printable ASCII or a line feed, as `is_data_ascii` in the Ledger app's `libsol/string_utils.c`.
+fn is_ledger_ascii(byte: &u8) -> bool {
+    *byte == b'\n' || (0x20..=0x7e).contains(byte)
 }
 
 /// A piece that splits a character is refused, though the whole content is UTF-8.
@@ -120,7 +121,7 @@ fn is_utf8(content: &[&[u8]]) -> bool {
 /// Whether a hardware wallet shows `text` itself. The Ledger Solana app shows printable ASCII and
 /// line feeds, and shows any other text only as its hash.
 pub fn hardware_wallet_shows(text: &str) -> bool {
-    text.bytes().all(|byte| byte == b'\n' || is_restricted_ascii(&byte))
+    text.bytes().all(|byte| is_ledger_ascii(&byte))
 }
 
 /// The keys that an envelope names as its signers. There is at least one.

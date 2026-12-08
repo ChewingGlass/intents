@@ -104,6 +104,25 @@ test("a v0 or v1 envelope of the text reads back its header", async () => {
   );
 });
 
+test("v0 format 0 holds ASCII and line feeds, as the Ledger app checks it", async () => {
+  const signer = await owner();
+  const module = await verifier;
+  const signed = await signedBy(signer, v0([signer.account.publicKey], TEXT, 0));
+  const read = await module.ownerSignature(signer.account, TEXT, signed);
+  assert.equal(read.signedForm.kind === "offchainV0" && read.signedForm.format, 0);
+
+  for (const text of ["tab\there", "carriage\rreturn", "caf\u00e9"]) {
+    await assert.rejects(
+      module.ownerSignature(
+        signer.account,
+        text,
+        await signedBy(signer, v0([signer.account.publicKey], text, 0))
+      ),
+      refusal("an off-chain message v0 in format 0 (restricted ASCII) that its text does not fit")
+    );
+  }
+});
+
 test("a text beyond ASCII and line feeds is not hardware readable", async () => {
   const signer = await owner();
   const text = "send 1 café";
@@ -151,9 +170,9 @@ test("a version, format or layout that the spec does not define is refused", asy
     module.ownerSignature(
       signer.account,
       TEXT,
-      await sign(v0([signer.account.publicKey], TEXT, 0))
+      await sign(v0([signer.account.publicKey], TEXT, 3))
     ),
-    refusal("an off-chain message v0 in format 0 (restricted ASCII) that its text does not fit")
+    refusal("an off-chain message v0 in format 3")
   );
   await assert.rejects(
     module.ownerSignature(signer.account, TEXT, await sign(badLength)),

@@ -117,7 +117,8 @@ fn a_header_must_name_its_signers_exactly() {
     assert!(SignedForm::parse(&v0_wire(&DOMAIN, MessageFormat::LimitedUtf8, &[OTHER, OWNER, OWNER])).is_ok());
 }
 
-/// A line feed is outside format 0, and formats 0 and 1 hold at most 1232 bytes in all.
+/// Format 0 holds printable ASCII and line feeds, as the Ledger app checks it, and formats 0 and 1
+/// hold at most 1232 bytes in all.
 #[test]
 fn the_text_must_fit_the_format() {
     let wires = [MessageFormat::RestrictedAscii, MessageFormat::LimitedUtf8, MessageFormat::ExtendedUtf8]
@@ -128,7 +129,10 @@ fn the_text_must_fit_the_format() {
     let longer = "a".repeat(LIMITED_MESSAGE_MAX - 84);
 
     assert!(fits(&ascii, "send 1 USDC"));
-    assert!(!fits(&ascii, TEXT));
+    assert!(fits(&ascii, TEXT));
+    for refused in ["tab\there", "carriage\rreturn", "nul\0byte", "delete\u{7f}", "caf\u{e9}"] {
+        assert!(!fits(&ascii, refused), "{refused:?}");
+    }
     assert!(fits(&limited, "caf\u{e9}\n"));
     assert!(fits(&limited, &longest));
     assert!(!fits(&limited, &longer));

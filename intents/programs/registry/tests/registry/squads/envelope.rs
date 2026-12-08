@@ -60,16 +60,17 @@ fn a_bunker_runs_a_text_signed_raw_or_in_an_offchain_message() {
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 
-    for version in [0, 1] {
+    for version in ["v0 format 1", "v0 format 0", "v1"] {
         let VotingBunker { mut setup, owner, relayer, call } = voting_bunker().unwrap();
         let key = owner.pubkey().to_bytes();
         let envelope = match version {
-            0 => v0_wire(&[2; 32], MessageFormat::LimitedUtf8, &[key, [0xff; 32]]),
+            "v0 format 1" => v0_wire(&[2; 32], MessageFormat::LimitedUtf8, &[key, [0xff; 32]]),
+            "v0 format 0" => v0_wire(&[2; 32], MessageFormat::RestrictedAscii, &[key]),
             _ => v1_wire(&[key]),
         };
 
         send_enveloped(&mut setup, &owner, &relayer, &call, &envelope, &call.text).unwrap();
-        assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED), "v{version}");
+        assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED), "{version}");
     }
 }
 

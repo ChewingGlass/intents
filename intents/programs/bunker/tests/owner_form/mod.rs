@@ -10,6 +10,8 @@ pub enum OwnerForm {
     Raw,
     /// v0 in format 1, which names another signer before the owner.
     OffchainV0,
+    /// v0 in format 0. The text's line feeds pass, as the Ledger app checks format 0.
+    OffchainV0Ascii,
     OffchainV1,
     /// v0 of the text with one more character, which the program does not render.
     OtherText,
@@ -24,12 +26,13 @@ pub struct OwnerSigned {
 }
 
 impl OwnerForm {
-    pub const ALL: [Self; 5] = [Self::Raw, Self::OffchainV0, Self::OffchainV1, Self::OtherText, Self::OwnerNotNamed];
+    pub const ALL: [Self; 6] =
+        [Self::Raw, Self::OffchainV0, Self::OffchainV0Ascii, Self::OffchainV1, Self::OtherText, Self::OwnerNotNamed];
 
     /// The bunker's error for a text signed in this form, or `None` when the text runs.
     pub fn refusal(self) -> Option<Option<u32>> {
         match self {
-            Self::Raw | Self::OffchainV0 | Self::OffchainV1 => None,
+            Self::Raw | Self::OffchainV0 | Self::OffchainV0Ascii | Self::OffchainV1 => None,
             Self::OtherText => Some(Some(6002)),
             Self::OwnerNotNamed => Some(Some(6013)),
         }
@@ -43,6 +46,7 @@ impl OwnerForm {
                 return OwnerSigned { envelope: Vec::new(), signature: owner.sign_message(text.as_bytes()).into() }
             }
             Self::OffchainV0 => (v0_wire(&[1; 32], MessageFormat::LimitedUtf8, &[other, key]), text.to_owned(), key),
+            Self::OffchainV0Ascii => (v0_wire(&[1; 32], MessageFormat::RestrictedAscii, &[key]), text.to_owned(), key),
             Self::OffchainV1 => (v1_wire(&[key]), text.to_owned(), key),
             Self::OtherText => (v0_wire(&[1; 32], MessageFormat::LimitedUtf8, &[key]), format!("{text}."), key),
             Self::OwnerNotNamed => (v1_wire(&[other]), text.to_owned(), other),
