@@ -2,12 +2,12 @@
   "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/liquidity.open",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/orca.whirlpools.liquidity.open": ["1.0.2"]
+      "chewing.glass/orca.whirlpools.liquidity.open": ["2.0.0"]
     }
   },
   "reads": [
@@ -26,7 +26,7 @@
     { "name": "slippageBps", "type": "u16", "default": "100" },
     { "name": "minPositionTokens", "type": "u64", "from": "{reads.quote.outputs.minPositionTokens}" }
   ],
-  "outputs": [],
+  "outputs": [{ "name": "planSqrtPrice", "type": "u128" }],
   "display": "Open liquidity position in {inputs.pool} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}, priced from {inputs.lowerPrice} to {inputs.upperPrice}",
   "keywords": ["lp", "provide liquidity", "liquidity", "pool", "market make"],
   "postConditions": [

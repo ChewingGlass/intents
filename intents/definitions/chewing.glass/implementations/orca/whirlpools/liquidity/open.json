@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.open",
-  "version": "1.0.2",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/liquidity.open@^1",
+  "implements": "chewing.glass/liquidity.open@^2",
   "reads": {
     "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.1"
   },
@@ -19,7 +19,7 @@
       "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
     }
   ],
-  "message": "open Orca Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, price range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to pool tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price; receive at least {inputs.minPositionTokens} position tokens",
+  "message": "open Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price, Q64.64 sqrt {outputs.planSqrtPrice}; receive at least {inputs.minPositionTokens} position tokens",
   "recipe": {
     "kind": "program",
     "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",

@@ -111,10 +111,15 @@ fn setup(usdc: u64) -> Result<Setup, String> {
 }
 
 fn intent(interface: &str, implementation: &str, inputs: &str) -> String {
+    let major = match interface {
+        "liquidity.open" | "liquidity.add" => 2,
+        _ => 1,
+    };
+
     format!(
         r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
-             "interface": "chewing.glass/{interface}@^1",
-             "implementation": "chewing.glass/{implementation}@^1",
+             "interface": "chewing.glass/{interface}@^{major}",
+             "implementation": "chewing.glass/{implementation}@^{major}",
              "inputs": {{ {inputs} }},
              "options": {{ "verifyIntent": false }} }}"#
     )
@@ -674,6 +679,19 @@ fn the_whirlpool_program_holds_the_minimums() {
 
     let Err(error) = result else { panic!("the plan holds a minimum above the payment") };
     assert!(format!("{error:?}").contains("6018"), "TokenMinSubceeded: {error:?}");
+}
+
+/// The planner states the price that sets the deposit's bounds, and nothing compares it with the
+/// price when the transaction runs. So the text prints it.
+#[test]
+fn the_open_text_prints_the_plan_price() {
+    let Setup { svm, wallets } = setup(100 * USDC_UNIT).unwrap();
+    let plan = prepare(&svm, &open_documents(&wallets, &Keypair::new().pubkey(), &SOL_AND_USDC).unwrap()).unwrap().plan;
+    let pool = svm.get_account(&SOL_USDC_POOL).unwrap();
+    let sqrt_price = u128::from_le_bytes(pool.data[65..81].try_into().unwrap());
+
+    let expected = format!("bps of plan price, Q64.64 sqrt {sqrt_price}; receive at least ");
+    assert!(plan.message.contains(&expected), "{}", plan.message);
 }
 
 #[test]

@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/liquidity.add",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/orca.whirlpools.liquidity.add": ["1.1.1"]
+      "chewing.glass/orca.whirlpools.liquidity.add": ["2.0.0"]
     }
   },
   "inputs": [
@@ -18,7 +18,7 @@
     { "name": "maxB", "type": "u64", "display": { "amount": { "mint": "{inputs.tokenB}" } } },
     { "name": "slippageBps", "type": "u16", "default": "100" }
   ],
-  "outputs": [],
+  "outputs": [{ "name": "planSqrtPrice", "type": "u128" }],
   "display": "Add liquidity to {inputs.position} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}",
   "keywords": ["lp", "increase liquidity", "top up"],
   "postConditions": [
