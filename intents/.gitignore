@@ -1,6 +1,6 @@
 /target
 /programs/target
-# The mainnet programs that the tests run. `node programs/fetch-programs.mjs` fetches them.
+# The mainnet programs that the tests run. `node programs/tools/fetch-programs.mjs` fetches them.
 /programs/*/fixtures/*.so
 /crates/*/fixtures/*.so
 # The Kora fee payer and API key of one machine. `devnet/local-config.mjs` reads KORA_DIR.

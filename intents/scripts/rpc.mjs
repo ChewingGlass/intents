@@ -7,7 +7,8 @@
 // `DOPPLER=1` or `--doppler` runs the script again under `doppler run`, with the project `intents`
 // and the cluster's config. `DOPPLER_CONFIG` names another config, and `DOPPLER_SCOPE` the folder
 // whose Doppler login or token to use. `resolveUpstream` gives the mainnet RPC that an e2e surfnet
-// forks, from `MAINNET_RPC_URL` and `RPC_KEY`. As a command, it runs another command with the RPC:
+// forks, from `MAINNET_RPC_URL` and `RPC_KEY`. Under Doppler, it reads them from devnet's config.
+// As a command, it runs another command with the RPC:
 //
 //     node scripts/rpc.mjs devnet [--doppler] -- cargo run -p sdp-intents-cli -- apply ...
 
@@ -147,6 +148,7 @@ export async function resolveRpc(cluster) {
 /// The mainnet RPC that a surfnet forks, and its source in words. `E2E_UPSTREAM` is used as it is.
 /// Else `MAINNET_RPC_URL` with `RPC_KEY` is checked as mainnet. Else the public mainnet RPC is used.
 export async function resolveUpstream() {
+  runUnderDoppler("devnet");
   const source = sourceOf("MAINNET_RPC_URL");
   loadEnvLocal();
 
