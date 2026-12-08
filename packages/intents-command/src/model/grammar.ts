@@ -1,6 +1,7 @@
 // An action's command grammar, from its interface's display and input declarations only. The
 // leading words are the verb, and the words between inputs are fillers. The options are the optional
-// and default inputs, each unbound read input, and `via`, which picks the implementation.
+// and default inputs, each lookup input, each unbound read input, and `via`, which picks the
+// implementation.
 
 import type { BoundValue, InterfaceDefinition } from "@sdp/intents-client/service";
 
@@ -161,6 +162,19 @@ function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
   });
 }
 
+/// Each input that a lookup read fills. The person may state it, as for a vault without a lookup.
+function lookupOptions(definition: InterfaceDefinition): OptionStep[] {
+  return definition.inputs.flatMap((input): OptionStep[] => {
+    const role = roleOf(input);
+    const type = slotTypeOf(input);
+    if (role.kind !== "lookup" || type === null) return [];
+
+    const slot = slotStep(input.name, input.name, type);
+    const fallback = `the ${words(role.output)} of the ${words(role.read)} read`;
+    return [{ words: nameWords(input.name), slot, fallback }];
+  });
+}
+
 /// Each read input that the interface leaves unbound, which takes the read interface's default. A
 /// quote's inputs, such as its slippage, change what the quote suggests for a stated bound.
 function readOptions(
@@ -235,6 +249,7 @@ export function phraseOf(
     options: [
       ...inputOptions(definition, named),
       ...statedReadOptions(definition),
+      ...lookupOptions(definition),
       ...readOptions(definition, definitions),
       VIA_OPTION,
     ],

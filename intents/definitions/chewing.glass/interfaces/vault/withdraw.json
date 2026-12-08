@@ -2,26 +2,27 @@
   "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/vault.withdraw",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/jupiter.lend.vault.withdraw": ["1.0.3"],
-      "chewing.glass/kamino.vault.withdraw": ["1.0.3"],
-      "chewing.glass/kamino.lend.vault.withdraw": ["1.3.1"],
-      "chewing.glass/kamino.lend.vault.withdraw.sol": ["1.4.1"],
-      "chewing.glass/ondo.usdy.vault.withdraw": ["1.0.3"],
-      "chewing.glass/hastra.prime.vault.withdraw": ["1.0.3"]
+      "chewing.glass/jupiter.lend.vault.withdraw": ["1.0.4"],
+      "chewing.glass/kamino.vault.withdraw": ["1.0.4"],
+      "chewing.glass/kamino.lend.vault.withdraw": ["1.3.2"],
+      "chewing.glass/kamino.lend.vault.withdraw.sol": ["1.4.2"],
+      "chewing.glass/ondo.usdy.vault.withdraw": ["1.0.4"],
+      "chewing.glass/hastra.prime.vault.withdraw": ["1.0.4"]
     }
   },
   "reads": [
+    {"name": "position", "interface": "chewing.glass/vault.position@^1", "inputs": {"owner": "{inputs.owner}", "vault": "{inputs.vault}"}},
     {"name": "quote", "interface": "chewing.glass/vault.withdraw.quote@^1", "inputs": {"vault": "{inputs.vault}", "asset": "{inputs.asset}", "shares": "{inputs.shares}"}}
   ],
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "vault", "type": "address", "labelKind": "vault" },
-    { "name": "asset", "type": "mint", "labelKind": "mint" },
+    { "name": "asset", "type": "mint", "labelKind": "mint", "from": "{reads.position.outputs.asset}" },
     { "name": "shares", "type": "u64", "display": { "amount": { "mint": "{outputs.shareMint}" } } },
     { "name": "minAmount", "type": "u64", "display": { "amount": { "mint": "{inputs.asset}" } }, "from": "{reads.quote.outputs.minAmount}" }
   ],

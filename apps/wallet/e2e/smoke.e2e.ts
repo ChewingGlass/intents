@@ -5,6 +5,7 @@ import { addressesIn, expect, test } from "./wallet";
 const RECIPIENT = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
 const DEPOSIT = process.env.WALLET_SMOKE_DEPOSIT ?? "deposit 1 usdc into kamino lend usdc";
+const WITHDRAW = process.env.WALLET_SMOKE_WITHDRAW ?? "withdraw all shares from kamino lend usdc";
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
 const VOTE_BUTTON = /^(Approve|Reject|Cancel|Execute)\b/;
@@ -201,6 +202,34 @@ test("a quote suggests the deposit's minimum, and a click accepts it (lands noth
   const row = ((await suggested.locator("span").first().textContent()) ?? "").trim();
   await suggested.click();
   await expect(command).toHaveValue(`${DEPOSIT} ${row} `);
+
+  await wallet.ready();
+  expect(await wallet.signedText()).toMatch(/for at least \S+ of /);
+  expect(wallet.errors).toEqual([]);
+});
+
+test("a withdrawal of all shares finds its asset and suggests its minimum (lands nothing)", async ({
+  wallet,
+}) => {
+  const { page, command } = wallet;
+  await wallet.open("#wallet");
+
+  await wallet.type(`${WITHDRAW} `);
+  const suggested = page.getByRole("option").first();
+  const unheld = page.getByText(/all needs a held token/);
+  await expect(
+    suggested.filter({ hasText: "suggested from the" }).or(unheld).first()
+  ).toBeVisible();
+
+  test.skip(
+    await unheld.isVisible(),
+    "The vault holds no shares of the vault. Set WALLET_SMOKE_WITHDRAW to a vault that it holds."
+  );
+
+  await expect(suggested).toContainText(/^min amount [\d.]+/);
+  const row = ((await suggested.locator("span").first().textContent()) ?? "").trim();
+  await suggested.click();
+  await expect(command).toHaveValue(`${WITHDRAW} ${row} `);
 
   await wallet.ready();
   expect(await wallet.signedText()).toMatch(/for at least \S+ of /);

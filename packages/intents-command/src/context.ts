@@ -1,6 +1,7 @@
 // What a command reads besides its words: the wallet, what the registry offers, where the person
 // acts, and which implementations the service found to apply.
 
+import type { Lookups } from "#/lookups";
 import type { Action } from "#/model/actions";
 import type { ScopeKind } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
@@ -23,6 +24,8 @@ export interface CommandContext<Wallet extends CommandWallet = CommandWallet> {
   fits: ReadonlyMap<string, readonly string[]>;
   /// The quote of each bound that the person states, once the wallet read them.
   quotes: Quotes;
+  /// What the lookup reads found for the command's values, once the wallet read them.
+  lookups: Lookups;
   /// The interfaces that the vault used, the most recent first, which the lists of actions rank first.
   recent: readonly string[];
 }

@@ -1,3 +1,4 @@
+import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
@@ -364,6 +365,7 @@ function walletContext(
     matches: new Map(),
     fits: new Map(),
     quotes: NO_QUOTES,
+    lookups: NO_LOOKUPS,
     recent,
   };
 }

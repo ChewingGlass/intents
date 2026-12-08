@@ -6,21 +6,28 @@ import type { BoundValue, InterfaceDefinition, InterfaceInput } from "@sdp/inten
 export type Input = InterfaceInput;
 
 /// `acting`: the address that acts in the scope. `option`: an optional input or one with a default,
-/// which the person can set after the template.
+/// which the person can set after the template. `lookup`: a read fills an input that the person
+/// could pick, such as a withdrawal's asset, which the vault fixes. The person may state it instead.
 export type Role =
   | { kind: "acting" }
   | { kind: "newKey" }
   | { kind: "read"; read: string; output: string }
+  | { kind: "lookup"; read: string; output: string }
   | { kind: "option"; fallback: BoundValue | null }
   | { kind: "stated" };
 
 const FROM = /^\{reads\.(\w+)\.outputs\.(\w+)\}$/;
+/// The read that suggests each bound that the person states (`DESIGN.md`, 4.21).
+const QUOTE_READ = "quote";
 
 export function roleOf(input: Input): Role {
   if (input.signer === true) return input.new === true ? { kind: "newKey" } : { kind: "acting" };
 
   const [, read, output] = FROM.exec(input.from ?? "") ?? [];
-  if (read !== undefined && output !== undefined) return { kind: "read", read, output };
+  if (read !== undefined && output !== undefined)
+    return input.labelKind === undefined || read === QUOTE_READ
+      ? { kind: "read", read, output }
+      : { kind: "lookup", read, output };
 
   if (input.default !== undefined || input.optional === true)
     return { kind: "option", fallback: input.default ?? null };
@@ -50,6 +57,11 @@ export function referencedInput(reference: string): string | null {
   return /^\{inputs\.(\w+)\}$/.exec(reference)?.[1] ?? null;
 }
 
+/// The output that a reference such as `{outputs.shareMint}` names, or null.
+export function referencedOutput(reference: string): string | null {
+  return /^\{outputs\.(\w+)\}$/.exec(reference)?.[1] ?? null;
+}
+
 export function statedReadInputs(definition: InterfaceDefinition): ReadonlySet<string> {
   const conditions = JSON.stringify(definition.postConditions);
   const related = definition.inputs.flatMap((input) => {
@@ -60,7 +72,7 @@ export function statedReadInputs(definition: InterfaceDefinition): ReadonlySet<s
     related
       .filter(
         ({ input, read }) =>
-          read === "quote" ||
+          read === QUOTE_READ ||
           input.display?.amount !== undefined ||
           (input.type !== "intent" && conditions.includes(`"{inputs.${input.name}}"`))
       )

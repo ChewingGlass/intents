@@ -1,4 +1,5 @@
 import type { CommandContext } from "@sdp/intents-command/context";
+import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import type { Placement } from "@sdp/intents-command/parse";
@@ -44,6 +45,7 @@ export function MultisigPage(props: Props) {
     matches: new Map(),
     fits: new Map(),
     quotes: NO_QUOTES,
+    lookups: NO_LOOKUPS,
     recent: [],
   };
 

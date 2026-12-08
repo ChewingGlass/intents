@@ -1,3 +1,4 @@
+import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import { short } from "@sdp/intents-command/model/addresses";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
@@ -46,6 +47,7 @@ describe("the multisig page", () => {
       matches: new Map(),
       fits: new Map(),
       quotes: NO_QUOTES,
+      lookups: NO_LOOKUPS,
       recent: [],
     };
     const markup = renderToStaticMarkup(
@@ -84,6 +86,7 @@ describe("the multisig page", () => {
         fits: new Map(),
         recent: [],
         quotes: NO_QUOTES,
+        lookups: NO_LOOKUPS,
       };
 
       return renderToStaticMarkup(
@@ -142,6 +145,7 @@ describe("the multisig page", () => {
       matches: new Map(),
       fits: new Map(),
       quotes: NO_QUOTES,
+      lookups: NO_LOOKUPS,
       recent: [],
     };
     const markup = renderToStaticMarkup(

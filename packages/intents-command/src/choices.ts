@@ -1,7 +1,7 @@
 // The values a slot accepts, from its type and label kind only. A mint takes the acting holdings,
 // the live entries of its kind and the organization's mints. An address takes the live entries, the
 // organization's entries and the book's entries of its label kind, or the whole book when it has
-// none. An amount takes `all` of a held mint, and half of it.
+// none. An amount that the action sends takes `all` of a held mint, and half of it.
 
 import type { LabelEntry } from "@sdp/intents-client/service";
 import { type Action, implementationName } from "#/model/actions";
@@ -11,7 +11,8 @@ import { formatAmount, type Holding, unitsText } from "#/model/holdings";
 import { referencedInput } from "#/model/inputs";
 import { liveEntries } from "#/model/live";
 import { type Acting, type CommandContext, liveContext } from "./context";
-import { sendsMint } from "./outflows";
+import { lookedUp } from "./lookups";
+import { sendsMint, spendsAmount } from "./outflows";
 
 export interface Choice {
   /// The word a suggestion inserts.
@@ -113,14 +114,17 @@ function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
   return unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
 }
 
-/// The holding that an amount counts, once the slot of its mint names one.
+/// The holding that an amount counts, once the slot of its mint or a lookup names one.
 export function amountHolding(step: SlotStep, slot: SlotContext): Holding | undefined {
   const unit = step.type.unit;
-  const input = unit !== null && "mint" in unit ? referencedInput(unit.mint) : null;
-  if (input === null) return undefined;
+  if (unit === null || !("mint" in unit)) return undefined;
 
-  const typed = slot.values[input] ?? "";
-  const mint = resolvedValue(choicesFor(mintStep(input), slot), typed);
+  const input = referencedInput(unit.mint);
+  const typed = input === null ? "" : (slot.values[input] ?? "");
+  const mint =
+    input === null || typed === ""
+      ? lookedUp(slot, unit.mint)
+      : resolvedValue(choicesFor(mintStep(input), slot), typed);
   return slot.acting.holdings.find((holding) => holding.mint === mint);
 }
 
@@ -129,9 +133,9 @@ function mintStep(input: string): SlotStep {
   return { kind: "slot", key: input, label: input, type, hint: "" };
 }
 
-/// `all` and half of what the acting address holds of the amount's mint.
+/// `all` and half of what the acting address holds of the amount's mint, when the action sends it.
 function amountChoices(step: SlotStep, slot: SlotContext): Choice[] {
-  const holding = amountHolding(step, slot);
+  const holding = spendsAmount(slot.action, step.key) ? amountHolding(step, slot) : undefined;
   if (holding === undefined) return [];
 
   const half = unitsText(BigInt(holding.units) / 2n, holding.decimals);

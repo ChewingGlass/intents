@@ -4,9 +4,11 @@
 import type { Answer, InterfaceDefinition } from "@sdp/intents-client/service";
 import type { CommandContext } from "@sdp/intents-command/context";
 import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
+import { lookupsOf, lookupsWanted } from "@sdp/intents-command/fill/lookup-reads";
 import { type Matches, type MatchesCall, prepare } from "@sdp/intents-command/fill/prepare";
 import { quotesOf, quotesWanted } from "@sdp/intents-command/fill/quote-reads";
 import type { NewKey } from "@sdp/intents-command/fill/service";
+import { type Lookups, lookupKey, NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Parsed } from "@sdp/intents-command/parse";
 import { checked, isComplete } from "@sdp/intents-command/problems";
@@ -35,6 +37,8 @@ const PLAN_FRESH_MS = 30_000;
 export const FIT_FRESH_MS = 60_000;
 /// A quote moves with the market, so the page reads it again this often.
 const QUOTE_FRESH_MS = 15_000;
+/// What a lookup finds, such as a vault's asset and share mint, changes only when the vault changes.
+const LOOKUP_FRESH_MS = 60_000;
 
 export type Phase = "draft" | "signing" | "landing" | "done";
 
@@ -94,6 +98,9 @@ export interface Flow {
   /// The quotes of the bounds that the person states. A new command keeps the last quotes, which
   /// are then out of date, until its own quotes arrive.
   quotes: Quotes;
+  /// What the lookup reads found. Like the quotes, a new command keeps the last ones until its own
+  /// arrive.
+  lookups: Lookups;
   signature: string | undefined;
   /** Signs once the preview is ready. Returns whether signing started. */
   sign: () => boolean;
@@ -200,6 +207,23 @@ function useQuotes(parsed: Parsed, context: CommandContext, draft: boolean): Quo
   });
 
   return wanted ? (found.data ?? NO_QUOTES) : NO_QUOTES;
+}
+
+function useLookups(parsed: Parsed, context: CommandContext, draft: boolean): Lookups {
+  const session = useSession();
+  const key = lookupKey(parsed.action, parsed.values, parsed.acting.address);
+  const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
+  const wanted = draft && lookupsWanted(parsed, context);
+  const found = useQuery({
+    queryKey: ["lookups", session.bunker.vault, key],
+    queryFn: () => lookupsOf(parsed, context, commandService, session.bunker.relay.feePayer),
+    enabled: wanted && settled,
+    staleTime: LOOKUP_FRESH_MS,
+    placeholderData: keepPreviousData,
+    retry: false,
+  });
+
+  return wanted ? (found.data ?? NO_LOOKUPS) : NO_LOOKUPS;
 }
 
 function previewOf(
@@ -321,6 +345,7 @@ export function useFlow(
   const preview = previewOf(planning, fitting, parsed);
   const fit = fitting.wanted ? fitting.found.data : undefined;
   const quotes = useQuotes(parsed, context, phase === "draft");
+  const lookups = useLookups(parsed, context, phase === "draft");
 
   return {
     phase,
@@ -330,6 +355,7 @@ export function useFlow(
     matches: planning.planned.data?.matches ?? EMPTY_MATCHES,
     fit: fit === undefined ? null : { command: planning.key, fit },
     quotes,
+    lookups,
     signature: signing.data?.signature,
     sign: () => {
       if (preview.kind !== "ready" || phase !== "draft") return false;

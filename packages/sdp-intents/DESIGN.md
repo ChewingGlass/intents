@@ -3079,6 +3079,15 @@ An input that the person picks from a list states a `labelKind`, such as `mint`,
 and the interface's `suggestions` list holds the organization's entries of them (4.5). A list also
 holds entries of the kind `program`, which a UI shows in place of a program's address.
 
+**Lookups.** An input with a `labelKind` and a `from` of a read other than `quote` is a lookup. An
+example is `vault.withdraw`'s `asset`, which the `position` read finds from the vault. A client
+reads a lookup before it picks the implementation, because an implementation's `applies` may test
+the input. No binding can pick the lookup's implementation yet, so it takes the read interface's
+one match by `applies`. A client refuses an implementation that binds the read to another
+implementation. The person may state the input instead, as for a vault without a `position` read.
+An amount in an interface output's mint, such as `shares` in `{outputs.shareMint}`, takes the mint
+from a lookup output of the same name. So `all` counts the shares that the person holds.
+
 An output can state a `labelKind` too, from spec 1.8, such as `multisig.create`'s `multisig`. A
 client that keeps a kind, such as a wallet that follows the multisigs that its book labels with the
 kind, offers to add the address that a landed intent output. No message prints it. A read's array output of a kind lists the entries of that

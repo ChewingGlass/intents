@@ -12,6 +12,7 @@ import {
 } from "@sdp/intents-client/service";
 import type { SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
+import { type LookupOutputs, lookedUpOutput, lookupReads } from "#/lookups";
 import { type Action, caretRange, implementationName } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import { scopeFills, slotStep, VIA } from "#/model/grammar";
@@ -63,9 +64,18 @@ export interface PendingRead {
   body: BatchedRead;
 }
 
-/// Which reads a command waits for: those that fill an input, every read when the wallet probes a
-/// fit, or the quotes of the bounds that the person states. Quotes take a placeholder in each bound.
+/// Which reads a command waits for after the lookups: those that fill an input, every other read when
+/// the wallet probes a fit, or the quotes of the bounds that the person states. Quotes take a
+/// placeholder in each bound.
 type ReadSet = "filling" | "all" | "quotes";
+
+/// A lookup read's outputs, and the implementation that answered it.
+interface Lookup {
+  implementation: string;
+  outputs: Inputs;
+}
+
+type Bindings = Readonly<Record<string, string>>;
 
 /// A command whose implementation applies: its inputs, and the reads that fill the rest.
 export interface Applied {
@@ -121,6 +131,7 @@ class Preparer {
   readonly calls = new Map<string, MatchesCall>();
   readonly newKeys: NewKey[] = [];
   readonly decimals = new Map<string, number>();
+  readonly lookedUp = new Map<string, Lookup>();
 
   constructor(
     readonly context: CommandContext,
@@ -148,21 +159,99 @@ class Preparer {
     const { action } = parsed;
     if (action === null) throw new Problem(VIA, "the command names no action");
 
-    const slot: SlotContext = {
-      context: this.context,
-      action,
-      values: parsed.values,
-      acting: parsed.acting,
-    };
+    const slot = slotOf(parsed, action, this.context);
     const stated = await this.statedInputs(parsed, slot, nested, readSet === "quotes");
-    const inputs = { ...stated, ...this.defaults(action, stated) };
+    const given = { ...stated, ...this.defaults(action, stated) };
+    const inputs = { ...given, ...(await this.lookups(action, given, slot)) };
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
     const reads = readsIn(action, readSet);
+    const bindings = await this.bindings(chosen, reads);
     const converted =
       nested || reads.length > 0 ? await this.baseUnitInputs(action, inputs) : inputs;
-    const pending = await this.pendingReads(chosen, reads, converted, slot);
+    const pending = await Promise.all(
+      reads.map((read) => this.pendingRead(read, bindings[read.name], converted, slot))
+    );
 
     return { action, chosen, inputs: nested ? converted : inputs, reads: pending };
+  }
+
+  /// What every lookup read of the command finds, whatever the command states. Each bound that the
+  /// person states takes a placeholder.
+  async lookupsOf(parsed: Parsed): Promise<LookupOutputs> {
+    const { action } = parsed;
+    if (action === null) throw new Problem(VIA, "the command names no action");
+
+    const slot = slotOf(parsed, action, this.context);
+    const stated = await this.statedInputs(parsed, slot, false, true);
+    await this.runLookups(
+      lookupReads(action),
+      { ...stated, ...this.defaults(action, stated) },
+      slot
+    );
+
+    return this.lookupOutputs();
+  }
+
+  /// Each lookup input that the command leaves out. Its read runs before the implementation is
+  /// chosen, because an implementation's `applies` may test the input.
+  private async lookups(action: Action, given: Inputs, slot: SlotContext): Promise<Inputs> {
+    const open = action.definition.inputs.flatMap((input) => {
+      const role = roleOf(input);
+      return role.kind === "lookup" && !(input.name in given) ? [{ input, role }] : [];
+    });
+    const reads = lookupReads(action).filter((read) =>
+      open.some(({ role }) => role.read === read.name)
+    );
+
+    await this.runLookups(reads, given, slot);
+
+    return Object.fromEntries(
+      open.map(({ input, role }) => [
+        input.name,
+        this.lookedUp.get(role.read)?.outputs[role.output],
+      ])
+    );
+  }
+
+  /// No implementation is chosen yet, so no binding picks a lookup's implementation. Each takes the
+  /// one implementation of its read interface that applies.
+  private async runLookups(reads: InterfaceRead[], given: Inputs, slot: SlotContext) {
+    const answered = await Promise.all(
+      reads.map(async (read) => {
+        const pending = await this.pendingRead(read, undefined, given, slot);
+        const implementation = pending.body.implementation ?? "";
+        return [read.name, { implementation, outputs: await this.answer(pending) }] as const;
+      })
+    );
+
+    for (const [name, lookup] of answered) this.lookedUp.set(name, lookup);
+  }
+
+  private lookupOutputs(): LookupOutputs {
+    return new Map([...this.lookedUp].map(([name, lookup]) => [name, lookup.outputs]));
+  }
+
+  /// The chosen implementation's read bindings. One that binds a lookup to another implementation
+  /// than the one that ran is a problem, because the lookup's value already picked the implementation.
+  private async bindings(chosen: Candidate, reads: InterfaceRead[]): Promise<Bindings> {
+    if (reads.length === 0 && this.lookedUp.size === 0) return {};
+
+    const bindings =
+      (await this.service.implementationDocument(chosen.id, chosen.version)).reads ?? {};
+    const unlike = [...this.lookedUp].find(([read, lookup]) => {
+      const bound = bindings[read];
+      return bound !== undefined && withoutVersion(bound) !== withoutVersion(lookup.implementation);
+    });
+
+    if (unlike !== undefined) {
+      const [read, lookup] = unlike;
+      throw new Problem(
+        `read:${read}`,
+        `${chosen.id} binds the ${read} read to another implementation than ${lookup.implementation}`
+      );
+    }
+
+    return bindings;
   }
 
   private async baseUnitInputs(action: Action, inputs: Inputs): Promise<Inputs> {
@@ -202,7 +291,10 @@ class Preparer {
     }
 
     const reference = referencedInput(unit.mint);
-    const mint = reference === null ? unit.mint : inputs[reference];
+    const mint =
+      reference === null
+        ? (lookedUpOutput(this.lookupOutputs(), unit.mint) ?? unit.mint)
+        : inputs[reference];
     if (typeof mint !== "string" || !isAddress(mint))
       throw new Problem(name, "The amount's mint cannot be verified before planning.");
 
@@ -244,16 +336,12 @@ class Preparer {
         return parsed.acting.address;
       case "newKey":
         return nested ? null : this.freshKey();
-      case "read": {
-        const option = slot.action.phrase.options.find(
-          (entry) => entry.required && entry.slot.key === input.name
-        );
-        if (option === undefined || quoting) return type === null ? null : placeholderValue(type);
-        if (typed === undefined || typed === "")
-          throw new Problem(input.name, `Enter ${option.slot.label}.`);
-
-        return typedValue(option.slot, typed, slot);
-      }
+      case "read":
+        return readValue(input, slot, typed, quoting);
+      case "lookup":
+        return typed === undefined || typed === "" || type === null
+          ? undefined
+          : typedValue(slotStep(input.name, input.name, type), typed, slot);
       case "option":
         if (typed === undefined) return role.fallback === null ? null : undefined;
         return type === null
@@ -343,21 +431,6 @@ class Preparer {
     return only;
   }
 
-  /// Each read that the interface declares, with the implementation that the chosen one binds.
-  private async pendingReads(
-    chosen: Candidate,
-    reads: InterfaceRead[],
-    inputs: Inputs,
-    slot: SlotContext
-  ): Promise<PendingRead[]> {
-    if (reads.length === 0) return [];
-
-    const document = await this.service.implementationDocument(chosen.id, chosen.version);
-    return Promise.all(
-      reads.map((read) => this.pendingRead(read, document.reads?.[read.name], inputs, slot))
-    );
-  }
-
   private async pendingRead(
     read: InterfaceRead,
     bound: string | undefined,
@@ -404,7 +477,9 @@ class Preparer {
     });
     const applied = candidates.filter(isApplied);
     const [only] = applied;
-    if (only === undefined || applied.length > 1)
+    if (only === undefined)
+      throw new Problem(`read:${read.name}`, `no implementation of the ${read.name} read applies`);
+    if (applied.length > 1)
       throw new Problem(
         `read:${read.name}`,
         `${applied.length} implementations of the ${read.name} read apply`
@@ -422,9 +497,33 @@ function readProblem(read: InterfaceRead, error: unknown): Problem {
     : new Problem(`read:${read.name}`, `The ${read.name} read failed: ${errorText(error)}`);
 }
 
+/// A read's input: a placeholder until the read runs, or the bound that the person states.
+function readValue(
+  input: Input,
+  slot: SlotContext,
+  typed: string | undefined,
+  quoting: boolean
+): unknown {
+  const type = slotTypeOf(input);
+  const option = slot.action.phrase.options.find(
+    (entry) => entry.required && entry.slot.key === input.name
+  );
+
+  if (option === undefined || quoting) return type === null ? null : placeholderValue(type);
+  if (typed === undefined || typed === "")
+    throw new Problem(input.name, `Enter ${option.slot.label}.`);
+
+  return typedValue(option.slot, typed, slot);
+}
+
+function slotOf(parsed: Parsed, action: Action, context: CommandContext): SlotContext {
+  return { context, action, values: parsed.values, acting: parsed.acting };
+}
+
 /// The reads of `readSet`, by the inputs that each read's outputs fill.
 function readsIn(action: Action, readSet: ReadSet): InterfaceRead[] {
   const explicit = statedReadInputs(action.definition);
+  const lookups = new Set(lookupReads(action).map((read) => read.name));
   const fills = (read: InterfaceRead, stated: boolean) =>
     action.definition.inputs.some((input) => {
       const role = roleOf(input);
@@ -433,7 +532,7 @@ function readsIn(action: Action, readSet: ReadSet): InterfaceRead[] {
 
   const wanted: Record<ReadSet, (read: InterfaceRead) => boolean> = {
     filling: (read) => fills(read, false),
-    all: () => true,
+    all: (read) => !lookups.has(read.name),
     quotes: (read) => fills(read, true),
   };
   return (action.definition.reads ?? []).filter(wanted[readSet]);
@@ -488,7 +587,7 @@ function baseUnitsOf(value: unknown): unknown {
 }
 
 /// The implementation that applies to the command and the reads it waits for, or null when none
-/// applies. It sends no read.
+/// applies. It sends only the lookup reads.
 export async function appliedCommand(
   parsed: Parsed,
   context: CommandContext,
@@ -507,8 +606,18 @@ export type QuotedCommand =
   | { kind: "applied"; applied: Applied }
   | { kind: "problem"; message: string };
 
+/// What every lookup read of the command finds. It picks no implementation.
+export async function lookedUpCommand(
+  parsed: Parsed,
+  context: CommandContext,
+  service: CommandService,
+  feePayer: string
+): Promise<LookupOutputs> {
+  return new Preparer(context, service, feePayer).lookupsOf(parsed);
+}
+
 /// The implementation that applies to the command and the quote reads of its stated bounds. It
-/// sends no read.
+/// sends only the lookup reads.
 export async function quotedCommand(
   parsed: Parsed,
   context: CommandContext,

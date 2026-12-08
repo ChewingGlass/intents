@@ -1,3 +1,4 @@
+import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
@@ -40,6 +41,7 @@ function placed(shown: Proposal, threshold = 1) {
     matches: new Map(),
     fits: new Map(),
     quotes: NO_QUOTES,
+    lookups: NO_LOOKUPS,
     recent: [],
   };
   const { votes, candidates } = proposalActions(shown, multisig, context);

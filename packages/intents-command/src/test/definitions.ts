@@ -5,6 +5,7 @@ import type { InterfaceDefinition, LabelEntry } from "@sdp/intents-client/servic
 import { z } from "zod";
 
 import type { CommandContext, Scope } from "#/context";
+import { NO_LOOKUPS } from "#/lookups";
 import type { Offered, OfferedImplementation } from "#/model/offered";
 import type { CommandWallet } from "#/model/wallet";
 import { NO_QUOTES } from "#/quotes";
@@ -154,6 +155,7 @@ export function testContext(
     matches,
     fits: new Map(),
     quotes: NO_QUOTES,
+    lookups: NO_LOOKUPS,
     recent,
   };
 }

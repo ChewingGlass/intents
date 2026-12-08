@@ -35,6 +35,8 @@ original profile never changes. It checks seven things:
 6. A list slot keeps the caret after a value, and Tab completes.
 7. A quote suggests a deposit's minimum shares as the first row, a click writes it into the command,
    and the preview builds. The case skips when the vault holds none of the deposit's asset.
+8. A withdrawal of all shares finds its asset, a quote suggests its minimum, a click writes it into
+   the command, and the preview builds. The case skips when the vault holds no shares.
 
 | Variable                  | Use                                                                                                                      |
 | :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
@@ -47,6 +49,7 @@ original profile never changes. It checks seven things:
 | `WALLET_SMOKE_PROPOSAL`   | A followed multisig address and a usable proposal index, separated by `#`. The vote case fails if its button is missing. |
 | `WALLET_SMOKE_MULTISIG`   | The book label of the multisig that the proposal case uses. Its vault must hold 0.001 SOL. Default: the first one.       |
 | `WALLET_SMOKE_DEPOSIT`    | The deposit command of the quote case. Default `deposit 1 usdc into kamino lend usdc`.                                   |
+| `WALLET_SMOKE_WITHDRAW`   | The withdrawal command of the lookup case. Default `withdraw all shares from kamino lend usdc`.                          |
 | `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                                     |
 | `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                                |
 
@@ -71,7 +74,9 @@ function forwards only API requests and serves JSON responses with a restrictive
 The wallet knows no action, protocol or input by name. It offers one command for each interface that
 the chosen organizations' registry approves, and takes the grammar from the interface's display and
 input declarations. A signer is the acting address, a `new` signer gets a fresh key, a default fills
-what the command leaves out, and a read may fill structural inputs. State economic bounds in the
+what the command leaves out, and a read may fill structural inputs. A lookup read fills an input that
+the vault fixes, such as a withdrawal's asset, once the command names the vault. It also finds the
+share mint, so `withdraw all shares from kamino lend usdc` counts the held shares. State economic bounds in the
 command, such as `swap 1 sol for devusdc pool orca min out 10`. When the mint is an output,
 enter the bound in base units. The bound's quote read suggests a value as the first row of the
 list. A click, Tab or Enter writes it into the command, so the signed text holds the value that the

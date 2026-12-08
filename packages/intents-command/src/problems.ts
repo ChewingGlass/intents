@@ -1,9 +1,11 @@
 // The problems that the box finds before it asks the service: a value that fails its type, an
 // amount above what the acting address holds of a mint it sends, a stated bound that its quote
-// refuses, and a required slot left empty. Each problem is keyed by its slot, and a nested
-// command's by `<intent key>/<key>`.
+// refuses, a failed lookup of an input left out, and a required slot left empty. Each problem is
+// keyed by its slot, and a nested command's by `<intent key>/<key>`.
 
 import type { SlotStep } from "#/model/grammar";
+import type { Holding } from "#/model/holdings";
+import { roleOf, words } from "#/model/inputs";
 import {
   amountHolding,
   choicesFor,
@@ -13,6 +15,7 @@ import {
   type SlotContext,
 } from "./choices";
 import type { CommandContext } from "./context";
+import { lookupFor, lookupReads } from "./lookups";
 import { sendsMint, spendsAmount } from "./outflows";
 import type { Parsed } from "./parse";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
@@ -40,11 +43,34 @@ export function baseUnits(amount: string, decimals: number): bigint | null {
   );
 }
 
+/// Why `all` counts no holding: the lookup that names the mint is loading or failed, or the acting
+/// address holds none of it.
+function allProblem(held: Holding | undefined, slot: SlotContext): string | null {
+  if (held !== undefined) return null;
+
+  const reads = lookupReads(slot.action).map((read) => words(read.name));
+  const lookup = reads.length === 0 ? undefined : lookupFor(slot);
+  switch (lookup?.kind) {
+    case "loading":
+      return `all waits for the ${reads.join(" and ")} read`;
+    case "failed":
+      return lookup.message;
+    case "found":
+    case undefined:
+      return "all needs a held token";
+  }
+}
+
 function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
+  const spends = spendsAmount(slot.action, step.key);
   const held = amountHolding(step, slot);
-  if (typed.toLowerCase() === "all") return held === undefined ? "all needs a held token" : null;
-  if (!DECIMAL.test(typed)) return "an amount is a number, such as 1.5, or all";
-  if (held === undefined || !spendsAmount(slot.action, step.key)) return null;
+  if (typed.toLowerCase() === "all")
+    return spends ? allProblem(held, slot) : "all is only for an amount that you send";
+  if (!DECIMAL.test(typed))
+    return spends
+      ? "an amount is a number, such as 1.5, or all"
+      : "an amount is a number, such as 1.5";
+  if (held === undefined || !spends) return null;
 
   const wanted = baseUnits(typed, held.decimals);
   return wanted !== null && wanted > BigInt(held.units)
@@ -155,6 +181,23 @@ function quoteProblems(parsed: Parsed, context: CommandContext): [string, string
   });
 }
 
+/// A failed lookup is a problem of each lookup input that the command leaves out, because the person
+/// must then state it.
+function lookupProblems(parsed: Parsed, context: CommandContext): [string, string][] {
+  const { action } = parsed;
+  if (action === null) return [];
+
+  const lookup = lookupFor({ context, action, values: parsed.values, acting: parsed.acting });
+  if (lookup.kind !== "failed") return [];
+
+  return action.phrase.options.flatMap((option): [string, string][] => {
+    const { key } = option.slot;
+    const input = action.definition.inputs.find((entry) => entry.name === key);
+    const open = input !== undefined && roleOf(input).kind === "lookup" && !parsed.values[key];
+    return open ? [[key, `${lookup.message}. Enter ${option.words.join(" ")}`]] : [];
+  });
+}
+
 function prefixedChecks(checked: Checked, key: string): Checked {
   return {
     problems: Object.fromEntries(
@@ -203,11 +246,15 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
   };
 }
 
-/// The wallet reads the quotes of the top command only, so a nested command's bounds have none.
+/// The wallet reads the quotes and lookups of the top command only, so a nested command has none.
 export function checked(parsed: Parsed, context: CommandContext): Checked {
   const slots = slotChecks(parsed, context);
-  const quoted = Object.fromEntries(quoteProblems(parsed, context));
-  return { ...slots, problems: { ...quoted, ...slots.problems } };
+  const readProblems = Object.fromEntries([
+    ...lookupProblems(parsed, context),
+    ...quoteProblems(parsed, context),
+  ]);
+
+  return { ...slots, problems: { ...readProblems, ...slots.problems } };
 }
 
 export function isComplete(result: Checked): boolean {
