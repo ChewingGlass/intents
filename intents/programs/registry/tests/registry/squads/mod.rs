@@ -356,11 +356,13 @@ fn propose_transfer(
     propose(setup, catalog, &transaction, fee_payer, &[], options)
 }
 
-/// A stated intent of `chewing.glass/{interface}@^1` by `chewing.glass/{implementation}@^1`, with the JSON
-/// object `inputs`, as a proposal holds it.
+/// A stated intent of `chewing.glass/{interface}` by `chewing.glass/{implementation}`, with the JSON
+/// object `inputs`, as a proposal holds it. A name without a range takes `^1`.
 fn stated_text(interface: &str, implementation: &str, inputs: &str) -> String {
+    let (interface, implementation) = (crate::intents::ranged(interface), crate::intents::ranged(implementation));
+
     format!(
-        r#"{{ "interface": "chewing.glass/{interface}@^1", "implementation": "chewing.glass/{implementation}@^1",
+        r#"{{ "interface": "chewing.glass/{interface}", "implementation": "chewing.glass/{implementation}",
             "inputs": {inputs} }}"#
     )
 }

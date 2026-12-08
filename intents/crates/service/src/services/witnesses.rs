@@ -270,7 +270,7 @@ mod tests {
         let source = vote.source(&intent, output).unwrap();
 
         assert_eq!(source.request.interface, "chewing.glass/multisig.storedIntent@^2");
-        assert_eq!(source.request.implementation, "chewing.glass/squads.v4.storedIntent@^2.0.1");
+        assert_eq!(source.request.implementation, "chewing.glass/squads.v4.storedIntent@^2.0.2");
         assert_eq!(Value::Object(source.request.inputs), json!({ "multisig": "s", "transactionIndex": "7" }));
         assert_eq!((source.intent.as_str(), source.rent_payer.as_str()), ("intent", "rentPayer"));
     }

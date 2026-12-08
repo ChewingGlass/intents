@@ -13,12 +13,8 @@ fn a_member_executes_a_transaction_that_the_message_names() {
     approve_as_proposer(&mut setup).unwrap();
 
     let plan = vote_plan(&setup, Vote::Execute, TRANSACTION_INDEX, &executor.pubkey()).unwrap();
-    let expected = format!(
-        "execute Squads transaction 1 of {} as {}{}\n\n",
-        setup.multisig,
-        setup.voter,
-        setup.transfer_block(NOT_CHECKED)
-    );
+    let expected =
+        format!("execute tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&executor]).unwrap();
@@ -34,12 +30,8 @@ fn a_bunker_executes_a_transaction_that_its_owner_read() {
 
     let plan = vote_plan(&setup, Vote::Execute, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let read = format!(
-        "execute Squads transaction 1 of {} as {}{}\n\n",
-        setup.multisig,
-        setup.voter,
-        setup.transfer_block(NOT_CHECKED)
-    );
+    let read =
+        format!("execute tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
     assert!(call.text.contains(&read), "{}", call.text);
     assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
 

@@ -12,7 +12,9 @@ use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 use super::*;
 use crate::intents::intent_text;
 use crate::svm::send_plan;
-use crate::upgrade::{compiled, publish_program_documents, Release};
+use crate::upgrade::{
+    compiled, publish_program_documents, Release, RELEASE, RELEASE_IMPLEMENTATION, UPGRADE, UPGRADE_IMPLEMENTATION,
+};
 
 /// The release flow's intent, and its steps' intents, with the vault as the authority.
 pub(super) struct ReleaseIntents {
@@ -29,26 +31,23 @@ pub(super) fn release_setup(setup: &mut Setup) -> Result<ReleaseIntents, Failure
     let vault = setup.vault;
     let catalog = compiled(&setup.organization)?;
     let flow = catalog
-        .compile_intent(&intent_text("program.release", "bpf.program.release", &release.release_inputs(&vault)))
+        .compile_intent(&intent_text(RELEASE, RELEASE_IMPLEMENTATION, &release.release_inputs(&vault)))
         .map_err(report)?;
-    let upgrade = format!(
-        r#"{{ "authority": "{vault}", "program": "{}", "buffer": "{}", "spill": "{vault}" }}"#,
-        release.program, release.buffer
-    );
+    let upgrade =
+        format!(r#"{{ "authority": "{vault}", "program": "{}", "buffer": "{}" }}"#, release.program, release.buffer);
     let set_idl = format!(
         r#"{{ "authority": "{vault}", "program": "{}", "buffer": "{}" }}"#,
         release.program, release.idl_buffer
     );
-    let steps =
-        [("program.upgrade", "bpf.program.upgrade", upgrade), ("program.setIdl", "pmp.program.setIdl", set_idl)]
-            .iter()
-            .map(|(interface, implementation, inputs)| {
-                catalog
-                    .compile_intent(&intent_text(interface, implementation, inputs))
-                    .map(|compiled| compiled.bytes)
-                    .map_err(report)
-            })
-            .collect::<Result<_, _>>()?;
+    let steps = [(UPGRADE, UPGRADE_IMPLEMENTATION, upgrade), ("program.setIdl", "pmp.program.setIdl", set_idl)]
+        .iter()
+        .map(|(interface, implementation, inputs)| {
+            catalog
+                .compile_intent(&intent_text(interface, implementation, inputs))
+                .map(|compiled| compiled.bytes)
+                .map_err(report)
+        })
+        .collect::<Result<_, _>>()?;
 
     Ok(ReleaseIntents { flow: Documents::from_compiled(flow, &vault), steps, release })
 }
@@ -65,7 +64,7 @@ fn propose_release_with(
     options: &ProposalOptions,
 ) -> Result<Plan, Failure> {
     let inputs = intents.release.release_inputs(&setup.vault);
-    let transaction = stated_text("program.release", "bpf.program.release", &inputs);
+    let transaction = stated_text(RELEASE, RELEASE_IMPLEMENTATION, &inputs);
 
     propose(setup, compiled(&setup.organization)?, &transaction, fee_payer, &intents.steps, options)
 }
@@ -88,22 +87,17 @@ pub(super) fn vote_on_release(
     prepare_for_voter(setup, &documents, &[witness], &[])
 }
 
-/// The flow's nested block, then each step's under it with its hash, and the vault by its label.
-fn release_text(setup: &Setup, intents: &ReleaseIntents) -> [String; 3] {
+/// The flow's nested block with the checks that its steps share, then each step's under it with its
+/// hash.
+fn release_text(intents: &ReleaseIntents) -> String {
     let release = &intents.release;
 
-    [
-        format!(
-            "\n  chewing.glass/bpf.program.release@1.0.3\n  release\n    chewing.glass/bpf.program.upgrade@1.0.3\n    {}",
-            release.upgrade_text()
-        ),
-        format!("; verify record of {} names ", setup.vault_label()),
-        format!(
-            "\n    {CHECKED}\n    chewing.glass/pmp.program.setIdl@1.0.3\n    {}, from metadata buffer {}\n    {CHECKED}",
-            release.idl_text(),
-            release.idl_buffer
-        ),
-    ]
+    format!(
+        "\n  chewing.glass/bpf.program.release@2.0.0\n  release\n  {CHECKED}\n    chewing.glass/bpf.program.upgrade@2.0.0\n    \
+         {}\n    chewing.glass/pmp.program.setIdl@1.0.4\n    {}\n",
+        release.upgrade_text(),
+        release.idl_text()
+    )
 }
 
 #[test]
@@ -112,16 +106,14 @@ fn a_member_proposes_approves_and_executes_a_release() {
     let intents = release_setup(&mut setup).unwrap();
 
     let plan = propose_release(&setup, &intents, &member.pubkey()).unwrap();
-    let proposed = format!("propose Squads transaction 2 of {} as {}\n  ", setup.multisig, setup.voter);
+    let proposed = format!("propose tx 2 of {} as {}\n  ", setup.multisig, setup.voter);
     assert!(plan.message.contains(&proposed), "{}", plan.message);
-    release_text(&setup, &intents).iter().for_each(|text| assert!(plan.message.contains(text), "{}", plan.message));
+    assert!(plan.message.contains(&release_text(&intents)), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     assert_eq!(super::checked::stored_intent(&setup, NEXT_INDEX).unwrap(), intents.flow.intent);
 
     let approve = vote_on_release(&setup, &intents, Vote::Approve, &member.pubkey()).unwrap();
-    release_text(&setup, &intents)
-        .iter()
-        .for_each(|text| assert!(approve.message.contains(text), "{}", approve.message));
+    assert!(approve.message.contains(&release_text(&intents)), "{}", approve.message);
     send_plan(&mut setup.svm, &approve, &[&member]).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(APPROVED));
 
@@ -140,7 +132,9 @@ fn a_bunker_proposes_a_release_that_its_owner_read() {
 
     let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    release_text(&setup, &intents).iter().for_each(|text| assert!(call.text.contains(text), "{}", call.text));
+    assert!(call.text.contains(&release_text(&intents)), "{}", call.text);
+    assert!(call.text.len() <= RELEASE_TEXT_BUDGET, "{}: {}", call.text.len(), call.text);
+    assert!(plan.message.len() < call.text.len());
 
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
@@ -161,7 +155,7 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
     for vote in [Vote::Approve, Vote::Execute] {
         let plan = vote_on_release(&setup, &intents, vote, &relayer.pubkey()).unwrap();
         let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-        release_text(&setup, &intents).iter().for_each(|text| assert!(call.text.contains(text), "{}", call.text));
+        assert!(call.text.contains(&release_text(&intents)), "{}", call.text);
 
         let relayer_address = spec_address(&relayer.pubkey());
         let signed =
@@ -175,6 +169,11 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
 
     assert!(intents.release.landed(&setup.svm));
 }
+
+/// A Ledger signs an off-chain message of at most 1,212 bytes. The bunker owner's proposal text is
+/// the longest text of a release, at 1,158 bytes with these addresses. A real address is up to two
+/// characters longer than a test address, so the budget keeps a margin for each one.
+const RELEASE_TEXT_BUDGET: usize = 1_170;
 
 /// Each send refuses a transaction over the 4,096 bytes of a v1 transaction. These budgets keep a
 /// margin under that limit. The stored transaction holds a check before each step, with the flow's

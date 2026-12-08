@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.reject",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.reject@^1",
   "applies": [
@@ -12,7 +12,7 @@
       "discriminator": "e07479ba44a14fec"
     }
   ],
-  "message": "reject Squads transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
+  "message": "reject tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",

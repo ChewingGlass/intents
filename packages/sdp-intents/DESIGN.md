@@ -427,8 +427,9 @@ content a plan.
    reusable text.
    A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
    remote builder, states one. A nested intent always states one, because its instructions run in a
-   later transaction, and only a stored check runs its checks there. `Checked: none` says that
-   nothing checks them. The signer is an address like any other: the text prints its
+   later transaction, and only a stored check runs its checks there. A nested flow states its line
+   once, and a step states its own only when its checks differ. `Checked: none` says that nothing
+   checks them. The signer is an address like any other: the text prints its
    address, or the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
@@ -1331,18 +1332,19 @@ the stated payer, and the step implementation's addresses, which the registry ex
 compares the hash. The multisig's builder checks that each step is the flow's step with the inputs
 that the flow binds and the flow's options, and refuses a step with a `ready` condition.
 `verify_intent` checks that the flow's and each step's implementations are approved. The message
-nests the flow's block, then each step's under it:
+nests the flow's block, then each step's under it. The flow's block states the checks of a step that
+rebuilds its instructions. A step states its own `Checked:` line only when its checks differ, such as
+a step with a remote builder:
 
 ```
-propose Squads transaction 2 of <multisig> as <bunker vault>
-  chewing.glass/bpf.program.release@1.0.3
+propose tx 2 of <multisig> as <bunker vault>
+  chewing.glass/bpf.program.release@2.0.0
   release
-    chewing.glass/bpf.program.upgrade@1.0.3
-    upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; verify record of <vault> ("multisig vault 0") names <repository> at commit <commit>; buffer lamports return to <vault> ("multisig vault 0")
-    Checked: guarantees, instructions
-    chewing.glass/pmp.program.setIdl@1.0.3
-    set IDL of program <program> to json, compression none, encoding utf8 bytes with SHA-256 <hash>, from metadata buffer <buffer>
-    Checked: guarantees, instructions
+  Checked: guarantees, instructions
+    chewing.glass/bpf.program.upgrade@2.0.0
+    upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>
+    chewing.glass/pmp.program.setIdl@1.0.4
+    set IDL of program <program> to json, utf8, uncompressed bytes with SHA-256 <hash> from buffer <buffer>
 ```
 
 An approval or an execution names a stored transaction. Its `intent` output binds that
@@ -1372,9 +1374,9 @@ as the rent payer. Any other transaction needs the caller's witness. A member,
 or a bunker's owner, reads what the vote is for:
 
 ```
-chewing.glass/squads.v4.approve@1.3.0
+chewing.glass/squads.v4.approve@1.3.1
 
-approve Squads transaction 1 of <multisig> as <vault> ("my vault")
+approve tx 1 of <multisig> as <vault> ("my vault")
   chewing.glass/system.token.transfer@1.0.2
   transfer 1 SOL from <vault 0> ("multisig vault 0") to <recipient>
   Checked: guarantees, instructions
@@ -1408,8 +1410,8 @@ registry.
    proposer's tables (4.7.1). The builder refuses a proposal that does not fit one Squads
    transaction. Batches wait for a design of approvals across transactions.
 4. An approval with its witness is about 1,560 bytes, so it needs a v1 transaction.
-5. A proposal of `bpf.program.release` is 3,948 bytes, 3,465 when its stored message loads keys
-   from a table, and a bunker's proposal is 2,993. Each fits a v1 transaction's 4,096 bytes. The
+5. A proposal of `bpf.program.release` is 3,915 bytes, 3,432 when its stored message loads keys
+   from a table, and a bunker's proposal is 2,950. Each fits a v1 transaction's 4,096 bytes. The
    tests refuse to send a larger transaction, because LiteSVM runs one of any size.
 
 **Program administration.** `program.upgrade` runs the upgradeable loader's `Upgrade` from a buffer
@@ -1417,11 +1419,13 @@ registry.
 account of the seed `idl` (`pmp.program.setIdl`). Both builders read the buffer, so the message
 names what lands: the SHA-256 of the executable with its trailing zeros trimmed, as `solana-verify
 get-program-hash` computes it, or of the IDL's stored bytes, with their format. An upgrade's message
-also names the repository and commit of the authority's verify record (`otter_verify`). The record
-is the authority's claim, which a verified build service checks by a rebuild. Hashing a large
-executable costs about one compute unit for every two bytes. The loader sends the buffer's lamports
-to `spill`, so the builder refuses a spill other than the authority (`spillNotAuthority`), and the
-message says where the lamports go.
+also names the repository and commit of the verify record (`otter_verify`) of the authority, which
+the builder requires to be the program's upgrade authority. The record is the authority's claim,
+which a verified build service checks by a rebuild. A stored check builds again when it runs and
+compares each output, so a changed buffer or record stops the execution. Hashing a large executable
+costs about one compute unit for every two bytes. The loader sends the buffer's lamports to `spill`.
+The implementation passes the authority as `spill`, and the builder refuses another key
+(`spillNotAuthority`).
 
 #### 4.7.1 Verification stored in the Squads transaction
 

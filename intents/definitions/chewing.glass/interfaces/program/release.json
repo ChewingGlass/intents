@@ -2,22 +2,21 @@
   "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/program.release",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/bpf.program.release": ["1.0.3"]
+      "chewing.glass/bpf.program.release": ["2.0.0"]
     }
   },
   "inputs": [
     { "name": "authority", "type": "address", "signer": true },
     { "name": "program", "type": "address" },
     { "name": "buffer", "type": "address" },
-    { "name": "spill", "type": "address" },
     { "name": "idlBuffer", "type": "address" }
   ],
   "outputs": [],
-  "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}, refunding {inputs.spill}",
+  "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.authority}" } }
   ]

@@ -57,14 +57,15 @@ fn setup() -> Result<Setup, String> {
     Ok(Setup { svm, authority, program, buffer })
 }
 
-fn documents(setup: &Setup, spill: &Address) -> Result<Documents, String> {
+/// The intent with `implementation`, which takes the authority as the spill unless a test changes it.
+fn documents(setup: &Setup, implementation: &str) -> Result<Documents, String> {
     let intent = format!(
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "chewing.glass/program.upgrade@^1",
-  "implementation": "chewing.glass/bpf.program.upgrade@^1",
-  "inputs": {{ "authority": "{}", "program": "{}", "buffer": "{}", "spill": "{spill}" }},
+  "interface": "chewing.glass/program.upgrade@^2",
+  "implementation": "chewing.glass/bpf.program.upgrade@^2",
+  "inputs": {{ "authority": "{}", "program": "{}", "buffer": "{}" }},
   "options": {{ "verifyIntent": false }}
 }}"#,
         setup.authority.pubkey(),
@@ -72,34 +73,42 @@ fn documents(setup: &Setup, spill: &Address) -> Result<Documents, String> {
         setup.buffer,
     );
 
-    Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.authority.pubkey())
+    Documents::compile(&[INTERFACE], &[implementation], &intent, &setup.authority.pubkey())
 }
 
 fn debug(error: impl core::fmt::Debug) -> String {
     format!("{error:?}")
 }
 
-/// No message names the spill, so a spill of another key would send the buffer's lamports where the
-/// signer cannot see.
+/// The implementation takes the authority as the spill. An implementation that takes another key
+/// would send the buffer's lamports where the signer cannot see, so the builder refuses it.
 #[test]
 fn the_builder_refuses_a_spill_other_than_the_authority() {
     let setup = setup().unwrap();
     let elsewhere = Address::new_unique();
+    let implementation = IMPLEMENTATION.replacen(
+        r#""name": "spill",
+        "address": "{inputs.authority}""#,
+        &format!(
+            r#""name": "spill",
+        "address": "{elsewhere}""#
+        ),
+        1,
+    );
 
-    let refused = prepare(&setup.svm, &documents(&setup, &elsewhere).unwrap());
+    let refused = prepare(&setup.svm, &documents(&setup, &implementation).unwrap());
 
     assert!(matches!(refused, Err(PlanError::Refused { code, .. }) if code == "spillNotAuthority"));
 }
 
 #[test]
-fn the_buffer_lamports_return_to_the_authority_that_the_message_names() {
+fn the_buffer_lamports_return_to_the_authority() {
     let mut setup = setup().unwrap();
     let authority = setup.authority.pubkey();
     let buffer_lamports = setup.svm.get_balance(&setup.buffer).unwrap();
     let before = setup.svm.get_balance(&authority).unwrap();
 
-    let plan = prepare(&setup.svm, &documents(&setup, &authority).unwrap()).unwrap();
-    assert!(plan.message.contains(&format!("; buffer lamports return to {authority}")), "{}", plan.message);
+    let plan = prepare(&setup.svm, &documents(&setup, IMPLEMENTATION).unwrap()).unwrap();
     let landed = send(&mut setup.svm, &plan, &[&setup.authority]).unwrap();
 
     assert_eq!(setup.svm.get_balance(&authority), Some(before + buffer_lamports - landed.fee));

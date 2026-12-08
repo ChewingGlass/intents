@@ -322,14 +322,14 @@ impl<'a> WitnessPlanner<'a> {
             }
 
             let publishers = [publisher(chain, &recipe.implementation().id().publisher)?];
-            messages.push(values.nested_part(&publishers, Column::Message, checks)?.nested_text());
+            messages.push(values.nested_part(&publishers, Column::Message, checks)?);
             displays.push(values.render(recipe.interface().display()?, Column::Display)?);
             message_accounts.extend(accounts);
         }
 
         let message = match self.flow {
-            false => messages.concat(),
-            true => sdp_intents_render::flow_text(&self.flow_part(earlier, checks)?.nested_text(), &messages),
+            false => messages.iter().map(MessagePart::nested_text).collect(),
+            true => sdp_intents_render::flow_text(&self.flow_part(earlier, checks)?, &messages),
         };
         let display = match self.flow {
             false => displays.concat(),

@@ -76,13 +76,21 @@ impl MessagePart {
             .collect::<Vec<_>>()
             .join("\n")
     }
+
+    /// The nested text of a step under `flow`. A step whose checks are the flow's states none.
+    fn nested_text_under(&self, flow: &MessagePart) -> String {
+        match self.details == flow.details {
+            true => MessagePart { details: String::new(), ..self.clone() }.nested_text(),
+            false => self.nested_text(),
+        }
+    }
 }
 
 /// A nested flow: its own nested text, then each step's, indented under it.
-pub fn flow_text(flow: &str, steps: &[String]) -> String {
-    let steps = steps.iter().map(|step| format!("\n{}", indented(step)));
+pub fn flow_text(flow: &MessagePart, steps: &[MessagePart]) -> String {
+    let steps = steps.iter().map(|step| format!("\n{}", indented(&step.nested_text_under(flow))));
 
-    core::iter::once(flow.to_owned()).chain(steps).collect()
+    core::iter::once(flow.nested_text()).chain(steps).collect()
 }
 
 /// Each line of `text` two spaces in. A value holds no line break, so only the renderer starts a
@@ -104,7 +112,8 @@ pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -
 }
 
 /// A nested intent states its checks even when they are full. They run in a later transaction,
-/// only when a stored check runs them, so the text says whether one does.
+/// only when a stored check runs them, so the text says whether one does. A nested flow states the
+/// checks of a step that rebuilds its instructions, which each such step shares.
 fn checked_text(
     implementation: Implementation<'_>,
     options: IntentOptions,
@@ -120,6 +129,7 @@ fn checked_text(
         RecipeKind::Remote => (format!("\nBuilder: {}", url()?), false),
         RecipeKind::RemoteTransaction => (format!("\nBuilder: {} (signed transaction)", url()?), false),
         RecipeKind::Shielded => ("\nBuilder: private spend".to_owned(), false),
+        RecipeKind::Flow if place != Place::Top => (String::new(), true),
         RecipeKind::Flow => return Err(RenderError::FlowRecipe),
         RecipeKind::Read | RecipeKind::RemoteOutputs => {
             return Err(RenderError::Engine(sdp_intents_engine::EngineError::ReadRecipe))
@@ -169,7 +179,7 @@ impl<C: Chain> Values<'_, '_, C> {
 
     /// The part of a nested intent, whose [`MessagePart::nested_text`] an outer message prints. Its
     /// id is the publisher's name in `publishers`, and the name and version of the implementation.
-    /// A flow's part has no checks, because each step states its own.
+    /// A flow's part states the checks that its steps share (`flow_text`).
     pub fn nested_part(
         &self,
         publishers: &[Publisher],
@@ -183,7 +193,7 @@ impl<C: Chain> Values<'_, '_, C> {
             RecipeKind::Flow => Ok(MessagePart {
                 implementation: implementation_id(organization, *implementation)?,
                 outcome: self.render(implementation.message()?, column)?,
-                details: String::new(),
+                details: checked_text(*implementation, self.recipe.intent().options()?, Place::Nested(checks))?,
             }),
             RecipeKind::Static
             | RecipeKind::Program
@@ -229,5 +239,27 @@ impl Publisher {
         let publisher = publishers.iter().find(|publisher| publisher.address == *address);
 
         publisher.map(|publisher| publisher.name.as_str()).ok_or(RenderError::Unresolved)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn part(implementation: &str, details: &str) -> MessagePart {
+        MessagePart { implementation: implementation.into(), outcome: "outcome".into(), details: details.into() }
+    }
+
+    #[test]
+    fn a_flow_step_states_only_checks_that_differ_from_the_flow() {
+        let full = "Checked: guarantees, instructions";
+        let remote = "Checked: guarantees, programs\nBuilder: https://builder.example";
+        let text = flow_text(&part("flow", full), &[part("rebuilt", full), part("remote", remote)]);
+
+        let expected = format!(
+            "flow\noutcome\n{full}\n  rebuilt\n  outcome\n  remote\n  outcome\n  {}",
+            remote.replace('\n', "\n  ")
+        );
+        assert_eq!(text, expected);
     }
 }

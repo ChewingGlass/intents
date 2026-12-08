@@ -350,7 +350,7 @@ fn a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve() {
 
     let reject = reject_plan(&setup, NEXT_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &reject, &owner).unwrap();
-    let rejects = format!("\nreject Squads transaction {NEXT_INDEX} of {} as {}", setup.multisig, setup.voter);
+    let rejects = format!("\nreject tx {NEXT_INDEX} of {} as {}", setup.multisig, setup.voter);
     assert!(call.text.contains(&rejects), "{}", call.text);
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert!(proposal_names_voter(&setup, NEXT_INDEX));
@@ -374,8 +374,8 @@ fn a_rejection_names_its_proposal_and_refuses_a_closed_one() {
     assert!(reject_plan(&setup, TRANSACTION_INDEX, &relayer.pubkey()).is_err());
 }
 
-const RELEASE: &str = "interface:chewing.glass/program.release@^1";
-const UPGRADE: &str = "interface:chewing.glass/program.upgrade@^1";
+const RELEASE: &str = "interface:chewing.glass/program.release@^2";
+const UPGRADE: &str = "interface:chewing.glass/program.upgrade@^2";
 const SET_IDL: &str = "interface:chewing.glass/program.setIdl@^1";
 
 /// A stated flow and a witnessed flow are in scope only when the flow and each step are. A scope

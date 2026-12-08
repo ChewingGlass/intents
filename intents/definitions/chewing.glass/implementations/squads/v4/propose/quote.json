@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.6",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.propose.quote",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.propose.quote@^1",
   "annotations": {
@@ -15,7 +15,7 @@
       "discriminator": "e07479ba44a14fec"
     }
   ],
-  "message": "quote next transaction index {outputs.transactionIndex} of Squads multisig {inputs.multisig}",
+  "message": "quote next tx index {outputs.transactionIndex} of multisig {inputs.multisig}",
   "recipe": {
     "kind": "read",
     "accounts": [

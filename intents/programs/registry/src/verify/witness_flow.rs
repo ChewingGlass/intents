@@ -118,7 +118,7 @@ pub(crate) fn check(
     let publishers = [publisher(accounts, *implementation)?];
     let part = values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)?;
 
-    Ok(sdp_intents_render::flow_text(&part.nested_text(), &messages))
+    Ok(sdp_intents_render::flow_text(&part, &messages))
 }
 
 /// One step's header and arguments.

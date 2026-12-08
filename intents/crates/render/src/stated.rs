@@ -42,6 +42,16 @@ pub fn stated_intent_message_in<C: Chain>(
     publishers: &[Publisher],
     column: Column,
 ) -> Result<String, RenderError> {
+    Ok(stated_intent_part(stated, chain, names, publishers, column)?.nested_text())
+}
+
+fn stated_intent_part<C: Chain>(
+    stated: &StatedIntent<'_>,
+    chain: &C,
+    names: &[Name],
+    publishers: &[Publisher],
+    column: Column,
+) -> Result<MessagePart, RenderError> {
     let nobody = Address::default();
     let payers = sdp_intents_engine::Payers { fee: &nobody, rent: &nobody };
     let recipe = Recipe::parse_published(stated.interface, stated.implementation, stated.intent, payers)?;
@@ -52,7 +62,7 @@ pub fn stated_intent_message_in<C: Chain>(
 
     let values = Values { outputs: stated.outputs, names, ..Values::new(&recipe, chain) };
 
-    Ok(values.nested_part(publishers, column, NestedChecks::Own)?.nested_text())
+    values.nested_part(publishers, column, NestedChecks::Own)
 }
 
 /// The stated intent's interface display, for a title that people read. A flow's display names
@@ -93,10 +103,10 @@ pub fn stated_flow_message_in<C: Chain>(
     let flow = flow_part(flow, chain, names, publishers, column)?;
     let steps = steps
         .iter()
-        .map(|step| stated_intent_message_in(step, chain, names, publishers, column))
+        .map(|step| stated_intent_part(step, chain, names, publishers, column))
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(crate::flow_text(&flow.nested_text(), &steps))
+    Ok(crate::flow_text(&flow, &steps))
 }
 
 /// A recipe fills most of a 4 KB onchain stack frame, so each function that holds one holds nothing

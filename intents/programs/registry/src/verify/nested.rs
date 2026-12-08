@@ -23,7 +23,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction, Payers, Recipe};
-use sdp_intents_render::{intent_outputs, Column, Name, NestedChecks, Values};
+use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Values};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
@@ -165,7 +165,7 @@ impl Witness<'_> {
         };
 
         let message = match flow_steps {
-            None => part.check(&built, rest, rent_payer, None, Shown { names, checks })?,
+            None => part.check(&built, rest, rent_payer, None, Shown { names, checks })?.nested_text(),
             Some(_) => crate::verify::witness_flow::check(
                 &part,
                 self.steps,
@@ -207,7 +207,7 @@ pub(crate) struct StepOf<'f> {
 }
 
 impl Part<'_> {
-    /// Checks `built` against what the part builds, and renders the part's nested text as `shown`
+    /// Checks `built` against what the part builds, and renders the part's nested part as `shown`
     /// says. `accounts` are the accounts that the instructions index.
     pub(crate) fn check(
         &self,
@@ -216,7 +216,7 @@ impl Part<'_> {
         rent_payer: &AccountView,
         step_of: Option<&StepOf<'_>>,
         shown: Shown<'_>,
-    ) -> Result<String> {
+    ) -> Result<MessagePart> {
         let [interface_index, implementation_index, interface_version, implementation_version] = self.fixed;
         let payer = spec_address(rent_payer.address());
 
@@ -268,9 +268,7 @@ impl Part<'_> {
             unbound: 0,
         };
         let publishers = [publisher(accounts, *recipe.implementation())?];
-        let part = values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)?;
-
-        Ok(part.nested_text())
+        values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)
     }
 
     /// The instructions are what the implementation builds, as `check_intent` compares them. A

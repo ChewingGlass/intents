@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.approveConfig",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.approveConfig@^1.2",
   "applies": [
@@ -12,7 +12,7 @@
       "discriminator": "e07479ba44a14fec"
     }
   ],
-  "message": "approve Squads config transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: {outputs.change}",
+  "message": "approve config tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: {outputs.change}",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",

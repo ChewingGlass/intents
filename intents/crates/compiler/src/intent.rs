@@ -254,32 +254,30 @@ mod tests {
             [1u8, 2, 3, 4].map(|byte| bs58::encode([byte; 32]).into_string());
         let intent = |interface: &str, implementation: &str, inputs: String| {
             let text = format!(
-                r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
-                    "implementation": "chewing.glass/{implementation}@^1", "inputs": {{ {inputs} }},
+                r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}",
+                    "implementation": "chewing.glass/{implementation}", "inputs": {{ {inputs} }},
                     "options": {{ "assertions": false }} }}"#
             );
 
             compile_intent(&text, &catalog).unwrap()
         };
         let flow = intent(
-            "program.release",
-            "bpf.program.release",
+            "program.release@^2",
+            "bpf.program.release@^2",
             format!(
-                r#""authority": "{authority}", "program": "{program}", "buffer": "{buffer}", "spill": "{authority}",
+                r#""authority": "{authority}", "program": "{program}", "buffer": "{buffer}",
                    "idlBuffer": "{idl_buffer}""#
             ),
         );
         let steps = [
             intent(
-                "program.upgrade",
-                "bpf.program.upgrade",
-                format!(
-                    r#""authority": "{authority}", "program": "{program}", "buffer": "{buffer}", "spill": "{authority}""#
-                ),
+                "program.upgrade@^2",
+                "bpf.program.upgrade@^2",
+                format!(r#""authority": "{authority}", "program": "{program}", "buffer": "{buffer}""#),
             ),
             intent(
-                "program.setIdl",
-                "pmp.program.setIdl",
+                "program.setIdl@^1",
+                "pmp.program.setIdl@^1",
                 format!(r#""authority": "{authority}", "program": "{program}", "buffer": "{idl_buffer}""#),
             ),
         ];

@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.0",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.storedIntent",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.storedIntent@^2",
   "annotations": {
@@ -13,7 +13,7 @@
   "applies": [
     { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
   ],
-  "message": "Squads transaction {inputs.transactionIndex} of {inputs.multisig} holds an intent that vault {outputs.rentPayer} pays for",
+  "message": "tx {inputs.transactionIndex} of {inputs.multisig} holds an intent that vault {outputs.rentPayer} pays for",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",

@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/program.upgrade",
-  "version": "1.2.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/bpf.program.upgrade": ["1.0.3"]
+      "chewing.glass/bpf.program.upgrade": ["2.0.0"]
     }
   },
   "inputs": [
@@ -21,10 +21,6 @@
     },
     {
       "name": "buffer",
-      "type": "address"
-    },
-    {
-      "name": "spill",
       "type": "address"
     }
   ],
@@ -42,7 +38,7 @@
       "type": "string"
     }
   ],
-  "display": "Upgrade {inputs.program} to executable {outputs.executableHash} from {inputs.buffer}, refunding {inputs.spill}",
+  "display": "Upgrade {inputs.program} to executable {outputs.executableHash} from {inputs.buffer}",
   "postConditions": [
     {
       "noOtherOutflows": {

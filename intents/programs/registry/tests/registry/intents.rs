@@ -244,11 +244,21 @@ pub fn read(path: &str) -> Result<String, Failure> {
     std::fs::read_to_string(format!("{DEFINITIONS}/{folders}.json")).map_err(|error| failure(error.to_string()))
 }
 
-/// An intent of `chewing.glass/{interface}@^1` by `chewing.glass/{implementation}@^1`, with the JSON object
-/// `inputs`.
+/// An intent of `chewing.glass/{interface}` by `chewing.glass/{implementation}`, with the JSON object
+/// `inputs`. A name without a range takes `^1`.
 pub fn intent_text(interface: &str, implementation: &str, inputs: &str) -> String {
+    let (interface, implementation) = (ranged(interface), ranged(implementation));
+
     format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
-            "implementation": "chewing.glass/{implementation}@^1", "inputs": {inputs} }}"#
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}",
+            "implementation": "chewing.glass/{implementation}", "inputs": {inputs} }}"#
     )
+}
+
+/// `name` with its range, or with `^1` when it names none.
+pub fn ranged(name: &str) -> String {
+    match name.contains('@') {
+        true => name.to_owned(),
+        false => format!("{name}@^1"),
+    }
 }

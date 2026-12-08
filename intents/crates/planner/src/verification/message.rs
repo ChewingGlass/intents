@@ -289,7 +289,8 @@ fn witness_message<C: Chain>(
     if witness.steps.is_empty() {
         return Ok(match witness_part(&own, accounts, payers, chain, position, rendering)? {
             PartText::Missing(addresses) => Witnessed::Missing(addresses),
-            PartText::Rendered(text) => Witnessed::Rendered(vec![text]),
+            PartText::Rendered(part) => Witnessed::Rendered(vec![part.nested_text()]),
+            PartText::Displayed(text) => Witnessed::Rendered(vec![text]),
         });
     }
 
@@ -334,37 +335,52 @@ fn witness_message<C: Chain>(
         return Ok(Witnessed::Missing(missing));
     }
 
-    let mut texts: Vec<String> = parts.into_iter().filter_map(PartText::text).collect();
-    let flow = texts.pop().ok_or(VerifyError::BadVerifyIntent(position))?;
+    let text = match rendering.rendering.column {
+        Column::Message | Column::LegacyMessage => {
+            let mut steps: Vec<MessagePart> = parts.into_iter().filter_map(PartText::part).collect();
+            let flow = steps.pop().ok_or(VerifyError::BadVerifyIntent(position))?;
 
-    Ok(Witnessed::Rendered(vec![match rendering.rendering.column {
-        Column::Message | Column::LegacyMessage => sdp_intents_render::flow_text(&flow, &texts),
+            sdp_intents_render::flow_text(&flow, &steps)
+        }
         Column::Display => {
+            let mut texts: Vec<String> = parts.into_iter().filter_map(PartText::display).collect();
+            let flow = texts.pop().ok_or(VerifyError::BadVerifyIntent(position))?;
             let steps: Vec<String> = (1usize..).zip(&texts).map(|(number, step)| format!("{number}: {step}")).collect();
 
             format!("{flow}: {}", steps.join(", then "))
         }
-    }]))
+    };
+
+    Ok(Witnessed::Rendered(vec![text]))
 }
 
-/// The message of a witness, or of a step of a witnessed flow, or the accounts that it still needs.
+/// The message part or the display of a witness, or of a step of a witnessed flow, or the accounts
+/// that it still needs.
 enum PartText {
     Missing(Vec<Address>),
-    Rendered(String),
+    Rendered(MessagePart),
+    Displayed(String),
 }
 
 impl PartText {
     fn missing(&self) -> Option<&[Address]> {
         match self {
             Self::Missing(addresses) => Some(addresses),
-            Self::Rendered(_) => None,
+            Self::Rendered(_) | Self::Displayed(_) => None,
         }
     }
 
-    fn text(self) -> Option<String> {
+    fn part(self) -> Option<MessagePart> {
         match self {
-            Self::Rendered(text) => Some(text),
-            Self::Missing(_) => None,
+            Self::Rendered(part) => Some(part),
+            Self::Missing(_) | Self::Displayed(_) => None,
+        }
+    }
+
+    fn display(self) -> Option<String> {
+        match self {
+            Self::Displayed(text) => Some(text),
+            Self::Missing(_) | Self::Rendered(_) => None,
         }
     }
 }
@@ -424,21 +440,20 @@ fn witness_part<C: Chain>(
         return Ok(PartText::Missing(missing));
     }
 
-    let text = match rendering.column {
+    match rendering.column {
         Column::Message | Column::LegacyMessage => {
             let publisher = recipe.implementation().id().publisher;
             let publishers = [Publisher { address: publisher, name: organization(chain, &publisher)? }];
+            let part = values.nested_part(&publishers, rendering.column, shown.checks).map_err(PlanError::from)?;
 
-            values.nested_part(&publishers, rendering.column, shown.checks).map_err(PlanError::from)?.nested_text()
+            Ok(PartText::Rendered(part))
         }
         Column::Display => {
             let display = recipe.interface().display().map_err(PlanError::from)?;
 
-            values.render(display, Column::Display).map_err(PlanError::from)?
+            Ok(PartText::Displayed(values.render(display, Column::Display).map_err(PlanError::from)?))
         }
-    };
-
-    Ok(PartText::Rendered(text))
+    }
 }
 
 fn recipe_part<C: Chain>(

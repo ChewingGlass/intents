@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.create",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.create@^2.1",
-  "message": "create Squads multisig {outputs.multisig} at create key {inputs.createKey} with members {inputs.members}, each able to propose, vote and execute, {inputs.threshold} of whom approve a transaction, with no config authority and no time lock; {inputs.creator} pays its rent",
+  "message": "create multisig {outputs.multisig} at create key {inputs.createKey} with members {inputs.members}, each able to propose, vote and execute, {inputs.threshold} of whom approve a tx, with no config authority and no time lock; {inputs.creator} pays its rent",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",

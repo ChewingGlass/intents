@@ -207,9 +207,9 @@ async function released({ programData, metadata }) {
 }
 
 const releaseIntent = (release, authority) => ({
-  interface: "chewing.glass/program.release@^1",
-  implementation: "chewing.glass/bpf.program.release@^1",
-  inputs: { authority, program: release.program, buffer: release.buffer, spill: authority, idlBuffer: release.idlBuffer },
+  interface: "chewing.glass/program.release@^2",
+  implementation: "chewing.glass/bpf.program.release@^2",
+  inputs: { authority, program: release.program, buffer: release.buffer, idlBuffer: release.idlBuffer },
 });
 
 /// The bunker's proposals of a transfer, then of a release, on one multisig. Each proposal takes
@@ -231,7 +231,7 @@ async function proposals() {
   const VAULT_LABEL = "multisig vault 0";
   const refusesAfter = `, refused after ${new Date(expiresAt * 1000).toISOString().replace(".000Z", "Z")}\n  chewing.glass/system.token.transfer@`;
   const transferBlock = `\n  transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}\n  Checked: guarantees, instructions\n\n`;
-  expect(proposed.text.includes(`propose Squads transaction ${index} of ${multisig} as my vault, expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
+  expect(proposed.text.includes(`propose tx ${index} of ${multisig} as my vault, expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
   expect(proposed.text.includes(transferBlock), "the text shows the transfer, with the vault by its label, and its checks");
 
   const read = await call(SERVICE, "/v1/read", {
@@ -257,7 +257,7 @@ async function proposals() {
   log("the bunker approves it");
   const approved = await send(plan(vote("approve")));
   log(`  text: ${approved.text}`);
-  expect(approved.text.includes(`approve Squads transaction ${index} of ${multisig}`), "the text names the transaction");
+  expect(approved.text.includes(`approve tx ${index} of ${multisig}`), "the text names the transaction");
   expect(approved.text.includes(refusesAfter), "the approval names the expiry of the stored checks");
   expect(approved.text.includes(transferBlock), "the approval shows the transfer and its checks");
 
@@ -281,7 +281,8 @@ async function proposals() {
   log(`  text: ${proposedRelease.text}`);
   expect(proposedRelease.text.includes("\n  chewing.glass/bpf.program.release@"), "the text names the release's implementation");
   expect(proposedRelease.text.includes(`\n    chewing.glass/bpf.program.upgrade@`) && proposedRelease.text.includes(`\n    upgrade program ${throughVault.program}`), "the text shows the release's steps under it");
-  expect(proposedRelease.text.includes(`verify record of ${vault} ("${VAULT_LABEL}")`), "the text names the vault by its label");
+  expect(proposedRelease.text.includes("; its upgrade authority's verify record names "), "the text names the verify record of the program's upgrade authority");
+  expect(proposedRelease.text.length <= 1212, `the text fits a Ledger's 1,212 bytes: ${proposedRelease.text.length}`);
 
   log("the bunker approves and executes the release");
   const approvedRelease = await send(plan(vote("approve", releaseMember)));

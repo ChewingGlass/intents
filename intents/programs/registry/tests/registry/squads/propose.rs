@@ -12,12 +12,8 @@ fn a_member_proposes_a_transaction_that_the_message_names() {
     let (mut setup, proposer) = keypair_setup(INITIATE | VOTE).unwrap();
 
     let plan = propose_plan(&setup, &proposer.pubkey()).unwrap();
-    let expected = format!(
-        "propose Squads transaction 2 of {} as {}{}\n\n",
-        setup.multisig,
-        setup.voter,
-        setup.transfer_block(CHECKED)
-    );
+    let expected =
+        format!("propose tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(CHECKED));
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&proposer]).unwrap();
@@ -36,7 +32,7 @@ fn a_member_proposes_an_intent_that_a_builder_builds() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
 
     let plan = propose_plan_of(&setup, &member.pubkey(), Transfer::Builder).unwrap();
-    let expected = format!("propose Squads transaction 2 of {}", setup.multisig);
+    let expected = format!("propose tx 2 of {}", setup.multisig);
     assert!(plan.message.contains(&expected), "{}", plan.message);
     assert!(
         plan.message.contains(&format!("transfer 1 SOL from {} to {}", setup.vault_label(), setup.to)),
@@ -61,12 +57,7 @@ fn a_bunker_proposes_a_transaction_that_its_owner_read() {
 
     let plan = propose_plan(&setup, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    let read = format!(
-        "propose Squads transaction 2 of {} as {}{}\n\n",
-        setup.multisig,
-        setup.voter,
-        setup.transfer_block(CHECKED)
-    );
+    let read = format!("propose tx 2 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(CHECKED));
     assert!(call.text.contains(&read), "{}", call.text);
     assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
 

@@ -17,7 +17,7 @@ use crate::client::IndexChange;
 use crate::svm::send_plan;
 use crate::upgrade::publish_program_documents;
 
-/// Publishes `program.upgrade` with `bpf.program.upgrade` 1.0.0 approved and 1.1.0 not, and the
+/// Publishes `program.upgrade` with `bpf.program.upgrade` 2.0.0 approved and 2.1.0 not, and the
 /// administration documents. The organization authority makes the vault the interface's approve
 /// authority.
 fn registry_setup(setup: &mut Setup) -> Result<(), Failure> {
@@ -25,7 +25,7 @@ fn registry_setup(setup: &mut Setup) -> Result<(), Failure> {
     publish_administration(&mut setup.svm, &setup.organization)?;
 
     let interface_index = setup.organization.index(DocumentKind::Interface, "program.upgrade");
-    let next = bpf_upgrade_document(&setup.organization, BPF_UPGRADE, "1.1.0")?;
+    let next = bpf_upgrade_document(&setup.organization, BPF_UPGRADE, "2.1.0")?;
     setup.organization.publish(&mut setup.svm, BPF_UPGRADE, &next, Some(interface_index))?;
 
     let change = IndexChange {
@@ -40,7 +40,7 @@ fn registry_setup(setup: &mut Setup) -> Result<(), Failure> {
 
 fn approval_inputs(setup: &Setup) -> String {
     format!(
-        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "implementation": "chewing.glass/bpf.program.upgrade@1.1.0" }}"#,
+        r#"{{ "authority": "{}", "interface": "chewing.glass/program.upgrade", "implementation": "chewing.glass/bpf.program.upgrade@2.1.0" }}"#,
         setup.vault
     )
 }
@@ -66,7 +66,7 @@ fn approves_next_version(setup: &Setup) -> bool {
     let index = setup.organization.index(DocumentKind::Implementation, BPF_UPGRADE);
     let data = setup.svm.get_account(&index).map(|account| account.data).unwrap_or_default();
 
-    Index::parse(&data).is_ok_and(|index| index.entry(&semver(1, 1, 0)).is_some_and(|entry| entry.approved.get()))
+    Index::parse(&data).is_ok_and(|index| index.entry(&semver(2, 1, 0)).is_some_and(|entry| entry.approved.get()))
 }
 
 #[test]
@@ -74,16 +74,14 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     let (mut setup, member) = keypair_setup(INITIATE | VOTE | EXECUTE).unwrap();
     registry_setup(&mut setup).unwrap();
     let approval = format!(
-        "approve chewing.glass/bpf.program.upgrade@1.1.0 for chewing.glass/program.upgrade as {}; approved versions \
-         after: 1.0.3, 1.1.0",
+        "approve chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade as {}; approved versions \
+         after: 2.0.0, 2.1.0",
         setup.vault_label()
     );
 
     let plan = propose_approval(&setup, &member.pubkey()).unwrap();
-    let proposed = format!(
-        "propose Squads transaction 2 of {} as {}\n  chewing.glass/sdp.registry.approve@",
-        setup.multisig, setup.voter
-    );
+    let proposed =
+        format!("propose tx 2 of {} as {}\n  chewing.glass/sdp.registry.approve@", setup.multisig, setup.voter);
     let checks = format!("own approval\n  {CHECKED}\n\n");
     assert!(plan.message.contains(&format!("\n  {approval}")) && plan.message.contains(&checks), "{}", plan.message);
     assert!(plan.message.contains(&proposed), "{}", plan.message);

@@ -2,16 +2,16 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/bpf.program.upgrade",
-  "version": "1.0.3",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/program.upgrade@^1.2",
+  "implements": "chewing.glass/program.upgrade@^2",
   "applies": [
     {
       "account": "{inputs.program}",
       "owner": "BPFLoaderUpgradeab1e11111111111111111111111"
     }
   ],
-  "message": "upgrade program {inputs.program} to executable with SHA-256 {outputs.executableHash} from buffer {inputs.buffer}; verify record of {inputs.authority} names {outputs.repository} at commit {outputs.commit}; buffer lamports return to {inputs.spill}",
+  "message": "upgrade program {inputs.program} to executable with SHA-256 {outputs.executableHash} from buffer {inputs.buffer}; its upgrade authority's verify record names {outputs.repository} at commit {outputs.commit}",
   "recipe": {
     "kind": "program",
     "program": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
@@ -30,7 +30,7 @@
       },
       {
         "name": "spill",
-        "address": "{inputs.spill}"
+        "address": "{inputs.authority}"
       },
       {
         "name": "programData",

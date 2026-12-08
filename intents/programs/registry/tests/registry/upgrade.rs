@@ -46,6 +46,12 @@ fn account(svm: &LiteSVM, owner: &str, data: Vec<u8>) -> solana_account::Account
     }
 }
 
+/// The interfaces and implementations at 2.0.0, which take no spill, by the range that an intent names.
+pub(crate) const UPGRADE: &str = "program.upgrade@^2";
+pub(crate) const UPGRADE_IMPLEMENTATION: &str = "bpf.program.upgrade@^2";
+pub(crate) const RELEASE: &str = "program.release@^2";
+pub(crate) const RELEASE_IMPLEMENTATION: &str = "bpf.program.release@^2";
+
 struct Setup {
     svm: LiteSVM,
     organization: Organization,
@@ -179,21 +185,28 @@ impl Release {
 
     /// The messages that name the new executable's hash and the new IDL's hash.
     pub(crate) fn upgrade_text(&self) -> String {
-        format!("upgrade program {} to executable with SHA-256 {}", self.program, hex_hash(trimmed_executable()))
+        format!(
+            "upgrade program {} to executable with SHA-256 {} from buffer {}; its upgrade authority's verify record \
+             names {REPOSITORY} at commit {COMMIT}",
+            self.program,
+            hex_hash(trimmed_executable()),
+            self.buffer
+        )
     }
 
     pub(crate) fn idl_text(&self) -> String {
         format!(
-            "set IDL of program {} to json, compression none, encoding utf8 bytes with SHA-256 {}",
+            "set IDL of program {} to json, utf8, uncompressed bytes with SHA-256 {} from buffer {}",
             self.program,
-            hex_hash(NEW_IDL)
+            hex_hash(NEW_IDL),
+            self.idl_buffer
         )
     }
 
-    /// The inputs of `program.release`, with `authority` as the spill.
+    /// The inputs of `program.release`.
     pub(crate) fn release_inputs(&self, authority: &Address) -> String {
         format!(
-            r#"{{ "authority": "{authority}", "program": "{}", "buffer": "{}", "spill": "{authority}", "idlBuffer": "{}" }}"#,
+            r#"{{ "authority": "{authority}", "program": "{}", "buffer": "{}", "idlBuffer": "{}" }}"#,
             self.program, self.buffer, self.idl_buffer
         )
     }
@@ -237,13 +250,13 @@ fn intent_documents(setup: &Setup, interface: &str, implementation: &str, inputs
 
 fn upgrade_documents(setup: &Setup) -> Result<Documents, Failure> {
     let inputs = format!(
-        r#"{{ "authority": "{0}", "program": "{1}", "buffer": "{2}", "spill": "{0}" }}"#,
+        r#"{{ "authority": "{0}", "program": "{1}", "buffer": "{2}" }}"#,
         setup.authority.pubkey(),
         setup.release.program,
         setup.release.buffer
     );
 
-    intent_documents(setup, "program.upgrade", "bpf.program.upgrade", &inputs)
+    intent_documents(setup, UPGRADE, UPGRADE_IMPLEMENTATION, &inputs)
 }
 
 /// The SHA-256 of `bytes` in hexadecimal, as a message names it.
@@ -295,13 +308,7 @@ fn the_builder_refuses_an_idl_buffer_that_another_key_controls() {
 fn the_authority_upgrades_a_program_to_the_executable_that_the_message_names() {
     let mut setup = setup().unwrap();
     let plan = prepare(&setup.svm, &upgrade_documents(&setup).unwrap()).unwrap();
-    let expected = format!(
-        "{} from buffer {}; verify record of {} names {REPOSITORY} at commit {COMMIT}",
-        setup.release.upgrade_text(),
-        setup.release.buffer,
-        setup.authority.pubkey()
-    );
-    assert!(plan.message.contains(&expected), "{}", plan.message);
+    assert!(plan.message.contains(&setup.release.upgrade_text()), "{}", plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&setup.authority]).unwrap();
 
@@ -315,7 +322,7 @@ fn the_authority_upgrades_a_program_to_the_executable_that_the_message_names() {
 fn one_transaction_runs_both_steps_of_a_release() {
     let mut setup = setup().unwrap();
     let inputs = setup.release.release_inputs(&setup.authority.pubkey());
-    let release = intent_documents(&setup, "program.release", "bpf.program.release", &inputs).unwrap();
+    let release = intent_documents(&setup, RELEASE, RELEASE_IMPLEMENTATION, &inputs).unwrap();
     let steps = [upgrade_documents(&setup).unwrap(), idl_documents(&setup, &setup.release.idl_buffer).unwrap()];
     let flow = sdp_intents_planner::FlowStep {
         interface: &release.interface,
@@ -329,7 +336,7 @@ fn one_transaction_runs_both_steps_of_a_release() {
     assert!(plan.message.contains(&setup.release.upgrade_text()), "{}", plan.message);
     assert!(plan.message.contains(&setup.release.idl_text()), "{}", plan.message);
     assert!(
-        plan.message.contains("Steps: 1-2 of 2\nFlow: chewing.glass/bpf.program.release@1.0.3\nrelease\nApprovals: "),
+        plan.message.contains("Steps: 1-2 of 2\nFlow: chewing.glass/bpf.program.release@2.0.0\nrelease\nApprovals: "),
         "{}",
         plan.message
     );

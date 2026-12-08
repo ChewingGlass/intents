@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.10",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.propose",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.propose@^1.5",
-  "reads": { "next": "chewing.glass/squads.v4.propose.quote@^1.0.1" },
+  "reads": { "next": "chewing.glass/squads.v4.propose.quote@^1.0.2" },
   "applies": [
     { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
   ],
-  "message": "propose Squads transaction {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {inputs.expiresAt}][, rent cap {inputs.rentCap} lamports]{inputs.transaction}",
+  "message": "propose tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {inputs.expiresAt}][, rent cap {inputs.rentCap} lamports]{inputs.transaction}",
   "recipe": {
     "kind": "program",
     "program": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
