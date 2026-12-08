@@ -75,9 +75,11 @@ test("a multisig page shows its book label and builds a proposal", async ({ wall
   const { page } = wallet;
   await wallet.open("#wallet");
 
+  // The proposal must fit what the multisig's vault holds, so the case can name the multisig.
+  const named = process.env.WALLET_SMOKE_MULTISIG;
   const multisig = page
     .getByRole("navigation", { name: "Main" })
-    .locator('a[href^="#ms-"]')
+    .locator(named === undefined ? 'a[href^="#ms-"]' : `a[href^="#ms-"][data-label="${named}"]`)
     .first();
   await expect(multisig).toBeVisible();
   // The link's text also holds the count of proposals that wait on the vault.
