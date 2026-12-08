@@ -1,7 +1,7 @@
 //! The witness of a flow whose steps one stored transaction holds, such as a multisig proposal of a
 //! stated flow. Each step is checked as a witness is, against its slice of the instructions, and must
-//! be the flow's step at its position with the inputs that the flow binds. The message is the flow's
-//! outcome, then each step's.
+//! be the flow's step at its position with the inputs that the flow binds. The text is the flow's
+//! nested text, then each step's under it.
 //!
 //! allow-verbose: the planner writes these bytes (`crates/planner/src/witness.rs`).
 //!
@@ -17,7 +17,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_engine::{Payers, Recipe};
-use sdp_intents_render::{stated_step_intent, Column, Name, Values};
+use sdp_intents_render::{stated_step_intent, Column, Values};
 use sdp_intents_spec::builder::{IndexedInstruction, StepIntent};
 use sdp_intents_spec::wire::{DocumentKind, NO_CONDITION};
 use sdp_intents_spec::RecipeKind;
@@ -25,24 +25,32 @@ use sdp_intents_spec::RecipeKind;
 use crate::error::RegistryError;
 use crate::state::{spec_address, version};
 use crate::verify::chain::PassedAccounts;
-use crate::verify::check::not_rendered;
-use crate::verify::nested::{Part, StepOf};
+use crate::verify::check::{not_rendered, publisher};
+use crate::verify::nested::{Part, Shown, StepOf};
 use crate::verify::{refused, registry};
 
-/// The flow's message, and each step's intent as the witness holds it, which the intent output binds.
-pub(crate) struct CheckedFlow<'s> {
-    pub(crate) message: String,
-    pub(crate) steps: Vec<&'s [u8]>,
+/// Each step's intent as the witness holds it, which the intent output binds. [`check`] reads the
+/// same steps.
+pub(crate) fn tagged_steps(steps: &[u8]) -> Result<Vec<&[u8]>> {
+    let mut reader = Steps(steps);
+    let mut tagged = Vec::new();
+
+    while !reader.0.is_empty() {
+        tagged.push(reader.step()?.intent);
+    }
+
+    Ok(tagged)
 }
 
-pub(crate) fn check<'s>(
+/// The flow's nested text, with each step's under it.
+pub(crate) fn check(
     flow: &Part<'_>,
-    steps: &'s [u8],
+    steps: &[u8],
     built: &[IndexedInstruction<'_>],
     accounts: &[AccountView],
     rent_payer: &AccountView,
-    names: &[Name],
-) -> Result<CheckedFlow<'s>> {
+    shown: Shown<'_>,
+) -> Result<String> {
     let [interface_index, implementation_index, interface_version, implementation_version] = flow.fixed;
     let bare =
         flow.chain.is_empty() && flow.outputs.is_empty() && flow.bumps.is_empty() && flow.builder_bumps.is_empty();
@@ -71,7 +79,6 @@ pub(crate) fn check<'s>(
     let mut reader = Steps(steps);
     let mut remaining = built;
     let mut messages = Vec::new();
-    let mut tagged_steps = Vec::new();
 
     for position in 0..named.len() {
         let step = reader.step()?;
@@ -101,18 +108,17 @@ pub(crate) fn check<'s>(
         let part = Part { intent: &step_intent, ..part };
         let step_of = StepOf { flow: *implementation, flow_intent: *recipe.intent(), step: position_byte };
 
-        messages.push(part.check(slice, accounts, rent_payer, Some(&step_of), names)?);
-        tagged_steps.push(step.intent);
+        messages.push(part.check(slice, accounts, rent_payer, Some(&step_of), shown)?);
     }
 
     require!(remaining.is_empty() && reader.0.is_empty(), RegistryError::WrongWitness);
 
     let chain = PassedAccounts::borrow(accounts)?;
-    let values = Values { names, ..Values::new(&recipe, &chain) };
-    let template = implementation.message().map_err(|error| refused(error.into()))?;
-    let outcome = values.render(template, Column::Message).map_err(not_rendered)?;
+    let values = Values { names: shown.names, ..Values::new(&recipe, &chain) };
+    let publishers = [publisher(accounts, *implementation)?];
+    let part = values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)?;
 
-    Ok(CheckedFlow { message: sdp_intents_render::flow_text(&outcome, &messages), steps: tagged_steps })
+    Ok(sdp_intents_render::flow_text(&part.nested_text(), &messages))
 }
 
 /// One step's header and arguments.

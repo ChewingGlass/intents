@@ -88,14 +88,21 @@ pub(super) fn vote_on_release(
     prepare_for_voter(setup, &documents, &[witness], &[])
 }
 
-/// The flow's outcome, then each step's with its hash, and the vault by its label.
+/// The flow's nested block, then each step's under it with its hash, and the vault by its label.
 fn release_text(setup: &Setup, intents: &ReleaseIntents) -> [String; 3] {
     let release = &intents.release;
 
     [
-        format!("release: 1: {}", release.upgrade_text()),
+        format!(
+            "\n  chewing.glass/bpf.program.release@1.0.3\n  release\n    chewing.glass/bpf.program.upgrade@1.0.3\n    {}",
+            release.upgrade_text()
+        ),
         format!("; verify record of {} names ", setup.vault_label()),
-        format!(", then 2: {}", release.idl_text()),
+        format!(
+            "\n    {CHECKED}\n    chewing.glass/pmp.program.setIdl@1.0.3\n    {}, from metadata buffer {}\n    {CHECKED}",
+            release.idl_text(),
+            release.idl_buffer
+        ),
     ]
 }
 
@@ -105,10 +112,7 @@ fn a_member_proposes_approves_and_executes_a_release() {
     let intents = release_setup(&mut setup).unwrap();
 
     let plan = propose_release(&setup, &intents, &member.pubkey()).unwrap();
-    let proposed = format!(
-        "propose Squads transaction 2 of {} as {}, expiry none, rent cap in lamports none: ",
-        setup.multisig, setup.voter
-    );
+    let proposed = format!("propose Squads transaction 2 of {} as {}\n  ", setup.multisig, setup.voter);
     assert!(plan.message.contains(&proposed), "{}", plan.message);
     release_text(&setup, &intents).iter().for_each(|text| assert!(plan.message.contains(text), "{}", plan.message));
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();

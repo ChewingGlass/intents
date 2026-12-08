@@ -97,7 +97,7 @@ impl Vote {
                 match coverage(&instructions, binding.as_ref())? {
                     Coverage::Bare => {
                         build.output(&message.bare_output()?);
-                        build.output_bytes(checks_output::not_checked().as_bytes())?;
+                        build.output_bytes(NO_STORED_CHECKS)?;
                     }
                     Coverage::Checked(segments) => {
                         let read = ReadChecks::read(&instructions, &segments)?;
@@ -237,6 +237,9 @@ fn executable(settings: &Multisig, proposal: &Proposal<'_>) -> core::result::Res
 
 /// What the stored checks share, with the earliest expiry, which must be in the future. The
 /// registry refuses a segment after its check's expiry, so the transaction cannot run after the
+/// The `checks` output of a transaction that holds no stored checks, which have no bound to state.
+const NO_STORED_CHECKS: &[u8] = b"";
+
 /// earliest one.
 fn unexpired(checks: &[StoredCheck<'_>]) -> core::result::Result<checks_output::StoredChecks, Stop> {
     let first = checks_output::StoredChecks { expires_at: NO_EXPIRY, rent_cap: 0, asserted: true };

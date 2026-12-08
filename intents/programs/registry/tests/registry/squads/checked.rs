@@ -117,7 +117,7 @@ fn a_vote_says_that_the_registry_checks_a_proposed_transaction_when_it_runs() {
     assert_eq!(stored_intent(&setup, NEXT_INDEX).unwrap(), witness.intent);
 
     let vote = vote_plan(&setup, Vote::Approve, NEXT_INDEX, &member.pubkey()).unwrap();
-    let expected = format!("transfer 1 SOL from {} to {}; {CHECKED}", setup.vault_label(), setup.to);
+    let expected = setup.transfer_block(CHECKED);
     assert!(vote.message.contains(&expected), "{}", vote.message);
 }
 
@@ -284,11 +284,13 @@ fn the_check_refuses_to_run_after_the_proposers_expiry() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
     let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).unwrap();
     let expires_at = now + 3_600;
-    let refuses = format!("{CHECKED}, and refuses it after {}", sdp_intents_render::utc_time(expires_at));
+    let refuses =
+        format!(", refused after {}{}", sdp_intents_render::utc_time(expires_at), setup.transfer_block(CHECKED));
 
     let options = ProposalOptions { expires_at: Some(expires_at), ..ProposalOptions::default() };
     let plan = propose_transfer(&setup, &member.pubkey(), Transfer::Static, &options).unwrap();
-    assert!(plan.message.contains(&format!("to {}; {refuses}", setup.to)), "{}", plan.message);
+    let proposed = format!(", expiry {expires_at}{}", setup.transfer_block(CHECKED));
+    assert!(plan.message.contains(&proposed), "{}", plan.message);
     send_plan(&mut setup.svm, &plan, &[&member]).unwrap();
     let message = Compact::of_plan(&plan).unwrap();
 

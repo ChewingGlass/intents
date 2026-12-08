@@ -6,11 +6,12 @@
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_render::{
     stated_flow_message_in, stated_intent_display, stated_intent_message_in, stated_step_intent, Column, Name,
-    StatedIntent, Values,
+    Publisher, StatedIntent, Values,
 };
 use sdp_intents_spec::builder::{StatedBuild, StatedSteps};
 use sdp_intents_spec::{Address, Intent, RecipeKind};
 
+use crate::plan::organization;
 use crate::registry::{intent_versions, read_version};
 use crate::PlanError;
 
@@ -18,7 +19,24 @@ use crate::PlanError;
 /// states no intent.
 pub(crate) enum StatedMessage {
     Missing(Vec<Address>),
-    Rendered(Option<String>),
+    Rendered(Option<StatedText>),
+}
+
+/// The stated intent's text, and the publishers that its ids name, which the message accounts hold.
+pub(crate) struct StatedText {
+    pub(crate) text: String,
+    pub(crate) publishers: Vec<Address>,
+}
+
+impl StatedMessage {
+    fn rendered(text: String, publishers: Vec<Address>) -> Self {
+        Self::Rendered(Some(StatedText { text, publishers }))
+    }
+
+    /// The text alone, or `None` when the intent states no intent.
+    pub(crate) fn text(stated: Option<StatedText>) -> Option<String> {
+        stated.map(|stated| stated.text)
+    }
 }
 
 /// `stated_build` is the build that the recipe's builder takes, as a borsh `Vec<u8>`, or `None`
@@ -83,15 +101,45 @@ pub(crate) fn stated_message<C: Chain>(
         return Ok(StatedMessage::Missing(mints));
     }
 
-    let message = match (column, flow) {
-        (Column::Display, _) => stated_intent_display(&own, chain, names)?,
-        (Column::Message | Column::LegacyMessage, true) => {
-            stated_flow_message_in(&own, &stated_steps, chain, names, column)?
-        }
-        (Column::Message | Column::LegacyMessage, false) => stated_intent_message_in(&own, chain, names, column)?,
+    if column == Column::Display {
+        return Ok(StatedMessage::rendered(stated_intent_display(&own, chain, names)?, Vec::new()));
+    }
+
+    let publisher_addresses = stated_publishers(&own, &stated_steps)?;
+    let missing: Vec<Address> =
+        publisher_addresses.iter().filter(|address| chain.account(address).is_none()).copied().collect();
+
+    if !missing.is_empty() {
+        return Ok(StatedMessage::Missing(missing));
+    }
+
+    let publishers = publisher_addresses
+        .iter()
+        .map(|address| Ok(Publisher { address: *address, name: organization(chain, address)? }))
+        .collect::<Result<Vec<_>, PlanError>>()?;
+    let message = match flow {
+        true => stated_flow_message_in(&own, &stated_steps, chain, names, &publishers, column)?,
+        false => stated_intent_message_in(&own, chain, names, &publishers, column)?,
     };
 
-    Ok(StatedMessage::Rendered(Some(message)))
+    Ok(StatedMessage::rendered(message, publisher_addresses))
+}
+
+/// The publishers of the stated intent's implementation and of each step's, once each. The text
+/// names them, so the registry reads them among the message accounts.
+fn stated_publishers(own: &StatedIntent<'_>, steps: &[StatedIntent<'_>]) -> Result<Vec<Address>, PlanError> {
+    let publishers = core::iter::once(own)
+        .chain(steps)
+        .map(|stated| Ok(sdp_intents_spec::Implementation::parse_published(stated.implementation)?.id().publisher))
+        .collect::<Result<Vec<Address>, PlanError>>()?;
+
+    Ok(publishers.into_iter().fold(Vec::new(), |mut unique, publisher| {
+        if !unique.contains(&publisher) {
+            unique.push(publisher);
+        }
+
+        unique
+    }))
 }
 
 enum Documents<'c> {

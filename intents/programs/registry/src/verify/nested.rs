@@ -3,9 +3,9 @@
 //! (`sdp_intents_engine::intent_output`). Its witness is the intent that should build them. The
 //! registry builds the witness as `check_intent` builds any intent, and compares the output with
 //! the witness's instructions and either nothing or the witness itself as what checks them. A flow
-//! witness's steps are as the stored checks hold them. It renders the witness's message, so a
-//! signer reads what the accounts hold and what checks it. A witness's own instructions do not run
-//! here, so its postconditions are not checked, and its message is its outcome only.
+//! witness's steps are as the stored checks hold them. It renders the witness's nested text, so a
+//! signer reads the implementation, what the accounts hold, and what checks it when it runs. A
+//! witness's own instructions do not run here, so its postconditions are not checked.
 //!
 //! A stated intent input is checked in `stated.rs`.
 //!
@@ -23,7 +23,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_engine::{intent_output, message_form, CheckedBy, MessageInstruction, Payers, Recipe};
-use sdp_intents_render::{intent_outputs, Column, Name, Values};
+use sdp_intents_render::{intent_outputs, Column, Name, NestedChecks, Values};
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions};
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
@@ -31,8 +31,8 @@ use sdp_intents_spec::{AccountRole, Address as SpecAddress, RecipeKind};
 use crate::error::RegistryError;
 use crate::state::{spec_address, version};
 use crate::verify::chain::PassedAccounts;
-use crate::verify::check::{compare_static, not_rendered, section};
-use crate::verify::stated::Stated;
+use crate::verify::check::{compare_static, not_rendered, publisher, section};
+use crate::verify::stated::{Stated, StatedText};
 use crate::verify::{program_recipe, refused, registry, resolve, static_recipe};
 
 struct Witness<'a> {
@@ -94,10 +94,9 @@ impl<'a> Witnesses<'a> {
         Ok(Self { own, witnesses, stated_indexes: rest, stated_build })
     }
 
-    /// The stated intent's message with the outer message's `names`, once each implementation is
-    /// approved (`stated.rs`).
-    pub fn check_stated(&self, recipe: &Recipe<'_>, names: &[Name]) -> Result<Option<String>> {
-        Stated { own: self.own, indexes: self.stated_indexes, build: self.stated_build }.check(recipe, names)
+    /// The stated intent's text, once each implementation is approved (`stated.rs`).
+    pub fn check_stated(&self, recipe: &Recipe<'_>, text: StatedText<'_>) -> Result<Option<String>> {
+        Stated { own: self.own, indexes: self.stated_indexes, build: self.stated_build }.check(recipe, text)
     }
 
     /// Checks each witness against its intent output, and returns each witness's message in order,
@@ -146,24 +145,36 @@ impl Witness<'_> {
         };
 
         let form_hash = message_form_hash(&built, rest)?;
-
-        let (message, checked) = match self.steps.is_empty() {
-            true => (part.check(&built, rest, rent_payer, None, names)?, None),
-            false => {
-                let flow = crate::verify::witness_flow::check(&part, self.steps, &built, rest, rent_payer, names)?;
-
-                (flow.message, Some(flow.steps))
-            }
+        let flow_steps = match self.steps.is_empty() {
+            true => None,
+            false => Some(crate::verify::witness_flow::tagged_steps(self.steps)?),
         };
-        let checked_by = match &checked {
+        let checked_by = match &flow_steps {
             None => CheckedBy::Intent(self.intent),
             Some(steps) => CheckedBy::Flow { intent: self.intent, steps },
         };
         let output_of = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by).map_err(refused);
-        if output_of(&checked_by)? != *output {
-            require!(output_of(&CheckedBy::Nothing)? == *output, RegistryError::WitnessDiffers);
-            require!(unchecked == UncheckedOutputs::Allowed, RegistryError::UncheckedOutput);
-        }
+        let checks = match output_of(&checked_by)? == *output {
+            true => NestedChecks::Own,
+            false => {
+                require!(output_of(&CheckedBy::Nothing)? == *output, RegistryError::WitnessDiffers);
+                require!(unchecked == UncheckedOutputs::Allowed, RegistryError::UncheckedOutput);
+
+                NestedChecks::Nothing
+            }
+        };
+
+        let message = match flow_steps {
+            None => part.check(&built, rest, rent_payer, None, Shown { names, checks })?,
+            Some(_) => crate::verify::witness_flow::check(
+                &part,
+                self.steps,
+                &built,
+                rest,
+                rent_payer,
+                Shown { names, checks },
+            )?,
+        };
 
         Ok(message)
     }
@@ -180,6 +191,14 @@ pub(crate) struct Part<'a> {
     pub(crate) chain: &'a [AccountView],
 }
 
+/// How a witness's text shows: with the outer message's names, and what checks its instructions
+/// when they run, as its intent output binds it.
+#[derive(Clone, Copy)]
+pub(crate) struct Shown<'n> {
+    pub(crate) names: &'n [Name],
+    pub(crate) checks: NestedChecks,
+}
+
 /// The flow that a part is a step of, which binds the part's inputs.
 pub(crate) struct StepOf<'f> {
     pub(crate) flow: sdp_intents_spec::Implementation<'f>,
@@ -188,15 +207,15 @@ pub(crate) struct StepOf<'f> {
 }
 
 impl Part<'_> {
-    /// Checks `built` against what the part builds, and renders the part's outcome. `accounts` are
-    /// the accounts that the instructions index.
+    /// Checks `built` against what the part builds, and renders the part's nested text as `shown`
+    /// says. `accounts` are the accounts that the instructions index.
     pub(crate) fn check(
         &self,
         built: &[IndexedInstruction<'_>],
         accounts: &[AccountView],
         rent_payer: &AccountView,
         step_of: Option<&StepOf<'_>>,
-        names: &[Name],
+        shown: Shown<'_>,
     ) -> Result<String> {
         let [interface_index, implementation_index, interface_version, implementation_version] = self.fixed;
         let payer = spec_address(rent_payer.address());
@@ -245,12 +264,13 @@ impl Part<'_> {
             outputs: self.outputs,
             intents: &[],
             stated_intent: None,
-            names,
+            names: shown.names,
             unbound: 0,
         };
-        let template = recipe.implementation().message().map_err(|error| refused(error.into()))?;
+        let publishers = [publisher(accounts, *recipe.implementation())?];
+        let part = values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)?;
 
-        values.render(template, Column::Message).map_err(not_rendered)
+        Ok(part.nested_text())
     }
 
     /// The instructions are what the implementation builds, as `check_intent` compares them. A

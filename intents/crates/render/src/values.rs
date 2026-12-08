@@ -41,10 +41,10 @@ pub struct Values<'r, 'a, C> {
     pub chain: &'r C,
     /// The interface's outputs, in order, in borsh.
     pub outputs: &'r [u8],
-    /// The message of each intent output's witness, in the order of the outputs. The caller
-    /// checked each witness against its output first.
+    /// The nested text of each intent output's witness ([`crate::MessagePart::nested_text`]), in
+    /// the order of the outputs. The caller checked each witness against its output first.
     pub intents: &'r [String],
-    /// The message of the stated intent input, which [`crate::stated_intent_message`] renders.
+    /// The nested text of the stated intent input, which [`crate::stated_intent_message`] renders.
     pub stated_intent: Option<&'r str>,
     /// The labels that the message prints in place of their addresses (`names.rs`).
     pub names: &'r [crate::Name],
@@ -76,7 +76,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
         if value_type.base == BaseType::StatedIntent {
             let message = self.stated_intent.ok_or(RenderError::NoWitness)?;
 
-            return Ok(Typed { value: Value::Text(message), base: BaseType::String, decimals: None });
+            return Ok(Typed { value: Value::Text(message), base: BaseType::StatedIntent, decimals: None });
         }
 
         let value = Reader(self.recipe.intent().input(index)?).read(value_type, input.optional())?;

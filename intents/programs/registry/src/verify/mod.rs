@@ -136,7 +136,7 @@ pub fn verify_intent(
     let ends = SegmentEnds { options, recipe: &recipe, guarded, layout, first, accounts };
 
     let guards = ends.verify_span(sysvar, &chain, &args, span_payers, witnesses.stated_build)?;
-    witnesses.check_stated(&recipe, &[])?;
+    witnesses.check_stated(&recipe, stated::StatedText::Skipped)?;
     witnesses.check(&recipe, args.outputs, &[], nested::UncheckedOutputs::Allowed)?;
 
     // The System program writes the fee payer, which the implementation's table can hold.

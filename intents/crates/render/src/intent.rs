@@ -1,4 +1,5 @@
-//! The implementation identity, outcome, and checks of one signed intent.
+//! The implementation identity, outcome, and checks of one signed intent, at the top of a message
+//! or nested in an outer intent's outcome.
 
 use alloc::borrow::ToOwned;
 use alloc::format;
@@ -7,7 +8,7 @@ use alloc::vec::Vec;
 
 use sdp_intents_engine::Chain;
 use sdp_intents_spec::mint::NATIVE_MINT_DECIMALS;
-use sdp_intents_spec::{Implementation, IntentOptions, RecipeKind};
+use sdp_intents_spec::{Address, Implementation, IntentOptions, RecipeKind};
 
 use crate::template::{with_decimals, Column};
 use crate::values::Values;
@@ -48,13 +49,46 @@ impl MessagePart {
     }
 }
 
-/// The text of a flow whose steps one stored transaction holds: `<the flow's outcome>: 1: <a>, then
-/// 2: <b>`. A nested intent states its outcome only, because nothing checks its postconditions when
-/// the stored transaction runs.
-pub fn flow_text(outcome: &str, steps: &[String]) -> String {
-    let outcomes: Vec<String> = (1usize..).zip(steps).map(|(number, step)| format!("{number}: {step}")).collect();
+/// What checks a nested intent's instructions when they run, in a later transaction than the one
+/// that its outer intent's signer signs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NestedChecks {
+    /// A stored check runs the checks that the nested intent's options state.
+    Own,
+    /// Nothing checks them, such as a Squads transaction from the Squads app.
+    Nothing,
+}
 
-    format!("{outcome}: {}", outcomes.join(", then "))
+/// Where an intent's part goes: at the top of a message, or nested in an outer intent's outcome.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Top,
+    Nested(NestedChecks),
+}
+
+impl MessagePart {
+    /// The part as a nested block: the id line, the outcome, then the checks, with no blank line
+    /// between them. An outer template indents it under the placeholder that names it.
+    pub fn nested_text(&self) -> String {
+        [self.implementation.as_str(), &self.outcome, &self.details]
+            .into_iter()
+            .filter(|section| !section.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+}
+
+/// A nested flow: its own nested text, then each step's, indented under it.
+pub fn flow_text(flow: &str, steps: &[String]) -> String {
+    let steps = steps.iter().map(|step| format!("\n{}", indented(step)));
+
+    core::iter::once(flow.to_owned()).chain(steps).collect()
+}
+
+/// Each line of `text` two spaces in. A value holds no line break, so only the renderer starts a
+/// line, and an indented line comes only from a nested block.
+pub(crate) fn indented(text: &str) -> String {
+    text.split('\n').map(|line| format!("  {line}")).collect::<Vec<_>>().join("\n")
 }
 
 /// Lamports as SOL, such as `0.00148844`.
@@ -66,6 +100,20 @@ pub fn sol(lamports: u64) -> String {
 /// An intent that the chain checks fully, guarantees and rebuilt instructions, states nothing, so
 /// the line shows only when a check is weaker.
 pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -> Result<String, RenderError> {
+    checked_text(implementation, options, Place::Top)
+}
+
+/// A nested intent states its checks even when they are full. They run in a later transaction,
+/// only when a stored check runs them, so the text says whether one does.
+fn checked_text(
+    implementation: Implementation<'_>,
+    options: IntentOptions,
+    place: Place,
+) -> Result<String, RenderError> {
+    if place == Place::Nested(NestedChecks::Nothing) {
+        return Ok("Checked: none".to_owned());
+    }
+
     let url = || printable(implementation.url()?);
     let (builder, rebuilt) = match implementation.recipe()? {
         RecipeKind::Static | RecipeKind::Program => (String::new(), true),
@@ -79,7 +127,7 @@ pub fn checks_text(implementation: Implementation<'_>, options: IntentOptions) -
     };
     let instructions = if rebuilt { "instructions" } else { "programs" };
     let checked = match (options.verify_intent, options.assertions) {
-        (true, true) if rebuilt => return Ok(String::new()),
+        (true, true) if rebuilt && place == Place::Top => return Ok(String::new()),
         (true, true) => format!("guarantees, {instructions}"),
         (true, false) => instructions.to_owned(),
         (false, true) => "guarantees".to_owned(),
@@ -116,18 +164,70 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 
     pub fn message_in(&self, organization: &str, column: Column) -> Result<MessagePart, RenderError> {
+        self.part(organization, column, Place::Top)
+    }
+
+    /// The part of a nested intent, whose [`MessagePart::nested_text`] an outer message prints. Its
+    /// id is the publisher's name in `publishers`, and the name and version of the implementation.
+    /// A flow's part has no checks, because each step states its own.
+    pub fn nested_part(
+        &self,
+        publishers: &[Publisher],
+        column: Column,
+        checks: NestedChecks,
+    ) -> Result<MessagePart, RenderError> {
+        let implementation = self.recipe.implementation();
+        let organization = Publisher::name_of(publishers, &implementation.id().publisher)?;
+
+        match implementation.recipe()? {
+            RecipeKind::Flow => Ok(MessagePart {
+                implementation: implementation_id(organization, *implementation)?,
+                outcome: self.render(implementation.message()?, column)?,
+                details: String::new(),
+            }),
+            RecipeKind::Static
+            | RecipeKind::Program
+            | RecipeKind::Remote
+            | RecipeKind::RemoteTransaction
+            | RecipeKind::Shielded
+            | RecipeKind::Read
+            | RecipeKind::RemoteOutputs => self.part(organization, column, Place::Nested(checks)),
+        }
+    }
+
+    fn part(&self, organization: &str, column: Column, place: Place) -> Result<MessagePart, RenderError> {
         let interface = self.recipe.interface();
         let implementation = self.recipe.implementation();
         let rendered = self.render(implementation.message()?, column)?;
-        let id = implementation.id();
 
-        let checks = checks_text(*implementation, self.recipe.intent().options()?)?;
+        let checks = checked_text(*implementation, self.recipe.intent().options()?, place)?;
         let settlement = if interface.settles_later() { "\nSettlement: later" } else { "" };
 
         Ok(MessagePart {
-            implementation: format!("{organization}/{}@{}", printable(implementation.name()?)?, id.version),
+            implementation: implementation_id(organization, *implementation)?,
             outcome: format!("{rendered}{settlement}"),
             details: checks,
         })
+    }
+}
+
+/// `organization/name@version`, the line that names one implementation document.
+fn implementation_id(organization: &str, implementation: Implementation<'_>) -> Result<String, RenderError> {
+    Ok(format!("{organization}/{}@{}", printable(implementation.name()?)?, implementation.id().version))
+}
+
+/// An organization's name, as its registry account at `address` holds it. A caller reads each from
+/// the account, and a nested intent's id takes the one at its implementation's publisher.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Publisher {
+    pub address: Address,
+    pub name: String,
+}
+
+impl Publisher {
+    fn name_of<'p>(publishers: &'p [Publisher], address: &Address) -> Result<&'p str, RenderError> {
+        let publisher = publishers.iter().find(|publisher| publisher.address == *address);
+
+        publisher.map(|publisher| publisher.name.as_str()).ok_or(RenderError::Unresolved)
     }
 }

@@ -24,7 +24,7 @@ use sdp_intents_spec::{Address as SpecAddress, Intent, RecipeKind};
 use crate::error::RegistryError;
 use crate::state::version;
 use crate::verify::chain::PassedAccounts;
-use crate::verify::check::not_rendered;
+use crate::verify::check::{not_rendered, publisher};
 use crate::verify::stated_build::StatedBuilds;
 use crate::verify::{refused, registry};
 
@@ -38,6 +38,14 @@ pub struct Stated<'a> {
     pub build: &'a [u8],
 }
 
+/// Whether a check renders the stated intent's text. Only a check that returns or verifies a text
+/// renders it, because the planner passes the publishers that the text names only to such a check.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum StatedText<'n> {
+    Rendered { names: &'n [Name] },
+    Skipped,
+}
+
 /// The data of one stated intent's version accounts, borrowed in place.
 struct Loaded<'a> {
     interface: Ref<'a, [u8]>,
@@ -45,9 +53,10 @@ struct Loaded<'a> {
 }
 
 impl Stated<'_> {
-    /// The stated intent's message, once each implementation is approved for its interface and each
-    /// build is checked. A stated intent cannot opt out of approval.
-    pub fn check(&self, recipe: &Recipe<'_>, names: &[Name]) -> Result<Option<String>> {
+    /// The stated intent's text, once each implementation is approved for its interface and each
+    /// build is checked. A stated intent cannot opt out of approval. `None` when the recipe states no
+    /// intent, or when `text` skips it.
+    pub fn check(&self, recipe: &Recipe<'_>, text: StatedText<'_>) -> Result<Option<String>> {
         let stated = recipe.stated_intent().map_err(refused)?;
         let Some(stated) = stated else {
             require!(self.indexes.is_empty(), RegistryError::WrongWitness);
@@ -69,14 +78,18 @@ impl Stated<'_> {
             require!(self.indexes.len() == 2, RegistryError::WrongWitness);
             let build = StatedBuild::read(build).map_err(refused_spec)?;
             builds.check([own.interface()?, own.implementation()?], stated.document, &build)?;
+            let StatedText::Rendered { names } = text else { return Ok(None) };
             let stated = StatedIntent {
                 interface: own.interface()?,
                 implementation: own.implementation()?,
                 intent: stated.document,
                 outputs: build.outputs,
             };
+            let publishers = [publisher(self.own, implementation(stated.implementation)?)?];
 
-            return sdp_intents_render::stated_intent_message(&stated, &chain, names).map(Some).map_err(not_rendered);
+            return sdp_intents_render::stated_intent_message(&stated, &chain, names, &publishers)
+                .map(Some)
+                .map_err(not_rendered);
         }
 
         let flow = StatedIntent {
@@ -86,7 +99,7 @@ impl Stated<'_> {
             outputs: &[],
         };
 
-        self.check_flow(&flow, &builds, build, names).map(Some)
+        self.check_flow(&flow, &builds, build, text)
     }
 
     fn check_flow(
@@ -94,8 +107,8 @@ impl Stated<'_> {
         flow: &StatedIntent<'_>,
         builds: &StatedBuilds<'_, '_>,
         build: &[u8],
-        names: &[Name],
-    ) -> Result<String> {
+        text: StatedText<'_>,
+    ) -> Result<Option<String>> {
         let steps = StatedSteps::read(build).map_err(refused_spec)?;
         let expected = usize::try_from(steps.len())
             .ok()
@@ -108,9 +121,16 @@ impl Stated<'_> {
             approved.push(self.check_step(flow, builds, index, step.map_err(refused_spec)?)?);
         }
 
+        let StatedText::Rendered { names } = text else { return Ok(None) };
         let steps = approved.iter().map(ApprovedStep::view).collect::<Result<Vec<_>>>()?;
+        let publishers = core::iter::once(flow)
+            .chain(&steps)
+            .map(|stated| publisher(self.own, implementation(stated.implementation)?))
+            .collect::<Result<Vec<_>>>()?;
 
-        sdp_intents_render::stated_flow_message(flow, &steps, builds.chain, names).map_err(not_rendered)
+        sdp_intents_render::stated_flow_message(flow, &steps, builds.chain, names, &publishers)
+            .map(Some)
+            .map_err(not_rendered)
     }
 
     fn check_step<'v, 'a>(
@@ -186,6 +206,10 @@ impl Loaded<'_> {
     fn implementation(&self) -> Result<&[u8]> {
         version::document(&self.implementation)
     }
+}
+
+fn implementation(document: &[u8]) -> Result<sdp_intents_spec::Implementation<'_>> {
+    sdp_intents_spec::Implementation::parse_published(document).map_err(refused_spec)
 }
 
 fn refused_spec(error: sdp_intents_spec::SpecError) -> Error {

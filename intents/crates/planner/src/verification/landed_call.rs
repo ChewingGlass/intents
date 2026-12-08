@@ -350,12 +350,13 @@ fn display<C: Chain>(
         .chain(display_names.iter().cloned())
         .collect();
     let nested = decode_witnesses(verify.nested).ok_or_else(bad)?;
-    let rendering = Rendering { names: &names, column: Column::Display };
+    let rendering = Rendering { names: &names, column: Column::Display, outputs: &[] };
     let Witnessed::Rendered(intents) = witness_messages(verify, &nested, chain, rendering)? else { return Err(bad()) };
     let StatedMessage::Rendered(stated) = stated_message(&recipe, nested.stated_build, chain, &names, Column::Display)?
     else {
         return Err(bad());
     };
+    let stated = StatedMessage::text(stated);
     let values = Values {
         outputs: verify.outputs,
         names: &names,

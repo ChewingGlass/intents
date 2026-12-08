@@ -12,6 +12,7 @@ mod config;
 mod execute;
 mod kamino;
 mod labels;
+mod lookalike;
 mod lookup;
 mod measure;
 mod new_account;
@@ -37,6 +38,8 @@ use crate::svm::{failure, funded, lamports, svm, Failure, SOL};
 const TEST_BUILDER_TRANSFER: &str = include_str!("../../../../test-builder/fixtures/test-builder-transfer.json");
 /// A static transfer that sends 2 SOL whatever amount the intent states, so its guards fail.
 const OVERDRAWN_TRANSFER: &str = include_str!("overdrawn-transfer.json");
+/// `system.token.transfer` under another name: the same template, recipe and version.
+const LOOKALIKE_TRANSFER: &str = include_str!("lookalike-transfer.json");
 /// A transfer by an endpoint, which the registry cannot build again when the transaction runs.
 const REMOTE_TRANSFER: &str = include_str!("remote-transfer.json");
 const SQUADS_BUILDER: &[u8] = include_bytes!("../../../../target/deploy/squads_builder.so");
@@ -52,9 +55,11 @@ const APPROVED: u8 = 3;
 const TRANSACTION_INDEX: u64 = 1;
 const NEXT_INDEX: u64 = 2;
 
-/// What a vote says checks a stored transaction when it runs: its stored checks, or nothing.
-const CHECKED: &str = "the registry checks its instructions and guarantees again when it runs";
-const NOT_CHECKED: &str = "nothing checks it when it runs";
+/// The checks line of a stored transaction's nested block: its stored checks, or nothing.
+const CHECKED: &str = "Checked: guarantees, instructions";
+const NOT_CHECKED: &str = "Checked: none";
+const SYSTEM_TRANSFER_ID: &str = "chewing.glass/system.token.transfer@1.0.2";
+const LOOKALIKE_TRANSFER_ID: &str = "chewing.glass/system.token.lookalikeTransfer@1.0.2";
 
 struct Setup {
     svm: LiteSVM,
@@ -69,6 +74,16 @@ struct Setup {
 impl Setup {
     fn vault_label(&self) -> String {
         format!(r#"{} ("multisig vault 0")"#, self.vault)
+    }
+
+    /// A Ledger signs an offchain message of at most 1,212 bytes of printable ASCII and line breaks.
+    fn fits_a_ledger(text: &str) -> bool {
+        text.len() <= 1_212 && text.bytes().all(|byte| byte == b'\n' || (b' '..=b'~').contains(&byte))
+    }
+
+    /// The nested block of the transfer of 1 SOL from the vault to `to`, with its `checks` line.
+    fn transfer_block(&self, checks: &str) -> String {
+        format!("\n  {SYSTEM_TRANSFER_ID}\n  transfer 1 SOL from {} to {}\n  {checks}", self.vault_label(), self.to)
     }
 }
 
@@ -148,6 +163,7 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
                 TEST_BUILDER_TRANSFER,
                 REMOTE_TRANSFER,
                 OVERDRAWN_TRANSFER,
+                LOOKALIKE_TRANSFER,
             ],
         ),
         ("multisig.approve", definitions::MULTISIG_APPROVE, &[definitions::SQUADS_V4_APPROVE]),
@@ -216,6 +232,7 @@ enum Transfer {
     Builder,
     Remote,
     Overdrawn,
+    Lookalike,
 }
 
 impl Transfer {
@@ -225,6 +242,7 @@ impl Transfer {
             Self::Builder => "test-builder-transfer",
             Self::Remote => "remote-transfer",
             Self::Overdrawn => "system.token.overdrawnTransfer",
+            Self::Lookalike => "system.token.lookalikeTransfer",
         }
     }
 
@@ -234,6 +252,7 @@ impl Transfer {
             Self::Builder => TEST_BUILDER_TRANSFER,
             Self::Remote => REMOTE_TRANSFER,
             Self::Overdrawn => OVERDRAWN_TRANSFER,
+            Self::Lookalike => LOOKALIKE_TRANSFER,
         }
     }
 }

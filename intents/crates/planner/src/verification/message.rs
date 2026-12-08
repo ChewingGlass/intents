@@ -9,7 +9,9 @@ use crate::shielded::{self};
 use crate::stated::{stated_message, StatedMessage};
 use crate::witness::{decode_witnesses, DecodedWitness};
 use crate::PlanError;
-use sdp_intents_render::{Column, MessagePart, Name, NameSource, Values};
+use sdp_intents_engine::{intent_output, CheckedBy};
+use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NameSource, NestedChecks, Publisher, Values};
+use sdp_intents_spec::builder::IndexedInstructions;
 
 use super::decode::{account, document};
 use super::{DecodedVerify, Part, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION, INTERFACE_VERSION};
@@ -86,7 +88,8 @@ pub(super) fn part<C: Chain>(
 
     let names = labeled.names(chain, &recipe)?;
     let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadVerifyIntent(verify.position))?;
-    let rendering = Rendering { names: &names, column: labeled.column };
+    let expected = intent_outputs(&recipe, verify.outputs).map_err(PlanError::from)?;
+    let rendering = Rendering { names: &names, column: labeled.column, outputs: &expected };
     let intents = match witness_messages(verify, &nested, chain, rendering)? {
         Witnessed::Missing(addresses) => return Ok(Part::Missing(addresses)),
         Witnessed::Rendered(messages) => messages,
@@ -94,7 +97,7 @@ pub(super) fn part<C: Chain>(
 
     let stated_intent = match stated_message(&recipe, nested.stated_build, chain, &names, labeled.column)? {
         StatedMessage::Missing(addresses) => return Ok(Part::Missing(addresses)),
-        StatedMessage::Rendered(message) => message,
+        StatedMessage::Rendered(message) => StatedMessage::text(message),
     };
 
     let values = Values {
@@ -137,11 +140,20 @@ pub(super) enum Witnessed {
 }
 
 /// The outer message's names, and the column that a witness renders in: its implementation's
-/// message, or its interface's display for a history title.
+/// message, or its interface's display for a history title. `outputs` are the outer intent's
+/// intent outputs, which show what checks each witness when it runs.
 #[derive(Clone, Copy)]
 pub(super) struct Rendering<'n> {
     pub(super) names: &'n [Name],
     pub(super) column: Column,
+    pub(super) outputs: &'n [[u8; 32]],
+}
+
+/// A witness's rendering, with what checks its instructions when they run.
+#[derive(Clone, Copy)]
+struct WitnessRendering<'n> {
+    rendering: Rendering<'n>,
+    checks: NestedChecks,
 }
 
 /// Each witness's message, or its display, with the outer message's names. `verify_intent` checks
@@ -158,11 +170,19 @@ pub(super) fn witness_messages<C: Chain>(
     let mut missing = Vec::new();
     let mut messages = Vec::new();
 
-    for witness in &nested.witnesses {
+    for (at, witness) in nested.witnesses.iter().enumerate() {
         let (own, tail) = witnesses.split_at_checked(witness.accounts_len).ok_or_else(bad)?;
         witnesses = tail;
+        let checks = match (rendering.column, rendering.outputs.get(at)) {
+            (Column::Display, _) => NestedChecks::Own,
+            (Column::Message | Column::LegacyMessage, Some(output)) => {
+                witness_checks(witness, own, output, verify.position)?
+            }
+            (Column::Message | Column::LegacyMessage, None) => return Err(bad()),
+        };
+        let shown = WitnessRendering { rendering, checks };
 
-        match witness_message(witness, own, chain, verify.position, rendering)? {
+        match witness_message(witness, own, chain, verify.position, shown)? {
             Witnessed::Missing(addresses) => missing.extend(addresses),
             Witnessed::Rendered(rendered) => messages.extend(rendered),
         }
@@ -212,12 +232,53 @@ const WITNESS_INTERFACE_VERSION: usize = 2;
 const WITNESS_IMPLEMENTATION_VERSION: usize = 3;
 const WITNESS_FIXED_ACCOUNTS: usize = 4;
 
+/// What checks a witness's instructions when they run: the witness itself when its intent output
+/// binds it, or else nothing. `verify_intent` refuses an output that binds neither.
+fn witness_checks(
+    witness: &DecodedWitness<'_>,
+    accounts: &[crate::AccountMeta],
+    output: &[u8; 32],
+    position: usize,
+) -> Result<NestedChecks, VerifyError> {
+    let bad = || VerifyError::BadVerifyIntent(position);
+    let indexed = accounts.get(WITNESS_FIXED_ACCOUNTS..).ok_or_else(bad)?;
+    let address = |index: u8| indexed.get(usize::from(index)).map(|meta| meta.address).ok_or_else(bad);
+    let instructions = IndexedInstructions::parse(witness.instructions)
+        .map_err(|_| bad())?
+        .map(|instruction| {
+            let instruction = instruction.map_err(|_| bad())?;
+            let metas = instruction.accounts.iter().map(|meta| {
+                Ok(crate::AccountMeta { address: address(meta.account)?, role: meta.role().map_err(|_| bad())? })
+            });
+
+            Ok(crate::Instruction {
+                program: address(instruction.program)?,
+                accounts: metas.collect::<Result<Vec<_>, VerifyError>>()?,
+                data: instruction.data.to_vec(),
+            })
+        })
+        .collect::<Result<Vec<_>, VerifyError>>()?;
+    let form_hash = crate::witness::message_form_hash(&instructions)?;
+
+    let steps = crate::witness::decode_steps(witness.steps).ok_or_else(bad)?;
+    let tagged: Vec<&[u8]> = steps.iter().map(|step| step.intent).collect();
+    let checked_by = match tagged.is_empty() {
+        true => CheckedBy::Intent(witness.intent),
+        false => CheckedBy::Flow { intent: witness.intent, steps: &tagged },
+    };
+
+    match intent_output(&form_hash, &checked_by).map_err(PlanError::from)? == *output {
+        true => Ok(NestedChecks::Own),
+        false => Ok(NestedChecks::Nothing),
+    }
+}
+
 fn witness_message<C: Chain>(
     witness: &DecodedWitness<'_>,
     accounts: &[crate::AccountMeta],
     chain: &C,
     position: usize,
-    rendering: Rendering<'_>,
+    rendering: WitnessRendering<'_>,
 ) -> Result<Witnessed, VerifyError> {
     let address =
         |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(position));
@@ -276,7 +337,14 @@ fn witness_message<C: Chain>(
     let mut texts: Vec<String> = parts.into_iter().filter_map(PartText::text).collect();
     let flow = texts.pop().ok_or(VerifyError::BadVerifyIntent(position))?;
 
-    Ok(Witnessed::Rendered(vec![sdp_intents_render::flow_text(&flow, &texts)]))
+    Ok(Witnessed::Rendered(vec![match rendering.rendering.column {
+        Column::Message | Column::LegacyMessage => sdp_intents_render::flow_text(&flow, &texts),
+        Column::Display => {
+            let steps: Vec<String> = (1usize..).zip(&texts).map(|(number, step)| format!("{number}: {step}")).collect();
+
+            format!("{flow}: {}", steps.join(", then "))
+        }
+    }]))
 }
 
 /// The message of a witness, or of a step of a witnessed flow, or the accounts that it still needs.
@@ -310,15 +378,16 @@ struct WitnessedIntent<'d> {
     fixed: usize,
 }
 
-/// The intent's outcome, or its display, with the outer message's names.
+/// The intent's nested text, or its display, with the outer message's names.
 fn witness_part<C: Chain>(
     witnessed: &WitnessedIntent<'_>,
     accounts: &[crate::AccountMeta],
     payers: Payers<'_>,
     chain: &C,
     position: usize,
-    rendering: Rendering<'_>,
+    shown: WitnessRendering<'_>,
 ) -> Result<PartText, VerifyError> {
+    let rendering = shown.rendering;
     let address =
         |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(position));
     let intent = Intent::parse(witnessed.intent).map_err(|_| VerifyError::BadVerifyIntent(position))?;
@@ -355,14 +424,21 @@ fn witness_part<C: Chain>(
         return Ok(PartText::Missing(missing));
     }
 
-    let template = match rendering.column {
-        Column::Message | Column::LegacyMessage => recipe.implementation().message(),
-        Column::Display => recipe.interface().display(),
+    let text = match rendering.column {
+        Column::Message | Column::LegacyMessage => {
+            let publisher = recipe.implementation().id().publisher;
+            let publishers = [Publisher { address: publisher, name: organization(chain, &publisher)? }];
+
+            values.nested_part(&publishers, rendering.column, shown.checks).map_err(PlanError::from)?.nested_text()
+        }
+        Column::Display => {
+            let display = recipe.interface().display().map_err(PlanError::from)?;
+
+            values.render(display, Column::Display).map_err(PlanError::from)?
+        }
     };
 
-    Ok(PartText::Rendered(
-        values.render(template.map_err(PlanError::from)?, rendering.column).map_err(PlanError::from)?,
-    ))
+    Ok(PartText::Rendered(text))
 }
 
 fn recipe_part<C: Chain>(

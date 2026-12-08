@@ -5,7 +5,7 @@ use crate::labels::{book_names, planned_labels};
 use crate::onchain::PLACEHOLDER_RENT_CAP;
 use crate::plan::{message_part, signatures, signer_inputs, Built};
 use crate::remote::{self};
-use crate::stated::{stated_message, StatedMessage};
+use crate::stated::{stated_message, StatedMessage, StatedText};
 use crate::witness::{WitnessPlanner, WitnessStep};
 use crate::{Account, FixedMessage, PlanError, Simulation, Transaction};
 use sdp_intents_render::{intent_outputs, Column, Name, Values};
@@ -66,7 +66,7 @@ impl<'a> SegmentPlanner<'a> {
 
                     return Ok(SegmentStep::Fetch(addresses));
                 }
-                StatedMessage::Rendered(display) => display,
+                StatedMessage::Rendered(display) => StatedMessage::text(display),
             };
 
         self.simulate_built(built, earlier, MessageNames { book, names, stated_intent, stated_display })
@@ -79,6 +79,8 @@ impl<'a> SegmentPlanner<'a> {
         rendered: MessageNames,
     ) -> Result<SegmentStep, PlanError> {
         let MessageNames { book, names, stated_intent, stated_display } = rendered;
+        let stated_publishers = stated_intent.as_ref().map(|stated| stated.publishers.clone()).unwrap_or_default();
+        let stated_intent = StatedMessage::text(stated_intent);
 
         let fee_payer = *self.recipe.payers().fee;
         let segment = Transaction::unbudgeted(fee_payer, built.instructions.clone());
@@ -94,7 +96,11 @@ impl<'a> SegmentPlanner<'a> {
             unbound: 0,
         };
 
-        let message_accounts = values.message_accounts()?;
+        let message_accounts: Vec<Address> = values
+            .message_accounts()?
+            .into_iter()
+            .chain(stated_publishers.into_iter().filter(|publisher| !values.publishers().contains(publisher)))
+            .collect();
         let signer_addresses = remote::signer_inputs(&self.recipe)?;
         let read = observe.iter().chain(&message_accounts).chain(&signer_addresses).chain([&RENT_SYSVAR]);
         let missing = read.fold(Vec::new(), |mut missing, address| {
@@ -199,6 +205,6 @@ impl<'a> SegmentPlanner<'a> {
 struct MessageNames {
     book: Vec<Name>,
     names: Vec<Name>,
-    stated_intent: Option<String>,
+    stated_intent: Option<StatedText>,
     stated_display: Option<String>,
 }

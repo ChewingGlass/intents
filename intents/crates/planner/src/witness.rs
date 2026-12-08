@@ -13,11 +13,11 @@ use sha2::{Digest as _, Sha256};
 use sdp_intents_engine::{
     intent_output, message_form, Chain, CheckedBy, MessageInstruction, Payers, Recipe, Resolution,
 };
-use sdp_intents_render::{intent_outputs, Column, Name, Values};
+use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NestedChecks, Publisher, Values};
 use sdp_intents_spec::builder::{CARRIED, DERIVED};
 use sdp_intents_spec::{AccountRole, Address, Intent, RecipeKind};
 
-use crate::plan::Built;
+use crate::plan::{organization, Built};
 use crate::registry::{fixed_accounts, intent_versions, read_version};
 use crate::segment::{Earlier, MAX_BUILDER_SIMULATIONS};
 use crate::stated_build::derived_step_versions;
@@ -252,6 +252,12 @@ impl<'a> WitnessPlanner<'a> {
     /// the witness as what checks them (`sdp_intents_engine::intent_output`). A part that holds an
     /// intent output or names a signer cannot be a witness.
     pub(crate) fn builds_expected(&self) -> Result<bool, PlanError> {
+        Ok(self.checks()?.is_some())
+    }
+
+    /// What checks the built parts when they run, as the output binds it, or `None` when the output
+    /// binds other instructions.
+    fn checks(&self) -> Result<Option<NestedChecks>, PlanError> {
         let rent_payer = self.witness.rent_payer;
         let stored = self.parts.iter().map(PartPlan::stored).collect::<Result<Vec<_>, _>>()?;
 
@@ -279,7 +285,11 @@ impl<'a> WitnessPlanner<'a> {
         };
         let output = |checked_by: &CheckedBy<'_>| intent_output(&form_hash, checked_by);
 
-        Ok(output(&checked_by)? == self.expected || output(&CheckedBy::Nothing)? == self.expected)
+        match (output(&checked_by)? == self.expected, output(&CheckedBy::Nothing)? == self.expected) {
+            (true, _) => Ok(Some(NestedChecks::Own)),
+            (false, true) => Ok(Some(NestedChecks::Nothing)),
+            (false, false) => Ok(None),
+        }
     }
 
     /// Fetches the accounts that the witness's message reads, then compares and encodes it.
@@ -288,11 +298,14 @@ impl<'a> WitnessPlanner<'a> {
         let chain = earlier.chain;
         let stored = self.parts.iter().map(PartPlan::stored).collect::<Result<Vec<_>, _>>()?;
 
-        if !self.builds_expected()? {
-            return Err(PlanError::WitnessDiffers);
+        let checks = self.checks()?.ok_or(PlanError::WitnessDiffers)?;
+        let flow_publisher = self.flow.then(|| self.flow_publisher()).transpose()?;
+        let mut message_accounts: Vec<Address> = flow_publisher.into_iter().collect();
+
+        if let Some(missing) = flow_publisher.filter(|publisher| chain.account(publisher).is_none()) {
+            return Ok(WitnessStep::Fetch(vec![missing]));
         }
 
-        let mut message_accounts = Vec::new();
         let mut messages = Vec::new();
         let mut displays = Vec::new();
 
@@ -308,14 +321,15 @@ impl<'a> WitnessPlanner<'a> {
                 return Ok(WitnessStep::Fetch(missing));
             }
 
-            messages.push(values.render(recipe.implementation().message()?, Column::Message)?);
+            let publishers = [publisher(chain, &recipe.implementation().id().publisher)?];
+            messages.push(values.nested_part(&publishers, Column::Message, checks)?.nested_text());
             displays.push(values.render(recipe.interface().display()?, Column::Display)?);
             message_accounts.extend(accounts);
         }
 
         let message = match self.flow {
             false => messages.concat(),
-            true => sdp_intents_render::flow_text(&self.flow_outcome(earlier)?, &messages),
+            true => sdp_intents_render::flow_text(&self.flow_part(earlier, checks)?.nested_text(), &messages),
         };
         let display = match self.flow {
             false => displays.concat(),
@@ -331,13 +345,18 @@ impl<'a> WitnessPlanner<'a> {
         }))
     }
 
-    /// The flow implementation's message with the flow's inputs.
-    fn flow_outcome<C: Chain>(&self, earlier: &Earlier<'_, C>) -> Result<String, PlanError> {
+    /// The flow implementation's nested part with the flow's inputs.
+    fn flow_part<C: Chain>(&self, earlier: &Earlier<'_, C>, checks: NestedChecks) -> Result<MessagePart, PlanError> {
         let payers = Payers { fee: &self.witness.rent_payer, rent: &self.witness.rent_payer };
         let recipe = Recipe::parse(self.witness.interface, self.witness.implementation, self.witness.intent, payers)?;
         let values = Values { names: &self.names, ..Values::new(&recipe, earlier.chain) };
+        let publishers = [publisher(earlier.chain, &recipe.implementation().id().publisher)?];
 
-        Ok(values.render(recipe.implementation().message()?, Column::Message)?)
+        Ok(values.nested_part(&publishers, Column::Message, checks)?)
+    }
+
+    fn flow_publisher(&self) -> Result<Address, PlanError> {
+        Ok(sdp_intents_spec::Implementation::parse(self.witness.implementation)?.id().publisher)
     }
 }
 
@@ -564,6 +583,11 @@ impl MessageInstruction for Instruction {
     }
 }
 
+/// The publisher at `address`, with the name that its organization account holds.
+pub(crate) fn publisher<C: Chain>(chain: &C, address: &Address) -> Result<Publisher, PlanError> {
+    Ok(Publisher { address: *address, name: organization(chain, address)? })
+}
+
 pub(crate) fn message_form_hash(instructions: &[Instruction]) -> Result<[u8; 32], PlanError> {
     let mut hasher = Sha256::new();
     message_form(instructions, |piece| hasher.update(piece))?;
@@ -586,6 +610,8 @@ pub(crate) struct DecodedWitness<'d> {
     pub(crate) rent_payer: usize,
     pub(crate) intent: &'d [u8],
     pub(crate) outputs: &'d [u8],
+    /// The stored instructions, indexed into the accounts after the two indexes and two versions.
+    pub(crate) instructions: &'d [u8],
     /// A witnessed flow's steps (`programs/registry/src/verify/witness_flow.rs`), or empty.
     pub(crate) steps: &'d [u8],
 }
@@ -644,7 +670,8 @@ pub(crate) fn decode_witnesses(nested: &[u8]) -> Option<DecodedNested<'_>> {
             rest = tail;
             let intent = take_vec(&mut rest)?;
             let outputs = take_vec(&mut rest)?;
-            (0..3).try_for_each(|_| take_vec(&mut rest).map(drop))?;
+            (0..2).try_for_each(|_| take_vec(&mut rest).map(drop))?;
+            let instructions = take_vec(&mut rest)?;
             let steps = take_vec(&mut rest)?;
 
             Some(DecodedWitness {
@@ -652,6 +679,7 @@ pub(crate) fn decode_witnesses(nested: &[u8]) -> Option<DecodedNested<'_>> {
                 rent_payer: usize::from(rent_payer),
                 intent,
                 outputs,
+                instructions,
                 steps,
             })
         })

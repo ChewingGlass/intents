@@ -22,7 +22,7 @@ use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
-use sdp_intents_render::{printable, Name, NameSource, RenderError, Values};
+use sdp_intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
 use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
 use sdp_intents_spec::wire::PodU16;
@@ -35,6 +35,7 @@ use crate::state::{owned_data, snapshot, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
 use crate::verify::nested::{UncheckedOutputs, Witnesses};
+use crate::verify::stated::StatedText;
 use crate::verify::{
     check_options, check_unexpired, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
     GuardPlace, SegmentLayout, StatedBumps,
@@ -57,7 +58,7 @@ pub fn check_intent(accounts: &CheckIntent, passed: &[AccountView], args: CheckA
     let payers = payers.borrow();
     let checked =
         checked(witnesses.own, witnesses.stated_build, &args, documents, payers, CheckContext { accounts, target })?;
-    witnesses.check_stated(&checked.recipe, &[])?;
+    witnesses.check_stated(&checked.recipe, StatedText::Skipped)?;
     witnesses.check(&checked.recipe, args.outputs, &[], UncheckedOutputs::Allowed)?;
 
     checked.returned.map_or(Ok(()), |guards| returned(&guards, &[]))
@@ -147,7 +148,7 @@ fn checked_part(
         .chain(names(&recipe, &chain)?)
         .collect();
     let intents = witnesses.check(&recipe, check.outputs, &labeled, unchecked)?;
-    let stated_intent = witnesses.check_stated(&recipe, &labeled)?;
+    let stated_intent = witnesses.check_stated(&recipe, StatedText::Rendered { names: &labeled })?;
     let organization = organization_name(own, &recipe.implementation().id().publisher)?;
     let values = Values {
         recipe: &recipe,
@@ -563,6 +564,17 @@ fn signer_inputs(recipe: &Recipe<'_>) -> Result<Vec<SpecAddress>> {
 
 /// The name of the organization at `publisher`, from its account among `passed`. The registry
 /// creates each organization at the address that its name derives, so the name is its own.
+/// The publisher of a nested intent's implementation, with the name that its organization account
+/// among `passed` holds. The address comes from the document, so the id names the real publisher.
+pub(super) fn publisher(
+    passed: &[AccountView],
+    implementation: sdp_intents_spec::Implementation<'_>,
+) -> Result<Publisher> {
+    let address = implementation.id().publisher;
+
+    Ok(Publisher { address, name: organization_name(passed, &address)? })
+}
+
 fn organization_name(passed: &[AccountView], publisher: &SpecAddress) -> Result<String> {
     let view = passed.iter().find(|view| view.address().as_ref() == publisher.0).ok_or(RegistryError::BadMessage)?;
     let data = owned_data(view, OrganizationV1::DISCRIMINATOR)?;

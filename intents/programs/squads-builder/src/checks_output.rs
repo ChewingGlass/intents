@@ -1,11 +1,12 @@
-//! The `checks` output of a proposal and of a vote: what checks a vault transaction when it runs.
+//! The `checks` output of a proposal and of a vote: the bounds of the checks that a vault
+//! transaction stores, each after a comma, so that a template places it after a clause. The nested
+//! intent's `Checked:` line states what those checks cover, so the output is empty when they have
+//! no bound to state.
 
 use alloc::string::String;
 
 use sdp_intents_render::{sol, utc_time};
 use squads_builder_layout::NO_EXPIRY;
-
-const NOT_CHECKED: &str = "nothing checks it when it runs";
 
 /// What the stored checks of a transaction share. `expires_at` is the earliest expiry of its
 /// checks, `rent_cap` the largest rent cap, and `asserted` whether every check writes the guards
@@ -17,14 +18,9 @@ pub struct StoredChecks {
 }
 
 impl StoredChecks {
-    /// The text of a transaction with stored checks. It names the guarantees only when every
-    /// segment is guarded, and the rent cap only when the vault may spend some. The guards bound
-    /// every lamport that the vault loses beyond the stated outflows, rent or not.
+    /// The rent cap shows only when every segment is guarded and the vault may spend some. The
+    /// guards bound every lamport that the vault loses beyond the stated outflows, rent or not.
     pub fn text(&self) -> String {
-        let checked = match self.asserted {
-            true => "the registry checks its instructions and guarantees again when it runs",
-            false => "the registry checks its instructions again when it runs",
-        };
         let rent = match (self.asserted, self.rent_cap) {
             (false, _) | (true, 0) => String::new(),
             (true, rent_cap) => {
@@ -33,13 +29,9 @@ impl StoredChecks {
         };
         let expiry = match self.expires_at {
             NO_EXPIRY => String::new(),
-            expires_at => alloc::format!(", and refuses it after {}", utc_time(expires_at)),
+            expires_at => alloc::format!(", refused after {}", utc_time(expires_at)),
         };
 
-        alloc::format!("{checked}{rent}{expiry}")
+        alloc::format!("{rent}{expiry}")
     }
-}
-
-pub fn not_checked() -> &'static str {
-    NOT_CHECKED
 }

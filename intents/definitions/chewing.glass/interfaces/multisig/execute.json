@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.10",
   "kind": "interface",
   "id": "chewing.glass/multisig.execute",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.execute": ["1.2.1"]
+      "chewing.glass/squads.v4.execute": ["1.3.0"]
     }
   },
   "reads": [
@@ -21,7 +21,7 @@
     { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}" },
     { "name": "checks", "type": "string" }
   ],
-  "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}; {outputs.checks}",
+  "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}{outputs.checks}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.member}" } }
   ]

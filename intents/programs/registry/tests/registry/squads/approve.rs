@@ -15,11 +15,10 @@ fn a_member_approves_a_transaction_that_the_message_names() {
     let (mut setup, voter) = keypair_setup(VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey()).unwrap();
     let expected = format!(
-        "approve Squads transaction 1 of {} as {}: transfer 1 SOL from {} to {}",
+        "approve Squads transaction 1 of {} as {}{}\n\n",
         setup.multisig,
         setup.voter,
-        setup.vault_label(),
-        setup.to
+        setup.transfer_block(NOT_CHECKED)
     );
     assert!(plan.message.contains(&expected), "{}", plan.message);
 
@@ -84,13 +83,13 @@ fn a_bunker_approves_a_transaction_that_its_owner_read() {
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
 
     let read = format!(
-        "approve Squads transaction 1 of {} as {}: transfer 1 SOL from {} to {}; {NOT_CHECKED}\n\n",
+        "approve Squads transaction 1 of {} as {}{}\n\n",
         setup.multisig,
         setup.voter,
-        setup.vault_label(),
-        setup.to
+        setup.transfer_block(NOT_CHECKED)
     );
     assert!(call.text.contains(&read), "{}", call.text);
+    assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
     assert!(call.text.contains("\n\nNetwork: Mainnet\nNonce: 0-"), "{}", call.text);
     assert!(call.text.contains("\nValid: "), "{}", call.text);
 
@@ -194,12 +193,12 @@ fn a_bunker_signature_binds_the_implementation_checks_and_network() {
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@1.2.1\n\n"));
+    assert!(call.text.starts_with("chewing.glass/squads.v4.approve@1.3.0\n\n"));
 
-    let checked = format!("{NOT_CHECKED}\n\nChecked: guarantees");
     let edits = [
-        ("chewing.glass/squads.v4.approve@1.2.1", "chewing.glass/squads.v4.approve@1.2.1 altered".to_owned()),
-        (NOT_CHECKED, checked),
+        ("chewing.glass/squads.v4.approve@1.3.0", "chewing.glass/squads.v4.approve@1.3.0 altered".to_owned()),
+        (SYSTEM_TRANSFER_ID, "chewing.glass/system.token.lookalikeTransfer@1.0.2".to_owned()),
+        (NOT_CHECKED, CHECKED.to_owned()),
         ("Network: Mainnet", "Network: Mainnet altered".to_owned()),
     ];
 

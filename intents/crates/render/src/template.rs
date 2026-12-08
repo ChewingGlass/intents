@@ -26,7 +26,8 @@ pub enum Column {
 impl<C: Chain> Values<'_, '_, C> {
     /// The template with each placeholder's value. [`Template::parts`] refuses literal text that a
     /// signer must not read, and a placeholder that the template's place cannot name. An optional
-    /// segment prints only when a value that it names is present.
+    /// segment prints only when a value that it names is present. In a message, a nested intent is
+    /// a block on its own lines, indented, and the text after it starts a new line.
     pub fn render(&self, template: Template<'_>, column: Column) -> Result<String, RenderError> {
         let rendered = template.parts().try_fold(Rendered::default(), |mut rendered, part| {
             match part.map_err(|_| RenderError::BadTemplate)? {
@@ -34,9 +35,12 @@ impl<C: Chain> Values<'_, '_, C> {
                 TemplatePart::Brace(brace) => rendered.text().push(brace),
                 TemplatePart::Placeholder(placeholder) => {
                     let typed = self.typed(placeholder)?;
-                    let text = self.placeholder_text(&typed, column)?;
+                    let present = !matches!(typed.value, Value::Absent);
 
-                    rendered.push_value(&text, !matches!(typed.value, Value::Absent));
+                    match nested_block(&typed, column) {
+                        Some(block) => rendered.push_block(&block),
+                        None => rendered.push_value(&self.placeholder_text(&typed, column)?, present),
+                    }
                 }
                 TemplatePart::OptionalStart => rendered.segment = Some(Segment::default()),
                 TemplatePart::OptionalEnd => rendered.close_segment(),
@@ -72,25 +76,57 @@ impl<C: Chain> Values<'_, '_, C> {
     }
 }
 
-/// The text so far, and the optional segment that the walk is in.
+/// A nested intent's block in a message: its text on the next line, indented. A display names it
+/// inline.
+fn nested_block(typed: &Typed<'_>, column: Column) -> Option<String> {
+    let nested = matches!(typed.base, BaseType::Intent | BaseType::StatedIntent);
+    let message = matches!(column, Column::Message | Column::LegacyMessage);
+
+    match &typed.value {
+        Value::Text(text) if nested && message => Some(format!("\n{}", crate::intent::indented(text))),
+        Value::Absent
+        | Value::Unsigned(_)
+        | Value::Signed(_)
+        | Value::Bool(_)
+        | Value::Address(_)
+        | Value::Text(_)
+        | Value::Bytes(_)
+        | Value::List(_) => None,
+    }
+}
+
+/// The text so far, the optional segment that the walk is in, and whether the next text starts a
+/// new line because a nested block ends the text so far.
 #[derive(Default)]
 struct Rendered {
     out: String,
     segment: Option<Segment>,
+    after_block: bool,
 }
 
 #[derive(Default)]
 struct Segment {
     text: String,
     names_a_present_value: bool,
+    took_line_break: bool,
 }
 
 impl Rendered {
     fn text(&mut self) -> &mut String {
-        match &mut self.segment {
-            Some(segment) => &mut segment.text,
+        let line_break = core::mem::take(&mut self.after_block);
+        let text = match &mut self.segment {
+            Some(segment) => {
+                segment.took_line_break |= line_break;
+                &mut segment.text
+            }
             None => &mut self.out,
+        };
+
+        if line_break {
+            text.push('\n');
         }
+
+        text
     }
 
     fn push_value(&mut self, text: &str, present: bool) {
@@ -101,9 +137,18 @@ impl Rendered {
         self.text().push_str(text);
     }
 
+    fn push_block(&mut self, block: &str) {
+        self.after_block = false;
+        self.push_value(block, true);
+        self.after_block = true;
+    }
+
+    /// A segment that the walk leaves out gives back the line break that it took.
     fn close_segment(&mut self) {
-        if let Some(segment) = self.segment.take().filter(|segment| segment.names_a_present_value) {
-            self.out.push_str(&segment.text);
+        match self.segment.take() {
+            Some(segment) if segment.names_a_present_value => self.out.push_str(&segment.text),
+            Some(segment) => self.after_block |= segment.took_line_break,
+            None => {}
         }
     }
 }
