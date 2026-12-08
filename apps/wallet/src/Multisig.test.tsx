@@ -60,6 +60,49 @@ describe("the multisig page", () => {
     expect(markup).toContain("ops vault");
   });
 
+  it("names the vault among the members by its book label, as it names any member", () => {
+    const ops = {
+      name: "Ops",
+      address: OPS,
+      vault: OPS,
+      members: [VAULT, BOB],
+      voters: [VAULT, BOB],
+      executors: [VAULT, BOB],
+      threshold: 1,
+      holdings: [],
+      proposals: [],
+    };
+    const page = (book: { name: string; address: string; kind: string }[]) => {
+      const wallet = testWallet({ offered: OFFERED, book, multisigs: [ops] });
+      const context = {
+        wallet,
+        offered: OFFERED,
+        scope: { kind: "wallet" as const },
+        matches: new Map(),
+        fits: new Map(),
+        recent: [],
+      };
+
+      return renderToStaticMarkup(
+        <MultisigPage
+          developer={false}
+          wallet={wallet}
+          onLanded={() => undefined}
+          multisig={ops}
+          commands={{ context, onStart: () => undefined }}
+        />
+      );
+    };
+
+    const labeled = page([{ name: "my vault", address: VAULT, kind: "wallet" }]);
+    expect(labeled).toContain("my vault");
+    expect(labeled).not.toMatch(/>You</);
+
+    const unlabeled = page([]);
+    expect(unlabeled).not.toMatch(/>You</);
+    expect(unlabeled.match(/Not in your contacts/g)).toHaveLength(2);
+  });
+
   it("names each address of a proposal by the book, in full, with a copy button", () => {
     const proposal = {
       index: "3",

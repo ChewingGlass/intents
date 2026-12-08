@@ -12,9 +12,8 @@ import { useState } from "react";
 
 import { followedRow } from "@/devnet/followed-multisigs";
 import { NamedText } from "@/NamedText";
-import { type NamedPart, namedParts } from "@/names";
-import type { Landed } from "./data";
-import { type MultisigAccount, memberName, type Proposal, type WalletState } from "./data";
+import { type NamedPart, namedParts, nameText, shownName } from "@/names";
+import type { Landed, MultisigAccount, Proposal, WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
@@ -197,41 +196,28 @@ function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold
 }
 
 function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: WalletState }) {
-  const youFirst = [
-    ...multisig.members.filter((member) => member === wallet.vault),
-    ...multisig.members.filter((member) => member !== wallet.vault),
-  ];
-
   return (
     <section className="flex flex-col gap-xs" aria-labelledby="members">
       <h2 id="members" className="type-heading-xs text-strong">
         Members
       </h2>
       <List.Root aria-label="Members">
-        {youFirst.map((address) => {
-          const name = memberName(address, wallet);
+        {multisig.members.map((address) => {
+          const name = shownName(address, wallet);
+          const booked = name.kind === "book";
           return (
             <List.Item key={address}>
               <List.Media>
-                <Avatar.Root
-                  size="md"
-                  color={address === wallet.vault ? undefined : "sky"}
-                  variant="strong"
-                  className={address === wallet.vault ? "bg-brand text-on-brand" : undefined}
-                >
-                  <Avatar.Fallback>{name.slice(0, 1).toUpperCase()}</Avatar.Fallback>
+                <Avatar.Root size="md" color="sky" variant="strong">
+                  <Avatar.Fallback>{nameText(name).slice(0, 1).toUpperCase()}</Avatar.Fallback>
                 </Avatar.Root>
               </List.Media>
               <List.Content>
                 <List.Title className="wrap-anywhere">
-                  {name === address ? <Address value={address} /> : name}
+                  {booked ? nameText(name) : <Address value={address} />}
                 </List.Title>
                 <List.Description>
-                  {name === address ? (
-                    "Not in your contacts"
-                  ) : (
-                    <Address value={address} size="xs" />
-                  )}
+                  {booked ? <Address value={address} size="xs" /> : "Not in your contacts"}
                 </List.Description>
               </List.Content>
             </List.Item>

@@ -14,8 +14,9 @@ import { followedRow } from "@/devnet/followed-multisigs";
 import { useLane } from "@/devnet/lanes";
 import { findMultisig, type MultisigReading } from "@/devnet/multisig-reading";
 import { useSession } from "@/devnet/session-context";
+import { nameText, shownName } from "@/names";
 
-import { type Landed, memberName, type WalletState } from "./data";
+import type { Landed, WalletState } from "./data";
 import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
 
@@ -126,7 +127,9 @@ function AddForm(props: Props) {
       {lookup?.kind === "notMember" && (
         <Alert.Root tone="warning">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <Alert.Title>Your vault is not a member</Alert.Title>
+            <Alert.Title>
+              {nameText(shownName(props.wallet.vault, props.wallet))} is not a member
+            </Alert.Title>
             <Alert.Description>
               Ask a member to propose adding your address, {short(props.wallet.vault)}. Then add the
               multisig here.
@@ -156,11 +159,11 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
   const added = props.wallet.multisigs.some((m) => m.address === multisig.address);
   const others = multisig.members
     .filter((member) => member !== props.wallet.vault)
-    .map((member) => memberName(member, props.wallet));
+    .map((member) => nameText(shownName(member, props.wallet)));
 
   return (
     <Card.Root variant="elevated" size="sm">
-      <Card.Title>Your vault is a member</Card.Title>
+      <Card.Title>{nameText(shownName(props.wallet.vault, props.wallet))} is a member</Card.Title>
       <Card.Description className="wrap-anywhere">
         {multisig.threshold} of {multisig.members.length} approve each proposal. The other members:{" "}
         {others.join(", ")}.

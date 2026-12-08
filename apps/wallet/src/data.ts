@@ -31,7 +31,7 @@ export interface Proposal {
   description: string;
   /** The addresses of the intent that the description names, which it may print short. */
   addresses: string[];
-  /** Member addresses. Your vault's address stands for you. */
+  /** Member addresses. */
   approvals: string[];
   /** The rejections and whether the time lock has passed, when the read reports them. */
   voting: { kind: "known"; rejected: string[]; executable: boolean } | { kind: "unknown" };
@@ -116,11 +116,4 @@ export function landedOnDevnet(title: string, signature: string, kept: KeptOutpu
     activity: { title, description: `Landed in ${short(signature)}`, time: now(), signature },
     kept,
   };
-}
-
-/// A member, as the page shows them: you, a contact's name, or the whole address.
-export function memberName(address: string, wallet: WalletState): string {
-  return address === wallet.vault
-    ? "You"
-    : (wallet.book.find((entry) => entry.address === address)?.name ?? address);
 }
