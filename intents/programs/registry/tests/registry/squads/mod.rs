@@ -195,7 +195,7 @@ fn publish(svm: &mut LiteSVM) -> Result<Organization, Failure> {
         let mut catalog = catalog(&organization);
         let interface_document = catalog.compile_interface(interface).map_err(report)?.bytes.clone();
         let interface_index = organization.create_interface(svm, interface_name)?;
-        organization.publish(svm, interface_name, &interface_document, None)?;
+        organization.publish_head(svm, interface_name, &interface_document)?;
 
         for implementation in implementations {
             let compiled = catalog.compile_implementation(implementation).map_err(report)?;

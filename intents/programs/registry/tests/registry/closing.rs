@@ -34,7 +34,7 @@ fn setup(interface: &str, implementation: &str) -> Result<Setup, Failure> {
     let (name, document) = (compiled.id.name.clone(), compiled.bytes.clone());
 
     let interface_index = organization.create_interface(&mut svm, INTERFACE)?;
-    organization.publish(&mut svm, INTERFACE, &interface, None)?;
+    organization.publish_head(&mut svm, INTERFACE, &interface)?;
     let implementation_index = organization.create_implementation(&mut svm, &name, &interface_index)?;
     organization.publish(&mut svm, &name, &document, Some(interface_index))?;
     let version = DocumentTarget::of(&document)?.version;

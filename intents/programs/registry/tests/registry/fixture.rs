@@ -116,6 +116,21 @@ impl Organization {
         Ok(publication.version)
     }
 
+    /// Publishes an interface version and makes it the head. `verify_intent` takes only the interface
+    /// version that an implementation's range resolves to under the head.
+    pub fn publish_head(&self, svm: &mut LiteSVM, name: &str, document: &[u8]) -> Result<Address, Failure> {
+        let version = self.publish(svm, name, document, None)?;
+        let target = DocumentTarget::of(document)?;
+        let change = client::IndexChange {
+            authority: self.authority.pubkey(),
+            organization: self.address,
+            index: self.index(target.kind, name),
+        };
+        send(svm, &[change.set_head(&target.version)], &[&self.authority])?;
+
+        Ok(version)
+    }
+
     /// Publishes the interface and the implementation of the compiled documents under their names, and
     /// approves the implementation's version.
     pub fn publish_approved(
@@ -125,7 +140,7 @@ impl Organization {
         implementation: &Named<'_>,
     ) -> Result<(), Failure> {
         let interface_index = self.create_interface(svm, interface.name)?;
-        self.publish(svm, interface.name, interface.document, None)?;
+        self.publish_head(svm, interface.name, interface.document)?;
         let implementation_index = self.create_implementation(svm, implementation.name, &interface_index)?;
         self.publish(svm, implementation.name, implementation.document, Some(interface_index))?;
         let version = DocumentTarget::of(implementation.document)?.version;

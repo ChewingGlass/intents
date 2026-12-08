@@ -119,6 +119,22 @@ impl<'a> Index<'a> {
         Ok(entry)
     }
 
+    /// The version that the caret range `^lowest` resolves to: the highest live version that it
+    /// covers and that is not above the head. An index with no head releases nothing.
+    pub fn resolve_caret(&self, lowest: &SemverV1) -> Option<&'a VersionEntryV1> {
+        let head = self.header.has_head.get().then_some(&self.header.head)?;
+        let released = |entry: &&VersionEntryV1| {
+            let version = &entry.version;
+
+            !entry.removed.get()
+                && version.major == lowest.major
+                && compare_versions(version, lowest).is_ge()
+                && compare_versions(version, head).is_le()
+        };
+
+        self.versions.iter().rev().find(released)
+    }
+
     pub fn approves(&self, implementation_index: &Address) -> bool {
         self.approved.contains(implementation_index)
     }

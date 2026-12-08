@@ -140,4 +140,6 @@ pub enum RegistryError {
     UncheckedOutput,
     #[msg("The off-chain message header is not one that the spec defines, does not name the owner, or does not fit the text")]
     BadEnvelope,
+    #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
+    InterfaceNotResolved,
 }

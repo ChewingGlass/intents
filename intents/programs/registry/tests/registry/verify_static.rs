@@ -165,6 +165,21 @@ fn refuses_an_unapproved_implementation() {
     assert!(setup.published.compile(&to, &setup.wallets.fee_payer.pubkey()).is_err());
 }
 
+/// The text names the implementation version but not the interface version, so `verify_intent`
+/// takes only the interface version that the implementation's range resolves to under the head.
+#[test]
+fn refuses_an_interface_version_other_than_the_one_under_the_head() {
+    let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
+    let verified = plan_and_verify(&setup, "system.token.transfer", &system_program(), SOL).unwrap();
+    let signers = [&setup.wallets.fee_payer, &setup.wallets.from];
+    let newer = definitions::TOKEN_TRANSFER.replace(r#""version": "1.1.0""#, r#""version": "1.2.0""#);
+    let newer = crate::intents::catalog(&setup.published.organization).compile_interface(&newer).unwrap().bytes.clone();
+    setup.published.organization.publish_head(&mut setup.svm, "token.transfer", &newer).unwrap();
+
+    let failed = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap_err();
+    assert!(failed.is(RegistryError::InterfaceNotResolved), "{failed}");
+}
+
 #[test]
 fn refuses_an_intent_that_turns_verification_off() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();

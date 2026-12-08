@@ -403,6 +403,8 @@ content a plan.
 1. `message` is what the signer reads and the transaction proves. Blank lines separate sections.
    The first line names the implementation and exact version, without a field prefix.
    Each implementation belongs to one interface, so the text omits the interface.
+   `verify_intent` takes only the interface version that the implementation's range resolves to
+   under the head, so the implementation line also fixes the interface version.
    The organization name comes from its registry account. The outcome follows the implementation line.
    Each intent retains its own implementation line when a transaction contains several intents.
    `Checked:` lists guarantees before instructions. An external builder permits program checks instead of instruction reconstruction.

@@ -322,14 +322,18 @@ fn check_flow(
     let [version_account, interface_index, implementation_index] =
         flow_accounts.first_chunk::<FLOW_ACCOUNTS>().ok_or(RegistryError::WrongAccount)?;
     let flow_intent = Intent::parse(flow_intent).map_err(|error| refused(error.into()))?;
-    let ids =
-        registry::DocumentIds { interface: flow_intent.interface(), implementation: flow_intent.implementation() };
+    let data = version::load(version_account, DocumentKind::Implementation)?;
+    let flow = sdp_intents_spec::Implementation::parse_published(version::document(&data)?)
+        .map_err(|error| refused(error.into()))?;
+    let ids = registry::DocumentIds {
+        interface: flow_intent.interface(),
+        implementation: flow_intent.implementation(),
+        implements: flow.implements(),
+    };
     registry::check_passed_indexes(interface_index, implementation_index, ids)?;
 
-    let data = version::load(version_account, DocumentKind::Implementation)?;
     let binding = sdp_intents_spec::StepBinding {
-        flow: sdp_intents_spec::Implementation::parse_published(version::document(&data)?)
-            .map_err(|error| refused(error.into()))?,
+        flow,
         flow_intent,
         step: position & !sdp_intents_spec::RECOVERY_BIT,
         recovery: position & sdp_intents_spec::RECOVERY_BIT != 0,

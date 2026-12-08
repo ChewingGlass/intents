@@ -138,7 +138,7 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
     let interface = labels_catalog.compile_interface(LABELS_ADD).unwrap().bytes.clone();
     let implementation = labels_catalog.compile_implementation(SDP_LABELS_ADD).unwrap().bytes.clone();
     let interface_index = organization.create_interface(&mut svm, "labels.add").unwrap();
-    organization.publish(&mut svm, "labels.add", &interface, None).unwrap();
+    organization.publish_head(&mut svm, "labels.add", &interface).unwrap();
     let implementation_index =
         organization.create_implementation(&mut svm, "sdp.labels.add", &interface_index).unwrap();
     organization.publish(&mut svm, "sdp.labels.add", &implementation, Some(interface_index)).unwrap();

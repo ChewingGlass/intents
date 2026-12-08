@@ -13,18 +13,26 @@ use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 
 use crate::error::RegistryError;
 use crate::state::index::{Index, IndexAccount};
-use crate::state::{spec_address, stored_version};
+use crate::state::{compare_versions, spec_address, stored_version};
 
-/// The exact versions that an intent names.
+/// The exact versions that an intent names, and the range of the interface that the
+/// implementation implements.
 #[derive(Clone, Copy)]
 pub struct DocumentIds<'d> {
     pub interface: &'d DocumentIdV1,
     pub implementation: &'d DocumentIdV1,
+    pub implements: &'d DocumentIdV1,
 }
 
 impl<'d> DocumentIds<'d> {
     pub fn of(recipe: &'d Recipe<'_>) -> Self {
-        Self { interface: recipe.interface().id(), implementation: recipe.implementation().id() }
+        let implementation = recipe.implementation();
+
+        Self {
+            interface: recipe.interface().id(),
+            implementation: implementation.id(),
+            implements: implementation.implements(),
+        }
     }
 }
 
@@ -45,6 +53,15 @@ pub fn check_indexes(
     let version_approved =
         implementation.entry(&stored_version(&implementation_id.version)).is_some_and(|entry| entry.approved.get());
     require!(version_approved && interface.approves(implementation_index.address()), RegistryError::NotApproved);
+
+    // The text names the implementation version but not the interface version. So the interface
+    // version must follow from the implementation and the index, or one text could name either.
+    let resolved = interface.resolve_caret(&stored_version(&ids.implements.version));
+    let named = stored_version(&ids.interface.version);
+    require!(
+        resolved.is_some_and(|entry| compare_versions(&entry.version, &named).is_eq()),
+        RegistryError::InterfaceNotResolved
+    );
 
     Ok(())
 }

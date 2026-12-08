@@ -41,7 +41,7 @@ pub fn publish_transfer(svm: &mut LiteSVM, implementation: &'static str, approve
     let implementation_document = compiled.bytes.clone();
 
     let interface_index = organization.create_interface(svm, "token.transfer")?;
-    let interface_version = organization.publish(svm, "token.transfer", &interface_document, None)?;
+    let interface_version = organization.publish_head(svm, "token.transfer", &interface_document)?;
     let implementation_index = organization.create_implementation(svm, &implementation_name, &interface_index)?;
     let implementation_version =
         organization.publish(svm, &implementation_name, &implementation_document, Some(interface_index))?;
