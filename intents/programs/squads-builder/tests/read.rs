@@ -17,10 +17,10 @@ fn definition(path: &str) -> Result<String, String> {
     std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).map_err(debug)
 }
 
-/// The outputs of `chewing.glass/multisig.{name}` by `squads.v4.{name}`.
-fn read_multisig(squad: &Squad, name: &str, fee_payer: &Keypair) -> Result<Vec<u8>, String> {
+/// The outputs of `chewing.glass/multisig.{name}@{range}` by `squads.v4.{name}`.
+fn read_multisig(squad: &Squad, name: &str, range: &str, fee_payer: &Keypair) -> Result<Vec<u8>, String> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.{name}@^1",
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.{name}@{range}",
              "implementation": "chewing.glass/squads.v4.{name}@^1", "inputs": {{ "multisig": "{}" }} }}"#,
         solana(&squad.multisig),
     );
@@ -66,7 +66,7 @@ fn reads_the_members_the_threshold_and_vault_0() {
     let squad = squad(2).unwrap();
     let fee_payer = squad.members[0].insecure_clone();
 
-    let outputs = read_multisig(&squad, "state", &fee_payer).unwrap();
+    let outputs = read_multisig(&squad, "state", "^1", &fee_payer).unwrap();
     let mut read = Outputs(&outputs);
     let mut members: Vec<[u8; 32]> = squad.members.iter().map(|member| member.pubkey().to_bytes()).collect();
     members.sort_unstable();
@@ -96,7 +96,7 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     let reject = squads::reject(&squad.multisig, 2, &proposer).unwrap();
     send(&mut squad.svm, &member, &[reject], &[&member]).unwrap();
 
-    let outputs = read_multisig(&squad, "proposals", &member).unwrap();
+    let outputs = read_multisig(&squad, "proposals", "^2", &member).unwrap();
     let mut read = Outputs(&outputs);
     let transactions: Vec<[u8; 32]> =
         [1, 2].map(|index| squads::transaction_address(&squad.multisig, index).unwrap().0).to_vec();
@@ -117,7 +117,7 @@ fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     let time_lock = account.data.get_mut(TIME_LOCK_OFFSET..).and_then(<[u8]>::first_chunk_mut::<4>).unwrap();
     *time_lock = 60u32.to_le_bytes();
     squad.svm.set_account(multisig, account).unwrap();
-    let locked = read_multisig(&squad, "proposals", &member).unwrap();
+    let locked = read_multisig(&squad, "proposals", "^2", &member).unwrap();
     assert_eq!(locked.last_chunk::<2>(), Some(&[0, 0]));
 }
 
