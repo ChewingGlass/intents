@@ -34,7 +34,7 @@ original profile never changes. It checks five things:
 
 | Variable                  | Use                                                                                                               |
 | :------------------------ | :---------------------------------------------------------------------------------------------------------------- |
-| `WALLET_SMOKE_PROFILE`    | The Chromium profile with the test key. Required.                                                                 |
+| `WALLET_SMOKE_PROFILE`    | The Chromium profile with the test key. Required. It may be in `/tmp`, because the suite reads only a copy.       |
 | `WALLET_URL`              | The wallet. Default `http://localhost:5180`. Another origin is served through `localhost:5180`, where the key is. |
 | `WALLET_SMOKE_LIBS`       | `LD_LIBRARY_PATH` for the browser, when the host lacks its libraries.                                             |
 | `WALLET_SMOKE_FONTCONFIG` | `FONTCONFIG_FILE` for the browser.                                                                                |
