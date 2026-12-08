@@ -207,8 +207,9 @@ mod tests {
             meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];
-        let data =
-            [&sdp_intents_registry_client::instruction_discriminator("execute_compact")[..], &[1], &APPROVED].concat();
+        let discriminator = sdp_intents_registry_client::instruction_discriminator("execute_compact");
+        let (invocation, start, lane, nonce, envelope) = ([1, 0, 0, 0, 1], [0; 8], [0], [0; 32], [0; 4]);
+        let data = [&discriminator[..], &invocation, &start, &lane, &nonce, &envelope, &APPROVED].concat();
 
         Instruction { program, accounts, data }
     }

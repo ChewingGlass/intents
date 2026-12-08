@@ -39,14 +39,15 @@ mod registry_interface;
 mod registry_review;
 mod relay;
 mod request_documents;
+mod signed_message;
 mod signing_review;
 #[cfg(test)]
 mod tests;
 mod verification;
 
 pub use abi::{
-    bunker, bunker_relay, input, landed, output, owner_messages, owner_review, registry_interface, signing_review,
-    verify,
+    bunker, bunker_relay, input, landed, output, owner_messages, owner_review, registry_interface, signed_message,
+    signing_review, verify,
 };
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};

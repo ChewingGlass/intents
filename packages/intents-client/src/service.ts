@@ -1,6 +1,14 @@
 // The intents service's routes and types, as `intents/crates/service/src/lib.rs` lists them. Every
 // document comes from the service, which reads it from the registry.
 
+import type { SignedForm } from "@sdp/intents-verifier";
+
+/// The owner's base58 signature of a bunker's text, and how the owner's wallet signed it.
+export interface SignedText {
+  signature: string;
+  signedForm: SignedForm;
+}
+
 export type Recipe =
   | "static"
   | "program"
@@ -469,10 +477,12 @@ export interface ReadsAnswer {
   rpcCalls: Record<string, number>;
 }
 
-/// The body of `POST /v1/intents/continue`.
+/// The body of `POST /v1/intents/continue`. `signedForm` is how the owner's wallet signed the
+/// text that the first signature signs.
 export interface ContinueBody {
   progress: Record<string, unknown>;
   signatures?: string[];
+  signedForm?: SignedForm;
   /// The spend that the caller's wallet built for the last `build`.
   built?: Record<string, unknown>;
   /// Stops the flow. The service then plans the recovery of the last step that landed.
@@ -756,12 +766,12 @@ function walletRoutes({ get, send }: ServiceTransport) {
         maxMessageAgeSeconds,
         ...relayOrFeePayer(feePayer),
       }),
-    submitWalletSettings: (vault: string, authorization: unknown, signature: string) =>
+    submitWalletSettings: (vault: string, authorization: unknown, signed: SignedText) =>
       send<{
         kind: "done";
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
-      }>(`/v1/wallets/${vault}/settings`, { kind: "submit", authorization, signature }),
+      }>(`/v1/wallets/${vault}/settings`, { kind: "submit", authorization, ...signed }),
     /// A change of the vault's scope: names to add and remove, and the mode after the change.
     prepareScope: (
       vault: string,
@@ -773,12 +783,12 @@ function walletRoutes({ get, send }: ServiceTransport) {
         ...change,
         ...relayOrFeePayer(feePayer),
       }),
-    submitScope: (vault: string, authorization: unknown, signature: string) =>
+    submitScope: (vault: string, authorization: unknown, signed: SignedText) =>
       send<{
         kind: "done";
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
-      }>(`/v1/wallets/${vault}/scope`, { kind: "submit", authorization, signature }),
+      }>(`/v1/wallets/${vault}/scope`, { kind: "submit", authorization, ...signed }),
     /// `lane` is `null` to cancel every text that has not run.
     prepareCancel: (vault: string, lane: number | null, feePayer: string | null) =>
       send<{
@@ -787,12 +797,12 @@ function walletRoutes({ get, send }: ServiceTransport) {
         authorization: { lane: number | null; nonce: string; execution: unknown; payers: unknown };
       }>(`/v1/wallets/${vault}/cancel`, { kind: "prepare", lane, ...relayOrFeePayer(feePayer) }),
     /// A relayed cancel answers its signature. Otherwise the fee payer sends `transaction`.
-    submitCancel: (vault: string, authorization: unknown, signature: string) =>
+    submitCancel: (vault: string, authorization: unknown, signed: SignedText) =>
       send<{
         kind: "done";
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
-      }>(`/v1/wallets/${vault}/cancel`, { kind: "submit", authorization, signature }),
+      }>(`/v1/wallets/${vault}/cancel`, { kind: "submit", authorization, ...signed }),
     /// Has the relay sign `messageBytes` as its fee payer and send it, with `signatures` from the keys
     /// beside it. Answers the transaction's signature once it lands.
     relayTransaction: (messageBytes: string, signatures: CoSignature[]) =>

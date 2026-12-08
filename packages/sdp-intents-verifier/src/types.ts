@@ -56,6 +56,22 @@ export interface BunkerAddresses {
   vault: string;
 }
 
+/// How the owner's wallet signed a text: the raw text, or the text in a Solana off-chain message.
+/// A request carries it beside the signature, and the bunker rebuilds the message around its own
+/// text. Keys and the application domain are base58.
+export type SignedForm =
+  | { kind: "text" }
+  | { kind: "offchainV0"; applicationDomain: string; format: 0 | 1 | 2; signers: string[] }
+  | { kind: "offchainV1"; signers: string[] };
+
+/// The owner's signature of a text, checked over the bytes that the wallet signed.
+/// `hardwareReadable` is `false` for a text that a hardware wallet shows only as its hash.
+export interface OwnerSignature {
+  readonly signature: Uint8Array;
+  readonly signedForm: SignedForm;
+  readonly hardwareReadable: boolean;
+}
+
 export interface BunkerText {
   owner: string;
   signature: string;
@@ -76,6 +92,8 @@ export interface BunkerRelay extends BunkerAddresses {
 export interface ReviewedText {
   text: string;
   nonce: string;
+  /// `false` for a text that a hardware wallet shows only as its hash.
+  hardwareReadable: boolean;
 }
 
 export interface ReviewedExecution {

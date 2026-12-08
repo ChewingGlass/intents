@@ -11,6 +11,7 @@ interface Exports {
   signingReview(): number;
   registryInterface(): number;
   ownerMessages(): number;
+  signedMessage(): number;
   programAddress(): number;
   output(): number;
 }
@@ -37,6 +38,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     signing_review,
     registry_interface,
     owner_messages,
+    signed_message,
     program_address,
     output,
   } = instance.exports;
@@ -52,6 +54,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof signing_review !== "function" ||
     typeof registry_interface !== "function" ||
     typeof owner_messages !== "function" ||
+    typeof signed_message !== "function" ||
     typeof program_address !== "function" ||
     typeof output !== "function"
   ) {
@@ -69,6 +72,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     signingReview: () => Number(signing_review()),
     registryInterface: () => Number(registry_interface()),
     ownerMessages: () => Number(owner_messages()),
+    signedMessage: () => Number(signed_message()),
     programAddress: () => Number(program_address()),
     output: () => Number(output()),
   };
@@ -83,6 +87,7 @@ type Entry =
   | "signingReview"
   | "registryInterface"
   | "ownerMessages"
+  | "signedMessage"
   | "programAddress";
 
 export class WasmModule {

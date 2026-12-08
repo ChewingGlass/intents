@@ -3,7 +3,13 @@ import { VerifyError } from "#/error";
 import type { OwnerContext, SettingsTerms } from "#/owner-review";
 import { parseSigningReview } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
-import type { Account, ReviewedFlowStep, ReviewedSigning, VerifiedTransaction } from "#/types";
+import type {
+  Account,
+  ReviewedFlowStep,
+  ReviewedSigning,
+  SignedForm,
+  VerifiedTransaction,
+} from "#/types";
 import type { WasmModule } from "#/wasm";
 
 type Administration = OwnerContext & { feePayer: string };
@@ -15,7 +21,8 @@ export type FlowCursor =
 export type SigningReviewRequest =
   | { kind: "registry"; request: object; flow: FlowCursor }
   | (Administration & { kind: "registration" })
-  | (Administration & SettingsTerms & { kind: "settings"; signature: string });
+  | (Administration &
+      SettingsTerms & { kind: "settings"; signature: string; signedForm: SignedForm });
 
 const MAX_ROUNDS = 12;
 

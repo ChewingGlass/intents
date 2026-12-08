@@ -173,12 +173,29 @@ export async function registerBunkerWithLocalPayer(service, owner) {
 export async function textSigner() {
   const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
   const sign = async (bytes) => new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, bytes));
+  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
+  const address = base58(publicKey);
 
   return {
-    address: base58(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey))),
+    address,
     sign,
     /// The signature of the UTF-8 text, in base58.
     signText: async (text) => base58(await sign(new TextEncoder().encode(text))),
+    /// The signature of the text in a Solana off-chain message, as a wallet signs for a Ledger: v0 in
+    /// format 1 with a zero application domain, or v1. It returns the `signedForm` that a request
+    /// carries beside the signature.
+    signEnvelope: async (text, version) => {
+      const content = new TextEncoder().encode(text);
+      const header = version === 0 ? [0, ...new Uint8Array(32), 1, 1, ...publicKey] : [1, 1, ...publicKey];
+      const length = version === 0 ? [content.length & 0xff, content.length >> 8] : [];
+      const domain = [0xff, ...new TextEncoder().encode("solana offchain")];
+      const signature = base58(await sign(Uint8Array.from([...domain, ...header, ...length, ...content])));
+      const signedForm = version === 0
+        ? { kind: "offchainV0", applicationDomain: base58(new Uint8Array(32)), format: 1, signers: [address] }
+        : { kind: "offchainV1", signers: [address] };
+
+      return { signature, signedForm };
+    },
   };
 }
 

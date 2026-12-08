@@ -31,6 +31,8 @@ pub(crate) enum SettingsRequest {
     Submit {
         authorization: SettingsAuthorization,
         signature: String,
+        #[serde(rename = "signedForm")]
+        signed_form: Option<serde_json::Value>,
     },
 }
 
@@ -63,6 +65,8 @@ pub(crate) enum ScopeRequest {
     Submit {
         authorization: ScopeAuthorization,
         signature: String,
+        #[serde(rename = "signedForm")]
+        signed_form: Option<serde_json::Value>,
     },
 }
 
@@ -102,6 +106,8 @@ pub(crate) enum CancelRequest {
     Submit {
         authorization: CancelAuthorization,
         signature: String,
+        #[serde(rename = "signedForm")]
+        signed_form: Option<serde_json::Value>,
     },
 }
 

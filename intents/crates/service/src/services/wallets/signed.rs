@@ -1,34 +1,25 @@
 //! What a settings change and a cancel share: the owner's signature of the call's text, and the
 //! transaction that runs the call.
 
-use sdp_intents_client::bunker::{self, BunkerCall};
+use sdp_intents_client::bunker::{self, BunkerCall, OwnerSignature};
 use sdp_intents_client::json::base64;
 use sdp_intents_client::message::{MessageVersion, WireMessage};
 use sdp_intents_spec::Address;
 use serde_json::{json, Value};
 
 use super::Execution;
+use crate::owner_signature::SignedText;
 use crate::requests::wallets::WalletPayers;
 use crate::{Service, ServiceError};
 
-/// The owner's base58 signature of the call's text. `action` names what the text authorizes.
-pub(super) fn owner_signature(
+/// The owner's signature of the call's text. `action` names what the text authorizes.
+pub(super) fn owner_signature<'s>(
     call: &BunkerCall,
     owner: &Address,
-    signature: &str,
+    signed: &'s SignedText,
     action: &str,
-) -> Result<[u8; 64], ServiceError> {
-    let signature = bs58::decode(signature)
-        .into_vec()
-        .ok()
-        .and_then(|bytes| <[u8; 64]>::try_from(bytes).ok())
-        .ok_or_else(|| invalid("signature must be a base58 Ed25519 signature"))?;
-
-    if !solana_signature::Signature::from(signature).verify(&owner.0, call.text.as_bytes()) {
-        return Err(invalid(format!("the signature does not authorize this {action}")));
-    }
-
-    Ok(signature)
+) -> Result<OwnerSignature<'s>, ServiceError> {
+    signed.verified(owner, &call.text, &format!("the signature does not authorize this {action}")).map_err(invalid)
 }
 
 /// The call's transaction with the owner's signature, as a message that the payer signs and sends.
@@ -41,7 +32,7 @@ impl SignedCall {
     pub(super) async fn compile(
         service: &Service,
         call: &BunkerCall,
-        signature: &[u8; 64],
+        signature: &OwnerSignature<'_>,
         payer: &Address,
     ) -> Result<Self, ServiceError> {
         let transaction = bunker::signed_transaction(call, signature, payer).map_err(invalid)?;

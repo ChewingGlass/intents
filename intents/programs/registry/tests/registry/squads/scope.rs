@@ -424,7 +424,12 @@ fn measure_scoped_bunker_send() {
         let plan = send_plan_of(&setup, &relayer, Transfer::Static, &to).unwrap();
         let call = bunker_call(&mut setup, &plan, &owner).unwrap();
         let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-        let transaction = bunker_call::signed_transaction(&call, &signature, &spec_address(&relayer.pubkey())).unwrap();
+        let transaction = bunker_call::signed_transaction(
+            &call,
+            &bunker_call::OwnerSignature::of_text(signature),
+            &spec_address(&relayer.pubkey()),
+        )
+        .unwrap();
         let bytes = sdp_intents_program_testing::v1_size(&transaction).unwrap();
         let sent = sdp_intents_program_testing::send_instructions(
             &mut setup.svm,

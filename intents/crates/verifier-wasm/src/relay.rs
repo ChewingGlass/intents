@@ -73,9 +73,12 @@ pub(crate) fn check_wire(wire: &WireMessage, transaction: &Transaction) -> Resul
     Ok(())
 }
 
+/// The transaction as the owner reviewed it: the raw text's empty envelope and a zero signature in
+/// place of what the owner signed.
 pub(crate) fn commitment(transaction: &Transaction) -> Result<String, String> {
     use base64::Engine as _;
 
+    let call = RelayedCall::parse(transaction)?;
     let mut unsigned = transaction.clone();
     let execute = unsigned
         .instructions
@@ -83,8 +86,9 @@ pub(crate) fn commitment(transaction: &Transaction) -> Result<String, String> {
         .rev()
         .find(|instruction| !instruction.is_budget())
         .ok_or("the relay has no execute")?;
-    let signature = execute.data.last_chunk_mut::<64>().ok_or("the relay has no signature")?;
-    *signature = [0; 64];
+    execute.data.truncate(call.unsigned_len);
+    execute.data.extend_from_slice(&[0; 4]);
+    execute.data.extend_from_slice(&[0; 64]);
     let message = WireMessage::compile(&unsigned, Default::default(), MessageVersion::V1, &[])
         .map_err(|error| error.to_string())?;
 

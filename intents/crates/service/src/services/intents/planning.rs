@@ -5,6 +5,7 @@ use super::{
     sign, sign_step, text_step, Built, PlanTarget,
 };
 use crate::{
+    owner_signature::SignedText,
     planning::{Prepared, StepContext, StepInput},
     wallets::Execution,
     Service, ServiceError,
@@ -83,7 +84,7 @@ pub(super) async fn signed_text(
     service: &Service,
     progress: &mut Progress,
     unsigned: UnsignedText,
-    signature: &str,
+    signature: &SignedText,
 ) -> Result<Value, ServiceError> {
     let fee_payer = progress
         .request

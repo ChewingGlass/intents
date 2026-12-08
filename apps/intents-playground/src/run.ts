@@ -8,9 +8,10 @@ import {
   type SignStep,
   type TextStep,
 } from "@sdp/intents-client/service";
-import type { BunkerApproval, FlowCursor, ReviewedFlowStep } from "@sdp/intents-verifier";
+import type { FlowCursor, ReviewedFlowStep, SignedForm } from "@sdp/intents-verifier";
 import type { Prover } from "@/api";
 import type { BalanceChange } from "@/landed";
+import type { SignedApproval } from "@/signing";
 
 export interface CallError {
   /// The HTTP status, or `null` when the browser made no call, such as a failed verification.
@@ -43,7 +44,7 @@ export type Call =
     }
   | { kind: "send"; step: SignStep; outcome: Outcome<Landed> }
   /// The connected wallet's signature of a bunker's text, in base58.
-  | { kind: "signText"; step: TextStep; outcome: Outcome<BunkerApproval> };
+  | { kind: "signText"; step: TextStep; outcome: Outcome<SignedApproval> };
 
 /// The call that the caller makes next. `compile` asks the caller to compile the instructions
 /// itself, which the playground does not do.
@@ -140,9 +141,20 @@ export function nextAction(calls: Call[]): Action | null {
         return step.transaction === undefined ? { kind: "compile", step } : { kind: "send", step };
       }
 
+      const signedText = after.find((call) => call.kind === "signText" && call.outcome.ok);
+      const signedForm =
+        signedText?.kind === "signText" && signedText.outcome.ok
+          ? signedText.outcome.value.signedForm
+          : undefined;
+
       return next.then === "done"
         ? null
-        : { kind: "continue", body: continueBody(answer, { signatures }), checkAfter: null, flow };
+        : {
+            kind: "continue",
+            body: continueBody(answer, { signatures, signedForm }),
+            checkAfter: null,
+            flow,
+          };
     }
   }
 }
@@ -150,11 +162,16 @@ export function nextAction(calls: Call[]): Action | null {
 /// The body that continues from `answer`, with what the caller did for its `next`.
 function continueBody(
   answer: Answer,
-  done: { signatures?: string[]; built?: Record<string, unknown> }
+  done: {
+    signatures?: string[];
+    signedForm?: SignedForm | undefined;
+    built?: Record<string, unknown>;
+  }
 ): ContinueBody {
   return {
     progress: answer.progress,
     ...(done.signatures === undefined ? {} : { signatures: done.signatures }),
+    ...(done.signedForm === undefined ? {} : { signedForm: done.signedForm }),
     ...(done.built === undefined ? {} : { built: done.built }),
   };
 }

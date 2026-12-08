@@ -6,6 +6,7 @@ use crate::landed::landed_json_answer;
 use crate::owner_review::owner_review_json;
 use crate::registry_interface::registry_interface_json;
 use crate::relay::relay_json_answer;
+use crate::signed_message::signed_message_json;
 use crate::signing_review::signing_review_json;
 use crate::verification::step_json;
 /// The input that JavaScript writes and the output that it reads. Both live in the module's memory,
@@ -80,6 +81,14 @@ pub extern "C" fn bunker_relay() -> usize {
 #[no_mangle]
 pub extern "C" fn owner_review() -> usize {
     let answer = owner_review_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// The form of the bytes that an owner's wallet signed for a text. The input of this call is JSON.
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn signed_message() -> usize {
+    let answer = signed_message_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

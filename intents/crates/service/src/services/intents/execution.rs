@@ -8,6 +8,7 @@ use super::{
     record_signatures, sign, signed_text, steps, wait, Advance, Flight, Outcomes, StepList,
 };
 use super::{events, landed, stop};
+use crate::owner_signature::SignedText;
 use crate::{error::DOES_NOT_FIT, registry::IndexKey, wallets::Execution, Service, ServiceError};
 use sdp_intents_compiler::IdRange;
 use serde_json::Value;
@@ -18,7 +19,12 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
     let recording: Vec<String> =
         names.iter().cloned().chain(names.iter().map(|name| stop::recovery_name(name))).collect();
     let (text_signature, signatures) = match progress.awaits_text() {
-        true => (call.signatures.into_iter().next(), Vec::new()),
+        true => {
+            let first = call.signatures.into_iter().next();
+            let signed = first.map(|signature| SignedText::read(&signature, call.signed_form.as_ref())).transpose()?;
+
+            (signed, Vec::new())
+        }
         false => (None, call.signatures),
     };
     record_signatures(&mut progress, &recording, signatures);
@@ -48,7 +54,8 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
     match authorization(service, &mut progress, name, text_signature).await? {
         Authorization::Next(next) => return answer(&progress, &list(&progress), next),
         Authorization::Submitted => {
-            let call = Advance { signatures: Vec::new(), built: None, tamper: call.tamper, stop: false };
+            let call =
+                Advance { signatures: Vec::new(), signed_form: None, built: None, tamper: call.tamper, stop: false };
 
             return Box::pin(advance(service, progress, call)).await;
         }
@@ -82,7 +89,7 @@ async fn authorization(
     service: &Service,
     progress: &mut Progress,
     name: &str,
-    signature: Option<String>,
+    signature: Option<SignedText>,
 ) -> Result<Authorization, ServiceError> {
     let Some(unsigned) = progress.unsigned_text(name) else { return Ok(Authorization::Absent) };
 

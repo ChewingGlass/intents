@@ -3,6 +3,7 @@
 // the intent's message, so the page shows the message and the chain checks it.
 
 import { base58 } from "#/encoding";
+import { readWalletSignature, type WalletSignature } from "#/owner-signature";
 import { createStore } from "#/store";
 
 const CHAIN = "solana:mainnet";
@@ -101,8 +102,10 @@ function isAccount(value: unknown): value is StandardAccount {
   );
 }
 
-/// The wallet's signature over `message`, which it must sign as given.
-export async function signMessage(connected: Connected, message: Uint8Array): Promise<Uint8Array> {
+export async function signMessage(
+  connected: Connected,
+  message: Uint8Array
+): Promise<WalletSignature> {
   const answers = await required(
     connected.wallet,
     "solana:signMessage",
@@ -111,31 +114,8 @@ export async function signMessage(connected: Connected, message: Uint8Array): Pr
     account: connected.account,
     message,
   });
-  const signature: unknown = Array.isArray(answers)
-    ? Reflect.get(Object(answers[0]), "signature")
-    : null;
 
-  if (!(signature instanceof Uint8Array) || signature.length !== 64) {
-    throw new Error(`${connected.wallet.name} returned no signature`);
-  }
-
-  return signature;
-}
-
-/// The wallet's signature over `message`, checked against the account's key. The error of a wallet
-/// that signs other bytes says "signed other bytes than `expected`".
-export async function signMessageChecked(
-  connected: Connected,
-  message: Uint8Array,
-  expected: string
-): Promise<Uint8Array> {
-  const signature = await signMessage(connected, message);
-
-  if (!(await verifySignature(connected.account.publicKey, message, signature))) {
-    throw new Error(`${connected.wallet.name} signed other bytes than ${expected}`);
-  }
-
-  return signature;
+  return readWalletSignature(connected.wallet.name, answers, message);
 }
 
 type Presigned = { address: string; signature: Uint8Array }[];

@@ -52,6 +52,15 @@ function unconfirmed(signature: string, reason: string): never {
   return fail({ kind: "transaction", signature, reason });
 }
 
+/// A cancel with no lane: the discriminator, `None`, the owner's envelope, then the signature.
+function cancelsEveryLane(data: Uint8Array): boolean {
+  if (data.length < 13 || data[8] !== 0) return false;
+
+  const envelope = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(9, true);
+
+  return data.length === 13 + envelope + 64;
+}
+
 export async function checkRevocationNonce(epoch: Uint8Array, nonce: string): Promise<void> {
   if ((await epochNonce(epoch)) !== nonce)
     return fail({
@@ -84,7 +93,7 @@ async function revocationSlot(receipt: SubmittedRevocation): Promise<number> {
     const data = fromBase58(instruction.data);
     return (
       discriminator.every((byte, index) => data[index] === byte) &&
-      (receipt.operation.kind === "scope" || (data.length === 73 && data[8] === 0)) &&
+      (receipt.operation.kind === "scope" || cancelsEveryLane(data)) &&
       signature.length === 64 &&
       signature.every((byte, index) => data[data.length - 64 + index] === byte)
     );

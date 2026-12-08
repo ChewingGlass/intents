@@ -424,6 +424,16 @@ const longCompleted = await call(SERVICE, "/v1/intents/continue", {
   progress: longStarted.progress, signatures: [longSignature],
 });
 expect(longCompleted.next.kind === "done", "the canonical long message verifies without returning it through CPI");
+await nextNonce(longStep.text);
+
+const envelopeStarted = await call(SERVICE, "/v1/intents", request);
+const [envelopeStep] = envelopeStarted.next.steps;
+const enveloped = await owner.signEnvelope(envelopeStep.text, 0);
+const envelopeCompleted = await call(SERVICE, "/v1/intents/continue", {
+  progress: envelopeStarted.progress, signatures: [enveloped.signature], signedForm: enveloped.signedForm,
+});
+expect(envelopeCompleted.next.kind === "done", "a relayed text that the owner signed in an off-chain message lands");
+await nextNonce(envelopeStep.text);
 
 const pending = await prepare();
 if (fee.mint === SYSTEM) {

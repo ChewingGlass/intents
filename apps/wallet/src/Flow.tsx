@@ -259,7 +259,7 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
       const created = ready.newKeys.map((key) => key.address);
       rememberCreated(session.bunker.vault, created);
 
-      return landedCommand(signed, ran, textSignature);
+      return landedCommand(signed, ran, textSignature.signature);
     },
     onSuccess: (command, signed) => {
       const kept = signed.ready.planned.text.keptOutputs;

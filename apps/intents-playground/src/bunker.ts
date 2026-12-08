@@ -2,12 +2,17 @@
 // in the bunker's vault, a PDA. A local wallet or Kora pays the network fees. The request
 // names the vault as its wallet. The service resolves the signing authority from chain state.
 
-import { type Connected, signMessageChecked } from "@sdp/intents-client/browser-wallet";
-import { base58, fromBase64 } from "@sdp/intents-client/encoding";
-import type { Bunker } from "@sdp/intents-client/service";
+import { type Connected, signMessage } from "@sdp/intents-client/browser-wallet";
+import { fromBase64 } from "@sdp/intents-client/encoding";
+import type { Bunker, SignedText } from "@sdp/intents-client/service";
 import { createStore } from "@sdp/intents-client/store";
 import { api } from "@/api";
-import { bunkerAddresses, reviewOwnerAuthorization, reviewTransaction } from "@/verifier";
+import {
+  bunkerAddresses,
+  checkOwnerSignature,
+  reviewOwnerAuthorization,
+  reviewTransaction,
+} from "@/verifier";
 
 const BUNKER_MODE_KEY = "intents-playground.bunkerMode";
 
@@ -37,17 +42,12 @@ export function spendsFrom(request: object, vault: string): boolean {
   return JSON.stringify(request).includes(`"${vault}"`);
 }
 
-/// The wallet signs the text as it is, and the page checks the signature before it continues,
-/// because a wallet that signs other bytes would only fail onchain. The signature is base58.
-export async function signText(connected: Connected, text: string): Promise<string> {
-  const bytes = new TextEncoder().encode(text);
-  const signature = await signMessageChecked(
-    connected,
-    bytes,
-    "the text, so the page does not send it"
-  );
+/// The wallet signs the text, or an off-chain message of it, and the page checks the signature
+/// before it continues, because a wallet that signs other bytes would only fail onchain.
+export async function signText(connected: Connected, text: string): Promise<SignedText> {
+  const signed = await signMessage(connected, new TextEncoder().encode(text));
 
-  return base58(signature);
+  return checkOwnerSignature(connected, text, signed);
 }
 
 /// The owner's bunker, with the addresses that the page derives itself. The service's answer must
@@ -135,15 +135,15 @@ export async function saveBunkerPolicy(
     execution: payer === null ? { type: "relay", relay: "local-kora" } : { type: "wallet" },
     ...(payer === null ? {} : { payers: { fee: payer } }),
   };
-  const signature = await signText(connected, review.consume(owner));
-  const completed = await api.submitWalletSettings(bunker.vault, authorization, signature);
+  const signed = await signText(connected, review.consume(owner));
+  const completed = await api.submitWalletSettings(bunker.vault, authorization, signed);
   if (completed.transaction === null) return;
   if (payer === null) throw new Error("Sponsored settings returned an unexpected transaction.");
 
   const reviewed = await reviewTransaction(fromBase64(completed.transaction.messageBytes), {
     ...terms,
     feePayer: payer,
-    signature,
+    ...signed,
   });
   await api.send(reviewed);
 }

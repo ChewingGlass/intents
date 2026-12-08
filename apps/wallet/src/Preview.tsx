@@ -145,6 +145,13 @@ export function CommandPreview(props: {
         <Enforced guarantees={preview.guarantees} named={named} />
       </div>
 
+      {!preview.planned.authorization.hardwareReadable && (
+        <p className="type-body-xs text-subtle">
+          This text holds characters beyond plain ASCII. A hardware wallet shows only its hash, so
+          read the text here before you approve it.
+        </p>
+      )}
+
       {textShown && (
         <div className="flex flex-col gap-xs">
           <span className="type-body-xs-strong text-subtle">

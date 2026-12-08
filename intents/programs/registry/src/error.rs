@@ -138,4 +138,6 @@ pub enum RegistryError {
     SnapshotNotNew,
     #[msg("A witness matches its intent output only as instructions that nothing checks when they run")]
     UncheckedOutput,
+    #[msg("The off-chain message header is not one that the spec defines, does not name the owner, or does not fit the text")]
+    BadEnvelope,
 }

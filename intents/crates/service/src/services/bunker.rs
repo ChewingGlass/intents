@@ -7,7 +7,7 @@ use std::num::NonZeroU64;
 use serde_json::{json, Value};
 
 use sdp_intents_chain::Freshness;
-use sdp_intents_client::bunker::{self, BunkerCall, BunkerState};
+use sdp_intents_client::bunker::{self, BunkerCall, BunkerState, OwnerSignature};
 use sdp_intents_client::json::{base58, base64, from_base58, instruction};
 use sdp_intents_client::message::WireMessage;
 use sdp_intents_client::remote;
@@ -17,6 +17,7 @@ use sdp_intents_spec::Address;
 
 use crate::error::ServiceError;
 use crate::intents::progress::TextStep;
+use crate::owner_signature::SignedText;
 use crate::Service;
 
 /// The owner's bunker: its account, its vault, and each lane's nonce. Before `open` it has no
@@ -194,7 +195,8 @@ pub(crate) async fn text_step(
 }
 
 fn review_message(call: &BunkerCall, fee_payer: &Address) -> Result<String, ServiceError> {
-    let transaction = bunker::signed_transaction(call, &[0; 64], fee_payer).map_err(refused)?;
+    let transaction =
+        bunker::signed_transaction(call, &OwnerSignature::of_text([0; 64]), fee_payer).map_err(refused)?;
     let message = WireMessage::compile(&transaction, Default::default(), MessageVersion::V1, &[])
         .map_err(|error| refused(error.to_string()))?;
 
@@ -212,21 +214,14 @@ pub(crate) async fn signed_step(
     service: &Service,
     text: &TextStep,
     owner: &Address,
-    signature: &str,
+    signed: &SignedText,
     fee_payer: &str,
 ) -> Result<SignedStep, ServiceError> {
     let fee_payer = address(Some(&json!(fee_payer)), "payers.fee")?;
     let call = call_of(&text.call)?;
-    let signature: [u8; 64] = bs58::decode(signature)
-        .into_vec()
-        .ok()
-        .and_then(|bytes| bytes.try_into().ok())
-        .ok_or_else(|| ServiceError::invalid_request("the text's signature is not a base58 Ed25519 signature"))?;
-
-    if !solana_signature::Signature::from(signature).verify(&owner.0, call.text.as_bytes()) {
-        return Err(refused("the signature is not the owner's signature of the text"));
-    }
-
+    let signature = signed
+        .verified(owner, &call.text, "the signature is not the owner's signature of the text")
+        .map_err(refused)?;
     let transaction = bunker::signed_transaction(&call, &signature, &fee_payer).map_err(refused)?;
     let recent = service.chain.latest_blockhash().await?;
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[])
@@ -364,6 +359,7 @@ mod tests {
         let new_signer = bunker::NewSigner { address: address(&mint), input: "mint".to_owned() };
         let text = text_step(&address(&fee_payer), &address(&mint), vec![new_signer]);
         let signature = bs58::encode(owner.sign_message(b"launch").as_ref()).into_string();
+        let signature = SignedText::read(&signature, None).unwrap();
 
         let signed =
             signed_step(&service, &text, &address(&owner), &signature, &base58(&address(&fee_payer))).await.unwrap();
@@ -385,6 +381,7 @@ mod tests {
         let (owner, fee_payer, other) = (Keypair::new(), Keypair::new(), Keypair::new());
         let text = text_step(&address(&fee_payer), &address(&other), Vec::new());
         let signature = bs58::encode(owner.sign_message(b"launch").as_ref()).into_string();
+        let signature = SignedText::read(&signature, None).unwrap();
 
         let refused = signed_step(&service, &text, &address(&owner), &signature, &base58(&address(&fee_payer))).await;
 

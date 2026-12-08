@@ -1,6 +1,8 @@
 // `@sdp/intents-verifier` in the browser. The page derives the bunker's addresses itself, so a
 // service cannot have the wallet show another vault as the owner's.
 
+import { ownerSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
+import type { SignedText } from "@sdp/intents-client/service";
 import { type BunkerApproval, type OwnerReviewRequest, Verifier } from "@sdp/intents-verifier";
 
 import { RPC_URL } from "@/devnet/config";
@@ -43,6 +45,15 @@ export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
   candidate: string
 ) {
   return (await verifier()).reviewOwnerAuthorization(request, candidate, RPC_URL);
+}
+
+/// The owner's signature of `text`, checked against the bytes that the wallet signed.
+export async function checkOwnerSignature(
+  owner: { wallet: { name: string }; account: { address: string; publicKey: Uint8Array } },
+  text: string,
+  signed: WalletSignature
+): Promise<SignedText> {
+  return ownerSignature(await verifier(), owner.wallet.name, owner.account, text, signed);
 }
 
 export async function approveBunkerRelay(message: Uint8Array, approval: BunkerApproval) {

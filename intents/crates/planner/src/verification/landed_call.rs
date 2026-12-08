@@ -41,12 +41,14 @@ pub struct LandedCall<'d> {
     pub authorization: Option<CallAuthorization<'d>>,
 }
 
-/// What `authorize_intent` adds to a check: the owner signs the intent's part, then the suffix.
+/// What `authorize_intent` adds to a check: the owner signs the intent's part, then the suffix,
+/// raw or in the off-chain message that `envelope` heads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallAuthorization<'d> {
     pub owner: Address,
     pub signature: [u8; 64],
     pub suffix: &'d [u8],
+    pub envelope: &'d [u8],
 }
 
 /// The intent's part of the message, as the registry renders it, and the interface's display.
@@ -222,8 +224,10 @@ fn authorization<'d>(reader: &mut Reader<'d>) -> Option<CallAuthorization<'d>> {
     let owner = Address(*reader.array::<32>()?);
     let signature = *reader.array::<64>()?;
     let suffix = reader.bytes()?;
+    // A registry before the envelope ends the data at the suffix, and its owner signed the raw text.
+    let envelope = reader.bytes().unwrap_or_default();
 
-    Some(CallAuthorization { owner, signature, suffix })
+    Some(CallAuthorization { owner, signature, suffix, envelope })
 }
 
 /// Renders `call` from `chain`, or names the accounts that it still needs.

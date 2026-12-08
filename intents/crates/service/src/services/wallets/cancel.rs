@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use super::bunker::{identity, Identity};
 use super::signed::{invalid, owner_signature, payer, SignedCall};
 use super::Execution;
+use crate::owner_signature::SignedText;
 use crate::requests::wallets::{CancelAuthorization, CancelRequest};
 use crate::{Service, ServiceError};
 
@@ -17,7 +18,9 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: CancelRequest) 
             let nonce = scope(&identity, lane)?.nonce_text();
             (CancelAuthorization { lane, nonce, execution, payers }, None)
         }
-        CancelRequest::Submit { authorization, signature } => (authorization, Some(signature)),
+        CancelRequest::Submit { authorization, signature, signed_form } => {
+            (authorization, Some(SignedText::read(&signature, signed_form.as_ref())?))
+        }
     };
 
     let scope = scope(&identity, authorization.lane)?;

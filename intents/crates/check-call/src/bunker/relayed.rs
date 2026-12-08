@@ -16,6 +16,7 @@ const PAYMENT_MINT: usize = 5;
 const SIGNATURE_LEN: usize = 64;
 
 /// The bunker that the execute runs, its payment, and the owner's signature that ends its data.
+/// `unsigned_len` is where the owner's envelope and signature start in the execute's data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelayedCall {
     pub open: Option<RelayedOpen>,
@@ -23,6 +24,7 @@ pub struct RelayedCall {
     pub vault: Address,
     pub payment: Option<RelayedPayment>,
     pub signature: [u8; SIGNATURE_LEN],
+    pub unsigned_len: usize,
 }
 
 /// An `open` of the executed bunker, by the account that pays for it.
@@ -96,10 +98,36 @@ impl RelayedCall {
             _ => return Err("the execute is no compact bunker execute".to_owned()),
         };
 
-        let signature = execute.data.last_chunk::<SIGNATURE_LEN>().copied().ok_or("the execute has no signature")?;
+        let fixed = if payment.is_some() { 16 } else { 8 };
+        let unsigned_len = signed_tail_start(&execute.data, fixed)?;
+        let signature = owner_signature(execute.data.get(unsigned_len..).unwrap_or_default())?;
 
-        Ok(Self { open, bunker, vault, payment, signature })
+        Ok(Self { open, bunker, vault, payment, signature, unsigned_len })
     }
+}
+
+/// Where the owner's envelope starts: after the discriminator and any fee (`fixed`), the invocation,
+/// the start, the lane, and the nonce.
+fn signed_tail_start(data: &[u8], fixed: usize) -> Result<usize, String> {
+    let invocation =
+        data.get(fixed..).and_then(|rest| rest.first_chunk::<4>()).ok_or("the execute has no invocation")?;
+    let invocation = usize::try_from(u32::from_le_bytes(*invocation)).map_err(|error| error.to_string())?;
+    let stated = 4 + 8 + 1 + 32;
+
+    fixed
+        .checked_add(stated)
+        .and_then(|start| start.checked_add(invocation))
+        .filter(|start| *start <= data.len())
+        .ok_or_else(|| "the execute is shorter than its arguments".to_owned())
+}
+
+/// The signature after the owner's envelope, which ends the execute's data.
+fn owner_signature(tail: &[u8]) -> Result<[u8; SIGNATURE_LEN], String> {
+    let (length, rest) = tail.split_first_chunk::<4>().ok_or("the execute has no envelope")?;
+    let length = usize::try_from(u32::from_le_bytes(*length)).map_err(|error| error.to_string())?;
+    let signature = rest.get(length..).ok_or("the execute's envelope is truncated")?;
+
+    signature.try_into().map_err(|_| "the owner's signature does not end the execute".to_owned())
 }
 
 /// `open` with the owner as its data, paid by its first account.

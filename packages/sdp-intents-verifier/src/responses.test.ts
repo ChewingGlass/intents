@@ -25,6 +25,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "bunker_relay",
     "owner_review",
     "owner_messages",
+    "signed_message",
     "program_address",
     "registry_interface",
     "output",

@@ -57,6 +57,14 @@ pub struct CheckedDigest<'a> {
     pub digest: [u8; 32],
 }
 
+/// The owner's signature, and the off-chain message header that the registry rebuilds around the
+/// text. An empty header is the raw text.
+#[derive(Clone, Copy)]
+pub struct OwnerSigned<'s> {
+    pub signature: &'s [u8; 64],
+    pub envelope: &'s [u8],
+}
+
 /// Which registry authorization a program asks for. `CheckedOnly` refuses a witness whose intent
 /// output nothing checks when it runs, such as a Squads transaction with no stored checks. The
 /// program picks it from its own state, never from the request.
@@ -160,7 +168,7 @@ impl<'a> InnerIntent<'a> {
     pub fn authorized(
         self,
         owner: &Address,
-        signature: &[u8; 64],
+        signed: OwnerSigned<'_>,
         suffix: &[u8],
         outputs: OutputPolicy,
     ) -> Result<CheckedIntent<'a>, ProgramError> {
@@ -173,6 +181,7 @@ impl<'a> InnerIntent<'a> {
         }
 
         let length = u32::try_from(suffix.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
+        let envelope_length = u32::try_from(signed.envelope.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
         let instruction: &[u8] = match outputs {
             OutputPolicy::AnyWitness => b"global:authorize_intent",
             OutputPolicy::CheckedOnly => b"global:authorize_checked_intent",
@@ -181,9 +190,11 @@ impl<'a> InnerIntent<'a> {
             &discriminator(instruction)[..],
             self.check.get(8..).ok_or(InnerError::BadData)?,
             owner.as_ref(),
-            signature,
+            signed.signature,
             &length,
             suffix,
+            &envelope_length,
+            signed.envelope,
         ]
         .concat();
         self.call_registry(&data)?;

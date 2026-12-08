@@ -26,6 +26,8 @@ pub struct CompactExecuteArgs<'a> {
     pub lane: u8,
     /// The lane's nonce that the text names. A moved lane refuses before the registry renders.
     pub nonce: [u8; 32],
+    /// The off-chain message header around the text, or empty for the raw text.
+    pub envelope: &'a [u8],
     pub signature: [u8; 64],
 }
 

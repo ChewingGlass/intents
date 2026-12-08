@@ -3,6 +3,7 @@ use serde_json::{json, Value};
 
 use super::signed::{invalid, owner_signature, payer, SignedCall};
 use super::{bunker::identity, Execution};
+use crate::owner_signature::SignedText;
 use crate::requests::wallets::{SettingsAuthorization, SettingsRequest};
 use crate::{Service, ServiceError};
 
@@ -28,7 +29,9 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
                 None,
             )
         }
-        SettingsRequest::Submit { authorization, signature } => (authorization, Some(signature)),
+        SettingsRequest::Submit { authorization, signature, signed_form } => {
+            (authorization, Some(SignedText::read(&signature, signed_form.as_ref())?))
+        }
     };
 
     if authorization.nonce != identity.nonces.epoch_nonce().text() {
@@ -61,7 +64,7 @@ async fn submit(
     call: &bunker::BunkerCall,
     execution: Execution,
     payer: sdp_intents_spec::Address,
-    signature: &str,
+    signature: &SignedText,
 ) -> Result<Value, ServiceError> {
     let signature = owner_signature(call, settings.owner, signature, "settings change")?;
     let signed = SignedCall::compile(service, call, &signature, &payer).await?;

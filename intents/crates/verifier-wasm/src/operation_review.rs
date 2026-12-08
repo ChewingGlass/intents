@@ -79,7 +79,10 @@ fn signed_settings(
         return Err("the settings signature has another length".to_owned());
     }
 
-    bunker::signed_transaction(&call, &signature, fee_payer)
+    let envelope = bunker::envelope_from_json(request.get("signedForm"))?;
+    let form = bunker::SignedForm::parse(&envelope).map_err(error)?;
+
+    bunker::signed_transaction(&call, &bunker::OwnerSignature { signature, form }, fee_payer)
 }
 
 pub(crate) fn settings(state: &ReviewState<'_>, request: &Value, nonce: EpochNonce) -> Result<BunkerCall, String> {

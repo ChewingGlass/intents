@@ -10,6 +10,7 @@ extern crate alloc;
 mod deposit_prices;
 mod execution;
 mod nonce;
+pub mod offchain;
 mod policy;
 mod scope;
 pub use execution::{has_execution_commitment, ExecutionCommitment, RelayTokenAccounts};

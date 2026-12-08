@@ -264,7 +264,7 @@ async function derive(connected: Connected, update: (derivation: Derivation) => 
 
   try {
     const message = derivationMessage(connected.account.publicKey);
-    const signature = await signMessage(connected, message);
+    const { signature } = await signMessage(connected, message);
 
     update({
       state: "done",

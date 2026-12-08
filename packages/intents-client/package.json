@@ -12,7 +12,8 @@
     "./encoding": "./src/encoding.ts",
     "./new-keys": "./src/new-keys.ts",
     "./store": "./src/store.ts",
-    "./test-wallet": "./src/test-wallet.ts"
+    "./test-wallet": "./src/test-wallet.ts",
+    "./owner-signature": "./src/owner-signature.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

@@ -1,3 +1,4 @@
+use sdp_intents_bunker_text::offchain::hardware_wallet_shows;
 use sdp_intents_bunker_text::{CancelScope, MessageWindow, ScopeMode, ScopeRule, StoredScope, WalletPolicy};
 use sdp_intents_check_call::bunker::{self, BunkerAddresses, ScopeChange, BUNKER_PROGRAM};
 use sdp_intents_planner::{
@@ -22,7 +23,14 @@ pub(crate) enum Review {
 pub(crate) fn owner_review_json(bytes: &[u8]) -> Value {
     match review(bytes) {
         Ok(Review::Fetch(addresses)) => json!({ "fetch": addresses.iter().map(base58).collect::<Vec<_>>() }),
-        Ok(Review::Done(reviewed)) => json!({ "reviewed": reviewed }),
+        Ok(Review::Done(mut reviewed)) => {
+            let readable = reviewed.get("text").and_then(Value::as_str).map(hardware_wallet_shows);
+            if let (Some(fields), Some(readable)) = (reviewed.as_object_mut(), readable) {
+                fields.insert("hardwareReadable".to_owned(), Value::Bool(readable));
+            }
+
+            json!({ "reviewed": reviewed })
+        }
         Err(message) => json!({ "error": { "code": "ownerAuthorization", "message": message } }),
     }
 }

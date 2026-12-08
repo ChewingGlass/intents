@@ -141,7 +141,12 @@ fn a_bunker_creates_an_account_whose_key_its_caller_generated() {
     assert_eq!(call.new_signers[0].input, "account");
 
     let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-    let transaction = bunker_call::signed_transaction(&call, &signature, &spec_address(&relayer.pubkey())).unwrap();
+    let transaction = bunker_call::signed_transaction(
+        &call,
+        &bunker_call::OwnerSignature::of_text(signature),
+        &spec_address(&relayer.pubkey()),
+    )
+    .unwrap();
     let execute = transaction.instructions.last().unwrap();
     let signers = execute.accounts.iter().filter(|meta| meta.role.signer()).map(|meta| meta.address);
     let signers: std::collections::BTreeSet<_> = signers.map(|address| address.0).collect();

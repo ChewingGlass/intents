@@ -15,6 +15,7 @@ mod error;
 mod execution;
 mod fee;
 mod instructions;
+mod owner_signature;
 mod policy;
 mod scope_check;
 mod state;

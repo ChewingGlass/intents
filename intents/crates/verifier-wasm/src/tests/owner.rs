@@ -85,6 +85,7 @@ fn cancel_text_uses_the_configured_network_and_the_owners_chain_nonce() {
                     base58(&addresses.vault)
                 ),
                 "nonce": nonce,
+                "hardwareReadable": true,
             }
         })
     );
@@ -125,6 +126,11 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
+        Self::signed(&[0; 68])
+    }
+
+    /// The fixture whose execute ends with `owner_signed`: the owner's envelope, then the signature.
+    fn signed(owner_signed: &[u8]) -> Self {
         let addresses = bunker::addresses(&OWNER).unwrap();
         let wallet_lookup = bunker::wallet_lookup_address(&addresses.vault).unwrap();
         let control = control();
@@ -151,7 +157,7 @@ impl Fixture {
             &100u64.to_le_bytes(),
             &[0],
             &nonce.value,
-            &[0; 64],
+            owner_signed,
         ]
         .concat();
         let instruction =
@@ -237,6 +243,19 @@ fn review_renders_and_binds_an_execution_to_the_requested_inputs() {
     let rejected = owner_review_json(&encoded(changed_request.to_string().as_bytes(), &fixture.chain));
 
     assert_eq!(rejected["error"]["code"], "ownerAuthorization");
+}
+
+/// The owner's review commits to the transaction before the owner signs, so the relay's commitment
+/// is the same whichever form the owner's wallet signed.
+#[test]
+fn the_relay_commitment_leaves_out_the_owners_envelope() {
+    let review = owner_review_json(&encoded(Fixture::new().request.to_string().as_bytes(), &Fixture::new().chain));
+    let wire = sdp_intents_bunker_text::offchain::v1_wire(&[OWNER.0]);
+    let owner_signed = [&borsh(&wire)[..], &[5; 64]].concat();
+    let relay = relay_json_answer(&encoded(Fixture::signed(&owner_signed).wire.bytes(), &[]));
+
+    assert_eq!(review["reviewed"]["commitment"], relay["relay"]["commitment"]);
+    assert_eq!(relay["relay"]["signature"], bs58::encode([5; 64]).into_string());
 }
 
 #[test]

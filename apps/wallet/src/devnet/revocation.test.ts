@@ -25,9 +25,19 @@ const receipt: SubmittedRevocation = {
   operation: { kind: "cancel" },
 };
 
-async function landed(kind: "cancel" | "scope", account = receipt.vault, err: unknown = null) {
+/// A cancel or scope instruction whose owner signed the raw text, or the off-chain message that
+/// `envelope` heads.
+async function landed(
+  kind: "cancel" | "scope",
+  account = receipt.vault,
+  err: unknown = null,
+  envelope: number[] = []
+) {
   const operation = (await hash(utf8(`global:${kind}`))).subarray(0, 8);
-  const data = base58(Uint8Array.from([...operation, 0, ...OWNER_SIGNATURE]));
+  const length = [envelope.length, 0, 0, 0];
+  const data = base58(
+    Uint8Array.from([...operation, 0, ...length, ...envelope, ...OWNER_SIGNATURE])
+  );
   return {
     slot: 44,
     meta: { err },
@@ -59,6 +69,21 @@ describe("revocation evidence", () => {
 
     expect(await confirmRevocation(receipt)).toBe(receipt.signature);
     expect(readBunkerState).toHaveBeenCalledWith(receipt.owner, 44);
+  });
+
+  it("accepts a cancel whose owner signed an off-chain message", async () => {
+    const envelope = [1, 1, ...new Uint8Array(32).fill(9)];
+    vi.mocked(landedTransaction).mockResolvedValue(
+      await landed("cancel", receipt.vault, null, envelope)
+    );
+    vi.mocked(readBunkerState).mockResolvedValue({
+      bunker: receipt.bunker,
+      vault: receipt.vault,
+      epoch: await newEpoch(),
+      scope: { mode: "open", entries: [] },
+    });
+
+    expect(await confirmRevocation(receipt)).toBe(receipt.signature);
   });
 
   it("keeps a withheld transaction unconfirmed", async () => {

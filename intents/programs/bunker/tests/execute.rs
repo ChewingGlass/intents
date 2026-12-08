@@ -7,8 +7,10 @@ use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTra
 use bunker::{BUNKER_SEED, VAULT_SEED};
 use sdp_intents_bunker_text::{bunker_cancel_text, BunkerNonces, CancelScope, Lane};
 
+mod owner_form;
 mod support;
 
+use owner_form::OwnerForm;
 use support::{discriminator, SLOT_HASHES};
 
 const SOL: u64 = 1_000_000_000;
@@ -104,6 +106,10 @@ impl Bunker {
     }
 
     fn cancel(&self, lane: Option<u8>, signer: &Keypair) -> Tested<Instruction> {
+        self.cancel_in(lane, signer, OwnerForm::Raw)
+    }
+
+    fn cancel_in(&self, lane: Option<u8>, signer: &Keypair, form: OwnerForm) -> Tested<Instruction> {
         use anchor_lang::InstructionData;
         let nonces = self.nonces()?;
         let scope = match lane {
@@ -112,7 +118,8 @@ impl Bunker {
         };
         let vault = self.pda(VAULT_SEED);
         let text = bunker_cancel_text("mainnet", &sdp_intents_spec::Address(vault.to_bytes()), &scope);
-        let args = bunker::CancelArgs { lane, signature: signer.sign_message(text.as_bytes()).into() };
+        let signed = form.sign(signer, &text);
+        let args = bunker::CancelArgs { lane, envelope: signed.envelope, signature: signed.signature };
 
         Ok(Instruction {
             program_id: bunker::ID,
@@ -156,6 +163,19 @@ fn a_lane_cancel_moves_only_that_lane() -> Tested {
     Ok(())
 }
 
+/// The owner signs the cancel text raw, or in an off-chain message that names the owner.
+#[test]
+fn a_cancel_takes_the_text_raw_or_in_an_offchain_message() -> Tested {
+    for form in OwnerForm::ALL {
+        let mut bunker = Bunker::open()?;
+        let instruction = bunker.cancel_in(None, &bunker.owner, form)?;
+
+        assert_eq!(bunker.send(instruction).err(), form.refusal(), "{form:?}");
+    }
+
+    Ok(())
+}
+
 #[test]
 fn only_the_owner_can_cancel() -> Tested {
     let mut bunker = Bunker::open()?;
@@ -178,7 +198,7 @@ fn a_malleated_signature_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
     let signed = bunker.cancel(None, &bunker.owner)?;
     let mut malleated = signed.clone();
-    let s = malleated.data.get_mut(41..73).ok_or("no signature")?;
+    let s = malleated.data.get_mut(45..77).ok_or("no signature")?;
     let carry = s.iter_mut().zip(GROUP_ORDER).fold(0u16, |carry, (byte, order)| {
         let sum = u16::from(*byte) + u16::from(order) + carry;
         *byte = sum.to_le_bytes()[0];
@@ -229,6 +249,10 @@ fn debug(error: impl std::fmt::Debug) -> String {
 
 impl Bunker {
     fn configuration(&self, maximum: u32, signer: &Keypair) -> Tested<Instruction> {
+        self.configuration_in(maximum, signer, OwnerForm::Raw)
+    }
+
+    fn configuration_in(&self, maximum: u32, signer: &Keypair, form: OwnerForm) -> Tested<Instruction> {
         use anchor_lang::InstructionData;
         use sdp_intents_bunker_text::{bunker_settings_text, MessageAge, MessageWindow};
         let clock = self.svm.get_sysvar::<solana_clock::Clock>();
@@ -240,12 +264,13 @@ impl Bunker {
         let maximum_age = MessageAge::try_from(maximum).map_err(debug)?;
         let text =
             bunker_settings_text("mainnet", &sdp_intents_spec::Address(vault.to_bytes()), &nonce, maximum_age, window);
-        let signature = signer.sign_message(text.as_bytes()).into();
+        let signed = form.sign(signer, &text);
         let args = bunker::ConfigureArgs {
             max_message_age_seconds: maximum,
             issued_at: now,
             expires_at: window.expires_at(),
-            signature,
+            envelope: signed.envelope,
+            signature: signed.signature,
         };
         let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
 
@@ -259,6 +284,20 @@ impl Bunker {
             ],
         })
     }
+}
+
+/// The owner signs the settings text raw, or in an off-chain message that names the owner.
+#[test]
+fn a_configuration_takes_the_text_raw_or_in_an_offchain_message() -> Tested {
+    for form in OwnerForm::ALL {
+        let mut bunker = Bunker::open()?;
+        bunker.register_wallet(bunker.pda(VAULT_SEED)).map_err(debug)?;
+        let instruction = bunker.configuration_in(86400, &bunker.owner, form)?;
+
+        assert_eq!(bunker.send(instruction).err(), form.refusal(), "{form:?}");
+    }
+
+    Ok(())
 }
 
 #[test]

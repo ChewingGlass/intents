@@ -167,7 +167,9 @@ fn display_metadata_cannot_change_the_authorized_message() {
     assert_ne!(swapped.text, call.text);
 
     let relayer_address = spec_address(&relayer.pubkey());
-    let transaction = bunker_call::signed_transaction(&swapped, &signature, &relayer_address).unwrap();
+    let transaction =
+        bunker_call::signed_transaction(&swapped, &bunker_call::OwnerSignature::of_text(signature), &relayer_address)
+            .unwrap();
     send(&mut setup.svm, &relayer, &transaction.instructions, &[&relayer]).unwrap();
     assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }

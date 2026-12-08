@@ -3,6 +3,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use anchor_lang::system_program::{self, Transfer};
+use sdp_intents_bunker_text::offchain::SignedForm;
 use sdp_intents_bunker_text::{
     bunker_scope_text, organization_name_hash, ScopeEdit, ScopeEffect, ScopeEntry, ScopeError, ScopeMode, ScopeRent,
     ScopeRule,
@@ -12,7 +13,7 @@ use sdp_intents_spec::registry::ORGANIZATION_SEED;
 
 use crate::scope_check::position;
 use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
-use crate::{policy, BunkerError, CLUSTER};
+use crate::{owner_signature, policy, BunkerError, CLUSTER};
 
 /// The owner's signed change of the vault's scope. The vault pays the rent of the entries that the
 /// text adds, and gets back the rent of the entries that it removes.
@@ -39,6 +40,8 @@ pub struct ScopeArgs {
     pub mode: u8,
     pub issued_at: u64,
     pub expires_at: u64,
+    /// The off-chain message header around the text, or empty for the raw text.
+    pub envelope: Vec<u8>,
     pub signature: [u8; 64],
 }
 
@@ -51,6 +54,7 @@ struct NamedEntries<'a> {
 impl Scope {
     pub fn handler(ctx: &mut Context<Self>, args: &ScopeArgs) -> Result<()> {
         let accounts = &mut ctx.accounts;
+        let form = owner_signature::signed_form(&args.envelope)?;
         let mode = ScopeMode::try_from(args.mode).map_err(|_| BunkerError::BadData)?;
         let current = accounts.bunker.scope_mode()?;
         let allowed = current.may_become(mode)
@@ -63,7 +67,7 @@ impl Scope {
         let add = named(&args.add, &mut publishers)?;
         let remove = named(&args.remove, &mut publishers)?;
         let edit = ScopeEdit { add: &add.rules, remove: &remove.rules, mode };
-        accounts.authorize(args, &edit)?;
+        accounts.authorize(args, &form, &edit)?;
 
         accounts.remove(&remove.entries)?;
         accounts.settle_rent(&add.entries)?;
@@ -74,7 +78,7 @@ impl Scope {
     }
 
     /// Verifies the owner's signature of the text, and moves the epoch so that it cannot replay.
-    fn authorize(&mut self, args: &ScopeArgs, edit: &ScopeEdit<'_>) -> Result<()> {
+    fn authorize(&mut self, args: &ScopeArgs, form: &SignedForm<'_>, edit: &ScopeEdit<'_>) -> Result<()> {
         let before = self.bunker.len();
         let after = before
             .checked_sub(edit.remove.len())
@@ -87,8 +91,7 @@ impl Scope {
         let vault = sdp_intents_spec::Address(self.vault.address().to_bytes());
         let effect = ScopeEffect { entries_after: after, rent };
         let text = bunker_scope_text(CLUSTER, &vault, edit, effect, &nonce, window);
-        brine_ed25519::verify_strict(&self.bunker.owner, &args.signature, &[text.as_bytes()])
-            .map_err(|_| BunkerError::WrongSignature)?;
+        owner_signature::verify(&self.bunker.owner, form, &args.signature, &text)?;
         self.bunker.epoch = nonce.next(&args.signature);
 
         Ok(())

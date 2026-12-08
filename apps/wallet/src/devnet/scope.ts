@@ -52,10 +52,8 @@ export async function submitScopeChange(
 
   const authorization = { ...edit, ...window, execution: RELAY_EXECUTION, payers: null };
   await checkRevocationNonce(epoch, review.nonce);
-  const ownerSignature = await signOwnerText(session.owner, review);
-  const submitted = await serviceCall(() =>
-    service.submitScope(vault, authorization, ownerSignature)
-  );
+  const signed = await signOwnerText(session.owner, review);
+  const submitted = await serviceCall(() => service.submitScope(vault, authorization, signed));
   const signature =
     submitted.signature ?? fail({ kind: "wallet", reason: "The relay sent no scope change." });
 
@@ -63,7 +61,15 @@ export async function submitScopeChange(
   const names = [...kept.map((entry) => entry.name), ...edit.add].sort();
   const operation = { kind: "scope", expected: { mode: edit.mode, names } } as const;
 
-  return { owner, bunker, vault, nonce: review.nonce, ownerSignature, signature, operation };
+  return {
+    owner,
+    bunker,
+    vault,
+    nonce: review.nonce,
+    ownerSignature: signed.signature,
+    signature,
+    operation,
+  };
 }
 
 export const SCOPE_MODE_LABEL: Record<ScopeMode, string> = {

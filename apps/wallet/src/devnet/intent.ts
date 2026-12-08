@@ -9,6 +9,7 @@ import {
   type KeptOutput,
   type LandedOutputs,
   type RelayQuote,
+  type SignedText,
 } from "@sdp/intents-client/service";
 import type { IntentRequest } from "@sdp/intents-command/fill/prepare";
 import type { NewKey } from "@sdp/intents-command/fill/service";
@@ -152,17 +153,19 @@ function landedOutputs(answer: Answer): Ran["outputs"] {
 /// The relay sends the transaction for one reviewed text.
 export async function run(
   planned: Planned,
-  signature: string,
+  signed: SignedText,
   newKeys: readonly NewKey[]
 ): Promise<Ran> {
   const execution = planned.authorization.execution;
   if (execution === null) return fail({ kind: "wallet", reason: "No reviewed execution." });
 
+  const { signature } = signed;
   const approval = { owner: planned.relayOwner, signature, commitment: execution.commitment };
   let answer = await sending(() =>
     service.resume({
       progress: planned.answer.progress,
       signatures: [signature],
+      signedForm: signed.signedForm,
     })
   );
   let coSigned: Awaited<ReturnType<typeof relayCoSigned>> | null = null;

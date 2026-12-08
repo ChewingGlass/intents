@@ -20,6 +20,9 @@ pub(crate) struct ContinueRequest {
     pub progress: Progress,
     #[serde(default, deserialize_with = "null_strings")]
     pub signatures: Vec<String>,
+    /// How the owner's wallet signed the text that the first signature signs.
+    #[serde(default, rename = "signedForm")]
+    pub signed_form: Option<serde_json::Value>,
     pub built: Option<BuiltRequest>,
     #[serde(default)]
     pub stop: bool,

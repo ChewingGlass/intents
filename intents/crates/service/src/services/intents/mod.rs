@@ -36,6 +36,7 @@ use versions::{deprecation_warnings, pins, steps};
 /// What one call adds to the flow.
 struct Advance {
     signatures: Vec<String>,
+    signed_form: Option<serde_json::Value>,
     built: Option<Built>,
     tamper: bool,
     /// The caller stops the flow, and the service plans the recovery of the last step that landed.

@@ -1,9 +1,11 @@
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_cancel_text, CancelScope};
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED};
-use crate::{BunkerError, CLUSTER};
+use crate::{owner_signature, BunkerError, CLUSTER};
 
 /// Anyone can send the owner's signed cancel. It stops the texts that name the nonce it moves:
 /// every text when it moves the epoch, or one lane's texts.
@@ -21,17 +23,19 @@ pub struct Cancel {
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct CancelArgs {
     pub lane: Option<u8>,
+    /// The off-chain message header around the text, or empty for the raw text.
+    pub envelope: Vec<u8>,
     pub signature: [u8; 64],
 }
 
 impl Cancel {
     pub fn handler(ctx: &mut Context<Self>, args: &CancelArgs) -> Result<()> {
         let accounts = &mut ctx.accounts;
+        let form = owner_signature::signed_form(&args.envelope)?;
         let scope = CancelScope::of(&accounts.bunker.nonces(), args.lane).map_err(|_| BunkerError::BadLane)?;
         let vault = SpecAddress(accounts.vault.address().to_bytes());
         let text = bunker_cancel_text(CLUSTER, &vault, &scope);
-        brine_ed25519::verify_strict(&accounts.bunker.owner, &args.signature, &[text.as_bytes()])
-            .map_err(|_| BunkerError::WrongSignature)?;
+        owner_signature::verify(&accounts.bunker.owner, &form, &args.signature, &text)?;
 
         match scope {
             CancelScope::All(nonce) => accounts.bunker.epoch = nonce.next(&args.signature),

@@ -1,9 +1,11 @@
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_settings_text, MessageAge};
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::state::{Bunker, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
-use crate::{policy, BunkerError, CLUSTER};
+use crate::{owner_signature, policy, BunkerError, CLUSTER};
 
 #[derive(Accounts)]
 pub struct Configure {
@@ -25,20 +27,22 @@ pub struct ConfigureArgs {
     pub max_message_age_seconds: u32,
     pub issued_at: u64,
     pub expires_at: u64,
+    /// The off-chain message header around the text, or empty for the raw text.
+    pub envelope: Vec<u8>,
     pub signature: [u8; 64],
 }
 
 impl Configure {
     pub fn handler(ctx: &mut Context<Self>, args: &ConfigureArgs) -> Result<()> {
         let accounts = &mut ctx.accounts;
+        let form = owner_signature::signed_form(&args.envelope)?;
         let maximum = MessageAge::try_from(args.max_message_age_seconds).map_err(|_| BunkerError::InvalidWindow)?;
         let current = MessageAge::stored(u32::from_le_bytes(accounts.lookup.max_message_age_seconds));
         let window = policy::window(args.issued_at, args.expires_at, current)?;
         let nonce = accounts.bunker.nonces().epoch_nonce();
         let vault = SpecAddress(accounts.vault.address().to_bytes());
         let text = bunker_settings_text(CLUSTER, &vault, &nonce, maximum, window);
-        brine_ed25519::verify_strict(&accounts.bunker.owner, &args.signature, &[text.as_bytes()])
-            .map_err(|_| BunkerError::WrongSignature)?;
+        owner_signature::verify(&accounts.bunker.owner, &form, &args.signature, &text)?;
         accounts.bunker.epoch = nonce.next(&args.signature);
         accounts.lookup.max_message_age_seconds = maximum.seconds().to_le_bytes();
 

@@ -36,8 +36,12 @@ fn signed_instructions(
     edit: impl FnOnce(&mut Instruction),
 ) -> Result<Vec<Instruction>, Failure> {
     let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
-    let transaction =
-        bunker_call::signed_transaction(call, &signature, &spec_address(&relayer.pubkey())).map_err(failure)?;
+    let transaction = bunker_call::signed_transaction(
+        call,
+        &bunker_call::OwnerSignature::of_text(signature),
+        &spec_address(&relayer.pubkey()),
+    )
+    .map_err(failure)?;
     let mut instructions = transaction.instructions;
     edit(instructions.last_mut().ok_or_else(|| failure("no execute".to_owned()))?);
 

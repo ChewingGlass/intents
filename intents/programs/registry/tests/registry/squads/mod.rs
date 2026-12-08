@@ -9,6 +9,7 @@ mod approve;
 mod attacks;
 mod checked;
 mod config;
+mod envelope;
 mod execute;
 mod kamino;
 mod labels;
@@ -529,8 +530,12 @@ fn send_signed(
 ) -> Result<(), Failure> {
     let signature: [u8; 64] = owner.sign_message(text.as_bytes()).into();
     let signed = BunkerCall { text: text.to_owned(), ..call.clone() };
-    let transaction =
-        bunker_call::signed_transaction(&signed, &signature, &spec_address(&relayer.pubkey())).map_err(failure)?;
+    let transaction = bunker_call::signed_transaction(
+        &signed,
+        &bunker_call::OwnerSignature::of_text(signature),
+        &spec_address(&relayer.pubkey()),
+    )
+    .map_err(failure)?;
 
     send(&mut setup.svm, relayer, &transaction.instructions, &[relayer])
 }

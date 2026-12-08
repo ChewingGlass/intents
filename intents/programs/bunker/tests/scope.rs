@@ -12,8 +12,10 @@ use sdp_intents_bunker_text::{
     MessageAge, MessageWindow, ScopeEdit, ScopeEffect, ScopeMode, ScopeRent, ScopeRule, StoredScope,
 };
 
+mod owner_form;
 mod support;
 
+use owner_form::OwnerForm;
 use support::REGISTRY;
 
 const SOL: u64 = 1_000_000_000;
@@ -108,16 +110,22 @@ impl Bunker {
 
     /// The scope instruction of `change`, signed by `signer` over the text that the bunker renders.
     fn scope(&self, change: &Change<'_>, signer: &Keypair) -> Tested<Instruction> {
+        self.scope_in(change, signer, OwnerForm::Raw)
+    }
+
+    fn scope_in(&self, change: &Change<'_>, signer: &Keypair, form: OwnerForm) -> Tested<Instruction> {
         let now = u64::try_from(self.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(debug)?;
         let window = MessageWindow::new(now, now.saturating_add(60), now, MessageAge::DEFAULT).map_err(debug)?;
         let text = self.text(change, window)?;
+        let signed = form.sign(signer, &text);
         let args = bunker::ScopeArgs {
             add: change.add.iter().map(|name| (*name).to_owned()).collect(),
             remove: change.remove.iter().map(|name| (*name).to_owned()).collect(),
             mode: change.mode.get(),
             issued_at: window.issued_at(),
             expires_at: window.expires_at(),
-            signature: signer.sign_message(text.as_bytes()).into(),
+            envelope: signed.envelope,
+            signature: signed.signature,
         };
 
         Ok(self.scope_instruction(args))
@@ -185,6 +193,20 @@ fn the_owner_adds_and_removes_entries_in_key_order() -> Tested {
 
 /// Each stored key is the hash of its stored name, from the organization's registry account. A
 /// caller never supplies a key.
+/// The owner signs the scope text raw, or in an off-chain message that names the owner.
+#[test]
+fn a_scope_change_takes_the_text_raw_or_in_an_offchain_message() -> Tested {
+    for form in OwnerForm::ALL {
+        let mut bunker = Bunker::open()?;
+        let change = Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped };
+        let instruction = bunker.scope_in(&change, &bunker.owner, form)?;
+
+        assert_eq!(bunker.send(instruction).err(), form.refusal(), "{form:?}");
+    }
+
+    Ok(())
+}
+
 #[test]
 fn every_stored_key_is_the_hash_of_its_name() -> Tested {
     let mut bunker = Bunker::open()?;
@@ -298,7 +320,11 @@ fn frozen_refuses_everything_but_cancel() -> Tested {
     let before = bunker.nonces()?;
     let vault = sdp_intents_spec::Address(bunker.pda(VAULT_SEED).to_bytes());
     let text = bunker_cancel_text("mainnet", &vault, &CancelScope::All(before.epoch_nonce()));
-    let args = bunker::CancelArgs { lane: None, signature: bunker.owner.sign_message(text.as_bytes()).into() };
+    let args = bunker::CancelArgs {
+        lane: None,
+        envelope: Vec::new(),
+        signature: bunker.owner.sign_message(text.as_bytes()).into(),
+    };
     let cancel = Instruction {
         program_id: bunker::ID,
         data: bunker::instruction::Cancel { args }.data(),
@@ -331,6 +357,7 @@ fn a_bad_name_or_a_conflict_is_refused() -> Tested {
         mode: ScopeMode::Scoped.get(),
         issued_at: 0,
         expires_at: 0,
+        envelope: Vec::new(),
         signature: [0; 64],
     });
     assert_eq!(bunker.send(too_long), Err(Some(SCOPE_NAME_TOO_LONG)));

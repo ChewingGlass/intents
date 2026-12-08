@@ -6,6 +6,7 @@ mod compact;
 mod relayed;
 mod scope;
 mod settings;
+mod signed_form;
 pub use cancel::cancel_call;
 pub use scope::{rent_exempt, scope_call, ScopeChange};
 pub use sdp_intents_bunker_text::{
@@ -16,6 +17,7 @@ pub use sdp_intents_bunker_text::{
     CLOCK_SKEW_SECONDS, LANES,
 };
 pub use settings::{settings_call, Settings};
+pub use signed_form::{envelope_from_json, signed_form_json};
 mod wallet;
 
 pub use compact::{compact_invocation, compact_payload, CompactPayload};
@@ -30,6 +32,8 @@ use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedLabels,
 pub use crate::check_call::NewSigner;
 use crate::check_call::{CheckCall, CheckInstruction};
 use crate::text;
+pub use sdp_intents_bunker_text::offchain;
+pub use sdp_intents_bunker_text::offchain::{EnvelopeError, SignedForm};
 pub use sdp_intents_bunker_text::RelayFee;
 use sdp_intents_registry_client::{account_discriminator, borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};
@@ -289,9 +293,33 @@ fn payment_accounts(
     ])
 }
 
-/// The transaction carries the signature and compact invocation.
+/// The owner's signature of a call's text, and the form in which the owner's wallet signed it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OwnerSignature<'a> {
+    pub signature: [u8; 64],
+    pub form: SignedForm<'a>,
+}
+
+impl OwnerSignature<'_> {
+    pub fn of_text(signature: [u8; 64]) -> Self {
+        Self { signature, form: SignedForm::Text }
+    }
+
+    /// The bytes that `owner` signed for `text`, once the form is checked against the text.
+    pub fn message(&self, owner: &Address, text: &str) -> Result<Vec<u8>, EnvelopeError> {
+        let content = [text.as_bytes()];
+
+        Ok(self.form.preamble(&owner.0, &content)?.message(&content))
+    }
+}
+
+/// The transaction carries the signature, its envelope, and the compact invocation.
 /// Each key that signs is the fee payer or one of the call's new signers.
-pub fn signed_transaction(call: &BunkerCall, signature: &[u8; 64], fee_payer: &Address) -> Result<Transaction, String> {
+pub fn signed_transaction(
+    call: &BunkerCall,
+    owner: &OwnerSignature<'_>,
+    fee_payer: &Address,
+) -> Result<Transaction, String> {
     let (execute, before) = call.instructions.split_last().ok_or("the bunker call contains no instruction")?;
     let signers =
         call.instructions.iter().flat_map(|instruction| &instruction.accounts).filter(|meta| meta.role.signer());
@@ -303,7 +331,7 @@ pub fn signed_transaction(call: &BunkerCall, signature: &[u8; 64], fee_payer: &A
         return Err("the call's signers are not the fee payer and its new signers".to_owned());
     }
 
-    let data = [&execute.data[..], signature].concat();
+    let data = [&execute.data[..], &vec_bytes(owner.form.wire())?, &owner.signature].concat();
     let execute = Instruction { data, ..execute.clone() };
 
     Ok(Transaction {

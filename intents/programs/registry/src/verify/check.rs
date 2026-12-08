@@ -17,6 +17,7 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use pinocchio::cpi::set_return_data;
+use sdp_intents_bunker_text::offchain::SignedForm;
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
 use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
@@ -80,17 +81,26 @@ pub fn check_intent_digest(accounts: &CheckIntent, passed: &[AccountView], args:
     returned(&part.guards.unwrap_or_default(), &anchor_lang::sha256(part.text.as_bytes()))
 }
 
-/// `unchecked` is `Refused` for a wallet that limits which intents it runs, because nothing at run
-/// time holds an unchecked output to the intent that its witness names.
+/// The owner signs the part, then the suffix, as they are or inside the off-chain message that
+/// `envelope` heads. `unchecked` is `Refused` for a wallet that limits which intents it runs,
+/// because nothing at run time holds an unchecked output to the intent that its witness names.
 pub fn authorize_intent(
     accounts: &CheckIntent,
     passed: &[AccountView],
     args: AuthorizeIntentArgs<'_>,
     unchecked: UncheckedOutputs,
 ) -> Result<()> {
+    let form = SignedForm::parse(args.envelope).map_err(|_| RegistryError::BadEnvelope)?;
     let part = checked_part(accounts, passed, args.check, unchecked)?;
-    brine_ed25519::verify_strict(&args.owner, &args.signature, &[part.text.as_bytes(), args.suffix])
-        .map_err(|_| RegistryError::WrongAuthorization)?;
+    let text = [part.text.as_bytes(), args.suffix];
+    let preamble = form.preamble(&args.owner.to_bytes(), &text).map_err(|_| RegistryError::BadEnvelope)?;
+    let [domain, wire, length] = preamble.pieces();
+    brine_ed25519::verify_strict(
+        &args.owner,
+        &args.signature,
+        &[domain, wire, length, part.text.as_bytes(), args.suffix],
+    )
+    .map_err(|_| RegistryError::WrongAuthorization)?;
 
     part.guards.map_or(Ok(()), |guards| returned(&guards, &[]))
 }

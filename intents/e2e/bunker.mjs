@@ -50,7 +50,8 @@ const transfer = {
 /// Runs the loop for `request` with the bunker as its signer: the owner signs the step's text, and
 /// the payer's wallet sends the transaction that carries the signature. A test changes what reaches
 /// the bunker by editing `progress`, as a lying service or caller could: `edit` rewrites the call's
-/// text, `signer` signs in place of the owner, and `started` replays an earlier answer.
+/// text, `signer` signs in place of the owner, and `started` replays an earlier answer. `envelope`
+/// signs the text in an off-chain message of that version, as a wallet does for a Ledger.
 async function send(options = {}) {
   return sendOnce(options).catch(async (error) => {
     if (options.started || !error.message.includes(STALE_NONCE)) throw error;
@@ -62,15 +63,17 @@ async function send(options = {}) {
   });
 }
 
-async function sendOnce({ request = transfer, edit = (call) => call, signer = ownerKey, started = null } = {}) {
+async function sendOnce({ request = transfer, edit = (call) => call, signer = ownerKey, started = null, envelope = null } = {}) {
   started ??= await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker" } });
   const [step] = started.next.steps;
   const progress = structuredClone(started.progress);
   const text = progress.steps[step.name].attempt.value;
   text.call = edit(text.call);
   progress.signer = { bunker: signer.address };
-  const signature = await signer.signText(text.call.text);
-  const answer = await call(SERVICE, "/v1/intents/continue", { progress, signatures: [signature] });
+  const signed = envelope === null
+    ? { signature: await signer.signText(text.call.text), signedForm: { kind: "text" } }
+    : await signer.signEnvelope(text.call.text, envelope);
+  const answer = await call(SERVICE, "/v1/intents/continue", { progress, signatures: [signed.signature], signedForm: signed.signedForm });
   const [built] = answer.next.steps;
   const sent = await call(WALLET, "/send", { message: built.transaction.messageBytes, presigned: [] });
   await nextNonce(text.call.text);
@@ -144,6 +147,19 @@ const intruded = await send({ signer: await textSigner() }).then(
 );
 expect(intruded.includes("the signature is not the owner's signature"), "the service rejects another key despite forged progress metadata");
 expect((await tokenAmount(rpc, bunker.vault, USDC)) === 9_000_000n, "the vault still holds 9 USDC");
+
+console.log("the owner's wallet signs the text in an off-chain message, as a wallet does for a Ledger");
+for (const envelope of [0, 1]) {
+  const bobBeforeEnvelope = await tokenAmount(rpc, bob, USDC);
+  const enveloped = await send({ envelope });
+  console.log(`  landed v${envelope}: ${enveloped.sent.signature}`);
+  expect((await tokenAmount(rpc, bob, USDC)) - bobBeforeEnvelope === 1_000_000n, `the bunker runs a text that the owner signed in an off-chain message v${envelope}`);
+}
+const otherEnveloped = await send({ envelope: 0, edit: (call) => ({ ...call, text: call.text.replace("transfer 1 ", "transfer 2 ") }) }).then(
+  () => "",
+  (error) => error.message,
+);
+expect(otherEnveloped.includes(WRONG_AUTHORIZATION), "an off-chain message of other text fails with WrongAuthorization");
 
 console.log("the vault labels USDC and bob by intent, and the next text prints the labels");
 const addLabels = {

@@ -5,10 +5,12 @@ import type {
   LandedIntentOutputs,
   OwnerMessages,
   OwnerReviewStep,
+  OwnerSignature,
   Range,
   ReviewedFlowStep,
   ReviewedMovement,
   ShieldedStatement,
+  SignedForm,
   SigningReviewStep,
   VerifiedIntent,
   VerifiedTransaction,
@@ -232,10 +234,19 @@ export function parseOwnerReview(value: unknown): OwnerReviewStep {
   if (strings(response.fetch)) return { fetch: response.fetch };
 
   const result = response.reviewed;
-  if (!record(result) || typeof result.text !== "string" || typeof result.nonce !== "string")
+  if (
+    !record(result) ||
+    typeof result.text !== "string" ||
+    typeof result.nonce !== "string" ||
+    typeof result.hardwareReadable !== "boolean"
+  )
     throw new VerifyError("badOutput", "the verifier returned invalid owner text");
 
-  const reviewed = { text: result.text, nonce: result.nonce };
+  const reviewed = {
+    text: result.text,
+    nonce: result.nonce,
+    hardwareReadable: result.hardwareReadable,
+  };
   if (result.commitment === undefined) return { reviewed, execution: null };
   if (
     typeof result.display === "string" &&
@@ -298,6 +309,36 @@ export function parseRegistryInterface(value: unknown): Record<string, unknown> 
   if (record(response.interface)) return response.interface;
 
   throw new VerifyError("badOutput", "the verifier returned no interface document");
+}
+
+/// The form of a wallet's signed message, and whether a hardware wallet shows its text.
+export function parseSignedMessage(value: unknown): Omit<OwnerSignature, "signature"> {
+  const response = answer(value);
+  const form = response.signedForm;
+
+  if (signedForm(form) && typeof response.hardwareReadable === "boolean")
+    return { signedForm: form, hardwareReadable: response.hardwareReadable };
+
+  throw new VerifyError("badOutput", "the verifier returned an invalid signed form");
+}
+
+function signedForm(value: unknown): value is SignedForm {
+  if (!record(value)) return false;
+
+  switch (value.kind) {
+    case "text":
+      return true;
+    case "offchainV0":
+      return (
+        typeof value.applicationDomain === "string" &&
+        (value.format === 0 || value.format === 1 || value.format === 2) &&
+        strings(value.signers)
+      );
+    case "offchainV1":
+      return strings(value.signers);
+    default:
+      return false;
+  }
 }
 
 export function parseOwnerMessages(value: unknown): OwnerMessages {

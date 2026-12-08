@@ -28,10 +28,8 @@ export async function submitCancelUnsentTexts(session: Session): Promise<Submitt
     payers: null,
   };
   await checkRevocationNonce(epoch, review.nonce);
-  const ownerSignature = await signOwnerText(session.owner, review);
-  const submitted = await serviceCall(() =>
-    service.submitCancel(vault, authorization, ownerSignature)
-  );
+  const signed = await signOwnerText(session.owner, review);
+  const submitted = await serviceCall(() => service.submitCancel(vault, authorization, signed));
   const signature =
     submitted.signature ?? fail({ kind: "wallet", reason: "The relay sent no cancel." });
 
@@ -40,7 +38,7 @@ export async function submitCancelUnsentTexts(session: Session): Promise<Submitt
     bunker,
     vault,
     nonce: review.nonce,
-    ownerSignature,
+    ownerSignature: signed.signature,
     signature,
     operation: { kind: "cancel" },
   };

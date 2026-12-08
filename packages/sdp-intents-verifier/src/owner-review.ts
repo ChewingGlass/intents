@@ -48,6 +48,8 @@ export class ReviewedAuthorization<T extends Kind> {
   readonly kind: T;
   readonly text: string;
   readonly nonce: string;
+  /// `false` for a text that a hardware wallet shows only as its hash, so the person reads it here.
+  readonly hardwareReadable: boolean;
   readonly execution: ReviewedExecution | null;
 
   private constructor(
@@ -60,6 +62,7 @@ export class ReviewedAuthorization<T extends Kind> {
     this.kind = kind;
     this.text = reviewed.text;
     this.nonce = reviewed.nonce;
+    this.hardwareReadable = reviewed.hardwareReadable;
     this.execution =
       execution === null
         ? null

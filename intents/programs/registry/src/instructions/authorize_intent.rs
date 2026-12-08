@@ -9,6 +9,8 @@ pub struct AuthorizeIntentArgs<'a> {
     pub owner: Address,
     pub signature: [u8; 64],
     pub suffix: &'a [u8],
+    /// The off-chain message header around the text, or empty for the raw text.
+    pub envelope: &'a [u8],
 }
 
 pub fn authorize_intent(ctx: &mut Context<CheckIntent>, args: AuthorizeIntentArgs<'_>) -> Result<()> {

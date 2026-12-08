@@ -203,6 +203,7 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
         &issued_at.to_le_bytes(),
         &[0],
         &nonce.value,
+        &[0; 4],
         &signature,
     ]
     .concat();

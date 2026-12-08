@@ -28,4 +28,6 @@ pub enum BunkerError {
     ScopeEntryConflict,
     #[msg("The scope text changes nothing")]
     NoScopeChange,
+    #[msg("The off-chain message header is not one that the spec defines, does not name the owner, or does not fit the text")]
+    BadEnvelope,
 }

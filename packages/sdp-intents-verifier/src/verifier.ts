@@ -8,6 +8,7 @@ import {
   parseOwnerMessages,
   parseProgramAddress,
   parseRegistryInterface,
+  parseSignedMessage,
   parseStep,
 } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
@@ -19,6 +20,7 @@ import type {
   LandedIntentInput,
   LandedIntentOutputs,
   OwnerMessages,
+  OwnerSignature,
   VerifiedTransaction,
   VerifyStep,
 } from "#/types";
@@ -149,6 +151,35 @@ export class Verifier {
     return parseOwnerMessages(this.#module.call(input, "ownerMessages"));
   }
 
+  /// The owner's signature of `text`, from what a wallet's `solana:signMessage` returned. The
+  /// wallet signed the text itself, or a Solana off-chain message whose content is the text and
+  /// whose signers include the owner, as a wallet does for a Ledger. The signature must verify over
+  /// the bytes that the wallet signed. Any other answer throws `signedMessage`.
+  async ownerSignature(
+    owner: { address: string; publicKey: Uint8Array },
+    text: string,
+    signed: { signature: Uint8Array; signedMessage: Uint8Array }
+  ): Promise<OwnerSignature> {
+    const input = new TextEncoder().encode(
+      JSON.stringify({
+        owner: owner.address,
+        text,
+        signedMessage: btoa(
+          Array.from(signed.signedMessage, (byte) => String.fromCharCode(byte)).join("")
+        ),
+      })
+    );
+    const form = parseSignedMessage(this.#module.call(input, "signedMessage"));
+
+    if (!(await verifiesOver(owner.publicKey, signed.signedMessage, signed.signature)))
+      throw new VerifyError(
+        "signedMessage",
+        "a signature that does not verify over the bytes it signed"
+      );
+
+    return Object.freeze({ ...form, signature: Uint8Array.from(signed.signature) });
+  }
+
   /// Runs each step, and answers its fetches with `getMultipleAccounts` on `rpc`.
   async verifyMessage(
     message: Uint8Array,
@@ -174,4 +205,18 @@ export class Verifier {
       `the verifier asked for accounts in more than ${MAX_ROUNDS} rounds`
     );
   }
+}
+
+async function verifiesOver(
+  publicKey: Uint8Array,
+  message: Uint8Array,
+  signature: Uint8Array
+): Promise<boolean> {
+  if (signature.length !== 64) return false;
+
+  const key = await crypto.subtle.importKey("raw", Uint8Array.from(publicKey), "Ed25519", false, [
+    "verify",
+  ]);
+
+  return crypto.subtle.verify("Ed25519", key, Uint8Array.from(signature), Uint8Array.from(message));
 }

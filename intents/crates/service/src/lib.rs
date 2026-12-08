@@ -68,7 +68,7 @@ use http::with_limits;
 #[cfg(feature = "private-bunker")]
 pub use services::private_bunker;
 use services::{
-    amounts, bunker, describe, implementations, intent_checks, intents, labels, landed, nested, planning, read,
-    read_batch, registry, resources, shielded, stated_intents, wallets, witnesses,
+    amounts, bunker, describe, implementations, intent_checks, intents, labels, landed, nested, owner_signature,
+    planning, read, read_batch, registry, resources, shielded, stated_intents, wallets, witnesses,
 };
 pub use services::{history, kora, listing, prover, warm};

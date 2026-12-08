@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, Lane, LaneNonce};
-use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy};
+use sdp_intents_inner_intent::{InnerIntent, OwnerSigned, PdaSigner, RentPolicy, SignedTextPolicy};
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::fee::RelayPayment;
@@ -22,6 +22,7 @@ impl Execution<'_> {
         remaining: &[AccountView],
         payment: Option<&RelayPayment<'_>>,
     ) -> Result<()> {
+        let form = crate::owner_signature::signed_form(args.envelope)?;
         let nonce = self.current_nonce(args)?;
         let relay = payment.and_then(RelayPayment::token_accounts);
         let check = crate::compact::expand(args.invocation, remaining, relay.as_ref())?;
@@ -48,7 +49,8 @@ impl Execution<'_> {
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
         let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref(), &check.commitment);
-        let checked = inner.authorized(&owner, &args.signature, suffix.as_bytes(), outputs)?;
+        let signed = OwnerSigned { signature: &args.signature, envelope: form.wire() };
+        let checked = inner.authorized(&owner, signed, suffix.as_bytes(), outputs)?;
         self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));
 
         checked.run()

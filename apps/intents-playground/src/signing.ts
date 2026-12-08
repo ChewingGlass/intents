@@ -13,6 +13,7 @@ import type {
   OwnerReviewRequest,
   ReviewedFlowStep,
   ReviewedTransaction,
+  SignedForm,
 } from "@sdp/intents-verifier";
 import { api } from "@/api";
 import { signText } from "@/bunker";
@@ -214,7 +215,10 @@ function intentOf(request: Record<string, unknown>): RequestedIntent {
   };
 }
 
-export async function signBunkerText(step: TextStep, request: object): Promise<BunkerApproval> {
+/// The owner's approval of a relayed text, with how the owner's wallet signed it.
+export type SignedApproval = BunkerApproval & { signedForm: SignedForm };
+
+export async function signBunkerText(step: TextStep, request: object): Promise<SignedApproval> {
   const connected = connectedWallet.get();
   if (connected === null || connected.account.address !== step.signer)
     throw new Error("Connect the bunker's owner wallet to sign its text.");
@@ -254,7 +258,7 @@ export async function signBunkerText(step: TextStep, request: object): Promise<B
   );
   if (review.execution === null) throw new Error("The bunker request has no reviewed execution.");
 
-  const signature = await signText(connected, review.consume(owner));
+  const signed = await signText(connected, review.consume(owner));
 
-  return { owner, signature, commitment: review.execution.commitment };
+  return { owner, ...signed, commitment: review.execution.commitment };
 }

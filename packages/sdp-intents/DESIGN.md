@@ -1190,6 +1190,11 @@ The owner's key is required for setup only. Normal operation requests identify t
 
 `POST /v1/intents` returns a `sign` step with `signs: "text"` and the resolved authority address.
 The owner signs the text and sends its signature to `continue`.
+
+**Signed forms.** The owner signs the raw text, or a Solana off-chain message v0 or v1 whose content is the text, as a wallet does for a Ledger.
+The request then carries the message's header (`signedForm`: version, application domain, format and signers), never the text.
+The bunker program and the registry rebuild the message around the text that they render, and require that the signers name the owner and that the version, the format and the length are ones the spec defines (`bunker-text/src/offchain.rs`).
+The leading `0xff` stops a runtime from reading the message as a transaction, and the signed content is still exactly the text, so the header adds no trust.
 With relay execution, the service builds, validates, signs through Kora, and submits the transaction itself.
 It records the submission and advances the flow. The response includes `transactions: [{ step, signature }]`.
 The client receives a result, a wait, or the next operation's authorization. It receives no relay dispatch hint.
