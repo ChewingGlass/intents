@@ -768,23 +768,21 @@ rule 4 bounds the fee payer to the fee and the rent cap. So a slot spends at mos
 wrong kind loses only defense in depth. `verify_intent` still rebuilds the recipe, which is the
 primary check, and the other postconditions still hold.
 
-**Bunker texts.** The owner signs the readable intent and its `Commitment v1:` line.
-The commitment binds the expanded registry check, its ordered accounts, and the relay token accounts.
-The bunker computes it again from the accounts and data it uses to execute.
+**Bunker texts.** A bunker text holds no hash that its owner cannot review, so the text alone names
+one operation:
 
-The template lint and canonical value formats restrict how a message can describe an intent.
-They do not yet establish that every valid intent and witness renders to a unique text.
-The commitment remains part of authorization while that property is under review.
+1. A string or a label that is not a plain token prints in quotes (**Rendering**). The compiler
+   refuses a message whose values can run together, and one that leaves out an input that can change
+   the transaction. The lint reads sample texts of each implementation back (4.1, rules 2 to 4).
+2. The fee payer and the rent payer show when they are not the signer (4.1, note 1).
+3. The interface version follows from the implementation line and the interface's head (4.10).
+4. A builder value that shapes the instructions is rebuilt from the chain, or the text prints it,
+   such as a Whirlpool deposit's plan price.
+5. A token relay fee moves between the associated token accounts of the printed mint and recipient.
+6. The order of the accounts changes nothing that the registry compares.
 
-History tries the current format first. If the signature fails, it tries the format from before
-quotes. It uses the suffix to select the earlier format with or without a commitment.
-
-**Signed-text threat model.** This Critical change modifies the boundary between the planner and
-the bunker owner (SDLC §2, §3.1, §11). The builder and RPC provide data to the planner.
-If either is unavailable, the planner cannot prepare the text. If either is stale or gives false
-data, the registry rebuilds and checks the instructions at execution. The bunker verifies the
-signature over its own rendering and commitment. A broken template or renderer could still
-misrepresent a valid operation to the owner, so the commitment supplements the readable text.
+History renders a text that states `Commitment v1:` with the rules from before quotes. It renders a
+text from before that line with the legacy rules when only they match the owner's signature.
 
 **CLI signing assurance.** A provider simulation can become stale before settlement.
 The signer supplies the original request independently of the plan and opts into simulation-only signing with a local flag.

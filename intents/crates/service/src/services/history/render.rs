@@ -130,7 +130,7 @@ pub async fn render_page(
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Era {
     Current,
-    /// Before quotes.
+    /// Before `Commitment v1:`.
     Legacy,
 }
 
@@ -153,7 +153,8 @@ fn render_in(call: &LandedCall<'_>, accounts: &AccountMap, names: &[Name], era: 
     }
 }
 
-/// The pre-quote text is usable only when the owner's signature verifies against it.
+/// The call under the rules from before `Commitment v1:` when only those rules match the owner's
+/// signature. A text of that era states nothing that tells it from a current one.
 pub(super) fn legacy_if_signed(
     call: &LandedCall<'_>,
     rendered: RenderedCall,

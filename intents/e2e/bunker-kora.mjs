@@ -354,11 +354,10 @@ await refused(
   async () => koraDirect(await prepare((call) => setRentCap(call, 1n), rentRequest)),
   AUTHORIZATION_ERROR
 );
-// A zero cap prints no rent line, so the text that the owner signs leaves the line out. The
-// commitment line binds the check's bytes, and the cap with them, so the registry refuses the text
-// before the account creation runs.
+// A zero cap prints no rent line, so the text that the owner signs says that the vault pays no
+// rent. The guards hold the vault to that cap, so the account creation fails.
 await refused(
-  "the commitment binds the signed rent cap",
+  "a text without a rent line lets the vault pay no rent",
   async () =>
     koraDirect(
       await prepare(
@@ -367,7 +366,7 @@ await refused(
         (text) => text.replace(/\nRent: up to [\d.]+ SOL from [^\n]+\n/, "\n")
       )
     ),
-  AUTHORIZATION_ERROR
+  null
 );
 const rentBefore = await balance(bunker.vault);
 const payerBefore = await balance(fee.feePayer);

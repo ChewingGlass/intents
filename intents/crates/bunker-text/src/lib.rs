@@ -13,7 +13,8 @@ mod nonce;
 pub mod offchain;
 mod policy;
 mod scope;
-pub use execution::{has_execution_commitment, ExecutionCommitment, RelayTokenAccounts};
+pub use deposit_prices::DepositPrices;
+pub use execution::{has_execution_commitment, RelayTokenAccounts};
 pub use nonce::{
     BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET,
     BUNKER_SCOPE_MODE_OFFSET, LANES,

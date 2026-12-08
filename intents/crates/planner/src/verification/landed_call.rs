@@ -269,8 +269,9 @@ pub fn render_landed_call<C: Chain>(
     render_call(call, chain, Presentation::History(display_names), TextEra::Current)
 }
 
-/// Renders a bunker text under the rules before quotes. History uses it when the current text
-/// does not match the owner's signature.
+/// [`render_landed_call`] with the rules of a bunker text from before `Commitment v1:`. Nothing in
+/// such a text tells it from a current one, so a caller tries it when the current rules do not
+/// match the owner's signature.
 pub fn render_legacy_landed_call<C: Chain>(
     call: &LandedCall<'_>,
     chain: &C,
@@ -290,8 +291,9 @@ pub fn render_review_call<C: Chain>(
 /// The rules that a bunker text in history was signed under.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum TextEra {
+    /// Today's rules, or the rules from before quotes for a text that states `Commitment v1:`.
     Current,
-    /// The rules before quotes.
+    /// The rules from before `Commitment v1:`.
     Legacy,
 }
 
@@ -327,9 +329,7 @@ fn render_call<C: Chain>(
     let signers: Vec<Address> =
         call.accounts.iter().map(|meta| meta.address).chain(call.labeling_accounts.iter().copied()).collect();
     let column = match (presentation, &call.authorization, era) {
-        (Presentation::History(_), Some(auth), TextEra::Legacy)
-            if sdp_intents_bunker_text::has_execution_commitment(auth.suffix) =>
-        {
+        (Presentation::History(_), Some(auth), _) if sdp_intents_bunker_text::has_execution_commitment(auth.suffix) => {
             Column::BareMessage
         }
         (Presentation::History(_), Some(_), TextEra::Legacy) => Column::LegacyMessage,

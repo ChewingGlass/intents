@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{ExecutionCommitment, RelayTokenAccounts};
+use sdp_intents_bunker_text::DepositPrices;
 use sdp_intents_bunker_wire::{Invocation, VersionIds, VERSION_DOCUMENT_OFFSET};
 use sdp_intents_inner_intent::{discriminator, REGISTRY};
 
@@ -8,14 +8,10 @@ use crate::BunkerError;
 
 pub(crate) struct ExpandedCheck {
     pub data: Vec<u8>,
-    pub commitment: ExecutionCommitment,
+    pub prices: DepositPrices,
 }
 
-pub(crate) fn expand(
-    bytes: &[u8],
-    accounts: &[AccountView],
-    relay: Option<&RelayTokenAccounts>,
-) -> Result<ExpandedCheck> {
+pub(crate) fn expand(bytes: &[u8], accounts: &[AccountView]) -> Result<ExpandedCheck> {
     let [_, _, _, _, interface, implementation, ..] = accounts else {
         return Err(BunkerError::WrongAccount.into());
     };
@@ -35,9 +31,9 @@ pub(crate) fn expand(
     let data = Invocation::decode(bytes, &addresses)
         .and_then(|invocation| invocation.expand(ids, &discriminator(b"global:check_intent_digest")))
         .map_err(|_| BunkerError::BadData)?;
-    let commitment = ExecutionCommitment::new(&data, &addresses, relay).map_err(|_| BunkerError::BadData)?;
+    let prices = DepositPrices::read(&data, &addresses).map_err(|_| BunkerError::BadData)?;
 
-    Ok(ExpandedCheck { data, commitment })
+    Ok(ExpandedCheck { data, prices })
 }
 
 fn document<'a>(account: &'a AccountView, name: &[u8]) -> Result<pinocchio::account::Ref<'a, [u8]>> {
