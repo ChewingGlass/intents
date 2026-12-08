@@ -1,0 +1,116 @@
+import { addressesIn, expect, test } from "./wallet";
+
+const RECIPIENT = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
+const SEND = `send 0.001 sol to ${RECIPIENT}`;
+/// The signed text names its document first, and its relay and validity after the intent.
+const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
+
+test("the wallet loads its vault, holdings and book with no console errors", async ({ wallet }) => {
+  const { page } = wallet;
+  await wallet.open("#wallet");
+
+  await expect(page.getByRole("heading", { level: 1, name: "Wallet" })).toBeVisible();
+  await expect(page.locator("main header")).toContainText(
+    /[1-9A-HJ-NP-Za-km-z]{4}…[1-9A-HJ-NP-Za-km-z]{4}/
+  );
+  await expect(
+    page.getByRole("list", { name: "Holdings" }).getByRole("listitem").first()
+  ).toBeVisible();
+
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Contacts" })
+    .click();
+  await expect(
+    page.getByRole("list", { name: "Contacts" }).getByRole("listitem").first()
+  ).toBeVisible();
+  await expect(page.getByRole("list", { name: "Contacts" })).toContainText(RECIPIENT);
+
+  expect(wallet.errors).toEqual([]);
+});
+
+test("a send previews a signed text that names parties by their labels", async ({ wallet }) => {
+  await wallet.open("#wallet");
+  await wallet.type(SEND);
+  await wallet.ready();
+
+  const text = await wallet.signedText();
+  const intent = text
+    .split("\n")
+    .slice(1)
+    .filter((line) => line.trim() !== "" && !METADATA.test(line));
+
+  expect(intent.join("\n")).toContain(RECIPIENT);
+  expect(intent.join("\n")).toContain("my vault");
+  expect(addressesIn(intent.join("\n"))).toEqual([]);
+});
+
+test("a small send signs and lands on devnet (spends 0.001 devnet SOL)", async ({ wallet }) => {
+  test.skip(
+    process.env.WALLET_SMOKE_SPEND === "0",
+    "WALLET_SMOKE_SPEND=0 leaves out the case that spends"
+  );
+  test.setTimeout(180_000);
+  const { page } = wallet;
+
+  await wallet.open("#wallet");
+  await wallet.type(SEND);
+  await wallet.ready();
+  await page.keyboard.press("Enter");
+
+  const landed = page.getByRole("status").filter({ hasText: /^Landed$/ });
+  const failed = page.getByText(/failed|refused/i);
+  await expect(landed.or(failed).first()).toBeVisible({ timeout: 150_000 });
+  await expect(failed).toHaveCount(0);
+  await expect(page.locator("[aria-live=polite]").getByRole("link")).toHaveAttribute(
+    "href",
+    /explorer\.solana\.com\/tx\//
+  );
+});
+
+test("a multisig page shows its book label and builds a proposal", async ({ wallet }) => {
+  const { page } = wallet;
+  await wallet.open("#wallet");
+
+  const multisig = page
+    .getByRole("navigation", { name: "Main" })
+    .locator('a[href^="#ms-"]')
+    .first();
+  await expect(multisig).toBeVisible();
+  const label = ((await multisig.textContent()) ?? "").trim();
+  await multisig.click();
+  await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
+
+  await wallet.type(`propose transaction ${SEND}`);
+  const preview = await wallet.ready();
+  await expect(preview).toContainText(`of ${label}`);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByText(/refused/i)).toHaveCount(0);
+});
+
+test("the command bar keeps the caret in a list slot and completes with Tab", async ({
+  wallet,
+}) => {
+  const { page, command } = wallet;
+  const options = page.getByRole("option");
+  const caret = () => command.evaluate((box: HTMLTextAreaElement) => box.selectionStart);
+  await wallet.open("#wallet");
+
+  await wallet.type("create multisig of ");
+  await expect(options.first()).toBeVisible();
+  const first = ((await options.first().locator("span").first().textContent()) ?? "").trim();
+  await page.keyboard.press("Tab");
+  const accepted = `create multisig of ${first}`;
+  await expect(command).toHaveValue(accepted);
+  expect(await caret()).toBe(accepted.length);
+
+  await page.keyboard.type(",");
+  await expect(options.first()).toBeVisible();
+  await expect(options.filter({ hasText: first })).toHaveCount(0);
+
+  await command.fill("");
+  await page.keyboard.type("sen");
+  await expect(options.first()).toBeVisible();
+  await page.keyboard.press("Tab");
+  await expect(command).toHaveValue(/^send\b/);
+});

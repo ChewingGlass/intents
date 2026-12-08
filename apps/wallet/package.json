@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "smoke": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {
     "@remixicon/react": "4.9.0",
@@ -28,6 +29,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.3",
+    "@playwright/test": "1.64.1",
     "@solana/ui-theme": "0.2.0",
     "@tailwindcss/vite": "4.3.0",
     "@types/react": "19.3.0",
