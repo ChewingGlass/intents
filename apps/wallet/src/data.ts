@@ -23,7 +23,7 @@ export const BUNKER_PROGRAM = "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3";
 /// An open proposal: a change of the multisig in words, or the display of the intent that its
 /// stored transaction holds.
 export interface Proposal {
-  index: number;
+  index: string;
   /** The account that holds the proposal's transaction or change. */
   transaction: string;
   /** The status that the proposal list reads, such as `active` or `approved`. */
@@ -33,6 +33,8 @@ export interface Proposal {
   addresses: string[];
   /** Member addresses. Your vault's address stands for you. */
   approvals: string[];
+  /** The rejections and whether the time lock has passed, when the read reports them. */
+  voting: { kind: "known"; rejected: string[]; executable: boolean } | { kind: "unknown" };
 }
 
 /// A multisig that the vault is a member of. The name is its label in the owner's own book.

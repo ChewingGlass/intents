@@ -27,6 +27,7 @@ import { type ReactNode, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { SCOPE_MODE_LABEL } from "@/devnet/scope";
+import { proposalVotes } from "@/model/votes";
 
 import type { MultisigAccount, WalletState } from "./data";
 import { RowActions, type RowCommands } from "./RowActions";
@@ -58,10 +59,10 @@ export function routeOf(hash: string): Route | null {
   return null;
 }
 
-/// Proposals that wait on the person: open ones they have not approved, and ones ready to execute.
+/// Proposals whose vote or execution is available to the vault.
 export function waitingOnYou(multisig: MultisigAccount, vault: string): number {
   return multisig.proposals.filter(
-    (p) => !p.approvals.includes(vault) || p.approvals.length >= multisig.threshold
+    (proposal) => proposalVotes(proposal, multisig, vault).length > 0
   ).length;
 }
 
@@ -163,6 +164,7 @@ export function AppSidebar(props: SidebarProps) {
                 className="min-w-0 flex-1"
                 href={hashOf({ page: "multisig", address: multisig.address })}
                 selected={is({ page: "multisig", address: multisig.address })}
+                data-label={multisig.name}
               >
                 <TeamIcon />
                 {multisig.name}

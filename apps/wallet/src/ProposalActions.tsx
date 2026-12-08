@@ -5,6 +5,7 @@
 import { RiMore2Line } from "@remixicon/react";
 import type { CommandContext } from "@sdp/intents-command/context";
 import { commandFits } from "@sdp/intents-command/fill/fit";
+import type { CommandService } from "@sdp/intents-command/fill/service";
 import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
 import { type Placement, parse } from "@sdp/intents-command/parse";
 import { type RowAction, valuesRowActions } from "@sdp/intents-command/row-actions";
@@ -35,7 +36,7 @@ export function proposalActions(
 ): ProposalCandidates {
   const votes = proposalVotes(proposal, multisig, context.wallet.vault);
   const row = {
-    values: { [SCOPE_LABEL_KIND]: multisig.address, [PROPOSAL_LABEL_KIND]: String(proposal.index) },
+    values: { [SCOPE_LABEL_KIND]: multisig.address, [PROPOSAL_LABEL_KIND]: proposal.index },
   };
   const candidates = valuesRowActions(row, context).filter((offered) => {
     const vote = voteOf(offered);
@@ -43,6 +44,19 @@ export function proposalActions(
   });
 
   return { votes, candidates };
+}
+
+export async function proposalActionFits(
+  offered: RowAction,
+  context: CommandContext,
+  service: CommandService,
+  feePayer: string
+): Promise<boolean> {
+  const parsed = parse(wordsOf(offered.placement.text), context);
+  if (parsed.action?.id !== offered.action.id || parsed.action.version !== offered.action.version)
+    return false;
+
+  return commandFits(parsed, context, service, feePayer);
 }
 
 /// One fit for each proposal and action, kept as long as a command's fit.
@@ -58,17 +72,15 @@ function useFitting(
       queryKey: [
         "proposal-fit",
         context.wallet.vault,
+        feePayer,
         multisig.address,
+        proposal.transaction,
         proposal.index,
         offered.action.id,
+        offered.action.version,
+        offered.placement.text,
       ],
-      queryFn: () =>
-        commandFits(
-          parse(wordsOf(offered.placement.text), context),
-          context,
-          commandService,
-          feePayer
-        ),
+      queryFn: () => proposalActionFits(offered, context, commandService, feePayer),
       staleTime: FIT_FRESH_MS,
       retry: false,
     })),

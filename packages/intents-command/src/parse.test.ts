@@ -19,7 +19,7 @@ const TEAM: Multisig = {
   vault: BOB,
   threshold: 2,
   holdings: [{ ...SOL, amount: 2, units: "2000000000" }],
-  proposals: [{ index: 3, description: "token transfer", approvals: [] }],
+  proposals: [{ index: "3", description: "token transfer", approvals: [] }],
 };
 
 describe("parse", () => {

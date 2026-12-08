@@ -11,24 +11,25 @@ const VOTES = ["approve", "reject", "execute"] as const;
 
 export type Vote = (typeof VOTES)[number];
 
-/// The statuses of a proposal that the multisig can still execute.
-const EXECUTABLE = new Set(["active", "approved"]);
-
-/// Approve and reject while the proposal is active and the vault has not approved it. Execute once
-/// the approvals reach the threshold. Each needs the vault's permission for it.
+/// Approve and reject while the proposal is active and the vault has voted neither way. Execute once
+/// the proposal is approved and its time lock has passed. Each needs the vault's permission. A read
+/// that does not report rejections and time locks leaves only the approvals to decide.
 export function proposalVotes(
   proposal: Proposal,
   multisig: MultisigAccount,
   vault: string
 ): Vote[] {
+  const { voting } = proposal;
+  const known = voting.kind === "known";
+  const rejected = known && voting.rejected.includes(vault);
+  const unlocked = known ? voting.executable : proposal.approvals.length >= multisig.threshold;
+
   const votes =
     proposal.status === "active" &&
     !proposal.approvals.includes(vault) &&
+    !rejected &&
     multisig.voters.includes(vault);
-  const executes =
-    EXECUTABLE.has(proposal.status) &&
-    proposal.approvals.length >= multisig.threshold &&
-    multisig.executors.includes(vault);
+  const executes = proposal.status === "approved" && unlocked && multisig.executors.includes(vault);
 
   return [
     ...(votes ? (["approve", "reject"] as const) : []),

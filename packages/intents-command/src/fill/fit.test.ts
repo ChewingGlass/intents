@@ -141,7 +141,7 @@ describe("commandFits", () => {
     vault: BOB,
     threshold: 1,
     holdings: [],
-    proposals: [{ index: 3, description: "token transfer", approvals: [] }],
+    proposals: [{ index: "3", description: "token transfer", approvals: [] }],
   };
   const context = testContext({ multisigs: [team] }, { kind: "multisig", name: "team" });
   const fits = (text: string) =>

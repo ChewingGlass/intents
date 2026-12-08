@@ -116,7 +116,7 @@ const TEAM: Multisig = {
   vault: BOB,
   threshold: 2,
   holdings: [],
-  proposals: [{ index: 3, description: "token transfer", approvals: [] }],
+  proposals: [{ index: "3", description: "token transfer", approvals: [] }],
 };
 const proposal = { values: { multisig: TEAM.address, proposal: "3" } };
 

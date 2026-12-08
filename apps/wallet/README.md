@@ -31,19 +31,20 @@ original profile never changes. It checks six things:
 3. A send of 0.001 SOL to a book label signs and lands. Only this case spends.
 4. A multisig page shows its book label, and a `propose transaction send …` preview builds.
 5. A vote button of a proposal writes its command in the bar, and the preview builds. The case
-   skips when no followed multisig has a proposal that the vault can vote on.
+   skips when it finds no button. Set `WALLET_SMOKE_PROPOSAL` to require a specific proposal.
 6. A list slot keeps the caret after a value, and Tab completes.
 
-| Variable                  | Use                                                                                                               |
-| :------------------------ | :---------------------------------------------------------------------------------------------------------------- |
-| `WALLET_SMOKE_PROFILE`    | The Chromium profile with the test key. Required. It may be in `/tmp`, because the suite reads only a copy.       |
-| `WALLET_URL`              | The wallet. Default `http://localhost:5180`. Another origin is served through `localhost:5180`, where the key is. |
-| `WALLET_SMOKE_LIBS`       | `LD_LIBRARY_PATH` for the browser, when the host lacks its libraries.                                             |
-| `WALLET_SMOKE_FONTCONFIG` | `FONTCONFIG_FILE` for the browser.                                                                                |
-| `WALLET_SMOKE_CHROMIUM`   | Another browser binary. Default: the headless shell of `@playwright/test`.                                        |
-| `WALLET_SMOKE_RECIPIENT`  | The book label that the send cases name. Default `solflare-main`.                                                 |
-| `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                              |
-| `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                         |
+| Variable                  | Use                                                                                                                      |
+| :------------------------ | :----------------------------------------------------------------------------------------------------------------------- |
+| `WALLET_SMOKE_PROFILE`    | The Chromium profile with the test key. Required. It may be in `/tmp`, because the suite reads only a copy.              |
+| `WALLET_URL`              | The wallet. Default `http://localhost:5180`. Another origin is served through `localhost:5180`, where the key is.        |
+| `WALLET_SMOKE_LIBS`       | `LD_LIBRARY_PATH` for the browser, when the host lacks its libraries.                                                    |
+| `WALLET_SMOKE_FONTCONFIG` | `FONTCONFIG_FILE` for the browser.                                                                                       |
+| `WALLET_SMOKE_CHROMIUM`   | Another browser binary. Default: the headless shell of `@playwright/test`.                                               |
+| `WALLET_SMOKE_RECIPIENT`  | The book label that the send cases name. Default `solflare-main`.                                                        |
+| `WALLET_SMOKE_PROPOSAL`   | A followed multisig address and a usable proposal index, separated by `#`. The vote case fails if its button is missing. |
+| `WALLET_SMOKE_SPEND`      | `0` leaves out the case that spends.                                                                                     |
+| `WALLET_SMOKE_RPC`        | An RPC for the page's public devnet calls, so the public rate limit does not fail a case.                                |
 
 `intents/scripts/ship.mjs` runs the suite as its last phase. It reads these variables from
 `intents/devnet/.env.local` and sets `WALLET_SMOKE_RPC` to its private RPC proxy. A failed case

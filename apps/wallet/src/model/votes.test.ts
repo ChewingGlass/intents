@@ -17,12 +17,13 @@ const multisig: MultisigAccount = {
   proposals: [],
 };
 const proposal = (status: string, approvals: string[]): Proposal => ({
-  index: 3,
+  index: "3",
   transaction: BOB,
   status,
   description: "send 1 SOL",
   addresses: [],
   approvals,
+  voting: { kind: "known", rejected: [], executable: status === "approved" },
 });
 
 describe("proposalVotes", () => {
@@ -38,8 +39,37 @@ describe("proposalVotes", () => {
     expect(proposalVotes(proposal("active", [VAULT]), multisig, VAULT)).toEqual([]);
   });
 
+  it("offers no vote once the vault rejected", () => {
+    const rejected: Proposal = {
+      ...proposal("active", []),
+      voting: { kind: "known", rejected: [VAULT], executable: false },
+    };
+
+    expect(proposalVotes(rejected, multisig, VAULT)).toEqual([]);
+    expect(proposalVotes(rejected, multisig, BOB)).toEqual(["approve", "reject"]);
+  });
+
   it("offers execute once the approvals reach the threshold", () => {
     expect(proposalVotes(proposal("approved", [VAULT, BOB]), multisig, VAULT)).toEqual(["execute"]);
+  });
+
+  it("keeps an approved proposal locked until the read reports it as executable", () => {
+    const locked: Proposal = {
+      ...proposal("approved", [VAULT, BOB]),
+      voting: { kind: "known", rejected: [], executable: false },
+    };
+
+    expect(proposalVotes(locked, multisig, VAULT)).toEqual([]);
+  });
+
+  it("decides by the approvals alone when an older read reports no rejections or time lock", () => {
+    const legacy = (status: string, approvals: string[]): Proposal => ({
+      ...proposal(status, approvals),
+      voting: { kind: "unknown" },
+    });
+    expect(proposalVotes(legacy("active", []), multisig, VAULT)).toEqual(["approve", "reject"]);
+    expect(proposalVotes(legacy("approved", [VAULT, BOB]), multisig, VAULT)).toEqual(["execute"]);
+    expect(proposalVotes(legacy("approved", [VAULT]), multisig, VAULT)).toEqual([]);
   });
 
   it("offers nothing on an executed proposal", () => {

@@ -59,22 +59,70 @@ async function vaultHoldings(vault: string, offered: Offered | null): Promise<Ho
   return [sol, ...tokens];
 }
 
-const ProposalList = z
-  .object({
-    indexes: z.array(z.string().regex(/^\d+$/)),
-    statuses: z.array(z.string()),
-    approvalCounts: z.array(z.string().regex(/^\d+$/)),
-    approvers: z.array(z.string()),
-    transactions: z.array(z.string()),
-    changes: z.array(z.string()),
-  })
-  .refine(
-    (list) =>
-      [list.statuses, list.approvalCounts, list.transactions, list.changes].every(
-        (column) => column.length === list.indexes.length
-      ),
-    "the proposal list's outputs differ in length"
+const Counts = z.array(
+  z
+    .string()
+    .regex(/^\d{1,5}$/)
+    .transform(Number)
+    .pipe(z.number().max(65535))
+);
+
+const U64_MAX = 2n ** 64n - 1n;
+
+/// A `u64` as decimal text, kept as text so an index past 2^53 stays exact.
+const ProposalIndex = z
+  .string()
+  .regex(/^(0|[1-9]\d{0,19})$/)
+  .refine((value) => BigInt(value) <= U64_MAX);
+
+const ProposalList = z.object({
+  indexes: z.array(ProposalIndex),
+  statuses: z.array(z.enum(["active", "approved"])),
+  approvalCounts: Counts,
+  approvers: z.array(z.string()),
+  transactions: z.array(z.string()),
+  changes: z.array(z.string()),
+});
+
+const VoteState = z.object({
+  rejectionCounts: Counts,
+  rejecters: z.array(z.string()),
+  executable: z.array(z.boolean()),
+});
+
+function votersByProposal(counts: readonly number[], voters: readonly string[]): string[][] {
+  const grouped = counts.reduce<{ end: number; groups: string[][] }>(
+    ({ end, groups }, count) => ({
+      end: end + count,
+      groups: [...groups, voters.slice(end, end + count)],
+    }),
+    { end: 0, groups: [] }
   );
+
+  if (grouped.end !== voters.length)
+    return fail({ kind: "notOnDevnet", reason: "the proposal list's voter count differs" });
+
+  return grouped.groups;
+}
+
+function votingOf(outputs: ReadOutputs, size: number): Proposal["voting"][] {
+  const { rejectionCounts, rejecters, executable } = outputs;
+  if (rejectionCounts === undefined && rejecters === undefined && executable === undefined)
+    return Array.from({ length: size }, () => ({ kind: "unknown" }));
+
+  const votes = VoteState.parse(outputs);
+  if (votes.rejectionCounts.length !== size || votes.executable.length !== size)
+    return fail({
+      kind: "notOnDevnet",
+      reason: "the proposal list's vote outputs differ in length",
+    });
+
+  return votersByProposal(votes.rejectionCounts, votes.rejecters).map((rejected, at) => ({
+    kind: "known",
+    rejected,
+    executable: votes.executable[at] === true,
+  }));
+}
 
 /// The open proposals. A proposal that changes the multisig states the change in words. Any other
 /// proposal stores a transaction, which the intent that it holds names.
@@ -84,27 +132,46 @@ function proposalsOf(
   offered: Offered | null
 ): Promise<Proposal[]> {
   const list = ProposalList.parse(outputs);
-  const counts = list.approvalCounts.map(Number);
-  const approvalsAt = (at: number) => {
-    const first = counts.slice(0, at).reduce((sum, count) => sum + count, 0);
-    return list.approvers.slice(first, first + (counts[at] ?? 0));
-  };
+  const size = list.indexes.length;
+  if (
+    [list.statuses, list.approvalCounts, list.transactions, list.changes].some(
+      (column) => column.length !== size
+    )
+  )
+    return fail({ kind: "notOnDevnet", reason: "the proposal list's outputs differ in length" });
+
+  const approvals = votersByProposal(list.approvalCounts, list.approvers);
+  const voting = votingOf(outputs, size);
 
   return Promise.all(
     list.indexes.map(async (index, at) => {
-      const change = list.changes[at] ?? "";
+      const change = list.changes[at];
+      const transaction = list.transactions[at];
+      const status = list.statuses[at];
+      const approved = approvals[at];
+      const state = voting[at];
+      if (
+        change === undefined ||
+        transaction === undefined ||
+        status === undefined ||
+        approved === undefined ||
+        state === undefined
+      )
+        return fail({ kind: "notOnDevnet", reason: "the proposal list is missing an entry" });
+
       const described =
         change === ""
-          ? await storedDescription(address, BigInt(index), list.transactions[at] ?? "", offered)
+          ? await storedDescription(address, BigInt(index), transaction, offered)
           : { text: change, addresses: [] };
 
       return {
-        index: Number(index),
-        transaction: list.transactions[at] ?? "",
-        status: list.statuses[at] ?? "",
+        index,
+        transaction,
+        status,
         description: described.text,
         addresses: described.addresses,
-        approvals: approvalsAt(at),
+        approvals: approved,
+        voting: state,
       };
     })
   );

@@ -71,10 +71,10 @@ const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
   proposal: ({ multisig }) =>
     (multisig?.proposals ?? []).map((proposal) => ({
       key: `#${proposal.index}`,
-      names: [String(proposal.index)],
+      names: [proposal.index],
       label: `#${proposal.index} ${proposal.description}`,
       detail: `${proposal.approvals.length} of ${multisig?.threshold ?? 1} approvals`,
-      value: String(proposal.index),
+      value: proposal.index,
     })),
 };
 

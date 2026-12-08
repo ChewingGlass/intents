@@ -62,12 +62,13 @@ describe("the multisig page", () => {
 
   it("names each address of a proposal by the book, in full, with a copy button", () => {
     const proposal = {
-      index: 3,
+      index: "3",
       transaction: VAULT,
       status: "active",
       description: `send 0.001 SOL to ${short(BOB)}`,
       addresses: [VAULT, BOB],
       approvals: [],
+      voting: { kind: "known" as const, rejected: [], executable: false },
     };
     const ops = {
       name: "Ops",

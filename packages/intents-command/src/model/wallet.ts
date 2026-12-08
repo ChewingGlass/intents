@@ -15,7 +15,7 @@ export interface Contact {
 
 /// An open proposal of a multisig, by its index.
 export interface Proposal {
-  index: number;
+  index: string;
   description: string;
   /** Member addresses. The vault's address stands for the vault's owner. */
   approvals: string[];

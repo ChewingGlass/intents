@@ -20,12 +20,13 @@ const ops: MultisigAccount = {
   proposals: [],
 };
 const proposal = (status: string, approvals: string[]): Proposal => ({
-  index: 3,
+  index: "3",
   transaction: BOB,
   status,
   description: "send 1 SOL",
   addresses: [],
   approvals,
+  voting: { kind: "known", rejected: [], executable: status === "approved" },
 });
 
 function placed(shown: Proposal, threshold = 1) {
@@ -64,5 +65,12 @@ describe("proposalActions", () => {
 
   it("places nothing on a proposal that the vault approved and that waits for others", () => {
     expect(placed(proposal("active", [VAULT]), 2)).toEqual({});
+  });
+
+  it("keeps a proposal index above the safe integer range exact", () => {
+    const large = { ...proposal("active", []), index: "9007199254740993" };
+    const text = "reject transaction #9007199254740993";
+
+    expect(placed(large).Reject).toEqual({ text, caret: text.length });
   });
 });

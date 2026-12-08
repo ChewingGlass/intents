@@ -177,7 +177,18 @@ function proposalParts(
 }
 
 function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {
-  if (proposal.approvals.length >= threshold) return <Badge tone="info">Ready to execute</Badge>;
+  if (proposal.status === "approved") {
+    const { voting } = proposal;
+    const label =
+      voting.kind === "unknown"
+        ? "Approved"
+        : voting.executable
+          ? "Ready to execute"
+          : "Time locked";
+
+    return <Badge tone="info">{label}</Badge>;
+  }
+
   return (
     <Badge tone="warning">
       {proposal.approvals.length} of {threshold} approvals

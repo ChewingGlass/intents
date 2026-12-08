@@ -1,11 +1,12 @@
 import type { Locator } from "@playwright/test";
-
+import type { WalletPage } from "./wallet";
 import { addressesIn, expect, test } from "./wallet";
 
 const RECIPIENT = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
+const VOTE_BUTTON = /^(Approve|Reject|Execute)\b/;
 
 test("the wallet loads its vault, holdings and book with no console errors", async ({ wallet }) => {
   const { page } = wallet;
@@ -79,7 +80,9 @@ test("a multisig page shows its book label and builds a proposal", async ({ wall
     .locator('a[href^="#ms-"]')
     .first();
   await expect(multisig).toBeVisible();
-  const label = ((await multisig.textContent()) ?? "").trim();
+  // The link's text also holds the count of proposals that wait on the vault.
+  const label = (await multisig.getAttribute("data-label")) ?? "";
+  expect(label).not.toBe("");
   await multisig.click();
   await expect(page.getByRole("heading", { level: 1, name: label })).toBeVisible();
 
@@ -90,10 +93,34 @@ test("a multisig page shows its book label and builds a proposal", async ({ wall
   await expect(page.getByText(/refused/i)).toHaveCount(0);
 });
 
+async function previewVote(wallet: WalletPage, button: Locator) {
+  const label = ((await button.textContent()) ?? "").trim();
+  await button.click();
+  await expect(wallet.command).toHaveValue(new RegExp(`^${label.toLowerCase()}\\b.* #\\d+$`));
+  await wallet.ready();
+  expect(wallet.errors).toEqual([]);
+}
+
 test("a proposal's vote button writes its command and previews it (lands nothing)", async ({
   wallet,
 }) => {
-  const { page, command } = wallet;
+  const { page } = wallet;
+  const proposals = page.getByRole("list", { name: "Proposals" });
+  const requiredProposal = process.env.WALLET_SMOKE_PROPOSAL;
+  if (requiredProposal !== undefined) {
+    const [address, index] = requiredProposal.split("#");
+    if (address === undefined || index === undefined || !/^\d+$/.test(index))
+      throw new Error("WALLET_SMOKE_PROPOSAL must be a multisig address and proposal index.");
+
+    await wallet.open(`#ms-${encodeURIComponent(address)}`);
+    const proposal = proposals.getByRole("listitem").filter({ hasText: new RegExp(`^#${index} `) });
+    const button = proposal.getByRole("button", { name: VOTE_BUTTON }).first();
+    await expect(button).toBeVisible();
+    await previewVote(wallet, button);
+    await expect(wallet.command).toHaveValue(new RegExp(` #${index}$`));
+    return;
+  }
+
   await wallet.open("#wallet");
 
   const multisigs = page.getByRole("navigation", { name: "Main" }).locator('a[href^="#ms-"]');
@@ -101,9 +128,7 @@ test("a proposal's vote button writes its command and previews it (lands nothing
   const hashes = await multisigs.evaluateAll((links) =>
     links.map((link) => link.getAttribute("href"))
   );
-  const votes = page
-    .getByRole("list", { name: "Proposals" })
-    .getByRole("button", { name: /^(Approve|Reject|Execute)\b/ });
+  const button = proposals.getByRole("button", { name: VOTE_BUTTON }).first();
 
   for (const hash of hashes) {
     await wallet.open(hash ?? "#wallet");
@@ -113,14 +138,10 @@ test("a proposal's vote button writes its command and previews it (lands nothing
         () => true,
         () => false
       );
-    if (!(await shown(page.getByRole("list", { name: "Proposals" }), 20_000))) continue;
-    if (!(await shown(votes.first(), 30_000))) continue;
+    if (!(await shown(proposals, 20_000))) continue;
+    if (!(await shown(button, 30_000))) continue;
 
-    const label = ((await votes.first().textContent()) ?? "").trim();
-    await votes.first().click();
-    await expect(command).toHaveValue(new RegExp(`^${label.toLowerCase()}\\b.* #\\d+$`));
-    await wallet.ready();
-    expect(wallet.errors).toEqual([]);
+    await previewVote(wallet, button);
     return;
   }
 
