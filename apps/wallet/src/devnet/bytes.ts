@@ -1,6 +1,9 @@
 // Little-endian integers and UTF-8 seeds, as Solana programs lay them out in instruction data,
 // account data and program address seeds.
 
+/// A byte array that WebCrypto and WebAuthn accept as input.
+export type Bytes = Uint8Array<ArrayBuffer>;
+
 export function utf8(text: string): Uint8Array {
   return new TextEncoder().encode(text);
 }
