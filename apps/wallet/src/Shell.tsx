@@ -27,7 +27,7 @@ import { type ReactNode, useState } from "react";
 import { REGISTRY_URL } from "@/devnet/config";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { SCOPE_MODE_LABEL } from "@/devnet/scope";
-import { proposalVotes } from "@/model/votes";
+import { waitsOnVault } from "@/model/votes";
 
 import type { MultisigAccount, WalletState } from "./data";
 import { RowActions, type RowCommands } from "./RowActions";
@@ -59,11 +59,8 @@ export function routeOf(hash: string): Route | null {
   return null;
 }
 
-/// Proposals whose vote or execution is available to the vault.
 export function waitingOnYou(multisig: MultisigAccount, vault: string): number {
-  return multisig.proposals.filter(
-    (proposal) => proposalVotes(proposal, multisig, vault).length > 0
-  ).length;
+  return multisig.proposals.filter((proposal) => waitsOnVault(proposal, multisig, vault)).length;
 }
 
 interface SidebarProps {

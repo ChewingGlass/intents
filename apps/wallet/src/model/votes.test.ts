@@ -2,7 +2,7 @@ import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
 import { describe, expect, it } from "vitest";
 
 import type { MultisigAccount, Proposal } from "@/data";
-import { proposalVotes } from "./votes";
+import { proposalVotes, waitsOnVault } from "./votes";
 
 const multisig: MultisigAccount = {
   name: "Ops",
@@ -26,6 +26,11 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
   voting: { kind: "known", rejected: [], executable: status === "approved" },
 });
 
+const rejectedBy = (voter: string): Proposal => ({
+  ...proposal("active", []),
+  voting: { kind: "known", rejected: [voter], executable: false },
+});
+
 describe("proposalVotes", () => {
   it("offers approve and reject on an active proposal that the vault has not voted on", () => {
     expect(proposalVotes(proposal("active", []), multisig, VAULT)).toEqual(["approve", "reject"]);
@@ -35,31 +40,29 @@ describe("proposalVotes", () => {
     ]);
   });
 
-  it("offers nothing more once the vault approved and the threshold is not met", () => {
-    expect(proposalVotes(proposal("active", [VAULT]), multisig, VAULT)).toEqual([]);
+  it("offers reject once the vault approved, which replaces the approval", () => {
+    expect(proposalVotes(proposal("active", [VAULT]), multisig, VAULT)).toEqual(["reject"]);
   });
 
-  it("offers no vote once the vault rejected", () => {
-    const rejected: Proposal = {
-      ...proposal("active", []),
-      voting: { kind: "known", rejected: [VAULT], executable: false },
-    };
-
-    expect(proposalVotes(rejected, multisig, VAULT)).toEqual([]);
-    expect(proposalVotes(rejected, multisig, BOB)).toEqual(["approve", "reject"]);
+  it("offers approve once the vault rejected, which replaces the rejection", () => {
+    expect(proposalVotes(rejectedBy(VAULT), multisig, VAULT)).toEqual(["approve"]);
+    expect(proposalVotes(rejectedBy(VAULT), multisig, BOB)).toEqual(["approve", "reject"]);
   });
 
-  it("offers execute once the approvals reach the threshold", () => {
-    expect(proposalVotes(proposal("approved", [VAULT, BOB]), multisig, VAULT)).toEqual(["execute"]);
+  it("offers execute and cancel once the approvals reach the threshold", () => {
+    expect(proposalVotes(proposal("approved", [VAULT, BOB]), multisig, VAULT)).toEqual([
+      "execute",
+      "cancel",
+    ]);
   });
 
-  it("keeps an approved proposal locked until the read reports it as executable", () => {
+  it("offers only cancel on an approved proposal until the read reports it as executable", () => {
     const locked: Proposal = {
       ...proposal("approved", [VAULT, BOB]),
       voting: { kind: "known", rejected: [], executable: false },
     };
 
-    expect(proposalVotes(locked, multisig, VAULT)).toEqual([]);
+    expect(proposalVotes(locked, multisig, VAULT)).toEqual(["cancel"]);
   });
 
   it("decides by the approvals alone when an older read reports no rejections or time lock", () => {
@@ -68,8 +71,12 @@ describe("proposalVotes", () => {
       voting: { kind: "unknown" },
     });
     expect(proposalVotes(legacy("active", []), multisig, VAULT)).toEqual(["approve", "reject"]);
-    expect(proposalVotes(legacy("approved", [VAULT, BOB]), multisig, VAULT)).toEqual(["execute"]);
-    expect(proposalVotes(legacy("approved", [VAULT]), multisig, VAULT)).toEqual([]);
+    expect(proposalVotes(legacy("active", [VAULT]), multisig, VAULT)).toEqual(["reject"]);
+    expect(proposalVotes(legacy("approved", [VAULT, BOB]), multisig, VAULT)).toEqual([
+      "execute",
+      "cancel",
+    ]);
+    expect(proposalVotes(legacy("approved", [VAULT]), multisig, VAULT)).toEqual(["cancel"]);
   });
 
   it("offers nothing on an executed proposal", () => {
@@ -80,5 +87,26 @@ describe("proposalVotes", () => {
     const watcher = { ...multisig, voters: [BOB], executors: [BOB] };
     expect(proposalVotes(proposal("active", []), watcher, VAULT)).toEqual([]);
     expect(proposalVotes(proposal("approved", [VAULT, BOB]), watcher, VAULT)).toEqual([]);
+
+    const executor = { ...multisig, voters: [BOB] };
+    expect(proposalVotes(proposal("approved", [VAULT, BOB]), executor, VAULT)).toEqual(["execute"]);
+  });
+});
+
+describe("waitsOnVault", () => {
+  it("waits on a vault that has not voted or that can execute", () => {
+    expect(waitsOnVault(proposal("active", []), multisig, VAULT)).toBe(true);
+    expect(waitsOnVault(proposal("approved", [VAULT, BOB]), multisig, VAULT)).toBe(true);
+  });
+
+  it("does not wait on a vault whose only votes change or cancel its earlier vote", () => {
+    const locked: Proposal = {
+      ...proposal("approved", [VAULT, BOB]),
+      voting: { kind: "known", rejected: [], executable: false },
+    };
+
+    expect(waitsOnVault(proposal("active", [VAULT]), multisig, VAULT)).toBe(false);
+    expect(waitsOnVault(rejectedBy(VAULT), multisig, VAULT)).toBe(false);
+    expect(waitsOnVault(locked, multisig, VAULT)).toBe(false);
   });
 });

@@ -7,12 +7,14 @@ import type { RowAction } from "@sdp/intents-command/row-actions";
 
 import type { MultisigAccount, Proposal } from "@/data";
 
-const VOTES = ["approve", "reject", "execute"] as const;
+const VOTES = ["approve", "reject", "cancel", "execute"] as const;
 
 export type Vote = (typeof VOTES)[number];
 
-/// Approve and reject while the proposal is active and the vault has voted neither way. Execute once
-/// the proposal is approved and its time lock has passed. Each needs the vault's permission. A read
+/// The votes that Squads takes from the vault. An active proposal takes an approval and a
+/// rejection, each of which replaces the vault's other vote. An approved proposal takes an
+/// execution once its time lock has passed, and a cancellation. A vote needs the vault's
+/// permission. The read reports no cancellations, so the fit check hides a repeated one. A read
 /// that does not report rejections and time locks leaves only the approvals to decide.
 export function proposalVotes(
   proposal: Proposal,
@@ -21,20 +23,34 @@ export function proposalVotes(
 ): Vote[] {
   const { voting } = proposal;
   const known = voting.kind === "known";
-  const rejected = known && voting.rejected.includes(vault);
+  const voter = multisig.voters.includes(vault);
+  const active = proposal.status === "active";
+  const approved = proposal.status === "approved";
   const unlocked = known ? voting.executable : proposal.approvals.length >= multisig.threshold;
 
-  const votes =
-    proposal.status === "active" &&
-    !proposal.approvals.includes(vault) &&
-    !rejected &&
-    multisig.voters.includes(vault);
-  const executes = proposal.status === "approved" && unlocked && multisig.executors.includes(vault);
+  const approves = active && voter && !proposal.approvals.includes(vault);
+  const rejects = active && voter && !(known && voting.rejected.includes(vault));
+  const executes = approved && unlocked && multisig.executors.includes(vault);
+  const cancels = approved && voter;
 
   return [
-    ...(votes ? (["approve", "reject"] as const) : []),
+    ...(approves ? ["approve" as const] : []),
+    ...(rejects ? ["reject" as const] : []),
     ...(executes ? ["execute" as const] : []),
+    ...(cancels ? ["cancel" as const] : []),
   ];
+}
+
+/// Whether the proposal waits on the vault: the vault can execute it, or it is active and the
+/// vault has voted neither way. A vote that only changes the vault's earlier vote does not count.
+export function waitsOnVault(
+  proposal: Proposal,
+  multisig: MultisigAccount,
+  vault: string
+): boolean {
+  const votes = proposalVotes(proposal, multisig, vault);
+
+  return votes.includes("execute") || (votes.includes("approve") && votes.includes("reject"));
 }
 
 /// The vote whose word starts the action's verb, if any.

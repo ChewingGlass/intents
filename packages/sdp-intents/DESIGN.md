@@ -1687,6 +1687,13 @@ rejection authorizes nothing that the proposal holds. A vault whose scope holds
 checks of an approval: the proposal belongs to the named multisig and index, it is active and not
 stale, and the member can vote. One rejection serves a vault and a config transaction alike.
 
+**Changed votes.** While a proposal is active, a member's approval replaces their rejection, and a
+rejection replaces their approval. An approved proposal takes no rejection. `multisig.cancel`
+(`squads.v4.cancel`, Squads' `proposal_cancel`) stops it instead, also when it is stale. It has no
+intent output, as a rejection does not, and the proposal is cancelled once a threshold of members
+cancel it. The builder refuses a repeated vote of one kind. It also refuses a cancellation that the
+proposal account has no room for, because `proposal_cancel` does not grow the account.
+
 **Editing.** The `scope` instruction takes names to add and to remove, the mode after the change,
 the window, and the owner's signature. `crates/bunker-text` renders the text that the program and
 every client sign:

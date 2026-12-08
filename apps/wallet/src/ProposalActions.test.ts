@@ -46,9 +46,10 @@ function placed(shown: Proposal, threshold = 1) {
   );
 }
 
+const end = (text: string) => ({ text, caret: text.length });
+
 describe("proposalActions", () => {
   it("places the registry's votes of an active proposal in the multisig's bar", () => {
-    const end = (text: string) => ({ text, caret: text.length });
     expect(placed(proposal("active", []))).toEqual({
       "Approve transaction": end("approve transaction #3"),
       "Approve change": end("approve change #3"),
@@ -56,15 +57,18 @@ describe("proposalActions", () => {
     });
   });
 
-  it("places the executions of an approved proposal", () => {
-    expect(Object.keys(placed(proposal("approved", [VAULT])))).toEqual([
-      "Execute transaction",
-      "Execute change",
-    ]);
+  it("places the executions and the cancellation of an approved proposal", () => {
+    expect(placed(proposal("approved", [VAULT]))).toEqual({
+      "Execute transaction": end("execute transaction #3"),
+      "Execute change": end("execute change #3"),
+      Cancel: end("cancel transaction #3"),
+    });
   });
 
-  it("places nothing on a proposal that the vault approved and that waits for others", () => {
-    expect(placed(proposal("active", [VAULT]), 2)).toEqual({});
+  it("places only the rejection on a proposal that the vault approved and that waits for others", () => {
+    expect(placed(proposal("active", [VAULT]), 2)).toEqual({
+      Reject: end("reject transaction #3"),
+    });
   });
 
   it("keeps a proposal index above the safe integer range exact", () => {

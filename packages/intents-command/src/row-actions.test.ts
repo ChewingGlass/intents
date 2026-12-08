@@ -135,6 +135,7 @@ describe("valuesRowActions", () => {
       "chewing.glass/multisig.approve": "approve transaction #3",
       "chewing.glass/multisig.approveConfig": "approve change #3",
       "chewing.glass/multisig.reject": "reject transaction #3",
+      "chewing.glass/multisig.cancel": "cancel transaction #3",
       "chewing.glass/multisig.execute": "execute transaction #3",
       "chewing.glass/multisig.executeConfig": "execute change #3",
     });

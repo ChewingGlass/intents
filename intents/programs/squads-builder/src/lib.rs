@@ -62,6 +62,12 @@ pub mod squads_builder {
         instructions::vote::handler(ctx, Vote::Reject, args)
     }
 
+    /// Squads' `proposal_cancel` takes a vault and a config transaction alike, so one cancellation
+    /// serves both.
+    pub fn build_cancel_v1(ctx: &mut Context<BuildVoteV1>, args: BuildVoteV1Args<'_>) -> Result<()> {
+        instructions::vote::handler(ctx, Vote::Cancel, args)
+    }
+
     pub fn verify_intent_v1(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Args<'_>) -> Result<()> {
         instructions::verify_intent_v1::handler(ctx, args)
     }

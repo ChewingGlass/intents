@@ -31,6 +31,8 @@ pub enum Refusal {
     CreationFee,
     Unchecked,
     AssertionsRequired,
+    AlreadyVoted,
+    NoRoom,
 }
 
 impl sdp_intents_builder::refusal::Refusal for Refusal {
@@ -63,6 +65,8 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::CreationFee => "creationFee",
             Self::Unchecked => "unchecked",
             Self::AssertionsRequired => "assertionsRequired",
+            Self::AlreadyVoted => "alreadyVoted",
+            Self::NoRoom => "noRoom",
         }
     }
 
@@ -102,6 +106,8 @@ impl sdp_intents_builder::refusal::Refusal for Refusal {
             Self::CreationFee => "the Squads program config charges a fee to create a multisig",
             Self::AssertionsRequired => "each stored intent requires settlement assertions",
             Self::Unchecked => "no stored check holds the transaction's intent, so it was proposed outside the registry",
+            Self::AlreadyVoted => "the member already cast this vote on the proposal",
+            Self::NoRoom => "the proposal account has no room for another cancellation",
         }
     }
 }
@@ -154,6 +160,8 @@ mod tests {
             (Refusal::CreationFee, "creationFee", "the Squads program config charges a fee to create a multisig"),
             (Refusal::AssertionsRequired, "assertionsRequired", "each stored intent requires settlement assertions"),
             (Refusal::Unchecked, "unchecked", "no stored check holds the transaction's intent, so it was proposed outside the registry"),
+            (Refusal::AlreadyVoted, "alreadyVoted", "the member already cast this vote on the proposal"),
+            (Refusal::NoRoom, "noRoom", "the proposal account has no room for another cancellation"),
         ];
 
         for (refusal, code, message) in pinned {

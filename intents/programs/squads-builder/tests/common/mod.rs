@@ -28,6 +28,11 @@ pub struct Squad {
 /// A multisig of `count` members, each with every permission, with a threshold of 1. The first
 /// member pays for it.
 pub fn squad(count: usize) -> Result<Squad, String> {
+    squad_of(count, 1)
+}
+
+/// [`squad`] with `threshold`.
+pub fn squad_of(count: usize, threshold: u16) -> Result<Squad, String> {
     let mut svm = sdp_intents_program_testing::svm()?;
     let squads_binary = sdp_intents_program_testing::fixture_program(
         concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates/program-testing"),
@@ -44,7 +49,7 @@ pub fn squad(count: usize) -> Result<Squad, String> {
     let entries: Vec<Member> =
         members.iter().map(|member| Member { key: spec(&member.pubkey()), permissions: ALL_PERMISSIONS }).collect();
     let treasury = Address([7; 32]);
-    let create = squads::create_multisig(&entries, 1, &spec(&create_key.pubkey()), &treasury)?;
+    let create = squads::create_multisig(&entries, threshold, &spec(&create_key.pubkey()), &treasury)?;
     let creator = members.first().ok_or("a multisig needs a member")?;
     send(&mut svm, creator, &[create], &[creator, &create_key])?;
 

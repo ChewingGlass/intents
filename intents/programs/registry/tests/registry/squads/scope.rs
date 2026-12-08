@@ -307,14 +307,19 @@ const REJECT: &str = "interface:chewing.glass/multisig.reject@^1";
 
 /// The rejection by `setup.voter` of the transaction at `index`. It has no witness.
 fn reject_plan(setup: &Setup, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
+    unwitnessed_vote_plan(setup, "reject", index, fee_payer)
+}
+
+/// The vote `verb` by `setup.voter` on the transaction at `index`, which reads no stored intent.
+fn unwitnessed_vote_plan(setup: &Setup, verb: &str, index: u64, fee_payer: &Address) -> Result<Plan, Failure> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.reject@^1",
-             "implementation": "chewing.glass/squads.v4.reject@^1",
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.{verb}@^1",
+             "implementation": "chewing.glass/squads.v4.{verb}@^1",
              "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.voter, setup.multisig,
     );
-    let interface = read("interfaces/multisig.reject")?;
-    let implementation = read("implementations/squads.v4.reject")?;
+    let interface = read(&format!("interfaces/multisig.{verb}"))?;
+    let implementation = read(&format!("implementations/squads.v4.{verb}"))?;
     let documents = compile(&setup.organization, &interface, &implementation, &intent, fee_payer)?;
 
     prepare_for_voter(setup, &documents, &[], &[])
@@ -372,6 +377,28 @@ fn a_rejection_names_its_proposal_and_refuses_a_closed_one() {
     approve_as_proposer(&mut setup).unwrap();
     assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
     assert!(reject_plan(&setup, TRANSACTION_INDEX, &relayer.pubkey()).is_err());
+}
+
+const CANCEL: &str = "interface:chewing.glass/multisig.cancel@^1";
+const CANCELLED: u8 = 6;
+
+/// A vault cancels a proposal once it is approved, and the planner refuses a cancellation of an
+/// active proposal. The threshold of 1 makes one cancellation enough.
+#[test]
+fn a_scoped_member_cancels_an_approved_proposal() {
+    let (mut setup, owner, relayer) = scoped_bunker(VOTE).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[CANCEL], &[], ScopeMode::Scoped).unwrap();
+    assert!(unwitnessed_vote_plan(&setup, "cancel", TRANSACTION_INDEX, &relayer.pubkey()).is_err());
+
+    approve_as_proposer(&mut setup).unwrap();
+    let cancel = unwitnessed_vote_plan(&setup, "cancel", TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &cancel, &owner).unwrap();
+    let cancels = format!("\ncancel tx {TRANSACTION_INDEX} of {} as {}", setup.multisig, setup.voter);
+    assert!(call.text.contains(&cancels), "{}", call.text);
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+
+    assert_eq!(proposal_status(&setup, TRANSACTION_INDEX), Some(CANCELLED));
+    assert!(proposal_names_voter(&setup, TRANSACTION_INDEX));
 }
 
 const RELEASE: &str = "interface:chewing.glass/program.release@^2";

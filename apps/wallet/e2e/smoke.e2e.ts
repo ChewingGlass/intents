@@ -6,7 +6,7 @@ const RECIPIENT = process.env.WALLET_SMOKE_RECIPIENT ?? "solflare-main";
 const SEND = `send 0.001 sol to ${RECIPIENT}`;
 /// The signed text names its document first, and its relay and validity after the intent.
 const METADATA = /^(Relay|Network|Nonce|Valid|Commitment)/;
-const VOTE_BUTTON = /^(Approve|Reject|Execute)\b/;
+const VOTE_BUTTON = /^(Approve|Reject|Cancel|Execute)\b/;
 
 test("the wallet loads its vault, holdings and book with no console errors", async ({ wallet }) => {
   const { page } = wallet;

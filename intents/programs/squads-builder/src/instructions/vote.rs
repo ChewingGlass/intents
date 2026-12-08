@@ -1,10 +1,10 @@
-//! A vote on a stored transaction: an approval, a rejection or an execution. A vault transaction's vote outputs
-//! the transaction as an intent output (`sdp_intents_engine::intent_output`), which the registry
-//! checks the witness against, and what checks it when it runs. A transaction with stored checks
-//! binds its segments' instructions and the intent that each check verifies, so a witness matches
-//! only the intents that the execution checks. A config transaction's vote outputs the change in
-//! words. A rejection outputs nothing: it names the proposal by its multisig and index, and
-//! authorizes nothing that the transaction holds, so it reads neither kind of transaction.
+//! A vote on a stored transaction: an approval, a rejection, a cancellation or an execution. A vault
+//! transaction's vote outputs the transaction as an intent output (`sdp_intents_engine::intent_output`),
+//! which the registry checks the witness against, and what checks it when it runs. A transaction with
+//! stored checks binds its segments' instructions and the intent that each check verifies, so a witness
+//! matches only the intents that the execution checks. A config transaction's vote outputs the change in
+//! words. A rejection and a cancellation output nothing: each names the proposal by its multisig and
+//! index, and authorizes nothing that the transaction holds, so it reads neither kind of transaction.
 //! A stored transaction that loads keys from lookup tables takes a `MoreAccounts` round for them.
 
 use anchor_lang::prelude::*;
@@ -20,11 +20,11 @@ use crate::message::{LoadedMessage, StoredMessage};
 use crate::refusal::{finish, Refusal, Stop};
 use crate::segments::{coverage, Coverage, ReadChecks};
 use crate::squads::{
-    multisig_len, Multisig, Proposal, VaultTransaction, ACTIVE, APPROVED, CONFIG_TRANSACTION_EXECUTE, EXECUTE,
-    PROPOSAL_APPROVE, PROPOSAL_REJECT, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
+    multisig_len, Multisig, Proposal, Settings, VaultTransaction, ACTIVE, APPROVED, CONFIG_TRANSACTION_EXECUTE,
+    EXECUTE, PROPOSAL_APPROVE, PROPOSAL_CANCEL, PROPOSAL_REJECT, SQUADS, VAULT_TRANSACTION_EXECUTE, VOTE,
 };
 
-/// The accounts of an approval, a rejection and an execution.
+/// The accounts of an approval, a rejection, a cancellation and an execution.
 #[derive(Accounts)]
 pub struct BuildVoteV1 {
     pub multisig: UncheckedAccount,
@@ -54,6 +54,8 @@ pub(crate) enum Vote {
     ExecuteConfig,
     /// A rejection of a vault or a config transaction.
     Reject,
+    /// A cancellation of an approved vault or config transaction.
+    Cancel,
 }
 
 impl Vote {
@@ -69,9 +71,19 @@ impl Vote {
         let ours = |key: &[u8; 32]| key == accounts.multisig.address().as_array();
         require_ours(ours(proposal.multisig) && proposal.transaction_index == transaction_index)?;
 
+        let member = accounts.member.address().as_array();
+
         match self {
-            Self::ApproveTransaction | Self::ApproveConfig | Self::Reject => {
-                approvable(&settings, &proposal, transaction_index)?
+            Self::ApproveTransaction | Self::ApproveConfig => {
+                approvable(&settings, &proposal, transaction_index)?;
+                not_cast(proposal.approved, member)?;
+            }
+            Self::Reject => {
+                approvable(&settings, &proposal, transaction_index)?;
+                not_cast(proposal.rejected, member)?;
+            }
+            Self::Cancel => {
+                cancellable(&settings, &Settings::read(&data.multisig)?, &proposal, member, data.proposal.len())?
             }
             Self::ExecuteTransaction => executable(&settings, &proposal)?,
             Self::ExecuteConfig => {
@@ -84,7 +96,7 @@ impl Vote {
         }
 
         match self {
-            Self::Reject => self.emit(build, accounts, &[]),
+            Self::Reject | Self::Cancel => self.emit(build, accounts, &[]),
             Self::ApproveTransaction | Self::ExecuteTransaction => {
                 let stored = VaultTransaction::read(&data.transaction)?;
                 require_ours(ours(stored.multisig) && stored.index == transaction_index)?;
@@ -120,7 +132,11 @@ impl Vote {
                     Self::ExecuteConfig => {
                         config_funding(&settings, data.multisig.len(), stored.members_change, accounts.member.address())
                     }
-                    Self::ApproveTransaction | Self::ExecuteTransaction | Self::ApproveConfig | Self::Reject => None,
+                    Self::ApproveTransaction
+                    | Self::ExecuteTransaction
+                    | Self::ApproveConfig
+                    | Self::Reject
+                    | Self::Cancel => None,
                 };
 
                 self.emit(build, accounts, funding.as_ref().map_or(&[], |funding| funding.as_slice()))
@@ -143,6 +159,10 @@ impl Vote {
             Self::Reject => (
                 alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
                 &PROPOSAL_REJECT,
+            ),
+            Self::Cancel => (
+                alloc::vec![Meta::readonly(multisig), Meta::writable_signer(member), Meta::writable(proposal)],
+                &PROPOSAL_CANCEL,
             ),
             Self::ExecuteTransaction => {
                 let fixed = [
@@ -214,6 +234,42 @@ fn approvable(settings: &Multisig, proposal: &Proposal<'_>, transaction_index: u
     }
 
     Ok(())
+}
+
+/// Squads refuses a second vote of the same kind by one member.
+fn not_cast(voters: &[[u8; 32]], member: &[u8; 32]) -> core::result::Result<(), Stop> {
+    match voters.contains(member) {
+        true => Err(Refusal::AlreadyVoted.into()),
+        false => Ok(()),
+    }
+}
+
+/// The member votes, the proposal is approved, and the member has not cancelled it. Squads cancels
+/// a stale proposal too. `proposal_cancel` keeps only the cancellations of current members, and it
+/// does not grow the account, so the account must hold one more key.
+fn cancellable(
+    settings: &Multisig,
+    members: &Settings<'_>,
+    proposal: &Proposal<'_>,
+    member: &[u8; 32],
+    proposal_len: usize,
+) -> core::result::Result<(), Stop> {
+    if settings.member_permissions & VOTE == 0 {
+        return Err(Refusal::NotAVoter.into());
+    }
+
+    if proposal.status != APPROVED {
+        return Err(Refusal::NotApproved.into());
+    }
+
+    not_cast(proposal.cancelled, member)?;
+
+    let kept = proposal.cancelled.iter().filter(|key| members.is_member(key)).count();
+
+    match proposal.len_with(kept.saturating_add(1)) <= proposal_len {
+        true => Ok(()),
+        false => Err(Refusal::NoRoom.into()),
+    }
 }
 
 /// The member executes, the proposal is approved, and the time lock has passed since the approval.

@@ -15,6 +15,8 @@ pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY
 pub const PROPOSAL_APPROVE: [u8; 9] = [0x90, 0x25, 0xa4, 0x88, 0xbc, 0xd8, 0x2a, 0xf8, 0];
 /// `proposal_reject` with no memo.
 pub const PROPOSAL_REJECT: [u8; 9] = [0xf3, 0x3e, 0x86, 0x9c, 0xe6, 0x6a, 0xf6, 0x87, 0];
+/// `proposal_cancel` with no memo.
+pub const PROPOSAL_CANCEL: [u8; 9] = [0x1b, 0x2a, 0x7f, 0xed, 0x26, 0xa3, 0x54, 0xcb, 0];
 pub const VAULT_TRANSACTION_EXECUTE: [u8; 8] = [0xc2, 0x08, 0xa1, 0x57, 0x99, 0xa4, 0x19, 0xab];
 pub const VAULT_TRANSACTION_CREATE: [u8; 8] = [0x30, 0xfa, 0x4e, 0xa8, 0xd0, 0xe2, 0xda, 0xd3];
 pub const PROPOSAL_CREATE: [u8; 8] = [0xdc, 0x3c, 0x49, 0xe0, 0x1e, 0x6c, 0x4f, 0x9f];
@@ -32,9 +34,9 @@ pub const VOTE: u8 = 1 << 1;
 pub const EXECUTE: u8 = 1 << 2;
 /// The mask of an address that is no member.
 const NO_PERMISSIONS: u8 = 0;
-/// `ProposalStatus::Active`, the only status that takes a vote.
+/// `ProposalStatus::Active`, the only status that takes an approval or a rejection.
 pub const ACTIVE: u8 = 1;
-/// `ProposalStatus::Approved`, the only status that executes.
+/// `ProposalStatus::Approved`, the only status that executes or takes a cancellation.
 pub const APPROVED: u8 = 3;
 
 /// Borsh read from the front of an account's data, past its discriminator.
@@ -158,6 +160,10 @@ impl<'d> Settings<'d> {
         Ok(Self { config_authority, threshold, time_lock, transaction_index, stale_transaction_index, members })
     }
 
+    pub fn is_member(&self, key: &[u8; 32]) -> bool {
+        self.members.iter().any(|entry| entry.starts_with(key))
+    }
+
     /// The permissions of `member`, which are none for an address that is no member.
     pub fn permissions_of(&self, member: &Address) -> u8 {
         let permissions = self.members.iter().find_map(|entry| {
@@ -170,8 +176,8 @@ impl<'d> Settings<'d> {
     }
 }
 
-/// A proposal's multisig, its transaction index, its status, and the members who approved it.
-/// Every status but `Executing` holds the time it began.
+/// A proposal's multisig, its transaction index, its status, and the members who approved,
+/// rejected and cancelled it. Every status but `Executing` holds the time it began.
 pub struct Proposal<'d> {
     pub multisig: &'d [u8; 32],
     pub transaction_index: u64,
@@ -179,6 +185,7 @@ pub struct Proposal<'d> {
     pub status_since: Option<i64>,
     pub approved: &'d [[u8; 32]],
     pub rejected: &'d [[u8; 32]],
+    pub cancelled: &'d [[u8; 32]],
 }
 
 impl<'d> Proposal<'d> {
@@ -194,10 +201,23 @@ impl<'d> Proposal<'d> {
         reader.byte()?;
         let approved = reader.list(32)?.as_chunks::<32>().0;
         let rejected = reader.list(32)?.as_chunks::<32>().0;
+        let cancelled = reader.list(32)?.as_chunks::<32>().0;
 
-        Ok(Self { multisig, transaction_index, status, status_since, approved, rejected })
+        Ok(Self { multisig, transaction_index, status, status_since, approved, rejected, cancelled })
+    }
+
+    /// The borsh length of the proposal with `cancellations` cancellations, which Squads writes
+    /// back into the account without growing it.
+    pub fn len_with(&self, cancellations: usize) -> usize {
+        let status_len = if self.status_since.is_some() { 1 + 8 } else { 1 };
+        let keys = self.approved.len().saturating_add(self.rejected.len()).saturating_add(cancellations);
+
+        PROPOSAL_FIXED_LEN.saturating_add(status_len).saturating_add(keys.saturating_mul(32))
     }
 }
+
+/// The discriminator, the multisig, the index, the bump, and the lengths of the three key lists.
+const PROPOSAL_FIXED_LEN: usize = 8 + 32 + 8 + 1 + 3 * 4;
 
 /// `ProposalStatus::Executing`, a status that Squads no longer sets, and the only one with no time.
 const EXECUTING: u8 = 4;
@@ -332,7 +352,9 @@ mod tests {
 
         assert_eq!(PROPOSAL_APPROVE.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_approve")));
         assert_eq!(PROPOSAL_REJECT.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_reject")));
-        assert_eq!([PROPOSAL_APPROVE.last(), PROPOSAL_REJECT.last()], [Some(&0), Some(&0)]);
+        assert_eq!(PROPOSAL_CANCEL.get(..8).map(<[u8]>::to_vec), Some(discriminator("proposal_cancel")));
+        let memos = [PROPOSAL_APPROVE.last(), PROPOSAL_REJECT.last(), PROPOSAL_CANCEL.last()];
+        assert_eq!(memos, [Some(&0); 3]);
     }
 
     #[test]
