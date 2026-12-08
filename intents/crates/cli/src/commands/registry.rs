@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 
 use sdp_intents_client::{Client, Keypair, Signer as _};
-use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
+use sdp_intents_planner::{Account, AccountMeta, Budget, Instruction, Transaction};
 use sdp_intents_registry_client::{RegistryInstruction, REGISTRY_PROGRAM};
 use sdp_intents_spec::Address;
 
@@ -178,12 +178,9 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
     };
 
     let addresses = [Sync::addresses(checked.catalog())?, Sync::list_addresses(checked.lists())?].concat();
-    let fetched = client.accounts(&addresses).map_err(|error| error.to_string())?;
-    let accounts: HashMap<_, _> = addresses
-        .into_iter()
-        .zip(fetched)
-        .filter_map(|(address, account)| account.map(|account| (address, account)))
-        .collect();
+    let mut accounts = read_accounts(client, addresses)?;
+    let neighbours = Sync::neighbour_addresses(checked.catalog(), &accounts)?;
+    accounts.extend(read_accounts(client, neighbours)?);
 
     let writer = Address(keypair.pubkey().to_bytes());
     let multisig = args.multisig.as_deref().map(address).transpose()?;
@@ -211,6 +208,17 @@ fn planned(args: &SyncArgs, client: &Client) -> Result<Planned, String> {
     let steps = sync.steps()?;
 
     Ok(Planned { keypair, checked, multisig, steps })
+}
+
+/// The accounts that exist, in one batched read. An empty list sends no request.
+fn read_accounts(client: &Client, addresses: Vec<Address>) -> Result<HashMap<Address, Account>, String> {
+    let fetched = client.accounts(&addresses).map_err(|error| error.to_string())?;
+
+    Ok(addresses
+        .into_iter()
+        .zip(fetched)
+        .filter_map(|(address, account)| account.map(|account| (address, account)))
+        .collect())
 }
 
 pub(crate) fn instruction(instruction: &RegistryInstruction) -> Instruction {

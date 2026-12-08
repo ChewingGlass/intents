@@ -1,11 +1,11 @@
 use super::labels::{list_changes, ListChanges};
 use sdp_intents_client::json::base58;
-use sdp_intents_registry_client::LabelEntry;
+use sdp_intents_registry_client::{LabelEntry, INDEX_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET};
 
 use std::path::PathBuf;
 
 use super::*;
-use crate::lint::compile_tree;
+use crate::lint::{compile_tree, publisher};
 use crate::settings::{read_settings, TreeSettings};
 use crate::tree::Tree;
 
@@ -168,4 +168,84 @@ fn moves_each_authority_last() {
 
     assert_eq!(*approve_move, format!("move the approve authority of chewing.glass/token.transfer to {vault}"));
     assert_eq!(*organization_move, format!("move the authority of chewing.glass to {vault}"));
+}
+
+/// `chewing.glass/test.proposals` at `version`, with the first `outputs` outputs.
+fn proposals(version: &str, outputs: usize) -> Catalog {
+    let all = [
+        r#"{ "name": "indexes", "type": { "array": "u64" } }"#,
+        r#"{ "name": "statuses", "type": { "array": "string" } }"#,
+    ];
+    let outputs = all.get(..outputs).unwrap().join(", ");
+    let text = format!(
+        r#"{{
+            "spec": "sdp-intents@1.0", "kind": "interface", "id": "chewing.glass/test.proposals", "version": "{version}",
+            "read": true, "inputs": [{{ "name": "multisig", "type": "address" }}], "outputs": [{outputs}],
+            "display": "Open proposals of {{inputs.multisig}}", "postConditions": []
+        }}"#
+    );
+    let mut catalog = Catalog::default().with_publisher("chewing.glass", publisher("chewing.glass"));
+    catalog.compile_interface(&text).unwrap();
+
+    catalog
+}
+
+fn registry_account(data: Vec<u8>) -> Account {
+    Account { owner: registry::REGISTRY_PROGRAM, lamports: 1, data }
+}
+
+/// An interface index, in the layout that the registry writes, that holds `version` live.
+fn held_index(version: &SemverV1) -> Vec<u8> {
+    let version = [version.major.0, version.minor.0, version.patch.0].concat();
+    let fixed = [
+        &INDEX_DISCRIMINATOR[..],
+        &[u8::from(DocumentKind::Interface)],
+        &[0; 32 * 5],
+        &[0, 1],
+        &version,
+        &1u32.to_le_bytes(),
+        &0u32.to_le_bytes(),
+        &[0; 1 + 32 + 8],
+    ]
+    .concat();
+
+    [fixed, version, 7u64.to_le_bytes().to_vec(), vec![0, 0, 1]].concat()
+}
+
+fn sync_of<'s>(catalog: &'s Catalog, accounts: &'s HashMap<Address, Account>) -> Sync<'s> {
+    Sync {
+        catalog,
+        organizations: &[],
+        indexes: &[],
+        lists: &[],
+        accounts,
+        writer: SIGNER,
+        authority: SIGNER,
+        by_intents: false,
+        organization: None,
+    }
+}
+
+/// The registry holds 1.0.0 with one output. Its version account is read in the second batch, and
+/// `publish` refuses a 1.1.0 that adds an output, so the plan has no step to send.
+#[test]
+fn the_plan_refuses_a_minor_version_that_adds_an_output() {
+    let held = proposals("1.0.0", 1);
+    let held = held.interfaces().next().unwrap();
+    let at = place(DocumentKind::Interface, &held.id, &held.version).unwrap();
+    let mut accounts = config(SIGNER, true);
+    accounts.insert(at.index, registry_account(held_index(&held.version)));
+
+    let adds_an_output = proposals("1.1.0", 2);
+    assert_eq!(Sync::neighbour_addresses(&adds_an_output, &accounts), Ok(vec![at.version]));
+
+    let version_account = [&[0; VERSION_DOCUMENT_OFFSET], held.bytes.as_slice()].concat();
+    accounts.insert(at.version, registry_account(version_account));
+    let error = sync_of(&adds_an_output, &accounts).steps().err().unwrap();
+
+    assert!(error.contains("refused: publish chewing.glass/test.proposals@1.1.0: IncompatibleVersion: against 1.0.0, the outputs changed"), "{error}");
+
+    let same_outputs = proposals("1.1.0", 1);
+    let steps = sync_of(&same_outputs, &accounts).steps().unwrap();
+    assert!(steps.iter().any(|step| step.description == "publish chewing.glass/test.proposals@1.1.0"));
 }

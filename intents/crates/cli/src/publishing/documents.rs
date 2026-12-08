@@ -1,12 +1,12 @@
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_compiler::{CompiledCircuit, CompiledImplementation, CompiledInterface};
+use sdp_intents_compiler::{Catalog, CompiledCircuit, CompiledImplementation, CompiledInterface, Id};
 use sdp_intents_registry_client::{
-    self as registry, IndexAuthorities, NewCircuit, NewImplementation, NewInterface, Publication,
+    self as registry, IndexAuthorities, IndexView, NewCircuit, NewImplementation, NewInterface, Publication,
     VERSION_DOCUMENT_OFFSET,
 };
 
-use sdp_intents_spec::wire::DocumentKind;
+use sdp_intents_spec::wire::{DocumentKind, SemverV1};
 use sdp_intents_spec::Address;
 
 use super::{implemented_index, place, step, Document, RegistryIntent, Side, Step, StepSigner, StepTransaction, Sync};
@@ -160,29 +160,38 @@ impl Sync<'_> {
         Ok(Some(Step { description: format!("publish {label}"), transactions }))
     }
 
-    /// The version account of the live version beside an interface's new version in its major: the
-    /// highest one below it, or the lowest one above it. A version below it is live when the
-    /// registry holds it or an earlier step publishes it, because the steps publish in order. A
-    /// version above it is live only when the registry holds it.
+    /// The version account of the live version beside an interface's new version in its major.
     pub(super) fn neighbour(&self, document: &Document<'_>, side: Side) -> Result<Option<Address>, String> {
         if document.kind != DocumentKind::Interface {
             return Ok(None);
         }
 
-        let version = *document.version;
-        let held = self.index(&document.at.index)?.map(|index| {
-            index.versions().filter(|entry| !entry.removed).map(|entry| entry.version).collect::<Vec<_>>()
-        });
-        let planned = self.catalog.interface_versions(document.id).map(|interface| interface.version);
-        let candidates = held.into_iter().flatten().chain(planned.filter(|_| side == Side::Lower));
-        let same_major = candidates.filter(|candidate| candidate.major == version.major);
-        let neighbour = match side {
-            Side::Lower => same_major.filter(|candidate| *candidate < version).max(),
-            Side::Higher => same_major.filter(|candidate| *candidate > version).min(),
-        };
+        let held = self.index(&document.at.index)?;
 
-        neighbour
+        neighbour_version(self.catalog, held.as_ref(), document.id, document.version, side)
             .map(|neighbour| place(DocumentKind::Interface, document.id, &neighbour).map(|at| at.version))
             .transpose()
+    }
+}
+
+/// The live version beside an interface's new version in its major: the highest one below it, or
+/// the lowest one above it. A version below it is live when the registry holds it or an earlier
+/// step publishes it, because the steps publish in order. A version above it is live only when the
+/// registry holds it.
+pub(super) fn neighbour_version(
+    catalog: &Catalog,
+    held: Option<&IndexView<'_>>,
+    id: &Id,
+    version: &SemverV1,
+    side: Side,
+) -> Option<SemverV1> {
+    let held = held.into_iter().flat_map(|index| index.versions().filter(|entry| !entry.removed));
+    let planned = catalog.interface_versions(id).map(|interface| interface.version).filter(|_| side == Side::Lower);
+    let same_major =
+        held.map(|entry| entry.version).chain(planned).filter(|candidate| candidate.major == version.major);
+
+    match side {
+        Side::Lower => same_major.filter(|candidate| candidate < version).max(),
+        Side::Higher => same_major.filter(|candidate| candidate > version).min(),
     }
 }

@@ -4,10 +4,12 @@
 //
 // check    formats, Clippy and tests of both Cargo workspaces, the definitions lint, and the
 //          TypeScript packages; `--changed` runs only what the diff against origin/main touches
+// plan     writes the devnet definitions and plans the registry steps that they need; it stops ship
+//          on a publish that the registry refuses, before the push and the deploy; publish needs it
 // push     fast-forwards origin/main to a clean, signed `main`
 // build    verified builds of the declared programs whose inputs changed, in `target/ship-cache`
 // deploy   upgrades the programs that devnet runs differently, closes buffers, writes changed IDLs
-// publish  applies only the registry steps that the new definitions need
+// publish  applies the steps of the plan
 // restart  rebuilds the verifier module and the service, restarts Kora, the service and the Vites
 // smoke    runs the wallet's browser smoke suite against :5180
 //
@@ -25,14 +27,14 @@ import { base58 } from "../e2e/surfnet.mjs";
 import { checkPlan } from "./ship/check.mjs";
 import { deploy } from "./ship/deploy.mjs";
 import { build } from "./ship/programs.mjs";
-import { publish } from "./ship/publish.mjs";
+import { plan, publish } from "./ship/publish.mjs";
 import { push } from "./ship/push.mjs";
 import { restart } from "./ship/restart.mjs";
 import { openRpcDoor, runUnderDoppler } from "./ship/rpc-door.mjs";
 import { runGraph, runLogged, seconds } from "./ship/tasks.mjs";
 
-const PHASES = ["check", "push", "build", "deploy", "publish", "restart", "smoke"];
-const NEEDS_RPC = new Set(["deploy", "publish", "restart", "smoke"]);
+const PHASES = ["check", "plan", "push", "build", "deploy", "publish", "restart", "smoke"];
+const NEEDS_RPC = new Set(["plan", "deploy", "publish", "restart", "smoke"]);
 
 /// The release that `programs/solana-release` names, as `programs/build-sbf.sh` uses. The 3.1.10
 /// `cargo-build-sbf` of `active_release` unlinks the shared rustup SBF toolchains, so ship refuses
@@ -72,9 +74,9 @@ function chosenPhases() {
     throw new Error(`unknown phases ${unknown.join(", ")}. The phases: ${PHASES.join(", ")}`);
 
   const only = list(args.only);
-  return PHASES.filter(
-    (phase) => (only.length === 0 || only.includes(phase)) && !list(args.skip).includes(phase)
-  );
+  const wanted = (phase) =>
+    (only.length === 0 || only.includes(phase)) && !list(args.skip).includes(phase);
+  return PHASES.filter((phase) => wanted(phase) || (phase === "plan" && wanted("publish")));
 }
 
 /// Puts the 4.3.2 release first on the PATH, and checks that `cargo-build-sbf` resolves there.
@@ -130,7 +132,7 @@ async function smoke(ship, door) {
   if (!result.ok) throw new Error(`the smoke suite failed. See ${result.log}`);
 }
 
-const RUNNERS = { check, push, build, deploy, publish, restart, smoke };
+const RUNNERS = { check, plan, push, build, deploy, publish, restart, smoke };
 
 async function main() {
   const phases = chosenPhases();

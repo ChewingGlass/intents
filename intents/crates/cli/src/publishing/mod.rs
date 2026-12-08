@@ -12,6 +12,9 @@
 //! The catalog holds every version of each id, and the steps publish them lowest first. `publish`
 //! checks a new interface version against the live versions beside it in its major, so a step names
 //! them from the registry and from the versions that earlier steps publish.
+//!
+//! The plan first runs the checks of `publish` that the registry's accounts decide, and fails when
+//! the registry refuses any publish. So `apply` sends nothing that the registry refuses.
 
 use std::collections::HashMap;
 
@@ -116,6 +119,7 @@ mod indexes;
 mod labels;
 mod organizations;
 mod plan;
+mod refusals;
 #[cfg(test)]
 mod tests;
 

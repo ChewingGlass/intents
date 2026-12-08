@@ -1,5 +1,8 @@
+use std::collections::HashMap;
+
 use sdp_intents_compiler::Catalog;
-use sdp_intents_registry_client::{self as registry};
+use sdp_intents_planner::Account;
+use sdp_intents_registry_client::{self as registry, IndexView};
 
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::Address;
@@ -7,8 +10,12 @@ use sdp_intents_spec::Address;
 use crate::labels::LabelsList;
 use crate::tree::Kind;
 
+use super::documents::neighbour_version;
 use super::labels::list_address;
-use super::{all, organization_names, place, sorted_circuits, sorted_implementations, sorted_interfaces, Step, Sync};
+use super::{
+    all, organization_names, place, sorted_circuits, sorted_implementations, sorted_interfaces, Side, Step, Sync,
+};
+
 impl Sync<'_> {
     /// Every account that the steps read: each organization, index, and version account.
     pub fn addresses(catalog: &Catalog) -> Result<Vec<Address>, String> {
@@ -37,13 +44,58 @@ impl Sync<'_> {
         ))
     }
 
+    /// The version account of each held interface version beside a new one that `accounts` lacks.
+    /// `publish` checks a new version against them, and only the indexes in `accounts` name them, so
+    /// the plan reads them in a second batch.
+    pub fn neighbour_addresses(
+        catalog: &Catalog,
+        accounts: &HashMap<Address, Account>,
+    ) -> Result<Vec<Address>, String> {
+        let neighbours = sorted_interfaces(catalog).into_iter().map(|interface| {
+            let at = place(DocumentKind::Interface, &interface.id, &interface.version)?;
+            let Some(account) = accounts.get(&at.index).filter(|_| !accounts.contains_key(&at.version)) else {
+                return Ok(Vec::new());
+            };
+            let index = IndexView::parse(&account.data).map_err(|error| error.to_string())?;
+
+            [Side::Lower, Side::Higher]
+                .into_iter()
+                .filter_map(|side| neighbour_version(catalog, Some(&index), &interface.id, &interface.version, side))
+                .filter(|version| index.entry(version).is_some())
+                .map(|version| place(DocumentKind::Interface, &interface.id, &version).map(|at| at.version))
+                .collect::<Result<Vec<_>, _>>()
+        });
+
+        let mut unread: Vec<Address> = neighbours
+            .collect::<Result<Vec<_>, String>>()?
+            .into_iter()
+            .flatten()
+            .filter(|address| !accounts.contains_key(address))
+            .collect();
+        unread.sort_unstable_by_key(|address| address.0);
+        unread.dedup();
+
+        Ok(unread)
+    }
+
     /// The account of each labels list.
     pub fn list_addresses(lists: &[LabelsList]) -> Result<Vec<Address>, String> {
         lists.iter().map(list_address).collect()
     }
 
+    /// Fails when the registry refuses any publish. The error names every refusal.
     pub fn steps(&self) -> Result<Vec<Step>, String> {
-        let ours = |organization: &str| self.organization.is_none_or(|only| only == organization);
+        let refusals = self.refusals()?;
+
+        if !refusals.is_empty() {
+            let lines: String = refusals.iter().map(|refusal| format!("\n  refused: {refusal}")).collect();
+            return Err(format!(
+                "the registry refuses {} of the publishes, so the plan sends nothing:{lines}",
+                refusals.len()
+            ));
+        }
+
+        let ours = |organization: &str| self.publishes_organization(organization);
         let circuits: Vec<_> =
             sorted_circuits(self.catalog).into_iter().filter(|circuit| ours(&circuit.id.organization)).collect();
         let interfaces: Vec<_> =
@@ -103,5 +155,9 @@ impl Sync<'_> {
         }
 
         Ok(steps)
+    }
+
+    pub(super) fn publishes_organization(&self, organization: &str) -> bool {
+        self.organization.is_none_or(|only| only == organization)
     }
 }
