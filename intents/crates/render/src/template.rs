@@ -226,6 +226,7 @@ fn render_value(
         }
         Value::Text(text) if column == Column::Message => printed_text(text),
         Value::Text(text) => (*text).to_owned(),
+        Value::Bytes([]) if column == Column::Message => printed_text(""),
         Value::Bytes(bytes) => bytes.iter().map(|byte| format!("{byte:02x}")).collect(),
         Value::List(items) => {
             let items = items
@@ -336,6 +337,17 @@ mod tests {
     }
 
     #[test]
+    fn raw_address_and_mint_spellings_are_outside_the_label_namespace() {
+        use sdp_intents_spec::labels::{check_label_for_address, LabelError, MAX_LABEL_LEN};
+
+        let shortest_address = base58(&Address([0; 32]));
+        assert!(shortest_address.len() > MAX_LABEL_LEN);
+        assert_eq!(check_label_for_address(&Address([1; 32]), &shortest_address, None), Err(LabelError::LabelLength));
+        assert_eq!(check_label_for_address(&Address([1; 32]), "SOL", None), Err(LabelError::ReservedLabel));
+        assert_eq!(check_label_for_address(&NATIVE_MINT, "SOL", None), Ok(()));
+    }
+
+    #[test]
     fn the_display_shortens_an_address_and_names_sol() {
         let address = Address([1; 32]);
         let rendered = render_value(&Value::Address(address), BaseType::Address, None, Column::Display).unwrap();
@@ -372,6 +384,17 @@ mod tests {
         assert_eq!(message(""), r#""""#);
         assert_eq!(message(crate::UNBOUND), r#""(set by a later step)""#);
         assert_eq!(render_value(&Value::Unbound, BaseType::String, None, Column::Message).unwrap(), crate::UNBOUND);
+    }
+
+    #[test]
+    fn empty_bytes_have_a_token_in_the_current_message() {
+        let empty = Value::Bytes(&[]);
+        let list = Value::List(alloc::vec![empty.clone(), Value::Bytes(&[0x01])]);
+
+        assert_eq!(render_value(&empty, BaseType::Bytes, None, Column::Message).unwrap(), r#""""#);
+        assert_eq!(render_value(&list, BaseType::Bytes, None, Column::Message).unwrap(), r#""", 01"#);
+        assert_eq!(render_value(&empty, BaseType::Bytes, None, Column::BareMessage).unwrap(), "");
+        assert_eq!(render_value(&empty, BaseType::Bytes, None, Column::LegacyMessage).unwrap(), "");
     }
 
     #[test]

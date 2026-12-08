@@ -4,7 +4,7 @@
 //! The registry checks that any hinted entry comes from the same book.
 
 use sdp_intents_engine::Chain;
-use sdp_intents_render::{Name, NameSource};
+use sdp_intents_render::{printed_text, Name, NameSource};
 use sdp_intents_spec::labels::{repeats_a_label, Labels};
 use sdp_intents_spec::Address;
 
@@ -62,7 +62,7 @@ pub(crate) fn planned_labels(book: Option<&Address>, entries: &[Name], text: &st
     let hints: Vec<u16> = entries
         .iter()
         .zip(0u16..)
-        .filter(|(name, _)| text.contains(name.label.as_str()) || names_owner(name))
+        .filter(|(name, _)| text.contains(&printed_text(&name.label)) || names_owner(name))
         .map(|(_, hint)| hint)
         .collect();
     let owner_label = entries.iter().find(|name| names_owner(name)).map(|name| name.label.clone());
@@ -107,6 +107,21 @@ mod tests {
         assert_eq!(PlannedLabels::check_argument(Some(&labels)).len(), 34);
         assert_eq!(planned_labels(Some(&book), &names, "nothing").map(|labels| labels.hints), Some(Vec::new()));
         assert!(planned_labels(None, &names, "USDC").is_none());
+    }
+
+    #[test]
+    fn hints_the_entry_when_the_message_escapes_its_label() {
+        let owner = Address([8; 32]);
+        let name = Name {
+            address: Address([1; 32]),
+            label: r#"Bob's "vault" \ savings"#.to_owned(),
+            source: NameSource::SignersBook { owner },
+        };
+        let text = format!("send to {}", printed_text(&name.label));
+
+        let labels = planned_labels(Some(&Address([9; 32])), &[name], &text).unwrap();
+
+        assert_eq!(labels.hints, [0]);
     }
 
     #[test]

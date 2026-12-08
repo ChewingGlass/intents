@@ -291,8 +291,9 @@ fn ambiguity_text(ambiguity: Ambiguity) -> &'static str {
             "` (` follows an address, and an implementation's name of the address starts with it"
         }
         Ambiguity::AbsentList => {
-            "an optional list prints outside a `[...]` segment, so its absence and an empty list both print `none`"
+            "an optional list needs its own `[...]` segment to distinguish absence from an empty list"
         }
+        Ambiguity::BlockPosition => "a nested intent must be the last part of the message, outside any `[...]` segment",
         Ambiguity::SegmentStart => {
             "a `[...]` segment does not start with its own words, so a reader cannot tell whether it is there"
         }

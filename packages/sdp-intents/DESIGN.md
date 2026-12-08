@@ -206,9 +206,9 @@ The compiler enforces three rules on the signed text. Lint fails on any of them.
    (`sdp_intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
    never with a letter, a digit, `.`, `_`, `/`, `@` or `-`. No value follows another, except a
    nested block. A comma never follows a list, and ` (` never follows an address. Each `[...]`
-   segment starts with words that the text after it does not start with. An optional list prints
-   only in a segment. So a reader that walks the template finds each value, and no two intents
-   print the same text.
+   segment starts with words that the text after it does not start with. An optional list needs
+   its own segment. A nested intent ends the template, outside any optional segment.
+   The compiler checks these boundaries for each implementation.
 
 **Implementation, builder.**
 
@@ -926,7 +926,7 @@ an amount in decimal units. The display can use token symbols.
 A string or a book label prints as it is when it is a plain token: letters, digits, `.`, `_`, `/`,
 `@` and `-`, and not `none`. Any other string or label prints in quotes, with `"` and `\` escaped,
 such as `"Bonk Inu"`. So each value ends where its token or its quotes end, and no value can hold
-the words of the template around it. An absent value prints `none`.
+the words of the template around it. An absent value prints `none`. Empty bytes print `""`.
 
 **Names.** An implementation can name addresses that it derives, so that the message prints a label
 beside a base58 address, such as `<address> ("multisig vault 0")`. Each entry of `names` is an
