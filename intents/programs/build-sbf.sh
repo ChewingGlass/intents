@@ -4,6 +4,12 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+# The release that `solana-release` names, never `active_release`: the 3.1.10 `cargo-build-sbf`
+# unlinks the shared rustup SBF toolchains.
+solana_bin="${SHIP_SOLANA_BIN:-$HOME/.local/share/solana/install/releases/$(<solana-release)/solana-release/bin}"
+[[ -x "$solana_bin/cargo-build-sbf" ]] || { echo "no cargo-build-sbf in $solana_bin; install that release or set SHIP_SOLANA_BIN"; exit 1; }
+export PATH="$solana_bin:$PATH"
+
 if [[ "${1-}" == --manifest-path ]]; then
   manifests=("${2:?Expected a manifest path}")
   shift 2

@@ -34,13 +34,16 @@ import { runGraph, runLogged, seconds } from "./ship/tasks.mjs";
 const PHASES = ["check", "push", "build", "deploy", "publish", "restart", "smoke"];
 const NEEDS_RPC = new Set(["deploy", "publish", "restart", "smoke"]);
 
-/// The Solana 4.3.2 release. The 3.1.10 `cargo-build-sbf` of `active_release` unlinks the shared
-/// rustup SBF toolchains, so ship refuses any other.
+/// The release that `programs/solana-release` names, as `programs/build-sbf.sh` uses. The 3.1.10
+/// `cargo-build-sbf` of `active_release` unlinks the shared rustup SBF toolchains, so ship refuses
+/// any other.
 const SOLANA_BIN =
   process.env.SHIP_SOLANA_BIN ??
   join(
     homedir(),
-    ".local/share/solana/install/releases/stable-0f131d36599bd5f4474b8a9ffc79e4cdc76f52e9/solana-release/bin"
+    ".local/share/solana/install/releases",
+    readFileSync(new URL("../programs/solana-release", import.meta.url), "utf8").trim(),
+    "solana-release/bin"
   );
 
 const { values: args } = parseArgs({
