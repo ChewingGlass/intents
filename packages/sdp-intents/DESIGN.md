@@ -188,19 +188,27 @@ not `Create the token {inputs.name}`. Keep every fact that the signer needs: eac
 authority and bound. Each verb is unique in its organization, and no verb is the first words of
 another, so `Issue {inputs.amount} {inputs.mint}` and `Mint collectible {inputs.name}` do not clash.
 
-The compiler enforces two coverage rules. Lint fails on either.
+The compiler enforces three rules on the signed text. Lint fails on any of them.
 
 1. **Display coverage.** Each input is in the display, has a source that the client fills (4.21),
    is a signer, or is optional. A client then has a place for every value. From spec 1.5,
    `Interface::parse` enforces it too, so the registry refuses such an interface.
 2. **Message coverage.** Each implementation's message prints each input that can change what the
-   transaction does. A signer, a `new` key, an input that a postcondition of the interface or the
-   implementation names, an input that `applies` pins or requires absent, and an input that states
-   `"affects": false` are exempt. A flow's steps each sign their own message, and a read signs
+   transaction does. A fully checked text states no guarantees, so a postcondition that names an
+   input does not show it. A signer, an input that `applies` pins or requires absent, and an input
+   that states `"affects": false` are exempt. The key that signs is the signer input, or the outer
+   program fixes it, such as a bunker's vault or a multisig's vault 0. A flow's steps each sign their own message, and a read signs
    nothing, so neither needs it. `"affects": false` marks an input that changes no value, such as
    `multisig.propose`'s `lookupTables`. It is spec 1.5 input flag `4`, and a minor version can add
    it. The registry publishes an implementation without its interface, so only the compiler checks
    this rule.
+3. **Unambiguous message** (`ambiguousTemplate`). Each value ends where a reader can see it end
+   (`sdp_intents_spec::unambiguous`). The text after a value starts with a space or punctuation,
+   never with a letter, a digit, `.`, `_`, `/`, `@` or `-`. No value follows another, except a
+   nested block. A comma never follows a list, and ` (` never follows an address. Each `[...]`
+   segment starts with words that the text after it does not start with. An optional list prints
+   only in a segment. So a reader that walks the template finds each value, and no two intents
+   print the same text.
 
 **Implementation, builder.**
 
@@ -759,7 +767,8 @@ primary check, and the other postconditions still hold.
 **Bunker texts.** A bunker text holds no hash that its owner cannot review, so the text alone names
 one operation:
 
-1. A string or a label that is not a plain token prints in quotes (**Rendering**).
+1. A string or a label that is not a plain token prints in quotes (**Rendering**), and the compiler
+   refuses a message whose values can run together (4.1, rule 3).
 2. The interface version follows from the implementation line and the interface's head (4.10).
 3. A builder value that shapes the instructions is rebuilt from the chain, or the text prints it,
    such as a Whirlpool deposit's plan price.

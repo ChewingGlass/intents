@@ -347,7 +347,7 @@ mod tests {
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1",
-  "message": "deposit {{inputs.amount}} for {{inputs.to}}; memo {{inputs.memo}}",
+  "message": "deposit {{inputs.amount}} {{inputs.mint}} for {{inputs.to}}; memo {{inputs.memo}}",
   "recipe": {{
     "kind": "static",
     "accounts": [

@@ -163,7 +163,11 @@ fn a_transfer_prints_a_label_that_the_user_added_by_intent() {
         rent_payer: payer,
     };
     let plan = prepare(&svm, &add_documents(intent)).unwrap();
-    assert!(plan.message.contains(&format!("label {treasury} as Treasury, of kinds wallet")), "{}", plan.message);
+    assert!(
+        plan.message.contains(&format!("label {treasury} as Treasury of kinds wallet in book of")),
+        "{}",
+        plan.message
+    );
     send_plan(&mut svm, &plan, &[&user]).unwrap();
 
     let book = registry_client::labels_address(&spec_address(&user.pubkey()), "").unwrap();

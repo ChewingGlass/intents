@@ -314,7 +314,7 @@ fn bytes_that_do_not_parse_are_an_error() {
 const DECLARED_PROGRAM: &str = r#"{
   "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
   "cluster": "mainnet", "implements": "chewing.glass/token.transfer@^1",
-  "message": "transfer {inputs.amount} SOL to {inputs.to}; memo {inputs.memo}",
+  "message": "transfer {inputs.amount} {inputs.mint} to {inputs.to}; memo {inputs.memo}",
   "recipe": {
     "kind": "static",
     "accounts": [

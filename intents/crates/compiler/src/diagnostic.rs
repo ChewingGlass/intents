@@ -36,6 +36,7 @@ pub enum Code {
     IncompatibleVersion,
     UnprintedWritableInput,
     UnprintedInput,
+    AmbiguousTemplate,
     MissingReadBinding,
     Internal,
 }
@@ -70,6 +71,7 @@ impl Code {
             Self::IncompatibleVersion => "incompatibleVersion",
             Self::UnprintedWritableInput => "unprintedWritableInput",
             Self::UnprintedInput => "unprintedInput",
+            Self::AmbiguousTemplate => "ambiguousTemplate",
             Self::MissingReadBinding => "missingReadBinding",
             Self::Internal => "internal",
         }

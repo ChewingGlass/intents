@@ -1,3 +1,4 @@
+use sdp_intents_spec::unambiguous::{self, Ambiguity, Slot};
 use sdp_intents_spec::wire::{AccountV1, PostConditionV1};
 use sdp_intents_spec::{
     AppliesKind, CheckKind, Interface, Placeholder, RecipeKind, Template, TemplateScope, ValueRef, ValueSource,
@@ -28,18 +29,6 @@ fn post_condition_subject(condition: &PostConditionV1) -> Option<u8> {
         Ok(value) if sender_or_receiver && value.source == ValueSource::Input => Some(value.index),
         _ => None,
     }
-}
-
-fn economic_limit(condition: &PostConditionV1) -> Option<u8> {
-    let kind = CheckKind::try_from(condition.check);
-    if !matches!(kind, Ok(CheckKind::Inflow | CheckKind::Outflow | CheckKind::Delegates)) {
-        return None;
-    }
-
-    let [_, _, limit] = condition.args;
-    let limit = ValueRef::try_from(limit).ok()?;
-
-    (limit.source == ValueSource::Input).then_some(limit.index)
 }
 
 impl Build<'_, '_> {
@@ -169,7 +158,10 @@ impl Build<'_, '_> {
         }
     }
 
-    /// A postcondition still requires the message to show its variable economic limit.
+    /// The message prints each input that can change what the transaction does. The text is all
+    /// that a signer reads, and a fully checked text states no guarantees, so a postcondition that
+    /// names an input does not show it. A signer input is exempt: the key that signs is that input,
+    /// or the outer program fixes it, such as a bunker's vault or a multisig's vault 0.
     pub(super) fn check_message_coverage(
         &mut self,
         recipe: RecipeKind,
@@ -188,14 +180,6 @@ impl Build<'_, '_> {
                 template.placeholders().any(|placeholder| placeholder == Ok(Placeholder::Input(index)))
             })
         };
-        let conditions = || self.post_conditions.iter().chain(interface.post_conditions().unwrap_or_default());
-        let named = |index: u8| {
-            conditions().any(|condition| {
-                condition.args.iter().any(|arg| {
-                    ValueRef::try_from(*arg).is_ok_and(|value| value == ValueRef { source: ValueSource::Input, index })
-                })
-            })
-        };
         let pinned = |index: u8| {
             self.applies.iter().any(|applies| {
                 let fixes = applies.kind == u8::from(AppliesKind::InputEquals)
@@ -208,14 +192,7 @@ impl Build<'_, '_> {
         let unprinted: Vec<String> = inputs
             .iter()
             .zip(0u8..)
-            .filter(|(input, index)| {
-                let filled_by_key =
-                    matches!(interface.input_source(*index), Ok(Some(sdp_intents_spec::InputSource::New)));
-                let limit = conditions().any(|condition| economic_limit(condition) == Some(*index));
-                let exempt = input.signer() || !input.affects() || filled_by_key || named(*index);
-
-                !pinned(*index) && (limit || !exempt) && !printed(*index)
-            })
+            .filter(|(input, index)| input.affects() && !input.signer() && !pinned(*index) && !printed(*index))
             .filter_map(|(_, index)| self.schema.inputs.get(usize::from(index)).map(|field| field.name.clone()))
             .collect();
 
@@ -231,6 +208,32 @@ impl Build<'_, '_> {
                 )),
             );
         }
+    }
+
+    /// Each value of the message ends where a reader can see it end, so that no two intents print
+    /// the same text (`sdp_intents_spec::unambiguous`).
+    pub(super) fn check_unambiguous_message(&mut self, message: &[u8], interface: &[u8], pointer: &str) {
+        let (Ok(interface), Ok(template)) =
+            (Interface::parse(interface), Template::parse(message, TemplateScope::VALUES_AND_ACCOUNTS))
+        else {
+            return;
+        };
+        let present = |index: u8| {
+            self.applies.iter().any(|applies| {
+                applies.kind == u8::from(AppliesKind::InputPresent)
+                    && ValueRef::try_from(applies.value).is_ok_and(|value| value.index == index)
+            })
+        };
+
+        let Err(ambiguity) = unambiguous::check(template, |placeholder| Slot::of(&interface, placeholder, present))
+        else {
+            return;
+        };
+
+        self.sink.push(
+            Diagnostic::new(Code::AmbiguousTemplate, &format!("{pointer}/message"), ambiguity_text(ambiguity))
+                .help("put a space or punctuation after each value, and start each `[...]` segment with its own words"),
+        );
     }
 
     pub(super) fn check_invocations(&mut self, recipe: Option<&recipe::Recipe>, pointer: &str) {
@@ -274,5 +277,25 @@ impl Build<'_, '_> {
         ];
 
         counts.into_iter().for_each(|(what, count, limit)| limits::check(self.sink, pointer, what, count, limit));
+    }
+}
+
+fn ambiguity_text(ambiguity: Ambiguity) -> &'static str {
+    match ambiguity {
+        Ambiguity::ValuesTouch => "two values touch, so the first can run into the second",
+        Ambiguity::TokenAfterValue => {
+            "the text after a value starts with a letter, a digit, or `.`, `_`, `/`, `@`, `-`, which the value can hold"
+        }
+        Ambiguity::CommaAfterList => "a comma follows a list, and a comma separates its items",
+        Ambiguity::NameAfterAddress => {
+            "` (` follows an address, and an implementation's name of the address starts with it"
+        }
+        Ambiguity::AbsentList => {
+            "an optional list prints outside a `[...]` segment, so its absence and an empty list both print `none`"
+        }
+        Ambiguity::SegmentStart => {
+            "a `[...]` segment does not start with its own words, so a reader cannot tell whether it is there"
+        }
+        Ambiguity::Template(_) => "the template does not parse",
     }
 }

@@ -67,7 +67,7 @@ fn a_writable_input_that_no_text_shows_is_refused() {
         unguarded.replace("sdp-intents@1.8", "sdp-intents@1.0")
     };
 
-    assert!(compile_implementation(&silent, &catalog()).is_ok());
+    assert_eq!(compile_implementation(&silent, &catalog()).unwrap_err().codes(), [Code::UnprintedInput]);
     assert!(compile_implementation(&no_guarantee(SYSTEM_TRANSFER), &catalog()).is_ok());
     assert_eq!(
         compile_implementation(&no_guarantee(&silent), &catalog()).unwrap_err().codes(),
@@ -272,8 +272,9 @@ fn a_syntax_error_keeps_its_line() {
     assert_eq!(report.syntax.as_ref().map(|syntax| syntax.line), Some(6));
 }
 
-/// The message is the signed text, so it prints each input that can change the transaction,
-/// unless a postcondition names it or the interface states that it changes nothing.
+/// The message is the signed text, so it prints each input that can change the transaction, unless
+/// the interface states that it changes nothing. A postcondition that names an input does not show
+/// it, because a fully checked text states no guarantees.
 #[test]
 fn the_message_prints_each_input_that_affects_the_transaction() {
     let unprinted = REMOTE_TRANSFER.replace("; memo {inputs.memo}", "");
@@ -286,7 +287,28 @@ fn the_message_prints_each_input_that_affects_the_transaction() {
     assert!(compile_implementation(&unprinted, &inert).is_ok());
 
     let named = SYSTEM_TRANSFER.replace(" to {inputs.to}", "");
-    assert!(compile_implementation(&named, &catalog()).is_ok(), "the implementation's inflow names `to`");
+    let codes = compile_implementation(&named, &catalog()).err().map(|report| report.codes());
+    assert_eq!(codes, Some(vec![Code::UnprintedInput]), "the implementation's inflow names `to`");
+}
+
+/// Each value of the message ends where a reader can see it end, so no two intents print one text.
+#[test]
+fn a_message_whose_values_can_run_together_is_refused() {
+    let ambiguous = |message: &str| {
+        let text = SYSTEM_TRANSFER.replace("transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}", message);
+        compile_implementation(&text, &catalog()).err().map(|report| report.codes())
+    };
+
+    assert_eq!(ambiguous("transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}"), None);
+    assert_eq!(ambiguous("transfer {inputs.amount}{inputs.from} to {inputs.to}"), Some(vec![Code::AmbiguousTemplate]));
+    assert_eq!(
+        ambiguous("transfer {inputs.amount}.0 SOL from {inputs.from} to {inputs.to}"),
+        Some(vec![Code::AmbiguousTemplate])
+    );
+    assert_eq!(
+        ambiguous("transfer {inputs.amount} SOL from {inputs.from} to {inputs.to} (bob)"),
+        Some(vec![Code::AmbiguousTemplate])
+    );
 }
 
 #[test]

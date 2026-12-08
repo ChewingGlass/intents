@@ -53,6 +53,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     if let (Some(recipe), Some(message)) = (recipe.as_ref(), message.as_ref()) {
         build.check_printed_inputs(recipe.kind, message, &implements.interface.bytes, &pointer);
         build.check_message_coverage(recipe.kind, message, &implements.interface.bytes, &pointer);
+        build.check_unambiguous_message(message, &implements.interface.bytes, &pointer);
     }
 
     build.check_invocations(recipe.as_ref(), &pointer);

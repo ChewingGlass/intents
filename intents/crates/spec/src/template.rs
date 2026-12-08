@@ -146,6 +146,7 @@ impl<'t> Template<'t> {
 }
 
 /// The parts of a template. After an error, the walk ends.
+#[derive(Clone)]
 pub struct Parts<'t> {
     rest: &'t [u8],
     scope: TemplateScope,

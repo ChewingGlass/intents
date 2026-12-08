@@ -2,10 +2,10 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/sdp.registry.addLabels",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/registry.addLabels@^1",
-  "message": "label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in list {inputs.list} of {inputs.organization}, as {inputs.authority}",
+  "message": "label {inputs.addresses} as {inputs.labels} of kinds {inputs.kinds} in list {inputs.list} of {inputs.organization}, as {inputs.authority}",
   "recipe": {
     "kind": "program",
     "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",

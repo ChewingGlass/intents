@@ -55,6 +55,7 @@ mod role;
 pub mod template;
 pub mod text;
 pub mod token;
+pub mod unambiguous;
 mod value_type;
 pub mod verify_args;
 pub mod whirlpool;
