@@ -1371,8 +1371,8 @@ propose tx 2 of <multisig> as <bunker vault>
   Checked: guarantees, instructions
     chewing.glass/bpf.program.upgrade@2.0.0
     upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; its upgrade authority's verify record names <repository> at commit <commit>
-    chewing.glass/pmp.program.setIdl@1.0.4
-    set IDL of program <program> to json, utf8, uncompressed bytes with SHA-256 <hash> from buffer <buffer>
+    chewing.glass/pmp.program.setIdl@1.0.5
+    set IDL of program <program> to json/utf8/uncompressed bytes with SHA-256 <hash> from buffer <buffer> as <vault>
 ```
 
 An approval or an execution names a stored transaction. Its `intent` output binds that

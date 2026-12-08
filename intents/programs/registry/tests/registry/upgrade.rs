@@ -183,7 +183,8 @@ impl Release {
             && idl.get(METADATA_HEADER..) == Some(NEW_IDL)
     }
 
-    /// The messages that name the new executable's hash and the new IDL's hash.
+    /// The messages that name the new executable's hash and the new IDL's hash. The IDL's names its
+    /// authority as `authority`.
     pub(crate) fn upgrade_text(&self) -> String {
         format!(
             "upgrade program {} to executable with SHA-256 {} from buffer {}; its upgrade authority's verify record \
@@ -194,9 +195,9 @@ impl Release {
         )
     }
 
-    pub(crate) fn idl_text(&self) -> String {
+    pub(crate) fn idl_text(&self, authority: &str) -> String {
         format!(
-            "set IDL of program {} to \"json, utf8, uncompressed\" bytes with SHA-256 {} from buffer {}",
+            "set IDL of program {} to json/utf8/uncompressed bytes with SHA-256 {} from buffer {} as {authority}",
             self.program,
             hex_hash(NEW_IDL),
             self.idl_buffer
@@ -285,7 +286,7 @@ fn idl_documents(setup: &Setup, buffer: &Address) -> Result<Documents, Failure> 
 fn the_authority_sets_the_idl_that_the_message_names() {
     let mut setup = setup().unwrap();
     let plan = prepare(&setup.svm, &idl_documents(&setup, &setup.release.idl_buffer).unwrap()).unwrap();
-    assert!(plan.message.contains(&setup.release.idl_text()), "{}", plan.message);
+    assert!(plan.message.contains(&setup.release.idl_text(&setup.authority.pubkey().to_string())), "{}", plan.message);
 
     send_plan(&mut setup.svm, &plan, &[&setup.authority]).unwrap();
     assert_eq!(&setup.svm.get_account(&setup.release.metadata).unwrap().data[METADATA_HEADER..], NEW_IDL);
@@ -334,7 +335,7 @@ fn one_transaction_runs_both_steps_of_a_release() {
 
     let plan = sdp_intents_program_testing::prepare_flow_steps(&setup.svm, &[&steps[0], &steps[1]], flow).unwrap();
     assert!(plan.message.contains(&setup.release.upgrade_text()), "{}", plan.message);
-    assert!(plan.message.contains(&setup.release.idl_text()), "{}", plan.message);
+    assert!(plan.message.contains(&setup.release.idl_text(&setup.authority.pubkey().to_string())), "{}", plan.message);
     assert!(
         plan.message.contains("Steps: 1-2 of 2\nFlow: chewing.glass/bpf.program.release@2.0.0\nrelease\nApprovals: "),
         "{}",

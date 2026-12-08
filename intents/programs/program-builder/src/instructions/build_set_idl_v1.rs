@@ -104,13 +104,14 @@ fn upgrades(accounts: &BuildSetIdlV1) -> core::result::Result<bool, Stop> {
     Ok(program_data_authority(&data) == Some(accounts.authority.address().as_array()))
 }
 
-/// The stored bytes' format, encoding and compression, such as `json, utf8, zlib`. Each word names
-/// one value of one field, so the text names each combination once.
+/// The stored bytes' format, encoding and compression, such as `json/utf8/zlib`. Each word names one
+/// value of one field, so the text names each combination once. The common forms are plain tokens,
+/// so the text prints them without quotes.
 fn describe(encoding: u8, compression: u8, format: u8) -> String {
     let word = |words: &[&'static str], value: u8| words.get(usize::from(value)).copied();
     let format = word(&["no format", "json", "yaml", "toml"], format).unwrap_or("unknown format");
     let encoding = word(&["no encoding", "utf8", "base58", "base64"], encoding).unwrap_or("unknown encoding");
     let compression = word(&["uncompressed", "gzip", "zlib"], compression).unwrap_or("unknown compression");
 
-    format!("{format}, {encoding}, {compression}")
+    format!("{format}/{encoding}/{compression}")
 }
