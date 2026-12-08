@@ -412,6 +412,11 @@ content a plan.
    Relay approvals use `Relay: <amount> to <recipient>` for the exact reimbursement.
    A Bunker authorization adds its nonce and validity window after the network.
 
+   A nested intent, such as a multisig's stored transaction, is a block under the outer outcome,
+   two spaces in. It holds its own implementation line, outcome, and `Checked:` line, with no blank
+   line, and no field of the transaction that the signer sends. A nested flow holds each step's
+   block under its own. Two implementations can render one outcome, so the id line tells them apart.
+
    A flow adds its `Step:`, `Steps:`, or `Recovery after step:` position after the intent blocks.
    The `Flow:` field names its implementation. The outcome, approval count, and recovery instructions follow on separate lines.
    Template text and input values cannot contain line breaks. Only the canonical renderer adds them.
@@ -421,7 +426,9 @@ content a plan.
    Bunker messages name their window, `Valid: <date> <from> to <to> UTC`, because the owner signs
    reusable text.
    A fully checked intent states no `Checked:` line. A weaker check, such as guarantees only or a
-   remote builder, states one. The signer is an address like any other: the text prints its
+   remote builder, states one. A nested intent always states one, because its instructions run in a
+   later transaction, and only a stored check runs its checks there. `Checked: none` says that
+   nothing checks them. The signer is an address like any other: the text prints its
    address, or the label of its own book when the book has one.
 3. An id, `organization/name@version`, names one document (4.10, rule 6), so the message holds no
    digest and no guarantees.
@@ -1317,11 +1324,19 @@ A build names each address of its instructions by one byte, an index into the st
 the stated payer, and the step implementation's addresses, which the registry expands before it
 compares the hash. The multisig's builder checks that each step is the flow's step with the inputs
 that the flow binds and the flow's options, and refuses a step with a `ready` condition.
-`verify_intent` checks that the flow's and each step's implementations are approved. The message is
-the flow's outcome, then each step's:
+`verify_intent` checks that the flow's and each step's implementations are approved. The message
+nests the flow's block, then each step's under it:
 
 ```
-propose Squads transaction 2 of <multisig> as <bunker vault>: release: 1: upgrade program <program> to the executable whose SHA-256 is <hash>, from buffer <buffer>; the verify record of the multisig's vault 0 names <repository> at commit <commit>; the buffer's lamports return to the multisig's vault 0, then 2: set the IDL of program <program> to ... bytes whose SHA-256 is <hash>, from metadata buffer <buffer>; the registry checks it again when it runs
+propose Squads transaction 2 of <multisig> as <bunker vault>
+  chewing.glass/bpf.program.release@1.0.3
+  release
+    chewing.glass/bpf.program.upgrade@1.0.3
+    upgrade program <program> to executable with SHA-256 <hash> from buffer <buffer>; verify record of <vault> ("multisig vault 0") names <repository> at commit <commit>; buffer lamports return to <vault> ("multisig vault 0")
+    Checked: guarantees, instructions
+    chewing.glass/pmp.program.setIdl@1.0.3
+    set IDL of program <program> to json, compression none, encoding utf8 bytes with SHA-256 <hash>, from metadata buffer <buffer>
+    Checked: guarantees, instructions
 ```
 
 An approval or an execution names a stored transaction. Its `intent` output binds that
@@ -1334,8 +1349,9 @@ what checks them when they run (`sdp_intents_engine::intent_output`):
   flow's build holds it.
 
 `form` is the SHA-256 of the message form. The stored checks, the `verify_intent_v1` instructions of
-4.7.1, are not in the form, because the bound intents stand for them. Its `checks` output says what
-checks the transaction when it runs: the registry, through those checks, or nothing.
+4.7.1, are not in the form, because the bound intents stand for them. The witness's `Checked:` line
+says what checks the transaction when it runs. The registry derives it from the output: the
+witness's own checks when the output binds the witness, and `none` when it binds nothing.
 The transaction carries a witness: the intent that builds those instructions, and its accounts.
 `verify_intent` and `check_intent_message` build the witness as `check_intent` builds any intent,
 and accept it only when the output binds its instructions and either nothing or the witness itself.
@@ -1350,9 +1366,12 @@ as the rent payer. Any other transaction needs the caller's witness. A member,
 or a bunker's owner, reads what the vote is for:
 
 ```
-chewing.glass/squads.v4.approve@1.0.0
+chewing.glass/squads.v4.approve@1.3.0
 
-approve Squads transaction 1 of <multisig> as <vault> ("my vault"): transfer 1 SOL from the multisig's vault 0 to <recipient>; the registry checks it again when it runs
+approve Squads transaction 1 of <multisig> as <vault> ("my vault")
+  chewing.glass/system.token.transfer@1.0.2
+  transfer 1 SOL from <vault 0> ("multisig vault 0") to <recipient>
+  Checked: guarantees, instructions
 
 Network: Mainnet
 Nonce: 0-<nonce>
@@ -1371,9 +1390,8 @@ when the members fit, and no payer for other changes.
 `squads-builder`. Another multisig version is another builder, with no change to the bunker or the
 registry.
 
-1. A stored transaction holds a check before each intent's instructions (4.7.1), and no guards.
-   Nothing checks the inner postconditions when it runs, so a nested message states its outcome
-   only, and the members review the stored transaction.
+1. A stored transaction holds a check before each intent's instructions (4.7.1). A nested message
+   states its implementation, its outcome, and what checks it when it runs.
 2. A witness or a stated intent has a static or a program recipe, or is a static flow of them. It
    holds no intent, and its builder names no signer. A stated intent's message names no account
    and no payer.
@@ -1458,30 +1476,33 @@ holds it, and the check derives the step's intent from the flow's implementation
 binds the flow's intent and each step as the checks hold them, and checks the steps' binding to the
 flow through its witness.
 
-**Approval.** A vote checks the coverage of rule 3, and its `checks` output says that the registry
-checks the transaction's instructions, and its guarantees when every check keeps them, again when it
-runs. The vote's `transaction` output binds the segments' instructions and the intent that each
+**Approval.** A vote checks the coverage of rule 3. Its `checks` output states the bounds of the
+stored checks, the vault's loss beyond each intent and the expiry, each after a comma, and is empty
+when they have none. The vote's `transaction` output binds the segments' instructions and the intent that each
 check verifies, from `BoundIntents` (4.7). Each account takes its role in the message, so a write
 that the message raises shows, except the vault's: a check raises the vault to a writable signer to
 fund the snapshot, so the vault takes the roles that the checks state. The vote's witness is the
 one check's intent, or the flow that the checks hold. `multisig.approve` and `multisig.execute`
 name it as the `intent` output of the `multisig.storedIntent` read (4.21), which
 `squads.v4.storedIntent` serves, so the service fills it and a caller names none. A transaction without checks, such as one from the Squads app, needs the
-caller's witness, and the text says that nothing checks it when it runs.
+caller's witness, and its block states `Checked: none`.
 
 **Proposer's options.** `multisig.propose` takes three optional inputs:
 
 - `expiresAt`: the Unix time after which every check refuses its segment. The builder refuses a time
-  that has passed. The proposal and each vote say when the registry starts to refuse the
-  transaction, and a vote refuses it after that time.
+  that has passed. The proposal states the Unix time, each vote states it in UTC, and a vote
+  refuses the transaction after that time.
 - `lookupTables`: tables that the stored message loads keys from. A key that is no signer and no
   program loads from the first table that holds it. Each check names the tables, so that it can
   read the stored message. The builder refuses a table that loads no key, and a deactivated table,
   because its program closes it and the transaction then cannot run.
 - `rentCap`: the lamports that the vault may lose in each segment beyond what the intent states,
   zero when it is absent. Each check passes it to `check_intent` as the rent cap of the guards,
-  which bound every lamport that the vault loses beyond the stated outflows, rent or not. The texts
-  state it in those words when it is above zero.
+  which bound every lamport that the vault loses beyond the stated outflows, rent or not. The
+  proposal states it in lamports, because an amount display names a mint or a decimals input, and
+  the interface has neither. Each vote states it in SOL in those words when it is above zero.
+
+A proposal leaves out an option that it does not set.
 
 **New accounts.** Squads signs for a vault transaction's ephemeral signers by seeds, and only while
 it executes that transaction. Signer 0 binds the checks. The stated intents' signer inputs other
@@ -3194,6 +3215,16 @@ The layout adds no dependency. Existing RPC and registry failure behavior remain
 Removing the interface publisher can remove one account read when the publishers differ.
 The implementation line alone does not provide an interface or organization allowlist.
 
+**Nested implementation ids.** This Critical change modifies the bytes that authorize a multisig
+proposal, approval or execution. Two approved implementations can render one sentence, so a text that
+names only the outer implementation lets one signature cover either inner one. Each nested block now
+starts with its implementation id. The registry takes the name and version from the version account
+that the intent's ids derive, and the organization name from the registry account at that
+document's publisher. A caller cannot supply either. The `Checked:` line of a witness comes from the
+intent output that the registry compares, not from a builder's text. The planner passes the stated
+intent's publishers to a check that renders a text, and `verify_intent` skips that text. A signature
+for the old layout does not authorize the new one. The change adds no dependency.
+
 **New accounts that sign.** This Critical change adds a signer that is neither a payer nor the PDA
 (4.5). The interface, not the built instructions, chooses which accounts sign. A malicious service can
 only name another new account, which the owner's text shows and the client's key cannot sign for.
@@ -3358,7 +3389,6 @@ Not built:
 10. Of the guarantees:
     - a check at `publish` that a remote recipe's endpoint is https at a host name. The service's
       transport checks it at each call.
-    - the implementation id in a witness's and a nested intent's text.
     - one evaluator of the postconditions. `verify_intent`, `check_intent`, and `assert_intent`
       share `sdp-intents-guards`, and the planner builds the same guards. Its simulation check
       evaluates rule 3's guards with the same evaluator, and sums a key's SOL with the same
