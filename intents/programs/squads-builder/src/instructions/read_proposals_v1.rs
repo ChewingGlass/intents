@@ -4,6 +4,8 @@
 //!
 //! A proposal is open when it is active or approved and no later config change made it stale. Squads
 //! still executes an approved vault transaction that went stale, so that one is open too.
+//!
+//! `read_proposals_v2` adds the rejecters of each proposal, and whether its time lock has passed.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -38,12 +40,22 @@ pub struct ReadProposalsV1Args<'a> {
     pub bumps: &'a [u8],
 }
 
-pub(crate) fn handler(ctx: &mut Context<ReadProposalsV1>, args: ReadProposalsV1Args<'_>) -> Result<()> {
+/// The outputs of an instruction version. V2 reads the clock for the time lock.
+pub(crate) enum Outputs {
+    V1,
+    V2(Clock),
+}
+
+pub(crate) fn handler(
+    ctx: &mut Context<ReadProposalsV1>,
+    args: ReadProposalsV1Args<'_>,
+    outputs: Outputs,
+) -> Result<()> {
     let remaining = ctx.remaining_accounts();
     let mut build = Build::new(ctx.program_id, <ReadProposalsV1 as TryAccounts>::HEADER_SIZE, &remaining, args.bumps)?;
     let multisig = ctx.accounts.multisig.account();
 
-    finish(read_proposals(&mut build, multisig.address(), &multisig.try_borrow()?), build)
+    finish(read_proposals(&mut build, multisig.address(), &multisig.try_borrow()?, outputs), build)
 }
 
 /// An open proposal, as the outputs list it.
@@ -51,11 +63,18 @@ struct Open {
     index: u64,
     status: &'static str,
     approved: Vec<[u8; 32]>,
+    rejected: Vec<[u8; 32]>,
+    approved_at: Option<i64>,
     transaction: Address,
     change: String,
 }
 
-fn read_proposals(build: &mut Build<'_>, multisig: &Address, data: &[u8]) -> core::result::Result<(), Stop> {
+fn read_proposals(
+    build: &mut Build<'_>,
+    multisig: &Address,
+    data: &[u8],
+    outputs: Outputs,
+) -> core::result::Result<(), Stop> {
     let settings = Settings::read(data)?;
     let first = settings.transaction_index.saturating_sub(PROPOSAL_WINDOW).saturating_add(1);
     let indexes: Vec<u64> = (first..=settings.transaction_index).collect();
@@ -74,7 +93,13 @@ fn read_proposals(build: &mut Build<'_>, multisig: &Address, data: &[u8]) -> cor
         .map(|(index, [proposal, transaction])| open_proposal(*index, proposal, transaction, stale_index))
         .collect::<core::result::Result<Vec<_>, ProgramError>>()?;
 
-    write_outputs(build, &open.into_iter().flatten().collect::<Vec<_>>())
+    let open = open.into_iter().flatten().collect::<Vec<_>>();
+    write_outputs(build, &open)?;
+
+    match outputs {
+        Outputs::V1 => Ok(()),
+        Outputs::V2(clock) => write_vote_outputs(build, &open, &settings, &clock),
+    }
 }
 
 /// The proposal and the transaction at `index`, in that order.
@@ -126,7 +151,15 @@ fn open_proposal(
         _ => "active",
     };
 
-    Ok(Some(Open { index, status, approved: read.approved.to_vec(), transaction: *transaction.address(), change }))
+    Ok(Some(Open {
+        index,
+        status,
+        approved: read.approved.to_vec(),
+        rejected: read.rejected.to_vec(),
+        approved_at: read.status_since.filter(|_| read.status == APPROVED),
+        transaction: *transaction.address(),
+        change,
+    }))
 }
 
 /// The outputs in the interface's order: the indexes, the statuses, each proposal's count of
@@ -152,6 +185,34 @@ fn write_outputs(build: &mut Build<'_>, open: &[Open]) -> core::result::Result<(
 
     build.output_count(open.len())?;
     open.iter().try_for_each(|proposal| build.output_bytes(proposal.change.as_bytes()))?;
+
+    Ok(())
+}
+
+/// The V2 outputs after the V1 outputs: each proposal's count of rejections, the rejecters of every
+/// proposal in order, and whether each proposal is approved and past its time lock.
+fn write_vote_outputs(
+    build: &mut Build<'_>,
+    open: &[Open],
+    settings: &Settings<'_>,
+    clock: &Clock,
+) -> core::result::Result<(), Stop> {
+    build.output_count(open.len())?;
+    for proposal in open {
+        let count = u16::try_from(proposal.rejected.len()).map_err(|_| Refusal::BadAccount)?;
+        build.output(&count.to_le_bytes());
+    }
+
+    build.output_count(open.iter().map(|proposal| proposal.rejected.len()).sum())?;
+    open.iter().flat_map(|proposal| &proposal.rejected).for_each(|rejecter| build.output(rejecter));
+
+    build.output_count(open.len())?;
+    for proposal in open {
+        let executable = proposal.approved_at.is_some_and(|approved_at| {
+            clock.unix_timestamp.saturating_sub(approved_at) >= i64::from(settings.time_lock)
+        });
+        build.output(&[u8::from(executable)]);
+    }
 
     Ok(())
 }

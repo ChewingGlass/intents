@@ -178,6 +178,7 @@ pub struct Proposal<'d> {
     pub status: u8,
     pub status_since: Option<i64>,
     pub approved: &'d [[u8; 32]],
+    pub rejected: &'d [[u8; 32]],
 }
 
 impl<'d> Proposal<'d> {
@@ -192,8 +193,9 @@ impl<'d> Proposal<'d> {
         };
         reader.byte()?;
         let approved = reader.list(32)?.as_chunks::<32>().0;
+        let rejected = reader.list(32)?.as_chunks::<32>().0;
 
-        Ok(Self { multisig, transaction_index, status, status_since, approved })
+        Ok(Self { multisig, transaction_index, status, status_since, approved, rejected })
     }
 }
 

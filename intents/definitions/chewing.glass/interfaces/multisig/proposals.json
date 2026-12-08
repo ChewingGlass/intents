@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/multisig.proposals",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.proposals": ["1.0.3"]
+      "chewing.glass/squads.v4.proposals": ["1.1.0"]
     }
   },
   "read": true,
@@ -19,7 +19,10 @@
     { "name": "approvalCounts", "type": { "array": "u16" } },
     { "name": "approvers", "type": { "array": "address" } },
     { "name": "transactions", "type": { "array": "address" } },
-    { "name": "changes", "type": { "array": "string" } }
+    { "name": "changes", "type": { "array": "string" } },
+    { "name": "rejectionCounts", "type": { "array": "u16" } },
+    { "name": "rejecters", "type": { "array": "address" } },
+    { "name": "executable", "type": { "array": "bool" } }
   ],
   "display": "Open proposals of multisig {inputs.multisig}",
   "postConditions": []

@@ -46,6 +46,17 @@ pub fn approve(multisig: &Address, index: u64, member: &Address) -> Result<Instr
     Ok(instruction("proposal_approve", &[0], accounts))
 }
 
+/// A vote against the proposal of the multisig's transaction at `index`.
+pub fn reject(multisig: &Address, index: u64, member: &Address) -> Result<Instruction, String> {
+    let accounts = vec![
+        readonly(multisig),
+        meta(member, AccountRole::WritableSigner),
+        writable(&proposal_address(multisig, index)?),
+    ];
+
+    Ok(instruction("proposal_reject", &[0], accounts))
+}
+
 pub(crate) fn instruction(name: &str, args: &[u8], accounts: Vec<AccountMeta>) -> Instruction {
     Instruction { program: SQUADS_PROGRAM, accounts, data: [&instruction_discriminator(name)[..], args].concat() }
 }

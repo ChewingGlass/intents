@@ -15,7 +15,7 @@ pub use addresses::{
     ephemeral_signer_address, multisig_address, program_config_address, proposal_address, transaction_address,
     vault_address,
 };
-pub use instructions::{approve, create_multisig, Member};
+pub use instructions::{approve, create_multisig, reject, Member};
 pub use state::{transaction_index, treasury};
 pub use vault::{execute, VaultTransaction};
 

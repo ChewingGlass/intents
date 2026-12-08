@@ -11,6 +11,7 @@ use sdp_intents_squads::{self as squads, VaultTransaction, ALL_PERMISSIONS};
 use common::{debug, send, solana, spec, squad, Squad};
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+const TIME_LOCK_OFFSET: usize = 8 + 32 + 32 + 2;
 
 fn definition(path: &str) -> Result<String, String> {
     std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).map_err(debug)
@@ -81,7 +82,7 @@ fn reads_the_members_the_threshold_and_vault_0() {
 }
 
 #[test]
-fn lists_the_open_proposals_with_their_approvals_and_changes() {
+fn lists_open_proposals_with_votes_changes_and_execution_readiness() {
     let mut squad = squad(2).unwrap();
     let member = squad.members[0].insecure_clone();
     let proposer = spec(&member.pubkey());
@@ -92,6 +93,8 @@ fn lists_the_open_proposals_with_their_approvals_and_changes() {
     let approve = squads::approve(&squad.multisig, 1, &proposer).unwrap();
     send(&mut squad.svm, &member, &[approve], &[&member]).unwrap();
     propose_threshold(&mut squad, &member, 2).unwrap();
+    let reject = squads::reject(&squad.multisig, 2, &proposer).unwrap();
+    send(&mut squad.svm, &member, &[reject], &[&member]).unwrap();
 
     let outputs = read_multisig(&squad, "proposals", &member).unwrap();
     let mut read = Outputs(&outputs);
@@ -104,7 +107,18 @@ fn lists_the_open_proposals_with_their_approvals_and_changes() {
     assert_eq!(read.list::<32>().unwrap(), [proposer.0]);
     assert_eq!(read.list::<32>().unwrap(), transactions);
     assert_eq!(read.strings().unwrap(), ["", "set the threshold to 2"]);
+    assert_eq!(read.list::<2>().unwrap(), [0u16.to_le_bytes(), 1u16.to_le_bytes()]);
+    assert_eq!(read.list::<32>().unwrap(), [proposer.0]);
+    assert_eq!(read.list::<1>().unwrap(), [[1], [0]]);
     assert!(read.0.is_empty());
+
+    let multisig = solana(&squad.multisig);
+    let mut account = squad.svm.get_account(&multisig).unwrap();
+    let time_lock = account.data.get_mut(TIME_LOCK_OFFSET..).and_then(<[u8]>::first_chunk_mut::<4>).unwrap();
+    *time_lock = 60u32.to_le_bytes();
+    squad.svm.set_account(multisig, account).unwrap();
+    let locked = read_multisig(&squad, "proposals", &member).unwrap();
+    assert_eq!(locked.last_chunk::<2>(), Some(&[0, 0]));
 }
 
 /// A transaction that no intent proposed holds no stored check, so the read has no intent to give.
