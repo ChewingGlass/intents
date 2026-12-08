@@ -194,9 +194,35 @@ function listHit(step: SlotStep, first: Hit, words: Word[], at: number, slot: Sl
   return listHit(step, joined, words, at, slot);
 }
 
-/// The hit of the step, with every value of a list.
-const stepHit = (step: SlotStep, hit: Hit, words: Word[], at: number, slot: SlotContext) =>
-  step.type.list ? listHit(step, hit, words, at, slot) : hit;
+/// A text slot that ends the command takes each word up to an option's words, so a memo of several
+/// words needs no quotes. A comma between two of its words stays in the text.
+function textHit(words: Word[], at: number, phrase: Action["phrase"]): Hit {
+  const end = words.findIndex(
+    (_, index) => index > at && optionAt(phrase.options, words, index) !== undefined
+  );
+  const text = words.slice(at, end === -1 ? words.length : end);
+  const value = text
+    .map((word, index) => `${index === 0 ? "" : word.commaBefore ? ", " : " "}${word.value}`)
+    .join("");
+
+  return { length: text.length, value };
+}
+
+/// The hit of the step, with every value of a list, and every word of a text that ends the command.
+/// Any other text slot takes one word, which quotes can make several.
+function stepHit(
+  step: SlotStep,
+  hit: Hit,
+  words: Word[],
+  at: number,
+  slot: SlotContext,
+  endsCommand: boolean
+): Hit {
+  if (step.type.list) return listHit(step, hit, words, at, slot);
+  if (step.type.kind === "string" && endsCommand) return textHit(words, at, slot.action.phrase);
+
+  return hit;
+}
 
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   const placed = place(walk, words, at, slot);
@@ -207,7 +233,8 @@ function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
 
   const { step, index } = placed;
   const here = { ...slot, values: walk.values };
-  const hit = step.kind === "slot" ? stepHit(step, placed.hit, words, at, here) : placed.hit;
+  const last = index === slot.action.phrase.steps.length - 1;
+  const hit = step.kind === "slot" ? stepHit(step, placed.hit, words, at, here, last) : placed.hit;
   const role: Role = step.kind === "word" ? { kind: "word" } : { kind: "slot", key: step.key };
   const values = step.kind === "slot" ? { ...walk.values, [step.key]: hit.value } : walk.values;
   const roles = [...walk.roles, ...Array.from({ length: hit.length }, () => role)];
@@ -238,9 +265,10 @@ function walkOption(walk: Walk, words: Word[], at: number, option: OptionStep, s
   const none = typed.toLowerCase() === "none";
   const here = { ...slot, values: walk.values };
   const typedHit = exactHit(option.slot, words, valueAt, here) ?? { length: 1, value: typed };
+  const templateDone = walk.next >= slot.action.phrase.steps.length;
   const hit = none
     ? { length: 1, value: "" }
-    : stepHit(option.slot, typedHit, words, valueAt, here);
+    : stepHit(option.slot, typedHit, words, valueAt, here, templateDone);
   const valueRole: Role = { kind: "slot", key: option.slot.key };
   const valueRoles = Array.from({ length: hit.length }, () => valueRole);
   const values = { ...walk.values, [option.slot.key]: hit.value };

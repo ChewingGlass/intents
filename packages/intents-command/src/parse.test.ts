@@ -130,6 +130,29 @@ describe("parse", () => {
     });
   });
 
+  it("reads every word of a text that ends the command, up to an option", () => {
+    const memo = (text: string) => read(text).values.memo;
+    const roles = (text: string) => read(text).roles.map((role) => role.kind);
+
+    expect(memo("send 1 sol to bob memo hello there")).toBe("hello there");
+    expect(roles("send 1 sol to bob memo hello there")).not.toContain("extra");
+    expect(memo("send 1 sol to bob memo rent for may, june")).toBe("rent for may, june");
+    expect(memo('send 1 sol to bob memo "hello there"')).toBe("hello there");
+    expect(read("send 1 sol to bob memo hello there via x").values).toMatchObject({
+      memo: "hello there",
+      "@via": "x",
+    });
+  });
+
+  it("reads one word of a text before the template ends, or one quoted word", () => {
+    expect(read('send memo "hi there" 1 sol to bob').values).toMatchObject({
+      memo: "hi there",
+      amount: "1",
+      to: "bob",
+    });
+    expect(read("send memo hi 1 sol to bob").values).toMatchObject({ memo: "hi", amount: "1" });
+  });
+
   it("reads the longest option name, so token b is not token", () => {
     // biome-ignore lint/security/noSecrets: a public devnet address.
     const position = "G7atc7TrEqZ68zH9nka8WWmr3A8rVt6oXNYH86W42N7r";
