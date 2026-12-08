@@ -55,7 +55,7 @@ async function send({ request = transfer, edit = (call) => call, signer = ownerK
   started ??= await call(SERVICE, "/v1/intents", { ...request, wallet: { address: bunker.vault, type: "bunker" } });
   const [step] = started.next.steps;
   const progress = structuredClone(started.progress);
-  const text = progress.steps[step.name].text;
+  const text = progress.steps[step.name].attempt.value;
   text.call = edit(text.call);
   progress.signer = { bunker: signer.address };
   const signature = await signer.signText(text.call.text);

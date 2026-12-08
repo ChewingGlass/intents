@@ -45,7 +45,7 @@ async function transaction(source = request, age = 0) {
   const [step] = started.next.steps;
   const progress = structuredClone(started.progress);
   progress.execution = { type: "wallet" };
-  const callData = progress.steps[step.name].text.call;
+  const callData = progress.steps[step.name].attempt.value.call;
   if (age !== 0) {
     const instruction = callData.instructions.at(-1);
     const bytes = Buffer.from(instruction.data, "base64");

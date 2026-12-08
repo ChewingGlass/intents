@@ -83,8 +83,8 @@ async function prepare(edit = () => {}, source = request, renderText = (text) =>
   const progress = structuredClone(started.progress);
   // Adversarial tests obtain bytes without asking continue to submit them.
   progress.execution = { type: "wallet" };
-  progress.steps[step.name].text.call.text = text;
-  edit(progress.steps[step.name].text.call);
+  progress.steps[step.name].attempt.value.call.text = text;
+  edit(progress.steps[step.name].attempt.value.call);
   const answer = await call(SERVICE, "/v1/intents/continue", { progress, signatures: [signature] });
 
   return { text, transaction: answer.next.steps[0].transaction };
@@ -410,7 +410,7 @@ longRequest.intents = [{
 const longStarted = await call(SERVICE, "/v1/intents", longRequest);
 const [longStep] = longStarted.next.steps;
 expect(Buffer.byteLength(longStep.text) > 1024, "the readable message exceeds the CPI return-data limit");
-const longCall = longStarted.progress.steps[longStep.name].text.call.instructions.at(-1);
+const longCall = longStarted.progress.steps[longStep.name].attempt.value.call.instructions.at(-1);
 expect(labeledKeys.every((key) => longCall.accounts.some((account) => account.address === key.address)),
   "public-key array inputs use the account table");
 const longSignature = await owner.signText(longStep.text);
