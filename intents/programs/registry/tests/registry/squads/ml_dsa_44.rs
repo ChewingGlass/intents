@@ -20,20 +20,20 @@ use crate::svm::units_consumed;
 use sdp_intents_check_call::bunker::execute_accounts::OWNER_KEY;
 const FEE: u64 = 1_000_000;
 
-struct KeyOwner {
+pub(super) struct KeyOwner {
     public_key: [u8; 1_312],
     signing_key: ml_dsa_44::PrivateKey,
 }
 
 impl KeyOwner {
     /// A fixed seed, so that each run measures the same key. It is a test fixture only.
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (public_key, signing_key) = ml_dsa_44::KG::keygen_from_seed(&[42; 32]);
 
         Self { public_key: public_key.into_bytes(), signing_key }
     }
 
-    fn owner(&self) -> sdp_intents_spec::Address {
+    pub(super) fn owner(&self) -> sdp_intents_spec::Address {
         sdp_intents_spec::Address(anchor_lang::sha256(&self.public_key))
     }
 
@@ -70,7 +70,7 @@ impl KeyOwner {
             .collect())
     }
 
-    fn sign(&self, text: &str) -> Result<[u8; 2_420], Failure> {
+    pub(super) fn sign(&self, text: &str) -> Result<[u8; 2_420], Failure> {
         self.signing_key.try_sign_with_seed(&[7; 32], text.as_bytes(), &[]).map_err(|error| failure(error.to_owned()))
     }
 }
@@ -78,7 +78,7 @@ impl KeyOwner {
 /// The multisig of [`setup`] with the vault of the ML-DSA-44 owner's bunker as its voter. The
 /// relayer registers the key, opens the bunker with the owner's signature of the open text, and
 /// registers its wallet.
-fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setup, Keypair), Failure> {
+pub(super) fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setup, Keypair), Failure> {
     let addresses = bunker_call::addresses(&owner.owner()).map_err(failure)?;
     let mut setup = setup(&solana(&addresses.vault), permissions)?;
     setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
@@ -98,7 +98,7 @@ fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setup, Keypair)
     Ok((setup, relayer))
 }
 
-fn state<'a>(setup: &Setup, owner: &'a sdp_intents_spec::Address) -> Result<BunkerState<'a>, Failure> {
+pub(super) fn state<'a>(setup: &Setup, owner: &'a sdp_intents_spec::Address) -> Result<BunkerState<'a>, Failure> {
     let bunker = bunker_call::addresses(owner).map_err(failure)?.bunker;
 
     Ok(BunkerState {

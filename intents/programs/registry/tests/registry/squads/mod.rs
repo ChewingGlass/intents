@@ -24,6 +24,7 @@ mod relay_fee;
 mod release;
 mod scope;
 mod scratch;
+mod signature_buffer;
 mod token2022;
 
 use anchor_lang::Address;

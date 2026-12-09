@@ -188,7 +188,11 @@ fn a_version_account_that_the_registry_does_not_own_never_passes() {
 /// The implementation version account of the execute, at the check's sixth account.
 fn version_account(call: &BunkerCall) -> Result<sdp_intents_spec::Address, Failure> {
     let execute = call.instructions.last().ok_or_else(|| failure("no execute".to_owned()))?;
-    execute.accounts.get(4 + 5).map(|meta| meta.address).ok_or_else(|| failure("no version".to_owned()))
+    execute
+        .accounts
+        .get(bunker_call::execute_accounts::UNPAID_CHECK + 4)
+        .map(|meta| meta.address)
+        .ok_or_else(|| failure("no version".to_owned()))
 }
 
 fn replace_account(call: &mut BunkerCall, from: &sdp_intents_spec::Address, to: &sdp_intents_spec::Address) {

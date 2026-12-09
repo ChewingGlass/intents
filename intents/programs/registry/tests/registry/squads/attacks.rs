@@ -202,7 +202,7 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
         &issued_at.to_le_bytes(),
         &[0],
         &nonce.value,
-        &bunker_call::TextSignature::ed25519_text(&signature).tail().map_err(failure)?,
+        &bunker_call::TextSignature::ed25519_text(&signature).execute_tail().map_err(failure)?,
     ]
     .concat();
     let fixed = [
@@ -213,6 +213,7 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
             address: bunker_call::wallet_lookup_address(&addresses.vault).map_err(failure)?,
             role: AccountRole::Readonly,
         },
+        AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
         AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
     ];
 

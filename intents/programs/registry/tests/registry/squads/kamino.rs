@@ -19,13 +19,13 @@ const SYSTEM_PROGRAM: Address = Address::from_str_const("11111111111111111111111
 const USDC: Address = Address::from_str_const("EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v");
 const UNIT: u64 = 1_000_000;
 /// What each proposal moves: 50 USDC, 0.05 SOL, or 50 collateral tokens.
-const AMOUNT: u64 = 50 * UNIT;
+pub(super) const AMOUNT: u64 = 50 * UNIT;
 const SLOTS_BETWEEN: u64 = 1_000;
 /// The rent of the vault's new collateral account, which the vault funds.
 const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
 
 /// A reserve of the main market, and the implementations that deposit and withdraw its asset.
-struct Lend {
+pub(super) struct Lend {
     accounts: &'static str,
     reserve: Address,
     asset: Address,
@@ -37,7 +37,7 @@ struct Lend {
 /// What a proposal states: a deposit of an amount of the asset, or a withdrawal of an amount of
 /// shares.
 #[derive(Clone, Copy)]
-enum Move {
+pub(super) enum Move {
     Deposit,
     Withdraw,
 }
@@ -51,7 +51,7 @@ impl Move {
     }
 }
 
-const USDC_LEND: Lend = Lend {
+pub(super) const USDC_LEND: Lend = Lend {
     accounts: include_str!("../../../../kamino-builder/fixtures/lend-accounts.json"),
     reserve: Address::from_str_const("D6q6wuQSrifJKZYpR1M8R4YawnLDtDsMmWM1NbBmgJ59"),
     asset: USDC,
@@ -95,7 +95,7 @@ impl Lend {
     }
 
     /// The catalog that holds the stated intent's documents.
-    fn catalog(&self, setup: &Setup, step: Move) -> Result<Catalog, Failure> {
+    pub(super) fn catalog(&self, setup: &Setup, step: Move) -> Result<Catalog, Failure> {
         let [interface, implementation] = self.texts(step)?;
         let mut catalog = catalog(&setup.organization);
         catalog.compile_interface(&interface).map_err(report)?;
@@ -111,7 +111,7 @@ impl Lend {
         compile(&setup.organization, &interface, &implementation, &intent, owner)
     }
 
-    fn stated(&self, step: Move, owner: &Address, amount: u64) -> String {
+    pub(super) fn stated(&self, step: Move, owner: &Address, amount: u64) -> String {
         stated_text(step.interface(), self.implementation(step), &self.inputs(step, owner, amount))
     }
 
@@ -128,6 +128,14 @@ impl Lend {
 /// the withdrawal published and approved.
 fn kamino_setup(lend: &Lend) -> Result<(Setup, Keypair), Failure> {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS)?;
+    load_lend(&mut setup, lend)?;
+
+    Ok((setup, member))
+}
+
+/// Loads Kamino Lend and its builder, publishes the deposit and the withdrawal, and funds the
+/// multisig's vault.
+pub(super) fn load_lend(setup: &mut Setup, lend: &Lend) -> Result<(), Failure> {
     let debug = |error: &dyn core::fmt::Debug| failure(format!("{error:?}"));
     let klend = fixture_program(KAMINO_FIXTURES, "klend.so").map_err(failure)?;
     setup.svm.add_program(KAMINO_BUILDER_PROGRAM, KAMINO_BUILDER).map_err(|error| debug(&error))?;
@@ -145,11 +153,9 @@ fn kamino_setup(lend: &Lend) -> Result<(Setup, Keypair), Failure> {
     }
 
     let vault = setup.vault;
-    lend.fund(&mut setup, &vault, 1_000 * UNIT)?;
+    lend.fund(setup, &vault, 1_000 * UNIT)?;
     let collateral = associated_token_account(&vault, &lend.collateral_mint);
-    set_token_account(&mut setup.svm, &collateral, &lend.collateral_mint, &vault, 100 * UNIT)?;
-
-    Ok((setup, member))
+    set_token_account(&mut setup.svm, &collateral, &lend.collateral_mint, &vault, 100 * UNIT)
 }
 
 /// Another wallet deposits `amount` into the reserve directly.
