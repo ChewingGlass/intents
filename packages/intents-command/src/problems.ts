@@ -15,7 +15,7 @@ import {
   type SlotContext,
 } from "./choices";
 import type { CommandContext } from "./context";
-import { lookupFor, lookupReads } from "./lookups";
+import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
 import { sendsMint, spendsAmount } from "./outflows";
 import type { Parsed, Role } from "./parse";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
@@ -44,15 +44,16 @@ export function baseUnits(amount: string, decimals: number): bigint | null {
 }
 
 /// Why `all` counts no holding: the lookup that names the mint is loading or failed, or the acting
-/// address holds none of it.
+/// address holds none of it. A lookup whose inputs the command does not hold yet is no problem yet.
 function allProblem(held: Holding | undefined, slot: SlotContext): string | null {
   if (held !== undefined) return null;
 
   const reads = lookupReads(slot.action).map((read) => words(read.name));
   const lookup = reads.length === 0 ? undefined : lookupFor(slot);
+  const unbound = unboundLookupInputs(slot.action, slot.values).length > 0;
   switch (lookup?.kind) {
     case "loading":
-      return `all waits for the ${reads.join(" and ")} read`;
+      return unbound ? null : `all waits for the ${reads.join(" and ")} read`;
     case "failed":
       return lookup.message;
     case "found":

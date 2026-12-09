@@ -2,6 +2,7 @@
 // that the person has not reached. It is not actionable when it names the wallet's internals, or
 // gives advice that leads nowhere. A dead end is a rest where no row and no slot leads forward.
 
+import { unboundLookupInputs } from "#/lookups";
 import type { Action } from "#/model/actions";
 import type { SlotStep } from "#/model/grammar";
 import type { SlotKind } from "#/model/slot-type";
@@ -168,4 +169,11 @@ export function wrongKind(hint: Hint, parsed: Parsed): string | null {
   return plain.length === 0
     ? null
     : `the ${slot.label} slot offers ${plain[0]?.label} as a ${kind}`;
+}
+
+/// Whether a problem waits for a read whose inputs the person has not typed yet.
+export function waitsUnreached(message: string, parsed: Parsed): boolean {
+  if (parsed.action === null || !message.includes("waits for the")) return false;
+
+  return unboundLookupInputs(parsed.action, parsed.values).length > 0;
 }

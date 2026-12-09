@@ -45,6 +45,15 @@ export function lookupBoundInputs(action: Action): string[] {
   return [...new Set(bound)];
 }
 
+/// The bound inputs that the person types, and that the command does not hold yet.
+export function unboundLookupInputs(action: Action, values: Readonly<Record<string, string>>) {
+  const typed = new Set([
+    ...action.phrase.steps.flatMap((step) => (step.kind === "slot" ? [step.key] : [])),
+    ...action.phrase.options.map((option) => option.slot.key),
+  ]);
+  return lookupBoundInputs(action).filter((key) => typed.has(key) && (values[key] ?? "") === "");
+}
+
 export function lookupKey(
   action: Action | null,
   values: Readonly<Record<string, string>>,

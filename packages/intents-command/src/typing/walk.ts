@@ -20,6 +20,7 @@ import {
   reached,
   refusedAll,
   silentEmpty,
+  waitsUnreached,
   wrongKind,
 } from "./verdicts";
 
@@ -154,7 +155,9 @@ class Walker {
     const typing = hint.active?.kind === "slot" ? hint.active.key : null;
     const lines = problemLines(parsed, this.context, planProblemOf(this.session.preview), typing);
     const problems = lines.map((line): SeenProblem => {
-      const premature = line.key !== null && !reached(line.key, parsed, hint.active);
+      const premature =
+        line.key !== null &&
+        (!reached(line.key, parsed, hint.active) || waitsUnreached(line.message, parsed));
       const why = notActionable(line.label, line.message);
       const verdict = premature ? "premature" : why === null ? "shown" : `notActionable: ${why}`;
       if (rest && premature) this.fail("premature", line.text);
