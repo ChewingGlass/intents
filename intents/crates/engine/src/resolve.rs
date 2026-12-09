@@ -250,7 +250,7 @@ impl<C: Chain> Context<'_, C> {
 
                 self.program_address(&pda::ata_seeds(&owner, &mint, &token_program), &ASSOCIATED_TOKEN_PROGRAM, index)
             }
-            AddressSource::HasOne { account, owner, offset } => {
+            AddressSource::AccountBytes { account, owner, offset } => {
                 let data = self.account_data(account, owner)?;
                 let bytes = data.get(usize::from(offset)..).and_then(<[u8]>::first_chunk::<32>);
 
@@ -275,7 +275,7 @@ impl<C: Chain> Context<'_, C> {
                 pda::find(parts, self.address(program)?).map(|found| found.address).ok_or(EngineError::BadName)
             }
             AddressSource::Value(value) => self.address(value).copied(),
-            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::HasOne { .. } => {
+            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::AccountBytes { .. } => {
                 Err(EngineError::BadName)
             }
         }
@@ -353,7 +353,7 @@ mod tests {
     "accounts": [
       {{ "name": "from", "address": "{{inputs.from}}", "signer": true }},
       {{ "name": "vault", "address": "{VAULT}" }},
-      {{ "name": "authority", "address": {{ "hasOne": {{ "account": "{{accounts.vault}}", "owner": "{VAULT_PROGRAM}", "offset": "8" }} }} }},
+      {{ "name": "authority", "address": {{ "read": {{ "account": "{{accounts.vault}}", "owner": "{VAULT_PROGRAM}", "offset": "8" }} }} }},
       {{ "name": "authorityAta", "writable": true,
          "address": {{ "ata": {{ "owner": "{{accounts.authority}}", "mint": "{{inputs.mint}}", "tokenProgram": "{TOKEN_PROGRAM}" }} }} }},
       {{ "name": "receipt", "writable": true,
@@ -381,7 +381,7 @@ mod tests {
     }
 
     #[test]
-    fn a_has_one_waits_for_one_fetch() {
+    fn an_account_bytes_address_waits_for_one_fetch() {
         let documents = Compiled::compile(&vault_implementation(), &vault_intent());
         let authority = address(TO);
         let mut source = MapChain::default();
@@ -404,7 +404,7 @@ mod tests {
     }
 
     #[test]
-    fn a_read_joins_the_fetch_of_the_has_one() {
+    fn a_read_joins_the_fetch_of_the_account_bytes_address() {
         let mint = r#"{ "name": "mint", "address": "{inputs.mint}" },
       { "name": "vault","#;
         let read = format!(
@@ -426,7 +426,7 @@ mod tests {
     }
 
     #[test]
-    fn a_has_one_refuses_an_account_of_another_owner() {
+    fn an_account_bytes_address_refuses_an_account_of_another_owner() {
         let documents = Compiled::compile(&vault_implementation(), &vault_intent());
         let mut recipe = documents.recipe().unwrap();
         let mut chain = MapChain::default();

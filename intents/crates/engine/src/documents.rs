@@ -248,7 +248,7 @@ impl<'a> Documents<'a> {
                 AddressSource::Ata { owner, mint, token_program } => {
                     [owner, mint, token_program].into_iter().for_each(|value| used.add(value))
                 }
-                AddressSource::Static { .. } | AddressSource::HasOne { .. } => {}
+                AddressSource::Static { .. } | AddressSource::AccountBytes { .. } => {}
             }
         }
 

@@ -7,7 +7,7 @@
 //! 1. [`Recipe::parse`] checks that the intent fits the interface and the implementation.
 //! 2. [`Recipe::resolve`] derives each account address and checks the owner hints. It returns
 //!    [`Resolution::Missing`] with every account whose data the next step needs. The service fetches
-//!    those in one call and resolves again, once for each `hasOne` level.
+//!    those in one call and resolves again, once for each `read` address level.
 //! 3. [`Recipe::instructions`] yields the instructions of a static recipe. [`Recipe::builder_call`]
 //!    gives the call of a program recipe, with the accounts that the builder asked for in earlier
 //!    rounds. The data borrows from the documents and the chain.

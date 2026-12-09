@@ -21,8 +21,8 @@
       { "name": "reserve", "address": "{inputs.vault}" },
       { "name": "owner", "address": "{inputs.owner}" },
       { "name": "asset", "address": "{inputs.asset}" },
-      { "name": "tokenProgram", "address": { "hasOne": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "408" } } },
-      { "name": "shareMint", "address": { "hasOne": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "2560" } } },
+      { "name": "tokenProgram", "address": { "read": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "408" } } },
+      { "name": "shareMint", "address": { "read": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "2560" } } },
       { "name": "ownerAssetAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "So11111111111111111111111111111111111111112", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } },
       { "name": "ownerShareAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.shareMint}", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } }
     ],

@@ -98,7 +98,7 @@ impl Implementation<'_> {
         for account in self.accounts()? {
             public |= match account.address()? {
                 AddressSource::Value(value) => bit(value)?,
-                AddressSource::Static { .. } | AddressSource::HasOne { .. } => 0,
+                AddressSource::Static { .. } | AddressSource::AccountBytes { .. } => 0,
                 AddressSource::Pda { program, seeds } => bit(program)? | inputs_of(self.seeds(seeds)?)?,
                 AddressSource::Ata { owner, mint, token_program } => bit(owner)? | bit(mint)? | bit(token_program)?,
             };

@@ -50,7 +50,7 @@
         { "value": "fee_config", "encoding": "utf8" },
         { "value": "{accounts.pump}", "encoding": "address" }
       ] } } },
-      { "name": "buybackFeeRecipient", "writable": true, "address": { "hasOne": { "account": "{accounts.global}", "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", "offset": "741" } } },
+      { "name": "buybackFeeRecipient", "writable": true, "address": { "read": { "account": "{accounts.global}", "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P", "offset": "741" } } },
       { "name": "mayhemParams", "address": { "pda": { "program": "{accounts.mayhem}", "seeds": [
         { "value": "global-params", "encoding": "utf8" }
       ] } } },

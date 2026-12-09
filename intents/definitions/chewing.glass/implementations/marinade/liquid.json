@@ -22,8 +22,8 @@
       { "name": "systemProgram", "address": "11111111111111111111111111111111" },
       { "name": "tokenProgram", "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
       { "name": "state", "address": "{inputs.pool}", "writable": true },
-      { "name": "msolMint", "writable": true, "address": { "hasOne": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "8" } } },
-      { "name": "liqPoolMsolLeg", "writable": true, "address": { "hasOne": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "420" } } },
+      { "name": "msolMint", "writable": true, "address": { "read": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "8" } } },
+      { "name": "liqPoolMsolLeg", "writable": true, "address": { "read": { "account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "420" } } },
       { "name": "liqPoolSolLeg", "writable": true, "address": { "pda": { "program": "{accounts.marinadeProgram}", "seeds": [
         { "value": "{inputs.pool}", "encoding": "address" },
         { "value": "liq_sol", "encoding": "utf8" }

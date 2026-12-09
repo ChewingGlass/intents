@@ -22,7 +22,7 @@ use crate::lint::Outcome;
 use crate::output::Format;
 use crate::tree::Tree;
 
-/// The most account reads that resolving one bound output takes, one for each `hasOne` level.
+/// The most account reads that resolving one bound output takes, one for each `read` address level.
 const MAX_RESOLVE_ROUNDS: usize = 6;
 
 #[derive(clap::Args)]

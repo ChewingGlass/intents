@@ -21,7 +21,7 @@ use crate::error::ServiceError;
 use crate::listing::RegistryListing;
 use crate::registry::{catalog, first_finding, pick, released, Document, IndexKey, Registry, VersionChoice};
 
-/// An implementation has at most 4 `hasOne` levels, and the hints can need one more read.
+/// An implementation has at most 4 `read` address levels, and the hints can need one more read.
 const MAX_RESOLVE_ROUNDS: usize = 6;
 
 struct Request {

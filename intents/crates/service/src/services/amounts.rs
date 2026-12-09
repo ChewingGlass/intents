@@ -14,7 +14,7 @@ use serde_json::Value;
 
 use crate::ServiceError;
 
-/// The most account reads that resolving one bound output takes, one for each `hasOne` level.
+/// The most account reads that resolving one bound output takes, one for each `read` address level.
 const MAX_RESOLVE_ROUNDS: usize = 6;
 
 /// `request` with each `{ "decimal": … }` amount in the base units of its mint. `payers` are the

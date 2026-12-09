@@ -171,7 +171,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// Derives every address that the chain's data allows, and checks the owner hints. `Missing`
-    /// holds every account whose data the next step needs: one `hasOne` level, the resolved `read`
+    /// holds every account whose data the next step needs: one `read` address level, the resolved `read`
     /// accounts, and the hint accounts.
     ///
     /// The service fetches them in one call, with every resolved account that its cache does not

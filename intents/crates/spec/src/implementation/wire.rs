@@ -54,7 +54,7 @@ wire_code! {
         Static = 2,
         Pda = 3,
         Ata = 4,
-        HasOne = 5,
+        AccountBytes = 5,
     }
 }
 

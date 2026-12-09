@@ -90,7 +90,7 @@ impl Implementation<'_> {
                 self.seeds(seeds)?.iter().try_for_each(|seed| self.check_segment(counts, seed))
             }
             AddressSource::Value(value) => counts.check_value(value),
-            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::HasOne { .. } => {
+            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::AccountBytes { .. } => {
                 Err(SpecError::BadCode)
             }
         }
@@ -218,7 +218,7 @@ impl Implementation<'_> {
             AddressSource::Ata { owner, mint, token_program } => {
                 [owner, mint, token_program].into_iter().try_for_each(|value| earlier.check_value(value))
             }
-            AddressSource::HasOne { account, owner, .. } => {
+            AddressSource::AccountBytes { account, owner, .. } => {
                 check_index(account, position)?;
                 check_index(owner, counts.addresses)
             }
@@ -365,10 +365,10 @@ mod tests {
     }
 
     #[test]
-    fn refuses_a_has_one_that_reads_a_later_account() {
+    fn refuses_an_account_bytes_address_that_reads_a_later_account() {
         let mut fixture = Fixture::system_transfer();
         let first = fixture.accounts.first_mut().unwrap();
-        first.source = AccountSourceKind::HasOne.into();
+        first.source = AccountSourceKind::AccountBytes.into();
         first.payload = [1, 0, 8, 0, 0, 0];
 
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadIndex));

@@ -71,8 +71,8 @@ impl Document<'_, '_> {
                     ("tokenProgram", Value::from(names.value(token_program)?)),
                 ]),
             )]),
-            AddressSource::HasOne { account, owner, offset } => object([(
-                "hasOne",
+            AddressSource::AccountBytes { account, owner, offset } => object([(
+                "read",
                 object([
                     ("account", Value::from(names.account_reference(account)?)),
                     ("owner", Value::from(names.address(owner)?)),

@@ -13,7 +13,7 @@ use sdp_intents_spec::Address;
 use crate::{fresh_address, instructions_only, prepared, ClientError, Prepared};
 /// `getMultipleAccounts` takes at most 100 addresses.
 const MAX_ACCOUNTS_PER_FETCH: usize = 100;
-/// A read takes at most 4 `hasOne` levels and 4 builder rounds, and one fetch of its mints.
+/// A read takes at most 4 `read` address levels and 4 builder rounds, and one fetch of its mints.
 const MAX_READ_ROUNDS: usize = 10;
 
 pub struct Client {
