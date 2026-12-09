@@ -4,10 +4,14 @@ use serde::{Deserialize, Serialize};
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) enum CreateWallet {
-    /// A bunker that is not open yet opens with the owner's `signature` of the open text. A request
-    /// without it gets the text to sign. `ownerKind` is 0 for Ed25519 and 1 for ML-DSA-44.
+    /// The bunker of `createKey` and its default vault. A bunker that is not open yet opens with
+    /// the owner's `signature` of the open text, and the create key signs the open. A request
+    /// without the signature gets the text to sign. `ownerKind` is 0 for Ed25519 and 1 for ML-DSA-44.
+    /// A relayed open answers its message first. The request again with `messageBytes` and the
+    /// create key's base58 `createKeySignature` of it sends the open.
     #[serde(rename_all = "camelCase")]
     Bunker {
+        create_key: String,
         owner: String,
         #[serde(default)]
         owner_kind: u8,
@@ -16,6 +20,8 @@ pub(crate) enum CreateWallet {
         payers: Option<WalletPayers>,
         signature: Option<String>,
         signed_form: Option<serde_json::Value>,
+        message_bytes: Option<String>,
+        create_key_signature: Option<String>,
     },
 }
 

@@ -58,7 +58,7 @@ pub use http::{router, MAX_CONCURRENT_REQUESTS, REQUEST_TIMEOUT};
 pub use listing::RegistryListing;
 pub use metrics::Metrics;
 pub use state::Service;
-pub use wallets::BunkerOwners;
+pub use wallets::BunkerVaults;
 
 use std::sync::Arc;
 type Shared = axum::extract::State<Arc<Service>>;

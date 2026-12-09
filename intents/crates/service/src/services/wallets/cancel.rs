@@ -28,8 +28,9 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: CancelRequest) 
         return Err(invalid("the nonce moved; prepare the cancel again"));
     }
 
+    let kind = identity.owner_key.kind();
     let call =
-        bunker::cancel_call(&identity.owner, identity.owner_key.kind(), &service.cluster, &scope).map_err(invalid)?;
+        bunker::cancel_call(&identity.owner, kind, &identity.addresses, &service.cluster, &scope).map_err(invalid)?;
     let payer = payer(service, authorization.execution, authorization.payers.as_ref())?;
     let Some(signature) = signature else {
         return Ok(json!({ "kind": "sign", "text": call.text, "authorization": authorization }));
@@ -39,9 +40,9 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: CancelRequest) 
     let signed = SignedCall::compile(service, &call, &signature, &payer, authorization.execution).await?;
     match authorization.execution {
         Execution::Relay { .. } => {
-            let bunker = bunker::addresses(&identity.owner).map_err(invalid)?.bunker;
+            let written = vec![identity.addresses.bunker()];
             let signature =
-                crate::kora::submit_owner_call(service, &signed.message, &call, &signature, vec![bunker]).await?;
+                crate::kora::submit_owner_call(service, &signed.message, &call, &signature, written).await?;
 
             Ok(json!({ "kind": "done", "signature": signature, "transaction": null }))
         }

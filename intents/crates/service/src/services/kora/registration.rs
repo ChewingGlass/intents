@@ -79,12 +79,13 @@ impl RegistrationBudget {
         self.sponsorship.covers(setup.owner)?;
 
         let rent = rent_sysvar(service).await?;
-        let costs = RegistrationCosts::read(&rent, setup.opened)?;
+        let costs = RegistrationCosts::read(&rent)?;
         let fee = setup.message.estimated_fee(0);
         let debit = costs
             .bunker
             .checked_add(costs.book)
             .and_then(|rent| rent.checked_add(costs.lookup))
+            .and_then(|rent| rent.checked_add(costs.key_list))
             .and_then(|rent| rent.checked_add(fee))
             .ok_or_else(|| refused("the registration cost overflows"))?;
 
@@ -133,28 +134,31 @@ fn owner_key_rent(rent: &[u8]) -> Result<u64, ServiceError> {
 pub(super) struct Setup<'a> {
     pub(super) message: &'a WireMessage,
     pub(super) owner: &'a Address,
-    pub(super) opened: bool,
 }
 
-/// The rent that a registration costs Kora. An open also writes the vault's book, at most a new one.
+/// The rent that an open costs Kora: the bunker, the vault's book, at most a new one, the default
+/// vault's lookup, and the bunker's entry in the owner's key account. That entry costs at most a new
+/// Ed25519 key account with one entry, which also counts the account's overhead.
 struct RegistrationCosts {
     bunker: u64,
     book: u64,
     lookup: u64,
+    key_list: u64,
 }
 
 impl RegistrationCosts {
-    fn read(rent: &[u8], opened: bool) -> Result<Self, ServiceError> {
+    fn read(rent: &[u8]) -> Result<Self, ServiceError> {
         let price = |len| bunker::rent_exempt(rent, len).ok_or_else(|| refused("the Rent sysvar has an invalid price"));
-        let (bunker, book) = if opened {
-            (0, 0)
-        } else {
-            let len = bunker::bunker_account_len(0).ok_or_else(|| refused("the bunker size is invalid"))?;
+        let bunker = bunker::bunker_account_len(0).ok_or_else(|| refused("the bunker size is invalid"))?;
+        let key_list = bunker::owner_key_len(bunker::OwnerKind::Ed25519, 1)
+            .ok_or_else(|| refused("the key account size is invalid"))?;
 
-            (price(len)?, price(bunker::OPENED_BOOK_LEN)?)
-        };
-
-        Ok(Self { bunker, book, lookup: price(bunker::WALLET_LOOKUP_LEN)? })
+        Ok(Self {
+            bunker: price(bunker)?,
+            book: price(bunker::OPENED_BOOK_LEN)?,
+            lookup: price(bunker::WALLET_LOOKUP_LEN)?,
+            key_list: price(key_list)?,
+        })
     }
 }
 

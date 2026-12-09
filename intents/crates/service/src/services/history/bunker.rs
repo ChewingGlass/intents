@@ -24,6 +24,7 @@ const CHECK_RENT_PAYER: usize = 1;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BunkerExecute {
     vault: Address,
+    vault_index: u8,
     /// It holds the owner, so history reads it with the call's documents.
     pub(super) bunker: Address,
     /// The owner's key account, or the bunker program for an Ed25519 owner. History reads it with
@@ -69,6 +70,7 @@ impl BunkerExecute {
 
         Some(Self {
             vault: account(VAULT)?,
+            vault_index: payload.vault_index,
             bunker: account(BUNKER)?,
             owner_key: account(OWNER_KEY)?,
             rent_payer: *payload.accounts.get(CHECK_RENT_PAYER)?,
@@ -97,7 +99,14 @@ impl BunkerExecute {
             vault: &self.vault,
             vault_label: vault_label.as_deref(),
         });
-        let suffix = bunker_message_suffix(cluster, &self.nonce, window, rent.as_ref(), self.relay_fee.as_ref());
+        let suffix = bunker_message_suffix(
+            cluster,
+            self.vault_index,
+            &self.nonce,
+            window,
+            rent.as_ref(),
+            self.relay_fee.as_ref(),
+        );
 
         Some(BunkerSigned { owner, owner_key, suffix, envelope: self.envelope.clone(), signature })
     }
@@ -173,7 +182,7 @@ mod tests {
         let stated = [&borsh(&[1, 0, 0])[..], &300u64.to_le_bytes(), &[2], &[7; 32]].concat();
         let data = [
             &instruction_discriminator("execute")[..],
-            &[1],
+            &[0, 1],
             &fee.to_le_bytes(),
             &stated,
             &borsh(&[]),
@@ -202,7 +211,7 @@ mod tests {
 
     /// The bunker's account of `owner`, which history reads the owner from.
     fn bunker(owner: &Address) -> AccountMap {
-        let data = BunkerHeaderV1::new(owner, OwnerKind::Ed25519).account_data(&[]).unwrap();
+        let data = BunkerHeaderV1::new(owner, OwnerKind::Ed25519, &Address([4; 32])).account_data(&[]).unwrap();
         let mut accounts = AccountMap::default();
         accounts.insert_fetched(&[BUNKER], vec![Some(Account { owner: BUNKER_PROGRAM, lamports: 1, data })]);
 
@@ -229,6 +238,12 @@ mod tests {
         let unsigned = BunkerExecute::parse(&ed25519_execute(FEE, &[0; 64])).unwrap();
         let suffix = unsigned.signed(&call, &accounts, "devnet").unwrap().suffix;
         assert!(suffix.contains("\nRelay: 0.000005 SOL to "), "{suffix}");
+        assert!(suffix.contains("\nVault: 0\nNetwork: "), "{suffix}");
+        let mut of_vault_one = ed25519_execute(FEE, &[0; 64]);
+        of_vault_one.data[8] = 1;
+        let other_suffix =
+            BunkerExecute::parse(&of_vault_one).unwrap().signed(&call, &accounts, "devnet").unwrap().suffix;
+        assert!(other_suffix.contains("\nVault: 1\nNetwork: "), "{other_suffix}");
         let signature = owner.sign_message(format!("{PART}{suffix}").as_bytes());
 
         let landed = ed25519_execute(FEE, signature.as_ref());

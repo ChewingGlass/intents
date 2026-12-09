@@ -86,9 +86,14 @@ impl<'a> AdmittedRelay<'a> {
         Ok(Self { message, signatures, written: written.into_iter().collect() })
     }
 
-    /// A message that only Kora signs.
-    fn sponsored(message: &'a WireMessage, relay: &KoraRelay, written: Vec<Address>) -> Result<Self, ServiceError> {
-        Ok(Self { message, signatures: signatures_beside(message, relay.payer, &[])?, written })
+    /// A message that Kora pays for alone. Each other signer gives its signature in `co_signatures`.
+    fn sponsored(
+        message: &'a WireMessage,
+        relay: &KoraRelay,
+        written: Vec<Address>,
+        co_signatures: &[CoSignature],
+    ) -> Result<Self, ServiceError> {
+        Ok(Self { message, signatures: signatures_beside(message, relay.payer, co_signatures)?, written })
     }
 }
 
@@ -314,38 +319,40 @@ pub(crate) async fn submit(
             .filter(|account| account.role.writable())
             .map(|account| account.address)
             .collect();
-        send(service, relay, &AdmittedRelay::sponsored(write, relay, written)?).await?;
+        send(service, relay, &AdmittedRelay::sponsored(write, relay, written, &[])?).await?;
     }
 
     send(service, relay, &admitted).await
 }
 
-pub(crate) async fn register_wallet(
+/// Kora pays for the canonical transaction of `open`, which the create key signed in
+/// `co_signatures`.
+pub(crate) async fn open_bunker(
     service: &crate::Service,
     message: &WireMessage,
     owner: &Address,
-    open: Option<&bunker::SignedOpen<'_>>,
+    open: &bunker::BunkerOpen<'_>,
+    co_signatures: &[CoSignature],
 ) -> Result<String, ServiceError> {
     let relay = service
         .bunker_relay
         .as_ref()
         .ok_or_else(|| ServiceError::not_found("relayDisabled", "no local Kora is configured"))?;
     let transaction = message.decode(&[])?;
-    let expected = bunker::wallet_registration_transaction(relay.payer, owner, open).map_err(failed)?;
+    let expected = bunker::open_transaction(relay.payer, open).map_err(failed)?;
     let expected = WireMessage::compile(&expected, *message.solana().recent_blockhash(), message.version(), &[])
         .map_err(failed)?;
 
-    if message.signers() != [relay.payer]
-        || transaction.fee_payer != relay.payer
+    if transaction.fee_payer != relay.payer
         || transaction.priority_fee_lamports != 0
         || message.bytes() != expected.bytes()
     {
-        return Err(refused("the wallet setup differs from the canonical registration"));
+        return Err(refused("the open differs from the canonical open"));
     }
 
     message.check_size()?;
-    let admitted = AdmittedRelay::sponsored(message, relay, Vec::new())?;
-    relay.registrations.admit(service, &Setup { message, owner, opened: open.is_none() }).await?;
+    let admitted = AdmittedRelay::sponsored(message, relay, Vec::new(), co_signatures)?;
+    relay.registrations.admit(service, &Setup { message, owner }).await?;
     let signed = relay.sign(&admitted).await?;
 
     Ok(service.chain.send(&signed).await?.to_string())
@@ -368,7 +375,7 @@ pub(crate) async fn register_owner_key(
     message.check_size()?;
 
     let key_account = bunker::owner_key_address::<bunker::MlDsa44>(owner).map_err(refused)?;
-    let admitted = AdmittedRelay::sponsored(&message, relay, vec![key_account])?;
+    let admitted = AdmittedRelay::sponsored(&message, relay, vec![key_account], &[])?;
     relay.registrations.admit_owner_key(service, &message, owner).await?;
 
     send(service, relay, &admitted).await
@@ -392,7 +399,7 @@ pub(crate) async fn submit_owner_call(
     }
 
     message.check_size()?;
-    send(service, relay, &AdmittedRelay::sponsored(message, relay, written)?).await
+    send(service, relay, &AdmittedRelay::sponsored(message, relay, written, &[])?).await
 }
 
 /// Kora signs, the service sends, and the answer waits until the RPC serves what the transaction wrote.
@@ -438,8 +445,17 @@ fn address(value: Option<&Value>) -> Result<Address, ServiceError> {
     from_base58(text).ok_or_else(|| failed("Kora answered an invalid address"))
 }
 
-fn from_base64(text: &str) -> Result<Vec<u8>, base64::DecodeError> {
+pub(crate) fn from_base64(text: &str) -> Result<Vec<u8>, base64::DecodeError> {
     base64::engine::general_purpose::STANDARD.decode(text)
+}
+
+/// A co-signature as a request names it: a base58 address and a base58 Ed25519 signature.
+pub(crate) fn co_signature(address: &str, signature: &str) -> Result<CoSignature, ServiceError> {
+    let invalid = || ServiceError::invalid_request("a signature is an address and a base58 Ed25519 signature");
+    let address = from_base58(address).ok_or_else(invalid)?;
+    let signature = bs58::decode(signature).into_vec().ok().and_then(|bytes| bytes.try_into().ok());
+
+    Ok(CoSignature { address, signature: signature.ok_or_else(invalid)? })
 }
 
 #[allow(
@@ -494,7 +510,7 @@ mod tests {
         RelayFee { mint: Address([0; 32]), amount: NonZeroU64::new(5000).unwrap(), recipient: PAYER }
     }
 
-    /// A paid execute's data: the payment, an empty invocation, the start, the lane and the nonce,
+    /// A paid execute's data: vault 0, the payment, an empty invocation, the start, the lane and the nonce,
     /// then the owner's empty envelope, the signature's source in the args, the owner kind and the
     /// signature that end it.
     fn paid(amount: u64) -> Vec<u8> {
@@ -502,14 +518,14 @@ mod tests {
         let discriminator = instruction_discriminator("execute");
         let signed = [&[0; 4][..], &[0], &[0], &[64, 0, 0, 0], &[7; 64]].concat();
 
-        [&discriminator[..], &[1], &amount.to_le_bytes(), &stated, &signed].concat()
+        [&discriminator[..], &[0, 1], &amount.to_le_bytes(), &stated, &signed].concat()
     }
 
     fn transaction() -> Transaction {
         let data = paid(fee().amount.get());
         let accounts = [
             Address([2; 32]),
-            Address([3; 32]),
+            bunker::BunkerAddresses::of(Address([2; 32]), 0).unwrap().vault(),
             Address([4; 32]),
             BUNKER_PROGRAM,
             BUNKER_PROGRAM,
@@ -655,9 +671,10 @@ mod tests {
             kind: bunker::OwnerKind::Ed25519,
             signature: bunker::TextSignature::ed25519_text(&signature),
         };
-        let unrelated = bunker::wallet_registration(&PAYER, &Address([8; 32]), Some(&signed)).unwrap();
+        let open = bunker::BunkerOpen { create_key: Address([8; 32]), owner: Address([8; 32]), signed };
+        let unrelated = bunker::open_instruction(&PAYER, &open).unwrap();
         let mut extra = transaction();
-        extra.instructions.insert(0, unrelated[0].clone());
+        extra.instructions.insert(0, unrelated);
         let refused = reviewed(&extra, &fee()).err().map(|error| format!("{error:?}")).unwrap_or_default();
         assert!(refused.contains("the open must belong to the executed bunker"), "{refused}");
     }

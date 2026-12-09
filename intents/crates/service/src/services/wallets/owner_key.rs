@@ -87,10 +87,10 @@ impl KeyProgress {
             ));
         }
 
+        // The list of the owner's bunkers follows a complete key.
         match account.data.len().cmp(&Layout::LEN) {
             Ordering::Less => Ok(Self::Partial),
-            Ordering::Equal => Ok(Self::Full),
-            Ordering::Greater => Err(refused("the owner's key account is longer than an ML-DSA-44 key account")),
+            Ordering::Equal | Ordering::Greater => Ok(Self::Full),
         }
     }
 }

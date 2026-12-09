@@ -1,9 +1,10 @@
 use sdp_intents_client::bunker::{self, MessageAge, MessageWindow, Settings};
 use serde_json::{json, Value};
 
+use super::bunker::{identity, Identity};
 use super::signed::{invalid, owner_signature, payer, SignedCall};
-use super::{bunker::identity, Execution};
-use crate::owner_signature::{OwnerKey, SignedText};
+use super::Execution;
+use crate::owner_signature::SignedText;
 use crate::requests::wallets::{SettingsAuthorization, SettingsRequest};
 use crate::{Service, ServiceError};
 
@@ -44,6 +45,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
         .map_err(|_| invalid("maxMessageAgeSeconds must be positive"))?;
     let settings = Settings {
         owner: &identity.owner,
+        addresses: identity.addresses,
         owner_kind: identity.owner_key.kind(),
         nonce: identity.nonces.epoch_nonce(),
         cluster: &service.cluster,
@@ -56,23 +58,22 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
         return Ok(json!({ "kind": "sign", "text": call.text, "authorization": authorization }));
     };
 
-    submit(service, &identity.owner_key, &call, authorization.execution, payer, &signature).await
+    submit(service, &identity, &call, authorization.execution, payer, &signature).await
 }
 
 async fn submit(
     service: &Service,
-    owner: &OwnerKey,
+    identity: &Identity,
     call: &bunker::BunkerCall,
     execution: Execution,
     payer: sdp_intents_spec::Address,
     signature: &SignedText,
 ) -> Result<Value, ServiceError> {
-    let signature = owner_signature(call, owner, signature, "settings change")?;
+    let signature = owner_signature(call, &identity.owner_key, signature, "settings change")?;
     let signed = SignedCall::compile(service, call, &signature, &payer, execution).await?;
     match execution {
         Execution::Relay { .. } => {
-            let addresses = bunker::addresses(owner.address()).map_err(invalid)?;
-            let written = vec![addresses.bunker];
+            let written = vec![identity.addresses.bunker()];
             let signature = crate::kora::submit_owner_call(service, &signed.message, call, &signature, written).await?;
 
             Ok(json!({ "kind": "done", "signature": signature, "transaction": null }))
