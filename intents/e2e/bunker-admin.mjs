@@ -38,8 +38,6 @@ const TRANSFER_RULE = "interface:chewing.glass/token.transfer@^1";
 const LABELS_RULE = "interface:chewing.glass/labels.add@^1";
 const WIDEN_RULE = "impl:bunker/bunker.scope.widen@1.0.0";
 const NARROW_RULE = "impl:bunker/bunker.scope.narrow@1.0.0";
-/// The most rent that a widen lets the vault pay, the default of `bunker/scope.widen`.
-const WIDEN_RENT = "71270400";
 const rpc = rpcClient(RPC);
 
 const { wallets } = await call(LOCAL_WALLET, "/wallets");
@@ -104,7 +102,7 @@ console.log("vault 0 adds vault 1");
 const before = await read(1);
 expect(!before.walletRegistered, "vault 1 has no wallet lookup before vault.add");
 await rpc("surfnet_setAccount", [before.vault, { lamports: 1_000_000_000 }]);
-const added = await run(admin("vault.add", { vault: bunker.vault, index: "1", maxRent: "4000000" }));
+const added = await run(admin("vault.add", { vault: bunker.vault, index: "1" }));
 console.log(`  text: ${added}`);
 expect(added.includes(`add vault 1 at ${before.vault} to bunker of "Vault 0"`), "the text names the new vault and its address");
 const vault1 = await readUntil((state) => state.walletRegistered, 1);
@@ -112,7 +110,7 @@ expect(vault1.walletRegistered && vault1.vaultIndex === 1 && vault1.vault === be
 expect(vault1.vault !== bunker.vault && vault1.owner === owner.address, "vault 1 is a new address of the same bunker and owner");
 const book = await bookOf(SERVICE, vault1.vault, 1);
 expect(book.entries.some((entry) => entry.address === vault1.vault && entry.label === "Vault 1"), "vault.add labels the new vault Vault 1 in its own book");
-const again = await refusal(run(admin("vault.add", { vault: bunker.vault, index: "1", maxRent: "4000000" })));
+const again = await refusal(run(admin("vault.add", { vault: bunker.vault, index: "1" })));
 expect(again !== "", "vault.add refuses a vault that exists");
 
 console.log("vault 1 runs its own texts, and no text of vault 0");
@@ -141,7 +139,7 @@ expect(suffixed.includes(errorCode("WrongSignature")), "a text whose suffix name
 
 console.log("the owner scopes the bunker to transfers and its own scope changes");
 expect(bunker.scope.mode === "open", "a new bunker's scope is open");
-await run(admin("scope.widen", { vault: bunker.vault, add: [TRANSFER_RULE, WIDEN_RULE, NARROW_RULE], mode: "open", maxRent: WIDEN_RENT }));
+await run(admin("scope.widen", { vault: bunker.vault, add: [TRANSFER_RULE, WIDEN_RULE, NARROW_RULE], mode: "open" }));
 await run(admin("scope.narrow", { vault: bunker.vault, remove: [], mode: "scoped" }));
 const { scope: scoped } = await readUntil((state) => state.scope.mode === "scoped");
 expect(scoped.mode === "scoped", "scope.narrow makes the open bunker scoped");
@@ -151,7 +149,7 @@ expect(outside.includes(errorCode("OutOfScope")), "the scope refuses labels.add"
 expect((await run(sendSol(bunker.vault))).includes("transfer"), "the scope permits a transfer");
 
 console.log("the owner widens the scope to labels, and narrows it again");
-await run(admin("scope.widen", { vault: bunker.vault, add: [LABELS_RULE], mode: "scoped", maxRent: WIDEN_RENT }));
+await run(admin("scope.widen", { vault: bunker.vault, add: [LABELS_RULE], mode: "scoped" }));
 const holdsLabels = (state) => state.scope.entries.some((entry) => entry.name === LABELS_RULE);
 expect(holdsLabels(await readUntil(holdsLabels)), "scope.widen adds the labels rule");
 await run(addLabel(bunker.vault));
@@ -161,5 +159,5 @@ expect(!holdsLabels(await readUntil((state) => !holdsLabels(state))), "scope.nar
 expect((await refusal(run(addLabel(bunker.vault)))).includes(errorCode("OutOfScope")), "the narrowed scope refuses labels.add again");
 const reopened = await refusal(run(admin("scope.narrow", { vault: bunker.vault, remove: [], mode: "open" })));
 expect(reopened.includes(errorCode("WrongScopeDirection")), "scope.narrow cannot make a scoped bunker open");
-await run(admin("scope.widen", { vault: bunker.vault, add: [], mode: "open", maxRent: WIDEN_RENT }));
+await run(admin("scope.widen", { vault: bunker.vault, add: [], mode: "open" }));
 expect((await readUntil((state) => state.scope.mode === "open")).scope.mode === "open", "scope.widen makes the scoped bunker open");

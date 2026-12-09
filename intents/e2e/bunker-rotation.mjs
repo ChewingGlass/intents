@@ -69,7 +69,7 @@ const setOwner = (owner, feePayer = payer) => {
   return bunkerPlan(bunker.vault, [{
     interface: "bunker/owner.set@^1",
     implementation: `bunker/bunker.owner.set.${implementation}@^1`,
-    inputs: { vault: bunker.vault, owner: owner.address, maxRent: "2000000" },
+    inputs: { vault: bunker.vault, owner: owner.address },
   }], { feePayer });
 };
 
