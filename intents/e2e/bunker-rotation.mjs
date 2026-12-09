@@ -6,7 +6,8 @@
 //   node e2e/bunker-rotation.mjs [rpc]
 //
 // The rotation moves every lane, so a text that the old owner signed before it does not run. Each
-// owner's key account lists the bunkers that the owner holds.
+// owner's key account lists the bunkers that the owner holds. The vault's history checks each text
+// against the owner that the bunker had when the text ran.
 
 import {
   LOCAL_WALLET,
@@ -21,7 +22,6 @@ import {
   fromBase58,
   landBunkerText,
   openBunkerWithLocalPayer,
-  poll,
   rpcClient,
   signBunkerText,
   sponsoredOwners,
@@ -48,9 +48,6 @@ const ownerC = (await sponsoredOwners()).mlDsa44;
 
 const bunker = await openBunkerWithLocalPayer(SERVICE, ownerA);
 const read = () => call(SERVICE, `/v1/bunkers/${bunker.bunker}`);
-/// The bunker once the service reads `owner` as its owner, else as it is after 40 reads.
-const ownedBy = async (owner) =>
-  (await poll(read, (state) => state.owner === owner.address, { attempts: 40, intervalMs: 100 })) ?? read();
 console.log(`bunker ${bunker.bunker}, vault ${bunker.vault}, owner A ${ownerA.address}`);
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
@@ -73,14 +70,10 @@ const setOwner = (owner, feePayer = payer) => {
   }], { feePayer });
 };
 
-/// Whether the service finds the bunker for `owner`, once that agrees with `expected` or after 40
-/// reads. The service finds the bunkers that the key account lists and that the owner still owns.
-async function serviceFinds(owner, expected) {
-  const finds = async () =>
-    (await call(SERVICE, `/v1/owners/${owner.address}/bunkers?kind=${owner.kind}`)).bunkers.some((owned) => owned.bunker === bunker.bunker);
-
-  return (await poll(finds, (found) => found === expected, { attempts: 40, intervalMs: 100 })) ?? finds();
-}
+/// Whether the service finds the bunker for `owner`. The service finds the bunkers that the key
+/// account lists and that the owner still owns.
+const serviceFinds = async (owner) =>
+  (await call(SERVICE, `/v1/owners/${owner.address}/bunkers?kind=${owner.kind}`)).bunkers.some((owned) => owned.bunker === bunker.bunker);
 
 /// The data of the key account of `owner`, or `null` before it exists.
 async function keyAccount(owner) {
@@ -107,7 +100,7 @@ const refusal = (work) => work.then(() => "", (error) => error.message);
 console.log("A owns the bunker that it opened");
 expect(bunker.owner === ownerA.address && bunker.ownerKind === OWNER_ED25519, "the bunker names A as its Ed25519 owner");
 expect(await keyAccountLists(ownerA), "open writes the bunker into A's key account");
-expect(await serviceFinds(ownerA, true), "the service finds the bunker from A's key");
+expect(await serviceFinds(ownerA), "the service finds the bunker from A's key");
 expect((await sends(ownerA)) === 1_000_000n, "A's text runs");
 
 console.log("A signs a text and holds it, then rotates the bunker to B");
@@ -119,7 +112,7 @@ const rotation = await signBunkerText(SERVICE, setOwner(ownerB), ownerA);
 console.log(`  text: ${rotation.text}`);
 expect(rotation.text.includes(`set owner of bunker of "Vault 0" to Ed25519 key ${ownerB.address}`), "A's text names the new owner B");
 await landBunkerText(SERVICE, rotation);
-const rotated = await ownedBy(ownerB);
+const rotated = await read();
 expect(rotated.owner === ownerB.address && rotated.ownerKind === OWNER_ED25519, "the bunker names B as its Ed25519 owner");
 expect(rotated.lanes.every((lane, index) => lane.nonce !== lanesBefore[index].nonce), "the rotation moves every lane");
 
@@ -133,7 +126,7 @@ console.log("B's texts run, and the key accounts follow the owner");
 expect((await sends(ownerB)) === 1_000_000n, "B's text runs");
 expect(!(await keyAccountLists(ownerA)), "the rotation takes the bunker out of A's key account");
 expect(await keyAccountLists(ownerB), "the rotation writes the bunker into B's key account");
-expect(!(await serviceFinds(ownerA, false)), "the service no longer finds the bunker from A's key");
+expect(!(await serviceFinds(ownerA)), "the service no longer finds the bunker from A's key");
 const ofB = await call(SERVICE, `/v1/owners/${ownerB.address}/bunkers?kind=${OWNER_ED25519}`);
 expect(
   ofB.bunkers.some((owned) => owned.bunker === bunker.bunker && owned.vault === bunker.vault && owned.createKey === bunker.createKey),
@@ -156,16 +149,24 @@ expect(registered.owner === ownerC.address, "Kora registers the ML-DSA-44 key ac
 const toMlDsa44 = await signBunkerText(SERVICE, setOwner(ownerC), ownerB);
 expect(toMlDsa44.text.includes(`to ML-DSA-44 key ${ownerC.address}`), "B's text names the ML-DSA-44 owner");
 await landBunkerText(SERVICE, toMlDsa44);
-const postQuantum = await ownedBy(ownerC);
+const postQuantum = await read();
 expect(postQuantum.owner === ownerC.address && postQuantum.ownerKind === OWNER_ML_DSA_44, "the bunker names the ML-DSA-44 owner");
 expect((await sends(ownerC, transfer(null))) === 1_000_000n, "the ML-DSA-44 owner's text runs through Kora");
-expect(await serviceFinds(ownerC, true), "the service finds the bunker from the ML-DSA-44 key");
-expect(!(await keyAccountLists(ownerB)) && !(await serviceFinds(ownerB, false)), "the rotation takes the bunker out of B's key account");
+expect(await serviceFinds(ownerC), "the service finds the bunker from the ML-DSA-44 key");
+expect(!(await keyAccountLists(ownerB)) && !(await serviceFinds(ownerB)), "the rotation takes the bunker out of B's key account");
 const fromB = await refusal(sends(ownerB));
 expect(fromB.includes(NOT_THE_OWNER), "the service refuses a new text that B signs");
 
 console.log("the ML-DSA-44 owner rotates the bunker back to A");
 await landBunkerText(SERVICE, await signBunkerText(SERVICE, setOwner(ownerA, null), ownerC));
-expect((await ownedBy(ownerA)).owner === ownerA.address, "the bunker names A again");
-expect(await keyAccountLists(ownerA) && (await serviceFinds(ownerA, true)), "A's key account lists the bunker again");
+expect((await read()).owner === ownerA.address, "the bunker names A again");
+expect(await keyAccountLists(ownerA) && (await serviceFinds(ownerA)), "A's key account lists the bunker again");
 expect((await sends(ownerA)) === 1_000_000n, "A's new text runs");
+
+console.log("the vault's history checks each text against the owner of its time");
+const history = await call(SERVICE, `/v1/wallets/${bunker.vault}/history?limit=25`);
+const intents = history.transactions.flatMap((entry) => entry.intents ?? []);
+for (const intent of intents) console.log(`  ${intent.message?.split("\n")[0] ?? intent.error}: signed ${intent.signed}`);
+const verdicts = intents.map((intent) => intent.signed);
+expect(!verdicts.includes(false), "no landed text fails the signature of the owner of its time");
+expect(verdicts.filter((signed) => signed === true).length >= 5, "the transfers of A, B and the ML-DSA-44 owner and the rotation by A verify");

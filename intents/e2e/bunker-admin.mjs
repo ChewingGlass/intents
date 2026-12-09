@@ -19,7 +19,6 @@ import {
   expect,
   landBunkerText,
   openBunkerWithLocalPayer,
-  poll,
   rpcClient,
   signBunkerText,
   textSigner,
@@ -46,10 +45,6 @@ const bob = wallets.find((wallet) => wallet.name === "bob").address;
 const owner = await textSigner();
 const bunker = await openBunkerWithLocalPayer(SERVICE, owner);
 const read = (index = 0) => call(SERVICE, `/v1/bunkers/${bunker.bunker}?vault=${index}`);
-/// The read of vault `index` once `done` accepts it, else as it is after 40 reads. The service can
-/// serve an account as it was for a moment after a text lands.
-const readUntil = async (done, index = 0) =>
-  (await poll(() => read(index), done, { attempts: 40, intervalMs: 100 })) ?? read(index);
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 console.log(`bunker ${bunker.bunker}, vault 0 ${bunker.vault}`);
 
@@ -105,7 +100,7 @@ await rpc("surfnet_setAccount", [before.vault, { lamports: 1_000_000_000 }]);
 const added = await run(admin("vault.add", { vault: bunker.vault, index: "1" }));
 console.log(`  text: ${added}`);
 expect(added.includes(`add vault 1 at ${before.vault} to bunker of "Vault 0"`), "the text names the new vault and its address");
-const vault1 = await readUntil((state) => state.walletRegistered, 1);
+const vault1 = await read(1);
 expect(vault1.walletRegistered && vault1.vaultIndex === 1 && vault1.vault === before.vault, "vault.add writes vault 1's wallet lookup");
 expect(vault1.vault !== bunker.vault && vault1.owner === owner.address, "vault 1 is a new address of the same bunker and owner");
 const book = await bookOf(SERVICE, vault1.vault, 1);
@@ -141,7 +136,7 @@ console.log("the owner scopes the bunker to transfers and its own scope changes"
 expect(bunker.scope.mode === "open", "a new bunker's scope is open");
 await run(admin("scope.widen", { vault: bunker.vault, add: [TRANSFER_RULE, WIDEN_RULE, NARROW_RULE], mode: "open" }));
 await run(admin("scope.narrow", { vault: bunker.vault, remove: [], mode: "scoped" }));
-const { scope: scoped } = await readUntil((state) => state.scope.mode === "scoped");
+const { scope: scoped } = await read();
 expect(scoped.mode === "scoped", "scope.narrow makes the open bunker scoped");
 expect([TRANSFER_RULE, WIDEN_RULE, NARROW_RULE].every((rule) => scoped.entries.some((entry) => entry.name === rule)), "the scope holds the rules that scope.widen added");
 const outside = await refusal(run(addLabel(bunker.vault)));
@@ -151,13 +146,13 @@ expect((await run(sendSol(bunker.vault))).includes("transfer"), "the scope permi
 console.log("the owner widens the scope to labels, and narrows it again");
 await run(admin("scope.widen", { vault: bunker.vault, add: [LABELS_RULE], mode: "scoped" }));
 const holdsLabels = (state) => state.scope.entries.some((entry) => entry.name === LABELS_RULE);
-expect(holdsLabels(await readUntil(holdsLabels)), "scope.widen adds the labels rule");
+expect(holdsLabels(await read()), "scope.widen adds the labels rule");
 await run(addLabel(bunker.vault));
 expect((await bookOf(SERVICE, bunker.vault, 2)).entries.some((entry) => entry.label === "Bob"), "the widened scope permits labels.add");
 await run(admin("scope.narrow", { vault: bunker.vault, remove: [LABELS_RULE], mode: "scoped" }));
-expect(!holdsLabels(await readUntil((state) => !holdsLabels(state))), "scope.narrow removes the labels rule");
+expect(!holdsLabels(await read()), "scope.narrow removes the labels rule");
 expect((await refusal(run(addLabel(bunker.vault)))).includes(errorCode("OutOfScope")), "the narrowed scope refuses labels.add again");
 const reopened = await refusal(run(admin("scope.narrow", { vault: bunker.vault, remove: [], mode: "open" })));
 expect(reopened.includes(errorCode("WrongScopeDirection")), "scope.narrow cannot make a scoped bunker open");
 await run(admin("scope.widen", { vault: bunker.vault, add: [], mode: "open" }));
-expect((await readUntil((state) => state.scope.mode === "open")).scope.mode === "open", "scope.widen makes the scoped bunker open");
+expect((await read()).scope.mode === "open", "scope.widen makes the scoped bunker open");
