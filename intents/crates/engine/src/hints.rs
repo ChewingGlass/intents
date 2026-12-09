@@ -173,11 +173,20 @@ mod tests {
         let hinted = format!(
             "\"owner\": \"{TOKEN_PROGRAM}\", \"offset\": \"0\", \"optionEquals\": \"{{inputs.to}}\",\n      \"message\""
         );
-        let implementation =
-            SPL_TOKEN_TRANSFER.replacen(&owner, &hinted, 1).replacen("sdp-intents@1.8", "sdp-intents@1.14", 1);
-        let intent = INTENT_SPL_TRANSFER.replacen(TO, to, 1);
+        let implementation = replace_once(&replace_once(SPL_TOKEN_TRANSFER, &owner, &hinted), "@1.8", "@1.14");
+        let intent = match to == TO {
+            true => INTENT_SPL_TRANSFER.to_owned(),
+            false => replace_once(INTENT_SPL_TRANSFER, TO, to),
+        };
 
         Compiled::compile(&implementation, &intent)
+    }
+
+    /// Replaces the one occurrence of `from`, so that a test never runs on an edit that did not happen.
+    fn replace_once(text: &str, from: &str, to: &str) -> String {
+        assert_eq!(text.matches(from).count(), 1, "`{from}` must occur once");
+
+        text.replacen(from, to, 1)
     }
 
     fn mint_with_authority(tag: u8, authority: [u8; 32]) -> Vec<u8> {
