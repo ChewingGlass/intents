@@ -1,7 +1,9 @@
 //! Where a relayed instruction may name the transaction's fee payer. A relayer's key signs the
 //! whole transaction, so it signs or pays only where the relay program takes a payer. The Kora
-//! gateway and a relayer's wallet read a relay with it (`sdp_intents_client::relay::Relay`), and
-//! the programs refuse the same shapes onchain (`sdp-intents-inner-intent`).
+//! gateway, a relayer's wallet and the verifier module all read a relay with this module
+//! (`sdp_intents_client::relay::Relay`). [`PAYER_SLOTS`] states each program's payer slots, and
+//! `programs/private-earn/tests/payer_slots.rs` fails when a program's `Accounts` struct disagrees.
+//! Onchain, `sdp-intents-inner-intent` keeps an outer signer out of each intent's span.
 
 use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::instruction_discriminator;
@@ -22,37 +24,102 @@ pub fn misplaced_fee_payer(instruction: &Instruction, fee_payer: &Address) -> Op
     })
 }
 
-/// The accounts where a relay program takes the transaction's payer: the payer of a bunker's
-/// `open` and `register_key`, the writer of a signature buffer, the payee of a
-/// paid execute, and the fee payer of each `begin_inner_intent`, which funds the intent scratch
-/// account. A private execute also takes the ring's payer, the first of the pool's accounts.
+/// Where an instruction takes the transaction's payer, as its program declares it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PayerSlot {
+    /// The declared account at this position: a `mut` `Signer` of the instruction's `Accounts`.
+    Declared(usize),
+    /// The ring's payer, the first of the pool's accounts, which follow `declared` accounts.
+    PoolPayer { declared: usize },
+    /// The fee payer of `begin_inner_intent`, after `declared` accounts and the pool's accounts.
+    /// The args hold the count of the pool's accounts right after the discriminator.
+    CheckPayer { declared: usize },
+}
+
+/// The payer slots of one relay instruction, by its program and its Anchor name.
+pub struct PayerSlots {
+    pub program: Address,
+    pub instruction: &'static str,
+    pub slots: &'static [PayerSlot],
+}
+
+/// Every relay instruction that takes the payer, except the bunker's `execute`, whose slots move
+/// with its relay fee ([`execute_slots`]). An instruction of [`RELAY_SHAPES`] that this table does
+/// not name takes the payer nowhere.
+pub const PAYER_SLOTS: [PayerSlots; 9] = [
+    PayerSlots { program: BUNKER_PROGRAM, instruction: "open", slots: &[PayerSlot::Declared(0)] },
+    PayerSlots { program: BUNKER_PROGRAM, instruction: "register_key", slots: &[PayerSlot::Declared(0)] },
+    PayerSlots { program: BUNKER_PROGRAM, instruction: "write_signature_buffer", slots: &[PayerSlot::Declared(0)] },
+    PayerSlots { program: BUNKER_PROGRAM, instruction: "close_signature_buffer", slots: &[PayerSlot::Declared(0)] },
+    PayerSlots { program: PRIVATE_EARN, instruction: "register", slots: &[PayerSlot::Declared(0)] },
+    PayerSlots {
+        program: PRIVATE_EARN,
+        instruction: "shield_private",
+        slots: &[PayerSlot::PoolPayer { declared: SHIELD_PRIVATE_DECLARED }],
+    },
+    PayerSlots {
+        program: PRIVATE_EARN,
+        instruction: "transfer_private",
+        slots: &[PayerSlot::PoolPayer { declared: TRANSFER_PRIVATE_DECLARED }],
+    },
+    PayerSlots {
+        program: PRIVATE_EARN,
+        instruction: "execute",
+        slots: &[
+            PayerSlot::PoolPayer { declared: EXECUTE_DECLARED },
+            PayerSlot::CheckPayer { declared: EXECUTE_DECLARED },
+        ],
+    },
+    PayerSlots {
+        program: PRIVATE_EARN,
+        instruction: "execute_private",
+        slots: &[
+            PayerSlot::PoolPayer { declared: EXECUTE_PRIVATE_DECLARED },
+            PayerSlot::CheckPayer { declared: EXECUTE_PRIVATE_DECLARED },
+        ],
+    },
+];
+
+impl PayerSlot {
+    /// The account's position in `instruction`, or `None` for args without the pool's count.
+    fn position(self, instruction: &Instruction) -> Option<usize> {
+        match self {
+            Self::Declared(at) => Some(at),
+            Self::PoolPayer { declared } => Some(declared),
+            Self::CheckPayer { declared } => {
+                let pool_accounts = instruction.data.get(8).copied().map(usize::from)?;
+
+                declared.checked_add(pool_accounts)
+            }
+        }
+    }
+}
+
+/// The accounts where a relay program takes the transaction's payer.
 fn payer_slots(instruction: &Instruction) -> Vec<usize> {
     let discriminator = |name: &str| instruction.data.starts_with(&instruction_discriminator(name));
-    let pool_accounts = || instruction.data.get(8).copied().map(usize::from);
+    if instruction.program == BUNKER_PROGRAM && discriminator("execute") {
+        return execute_slots(instruction);
+    }
+
+    PAYER_SLOTS
+        .iter()
+        .find(|entry| entry.program == instruction.program && discriminator(entry.instruction))
+        .map_or_else(Vec::new, |entry| entry.slots.iter().filter_map(|slot| slot.position(instruction)).collect())
+}
+
+/// The bunker's `execute` takes the payer as the check's fee payer after its declared accounts and
+/// its payment accounts, and as the payee of a paid execute.
+fn execute_slots(instruction: &Instruction) -> Vec<usize> {
     let system_fee =
         instruction.accounts.get(bunker_execute::PAYMENT_MINT).is_some_and(|meta| meta.address == SYSTEM_PROGRAM);
 
-    match instruction.program {
-        BUNKER_PROGRAM
-            if discriminator("open")
-                || discriminator("register_key")
-                || discriminator("write_signature_buffer")
-                || discriminator("close_signature_buffer") =>
-        {
-            vec![0]
-        }
-        BUNKER_PROGRAM if discriminator("execute") => match paid_execute(instruction) {
-            true => {
-                vec![
-                    bunker_execute::PAYMENT_RECIPIENT,
-                    if system_fee { bunker_execute::SOL_FEE_CHECK } else { bunker_execute::TOKEN_FEE_CHECK },
-                ]
-            }
-            false => vec![bunker_execute::UNPAID_CHECK],
-        },
-        PRIVATE_EARN if discriminator("execute") => private_slots(EXECUTE_DECLARED, pool_accounts()),
-        PRIVATE_EARN if discriminator("execute_private") => private_slots(EXECUTE_PRIVATE_DECLARED, pool_accounts()),
-        _ => Vec::new(),
+    match paid_execute(instruction) {
+        true => vec![
+            bunker_execute::PAYMENT_RECIPIENT,
+            if system_fee { bunker_execute::SOL_FEE_CHECK } else { bunker_execute::TOKEN_FEE_CHECK },
+        ],
+        false => vec![bunker_execute::UNPAID_CHECK],
     }
 }
 
@@ -62,11 +129,6 @@ fn paid_execute(instruction: &Instruction) -> bool {
 
     crate::bunker::compact_payload(&instruction.data, &accounts)
         .is_ok_and(|payload| payload.is_some_and(|payload| payload.relay_fee.is_some()))
-}
-
-/// The ring's payer, first among the pool's accounts, and the check's fee payer after them.
-fn private_slots(declared: usize, pool_accounts: Option<usize>) -> Vec<usize> {
-    pool_accounts.map_or_else(Vec::new, |pool| vec![declared, declared.saturating_add(pool)])
 }
 
 /// A transaction shape that a relayer's gateway admits: one relay instruction for each step, in
@@ -103,11 +165,14 @@ impl RelayShape {
     }
 }
 
-/// The declared accounts of the ring program's `execute` and `execute_private`.
-const EXECUTE_DECLARED: usize = 3;
-const EXECUTE_PRIVATE_DECLARED: usize = 6;
+/// The declared accounts of the ring program's instructions that take the pool's accounts after
+/// them.
+pub const EXECUTE_DECLARED: usize = 3;
+pub const EXECUTE_PRIVATE_DECLARED: usize = 6;
+pub const SHIELD_PRIVATE_DECLARED: usize = 4;
+pub const TRANSFER_PRIVATE_DECLARED: usize = 5;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
-const PRIVATE_EARN: Address = sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM;
+pub const PRIVATE_EARN: Address = sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM;
 
 #[cfg(test)]
 mod tests {
@@ -140,5 +205,55 @@ mod tests {
         assert_eq!(misplaced_fee_payer(&paid, &payer), None);
         assert_eq!(misplaced_fee_payer(&unpaid, &payer), None);
         assert_eq!(payer_slots(&unpaid), [bunker_execute::UNPAID_CHECK]);
+    }
+
+    /// A ring instruction of `accounts` accounts, with the payer as a writable signer at `payer_at`
+    /// and a pool of `pool_accounts` accounts in its args.
+    fn ring_instruction(name: &str, pool_accounts: u8, accounts: usize, payer_at: usize) -> Instruction {
+        let payer = Address([9; 32]);
+        let account = |at: usize| match at == payer_at {
+            true => AccountMeta { address: payer, role: AccountRole::WritableSigner },
+            false => AccountMeta { address: Address([1; 32]), role: AccountRole::Writable },
+        };
+
+        Instruction {
+            program: PRIVATE_EARN,
+            accounts: (0..accounts).map(account).collect(),
+            data: [&instruction_discriminator(name)[..], &[pool_accounts], &[0; 8]].concat(),
+        }
+    }
+
+    /// Each ring instruction takes the payer at its slots and refuses it at every other account.
+    #[test]
+    fn each_ring_instruction_takes_the_payer_only_at_its_slots() {
+        let pool = 3;
+        let cases: [(&str, usize, &[usize]); 5] = [
+            ("register", 4, &[0]),
+            ("shield_private", SHIELD_PRIVATE_DECLARED + 5, &[SHIELD_PRIVATE_DECLARED]),
+            ("transfer_private", TRANSFER_PRIVATE_DECLARED + 5, &[TRANSFER_PRIVATE_DECLARED]),
+            ("execute", EXECUTE_DECLARED + 6, &[EXECUTE_DECLARED, EXECUTE_DECLARED + 3]),
+            (
+                "execute_private",
+                EXECUTE_PRIVATE_DECLARED + 6,
+                &[EXECUTE_PRIVATE_DECLARED, EXECUTE_PRIVATE_DECLARED + 3],
+            ),
+        ];
+
+        for (name, accounts, slots) in cases {
+            for at in 0..accounts {
+                let misplaced = misplaced_fee_payer(&ring_instruction(name, pool, accounts, at), &Address([9; 32]));
+                let expected = (!slots.contains(&at)).then_some(at);
+
+                assert_eq!(misplaced, expected, "{name} with the payer at {at}");
+            }
+        }
+    }
+
+    /// A ring instruction that the table does not name, such as `init_users`, takes the payer nowhere.
+    #[test]
+    fn an_unlisted_ring_instruction_takes_no_payer() {
+        let instruction = ring_instruction("init_users", 0, 3, 0);
+
+        assert_eq!(misplaced_fee_payer(&instruction, &Address([9; 32])), Some(0));
     }
 }

@@ -822,9 +822,11 @@ signer input other than the PDA is a new account:
    only in a funder slot that funds only rent (F33), as `begin_intent` does.
 6. A relayer reads a relay with `Relay::parse`, which refuses the fee payer as a signer or a
    writable account outside the places where the relay program takes a payer: an `open` payer, a
-   paid execute's payee, each check's fee payer, and the ring's payer
-   of a private execute (`sdp_intents_check_call::relay_payer`). The Kora gateway and the local
-   wallet both read relays so. The ring program passes an outer signature only to the ring's payer.
+   paid execute's payee, each check's fee payer, a ring `register` payer, and the ring's payer of
+   each private spend (`PAYER_SLOTS` in `sdp_intents_check_call::relay_payer`). The Kora gateway,
+   the local wallet and the verifier module all read relays so, and a test of the ring program
+   fails when a program's `Accounts` struct takes a payer that the table does not name. The ring
+   program passes an outer signature only to the ring's payer.
 
 A malicious service can name another address as a new account. The owner's text shows the address,
 and the client's key cannot sign for it. A key that the client generated signs only a transaction

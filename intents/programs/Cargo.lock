@@ -2597,6 +2597,7 @@ dependencies = [
  "pinocchio",
  "sdp-intents-bunker-proof",
  "sdp-intents-bunker-text",
+ "sdp-intents-check-call",
  "sdp-intents-engine",
  "sdp-intents-inner-intent",
  "sdp-intents-render",
