@@ -2,6 +2,7 @@ use anchor_lang::prelude::*;
 use sdp_intents_inner_intent::REGISTRY;
 
 use crate::execution::Execution;
+use crate::owner_signature::OwnerSignatureArgs;
 use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 use crate::BunkerError;
 
@@ -28,7 +29,7 @@ pub struct CompactExecuteArgs<'a> {
     pub nonce: [u8; 32],
     /// The off-chain message header around the text, or empty for the raw text.
     pub envelope: &'a [u8],
-    pub signature: [u8; 64],
+    pub signature: OwnerSignatureArgs<'a>,
 }
 
 impl ExecuteCompact {

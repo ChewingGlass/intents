@@ -5,7 +5,7 @@
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
 use sdp_intents_check_call::bunker::offchain::{v0_wire, v1_wire, MessageFormat};
-use sdp_intents_check_call::bunker::{OwnerSignature, SignedForm};
+use sdp_intents_check_call::bunker::{SignedForm, TextSignature};
 use sdp_intents_squads::VOTE;
 
 use super::*;
@@ -30,7 +30,8 @@ fn send_enveloped(
     };
     let named = signers.first().ok_or_else(|| failure("the envelope names no signer".to_owned()))?;
     let message = form.preamble(named, &content).map_err(|error| failure(error.to_string()))?.message(&content);
-    let signed = OwnerSignature { signature: owner.sign_message(&message).into(), form };
+    let signature: [u8; 64] = owner.sign_message(&message).into();
+    let signed = TextSignature { form, ..TextSignature::ed25519_text(&signature) };
     let transaction =
         bunker_call::signed_transaction(call, &signed, &spec_address(&relayer.pubkey())).map_err(failure)?;
 

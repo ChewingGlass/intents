@@ -14,8 +14,8 @@ mod policy;
 mod scope;
 pub use execution::{has_execution_commitment, RelayTokenAccounts};
 pub use nonce::{
-    BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET,
-    BUNKER_SCOPE_MODE_OFFSET, LANES,
+    BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
+    BUNKER_LANES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES,
 };
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,

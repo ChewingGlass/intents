@@ -10,6 +10,7 @@ rust-version.workspace = true
 
 [dependencies]
 pinocchio = { workspace = true, features = ["alloc"] }
+sdp-intents-owner-schemes = { path = "../owner-schemes" }
 sdp-intents-spec.workspace = true
 solana-address = { version = "=2.7.0", features = ["curve25519", "decode"] }
 solana-sha256-hasher.workspace = true

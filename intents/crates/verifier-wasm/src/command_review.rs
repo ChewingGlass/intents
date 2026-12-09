@@ -1,7 +1,7 @@
 use base64::Engine as _;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerNonces, BunkerRent, Lane, LaneNonce, RelayFee};
 use sdp_intents_bunker_wire::{Invocation, VersionIds};
-use sdp_intents_check_call::bunker::{compact_payload, wallet_lookup_address, RelayedCall};
+use sdp_intents_check_call::bunker::{compact_payload, wallet_lookup_address, RelayedCall, TextSignature};
 use sdp_intents_compiler::Catalog;
 use sdp_intents_engine::{Payers, Recipe};
 use sdp_intents_message::WireMessage;
@@ -17,9 +17,6 @@ use std::num::NonZeroU64;
 use crate::amounts::{base_unit_request, AmountReview};
 use crate::owner_review::{address, number, text, Review, ReviewState};
 use crate::relay::{bunker_call, check_wire, commitment};
-
-/// The raw text's empty envelope and a zero signature, which end the execute before the owner signs.
-const UNSIGNED: [u8; 68] = [0; 68];
 use crate::request_documents::{error, match_compiled, nested_request, Documents, VersionAddresses};
 
 pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNonces) -> Result<Review, String> {
@@ -31,7 +28,7 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
     if relay.bunker != state.addresses.bunker
         || relay.vault != state.addresses.vault
         || relay.open.is_some()
-        || relay.signature != [0; 64]
+        || relay.signature.as_signature() != TextSignature::unsigned().signature
         || transaction.fee_payer != address(request, "feePayer")?
     {
         return Err("the unsigned relay has another vault, fee payer, or instruction shape".to_owned());
@@ -165,7 +162,8 @@ impl Draft {
         let (nonce, owner_signed) = rest.split_first_chunk::<32>().ok_or("the execute has no nonce")?;
         let lane = Lane::try_from(*lane).map_err(|_| "the execute names a lane outside 0 to 7")?;
         let current = nonces.lane_nonce(lane);
-        if u64::from(lane.get()) != number(request, "lane")? || *nonce != current.value || owner_signed != UNSIGNED {
+        let unsigned = TextSignature::unsigned().tail()?;
+        if u64::from(lane.get()) != number(request, "lane")? || *nonce != current.value || owner_signed != unsigned {
             return Err("the execute names a different or stale lane".to_owned());
         }
 

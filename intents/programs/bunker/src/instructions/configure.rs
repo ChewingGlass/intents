@@ -4,8 +4,9 @@ use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_settings_text, MessageAge};
 use sdp_intents_spec::Address as SpecAddress;
 
+use crate::owner_signature::{self, OwnerSignatureArgs};
 use crate::state::{Bunker, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
-use crate::{owner_signature, policy, BunkerError, CLUSTER};
+use crate::{policy, BunkerError, CLUSTER};
 
 #[derive(Accounts)]
 pub struct Configure {
@@ -23,17 +24,17 @@ pub struct Configure {
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct ConfigureArgs {
+pub struct ConfigureArgs<'a> {
     pub max_message_age_seconds: u32,
     pub issued_at: u64,
     pub expires_at: u64,
     /// The off-chain message header around the text, or empty for the raw text.
     pub envelope: Vec<u8>,
-    pub signature: [u8; 64],
+    pub signature: OwnerSignatureArgs<'a>,
 }
 
 impl Configure {
-    pub fn handler(ctx: &mut Context<Self>, args: &ConfigureArgs) -> Result<()> {
+    pub fn handler(ctx: &mut Context<Self>, args: &ConfigureArgs<'_>) -> Result<()> {
         let accounts = &mut ctx.accounts;
         let form = owner_signature::signed_form(&args.envelope)?;
         let maximum = MessageAge::try_from(args.max_message_age_seconds).map_err(|_| BunkerError::InvalidWindow)?;
@@ -42,8 +43,8 @@ impl Configure {
         let nonce = accounts.bunker.nonces().epoch_nonce();
         let vault = SpecAddress(accounts.vault.address().to_bytes());
         let text = bunker_settings_text(CLUSTER, &vault, &nonce, maximum, window);
-        owner_signature::verify(&accounts.bunker.owner, &form, &args.signature, &text)?;
-        accounts.bunker.epoch = nonce.next(&args.signature);
+        owner_signature::verify(&accounts.bunker, &form, &args.signature, &text)?;
+        accounts.bunker.epoch = nonce.next(&args.signature.hash());
         accounts.lookup.max_message_age_seconds = maximum.seconds().to_le_bytes();
 
         Ok(())

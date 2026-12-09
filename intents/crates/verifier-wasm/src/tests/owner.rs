@@ -126,10 +126,11 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        Self::signed(&[0; 68])
+        Self::signed(&bunker::TextSignature::unsigned().tail().unwrap())
     }
 
-    /// The fixture whose execute ends with `owner_signed`: the owner's envelope, then the signature.
+    /// The fixture whose execute ends with `owner_signed`: the owner's envelope, the owner kind,
+    /// then the signature.
     fn signed(owner_signed: &[u8]) -> Self {
         let addresses = bunker::addresses(&OWNER).unwrap();
         let wallet_lookup = bunker::wallet_lookup_address(&addresses.vault).unwrap();
@@ -251,7 +252,7 @@ fn review_renders_and_binds_an_execution_to_the_requested_inputs() {
 fn the_relay_commitment_leaves_out_the_owners_envelope() {
     let review = owner_review_json(&encoded(Fixture::new().request.to_string().as_bytes(), &Fixture::new().chain));
     let wire = sdp_intents_bunker_text::offchain::v1_wire(&[OWNER.0]);
-    let owner_signed = [&borsh(&wire)[..], &[5; 64]].concat();
+    let owner_signed = [&borsh(&wire)[..], &[0], &borsh(&[5; 64])].concat();
     let relay = relay_json_answer(&encoded(Fixture::signed(&owner_signed).wire.bytes(), &[]));
 
     assert_eq!(review["reviewed"]["commitment"], relay["relay"]["commitment"]);

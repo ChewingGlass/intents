@@ -24,6 +24,7 @@ impl Execution<'_> {
         payment: Option<&RelayPayment<'_>>,
     ) -> Result<()> {
         let form = crate::owner_signature::signed_form(args.envelope)?;
+        let signature = args.signature.of_owner(self.bunker)?;
         let nonce = self.current_nonce(args)?;
         let check = crate::compact::expand(args.invocation, remaining)?;
         let outputs = crate::scope_check::check(self.bunker, remaining)?;
@@ -49,13 +50,14 @@ impl Execution<'_> {
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
         let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref());
-        let signed = OwnerSigned { signature: &args.signature, envelope: form.wire() };
+        let signed = OwnerSigned { signature, envelope: form.wire() };
         let checked = inner.authorized(&owner, signed, suffix.as_bytes(), outputs)?;
-        self.bunker.set_lane(nonce.lane, nonce.next(&args.signature));
+        let signature_hash = args.signature.hash();
+        self.bunker.set_lane(nonce.lane, nonce.next(&signature_hash));
         checked.run()?;
 
         if book.changed()? {
-            self.bunker.move_every_lane(&args.signature);
+            self.bunker.move_every_lane(&signature_hash);
         }
 
         Ok(())

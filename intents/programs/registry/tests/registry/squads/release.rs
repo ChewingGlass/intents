@@ -160,8 +160,7 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
 
         let relayer_address = spec_address(&relayer.pubkey());
         let signed =
-            bunker_call::signed_transaction(&call, &bunker_call::OwnerSignature::of_text([0; 64]), &relayer_address)
-                .unwrap();
+            bunker_call::signed_transaction(&call, &bunker_call::TextSignature::unsigned(), &relayer_address).unwrap();
         let size = sdp_intents_program_testing::v1_size(&signed).unwrap();
         assert!(size <= BUNKER_PROPOSAL_BUDGET, "{size}");
 
@@ -200,8 +199,7 @@ fn a_release_proposal_fits_a_v1_transaction_with_a_margin() {
     let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     let signed =
-        bunker_call::signed_transaction(&call, &bunker_call::OwnerSignature::of_text([0; 64]), &relayer_address)
-            .unwrap();
+        bunker_call::signed_transaction(&call, &bunker_call::TextSignature::unsigned(), &relayer_address).unwrap();
     let bunker_size = sdp_intents_program_testing::v1_size(&signed).unwrap();
     assert!(bunker_size <= BUNKER_PROPOSAL_BUDGET, "{bunker_size}");
 
@@ -232,8 +230,7 @@ fn measure_release_proposal() {
     let plan = propose_release(&setup, &intents, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     let signed =
-        bunker_call::signed_transaction(&call, &bunker_call::OwnerSignature::of_text([0; 64]), &relayer_address)
-            .unwrap();
+        bunker_call::signed_transaction(&call, &bunker_call::TextSignature::unsigned(), &relayer_address).unwrap();
     println!(
         "MEASURE release proposal under a bunker: {} bytes",
         sdp_intents_program_testing::v1_size(&signed).unwrap()

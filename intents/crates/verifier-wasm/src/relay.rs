@@ -1,4 +1,4 @@
-use sdp_intents_check_call::bunker::{RelayedCall, BUNKER_PROGRAM};
+use sdp_intents_check_call::bunker::{RelayedCall, TextSignature, BUNKER_PROGRAM};
 use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
 use sdp_intents_message::{MessageVersion, WireMessage};
 use sdp_intents_planner::{json::base58, Transaction};
@@ -40,7 +40,7 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
         "openOwner": call.open.map(|open| base58(&open.owner)),
         "feePayer": base58(&transaction.fee_payer),
         "coSigners": co_signers.collect::<Vec<Address>>().iter().map(base58).collect::<Vec<_>>(),
-        "signature": bytes(&call.signature),
+        "signature": bytes(call.signature.as_signature().bytes()),
         "commitment": commitment(transaction)?,
     } }))
 }
@@ -73,8 +73,8 @@ pub(crate) fn check_wire(wire: &WireMessage, transaction: &Transaction) -> Resul
     Ok(())
 }
 
-/// The transaction as the owner reviewed it: the raw text's empty envelope and a zero signature in
-/// place of what the owner signed.
+/// The transaction as the owner reviewed it: [`TextSignature::unsigned`] in place of what the owner
+/// signed.
 pub(crate) fn commitment(transaction: &Transaction) -> Result<String, String> {
     use base64::Engine as _;
 
@@ -87,8 +87,7 @@ pub(crate) fn commitment(transaction: &Transaction) -> Result<String, String> {
         .find(|instruction| !instruction.is_budget())
         .ok_or("the relay has no execute")?;
     execute.data.truncate(call.unsigned_len);
-    execute.data.extend_from_slice(&[0; 4]);
-    execute.data.extend_from_slice(&[0; 64]);
+    execute.data.extend_from_slice(&TextSignature::unsigned().tail()?);
     let message = WireMessage::compile(&unsigned, Default::default(), MessageVersion::V1, &[])
         .map_err(|error| error.to_string())?;
 

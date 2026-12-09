@@ -23,6 +23,7 @@ use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
+use sdp_intents_owner_schemes::{Ed25519, OwnerSignature};
 use sdp_intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
 use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -92,25 +93,28 @@ pub fn authorize_intent(
 ) -> Result<()> {
     let form = SignedForm::parse(args.envelope).map_err(|_| RegistryError::BadEnvelope)?;
     let part = checked_part(accounts, passed, args.check, unchecked)?;
-    verify_signed(&form, &args.owner, &args.signature, part.text.as_bytes(), args.suffix)?;
+    let signature = OwnerSignature::new(args.signature.kind, args.signature.bytes);
+    verify_signed(&form, &args.owner, signature, part.text.as_bytes(), args.suffix)?;
 
     part.guards.map_or(Ok(()), |guards| returned(&guards, &[]))
 }
 
 /// The owner signed `part`, then `suffix`, as they are or inside the off-chain message that `form` heads.
-/// `proofs.rs` checks it. It is inlined, so the handler pays no extra call.
+/// Only an Ed25519 owner passes. `proofs.rs` checks it. It is inlined, so the handler pays no extra call.
 #[inline(always)]
 pub(super) fn verify_signed(
     form: &SignedForm<'_>,
     owner: &Address,
-    signature: &[u8; 64],
+    signature: OwnerSignature<'_>,
     part: &[u8],
     suffix: &[u8],
 ) -> core::result::Result<(), RegistryError> {
-    let preamble = form.preamble(&owner.to_bytes(), &[part, suffix]).map_err(|_| RegistryError::BadEnvelope)?;
+    let owner = owner.to_bytes();
+    let preamble = form.preamble(&owner, &[part, suffix]).map_err(|_| RegistryError::BadEnvelope)?;
     let [domain, wire, length] = preamble.pieces();
 
-    brine_ed25519::verify_strict(owner, signature, &[domain, wire, length, part, suffix])
+    signature
+        .verify::<Ed25519>(&owner, &[domain, wire, length, part, suffix])
         .map_err(|_| RegistryError::WrongAuthorization)
 }
 

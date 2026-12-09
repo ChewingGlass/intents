@@ -1,7 +1,7 @@
 //! What a settings change and a cancel share: the owner's signature of the call's text, and the
 //! transaction that runs the call.
 
-use sdp_intents_client::bunker::{self, BunkerCall, OwnerSignature};
+use sdp_intents_client::bunker::{self, BunkerCall, TextSignature};
 use sdp_intents_client::json::base64;
 use sdp_intents_client::message::{MessageVersion, WireMessage};
 use sdp_intents_spec::Address;
@@ -18,7 +18,7 @@ pub(super) fn owner_signature<'s>(
     owner: &Address,
     signed: &'s SignedText,
     action: &str,
-) -> Result<OwnerSignature<'s>, ServiceError> {
+) -> Result<TextSignature<'s>, ServiceError> {
     signed.verified(owner, &call.text, &format!("the signature does not authorize this {action}")).map_err(invalid)
 }
 
@@ -32,7 +32,7 @@ impl SignedCall {
     pub(super) async fn compile(
         service: &Service,
         call: &BunkerCall,
-        signature: &OwnerSignature<'_>,
+        signature: &TextSignature<'_>,
         payer: &Address,
         execution: Execution,
     ) -> Result<Self, ServiceError> {

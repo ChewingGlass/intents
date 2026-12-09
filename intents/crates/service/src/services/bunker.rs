@@ -7,7 +7,7 @@ use std::num::NonZeroU64;
 use serde_json::{json, Value};
 
 use sdp_intents_chain::Freshness;
-use sdp_intents_client::bunker::{self, BunkerCall, BunkerState, OwnerSignature};
+use sdp_intents_client::bunker::{self, BunkerCall, BunkerState, TextSignature};
 use sdp_intents_client::json::{base58, base64, from_base58, instruction};
 use sdp_intents_client::message::WireMessage;
 use sdp_intents_client::remote;
@@ -196,8 +196,7 @@ pub(crate) async fn text_step(
 }
 
 fn review_message(call: &BunkerCall, fee_payer: &Address) -> Result<String, ServiceError> {
-    let transaction =
-        bunker::signed_transaction(call, &OwnerSignature::of_text([0; 64]), fee_payer).map_err(refused)?;
+    let transaction = bunker::signed_transaction(call, &TextSignature::unsigned(), fee_payer).map_err(refused)?;
     let message = WireMessage::compile(&transaction, Default::default(), MessageVersion::V1, &[])
         .map_err(|error| refused(error.to_string()))?;
 

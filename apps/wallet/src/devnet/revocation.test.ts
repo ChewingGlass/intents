@@ -35,9 +35,8 @@ async function landed(
 ) {
   const operation = (await hash(utf8(`global:${kind}`))).subarray(0, 8);
   const length = [envelope.length, 0, 0, 0];
-  const data = base58(
-    Uint8Array.from([...operation, 0, ...length, ...envelope, ...OWNER_SIGNATURE])
-  );
+  const signed = [0, 64, 0, 0, 0, ...OWNER_SIGNATURE];
+  const data = base58(Uint8Array.from([...operation, 0, ...length, ...envelope, ...signed]));
   return {
     slot: 44,
     meta: { err },
@@ -51,8 +50,10 @@ async function landed(
   };
 }
 
+/// The next epoch hashes the SHA-256 of the owner's signature.
 async function newEpoch() {
-  return hash(Uint8Array.from([...utf8("sdp-bunker/epoch"), ...NONCE_BYTES, ...OWNER_SIGNATURE]));
+  const signature = await hash(OWNER_SIGNATURE);
+  return hash(Uint8Array.from([...utf8("sdp-bunker/epoch"), ...NONCE_BYTES, ...signature]));
 }
 
 beforeEach(() => vi.resetAllMocks());

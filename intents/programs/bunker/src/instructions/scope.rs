@@ -11,9 +11,10 @@ use sdp_intents_bunker_text::{
 use sdp_intents_inner_intent::REGISTRY;
 use sdp_intents_spec::registry::ORGANIZATION_SEED;
 
+use crate::owner_signature::{self, OwnerSignatureArgs};
 use crate::scope_check::position;
 use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
-use crate::{owner_signature, policy, BunkerError, CLUSTER};
+use crate::{policy, BunkerError, CLUSTER};
 
 /// The owner's signed change of the vault's scope. The vault pays the rent of the entries that the
 /// text adds, and gets back the rent of the entries that it removes.
@@ -34,7 +35,7 @@ pub struct Scope {
 /// Each name is a rule in its canonical form, such as `interface:chewing.glass/token.transfer@^1`.
 /// `mode` is a `ScopeMode` byte.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct ScopeArgs {
+pub struct ScopeArgs<'a> {
     pub add: Vec<String>,
     pub remove: Vec<String>,
     pub mode: u8,
@@ -42,7 +43,7 @@ pub struct ScopeArgs {
     pub expires_at: u64,
     /// The off-chain message header around the text, or empty for the raw text.
     pub envelope: Vec<u8>,
-    pub signature: [u8; 64],
+    pub signature: OwnerSignatureArgs<'a>,
 }
 
 /// The rules of a text, each with the entry that the bunker stores for it.
@@ -52,7 +53,7 @@ struct NamedEntries<'a> {
 }
 
 impl Scope {
-    pub fn handler(ctx: &mut Context<Self>, args: &ScopeArgs) -> Result<()> {
+    pub fn handler(ctx: &mut Context<Self>, args: &ScopeArgs<'_>) -> Result<()> {
         let accounts = &mut ctx.accounts;
         let form = owner_signature::signed_form(&args.envelope)?;
         let mode = ScopeMode::try_from(args.mode).map_err(|_| BunkerError::BadData)?;
@@ -78,7 +79,7 @@ impl Scope {
     }
 
     /// Verifies the owner's signature of the text, and moves the epoch so that it cannot replay.
-    fn authorize(&mut self, args: &ScopeArgs, form: &SignedForm<'_>, edit: &ScopeEdit<'_>) -> Result<()> {
+    fn authorize(&mut self, args: &ScopeArgs<'_>, form: &SignedForm<'_>, edit: &ScopeEdit<'_>) -> Result<()> {
         let before = self.bunker.len();
         let after = before
             .checked_sub(edit.remove.len())
@@ -91,8 +92,8 @@ impl Scope {
         let vault = sdp_intents_spec::Address(self.vault.address().to_bytes());
         let effect = ScopeEffect { entries_after: after, rent };
         let text = bunker_scope_text(CLUSTER, &vault, edit, effect, &nonce, window);
-        owner_signature::verify(&self.bunker.owner, form, &args.signature, &text)?;
-        self.bunker.epoch = nonce.next(&args.signature);
+        owner_signature::verify(&self.bunker, form, &args.signature, &text)?;
+        self.bunker.epoch = nonce.next(&args.signature.hash());
 
         Ok(())
     }

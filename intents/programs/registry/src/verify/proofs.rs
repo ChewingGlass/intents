@@ -11,6 +11,7 @@ use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::offchain::{SignedForm, SIGNING_DOMAIN};
+use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
 
 use super::check::verify_signed;
 use super::program_recipe::Hashed;
@@ -59,7 +60,8 @@ fn accepts_only_the_text_or_its_envelope(envelope: &[u8]) {
         return;
     };
 
-    let accepted = verify_signed(&form, &OWNER, &[0; 64], &part, &suffix).is_ok();
+    let signature = OwnerSignature::new(Ed25519::KIND, &[0; Ed25519::SIGNATURE_LEN]);
+    let accepted = verify_signed(&form, &OWNER, signature, &part, &suffix).is_ok();
 
     let content_len = u16::try_from(part.len() + suffix.len()).unwrap_or(u16::MAX).to_le_bytes();
     let (domain, length): (&[u8], &[u8]) = match envelope.first() {

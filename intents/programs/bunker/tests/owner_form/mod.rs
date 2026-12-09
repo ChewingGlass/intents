@@ -25,6 +25,11 @@ pub struct OwnerSigned {
     pub signature: [u8; 64],
 }
 
+/// An Ed25519 owner's signature as the instruction args carry it.
+pub fn ed25519(signature: &[u8; 64]) -> bunker::OwnerSignatureArgs<'_> {
+    bunker::OwnerSignatureArgs { kind: bunker::OWNER_ED25519, bytes: signature }
+}
+
 impl OwnerForm {
     pub const ALL: [Self; 6] =
         [Self::Raw, Self::OffchainV0, Self::OffchainV0Ascii, Self::OffchainV1, Self::OtherText, Self::OwnerNotNamed];

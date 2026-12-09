@@ -14,7 +14,7 @@ use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 
-use crate::bunker::BUNKER_PROGRAM;
+use crate::bunker::{OwnerSignatureBuf, BUNKER_PROGRAM};
 use crate::ClientError;
 
 /// The programs whose instructions check their owner's signed text onchain.
@@ -87,10 +87,10 @@ impl Relay {
 }
 
 /// The owner's signature of a bunker's text, which the owner's caller approved.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ApprovedText {
     pub owner: Address,
-    pub signature: [u8; 64],
+    pub signature: OwnerSignatureBuf,
 }
 
 /// Fails unless the transaction runs the owner's bunker alone: its `open`, and the compact execute

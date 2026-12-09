@@ -25,9 +25,10 @@ mod state;
 pub use error::BunkerError;
 pub use fee::RelayFeeArgs;
 pub use instructions::*;
+pub use owner_signature::OwnerSignatureArgs;
 /// The refusals of the intent that the vault runs, from 7000.
 pub use sdp_intents_inner_intent::InnerError;
-pub use state::{Bunker, BunkerV2, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+pub use state::{Bunker, BunkerV2, WalletLookupV1, BUNKER_SEED, OWNER_ED25519, VAULT_SEED, WALLET_LOOKUP_SEED};
 
 declare_id!("BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3");
 
@@ -42,15 +43,15 @@ pub const CLUSTER: &str = "mainnet";
 pub mod bunker {
     use super::*;
 
-    pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs) -> Result<()> {
+    pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs<'_>) -> Result<()> {
         Configure::handler(ctx, &args)
     }
 
-    pub fn scope(ctx: &mut Context<Scope>, args: ScopeArgs) -> Result<()> {
+    pub fn scope(ctx: &mut Context<Scope>, args: ScopeArgs<'_>) -> Result<()> {
         Scope::handler(ctx, &args)
     }
 
-    pub fn cancel(ctx: &mut Context<Cancel>, args: CancelArgs) -> Result<()> {
+    pub fn cancel(ctx: &mut Context<Cancel>, args: CancelArgs<'_>) -> Result<()> {
         Cancel::handler(ctx, &args)
     }
 

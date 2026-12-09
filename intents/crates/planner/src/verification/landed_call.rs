@@ -8,6 +8,7 @@
 //! agree.
 
 use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
+use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_render::{Column, Name, Values};
 use sdp_intents_spec::verify_args::{VerifyArgsView, SEGMENT_LAYOUT_LEN};
@@ -49,7 +50,7 @@ pub struct LandedCall<'d> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallAuthorization<'d> {
     pub owner: Address,
-    pub signature: [u8; 64],
+    pub signature: OwnerSignature<'d>,
     pub suffix: &'d [u8],
     pub envelope: &'d [u8],
 }
@@ -204,7 +205,7 @@ impl<'d> LandedCall<'d> {
             _ => return Err(bad()),
         };
         let authorization = match authorizes {
-            true => Some(authorization(&mut reader).ok_or_else(bad)?),
+            true => Some(authorization(core::mem::take(&mut reader.0)).ok_or_else(bad)?),
             false => None,
         };
 
@@ -248,14 +249,32 @@ impl CheckLabels {
     }
 }
 
-fn authorization<'d>(reader: &mut Reader<'d>) -> Option<CallAuthorization<'d>> {
+/// The owner, the signature, the suffix and the envelope that end an authorization. A registry
+/// from before the owner kind took a 64-byte Ed25519 signature.
+fn authorization(data: &[u8]) -> Option<CallAuthorization<'_>> {
+    kinded_authorization(data).or_else(|| ed25519_authorization(data))
+}
+
+fn kinded_authorization(data: &[u8]) -> Option<CallAuthorization<'_>> {
+    let mut reader = Reader(data);
     let owner = Address(*reader.array::<32>()?);
-    let signature = *reader.array::<64>()?;
+    let [kind] = *reader.array::<1>()?;
+    let signature = OwnerSignature::new(kind, reader.bytes()?);
+    let suffix = reader.bytes()?;
+    let envelope = reader.bytes()?;
+
+    reader.0.is_empty().then_some(CallAuthorization { owner, signature, suffix, envelope })
+}
+
+fn ed25519_authorization(data: &[u8]) -> Option<CallAuthorization<'_>> {
+    let mut reader = Reader(data);
+    let owner = Address(*reader.array::<32>()?);
+    let signature = OwnerSignature::new(Ed25519::KIND, reader.array::<{ Ed25519::SIGNATURE_LEN }>()?);
     let suffix = reader.bytes()?;
     // A registry before the envelope ends the data at the suffix, and its owner signed the raw text.
     let envelope = reader.bytes().unwrap_or_default();
 
-    Some(CallAuthorization { owner, signature, suffix, envelope })
+    reader.0.is_empty().then_some(CallAuthorization { owner, signature, suffix, envelope })
 }
 
 /// Renders `call` from `chain`, or names the accounts that it still needs.

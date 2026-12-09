@@ -62,7 +62,7 @@ fn settings_accept_only_the_requested_change_and_signature() {
     let call = bunker::settings_call(&settings).unwrap();
     let signature = [7; 64];
     let transaction =
-        bunker::signed_transaction(&call, &bunker::OwnerSignature::of_text(signature), &FEE_PAYER).unwrap();
+        bunker::signed_transaction(&call, &bunker::TextSignature::ed25519_text(&signature), &FEE_PAYER).unwrap();
     let valid = WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
     let request = json!({
         "kind": "settings",
@@ -83,7 +83,7 @@ fn settings_accept_only_the_requested_change_and_signature() {
         bunker::settings_call(&bunker::Settings { maximum: bunker::MessageAge::try_from(330).unwrap(), ..settings })
             .unwrap();
     let changed =
-        bunker::signed_transaction(&changed, &bunker::OwnerSignature::of_text(signature), &FEE_PAYER).unwrap();
+        bunker::signed_transaction(&changed, &bunker::TextSignature::ed25519_text(&signature), &FEE_PAYER).unwrap();
     let changed = WireMessage::compile(&changed, Hash::default(), MessageVersion::V1, &[]).unwrap();
 
     assert_eq!(review(&request, &changed, &accounts)["error"]["code"], "signingReview");

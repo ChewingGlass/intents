@@ -11,6 +11,9 @@ const HEADER_END = 336;
 const ENTRIES_OFFSET = 340;
 const ENTRY_BYTES = 128;
 const EPOCH_OFFSET = 42;
+const OWNER_KIND_OFFSET = 41;
+/// The owner kind of an Ed25519 key, as `BunkerV2.owner_kind` records it.
+export const OWNER_ED25519 = 0;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
 export interface BunkerState {
@@ -22,6 +25,12 @@ export interface BunkerState {
 
 export async function epochNonce(epoch: Uint8Array): Promise<string> {
   return base58(await hash(Uint8Array.from([...utf8("sdp-bunker/epoch-nonce"), ...epoch])));
+}
+
+/// The epoch after the cancel or the settings change that names `nonce`. It hashes the SHA-256 of
+/// the owner's signature, for every owner kind.
+export async function nextEpoch(nonce: Uint8Array, signature: Uint8Array): Promise<Uint8Array> {
+  return hash(Uint8Array.from([...utf8("sdp-bunker/epoch"), ...nonce, ...(await hash(signature))]));
 }
 
 function malformed(): never {
@@ -75,7 +84,7 @@ export async function readBunkerState(
     !discriminator.every((byte, index) => bytes[index] === byte) ||
     base58(bytes.subarray(8, 40)) !== owner ||
     bytes[40] !== 2 ||
-    bytes[41] !== 0
+    bytes[OWNER_KIND_OFFSET] !== OWNER_ED25519
   )
     return malformed();
 

@@ -73,6 +73,9 @@ overflow-checks = true
 [profile.release.package.sdp-intents-message]
 overflow-checks = true
 
+[profile.release.package.sdp-intents-owner-schemes]
+overflow-checks = true
+
 [profile.release.package.sdp-intents-planner]
 overflow-checks = true
 

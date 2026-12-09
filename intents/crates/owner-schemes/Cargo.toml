@@ -1,0 +1,17 @@
+[package]
+name = "sdp-intents-owner-schemes"
+description = "The signature schemes of a bunker's owner, one module for each, behind one trait"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# `fast-sha512` hashes in the program: mainnet has no `sol_sha512` syscall yet. A host build always
+# hashes in software.
+brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
+solana-address.workspace = true
+
+[lints]
+workspace = true
