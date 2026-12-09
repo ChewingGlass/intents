@@ -128,3 +128,7 @@ e2e-bunker-expiry rpc="http://127.0.0.1:8899" service="http://127.0.0.1:8787":
 # An owner's rotation to another Ed25519 key and to an ML-DSA-44 key, after `just playground-kora`.
 e2e-bunker-rotation rpc="http://127.0.0.1:8899":
     node e2e/bunker-rotation.mjs {{rpc}}
+
+# A new vault and the scope's changes through admin intents, after `just playground-kora`.
+e2e-bunker-admin rpc="http://127.0.0.1:8899":
+    node e2e/bunker-admin.mjs {{rpc}}
