@@ -1,5 +1,7 @@
 //! One landed transaction of a wallet's history, read from RPC's `getTransaction` answer with the
-//! transaction in base64: every registry call, top-level or inner, in the order that it ran.
+//! transaction in base64: every registry call, top-level or inner, in the order that it ran. An
+//! inner call keeps the top-level instruction that made it, such as a bunker's `execute`, which
+//! holds the owner's signature.
 
 use base64::Engine as _;
 use serde_json::Value;
@@ -12,6 +14,16 @@ use sdp_intents_spec::Address;
 /// A registry instruction's data, and its accounts in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegistryCall {
+    pub data: Vec<u8>,
+    pub accounts: Vec<Address>,
+    /// The top-level instruction that made an inner call.
+    pub parent: Option<ParentCall>,
+}
+
+/// A top-level instruction: its program, its data, and its accounts in order.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParentCall {
+    pub program: Address,
     pub data: Vec<u8>,
     pub accounts: Vec<Address>,
 }
@@ -40,7 +52,11 @@ impl LandedRead {
         let in_order = (0u64..).zip(message.instructions()).map(|(position, instruction)| {
             let own =
                 registry_call(&keys, instruction.program_id_index, &instruction.accounts, instruction.data.clone())?;
-            let made = inner.iter().filter(move |inner| inner.parent == position).map(|inner| inner.call.clone());
+            let parent = parent_call(&keys, instruction.program_id_index, &instruction.accounts, &instruction.data)?;
+            let made = inner
+                .iter()
+                .filter(move |inner| inner.parent == position)
+                .map(move |inner| RegistryCall { parent: Some(parent.clone()), ..inner.call.clone() });
 
             Ok(own.into_iter().chain(made))
         });
@@ -98,7 +114,17 @@ fn registry_call(
 
     let accounts = accounts.iter().map(key).collect::<Result<Vec<_>, _>>()?;
 
-    Ok(Some(RegistryCall { data, accounts }))
+    Ok(Some(RegistryCall { data, accounts, parent: None }))
+}
+
+fn parent_call(keys: &[Address], program: u8, accounts: &[u8], data: &[u8]) -> Result<ParentCall, String> {
+    let key = |index: &u8| keys.get(usize::from(*index)).copied().ok_or("an index has no key");
+
+    Ok(ParentCall {
+        program: key(&program)?,
+        data: data.to_vec(),
+        accounts: accounts.iter().map(key).collect::<Result<Vec<_>, _>>()?,
+    })
 }
 
 /// The addresses of one kind that the lookup tables loaded.

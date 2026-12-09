@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::bunker::{Ed25519, SignedForm};
+use sdp_intents_client::bunker::{Ed25519, OwnerScheme as _, SignedForm};
 use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use sdp_intents_planner::{
     render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,
@@ -14,6 +14,7 @@ use sdp_intents_planner::{
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{Address, Intent};
 
+use super::bunker::{BunkerExecute, BunkerSigned};
 use crate::registry::VersionChoice;
 use crate::ServiceError;
 
@@ -21,17 +22,24 @@ use crate::ServiceError;
 /// the signer's book. Nested witnesses take a round each.
 pub const MAX_RENDER_ROUNDS: usize = 6;
 
+/// A registry call that holds an intent, and the bunker's `execute` that made it.
+pub struct IntentCall<'d> {
+    pub call: LandedCall<'d>,
+    pub bunker: Option<BunkerExecute>,
+}
+
 /// A call of a page, and the position of the call whose owner's signature covers the labels that it
 /// prints: its own, or the call whose witness holds its intent.
 pub struct PageCall<'d> {
     pub call: LandedCall<'d>,
     labeled_by: usize,
+    bunker: Option<BunkerExecute>,
 }
 
 /// The calls of each transaction, in order. A call that holds no labels takes those of the call in
 /// its transaction whose witness holds its intent ([`LandedCall::with_labels_of`]).
-pub fn page_calls<'d>(transactions: &[Vec<Result<LandedCall<'d>, String>>]) -> Vec<PageCall<'d>> {
-    let decoded: Vec<Vec<&LandedCall<'d>>> =
+pub fn page_calls<'d>(transactions: &[Vec<Result<IntentCall<'d>, String>>]) -> Vec<PageCall<'d>> {
+    let decoded: Vec<Vec<&IntentCall<'d>>> =
         transactions.iter().map(|calls| calls.iter().filter_map(|call| call.as_ref().ok()).collect()).collect();
     let starts = decoded.iter().scan(0usize, |next, calls| {
         let start = *next;
@@ -44,15 +52,18 @@ pub fn page_calls<'d>(transactions: &[Vec<Result<LandedCall<'d>, String>>]) -> V
         .iter()
         .zip(starts)
         .flat_map(|(calls, start)| {
-            calls.iter().enumerate().map(move |(at, call)| {
-                let parent = calls.iter().position(|parent| {
+            calls.iter().enumerate().map(move |(at, intent_call)| {
+                let call = &intent_call.call;
+                let parent = calls.iter().map(|parent| &parent.call).position(|parent| {
                     call.book().is_none() && parent.book().is_some() && parent.witnesses_intent(call.intent())
                 });
-                let labeled = parent.and_then(|parent| calls.get(parent)).map(|parent| call.with_labels_of(parent));
+                let labeled =
+                    parent.and_then(|parent| calls.get(parent)).map(|parent| call.with_labels_of(&parent.call));
 
                 PageCall {
-                    call: labeled.unwrap_or_else(|| (*call).clone()),
+                    call: labeled.unwrap_or_else(|| call.clone()),
                     labeled_by: start.saturating_add(parent.unwrap_or(at)),
+                    bunker: intent_call.bunker.clone(),
                 }
             })
         })
@@ -60,11 +71,13 @@ pub fn page_calls<'d>(transactions: &[Vec<Result<LandedCall<'d>, String>>]) -> V
 }
 
 /// Each call's intent as JSON, its text, and its display, in the order of `calls`.
-/// `display_names` are labels that only the displays print, after the signer's own.
+/// `display_names` are labels that only the displays print, after the signer's own. `cluster` is
+/// the cluster that a bunker's suffix names.
 pub async fn render_page(
     chain: &CachedRpc,
     calls: &[PageCall<'_>],
     display_names: &[Name],
+    cluster: &str,
 ) -> Result<Vec<Value>, ServiceError> {
     let mut accounts = AccountMap::default();
     let mut results: Vec<Option<Result<RenderedCall, String>>> = vec![None; calls.len()];
@@ -103,25 +116,37 @@ pub async fn render_page(
             rendered.map(|rendered| legacy_if_signed(&page.call, rendered, &accounts, display_names))
         })
         .collect();
-    let verified: Vec<Option<bool>> = calls
+    let bunkers: Vec<Option<BunkerSigned>> = calls
+        .iter()
+        .map(|page| page.bunker.as_ref().and_then(|bunker| bunker.signed(&page.call, &accounts, cluster)))
+        .collect();
+    let authorizations: Vec<Option<CallAuthorization<'_>>> = calls
+        .iter()
+        .zip(&bunkers)
+        .map(|(page, bunker)| {
+            page.call.authorization.clone().or_else(|| bunker.as_ref().map(BunkerSigned::authorization))
+        })
+        .collect();
+    let verified: Vec<Option<bool>> = authorizations
         .iter()
         .zip(&rendered)
-        .map(|(page, rendered)| {
+        .map(|(authorization, rendered)| {
             let rendered = rendered.as_ref().ok()?;
 
-            SignedText::of(&rendered.rendered.text, page.call.authorization.as_ref()).verified
+            SignedText::of(&rendered.rendered.text, authorization.as_ref()).verified
         })
         .collect();
 
     Ok(calls
         .iter()
         .zip(rendered)
-        .map(|(page, rendered)| {
+        .zip(&authorizations)
+        .map(|((page, rendered), authorization)| {
             let labels_signed = verified.get(page.labeled_by).copied().flatten();
             let rendered =
                 rendered.map(|rendered| as_signed(&page.call, rendered, &accounts, display_names, labels_signed));
 
-            intent_json(&page.call, rendered, &accounts)
+            intent_json(&page.call, rendered, &accounts, authorization.as_ref())
         })
         .collect())
 }
@@ -194,6 +219,7 @@ pub(super) fn as_signed(
 /// The version accounts and the publishers of every call, which every render and every intent's
 /// JSON reads.
 fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
+    let wallet_lookups = calls.iter().filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.wallet_lookup));
     let mut addresses: Vec<Address> = calls
         .iter()
         .filter_map(|page| Intent::parse(page.call.intent()).ok())
@@ -206,6 +232,7 @@ fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
             ids.into_iter().flat_map(|(kind, id)| [version(kind, &id).address().ok(), Some(id.publisher)])
         })
         .flatten()
+        .chain(wallet_lookups)
         .collect();
 
     addresses.sort_unstable_by_key(|address| address.0);
@@ -220,13 +247,18 @@ fn version(kind: DocumentKind, id: &DocumentIdV1) -> VersionChoice {
 /// `{ interface, implementation, inputs, options, message, display, signed }`. `message` is the
 /// text that the owner signed. `signed` tells whether the owner's signature covers it, for a call
 /// that holds one. An intent that does not render holds `error`.
-fn intent_json(call: &LandedCall<'_>, rendered: Result<RenderedCall, String>, accounts: &AccountMap) -> Value {
+fn intent_json(
+    call: &LandedCall<'_>,
+    rendered: Result<RenderedCall, String>,
+    accounts: &AccountMap,
+    authorization: Option<&CallAuthorization<'_>>,
+) -> Value {
     let mut intent = decompiled(call, accounts).unwrap_or_else(|error| json!({ "decodeError": error }));
     let Some(fields) = intent.as_object_mut() else { return intent };
 
     match rendered {
         Ok(rendered) => {
-            let signed = SignedText::of(&rendered.text, call.authorization.as_ref());
+            let signed = SignedText::of(&rendered.text, authorization);
 
             fields.insert("message".to_owned(), Value::from(signed.text));
             fields.insert("display".to_owned(), Value::from(rendered.display));
@@ -281,8 +313,11 @@ impl SignedText {
         let verifies =
             |message: Vec<u8>| authorization.signature.verify::<Ed25519>(&authorization.owner.0, &[&message]).is_ok();
 
+        // An Ed25519 owner is its own key. Another kind's key is not in the text's accounts.
+        let checked = authorization.signature.kind() == Ed25519::KIND;
+
         Self {
-            verified: Some(message.is_ok_and(verifies)),
+            verified: checked.then(|| message.is_ok_and(verifies)),
             text: String::from_utf8_lossy(&content.concat()).into_owned(),
         }
     }

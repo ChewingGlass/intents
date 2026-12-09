@@ -13,6 +13,7 @@
 //! [`render::MAX_RENDER_ROUNDS`] reads of accounts through the cache. A landed transaction never
 //! changes, so the service keeps each entry that rendered whole and reads it once.
 
+mod bunker;
 mod landed;
 mod render;
 #[cfg(test)]
@@ -28,6 +29,9 @@ use solana_signature::Signature;
 use sdp_intents_chain::SignedEntry;
 use sdp_intents_client::json::from_base58;
 use sdp_intents_planner::{LandedCall, Name};
+
+use bunker::BunkerExecute;
+use render::IntentCall;
 use sdp_intents_spec::Address;
 
 use crate::{Service, ServiceError};
@@ -162,9 +166,9 @@ async fn read_entries<'e>(
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    let calls: Vec<Vec<Result<LandedCall<'_>, String>>> = landed.iter().map(Landed::intent_calls).collect();
+    let calls: Vec<Vec<Result<IntentCall<'_>, String>>> = landed.iter().map(Landed::intent_calls).collect();
     let page = render::page_calls(&calls);
-    let mut rendered = render::render_page(&service.chain, &page, display_names).await?.into_iter();
+    let mut rendered = render::render_page(&service.chain, &page, display_names, &service.cluster).await?.into_iter();
 
     Ok(landed
         .iter()
@@ -190,14 +194,18 @@ struct Landed<'e> {
 }
 
 impl Landed<'_> {
-    /// Each registry call that holds an intent, or why one does not decode.
-    fn intent_calls(&self) -> Vec<Result<LandedCall<'_>, String>> {
+    /// Each registry call that holds an intent, or why one does not decode, with the bunker's
+    /// `execute` that made it.
+    fn intent_calls(&self) -> Vec<Result<IntentCall<'_>, String>> {
         let calls = self.read.as_ref().map(|read| read.calls.as_slice()).unwrap_or_default();
 
         calls
             .iter()
             .filter_map(|call| {
-                LandedCall::parse(&call.data, &call.accounts).map_err(|error| error.to_string()).transpose()
+                let parsed = LandedCall::parse(&call.data, &call.accounts).map_err(|error| error.to_string());
+                let bunker = call.parent.as_ref().and_then(BunkerExecute::parse);
+
+                parsed.map(|landed| landed.map(|landed| IntentCall { call: landed, bunker })).transpose()
             })
             .collect()
     }

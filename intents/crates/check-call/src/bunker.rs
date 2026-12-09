@@ -11,7 +11,7 @@ mod signed_form;
 pub use cancel::cancel_call;
 pub use scope::{rent_exempt, scope_call, ScopeChange};
 pub use sdp_intents_bunker_text::{
-    bunker_account_len, ScopeEntry, ScopeMode, ScopeRule, StoredScope, WALLET_LOOKUP_LEN,
+    bunker_account_len, ScopeEntry, ScopeMode, ScopeRule, StoredScope, WALLET_LOOKUP_DISCRIMINATOR, WALLET_LOOKUP_LEN,
 };
 pub use sdp_intents_bunker_text::{
     BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
@@ -21,7 +21,7 @@ pub use settings::{settings_call, Settings};
 pub use signed_form::{envelope_from_json, signed_form_json};
 mod wallet;
 
-pub use compact::{compact_invocation, compact_payload, CompactPayload};
+pub use compact::{compact_invocation, compact_payload, CompactPayload, SignedArguments};
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment};
 pub use wallet::{
     bunker_owner, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration,
@@ -35,7 +35,7 @@ pub use crate::check_call::NewSigner;
 use crate::text;
 pub use sdp_intents_bunker_text::offchain;
 pub use sdp_intents_bunker_text::offchain::{EnvelopeError, SignedForm};
-pub use sdp_intents_bunker_text::RelayFee;
+pub use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, RelayFee, LONGEST_MAXIMUM_SECONDS};
 pub use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature, OwnerSignatureBuf};
 use sdp_intents_registry_client::{account_discriminator, borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};

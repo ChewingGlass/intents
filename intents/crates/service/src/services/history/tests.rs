@@ -24,7 +24,7 @@ use sdp_intents_spec::Address;
 
 use super::landed::LandedRead;
 use super::render::{
-    as_signed, legacy_if_signed, page_calls, Era, EraRendered, PageCall, SignedText, MAX_RENDER_ROUNDS,
+    as_signed, legacy_if_signed, page_calls, Era, EraRendered, IntentCall, PageCall, SignedText, MAX_RENDER_ROUNDS,
 };
 use super::{failure_reason, PageQuery, MAX_PAGE};
 
@@ -174,8 +174,10 @@ fn squads_execute() -> LandedRead {
 
 /// The registry calls of the recorded Squads execution: the bunker's authorization, then the
 /// stored check of the transfer, which holds no labels.
-fn squads_execute_calls(read: &LandedRead) -> Vec<Result<LandedCall<'_>, String>> {
-    read.calls.iter().filter_map(|call| LandedCall::parse(&call.data, &call.accounts).unwrap()).map(Ok).collect()
+fn squads_execute_calls(read: &LandedRead) -> Vec<Result<IntentCall<'_>, String>> {
+    let parsed = read.calls.iter().filter_map(|call| LandedCall::parse(&call.data, &call.accounts).unwrap());
+
+    parsed.map(|call| Ok(IntentCall { call, bunker: None })).collect()
 }
 
 /// The stored check of an executed proposal prints the transfer with the labels of the bunker's
@@ -191,7 +193,7 @@ fn a_nested_intent_prints_the_labels_of_its_parents_signed_text() {
     let signed = SignedText::of(&render(&execute.call).text, execute.call.authorization.as_ref());
     let labeled = format!("transfer 1 USDC from {SQUADS_VAULT} to Bob");
     let nested = render(&transfer.call).text;
-    let unlabeled = render(calls[1].as_ref().unwrap()).text;
+    let unlabeled = render(&calls[1].as_ref().unwrap().call).text;
 
     assert_eq!(signed.verified, Some(true));
     assert!(signed.text.contains(&format!("transfer 1 USDC from {SQUADS_VAULT} (\"multisig vault 0\") to Bob")));

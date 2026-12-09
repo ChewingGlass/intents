@@ -2,6 +2,7 @@
 //! invocation, then the arguments that the text states and the owner's signature.
 
 use sdp_intents_bunker_wire::Invocation;
+use sdp_intents_owner_schemes::OwnerSignature;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
@@ -22,6 +23,45 @@ pub struct CompactPayload<'a> {
     pub accounts: &'a [Address],
     /// The issue time, the lane, the nonce, the envelope and the owner's signature.
     pub authorization: &'a [u8],
+}
+
+/// The arguments of [`CompactPayload::authorization`]: what the text states, then the owner's
+/// envelope and signature.
+pub struct SignedArguments<'a> {
+    pub issued_at: u64,
+    pub lane: u8,
+    pub nonce: [u8; 32],
+    pub envelope: &'a [u8],
+    pub signature: OwnerSignature<'a>,
+}
+
+impl<'a> CompactPayload<'a> {
+    pub fn signed(&self) -> Result<SignedArguments<'a>, String> {
+        let (issued_at, rest) = self.authorization.split_first_chunk::<8>().ok_or("the execute has no issue time")?;
+        let ([lane], rest) = rest.split_first_chunk::<1>().ok_or("the execute has no lane")?;
+        let (nonce, rest) = rest.split_first_chunk::<32>().ok_or("the execute has no nonce")?;
+        let (envelope, rest) = length_prefixed(rest).ok_or("the execute's envelope is truncated")?;
+        let ([kind], rest) = rest.split_first_chunk::<1>().ok_or("the execute has no owner kind")?;
+        let (signature, rest) = length_prefixed(rest).ok_or("the owner's signature is truncated")?;
+
+        match rest.is_empty() {
+            true => Ok(SignedArguments {
+                issued_at: u64::from_le_bytes(*issued_at),
+                lane: *lane,
+                nonce: *nonce,
+                envelope,
+                signature: OwnerSignature::new(*kind, signature),
+            }),
+            false => Err("the owner's signature does not end the execute".to_owned()),
+        }
+    }
+}
+
+/// A slice after its `u32` length, and the bytes after it.
+fn length_prefixed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+    let (length, rest) = bytes.split_first_chunk::<4>()?;
+
+    rest.split_at_checked(usize::try_from(u32::from_le_bytes(*length)).ok()?)
 }
 
 pub fn compact_invocation(data: &[u8], accounts: &[Address]) -> Result<Option<Invocation>, String> {
