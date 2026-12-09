@@ -1,4 +1,4 @@
-use sdp_intents_check_call::bunker::{self, BunkerCall, EpochNonce, MessageAge, OwnerScheme, Settings, BUNKER_PROGRAM};
+use sdp_intents_check_call::bunker::{self, BunkerCall, EpochNonce, MessageAge, Settings, BUNKER_PROGRAM};
 use sdp_intents_message::WireMessage;
 use sdp_intents_planner::Transaction;
 use serde_json::{json, Value};
@@ -75,7 +75,7 @@ fn signed_settings(
     let nonces = bunker::nonces(&account.data).ok_or("the bunker's nonces are invalid")?;
     let call = settings(state, request, nonces.epoch_nonce())?;
     let signature = bs58::decode(text(request, "signature")?).into_vec().map_err(error)?;
-    let signature = bunker::OwnerSignature::new(bunker::Ed25519::KIND, &signature);
+    let signature = bunker::OwnerSignature::new(state.owner_kind()?.get(), &signature);
     let envelope = bunker::envelope_from_json(request.get("signedForm"))?;
     let form = bunker::SignedForm::parse(&envelope).map_err(error)?;
 
@@ -86,7 +86,9 @@ pub(crate) fn settings(state: &ReviewState<'_>, request: &Value, nonce: EpochNon
     let window = state.window(number(request, "issuedAt")?, number(request, "expiresAt")?)?;
     let seconds = u32::try_from(number(request, "maxMessageAgeSeconds")?).map_err(error)?;
     let maximum = MessageAge::try_from(seconds).map_err(|_| "the message age is invalid")?;
-    bunker::settings_call(&Settings { owner: &state.owner, nonce, cluster: state.cluster, window, maximum })
+    let owner_kind = state.owner_kind()?;
+
+    bunker::settings_call(&Settings { owner: &state.owner, owner_kind, nonce, cluster: state.cluster, window, maximum })
 }
 
 fn same_message(actual: &WireMessage, transaction: &Transaction) -> Result<(), String> {

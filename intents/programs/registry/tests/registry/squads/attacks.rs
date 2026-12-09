@@ -213,6 +213,7 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
             address: bunker_call::wallet_lookup_address(&addresses.vault).map_err(failure)?,
             role: AccountRole::Readonly,
         },
+        AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
     ];
 
     Ok(Instruction {

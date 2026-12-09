@@ -6,7 +6,8 @@ use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator};
 use sdp_intents_spec::{AccountRole, Address};
 
 use super::{
-    addresses, meta, no_owner_key, wallet_lookup_address, BunkerCall, EpochNonce, MessageWindow, BUNKER_PROGRAM,
+    addresses, meta, owner_key_account, wallet_lookup_address, BunkerCall, EpochNonce, MessageWindow, OwnerKind,
+    BUNKER_PROGRAM,
 };
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
@@ -16,6 +17,7 @@ const RENT_THRESHOLD: core::ops::Range<usize> = 8..16;
 /// A change of a bunker's scope that its owner signs.
 pub struct ScopeChange<'a> {
     pub owner: &'a Address,
+    pub owner_kind: OwnerKind,
     pub nonce: EpochNonce,
     pub cluster: &'a str,
     pub window: MessageWindow,
@@ -79,7 +81,7 @@ pub fn scope_call(change: &ScopeChange<'_>) -> Result<BunkerCall, String> {
             meta(addresses.vault, AccountRole::Writable),
             meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Readonly),
             meta(SYSTEM_PROGRAM, AccountRole::Readonly),
-            no_owner_key(),
+            owner_key_account(change.owner_kind, change.owner)?,
         ],
         data: [
             &instruction_discriminator("scope")[..],
@@ -120,6 +122,7 @@ mod tests {
         let rent_sysvar = rent_sysvar(3_480, 2.0);
         let change = ScopeChange {
             owner: &owner,
+            owner_kind: OwnerKind::Ed25519,
             nonce,
             cluster: "devnet",
             window,

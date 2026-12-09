@@ -122,6 +122,7 @@ pub(crate) async fn text_step(
     let cluster = request.cluster.as_deref().unwrap_or(&service.cluster);
     let state = BunkerState {
         owner,
+        owner_kind: signer.owner_key().kind(),
         nonces: Some(signer.nonces()),
         lane: signer.lane(),
         cluster,
@@ -214,7 +215,7 @@ pub(crate) struct SignedStep {
 pub(crate) async fn signed_step(
     service: &Service,
     text: &TextStep,
-    owner: &Address,
+    owner: &OwnerKey,
     signed: &SignedText,
     fee_payer: &str,
     execution: Execution,
@@ -222,7 +223,7 @@ pub(crate) async fn signed_step(
     let fee_payer = address(Some(&json!(fee_payer)), "payers.fee")?;
     let call = call_of(&text.call)?;
     let signature = signed
-        .verified(&OwnerKey::Ed25519(owner), &call.text, "the signature is not the owner's signature of the text")
+        .verified(owner, &call.text, "the signature is not the owner's signature of the text")
         .map_err(refused)?;
     let transaction = bunker::signed_transaction(&call, &signature, &fee_payer).map_err(refused)?;
     let recent = execution.recent_blockhash(&service.chain).await?;
@@ -366,7 +367,7 @@ mod tests {
         let signed = signed_step(
             &service,
             &text,
-            &address(&owner),
+            &OwnerKey::Ed25519(address(&owner)),
             &signature,
             &base58(&address(&fee_payer)),
             Execution::Wallet,
@@ -396,7 +397,7 @@ mod tests {
         let refused = signed_step(
             &service,
             &text,
-            &address(&owner),
+            &OwnerKey::Ed25519(address(&owner)),
             &signature,
             &base58(&address(&fee_payer)),
             Execution::Wallet,

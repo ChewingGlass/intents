@@ -15,13 +15,11 @@ use crate::{Service, ServiceError};
 /// The owner's signature of the call's text. `action` names what the text authorizes.
 pub(super) fn owner_signature<'s>(
     call: &BunkerCall,
-    owner: &Address,
+    owner: &OwnerKey,
     signed: &'s SignedText,
     action: &str,
 ) -> Result<TextSignature<'s>, ServiceError> {
-    signed
-        .verified(&OwnerKey::Ed25519(owner), &call.text, &format!("the signature does not authorize this {action}"))
-        .map_err(invalid)
+    signed.verified(owner, &call.text, &format!("the signature does not authorize this {action}")).map_err(invalid)
 }
 
 /// The call's transaction with the owner's signature, as a message that the payer signs and sends.

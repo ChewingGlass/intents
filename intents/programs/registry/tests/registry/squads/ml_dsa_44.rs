@@ -1,5 +1,5 @@
 //! A bunker whose owner is an ML-DSA-44 key runs the execute that the owner signed, with and
-//! without a relay fee. The execute names the owner's key account after the fixed accounts, and the
+//! without a relay fee. `check-call` names the owner's key account after the fixed accounts, and the
 //! bunker verifies the full text with the prepared key in it. The bunker's own tests cover the key
 //! account (`programs/bunker/tests/ml_dsa_44.rs`). The measuring test prints the compute and the
 //! size.
@@ -10,7 +10,6 @@ use fips204::ml_dsa_44;
 use fips204::traits::{KeyGen, SerDes, Signer as _};
 use sdp_intents_check_call::bunker::{MlDsa44, OwnerSignature, RelayFee, TextSignature};
 use sdp_intents_planner::{AccountMeta, Transaction};
-use sdp_intents_program_testing::endpoints;
 use sdp_intents_spec::AccountRole;
 use sdp_intents_squads::VOTE;
 
@@ -18,8 +17,7 @@ use super::*;
 use crate::intents::spec_address;
 use crate::svm::units_consumed;
 
-/// The owner's key account follows the bunker, the vault, the registry and the wallet lookup.
-const OWNER_KEY: usize = 4;
+use sdp_intents_check_call::bunker::execute_accounts::OWNER_KEY;
 const FEE: u64 = 1_000_000;
 
 struct KeyOwner {
@@ -103,6 +101,7 @@ fn state<'a>(setup: &Setup, owner: &'a sdp_intents_spec::Address) -> Result<Bunk
 
     Ok(BunkerState {
         owner,
+        owner_kind: bunker_call::OwnerKind::MlDsa44,
         nonces: setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data)),
         lane: bunker_call::Lane::L0,
         cluster: "mainnet",
@@ -112,17 +111,18 @@ fn state<'a>(setup: &Setup, owner: &'a sdp_intents_spec::Address) -> Result<Bunk
     })
 }
 
-/// The call's transaction with the owner's signature of its raw text, and the owner's key account
-/// in the execute.
+/// The call's transaction with the owner's signature of its raw text. The execute names the
+/// owner's key account.
 fn signed_transaction(call: &BunkerCall, owner: &KeyOwner, relayer: &Keypair) -> Result<Transaction, Failure> {
     let signature = owner.sign(&call.text)?;
     let signed = TextSignature::of_text(OwnerSignature::new(bunker::OWNER_ML_DSA_44, &signature));
-    let mut transaction =
+    let transaction =
         bunker_call::signed_transaction(call, &signed, &spec_address(&relayer.pubkey())).map_err(failure)?;
-    let execute = transaction.instructions.last_mut().ok_or_else(|| failure("no execute".to_owned()))?;
-    *execute = endpoints::instruction(execute);
-    *execute.accounts.get_mut(OWNER_KEY).ok_or_else(|| failure("no key account".to_owned()))? =
-        AccountMeta { address: owner.key_account()?, role: AccountRole::Readonly };
+    let execute = transaction.instructions.last().ok_or_else(|| failure("no execute".to_owned()))?;
+    let named = execute.accounts.get(OWNER_KEY).map(|meta| meta.address);
+    if named != Some(owner.key_account()?) {
+        return Err(failure("the execute names another key account".to_owned()));
+    }
 
     Ok(transaction)
 }

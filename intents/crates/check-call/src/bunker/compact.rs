@@ -6,13 +6,28 @@ use sdp_intents_owner_schemes::OwnerSignature;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
-/// Where the check's accounts start: after the bunker, the vault, the registry and the wallet
-/// lookup, then for a paid execute after the payee and the mint, and the three token accounts of a
-/// token fee.
-const UNPAID_CHECK: usize = 4;
-const SOL_FEE_CHECK: usize = 6;
-const TOKEN_FEE_CHECK: usize = 9;
-const PAYMENT_MINT: usize = 5;
+/// The positions of an execute's accounts: the bunker, the vault, the registry, the wallet lookup
+/// and the owner's key account. A paid execute then names the payee and the mint, and a token fee
+/// also its source, destination and token program. The check's accounts follow.
+pub mod execute_accounts {
+    pub const BUNKER: usize = 0;
+    pub const VAULT: usize = 1;
+    pub const REGISTRY: usize = 2;
+    pub const WALLET_LOOKUP: usize = 3;
+    pub const OWNER_KEY: usize = 4;
+    pub const PAYMENT_RECIPIENT: usize = 5;
+    pub const PAYMENT_MINT: usize = 6;
+    pub const TOKEN_SOURCE: usize = 7;
+    pub const TOKEN_DESTINATION: usize = 8;
+    pub const TOKEN_PROGRAM: usize = 9;
+    /// Where the check's accounts start without a fee, with a SOL fee, and with a token fee.
+    pub const UNPAID_CHECK: usize = 5;
+    pub const SOL_FEE_CHECK: usize = 7;
+    pub const TOKEN_FEE_CHECK: usize = 10;
+}
+
+use execute_accounts::{PAYMENT_MINT, SOL_FEE_CHECK, TOKEN_FEE_CHECK, UNPAID_CHECK};
+
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
 pub struct CompactPayload<'a> {

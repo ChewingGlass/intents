@@ -199,6 +199,7 @@ fn execute_accounts(addresses: bunker::BunkerAddresses, lookup: Address, keys: [
         (addresses.vault, AccountRole::Writable),
         (REGISTRY_PROGRAM, AccountRole::Readonly),
         (lookup, AccountRole::Readonly),
+        (BUNKER_PROGRAM, AccountRole::Readonly),
     ];
     let roles = [
         AccountRole::WritableSigner,

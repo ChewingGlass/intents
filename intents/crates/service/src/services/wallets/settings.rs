@@ -3,7 +3,7 @@ use serde_json::{json, Value};
 
 use super::signed::{invalid, owner_signature, payer, SignedCall};
 use super::{bunker::identity, Execution};
-use crate::owner_signature::SignedText;
+use crate::owner_signature::{OwnerKey, SignedText};
 use crate::requests::wallets::{SettingsAuthorization, SettingsRequest};
 use crate::{Service, ServiceError};
 
@@ -44,6 +44,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
         .map_err(|_| invalid("maxMessageAgeSeconds must be positive"))?;
     let settings = Settings {
         owner: &identity.owner,
+        owner_kind: identity.owner_key.kind(),
         nonce: identity.nonces.epoch_nonce(),
         cluster: &service.cluster,
         window,
@@ -55,22 +56,22 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: SettingsRequest
         return Ok(json!({ "kind": "sign", "text": call.text, "authorization": authorization }));
     };
 
-    submit(service, &settings, &call, authorization.execution, payer, &signature).await
+    submit(service, &identity.owner_key, &call, authorization.execution, payer, &signature).await
 }
 
 async fn submit(
     service: &Service,
-    settings: &Settings<'_>,
+    owner: &OwnerKey,
     call: &bunker::BunkerCall,
     execution: Execution,
     payer: sdp_intents_spec::Address,
     signature: &SignedText,
 ) -> Result<Value, ServiceError> {
-    let signature = owner_signature(call, settings.owner, signature, "settings change")?;
+    let signature = owner_signature(call, owner, signature, "settings change")?;
     let signed = SignedCall::compile(service, call, &signature, &payer, execution).await?;
     match execution {
         Execution::Relay { .. } => {
-            let addresses = bunker::addresses(settings.owner).map_err(invalid)?;
+            let addresses = bunker::addresses(owner.address()).map_err(invalid)?;
             let written = vec![addresses.bunker, bunker::wallet_lookup_address(&addresses.vault).map_err(invalid)?];
             let signature = crate::kora::submit_owner_call(service, &signed.message, call, &signature, written).await?;
 

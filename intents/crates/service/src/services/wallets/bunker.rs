@@ -4,18 +4,20 @@ use std::sync::Mutex;
 use serde_json::{json, Value};
 
 use sdp_intents_chain::Freshness;
-use sdp_intents_client::bunker::{self, BUNKER_PROGRAM};
+use sdp_intents_client::bunker::{self, OwnerKind, BUNKER_PROGRAM};
 use sdp_intents_client::json::{base58, base64, from_base58};
 use sdp_intents_client::message::{MessageVersion, WireMessage};
 use sdp_intents_planner::Account;
 use sdp_intents_spec::Address;
 
 use super::{Execution, Relay};
+use crate::owner_signature::OwnerKey;
 use crate::requests::wallets::{CreateWallet, WalletPayers};
 use crate::{Service, ServiceError};
 
 pub(super) struct Identity {
     pub owner: Address,
+    pub owner_key: OwnerKey,
     pub nonces: bunker::BunkerNonces,
     pub maximum: bunker::MessageAge,
     /// The bunker account's data, which holds its scope.
@@ -90,7 +92,26 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
     let maximum = sdp_intents_client::bunker::wallet_maximum(&lookup.data)
         .ok_or_else(|| refused("the wallet policy is invalid"))?;
 
-    Ok(Identity { owner, nonces, maximum, state: control.data.clone() })
+    let owner_key = owner_key(service, owner, &control.data).await?;
+
+    Ok(Identity { owner, owner_key, nonces, maximum, state: control.data.clone() })
+}
+
+/// The owner by the kind that the bunker records. Only an ML-DSA-44 owner costs a read: its key
+/// account.
+async fn owner_key(service: &Service, owner: Address, bunker_data: &[u8]) -> Result<OwnerKey, ServiceError> {
+    let kind =
+        bunker::bunker_owner_kind(bunker_data).ok_or_else(|| refused("the bunker names an unknown owner kind"))?;
+    let key_account = match kind {
+        OwnerKind::Ed25519 => None,
+        OwnerKind::MlDsa44 => {
+            let address = bunker::owner_key_address::<bunker::MlDsa44>(&owner).map_err(refused)?;
+
+            service.chain.accounts(&[address], Freshness::Live).await?.into_iter().next().flatten()
+        }
+    };
+
+    OwnerKey::read(kind, owner, key_account.as_ref()).map_err(refused)
 }
 
 pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Value, ServiceError> {

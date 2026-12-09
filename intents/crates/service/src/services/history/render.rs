@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::bunker::{Ed25519, OwnerScheme as _, SignedForm};
+use sdp_intents_client::bunker::{SignedForm, TextSignature, BUNKER_PROGRAM};
 use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use sdp_intents_planner::{
     render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,
@@ -15,6 +15,7 @@ use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{Address, Intent};
 
 use super::bunker::{BunkerExecute, BunkerSigned};
+use crate::owner_signature::OwnerKey;
 use crate::registry::VersionChoice;
 use crate::ServiceError;
 
@@ -127,26 +128,39 @@ pub async fn render_page(
             page.call.authorization.clone().or_else(|| bunker.as_ref().map(BunkerSigned::authorization))
         })
         .collect();
-    let verified: Vec<Option<bool>> = authorizations
+    let owner_keys: Vec<Option<OwnerKey>> = calls
+        .iter()
+        .zip(&bunkers)
+        .map(|(page, bunker)| match &page.call.authorization {
+            Some(legacy) => Some(OwnerKey::Ed25519(legacy.owner)),
+            None => bunker.as_ref().map(|bunker| bunker.owner_key.clone()),
+        })
+        .collect();
+    let signers: Vec<Option<Signer<'_, '_>>> = authorizations
+        .iter()
+        .zip(&owner_keys)
+        .map(|(authorization, key)| Some(Signer { authorization: authorization.as_ref()?, key: key.as_ref()? }))
+        .collect();
+    let verified: Vec<Option<bool>> = signers
         .iter()
         .zip(&rendered)
-        .map(|(authorization, rendered)| {
+        .map(|(signer, rendered)| {
             let rendered = rendered.as_ref().ok()?;
 
-            SignedText::of(&rendered.rendered.text, authorization.as_ref()).verified
+            SignedText::by(&rendered.rendered.text, signer.as_ref()).verified
         })
         .collect();
 
     Ok(calls
         .iter()
         .zip(rendered)
-        .zip(&authorizations)
-        .map(|((page, rendered), authorization)| {
+        .zip(&signers)
+        .map(|((page, rendered), signer)| {
             let labels_signed = verified.get(page.labeled_by).copied().flatten();
             let rendered =
                 rendered.map(|rendered| as_signed(&page.call, rendered, &accounts, display_names, labels_signed));
 
-            intent_json(&page.call, rendered, &accounts, authorization.as_ref())
+            intent_json(&page.call, rendered, &accounts, signer.as_ref())
         })
         .collect())
 }
@@ -220,6 +234,10 @@ pub(super) fn as_signed(
 /// JSON reads.
 fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
     let wallet_lookups = calls.iter().filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.wallet_lookup));
+    let owner_keys = calls
+        .iter()
+        .filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.owner_key))
+        .filter(|owner_key| *owner_key != BUNKER_PROGRAM);
     let mut addresses: Vec<Address> = calls
         .iter()
         .filter_map(|page| Intent::parse(page.call.intent()).ok())
@@ -233,6 +251,7 @@ fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
         })
         .flatten()
         .chain(wallet_lookups)
+        .chain(owner_keys)
         .collect();
 
     addresses.sort_unstable_by_key(|address| address.0);
@@ -251,14 +270,14 @@ fn intent_json(
     call: &LandedCall<'_>,
     rendered: Result<RenderedCall, String>,
     accounts: &AccountMap,
-    authorization: Option<&CallAuthorization<'_>>,
+    signer: Option<&Signer<'_, '_>>,
 ) -> Value {
     let mut intent = decompiled(call, accounts).unwrap_or_else(|error| json!({ "decodeError": error }));
     let Some(fields) = intent.as_object_mut() else { return intent };
 
     match rendered {
         Ok(rendered) => {
-            let signed = SignedText::of(&rendered.text, authorization);
+            let signed = SignedText::by(&rendered.text, signer);
 
             fields.insert("message".to_owned(), Value::from(signed.text));
             fields.insert("display".to_owned(), Value::from(rendered.display));
@@ -296,6 +315,12 @@ fn decompiled(call: &LandedCall<'_>, accounts: &AccountMap) -> Result<Value, Str
     decompile_intent(call.intent(), documents, &organizations).map_err(|error| error.to_string())
 }
 
+/// An owner's authorization of a call, and the owner's key that verifies it.
+pub(super) struct Signer<'a, 'd> {
+    pub(super) authorization: &'a CallAuthorization<'d>,
+    pub(super) key: &'a OwnerKey,
+}
+
 /// The text that the owner signed: the intent's part, then an authorization's suffix.
 pub(super) struct SignedText {
     pub(super) text: String,
@@ -304,20 +329,26 @@ pub(super) struct SignedText {
 }
 
 impl SignedText {
+    /// The text of a registry's legacy authorization, whose owner is an Ed25519 key.
     pub(super) fn of(part: &str, authorization: Option<&CallAuthorization<'_>>) -> Self {
-        let Some(authorization) = authorization else { return Self { text: part.to_owned(), verified: None } };
-        let content = [part.as_bytes(), authorization.suffix];
-        let message = SignedForm::parse(authorization.envelope)
-            .and_then(|form| form.preamble(&authorization.owner.0, &content))
-            .map(|preamble| preamble.message(&content));
-        let verifies =
-            |message: Vec<u8>| authorization.signature.verify::<Ed25519>(&authorization.owner.0, &[&message]).is_ok();
+        let key = authorization.map(|authorization| OwnerKey::Ed25519(authorization.owner));
+        let signer = authorization.zip(key.as_ref()).map(|(authorization, key)| Signer { authorization, key });
 
-        // An Ed25519 owner is its own key. Another kind's key is not in the text's accounts.
-        let checked = authorization.signature.kind() == Ed25519::KIND;
+        Self::by(part, signer.as_ref())
+    }
+
+    pub(super) fn by(part: &str, signer: Option<&Signer<'_, '_>>) -> Self {
+        let Some(Signer { authorization, key }) = signer else {
+            return Self { text: part.to_owned(), verified: None };
+        };
+
+        let content = [part.as_bytes(), authorization.suffix];
+        let verified = SignedForm::parse(authorization.envelope)
+            .map_err(|error| error.to_string())
+            .and_then(|form| key.verifies(&TextSignature { signature: authorization.signature, form }, &content));
 
         Self {
-            verified: checked.then(|| message.is_ok_and(verifies)),
+            verified: Some(verified.unwrap_or(false)),
             text: String::from_utf8_lossy(&content.concat()).into_owned(),
         }
     }

@@ -7,6 +7,7 @@ use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
+use crate::bunker::execute_accounts as bunker_execute;
 use crate::bunker::BUNKER_PROGRAM;
 
 /// The first account of a relay instruction that names `fee_payer` as a signer or writable where the
@@ -28,15 +29,19 @@ pub fn misplaced_fee_payer(instruction: &Instruction, fee_payer: &Address) -> Op
 fn payer_slots(instruction: &Instruction) -> Vec<usize> {
     let discriminator = |name: &str| instruction.data.starts_with(&instruction_discriminator(name));
     let pool_accounts = || instruction.data.get(8).copied().map(usize::from);
-    let system_fee = instruction.accounts.get(BUNKER_FEE_MINT).is_some_and(|meta| meta.address == SYSTEM_PROGRAM);
+    let system_fee =
+        instruction.accounts.get(bunker_execute::PAYMENT_MINT).is_some_and(|meta| meta.address == SYSTEM_PROGRAM);
 
     match instruction.program {
         BUNKER_PROGRAM if discriminator("open") || discriminator("register_wallet") => vec![0],
         BUNKER_PROGRAM if discriminator("execute") => match instruction.data.get(8) {
             Some(1) => {
-                vec![BUNKER_FEE_RECIPIENT, if system_fee { BUNKER_SOL_FEE_CHECK } else { BUNKER_TOKEN_FEE_CHECK }]
+                vec![
+                    bunker_execute::PAYMENT_RECIPIENT,
+                    if system_fee { bunker_execute::SOL_FEE_CHECK } else { bunker_execute::TOKEN_FEE_CHECK },
+                ]
             }
-            _ => vec![BUNKER_EXECUTE_CHECK],
+            _ => vec![bunker_execute::UNPAID_CHECK],
         },
         PRIVATE_EARN if discriminator("execute") => private_slots(EXECUTE_DECLARED, pool_accounts()),
         PRIVATE_EARN if discriminator("execute_private") => private_slots(EXECUTE_PRIVATE_DECLARED, pool_accounts()),
@@ -49,13 +54,6 @@ fn private_slots(declared: usize, pool_accounts: Option<usize>) -> Vec<usize> {
     pool_accounts.map_or_else(Vec::new, |pool| vec![declared, declared.saturating_add(pool)])
 }
 
-/// A bunker execute's fixed accounts: the bunker, the vault, the registry and the wallet lookup. A
-/// paid execute adds the payee and the mint, and a token fee its source, destination and program.
-const BUNKER_EXECUTE_CHECK: usize = 4;
-const BUNKER_FEE_RECIPIENT: usize = 4;
-const BUNKER_FEE_MINT: usize = 5;
-const BUNKER_SOL_FEE_CHECK: usize = 6;
-const BUNKER_TOKEN_FEE_CHECK: usize = 9;
 /// The declared accounts of the ring program's `execute` and `execute_private`.
 const EXECUTE_DECLARED: usize = 3;
 const EXECUTE_PRIVATE_DECLARED: usize = 6;

@@ -2,11 +2,16 @@ use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
 
-use super::{addresses, meta, no_owner_key, BunkerCall, CancelScope, BUNKER_PROGRAM};
+use super::{addresses, meta, owner_key_account, verify_units, BunkerCall, CancelScope, OwnerKind, BUNKER_PROGRAM};
 
 /// The owner's cancel: every text that has not run, or one lane's. A cancel has no expiry, so the
 /// call's `expires_at` is zero.
-pub fn cancel_call(owner: &Address, cluster: &str, scope: &CancelScope) -> Result<BunkerCall, String> {
+pub fn cancel_call(
+    owner: &Address,
+    owner_kind: OwnerKind,
+    cluster: &str,
+    scope: &CancelScope,
+) -> Result<BunkerCall, String> {
     let addresses = addresses(owner)?;
     let text = sdp_intents_bunker_text::bunker_cancel_text(cluster, &addresses.vault, scope);
     let lane = match scope {
@@ -18,7 +23,7 @@ pub fn cancel_call(owner: &Address, cluster: &str, scope: &CancelScope) -> Resul
         accounts: vec![
             meta(addresses.bunker, AccountRole::Writable),
             meta(addresses.vault, AccountRole::Readonly),
-            no_owner_key(),
+            owner_key_account(owner_kind, owner)?,
         ],
         data: [&instruction_discriminator("cancel")[..], &lane].concat(),
     };
@@ -27,7 +32,7 @@ pub fn cancel_call(owner: &Address, cluster: &str, scope: &CancelScope) -> Resul
         text,
         instructions: vec![instruction],
         expires_at: 0,
-        compute_unit_limit: 100_000,
+        compute_unit_limit: verify_units(owner_kind).saturating_add(100_000),
         loaded_accounts_data_size_limit: 1_000_000,
         new_signers: Vec::new(),
     })

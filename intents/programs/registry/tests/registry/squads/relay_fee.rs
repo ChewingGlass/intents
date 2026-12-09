@@ -29,6 +29,7 @@ fn token_paid_call(
     let bunker = bunker_call::addresses(&owner).map_err(failure)?.bunker;
     let state = BunkerState {
         owner: &owner,
+        owner_kind: bunker_call::OwnerKind::Ed25519,
         nonces: setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data)),
         lane: bunker_call::Lane::L0,
         cluster: "mainnet",

@@ -417,11 +417,18 @@ mod tests {
 
     fn transaction() -> Transaction {
         let data = paid(fee().amount.get());
-        let accounts =
-            [Address([2; 32]), Address([3; 32]), Address([4; 32]), Address([5; 32]), PAYER, Address([0; 32])]
-                .into_iter()
-                .map(|address| AccountMeta { address, role: AccountRole::Writable })
-                .collect();
+        let accounts = [
+            Address([2; 32]),
+            Address([3; 32]),
+            Address([4; 32]),
+            Address([5; 32]),
+            BUNKER_PROGRAM,
+            PAYER,
+            Address([0; 32]),
+        ]
+        .into_iter()
+        .map(|address| AccountMeta { address, role: AccountRole::Writable })
+        .collect();
 
         Transaction {
             fee_payer: PAYER,
@@ -448,11 +455,11 @@ mod tests {
         compact.instructions[0].data = paid(fee().amount.get());
         assert!(reviewed(&compact, &fee()).is_ok());
 
-        compact.instructions[0].accounts[4].address = Address([8; 32]);
+        compact.instructions[0].accounts[5].address = Address([8; 32]);
         assert!(reviewed(&compact, &fee()).is_err());
 
-        compact.instructions[0].accounts[4].address = PAYER;
-        compact.instructions[0].accounts[5].address = Address([8; 32]);
+        compact.instructions[0].accounts[5].address = PAYER;
+        compact.instructions[0].accounts[6].address = Address([8; 32]);
         assert!(reviewed(&compact, &fee()).is_err());
     }
 
@@ -483,7 +490,7 @@ mod tests {
     /// The relayer as the check's rent payer or as the source of a transfer in the intent.
     #[test]
     fn refuses_the_relayer_where_the_bunker_takes_no_payer() {
-        for at in [7, 8] {
+        for at in [8, 9] {
             let mut relayed = transaction();
             relayed.instructions[0].accounts.extend([
                 AccountMeta { address: Address([6; 32]), role: AccountRole::WritableSigner },

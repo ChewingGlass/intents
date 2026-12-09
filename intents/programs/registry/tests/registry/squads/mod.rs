@@ -521,6 +521,7 @@ fn bunker_call_in(setup: &Setup, plan: &Plan, owner: &Keypair, lane: u8) -> Resu
     let lane = bunker_call::Lane::try_from(lane).map_err(|_| failure(format!("no lane {lane}")))?;
     let state = BunkerState {
         owner: &owner,
+        owner_kind: bunker_call::OwnerKind::Ed25519,
         nonces,
         lane,
         cluster: "mainnet",

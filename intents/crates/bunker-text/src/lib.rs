@@ -16,7 +16,7 @@ mod scope;
 pub use execution::{has_execution_commitment, RelayTokenAccounts};
 pub use nonce::{
     BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
-    BUNKER_LANES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES,
+    BUNKER_LANES_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES,
 };
 pub use owner_key::{OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNER_KEY_SEED, OWNER_KEY_VERSION};
 pub use policy::{

@@ -1,6 +1,6 @@
 use sdp_intents_bunker_text::offchain::hardware_wallet_shows;
 use sdp_intents_bunker_text::{CancelScope, MessageWindow, ScopeMode, ScopeRule, StoredScope, WalletPolicy};
-use sdp_intents_check_call::bunker::{self, BunkerAddresses, ScopeChange, BUNKER_PROGRAM};
+use sdp_intents_check_call::bunker::{self, BunkerAddresses, OwnerKind, ScopeChange, BUNKER_PROGRAM};
 use sdp_intents_planner::{
     json::{base58, from_base58},
     Account,
@@ -65,7 +65,7 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     match operation {
         "cancel" => {
             let scope = CancelScope::All(nonces.epoch_nonce());
-            let rendered = bunker::cancel_call(&owner, state.cluster, &scope)?;
+            let rendered = bunker::cancel_call(&owner, state.owner_kind()?, state.cluster, &scope)?;
 
             Ok(Review::Done(json!({ "text": rendered.text, "nonce": scope.nonce_text() })))
         }
@@ -104,6 +104,11 @@ impl ReviewState<'_> {
             true => Ok(&control.data),
             false => Err("the bunker belongs to another owner".to_owned()),
         }
+    }
+
+    /// The kind that the owner's bunker records, which selects the owner's key account.
+    pub(crate) fn owner_kind(&self) -> Result<OwnerKind, String> {
+        bunker::bunker_owner_kind(self.bunker()?).ok_or_else(|| "the bunker names an unknown owner kind".to_owned())
     }
 
     pub(crate) fn owned(&self, address: &Address, owner: &Address) -> Result<&Account, String> {
@@ -148,6 +153,7 @@ fn scope_review(
     let window = state.window(number(request, "issuedAt")?, number(request, "expiresAt")?)?;
     let change = ScopeChange {
         owner: &state.owner,
+        owner_kind: state.owner_kind()?,
         nonce,
         cluster: state.cluster,
         window,

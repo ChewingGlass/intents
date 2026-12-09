@@ -7,12 +7,10 @@ use sdp_intents_planner::{Instruction, Transaction};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
+use super::execute_accounts::{
+    BUNKER, PAYMENT_MINT, PAYMENT_RECIPIENT, TOKEN_DESTINATION, TOKEN_PROGRAM, TOKEN_SOURCE, VAULT,
+};
 use super::{addresses, OwnerSignatureBuf, RelayTokenAccounts, BUNKER_PROGRAM, SYSTEM_PROGRAM};
-
-/// The accounts of an execute before its payment: the bunker, the vault, the registry, and the
-/// wallet lookup.
-const PAYMENT_RECIPIENT: usize = 4;
-const PAYMENT_MINT: usize = 5;
 
 /// The bunker that the execute runs, its payment, and the owner's signature that ends its data.
 /// `unsigned_len` is where the owner's envelope and signature start in the execute's data.
@@ -54,7 +52,7 @@ impl RelayedCall {
         };
 
         let account = |position: usize| execute.accounts.get(position).map(|meta| meta.address);
-        let (Some(bunker), Some(vault)) = (account(0), account(1)) else {
+        let (Some(bunker), Some(vault)) = (account(BUNKER), account(VAULT)) else {
             return Err("the execute names no bunker".to_owned());
         };
 
@@ -91,7 +89,9 @@ impl RelayedCall {
                 let token_accounts = match mint == SYSTEM_PROGRAM {
                     true => None,
                     false => {
-                        let [Some(source), Some(destination), Some(token_program)] = [6, 7, 8].map(account) else {
+                        let [Some(source), Some(destination), Some(token_program)] =
+                            [TOKEN_SOURCE, TOKEN_DESTINATION, TOKEN_PROGRAM].map(account)
+                        else {
                             return Err("the token relay has no payment accounts".to_owned());
                         };
 

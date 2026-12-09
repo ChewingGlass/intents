@@ -49,7 +49,7 @@ pub(crate) enum Relay {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Signer {
-    owner: sdp_intents_spec::Address,
+    owner_key: crate::owner_signature::OwnerKey,
     execution: Execution,
     nonces: sdp_intents_client::bunker::BunkerNonces,
     lane: sdp_intents_client::bunker::Lane,
@@ -58,7 +58,11 @@ pub(crate) struct Signer {
 
 impl Signer {
     pub(crate) fn owner(&self) -> &sdp_intents_spec::Address {
-        &self.owner
+        self.owner_key.address()
+    }
+
+    pub(crate) fn owner_key(&self) -> &crate::owner_signature::OwnerKey {
+        &self.owner_key
     }
 
     pub(crate) fn execution(&self) -> Execution {
@@ -111,5 +115,11 @@ pub(crate) async fn resolve(
         payers.fee = Some(fee);
     }
 
-    Ok(Some(Signer { owner: identity.owner, execution, nonces: identity.nonces, lane, maximum: identity.maximum }))
+    Ok(Some(Signer {
+        owner_key: identity.owner_key,
+        execution,
+        nonces: identity.nonces,
+        lane,
+        maximum: identity.maximum,
+    }))
 }

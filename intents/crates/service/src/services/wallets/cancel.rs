@@ -28,13 +28,14 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: CancelRequest) 
         return Err(invalid("the nonce moved; prepare the cancel again"));
     }
 
-    let call = bunker::cancel_call(&identity.owner, &service.cluster, &scope).map_err(invalid)?;
+    let call =
+        bunker::cancel_call(&identity.owner, identity.owner_key.kind(), &service.cluster, &scope).map_err(invalid)?;
     let payer = payer(service, authorization.execution, authorization.payers.as_ref())?;
     let Some(signature) = signature else {
         return Ok(json!({ "kind": "sign", "text": call.text, "authorization": authorization }));
     };
 
-    let signature = owner_signature(&call, &identity.owner, &signature, "cancel")?;
+    let signature = owner_signature(&call, &identity.owner_key, &signature, "cancel")?;
     let signed = SignedCall::compile(service, &call, &signature, &payer, authorization.execution).await?;
     match authorization.execution {
         Execution::Relay { .. } => {

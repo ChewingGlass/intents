@@ -205,6 +205,7 @@ mod tests {
             meta(bunker.vault, sdp_intents_spec::AccountRole::Writable),
             readonly(Address([6; 32])),
             readonly(Address([7; 32])),
+            readonly(crate::bunker::BUNKER_PROGRAM),
             meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];

@@ -52,6 +52,7 @@ fn set_scope(
     let rent_sysvar = setup.svm.get_account(&RENT_SYSVAR).ok_or_else(|| failure("no rent".to_owned()))?.data;
     let change = ScopeChange {
         owner: &owner_address,
+        owner_kind: bunker_call::OwnerKind::Ed25519,
         nonce,
         cluster: "mainnet",
         window,
@@ -214,6 +215,7 @@ fn the_paid_execute_checks_the_scope() {
         let bunker = bunker_call::addresses(&owner_address).map_err(failure)?.bunker;
         let state = BunkerState {
             owner: &owner_address,
+            owner_kind: bunker_call::OwnerKind::Ed25519,
             nonces: setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data)),
             lane: bunker_call::Lane::L0,
             cluster: "mainnet",

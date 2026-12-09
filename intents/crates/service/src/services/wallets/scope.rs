@@ -54,6 +54,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: ScopeRequest) -
     let rent_sysvar = rent.first().and_then(Option::as_ref).ok_or_else(|| invalid("the cluster has no Rent sysvar"))?;
     let change = ScopeChange {
         owner: &identity.owner,
+        owner_kind: identity.owner_key.kind(),
         nonce: identity.nonces.epoch_nonce(),
         cluster: &service.cluster,
         window,
@@ -123,7 +124,7 @@ async fn submit(
     payer: Address,
     signature: &SignedText,
 ) -> Result<Value, ServiceError> {
-    let signature = owner_signature(call, &identity.owner, signature, "scope change")?;
+    let signature = owner_signature(call, &identity.owner_key, signature, "scope change")?;
     let signed = SignedCall::compile(service, call, &signature, &payer, execution).await?;
     match execution {
         Execution::Relay { .. } => {

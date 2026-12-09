@@ -58,7 +58,14 @@ fn settings_accept_only_the_requested_change_and_signature() {
     let scope = bunker::nonces(&control).unwrap().epoch_nonce();
     let maximum = bunker::MessageAge::try_from(300).unwrap();
     let window = bunker::MessageWindow::new(100, 300, 200, bunker::MessageAge::DEFAULT).unwrap();
-    let settings = bunker::Settings { owner: &OWNER, nonce: scope, cluster: "mainnet", window, maximum };
+    let settings = bunker::Settings {
+        owner: &OWNER,
+        owner_kind: bunker::OwnerKind::Ed25519,
+        nonce: scope,
+        cluster: "mainnet",
+        window,
+        maximum,
+    };
     let call = bunker::settings_call(&settings).unwrap();
     let signature = [7; 64];
     let transaction =

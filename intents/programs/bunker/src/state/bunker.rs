@@ -2,7 +2,8 @@ use anchor_lang::accounts::Slab;
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{
     BunkerNonces, Lane, ScopeEntry, ScopeMode, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
-    BUNKER_LANES_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES, SCOPE_ENTRY_LEN,
+    BUNKER_LANES_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES,
+    SCOPE_ENTRY_LEN,
 };
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
@@ -43,7 +44,7 @@ const _: () = {
     assert!(core::mem::align_of::<BunkerV2>() == 1);
     assert!(core::mem::offset_of!(BunkerV2, owner) == 0);
     assert!(core::mem::offset_of!(BunkerV2, version) == 32);
-    assert!(core::mem::offset_of!(BunkerV2, owner_kind) == 33);
+    assert!(core::mem::offset_of!(BunkerV2, owner_kind) == BUNKER_OWNER_KIND_OFFSET);
     assert!(core::mem::offset_of!(BunkerV2, epoch) == BUNKER_EPOCH_OFFSET);
     assert!(core::mem::offset_of!(BunkerV2, lanes) == BUNKER_LANES_OFFSET);
     assert!(core::mem::offset_of!(BunkerV2, bump) == 322);

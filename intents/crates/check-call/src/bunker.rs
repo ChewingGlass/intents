@@ -22,12 +22,12 @@ pub use settings::{settings_call, Settings};
 pub use signed_form::{envelope_from_json, signed_form_json};
 mod wallet;
 
-pub use compact::{compact_invocation, compact_payload, CompactPayload, SignedArguments};
+pub use compact::{compact_invocation, compact_payload, execute_accounts, CompactPayload, SignedArguments};
 pub use owner_key::{owner_key_address, stored_public_key};
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment};
-pub use sdp_intents_bunker_text::OwnerKeyError;
+pub use sdp_intents_bunker_text::{OwnerKeyError, OwnerKeyHeaderV1};
 pub use wallet::{
-    bunker_owner, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration,
+    bunker_owner, bunker_owner_kind, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration,
     wallet_registration_transaction, WALLET_LOOKUP_SEED,
 };
 
@@ -39,7 +39,7 @@ use crate::text;
 pub use sdp_intents_bunker_text::offchain;
 pub use sdp_intents_bunker_text::offchain::{EnvelopeError, SignedForm};
 pub use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, RelayFee, LONGEST_MAXIMUM_SECONDS};
-pub use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerScheme, OwnerSignature, OwnerSignatureBuf};
+pub use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme, OwnerSignature, OwnerSignatureBuf};
 use sdp_intents_registry_client::{account_discriminator, borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -62,6 +62,15 @@ const EPOCH_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_EPOCH_OFFSET;
 const LANES_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_LANES_OFFSET;
 /// Canonical rendering, signature verification, and CPI add to the measured top-level plan cost.
 const EXECUTE_UNITS: u32 = 350_000;
+
+/// The compute that the bunker spends to verify an owner of `kind`, beyond an Ed25519 owner's. One
+/// ML-DSA-44 verification with the prepared key measured about 260,000.
+pub(crate) const fn verify_units(kind: OwnerKind) -> u32 {
+    match kind {
+        OwnerKind::Ed25519 => 0,
+        OwnerKind::MlDsa44 => 300_000,
+    }
+}
 const HEAP_SIZE: u32 = 64 * 1024;
 
 /// The bunker's account, which holds its owner and nonce, and its vault, which holds the funds.
@@ -114,6 +123,8 @@ pub struct BunkerCall {
 /// The state of the owner's bunker that the call depends on.
 pub struct BunkerState<'a> {
     pub owner: &'a Address,
+    /// The kind that the bunker's account records (`bunker_owner_kind`).
+    pub owner_kind: OwnerKind,
     /// The nonces, or `None` when the bunker has no account yet. A bunker opens in its own
     /// transaction, because its epoch takes the newest slot hash when it opens.
     pub nonces: Option<BunkerNonces>,
@@ -183,14 +194,18 @@ impl BunkerCall {
         let expires_at = check.expires_at;
         let new_signers = check.new_signers.clone();
         let signed = SignedArgs { issued_at: window.issued_at(), nonce };
-        let execute = execute_instruction(check, &addresses, &signed, fee, tokens)?;
+        let owner_key = owner_key_account(state.owner_kind, state.owner)?;
+        let execute = execute_instruction(check, &addresses, owner_key, &signed, fee, tokens)?;
         let budget = plan.transaction.budget;
 
         Ok(Self {
             text,
             instructions: vec![execute],
             expires_at,
-            compute_unit_limit: budget.compute_unit_limit.saturating_add(EXECUTE_UNITS),
+            compute_unit_limit: budget
+                .compute_unit_limit
+                .saturating_add(EXECUTE_UNITS)
+                .saturating_add(verify_units(state.owner_kind)),
             loaded_accounts_data_size_limit: budget.loaded_accounts_data_size_limit.saturating_mul(2),
             new_signers,
         })
@@ -231,6 +246,7 @@ struct SignedArgs {
 fn execute_instruction(
     check: CheckCall,
     addresses: &BunkerAddresses,
+    owner_key: AccountMeta,
     signed: &SignedArgs,
     fee: Option<&RelayFee>,
     tokens: Option<&RelayTokenAccounts>,
@@ -240,6 +256,7 @@ fn execute_instruction(
         meta(addresses.vault, AccountRole::Writable),
         meta(REGISTRY_PROGRAM, AccountRole::Readonly),
         meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Readonly),
+        owner_key,
     ];
     let payment = fee.map(|fee| payment_accounts(fee, &addresses.vault, tokens)).transpose()?.unwrap_or_default();
     let account_keys = check.accounts.iter().map(|account| account.address).collect::<Vec<_>>();
@@ -383,6 +400,15 @@ pub(crate) fn no_owner_key() -> AccountMeta {
     meta(BUNKER_PROGRAM, AccountRole::Readonly)
 }
 
+/// The owner's key account that each owner call names: the key account of a kind that stores its
+/// key, or the bunker program for an Ed25519 owner.
+pub fn owner_key_account(kind: OwnerKind, owner: &Address) -> Result<AccountMeta, String> {
+    match kind {
+        OwnerKind::Ed25519 => Ok(no_owner_key()),
+        OwnerKind::MlDsa44 => Ok(meta(owner_key_address::<MlDsa44>(owner)?, AccountRole::Readonly)),
+    }
+}
+
 pub(crate) fn vec_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
     borsh_bytes(bytes).ok_or_else(|| "a vector is longer than a borsh length holds".to_owned())
 }
@@ -404,6 +430,17 @@ mod tests {
 
         assert_eq!(start_within(1_000, 1_250, maximum), 1_000);
         assert_eq!(start_within(1_000, 1_301, maximum), 1_001);
+    }
+
+    /// An owner call names the key account of an ML-DSA-44 owner, and the bunker program in its
+    /// place for an Ed25519 owner.
+    #[test]
+    fn an_owner_call_names_the_key_account_of_its_kind() {
+        let owner = Address([7; 32]);
+        let key_account = owner_key_address::<MlDsa44>(&owner).unwrap();
+
+        assert_eq!(owner_key_account(OwnerKind::Ed25519, &owner), Ok(meta(BUNKER_PROGRAM, AccountRole::Readonly)));
+        assert_eq!(owner_key_account(OwnerKind::MlDsa44, &owner), Ok(meta(key_account, AccountRole::Readonly)));
     }
 
     #[test]

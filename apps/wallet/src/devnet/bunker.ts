@@ -4,6 +4,7 @@
 // "my vault" in its own book.
 
 import { fromBase58 } from "@sdp/intents-client/encoding";
+import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
 import type { Bunker, RelayQuote } from "@sdp/intents-client/service";
 
 import { BUNKER_PROGRAM } from "@/data";
@@ -106,8 +107,14 @@ async function openInstruction(payer: string, bunker: Bunker): Promise<Instructi
       { address: bunker.vault, signer: false, writable: false },
       { address: bunker.book, signer: false, writable: true },
       { address: REGISTRY, signer: false, writable: false },
+      // An Ed25519 owner stores no key, so the bunker program stands in for its key account.
+      { address: BUNKER_PROGRAM, signer: false, writable: false },
     ],
-    data: Uint8Array.from([...(await discriminator("open")), ...fromBase58(bunker.owner)]),
+    data: Uint8Array.from([
+      ...(await discriminator("open")),
+      ...fromBase58(bunker.owner),
+      OWNER_ED25519,
+    ]),
   };
 }
 

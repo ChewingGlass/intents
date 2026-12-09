@@ -5,21 +5,18 @@
 
 use std::num::NonZeroU64;
 
+use sdp_intents_client::bunker::execute_accounts::{OWNER_KEY, PAYMENT_MINT, PAYMENT_RECIPIENT, VAULT, WALLET_LOOKUP};
 use sdp_intents_client::bunker::{
-    bunker_message_suffix, compact_payload, wallet_lookup_owner, BunkerRent, Lane, LaneNonce, MessageAge,
-    MessageWindow, OwnerSignatureBuf, RelayFee, BUNKER_PROGRAM, LONGEST_MAXIMUM_SECONDS,
+    bunker_message_suffix, compact_payload, owner_key_address, wallet_lookup_owner, BunkerRent, Lane, LaneNonce,
+    MessageAge, MessageWindow, MlDsa44, OwnerSignatureBuf, RelayFee, BUNKER_PROGRAM, LONGEST_MAXIMUM_SECONDS,
 };
 use sdp_intents_engine::Chain as _;
 use sdp_intents_planner::{AccountMap, CallAuthorization, LandedCall};
 use sdp_intents_spec::Address;
 
 use super::landed::ParentCall;
+use crate::owner_signature::OwnerKey;
 
-/// The vault and the wallet lookup of an execute, then the payment's recipient and mint.
-const VAULT: usize = 1;
-const WALLET_LOOKUP: usize = 3;
-const PAYMENT_RECIPIENT: usize = 4;
-const PAYMENT_MINT: usize = 5;
 /// The rent payer among the check's accounts, after the fee payer.
 const CHECK_RENT_PAYER: usize = 1;
 
@@ -29,6 +26,9 @@ pub struct BunkerExecute {
     vault: Address,
     /// It holds the owner, so history reads it with the call's documents.
     pub(super) wallet_lookup: Address,
+    /// The owner's key account, or the bunker program for an Ed25519 owner. History reads it with
+    /// the call's documents.
+    pub(super) owner_key: Address,
     rent_payer: Address,
     relay_fee: Option<RelayFee>,
     issued_at: u64,
@@ -40,6 +40,7 @@ pub struct BunkerExecute {
 /// The owner's signature of a landed bunker text, and the suffix that the bunker added.
 pub struct BunkerSigned {
     owner: Address,
+    pub(super) owner_key: OwnerKey,
     suffix: String,
     envelope: Vec<u8>,
     signature: OwnerSignatureBuf,
@@ -67,6 +68,7 @@ impl BunkerExecute {
         Some(Self {
             vault: account(VAULT)?,
             wallet_lookup: account(WALLET_LOOKUP)?,
+            owner_key: account(OWNER_KEY)?,
             rent_payer: *payload.accounts.get(CHECK_RENT_PAYER)?,
             relay_fee,
             issued_at: signed.issued_at,
@@ -77,11 +79,12 @@ impl BunkerExecute {
     }
 
     /// The suffix that the bunker added to the text of `call`, and the owner that the vault's wallet
-    /// lookup in `accounts` names. `None` until the wallet lookup is read, or when it is not the
-    /// bunker's.
+    /// lookup in `accounts` names. `None` until the wallet lookup and the owner's key account are
+    /// read, or when either is not the bunker's.
     pub fn signed(&self, call: &LandedCall<'_>, accounts: &AccountMap, cluster: &str) -> Option<BunkerSigned> {
         let lookup = accounts.account(&self.wallet_lookup).filter(|lookup| *lookup.owner == BUNKER_PROGRAM)?;
         let owner = wallet_lookup_owner(lookup.data)?;
+        let owner_key = self.owner(owner, accounts)?;
         let longest = MessageAge::stored(LONGEST_MAXIMUM_SECONDS);
         let window = MessageWindow::new(self.issued_at, call.expires_at(), self.issued_at, longest).ok()?;
 
@@ -94,7 +97,30 @@ impl BunkerExecute {
         });
         let suffix = bunker_message_suffix(cluster, &self.nonce, window, rent.as_ref(), self.relay_fee.as_ref());
 
-        Some(BunkerSigned { owner, suffix, envelope: self.envelope.clone(), signature: self.signature.clone() })
+        Some(BunkerSigned {
+            owner,
+            owner_key,
+            suffix,
+            envelope: self.envelope.clone(),
+            signature: self.signature.clone(),
+        })
+    }
+
+    /// The owner by the account that the execute named in the place of the key account. The bunker
+    /// accepts the bunker program there only for an Ed25519 owner, and else only the owner's key
+    /// account.
+    fn owner(&self, owner: Address, accounts: &AccountMap) -> Option<OwnerKey> {
+        if self.owner_key == BUNKER_PROGRAM {
+            return Some(OwnerKey::Ed25519(owner));
+        }
+
+        if self.owner_key != owner_key_address::<MlDsa44>(&owner).ok()? {
+            return None;
+        }
+
+        let key_account = accounts.account(&self.owner_key)?;
+
+        OwnerKey::ml_dsa_44(owner, key_account.owner, key_account.data).ok()
     }
 }
 
@@ -111,17 +137,20 @@ impl BunkerSigned {
 
 #[cfg(test)]
 mod tests {
-    use sdp_intents_client::bunker::WALLET_LOOKUP_DISCRIMINATOR;
+    use fips204::traits::{KeyGen as _, SerDes as _, Signer as _};
+    use sdp_intents_client::bunker::{OwnerKeyHeaderV1, OwnerScheme as _, WALLET_LOOKUP_DISCRIMINATOR};
     use sdp_intents_planner::Account;
     use sdp_intents_registry_client::instruction_discriminator;
+    use sha2::{Digest as _, Sha256};
     use solana_keypair::Keypair;
     use solana_signer::Signer as _;
 
     use super::*;
-    use crate::services::history::render::SignedText;
+    use crate::services::history::render::{SignedText, Signer};
 
     const PART: &str = "chewing.glass/system.token.transfer@1.0.1\n\ntransfer 0.001 SOL";
     const FEE: u64 = 5_000;
+    const LOOKUP: Address = Address([4; 32]);
 
     fn borsh(bytes: &[u8]) -> Vec<u8> {
         [&u32::try_from(bytes.len()).unwrap().to_le_bytes()[..], bytes].concat()
@@ -136,10 +165,11 @@ mod tests {
             .concat()
     }
 
-    /// A SOL-paid execute of `vault` that the relayer pays, with `signature` after an empty envelope.
-    fn execute(fee: u64, signature: &[u8]) -> ParentCall {
+    /// A SOL-paid execute of `vault` that the relayer pays, with `owner_key` in the place of the
+    /// owner's key account and the signature of `kind` after an empty envelope.
+    fn execute(fee: u64, owner_key: Address, kind: u8, signature: &[u8]) -> ParentCall {
         let check_accounts = [Address([9; 32]), Address([9; 32])];
-        let accounts = [Address([1; 32]), Address([2; 32]), Address([3; 32]), Address([4; 32])]
+        let accounts = [Address([1; 32]), Address([2; 32]), Address([3; 32]), LOOKUP, owner_key]
             .into_iter()
             .chain([Address([5; 32]), Address([0; 32])])
             .chain(check_accounts)
@@ -151,7 +181,7 @@ mod tests {
             &fee.to_le_bytes(),
             &stated,
             &borsh(&[]),
-            &[0],
+            &[kind],
             &borsh(signature),
         ]
         .concat();
@@ -159,12 +189,24 @@ mod tests {
         ParentCall { program: BUNKER_PROGRAM, data, accounts }
     }
 
+    fn ed25519_execute(fee: u64, signature: &[u8]) -> ParentCall {
+        execute(fee, BUNKER_PROGRAM, 0, signature)
+    }
+
     fn lookup(owner: &Address) -> AccountMap {
         let data = [WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &owner.0, &[255], &[0; 6]].concat();
         let mut accounts = AccountMap::default();
-        accounts.insert_fetched(&[Address([4; 32])], vec![Some(Account { owner: BUNKER_PROGRAM, lamports: 1, data })]);
+        accounts.insert_fetched(&[LOOKUP], vec![Some(Account { owner: BUNKER_PROGRAM, lamports: 1, data })]);
 
         accounts
+    }
+
+    /// Whether the owner's signature of a landed execute covers the part and the suffix.
+    fn verified(landed: &ParentCall, call: &LandedCall<'_>, accounts: &AccountMap) -> Option<bool> {
+        let signed = BunkerExecute::parse(landed)?.signed(call, accounts, "devnet")?;
+        let authorization = signed.authorization();
+
+        SignedText::by(PART, Some(&Signer { authorization: &authorization, key: &signed.owner_key })).verified
     }
 
     /// History builds the suffix that the bunker added, so the owner's signature of the whole text
@@ -176,18 +218,48 @@ mod tests {
         let check = check();
         let call = LandedCall::from_check(&check, &[Address([9; 32]); 8]).unwrap();
         let accounts = lookup(&owner_address);
-        let unsigned = BunkerExecute::parse(&execute(FEE, &[0; 64])).unwrap();
+        let unsigned = BunkerExecute::parse(&ed25519_execute(FEE, &[0; 64])).unwrap();
         let suffix = unsigned.signed(&call, &accounts, "devnet").unwrap().suffix;
         assert!(suffix.contains("\nRelay: 0.000005 SOL to "), "{suffix}");
         let signature = owner.sign_message(format!("{PART}{suffix}").as_bytes());
 
-        let landed = BunkerExecute::parse(&execute(FEE, signature.as_ref())).unwrap();
-        let signed = landed.signed(&call, &accounts, "devnet").unwrap();
-        let changed = BunkerExecute::parse(&execute(FEE + 1, signature.as_ref())).unwrap();
-        let changed = changed.signed(&call, &accounts, "devnet").unwrap();
+        let landed = ed25519_execute(FEE, signature.as_ref());
+        assert_eq!(verified(&landed, &call, &accounts), Some(true));
+        assert_eq!(verified(&ed25519_execute(FEE + 1, signature.as_ref()), &call, &accounts), Some(false));
 
+        let signed = BunkerExecute::parse(&landed).unwrap().signed(&call, &accounts, "devnet").unwrap();
         assert_eq!(SignedText::of(PART, Some(&signed.authorization())).verified, Some(true));
-        assert_eq!(SignedText::of(PART, Some(&changed.authorization())).verified, Some(false));
-        assert!(BunkerExecute::signed(&landed, &call, &AccountMap::default(), "devnet").is_none());
+        assert!(BunkerExecute::parse(&landed).unwrap().signed(&call, &AccountMap::default(), "devnet").is_none());
+    }
+
+    /// An ML-DSA-44 owner's landed execute verifies with the key in the owner's key account. History
+    /// waits for that account, and refuses one that another program owns.
+    #[test]
+    fn a_landed_execute_of_an_ml_dsa_44_owner_verifies_with_its_stored_key() {
+        let (public_key, signing_key) = fips204::ml_dsa_44::KG::keygen_from_seed(&[42; 32]);
+        let public_key = public_key.into_bytes();
+        let owner = Address(Sha256::digest(public_key).into());
+        let key_account = owner_key_address::<MlDsa44>(&owner).unwrap();
+        let check = check();
+        let call = LandedCall::from_check(&check, &[Address([9; 32]); 8]).unwrap();
+        let unsigned = BunkerExecute::parse(&execute(FEE, key_account, MlDsa44::KIND, &[0; 2_420])).unwrap();
+        let mut accounts = lookup(&owner);
+        assert!(unsigned.signed(&call, &accounts, "devnet").is_none());
+
+        let data = [&OwnerKeyHeaderV1::new(MlDsa44::KIND).to_bytes()[..], &public_key, &[0; 20_544]].concat();
+        let stored = |program| Some(Account { owner: program, lamports: 1, data: data.clone() });
+        accounts.insert_fetched(&[key_account], vec![stored(BUNKER_PROGRAM)]);
+        let suffix = unsigned.signed(&call, &accounts, "devnet").unwrap().suffix;
+        let text = format!("{PART}{suffix}");
+        let signature = signing_key.try_sign_with_seed(&[7; 32], text.as_bytes(), &[]).unwrap();
+
+        let landed = execute(FEE, key_account, MlDsa44::KIND, &signature);
+        assert_eq!(verified(&landed, &call, &accounts), Some(true));
+        assert_eq!(verified(&execute(FEE + 1, key_account, MlDsa44::KIND, &signature), &call, &accounts), Some(false));
+        assert_eq!(verified(&execute(FEE, BUNKER_PROGRAM, MlDsa44::KIND, &signature), &call, &accounts), Some(false));
+
+        let mut foreign = lookup(&owner);
+        foreign.insert_fetched(&[key_account], vec![stored(Address([8; 32]))]);
+        assert_eq!(verified(&landed, &call, &foreign), None);
     }
 }

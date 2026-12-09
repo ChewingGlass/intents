@@ -20,6 +20,10 @@ const AUTHORIZATION_ERROR = `0x${bunkerIdl.errors.find((error) => error.name ===
 // A paid `execute` holds its discriminator, the fee option and the fee, then the invocation's length.
 const FEE_AT = 9;
 const INVOCATION_AT = 17;
+/// An execute's accounts: the bunker, the vault, the registry, the wallet lookup and the owner's key
+/// account, then the payee and the mint, and for a token fee its three token accounts.
+const PAYMENT_AT = 5;
+const PAYMENT_MINT = PAYMENT_AT + 1;
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = process.argv[3] ?? "http://127.0.0.1:8787";
@@ -97,7 +101,7 @@ function compactCheck(call) {
   const data = Buffer.from(execute.data, "base64");
   const length = data.readUInt32LE(INVOCATION_AT);
   const encoded = data.subarray(INVOCATION_AT + 4, INVOCATION_AT + 4 + length);
-  const firstAccount = execute.accounts[5].address === SYSTEM ? 6 : 9;
+  const firstAccount = PAYMENT_AT + (execute.accounts[PAYMENT_MINT].address === SYSTEM ? 2 : 5);
   const accounts = execute.accounts.slice(firstAccount).map((account) => Buffer.from(fromBase58(account.address)));
   const chunks = [];
   for (let at = 3; at < encoded.length;) {
@@ -335,7 +339,7 @@ await refused("the fee clause cannot authorize an unpaid execute", async () =>
       const execute = call.instructions.at(-1);
       const data = Buffer.from(execute.data, "base64");
       execute.data = Buffer.concat([data.subarray(0, 8), Buffer.from([0]), data.subarray(INVOCATION_AT)]).toString("base64");
-      execute.accounts.splice(4, fee.mint === SYSTEM ? 2 : 5);
+      execute.accounts.splice(PAYMENT_AT, fee.mint === SYSTEM ? 2 : 5);
     })
   )
 );
