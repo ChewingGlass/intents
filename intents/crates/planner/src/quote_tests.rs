@@ -12,6 +12,8 @@ use crate::test_support::{account, chain, organization_address, SCRATCH};
 use crate::{outputs_json, Account, AccountMap, PlanError, ReadRequest, ReadStep, Reader};
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+/// The 1.x swap documents, which stay published beside the 2.0.0 ones in `DEFINITIONS`.
+const SWAP_1X: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/definitions/swap-1.x");
 const WHIRLPOOL_PROGRAM: &str = "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc";
 const POOL: &str = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
 const WRAPPED_SOL: &str = "So11111111111111111111111111111111111111112";
@@ -28,6 +30,10 @@ const KAMINO_RESERVE: &str = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
 
 fn definition(path: &str) -> String {
     std::fs::read_to_string(format!("{DEFINITIONS}/{path}.json")).unwrap()
+}
+
+fn swap_1x(path: &str) -> String {
+    std::fs::read_to_string(format!("{SWAP_1X}/{path}.json")).unwrap()
 }
 
 /// The outputs of a computed read, with every account that it fetches taken from `held`.
@@ -104,17 +110,27 @@ fn whirlpool() -> Account {
     Account { owner: account(WHIRLPOOL_PROGRAM), lamports: 1, data }
 }
 
-fn try_swap(sell: &str, buy: &str) -> Result<serde_json::Value, PlanError> {
-    let held =
-        holding(&[(POOL, whirlpool()), (USDC, mint(6)), (WRAPPED_SOL, mint(9)), (SOL, mint(9)), (JITO_SOL, mint(9))]);
-    let inputs = json!({ "sell": sell, "buy": buy, "amount": "1000000", "pool": POOL, "slippageBps": 100 });
-    let interface = definition("interfaces/token/swap/quote");
+fn swap_held() -> AccountMap {
+    holding(&[(POOL, whirlpool()), (USDC, mint(6)), (WRAPPED_SOL, mint(9)), (SOL, mint(9)), (JITO_SOL, mint(9))])
+}
 
-    attempt(&interface, &definition("implementations/orca/whirlpools/swap/quote"), inputs, &held)
+fn try_swap(sell: &str, buy: &str) -> Result<serde_json::Value, PlanError> {
+    let inputs = json!({ "sell": sell, "buy": buy, "amount": "1000000", "pool": POOL, "slippageBps": 100 });
+    let interface = swap_1x("interfaces/token/swap/quote");
+
+    attempt(&interface, &swap_1x("implementations/orca/whirlpools/swap/quote"), inputs, &swap_held())
 }
 
 fn swap(sell: &str, buy: &str) -> serde_json::Value {
     try_swap(sell, buy).unwrap()
+}
+
+/// The quote of `token.swap.quote` 2.0.0, whose `pool` is an input of the Orca quote.
+fn try_swap_2(sell: &str, buy: &str) -> Result<serde_json::Value, PlanError> {
+    let inputs = json!({ "sell": sell, "buy": buy, "amount": "1000000", "pool": POOL, "slippageBps": 100 });
+    let interface = definition("interfaces/token/swap/quote");
+
+    attempt(&interface, &definition("implementations/orca/whirlpools/swap/quote"), inputs, &swap_held())
 }
 
 fn ensure_failed(result: Result<serde_json::Value, PlanError>) -> bool {
@@ -126,6 +142,15 @@ fn an_orca_quote_trades_at_the_pool_price_less_the_fee_and_the_slippage() {
     // 1,000,000 less 0.3% is 997,000. At 4 B for each A, A buys 3,988,000 and B buys 249,250.
     assert_eq!(swap(WRAPPED_SOL, USDC), json!({ "minOut": "3948120" }));
     assert_eq!(swap(USDC, WRAPPED_SOL), json!({ "minOut": "246757" }));
+}
+
+#[test]
+fn the_orca_quote_of_version_2_prices_its_own_pool_as_version_1_does() {
+    for (sell, buy) in [(WRAPPED_SOL, USDC), (USDC, WRAPPED_SOL), (SOL, USDC), (USDC, SOL)] {
+        assert_eq!(try_swap_2(sell, buy).unwrap(), swap(sell, buy), "{sell} for {buy}");
+    }
+
+    assert!(ensure_failed(try_swap_2(SOL, JITO_SOL)));
 }
 
 #[test]
@@ -183,7 +208,7 @@ fn computed(expression: serde_json::Value, slippage_bps: u16) -> Result<serde_js
     let inputs = json!({ "sell": USDC, "buy": WRAPPED_SOL, "amount": "1000", "slippageBps": slippage_bps });
     let held = holding(&[(USDC, mint(6)), (WRAPPED_SOL, mint(9))]);
 
-    attempt(&definition("interfaces/token/swap/quote"), &implementation.to_string(), inputs, &held)
+    attempt(&swap_1x("interfaces/token/swap/quote"), &implementation.to_string(), inputs, &held)
 }
 
 /// Whether the slippage is 100 bps and the amount is not zero.

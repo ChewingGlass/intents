@@ -245,7 +245,7 @@ pub fn read(path: &str) -> Result<String, Failure> {
 }
 
 /// An intent of `chewing.glass/{interface}` by `chewing.glass/{implementation}`, with the JSON object
-/// `inputs`. A name without a range takes `^1`.
+/// `inputs`. A name without a range takes the major version of its document in the tree.
 pub fn intent_text(interface: &str, implementation: &str, inputs: &str) -> String {
     let (interface, implementation) = (ranged(interface), ranged(implementation));
 
@@ -255,10 +255,22 @@ pub fn intent_text(interface: &str, implementation: &str, inputs: &str) -> Strin
     )
 }
 
-/// `name` with its range, or with `^1` when it names none.
+/// `name` with its range, or with the caret range of the major version of its interface or
+/// implementation in the tree. A name that the tree does not hold, such as a test builder's
+/// document, takes `^1`.
 pub fn ranged(name: &str) -> String {
-    match name.contains('@') {
-        true => name.to_owned(),
-        false => format!("{name}@^1"),
+    if name.contains('@') {
+        return name.to_owned();
     }
+
+    let major = ["interfaces", "implementations"].iter().find_map(|kind| tree_major(&format!("{kind}/{name}")));
+
+    format!("{name}@^{}", major.unwrap_or_else(|| "1".to_owned()))
+}
+
+fn tree_major(path: &str) -> Option<String> {
+    let document: serde_json::Value = serde_json::from_str(&read(path).ok()?).ok()?;
+    let version = document.get("version")?.as_str()?;
+
+    version.split('.').next().map(str::to_owned)
 }

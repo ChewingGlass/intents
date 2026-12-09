@@ -19,9 +19,13 @@ pub const WHIRLPOOL: Address = Address::from_str_const("whirLbMiicVdio4qvUfM5KAg
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../../target/deploy/orca_builder.so");
 const FIXTURE_ACCOUNTS: &str = include_str!("../../fixtures/accounts.json");
 
-pub const SWAP_INTERFACE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json");
+pub const SWAP_INTERFACE: &str = include_str!("../../../../fixtures/definitions/swap-1.x/interfaces/token/swap.json");
+pub const SWAP_QUOTE_INTERFACE: &str =
+    include_str!("../../../../fixtures/definitions/swap-1.x/interfaces/token/swap/quote.json");
+pub const SWAP_QUOTE_IMPLEMENTATION: &str =
+    include_str!("../../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/quote.json");
 pub const SWAP_IMPLEMENTATION: &str =
-    include_str!("../../../../definitions/chewing.glass/implementations/orca/whirlpools/swap.json");
+    include_str!("../../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap.json");
 
 const SOL: u64 = 1_000_000_000;
 
@@ -106,7 +110,12 @@ pub fn swap_documents(wallets: &Wallets, swap: &Swap) -> Result<Documents, Strin
         swap.pool,
     );
 
-    Documents::compile(&[SWAP_INTERFACE], &[SWAP_IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey())
+    Documents::compile(
+        &[SWAP_QUOTE_INTERFACE, SWAP_INTERFACE],
+        &[SWAP_QUOTE_IMPLEMENTATION, SWAP_IMPLEMENTATION],
+        &intent,
+        &wallets.fee_payer.pubkey(),
+    )
 }
 
 /// The plan and the number of builder simulations before it.

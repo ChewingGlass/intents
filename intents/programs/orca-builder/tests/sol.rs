@@ -13,7 +13,10 @@ use sdp_intents_program_testing::{
 };
 use solana_address::Address;
 
-use common::{balance, prepare, token_address, Wallets, POOL as USDC_USDT_POOL, SWAP_INTERFACE, USDC, WHIRLPOOL};
+use common::{
+    balance, prepare, token_address, Wallets, POOL as USDC_USDT_POOL, SWAP_INTERFACE, SWAP_QUOTE_IMPLEMENTATION,
+    SWAP_QUOTE_INTERFACE, USDC, WHIRLPOOL,
+};
 use orca_builder::Refusal;
 use sdp_intents_builder::refusal::Refusal as _;
 
@@ -26,11 +29,15 @@ const BUILDER_PROGRAM: &[u8] = include_bytes!("../../target/deploy/orca_builder.
 const SOL_ACCOUNTS: &str = include_str!("../fixtures/sol-accounts.json");
 const USDC_USDT_ACCOUNTS: &str = include_str!("../fixtures/accounts.json");
 const SWAP_IMPLEMENTATION: &str =
-    include_str!("../../../definitions/chewing.glass/implementations/orca/whirlpools/swap.json");
+    include_str!("../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap.json");
 const FROM_SOL_IMPLEMENTATION: &str =
-    include_str!("../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/fromSol.json");
+    include_str!("../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/fromSol.json");
 const TO_SOL_IMPLEMENTATION: &str =
-    include_str!("../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/toSol.json");
+    include_str!("../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/toSol.json");
+
+const SWAP_2: &str = include_str!("../../../definitions/chewing.glass/interfaces/token/swap.json");
+const FROM_SOL_2: &str =
+    include_str!("../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/fromSol.json");
 
 const SOL: u64 = 1_000_000_000;
 const USDC_UNIT: u64 = 1_000_000;
@@ -109,7 +116,32 @@ fn documents(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
         swap.pool,
     );
 
-    Documents::compile(&[SWAP_INTERFACE], &[swap.implementation], &intent, &wallets.fee_payer.pubkey())
+    Documents::compile(
+        &[SWAP_QUOTE_INTERFACE, SWAP_INTERFACE],
+        &[SWAP_QUOTE_IMPLEMENTATION, swap.implementation],
+        &intent,
+        &wallets.fee_payer.pubkey(),
+    )
+}
+
+/// The swap at 2.0.0, whose pool is an input of the Orca implementation.
+fn documents_2(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
+    let intent = format!(
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+             "interface": "chewing.glass/token.swap@^2",
+             "implementation": "chewing.glass/{}@^2",
+             "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }},
+             "options": {{ "verifyIntent": false }} }}"#,
+        swap.id,
+        wallets.owner.pubkey(),
+        swap.sell,
+        swap.buy,
+        swap.amount,
+        swap.min_out,
+        swap.pool,
+    );
+
+    Documents::compile(&[SWAP_2], &[swap.implementation], &intent, &wallets.fee_payer.pubkey())
 }
 
 fn sol_for_usdc(amount: u64, min_out: u64) -> Swap<'static> {
@@ -167,6 +199,20 @@ fn swaps_sol_for_usdc_through_a_new_wrapped_account_that_it_closes() {
     let whirlpool = WHIRLPOOL.to_string();
     let system = SYSTEM_PROGRAM.to_string();
     assert_eq!(programs(&plan), [&system, &system, TOKEN_PROGRAM, ASSOCIATED_TOKEN, &whirlpool, TOKEN_PROGRAM]);
+
+    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+
+    assert_eq!(lamports(&svm, &owner), SOL);
+    assert!(balance(&svm, &owner, &USDC).unwrap() >= USDC_UNIT);
+    assert!(wrapped_sol_is_closed(&svm, &owner));
+}
+
+#[test]
+fn swaps_sol_for_usdc_at_version_2_as_at_version_1() {
+    let Setup { mut svm, wallets } = setup(Holdings { lamports: 2 * SOL, wrapped_sol: 0, usdc: 0 }).unwrap();
+    let owner = wallets.owner.pubkey();
+    let swap = Swap { implementation: FROM_SOL_2, ..sol_for_usdc(SOL, USDC_UNIT) };
+    let plan = prepare(&svm, &documents_2(&wallets, &swap).unwrap()).unwrap().plan;
 
     send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 

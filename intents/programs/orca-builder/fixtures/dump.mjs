@@ -4,7 +4,8 @@
 //   node dump.mjs [pool] [rpc] [file]
 //
 // The tests read `accounts.json` for the USDC/USDT pool, `sol-accounts.json` for the SOL/USDC pool,
-// and `whirlpool.so`. A dump to another file than `accounts.json` leaves the program as it is. Every account except the program is read in
+// and `whirlpool.so`. The route tests read `devnet-75cF-accounts.json` and `devnet-5GPC-accounts.json`,
+// which a dump with the devnet RPC writes. A dump to another file than `accounts.json` leaves the program as it is. Every account except the program is read in
 // one `getMultipleAccounts` call, so the accounts and the clock are of one slot. A tick array that
 // nobody created is left out, as the chain holds none.
 //
@@ -32,7 +33,7 @@ const [pool] = await accounts([POOL]);
 const span = pool.bytes.readUInt16LE(TICK_SPACING) * TICK_ARRAY_SIZE;
 const base = Math.floor(pool.bytes.readInt32LE(TICK_CURRENT_INDEX) / span) * span;
 const programAddress = (seeds) => base58(findProgramAddress(seeds, fromBase58(WHIRLPOOL)));
-const tickArrays = [-2, -1, 0, 1, 2, 3].map((offset) =>
+const tickArrays = [-3, -2, -1, 0, 1, 2, 3].map((offset) =>
   programAddress([Buffer.from("tick_array"), fromBase58(POOL), Buffer.from(String(base + offset * span))]),
 );
 

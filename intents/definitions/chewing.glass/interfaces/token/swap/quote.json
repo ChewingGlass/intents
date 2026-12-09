@@ -2,18 +2,18 @@
   "spec": "sdp-intents@1.5",
   "kind": "interface",
   "id": "chewing.glass/token.swap.quote",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/orca.whirlpools.swap.quote": [
-        "1.1.1"
+        "2.0.0"
       ],
       "chewing.glass/pumpFun.curve.swap.buy.quote": [
-        "1.0.1"
+        "2.0.0"
       ],
       "chewing.glass/pumpFun.curve.swap.sell.quote": [
-        "1.0.1"
+        "2.0.0"
       ]
     }
   },
@@ -35,11 +35,6 @@
           "mint": "{inputs.sell}"
         }
       }
-    },
-    {
-      "name": "pool",
-      "type": "address",
-      "optional": true
     },
     {
       "name": "slippageBps",

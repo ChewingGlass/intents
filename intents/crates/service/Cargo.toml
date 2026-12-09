@@ -20,6 +20,9 @@ base64.workspace = true
 bs58.workspace = true
 clap.workspace = true
 futures-util = "=0.3.34"
+# Orca's own swap math, which the route endpoint runs over each pool's tick arrays. Without the
+# `floats` feature it has no float code.
+orca_whirlpools_core = { version = "=2.1.1", default-features = false, features = ["swap"] }
 reqwest = { version = "=0.12.28", default-features = false, features = ["json", "rustls-tls"] }
 sdp-intents-chain = { path = "../chain" }
 sdp-intents-client.workspace = true

@@ -1,0 +1,63 @@
+{
+  "spec": "sdp-intents@1.5",
+  "kind": "interface",
+  "id": "chewing.glass/token.swap.quote",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.swap.quote": [
+        "1.1.1"
+      ],
+      "chewing.glass/pumpFun.curve.swap.buy.quote": [
+        "1.0.1"
+      ],
+      "chewing.glass/pumpFun.curve.swap.sell.quote": [
+        "1.0.1"
+      ]
+    }
+  },
+  "read": true,
+  "inputs": [
+    {
+      "name": "sell",
+      "type": "mint"
+    },
+    {
+      "name": "buy",
+      "type": "mint"
+    },
+    {
+      "name": "amount",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.sell}"
+        }
+      }
+    },
+    {
+      "name": "pool",
+      "type": "address",
+      "optional": true
+    },
+    {
+      "name": "slippageBps",
+      "type": "u16",
+      "default": "100"
+    }
+  ],
+  "outputs": [
+    {
+      "name": "minOut",
+      "type": "u64",
+      "display": {
+        "amount": {
+          "mint": "{inputs.buy}"
+        }
+      }
+    }
+  ],
+  "display": "Quote swap of {inputs.amount} {inputs.sell} for {inputs.buy}",
+  "postConditions": []
+}

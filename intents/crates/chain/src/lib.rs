@@ -8,9 +8,10 @@
 //! The state that outlives a request is bounded, and a request cannot add to the long-lived part:
 //!
 //! - The entries are bounded by bytes, and the least recently read go first (`entries.rs`).
-//! - Only a [`Follower`] follows, pins, or lists accounts. [`CachedRpc::build`] returns the one
-//!   follower of a cache, and a service gives it to its start-up read alone. The simulator follows
-//!   the programs that it runs, in a set of fixed capacity (`follows.rs`).
+//! - Only a [`Follower`] follows, pins, or lists the accounts of a program. [`CachedRpc::build`]
+//!   returns the one follower of a cache, and a service gives it to its start-up read alone. A
+//!   request can list the addresses that match its filters, and the cache holds none of them.
+//! - The simulator follows the programs that it runs, in a set of fixed capacity (`follows.rs`).
 //! - One task and one websocket hold every subscription (`subscriptions.rs`).
 //! - Each RPC call spends from the budget of the request that makes it (`calls.rs`).
 //!
@@ -122,6 +123,13 @@ impl SimulateIn {
             Self::Rpc => "Rpc",
         }
     }
+}
+
+/// A filter of a listing: the account data holds `bytes` at `offset`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BytesAt<'a> {
+    pub offset: usize,
+    pub bytes: &'a [u8],
 }
 
 /// An account that a listing returned.

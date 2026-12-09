@@ -1,21 +1,30 @@
 {
-  "spec": "sdp-intents@1.12",
+  "spec": "sdp-intents@1.14",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap.quote",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap.quote@^1",
+  "implements": "chewing.glass/token.swap.quote@^2",
+  "inputs": [
+    {
+      "name": "pool",
+      "type": "address",
+      "optional": true
+    }
+  ],
   "annotations": {
     "price": "Whirlpool 8.0.0: fee_rate u16 at 45 in millionths, sqrt_price Q64.64 u128 at 65, token_mint_a at 101, token_mint_b at 181. The spot price ignores ticks that a large swap crosses, and the slippage covers them. SOL as the System program reads as wrapped SOL. The quote fails unless the sell and buy mints are the pool's two mints, in either order."
   },
   "applies": [
     {
       "value": "{inputs.pool}",
-      "present": true
+      "present": true,
+      "message": "no Orca pool is named"
     },
     {
       "account": "{inputs.pool}",
-      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "message": "the pool is not an Orca Whirlpool"
     }
   ],
   "message": "quote {outputs.minOut} of {inputs.buy} for {inputs.amount} of {inputs.sell} at Orca pool {inputs.pool} spot price, less pool fee and {inputs.slippageBps} bps",

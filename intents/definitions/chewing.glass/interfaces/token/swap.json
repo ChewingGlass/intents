@@ -1,29 +1,28 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.14",
   "kind": "interface",
   "id": "chewing.glass/token.swap",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/pumpFun.curve.swap.buy": ["1.0.4"],
-      "chewing.glass/pumpFun.curve.swap.sell": ["1.0.4"],
-      "chewing.glass/orca.whirlpools.swap": ["1.0.5"],
-      "chewing.glass/orca.whirlpools.swap.fromSol": ["1.0.5"],
-      "chewing.glass/orca.whirlpools.swap.toSol": ["1.1.5"]
+      "chewing.glass/pumpFun.curve.swap.buy": ["2.0.0"],
+      "chewing.glass/pumpFun.curve.swap.sell": ["2.0.0"],
+      "chewing.glass/orca.whirlpools.swap": ["2.0.0"],
+      "chewing.glass/orca.whirlpools.swap.fromSol": ["2.0.0"],
+      "chewing.glass/orca.whirlpools.swap.toSol": ["2.0.0"]
     }
   },
   "reads": [
-    {"name": "quote", "interface": "chewing.glass/token.swap.quote@^1", "inputs": {"sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}", "pool": "{inputs.pool}"}}
+    {"name": "quote", "interface": "chewing.glass/token.swap.quote@^2", "inputs": {"sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}"}}
   ],
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "sell", "type": "mint", "labelKind": "mint" },
     { "name": "buy", "type": "mint", "labelKind": "mint" },
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.sell}" } } },
-    { "name": "minOut", "type": "u64", "display": { "amount": { "mint": "{inputs.buy}" } }, "from": "{reads.quote.outputs.minOut}" },
-    { "name": "pool", "type": "address", "optional": true, "labelKind": "pool" }
+    { "name": "minOut", "type": "u64", "display": { "amount": { "mint": "{inputs.buy}" } }, "rank": "higher", "from": "{reads.quote.outputs.minOut}" }
   ],
   "outputs": [],
   "display": "Swap {inputs.amount} {inputs.sell} for {inputs.buy}, receiving at least {inputs.minOut}",

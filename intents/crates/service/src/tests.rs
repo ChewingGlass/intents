@@ -45,6 +45,7 @@ pub(crate) fn service_with_max_age(mocks: MocksMap, max_age: Duration) -> Arc<Se
         history: crate::LandedHistory::default(),
         bunker_vaults: BunkerVaults::default(),
         registry: RegistryListing::default(),
+        orca_pools: crate::OrcaPools::default(),
         remote: RemoteTransport::new(EndpointPolicy::Public).unwrap(),
         cluster: "mainnet".to_owned(),
     })
@@ -176,7 +177,7 @@ async fn budgeted_lookup(State(service): crate::Shared) -> Result<Json<Value>, S
     Ok(Json(serde_json::json!({})))
 }
 
-async fn post_json(service: &Arc<Service>, uri: &str, body: Value) -> (StatusCode, Value) {
+pub(crate) async fn post_json(service: &Arc<Service>, uri: &str, body: Value) -> (StatusCode, Value) {
     let request = Request::builder()
         .method("POST")
         .uri(uri)

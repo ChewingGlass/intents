@@ -291,7 +291,14 @@ fn an_optional_output_states_spec_1_13() {
     assert!(publishers().compile_interface(&address).is_err());
 }
 
-const SWAP: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json");
+const SWAP_TREE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json");
+
+/// `token.swap` with no rank, at spec 1.8.
+fn swap() -> String {
+    let unranked = edit(SWAP_TREE, r#""rank": "higher", "#, "");
+
+    edit(&unranked, r#""spec": "sdp-intents@1.14""#, r#""spec": "sdp-intents@1.8""#)
+}
 const MIN_OUT_FROM: &str = r#""from": "{reads.quote.outputs.minOut}" }"#;
 
 fn compile_swap(text: &str) -> Result<Vec<u8>, Vec<Code>> {
@@ -308,7 +315,7 @@ fn at_spec_1_14(text: &str) -> String {
 /// the routes.
 #[test]
 fn a_ranked_input_states_spec_1_14() {
-    let ranked = edit(SWAP, MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "higher" }"#);
+    let ranked = edit(&swap(), MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "higher" }"#);
     assert!(compile_swap(&ranked).unwrap_err().contains(&Code::InvalidValue));
 
     let bytes = compile_swap(&at_spec_1_14(&ranked)).unwrap();
@@ -324,14 +331,14 @@ fn a_ranked_input_states_spec_1_14() {
 
 #[test]
 fn a_rank_needs_a_u64_that_a_read_fills_and_one_rank_at_most() {
-    let unknown = edit(SWAP, MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "best" }"#);
+    let unknown = edit(&swap(), MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "best" }"#);
     assert!(compile_swap(&at_spec_1_14(&unknown)).unwrap_err().contains(&Code::InvalidValue));
 
     let unfilled =
-        edit(SWAP, r#""name": "amount", "type": "u64","#, r#""name": "amount", "type": "u64", "rank": "lower","#);
+        edit(&swap(), r#""name": "amount", "type": "u64","#, r#""name": "amount", "type": "u64", "rank": "lower","#);
     assert_eq!(compile_swap(&at_spec_1_14(&unfilled)).unwrap_err(), [Code::InvalidValue]);
 
-    let mint = edit(SWAP, r#""name": "buy", "type": "mint","#, r#""name": "buy", "type": "mint", "rank": "lower","#);
+    let mint = edit(&swap(), r#""name": "buy", "type": "mint","#, r#""name": "buy", "type": "mint", "rank": "lower","#);
     assert_eq!(compile_swap(&at_spec_1_14(&mint)).unwrap_err(), [Code::InvalidValue]);
 }
 

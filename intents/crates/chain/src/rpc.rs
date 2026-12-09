@@ -1,8 +1,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use solana_account_decoder_client_types::{UiAccountEncoding, UiDataSliceConfig};
 use solana_commitment_config::CommitmentConfig;
 use solana_rpc_client::nonblocking::rpc_client::RpcClient;
+use solana_rpc_client_api::config::{RpcAccountInfoConfig, RpcProgramAccountsConfig};
+use solana_rpc_client_api::filter::{Memcmp, RpcFilterType};
 use solana_signature::Signature;
 use solana_transaction::versioned::VersionedTransaction;
 
@@ -16,8 +19,8 @@ use crate::subscriptions::Commands;
 
 use crate::simulator;
 use crate::{
-    CacheLimits, CachedBlockhash, CachedRpc, ChainConfig, ChainError, FollowedRpc, Follower, Inner, RecentBlockhash,
-    RpcCalls, SimulateIn, BLOCKHASH_MAX_AGE,
+    BytesAt, CacheLimits, CachedBlockhash, CachedRpc, ChainConfig, ChainError, FollowedRpc, Follower, Inner,
+    RecentBlockhash, RpcCalls, SimulateIn, BLOCKHASH_MAX_AGE,
 };
 
 impl CachedRpc {
@@ -124,6 +127,37 @@ impl CachedRpc {
         let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetGenesisHash, 1)?);
 
         Ok(Address(client.get_genesis_hash().await?.to_bytes()))
+    }
+
+    /// The address of each account of `program` that is `data_len` bytes long and holds every
+    /// `matches`, from one `getProgramAccounts` call. The call reads no data, and the cache holds
+    /// nothing of it.
+    pub async fn program_addresses(
+        &self,
+        program: &Address,
+        data_len: u64,
+        matches: &[BytesAt<'_>],
+    ) -> Result<Vec<Address>, ChainError> {
+        let filters = matches
+            .iter()
+            .map(|BytesAt { offset, bytes }| RpcFilterType::Memcmp(Memcmp::new_base58_encoded(*offset, bytes)))
+            .chain([RpcFilterType::DataSize(data_len)])
+            .collect();
+        let config = RpcProgramAccountsConfig {
+            filters: Some(filters),
+            account_config: RpcAccountInfoConfig {
+                encoding: Some(UiAccountEncoding::Base64),
+                data_slice: Some(UiDataSliceConfig { offset: 0, length: 0 }),
+                commitment: Some(CommitmentConfig::processed()),
+                ..RpcAccountInfoConfig::default()
+            },
+            ..RpcProgramAccountsConfig::default()
+        };
+
+        let client = self.inner.rpc.client(self.inner.rpc.spend(RpcMethod::GetProgramAccounts, 1)?);
+        let listed = client.get_program_ui_accounts_with_config(&rpc::solana_address(*program), config).await?;
+
+        Ok(listed.iter().map(|(key, _)| Address(key.to_bytes())).collect())
     }
 
     /// Sends a signed transaction and waits until it is confirmed.

@@ -29,6 +29,7 @@
 //! | `POST /v1/wallets/{vault}/cancel` | `kind: prepare` or `submit` | Owner-signed cancel of every unsent text, or of one lane's |
 //! | `POST /v1/wallets` | `{ type: "bunker", createKey, owner, execution?, payers?, signature?, messageBytes?, createKeySignature? }` | The open text, the open's transaction, or the relay's signature of the open |
 //! | `POST /v1/owner-keys` | `{ ownerKind: 1, owner, publicKey }` | `{ owner, keyAccount, signature }` of the key account that Kora registered or continued. `signature` is `null` when the account was complete, and a 409 `ownerKeyDiffers` refuses an account with another key |
+//! | `POST /v1/endpoints/orca/whirlpools/route` | A remote read's request with `inputs: { sell, buy, amount }` | The Whirlpool that pays the most for the amount, as `orca.whirlpools.swap.route` reads it |
 //! | `/v1/bunker/private/*` | A bunker owner's private spends, with the `private-bunker` feature | See `private_bunker` |
 //!
 //! The service holds no signing key. Relay execution asks the configured relay to sign and submits the transaction.
@@ -59,6 +60,7 @@ pub use history::LandedHistory;
 pub use http::{router, MAX_CONCURRENT_REQUESTS, REQUEST_TIMEOUT};
 pub use listing::RegistryListing;
 pub use metrics::Metrics;
+pub use orca_route::OrcaPools;
 pub use state::Service;
 pub use wallets::BunkerVaults;
 
@@ -71,7 +73,7 @@ use http::with_limits;
 #[cfg(feature = "private-bunker")]
 pub use services::private_bunker;
 use services::{
-    amounts, bunker, describe, implementations, intent_checks, intents, labels, landed, nested, owner_signature,
-    planning, read, read_batch, registry, resources, shielded, stated_intents, wallets, witnesses,
+    amounts, bunker, describe, implementations, intent_checks, intents, labels, landed, nested, orca_route,
+    owner_signature, planning, read, read_batch, registry, resources, shielded, stated_intents, wallets, witnesses,
 };
 pub use services::{history, kora, listing, prover, warm};

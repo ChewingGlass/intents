@@ -1,17 +1,29 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.14",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.swap.toSol",
-  "version": "1.1.5",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^1.3",
-  "reads": { "quote": "chewing.glass/orca.whirlpools.swap.quote@^1.1.1" },
+  "implements": "chewing.glass/token.swap@^2",
+  "inputs": [
+    { "name": "pool", "type": "address", "optional": true, "labelKind": "pool", "from": "{reads.route.outputs.pool}" }
+  ],
+  "reads": {
+    "route": {
+      "implementation": "chewing.glass/orca.whirlpools.swap.route@^1",
+      "inputs": { "sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}" }
+    },
+    "quote": {
+      "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2",
+      "inputs": { "pool": "{inputs.pool}" }
+    }
+  },
   "annotations": {
     "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that the pool pays. The rent payer funds nothing."
   },
   "applies": [
-    { "value": "{inputs.buy}", "equals": "11111111111111111111111111111111" },
-    { "value": "{inputs.pool}", "present": true }
+    { "value": "{inputs.buy}", "equals": "11111111111111111111111111111111", "message": "the swap does not buy SOL" },
+    { "value": "{inputs.pool}", "present": true, "message": "no Orca pool trades these two tokens" }
   ],
   "message": "swap {inputs.amount} of {inputs.sell} from {inputs.owner} for at least {inputs.minOut} SOL in Orca pool {inputs.pool}",
   "recipe": {
