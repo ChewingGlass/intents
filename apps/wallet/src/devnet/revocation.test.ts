@@ -17,6 +17,7 @@ const NONCE_BYTES = new Uint8Array(32).fill(1);
 const OWNER_SIGNATURE = new Uint8Array(64).fill(2);
 const receipt: SubmittedRevocation = {
   owner: "owner",
+  ownerKind: 0,
   bunker: "bunker",
   vault: "vault",
   nonce: base58(NONCE_BYTES),
@@ -31,11 +32,12 @@ async function landed(
   kind: "cancel" | "scope",
   account = receipt.vault,
   err: unknown = null,
-  envelope: number[] = []
+  envelope: number[] = [],
+  ownerKind = 0
 ) {
   const operation = (await hash(utf8(`global:${kind}`))).subarray(0, 8);
   const length = [envelope.length, 0, 0, 0];
-  const signed = [0, 64, 0, 0, 0, ...OWNER_SIGNATURE];
+  const signed = [ownerKind, 64, 0, 0, 0, ...OWNER_SIGNATURE];
   const data = base58(Uint8Array.from([...operation, 0, ...length, ...envelope, ...signed]));
   return {
     slot: 44,
@@ -70,6 +72,26 @@ describe("revocation evidence", () => {
 
     expect(await confirmRevocation(receipt)).toBe(receipt.signature);
     expect(readBunkerState).toHaveBeenCalledWith(receipt, receipt.owner, 44);
+  });
+
+  it("requires the owner's kind in the signature of an ML-DSA-44 owner's cancel", async () => {
+    const mlDsa44 = { ...receipt, ownerKind: 1 } as const;
+    vi.mocked(readBunkerState).mockResolvedValue({
+      bunker: receipt.bunker,
+      vault: receipt.vault,
+      epoch: await newEpoch(),
+      scope: { mode: "open", entries: [] },
+    });
+
+    vi.mocked(landedTransaction).mockResolvedValue(
+      await landed("cancel", receipt.vault, null, [], 1)
+    );
+    expect(await confirmRevocation(mlDsa44)).toBe(receipt.signature);
+
+    vi.mocked(landedTransaction).mockResolvedValue(await landed("cancel"));
+    await expect(confirmRevocation(mlDsa44)).rejects.toThrow(
+      "does not contain the signed revocation"
+    );
   });
 
   it("accepts a cancel whose owner signed an off-chain message", async () => {

@@ -42,6 +42,7 @@ export async function submitCancelUnsentTexts(session: Session): Promise<Submitt
 
   return {
     owner,
+    ownerKind: session.owner.kind,
     bunker,
     vault,
     nonce: review.nonce,

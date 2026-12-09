@@ -65,6 +65,7 @@ export async function submitScopeChange(
 
   return {
     owner,
+    ownerKind: session.owner.kind,
     bunker,
     vault,
     nonce: review.nonce,
