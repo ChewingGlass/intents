@@ -93,10 +93,11 @@ impl From<ChainError> for ServiceError {
     }
 }
 
-/// A failed simulation also gives the program logs, which name the instruction and the reason.
 /// The code of a plan over a transaction's or a message's limit. A flow then packs fewer steps.
 pub const DOES_NOT_FIT: &str = "doesNotFit";
 
+/// A failed simulation also gives the program logs, which name the instruction and the reason. A
+/// builder's refusal also gives its own code, so a client can act on the code without the text.
 impl From<PlanError> for ServiceError {
     fn from(error: PlanError) -> Self {
         match &error {
@@ -111,9 +112,12 @@ impl From<PlanError> for ServiceError {
             PlanError::DoesNotFit { .. } | PlanError::MessageTooLong { .. } => {
                 Self::refused(DOES_NOT_FIT, error.to_string())
             }
+            PlanError::Refused { code, message } => Self {
+                details: json!({ "refusal": { "code": code, "message": message } }),
+                ..Self::refused("plan", error.to_string())
+            },
             PlanError::Engine(_)
             | PlanError::Spec(_)
-            | PlanError::Refused { .. }
             | PlanError::NoBuilderResult
             | PlanError::BadClock
             | PlanError::NotTheFlowStep(_)
@@ -254,6 +258,17 @@ mod tests {
         assert_eq!(base64::engine::general_purpose::STANDARD.decode(message).unwrap(), ran);
         assert_eq!(refusal.details.get("logs"), Some(&json!(["log"])));
         assert_eq!(refusal.code, "plan");
+    }
+
+    #[test]
+    fn a_builder_refusal_gives_its_code_and_message() {
+        let refused = PlanError::Refused { code: "uncovered".to_owned(), message: "outside".to_owned() };
+
+        let refusal = ServiceError::from(refused);
+
+        assert_eq!(refusal.code, "plan");
+        assert_eq!(refusal.message, "the builder refused: uncovered: outside");
+        assert_eq!(refusal.details, json!({ "refusal": { "code": "uncovered", "message": "outside" } }));
     }
 
     #[test]
