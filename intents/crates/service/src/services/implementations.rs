@@ -16,7 +16,7 @@ use sdp_intents_registry_client::{IndexView, OrganizationView, REGISTRY_PROGRAM}
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, Implementation, Interface, RecipeKind};
 
-use crate::describe::{applies_text, recipe_name, Names};
+use crate::describe::{applies_text, recipe_name, short_name, unmet_text, Names};
 use crate::error::ServiceError;
 use crate::listing::RegistryListing;
 use crate::registry::{catalog, first_finding, pick, released, Document, IndexKey, Registry, VersionChoice};
@@ -269,7 +269,7 @@ async fn fit(
     };
     let mut recipe = match Recipe::parse(&interface.bytes, &implementation.bytes, &compiled.bytes, payers) {
         Ok(recipe) => recipe,
-        Err(error) => return failed(interface, implementation, error),
+        Err(error) => return failed(interface, implementation, reference, error),
     };
     let mut accounts = AccountMap::default();
 
@@ -277,7 +277,7 @@ async fn fit(
         let missing: Vec<Address> = match recipe.resolve(&accounts) {
             Ok(Resolution::Complete) => return Fit::Applies(converted.get("inputs").cloned().unwrap_or(Value::Null)),
             Ok(Resolution::Missing(missing)) => missing.addresses().copied().collect(),
-            Err(error) => return failed(interface, implementation, error),
+            Err(error) => return failed(interface, implementation, reference, error),
         };
 
         match chain.accounts(&missing, Freshness::Live).await {
@@ -289,9 +289,10 @@ async fn fit(
     Fit::Unknown(format!("the recipe needs more than {MAX_RESOLVE_ROUNDS} reads"))
 }
 
-/// A failed `applies` check as its sentence. Any other error is inputs that the recipe cannot
+/// A failed `applies` check as its sentence, with the implementation's message for it, or a
+/// sentence for a person when it states none. Any other error is inputs that the recipe cannot
 /// read, with its message.
-fn failed(interface: &Document, implementation: &Document, error: EngineError) -> Fit {
+fn failed(interface: &Document, implementation: &Document, reference: &str, error: EngineError) -> Fit {
     let EngineError::AppliesFailed { applies } = error else {
         return Fit::InvalidInputs(error.to_string());
     };
@@ -304,8 +305,10 @@ fn failed(interface: &Document, implementation: &Document, error: EngineError) -
         let value = sdp_intents_spec::ValueRef::try_from(check.value).ok()?;
         let schema = sdp_intents_spec::InputSchema::new(interface, implementation);
         let input = schema.field(value).ok().map(|field| String::from_utf8_lossy(field.name).into_owned());
-        let message =
+        let kind = sdp_intents_spec::AppliesKind::try_from(check.kind).ok()?;
+        let stated =
             implementation.applies_message(applies).ok()?.map(|text| String::from_utf8_lossy(text).into_owned());
+        let message = stated.or_else(|| Some(unmet_text(kind, input.as_deref()?, short_name(reference))));
 
         Some(Unmet { reason: format!("the check \"{sentence}\" does not hold"), input, message })
     });

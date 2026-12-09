@@ -52,6 +52,7 @@ mod services;
 mod state;
 #[cfg(test)]
 mod tests;
+mod token_errors;
 
 pub use error::ServiceError;
 pub use history::LandedHistory;
