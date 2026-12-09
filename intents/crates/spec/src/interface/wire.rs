@@ -9,6 +9,19 @@ pub(crate) const INPUT_OPTIONAL: u8 = 2;
 /// Spec 1.5: the input changes no value that the transaction moves or sets, such as a lookup table
 /// that only shortens it, so an implementation's message need not print it.
 pub(crate) const INPUT_NO_EFFECT: u8 = 4;
+/// Spec 1.14: a client ranks routes by the input's quoted value, a higher value first.
+pub(crate) const INPUT_RANK_HIGHER: u8 = 8;
+/// Spec 1.14: a client ranks routes by the input's quoted value, a lower value first.
+pub(crate) const INPUT_RANK_LOWER: u8 = 16;
+
+/// The order in which a client ranks the routes of an intent by the value that each route's quote
+/// gives a ranked input (spec 1.14). An inflow minimum ranks higher first, and a cost ranks lower
+/// first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rank {
+    Higher,
+    Lower,
+}
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -89,6 +102,26 @@ impl InputV1 {
     /// The input with [`INPUT_NO_EFFECT`] set.
     pub fn without_effect(self) -> Self {
         Self { flags: self.flags | INPUT_NO_EFFECT, ..self }
+    }
+
+    /// The input with its rank flag set.
+    pub fn ranked(self, rank: Rank) -> Self {
+        let flag = match rank {
+            Rank::Higher => INPUT_RANK_HIGHER,
+            Rank::Lower => INPUT_RANK_LOWER,
+        };
+
+        Self { flags: self.flags | flag, ..self }
+    }
+
+    /// The rank that the input states, or `None`. Both flags at once is `BadCode`.
+    pub fn rank(&self) -> Result<Option<Rank>, SpecError> {
+        match (self.flags & INPUT_RANK_HIGHER != 0, self.flags & INPUT_RANK_LOWER != 0) {
+            (false, false) => Ok(None),
+            (true, false) => Ok(Some(Rank::Higher)),
+            (false, true) => Ok(Some(Rank::Lower)),
+            (true, true) => Err(SpecError::BadCode),
+        }
     }
 
     pub fn signer(&self) -> bool {
@@ -184,5 +217,33 @@ mod tests {
         assert_eq!(size_of::<LandedOutputV1>(), 7);
         assert_eq!(size_of::<InterfaceSuggestionsV1>(), 39);
         assert_eq!(size_of::<InputKindV1>(), 5);
+    }
+
+    #[test]
+    fn the_rank_flags_are_pinned() {
+        assert_eq!([INPUT_RANK_HIGHER, INPUT_RANK_LOWER], [8, 16]);
+    }
+
+    mod properties {
+        use super::super::*;
+        use proptest::prelude::*;
+
+        proptest! {
+            #[test]
+            fn arbitrary_flags_never_panic(flags in any::<u8>()) {
+                let input = InputV1 { flags, ..InputV1::default() };
+
+                let _ = input.rank();
+            }
+
+            #[test]
+            fn a_rank_round_trips(higher in any::<bool>(), flags in 0u8..8) {
+                let rank = if higher { Rank::Higher } else { Rank::Lower };
+                let input = InputV1 { flags, ..InputV1::default() }.ranked(rank);
+
+                prop_assert_eq!(input.rank(), Ok(Some(rank)));
+                prop_assert_eq!(input.flags & 7, flags);
+            }
+        }
     }
 }

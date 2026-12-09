@@ -84,6 +84,7 @@ impl<'d> Defaults<'d> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => None,
         }
     }

@@ -1,4 +1,6 @@
-use sdp_intents_spec::{Address, BaseType, Implementation, Intent, IntentOptions, Interface, SpecError, ValueType};
+use sdp_intents_spec::{
+    Address, BaseType, Implementation, InputSchema, Intent, IntentOptions, Interface, SpecError, ValueType,
+};
 use serde_json::{Map, Value};
 
 use super::json::{hex, utf8};
@@ -27,16 +29,18 @@ pub fn decompile_intent(
         return Err(DecompileError::WrongInterface);
     }
 
-    let names =
-        interface.inputs()?.iter().map(|input| interface.text(input.name).map_err(DecompileError::from).and_then(utf8));
-    let values = interface
-        .inputs()?
-        .iter()
-        .zip(0u8..)
-        .map(|(input, index)| input_value(intent.input(index)?, input.value_type()?, input.optional()));
-    let inputs = names
-        .zip(values)
-        .map(|(name, value)| Ok((name?.to_owned(), value?)))
+    let schema = InputSchema::new(interface, implementation);
+    schema.check_intent(&intent)?;
+
+    let inputs = schema
+        .references()?
+        .map(|reference| {
+            let field = schema.field(reference)?;
+            let input = field.declaration;
+            let value = input_value(intent.input(field.position)?, input.value_type()?, input.optional())?;
+
+            Ok((utf8(field.name)?.to_owned(), value))
+        })
         .collect::<Result<Map<_, _>, DecompileError>>()?;
 
     let exact = |id, name| -> Result<String, DecompileError> {

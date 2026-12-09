@@ -77,7 +77,8 @@ pub(crate) fn read_intent<'c>(
         ..IntentDocV1::default()
     };
 
-    let bytes = sink.is_empty().then(|| write(fixed, &inputs?, sink)).flatten()?;
+    let own_inputs = implementation.own_inputs().map_or(0, |fields| fields.len());
+    let bytes = sink.is_empty().then(|| write(fixed, &inputs?, own_inputs > 0, sink)).flatten()?;
 
     Some(CompiledIntent { bytes, interface, implementation })
 }
@@ -118,6 +119,7 @@ fn read_inputs(
     let fields = documents.interface.schema.inputs.as_slice();
     let mut object = node.object(sink)?;
     let stated: Vec<StatedInput> = fields.iter().map(|field| read_input(&mut object, field, catalog, sink)).collect();
+    let own_inputs = own_inputs(documents.implementation, &mut object, catalog, sink);
 
     let defaults = documents
         .implementation
@@ -136,7 +138,33 @@ fn read_inputs(
 
     object.finish(sink);
 
-    inputs.into_iter().collect()
+    inputs.into_iter().chain(own_inputs).collect()
+}
+
+/// The implementation's own inputs (spec 1.14), after the interface's. Each one is optional, so an
+/// intent that leaves one out holds it absent.
+fn own_inputs(
+    implementation: Option<&CompiledImplementation>,
+    object: &mut Object<'_>,
+    catalog: &Catalog,
+    sink: &mut Sink,
+) -> Vec<Option<Vec<u8>>> {
+    let fields = match implementation.map(CompiledImplementation::own_inputs).transpose() {
+        Ok(fields) => fields.unwrap_or_default(),
+        Err(error) => {
+            sink.push(Diagnostic::new(Code::Internal, "", format!("the implementation does not parse: {error}")));
+            return vec![None];
+        }
+    };
+
+    let read = |field: &Field, object: &mut Object<'_>, sink: &mut Sink| match read_input(object, field, catalog, sink)
+    {
+        StatedInput::Stated(bytes) => Some(bytes),
+        StatedInput::Invalid => None,
+        StatedInput::Omitted => Some(vec![0]),
+    };
+
+    fields.iter().map(|field| read(field, object, sink)).collect()
 }
 
 /// An optional input that states `null` is absent, and its borsh starts with the tag.
@@ -223,12 +251,18 @@ fn read_options(node: &Node<'_>, sink: &mut Sink) -> Option<IntentOptions> {
     Some(IntentOptions { assertions: assertions?, verify_intent: verify_intent? })
 }
 
-fn write(fixed: IntentDocV1, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
+/// An intent that holds an implementation input states spec 1.14, so an older reader refuses it.
+fn write(fixed: IntentDocV1, inputs: &[Vec<u8>], own_inputs: bool, sink: &mut Sink) -> Option<Vec<u8>> {
     let mut pool = Pool::default();
     let ranges: Vec<PoolRefV1> = inputs.iter().map(|input| pool.add(input)).collect();
     limits::check(sink, "/inputs", "bytes of inputs", pool.len(), limits::POOL_BYTES);
 
     let mut writer = Writer::new::<IntentDocV1>();
+
+    if own_inputs {
+        writer.raise_minor(sdp_intents_spec::wire::IMPLEMENTATION_INPUTS_MINOR);
+    }
+
     let fixed = IntentDocV1 { inputs: writer.table(&ranges), pool: writer.pool(&pool), ..fixed };
     let header = writer.header(DocumentKind::Intent);
     let bytes = limits::written(writer.finish(&IntentDocV1 { header, ..fixed }), sink)?;

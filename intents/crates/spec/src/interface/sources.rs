@@ -239,6 +239,7 @@ impl<'a> Interface<'a> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
         }
     }
@@ -291,6 +292,7 @@ impl<'a> Interface<'a> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => None,
         }
         .ok_or(SpecError::BadIndex)?

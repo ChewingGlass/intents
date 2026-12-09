@@ -134,6 +134,7 @@ fn bit(value: ValueRef) -> Result<u64, SpecError> {
         | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
+        | ValueSource::ImplementationInput
         | ValueSource::StatedBuild => Ok(0),
     }
 }

@@ -1,7 +1,10 @@
 //! Names in place of positions: a `ValueRef` becomes `{inputs.amount}`, and a compiled template
 //! becomes the template that JSON writes.
 
-use sdp_intents_spec::{Address, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef, ValueSource};
+use sdp_intents_spec::wire::InputV1;
+use sdp_intents_spec::{
+    Address, Implementation, Interface, Placeholder, SpecError, Template, TemplatePart, ValueRef, ValueSource,
+};
 
 use super::json::utf8;
 use super::DecompileError;
@@ -13,6 +16,8 @@ const PAYERS: [&str; 2] = ["fee", "rent"];
 /// The names that a reference in one document can resolve to.
 pub(super) struct Names<'d> {
     pub(super) inputs: Vec<String>,
+    /// The implementation's own inputs (spec 1.14), which JSON also names `{inputs.<name>}`.
+    pub(super) implementation_inputs: Vec<String>,
     pub(super) outputs: Vec<String>,
     pub(super) landed: Vec<String>,
     pub(super) accounts: Vec<String>,
@@ -29,11 +34,21 @@ impl<'d> Names<'d> {
 
         Ok(Self {
             inputs: interface.inputs()?.iter().map(|input| text(input.name)).collect::<Result<_, _>>()?,
+            implementation_inputs: Vec::new(),
             outputs: interface.outputs()?.iter().map(|output| text(output.name)).collect::<Result<_, _>>()?,
             landed: interface.landed_outputs()?.iter().map(|output| text(output.name)).collect::<Result<_, _>>()?,
             accounts,
             addresses,
         })
+    }
+
+    /// The names with the inputs that `implementation` declares.
+    pub(super) fn with_implementation(self, implementation: &Implementation<'_>) -> Result<Self, DecompileError> {
+        let inputs = implementation.implementation_inputs()?.iter();
+        let text = |input: &InputV1| implementation.text(input.name).map_err(DecompileError::from).and_then(utf8);
+        let implementation_inputs = inputs.map(|input| text(input).map(str::to_owned)).collect::<Result<_, _>>()?;
+
+        Ok(Self { implementation_inputs, ..self })
     }
 
     /// A reference such as `{inputs.amount}`. An address or a literal has no reference.
@@ -42,6 +57,7 @@ impl<'d> Names<'d> {
 
         match value.source {
             ValueSource::Input => scoped("inputs", &self.inputs, index),
+            ValueSource::ImplementationInput => scoped("inputs", &self.implementation_inputs, index),
             ValueSource::IntentInterface | ValueSource::IntentImplementation => {
                 let part = if value.source == ValueSource::IntentInterface { "interface" } else { "implementation" };
                 let name = scoped("inputs", &self.inputs, index)?;
@@ -83,6 +99,7 @@ impl<'d> Names<'d> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => self.reference(value),
         }
     }
@@ -134,6 +151,7 @@ impl<'d> Names<'d> {
             Placeholder::Event(path) => Ok(format!("{{event.{path}}}")),
             Placeholder::Landed(index) => scoped("landed", &self.landed, index),
             Placeholder::Input(index) => value(ValueSource::Input, index),
+            Placeholder::ImplementationInput(index) => value(ValueSource::ImplementationInput, index),
             Placeholder::Output(index) => value(ValueSource::Output, index),
             Placeholder::Payer(role) => value(ValueSource::Payer, role.index()),
             Placeholder::Account(index) => value(ValueSource::Account, index),
@@ -187,6 +205,7 @@ mod tests {
     fn names(accounts: &[&str]) -> Names<'static> {
         Names {
             inputs: vec!["amount".to_owned()],
+            implementation_inputs: vec!["pool".to_owned()],
             outputs: Vec::new(),
             landed: vec!["paid".to_owned()],
             accounts: accounts.iter().map(|name| (*name).to_owned()).collect(),
@@ -200,6 +219,7 @@ mod tests {
 
         assert_eq!(names.accounts_text(b"{{x}} {i0} to {a0}").unwrap(), "{{x}} {inputs.amount} to {accounts.vault}");
         assert_eq!(names.text(b"{p1}").unwrap(), "{payers.rent}");
+        assert_eq!(names.text(b"in {x0}").unwrap(), "in {inputs.pool}");
         assert_eq!(names.text(b"[[x]][; memo {i0}]").unwrap(), "[[x]][; memo {inputs.amount}]");
         assert_eq!(names.text(b"{e.amounts.shares} {l0}").unwrap(), "{event.amounts.shares} {landed.paid}");
     }
@@ -208,7 +228,7 @@ mod tests {
     fn refuses_a_placeholder_that_templates_do_not_have() {
         let names = names(&[]);
 
-        assert_eq!(names.text(b"{x0}"), Err(DecompileError::BadTemplate));
+        assert_eq!(names.text(b"{y0}"), Err(DecompileError::BadTemplate));
         assert_eq!(names.text(b"{i01}"), Err(DecompileError::BadTemplate));
         assert_eq!(names.text(b"a } b"), Err(DecompileError::BadTemplate));
         assert_eq!(names.text(b"{i0"), Err(DecompileError::BadTemplate));

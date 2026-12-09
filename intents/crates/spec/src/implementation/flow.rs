@@ -209,6 +209,7 @@ impl<'a> Implementation<'a> {
                 | ValueSource::StepFact
                 | ValueSource::IntentInterface
                 | ValueSource::IntentImplementation
+                | ValueSource::ImplementationInput
                 | ValueSource::StatedBuild => shown,
             })
         })
@@ -356,6 +357,7 @@ fn check_step_value(value: ValueRef, steps: usize, literals: usize) -> Result<()
         | ValueSource::Bumps
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
+        | ValueSource::ImplementationInput
         | ValueSource::StatedBuild => Err(SpecError::BadIndex),
     }
 }
