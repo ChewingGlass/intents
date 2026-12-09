@@ -21,6 +21,7 @@ mod ml_dsa_44;
 mod new_account;
 mod propose;
 mod relay_fee;
+mod relay_outflow;
 mod release;
 mod scope;
 mod scratch;

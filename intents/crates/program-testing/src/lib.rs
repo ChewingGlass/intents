@@ -23,6 +23,7 @@ pub mod definitions;
 mod documents;
 mod fixtures;
 mod landed;
+mod outflow;
 mod preparation;
 mod reading;
 mod sending;
@@ -44,6 +45,7 @@ pub use preparation::{
 };
 pub use reading::{check_stated, read, ReadRun};
 
-pub use sending::{send, send_instructions, v1_size, SendError};
+pub use outflow::system_outflow;
+pub use sending::{send, send_instructions, send_transaction, v1_size, SendError};
 pub use simulation::simulate;
 pub use verification::{verify, verify_known, verify_labeled};

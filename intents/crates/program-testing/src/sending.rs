@@ -41,16 +41,27 @@ pub fn send_instructions(
     instructions: &[Instruction],
     signers: &[&Keypair],
 ) -> Result<TransactionMetadata, SendError> {
-    let transaction = sdp_intents_planner::Transaction {
+    let transaction = Transaction {
         fee_payer: *fee_payer,
         instructions: instructions.to_vec(),
         budget: sdp_intents_planner::Budget::MAXIMUM,
         priority_fee_lamports: 0,
     };
-    check_v1_size(&transaction)?;
+
+    send_transaction(svm, &transaction, signers)
+}
+
+/// Sends `transaction` as a legacy transaction, with the ComputeBudget instructions of its budget
+/// first.
+pub fn send_transaction(
+    svm: &mut LiteSVM,
+    transaction: &Transaction,
+    signers: &[&Keypair],
+) -> Result<TransactionMetadata, SendError> {
+    check_v1_size(transaction)?;
     let message = Message::new_with_blockhash(
-        &self::instructions(&transaction),
-        Some(&solana_address(*fee_payer)),
+        &self::instructions(transaction),
+        Some(&solana_address(transaction.fee_payer)),
         &svm.latest_blockhash(),
     );
 

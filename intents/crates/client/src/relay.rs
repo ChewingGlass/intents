@@ -10,7 +10,7 @@
 //! is writable only where the relay program takes a payer, so its key never reaches the intent that
 //! the program runs. The programs refuse that onchain too (`sdp-intents-inner-intent`).
 
-use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
+use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, RELAY_SHAPES};
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -113,41 +113,10 @@ pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedTex
 }
 
 fn supported_operation(transaction: &Transaction) -> bool {
-    let mut operations = transaction.instructions.iter().filter(|instruction| !instruction.is_budget());
-    let Some(first) = operations.next() else { return false };
-    let operation = |instruction: &Instruction, names: &[&str]| {
-        names
-            .iter()
-            .any(|name| instruction.data.starts_with(&sdp_intents_registry_client::instruction_discriminator(name)))
-    };
+    let operations: Vec<&Instruction> =
+        transaction.instructions.iter().filter(|instruction| !instruction.is_budget()).collect();
 
-    match first.program {
-        BUNKER_PROGRAM if operation(first, &["open"]) => {
-            let Some(next) = operations.next() else { return false };
-
-            next.program == BUNKER_PROGRAM
-                && operation(next, &["register_wallet", "execute"])
-                && operations.next().is_none()
-        }
-        BUNKER_PROGRAM => {
-            let names = [
-                "register_wallet",
-                "configure",
-                "cancel",
-                "scope",
-                "execute",
-                "write_signature_buffer",
-                "close_signature_buffer",
-            ];
-
-            operation(first, &names) && operations.next().is_none()
-        }
-        sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM => {
-            operation(first, &["register", "shield_private", "transfer_private", "execute", "execute_private"])
-                && operations.next().is_none()
-        }
-        _ => false,
-    }
+    RELAY_SHAPES.iter().any(|shape| shape.admits(&operations))
 }
 
 fn calls_relay_program(instruction: &Instruction) -> bool {

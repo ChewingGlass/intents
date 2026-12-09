@@ -61,6 +61,35 @@ fn private_slots(declared: usize, pool_accounts: Option<usize>) -> Vec<usize> {
     pool_accounts.map_or_else(Vec::new, |pool| vec![declared, declared.saturating_add(pool)])
 }
 
+/// A transaction shape that a relayer's gateway admits: one relay instruction for each step, in
+/// order, and each step names the instructions that it accepts. ComputeBudget instructions may
+/// stand anywhere. The gateway (`sdp_intents_client::relay::Relay`) and the registry's test of
+/// each shape's lamports both read [`RELAY_SHAPES`].
+pub struct RelayShape {
+    pub program: Address,
+    pub steps: &'static [&'static [&'static str]],
+}
+
+pub const RELAY_SHAPES: [RelayShape; 3] = [
+    RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"], &["register_wallet", "execute"]] },
+    RelayShape { program: BUNKER_PROGRAM, steps: &[&["register_wallet", "configure", "cancel", "scope", "execute"]] },
+    RelayShape {
+        program: PRIVATE_EARN,
+        steps: &[&["register", "shield_private", "transfer_private", "execute", "execute_private"]],
+    },
+];
+
+impl RelayShape {
+    /// Whether `instructions`, without their ComputeBudget instructions, are this shape.
+    pub fn admits(&self, instructions: &[&Instruction]) -> bool {
+        instructions.len() == self.steps.len()
+            && instructions.iter().zip(self.steps).all(|(instruction, names)| {
+                instruction.program == self.program
+                    && names.iter().any(|name| instruction.data.starts_with(&instruction_discriminator(name)))
+            })
+    }
+}
+
 /// The declared accounts of the ring program's `execute` and `execute_private`.
 const EXECUTE_DECLARED: usize = 3;
 const EXECUTE_PRIVATE_DECLARED: usize = 6;
