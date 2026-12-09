@@ -5,6 +5,7 @@ import { ApprovedRelayTransaction } from "#/relay";
 import {
   parseBunker,
   parseLanded,
+  parseOwnedBunkers,
   parseOwnerMessages,
   parseOwnerSignatureStep,
   parseProgramAddress,
@@ -18,8 +19,11 @@ import type {
   Account,
   BunkerAddresses,
   BunkerApproval,
+  BunkerSource,
   LandedIntentInput,
   LandedIntentOutputs,
+  OwnedBunker,
+  OwnedBunkersStep,
   OwnerMessages,
   OwnerSignature,
   OwnerSignatureCheck,
@@ -32,6 +36,8 @@ import { WasmModule } from "#/wasm";
 const MAX_ROUNDS = 9;
 /// The bunker and the key account come in one round.
 const OWNER_SIGNATURE_ROUNDS = 2;
+/// The key account comes in one round, and the bunkers that it lists in the next.
+const OWNED_BUNKERS_ROUNDS = 3;
 
 export class Verifier {
   readonly #module: WasmModule;
@@ -95,12 +101,43 @@ export class Verifier {
     return parseLanded(this.#module.call(input, "landed"));
   }
 
-  /// The bunker and the vault of `owner`, derived here rather than read from a service, so a page
+  /// The bunker and the vault of `source`, derived here rather than read from a service, so a page
   /// never labels an address that a service names as the owner's own.
-  bunker(owner: string): BunkerAddresses {
-    const input = new TextEncoder().encode(JSON.stringify({ owner }));
+  bunker(source: BunkerSource): BunkerAddresses {
+    const input = new TextEncoder().encode(JSON.stringify(source));
 
     return parseBunker(this.#module.call(input, "bunker"));
+  }
+
+  /// The bunkers of `owner` of `ownerKind`: each bunker that the owner's key account lists and that
+  /// still names the owner, at its default vault. The module derives the key account and each vault,
+  /// and reads the accounts that it asks `rpc` for.
+  async ownedBunkers(owner: string, ownerKind: number, rpc: string): Promise<OwnedBunker[]> {
+    const accounts = new Map<string, Account | null>();
+
+    for (let round = 0; round < OWNED_BUNKERS_ROUNDS; round += 1) {
+      const step = this.ownedBunkersStep(owner, ownerKind, accounts);
+      if ("bunkers" in step) return step.bunkers;
+
+      const fetched = await getMultipleAccounts(rpc, step.fetch);
+      for (const [index, address] of step.fetch.entries()) {
+        accounts.set(address, fetched[index] ?? null);
+      }
+    }
+
+    throw new VerifyError("ownedBunkers", "the list of bunkers needs more account reads");
+  }
+
+  /// One step of `ownedBunkers` with no IO. `accounts` holds every account that the earlier steps
+  /// asked for.
+  ownedBunkersStep(
+    owner: string,
+    ownerKind: number,
+    accounts: ReadonlyMap<string, Account | null>
+  ): OwnedBunkersStep {
+    const request = new TextEncoder().encode(JSON.stringify({ owner, ownerKind }));
+
+    return parseOwnedBunkers(this.#module.call(encodeInput(request, accounts, []), "ownedBunkers"));
   }
 
   /// The program address of `seeds` under `program`, derived here rather than read from a service,
@@ -161,12 +198,14 @@ export class Verifier {
   /// the owner, as a wallet does for a Ledger. The signature must verify over the bytes that the
   /// wallet signed, with the scheme of the kind that the chain records for `owner`
   /// (`checkOwnerSignature`). Any other answer throws `signedMessage`, and a kind that the module
-  /// does not check throws `unknownOwnerKind`.
+  /// does not check throws `unknownOwnerKind`. `bunker` is the bunker that the text runs, whose
+  /// account records the kind once it is open.
   async ownerSignature(
     owner: string,
     text: string,
     signed: { signature: Uint8Array; signedMessage: Uint8Array },
-    rpc: string
+    rpc: string,
+    bunker: string | null = null
   ): Promise<OwnerSignature> {
     const input = new TextEncoder().encode(
       JSON.stringify({ owner, text, signedMessage: base64(signed.signedMessage) })
@@ -176,7 +215,8 @@ export class Verifier {
       owner,
       signed.signedMessage,
       signed.signature,
-      rpc
+      rpc,
+      bunker
     );
 
     switch (check.kind) {
@@ -195,17 +235,19 @@ export class Verifier {
 
   /// Checks `signature` over `message` with the module's code for the scheme of the owner's kind,
   /// which is the code that the bunker runs. The module reads the kind and any stored key from the
-  /// accounts that it asks `rpc` for.
+  /// accounts that it asks `rpc` for: the kind from `bunker` when it is open, and else from the
+  /// owner's key account.
   async checkOwnerSignature(
     owner: string,
     message: Uint8Array,
     signature: Uint8Array,
-    rpc: string
+    rpc: string,
+    bunker: string | null = null
   ): Promise<OwnerSignatureCheck> {
     const accounts = new Map<string, Account | null>();
 
     for (let round = 0; round < OWNER_SIGNATURE_ROUNDS; round += 1) {
-      const step = this.ownerSignatureStep(owner, message, signature, accounts);
+      const step = this.ownerSignatureStep(owner, message, signature, accounts, bunker);
       if ("check" in step) return step.check;
 
       const fetched = await getMultipleAccounts(rpc, step.fetch);
@@ -223,10 +265,12 @@ export class Verifier {
     owner: string,
     message: Uint8Array,
     signature: Uint8Array,
-    accounts: ReadonlyMap<string, Account | null>
+    accounts: ReadonlyMap<string, Account | null>,
+    bunker: string | null = null
   ): OwnerSignatureStep {
+    const named = { identity: owner, message: base64(message), signature: base64(signature) };
     const request = new TextEncoder().encode(
-      JSON.stringify({ identity: owner, message: base64(message), signature: base64(signature) })
+      JSON.stringify(bunker === null ? named : { ...named, bunker })
     );
 
     return parseOwnerSignatureStep(

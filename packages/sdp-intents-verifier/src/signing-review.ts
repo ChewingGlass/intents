@@ -1,6 +1,6 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
-import type { OwnerContext, SettingsTerms } from "#/owner-review";
+import type { BunkerOpening, BunkerVault, OwnerContext, SettingsTerms } from "#/owner-review";
 import { parseSigningReview } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 import type {
@@ -14,7 +14,8 @@ import type { WasmModule } from "#/wasm";
 
 type Administration = OwnerContext & { feePayer: string };
 
-/// The owner's signature of the open text, which a registration carries when the bunker is not open.
+/// The owner's signature of the open text, which an open carries. The open's signers are the fee
+/// payer and the create key.
 interface OwnerOpen {
   ownerKind: number;
   signature: string;
@@ -27,8 +28,9 @@ export type FlowCursor =
 
 export type SigningReviewRequest =
   | { kind: "registry"; request: object; flow: FlowCursor }
-  | (Administration & { kind: "registration" } & Partial<OwnerOpen>)
+  | (Administration & BunkerOpening & OwnerOpen & { kind: "open" })
   | (Administration &
+      BunkerVault &
       SettingsTerms & { kind: "settings"; signature: string; signedForm: SignedForm });
 
 const MAX_ROUNDS = 12;

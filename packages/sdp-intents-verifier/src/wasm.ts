@@ -6,6 +6,7 @@ interface Exports {
   verify(): number;
   landed(): number;
   bunker(): number;
+  ownedBunkers(): number;
   bunkerRelay(): number;
   ownerReview(): number;
   signingReview(): number;
@@ -34,6 +35,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     verify,
     landed,
     bunker,
+    owned_bunkers,
     bunker_relay,
     owner_review,
     signing_review,
@@ -51,6 +53,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     typeof verify !== "function" ||
     typeof landed !== "function" ||
     typeof bunker !== "function" ||
+    typeof owned_bunkers !== "function" ||
     typeof bunker_relay !== "function" ||
     typeof owner_review !== "function" ||
     typeof signing_review !== "function" ||
@@ -70,6 +73,7 @@ function exportsOf(instance: WebAssembly.Instance): Exports {
     verify: () => Number(verify()),
     landed: () => Number(landed()),
     bunker: () => Number(bunker()),
+    ownedBunkers: () => Number(owned_bunkers()),
     bunkerRelay: () => Number(bunker_relay()),
     ownerReview: () => Number(owner_review()),
     signingReview: () => Number(signing_review()),
@@ -86,6 +90,7 @@ type Entry =
   | "verify"
   | "landed"
   | "bunker"
+  | "ownedBunkers"
   | "bunkerRelay"
   | "ownerReview"
   | "signingReview"

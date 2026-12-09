@@ -50,11 +50,26 @@ export interface OwnerMessages {
   spend?: string;
 }
 
-/// A bunker's accounts (`programs/bunker`), which derive from its owner's key.
+/// A bunker's account (`programs/bunker`) and one of its vaults. The bunker derives from the create
+/// key that signed its `open`, and the vault from the bunker and its index. No address derives from
+/// the owner, so the owner can change.
 export interface BunkerAddresses {
   bunker: string;
+  vaultIndex: number;
   vault: string;
 }
+
+/// What a page knows of a bunker: the create key that it generated for the open, which names the
+/// default vault, or the bunker and a vault's index, which is 0 when it is left out.
+export type BunkerSource = { createKey: string } | { bunker: string; vaultIndex?: number };
+
+/// A bunker that an owner's key account lists and that still names the owner, at its default vault.
+export interface OwnedBunker extends BunkerAddresses {
+  createKey: string;
+}
+
+/// One step of an owner's list of bunkers with no IO: the accounts to fetch next, or the bunkers.
+export type OwnedBunkersStep = { fetch: string[] } | { bunkers: OwnedBunker[] };
 
 /// How the owner's wallet signed a text: the raw text, or the text in a Solana off-chain message.
 /// A request carries it beside the signature, and the bunker rebuilds the message around its own
@@ -78,8 +93,8 @@ export interface OwnerSignature {
 /// the module checks.
 export type OwnerSignatureRefusal = "unknownOwnerKind" | "wrongOwnerSignature";
 
-/// The module reads the owner's kind from its bunker account, or before `open` from its key
-/// account, and a stored key from that key account. The caller names neither.
+/// The module reads the owner's kind from the bunker account that the caller names, or before `open`
+/// from the owner's key account, and a stored key from that key account. The caller names neither.
 export type OwnerSignatureCheck =
   | { readonly kind: "verified"; readonly ownerKind: number }
   | { readonly kind: OwnerSignatureRefusal; readonly message: string };
@@ -87,8 +102,11 @@ export type OwnerSignatureCheck =
 /// One step of an owner's signature check with no IO: the accounts to fetch next, or the check.
 export type OwnerSignatureStep = { fetch: string[] } | { check: OwnerSignatureCheck };
 
+/// The owner's signature of a bunker's text and the vault that runs it. A relayer's wallet signs a
+/// co-signed relay only of that vault.
 export interface BunkerText {
   owner: string;
+  vault: string;
   signature: string;
 }
 
@@ -97,7 +115,9 @@ export interface BunkerApproval extends BunkerText {
 }
 
 export interface BunkerRelay extends BunkerAddresses {
+  /// The owner and the create key of an `open` before the execute, or `null` without one.
   openOwner: string | null;
+  openCreateKey: string | null;
   feePayer: string;
   coSigners: string[];
   /// `null` for an execute that reads the owner's signature from `signatureBuffer`.

@@ -5,10 +5,23 @@ import { getMultipleAccounts } from "#/rpc";
 import type { Account, ReviewedExecution, ReviewedText } from "#/types";
 import type { WasmModule } from "#/wasm";
 
+/// The owner, the vault and the cluster of a review. The module derives the vault again from what
+/// the request names, and refuses another vault.
 export interface OwnerContext {
   owner: string;
   vault: string;
   cluster: string;
+}
+
+/// An open bunker and the index of its vault.
+export interface BunkerVault {
+  bunker: string;
+  vaultIndex: number;
+}
+
+/// The create key that the page generated for an open, which names the bunker and vault 0.
+export interface BunkerOpening {
+  createKey: string;
 }
 
 export interface SettingsTerms {
@@ -19,25 +32,25 @@ export interface SettingsTerms {
 
 export type OwnerReviewRequest = OwnerContext &
   (
-    | { kind: "open" }
-    | { kind: "cancel" }
-    | ({ kind: "settings" } & SettingsTerms)
-    | {
+    | ({ kind: "open" } & BunkerOpening)
+    | ({ kind: "cancel" } & BunkerVault)
+    | ({ kind: "settings" } & BunkerVault & SettingsTerms)
+    | (BunkerVault & {
         kind: "scope";
         add: string[];
         remove: string[];
         mode: string;
         issuedAt: number;
         expiresAt: number;
-      }
-    | {
+      })
+    | (BunkerVault & {
         kind: "execute";
         lane: number;
         message: string;
         feePayer: string;
         relay: { recipient: string; mint: string; amount: string } | null;
         intent: { interface: string; implementation: string; inputs: Record<string, unknown> };
-      }
+      })
   );
 
 type Kind = OwnerReviewRequest["kind"];

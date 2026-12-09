@@ -56,20 +56,27 @@ export function readWalletSignature(
   return { signature, signedMessage: signed instanceof Uint8Array ? signed : message };
 }
 
+/// Where the verifier reads the owner's kind: the RPC, and the bunker that the text runs, or `null`
+/// before the bunker opens, when the kind comes from the owner's key account.
+export interface OwnerChain {
+  rpc: string;
+  bunker: string | null;
+}
+
 /// The owner's signature of `text`, read from what the wallet signed. The wallet signed the text, or
 /// an off-chain message of it that names the owner, and the signature verifies over those bytes
-/// with the scheme of the kind that the chain records for `owner`, which the verifier reads on `rpc`.
-/// The error of any other answer names what the wallet signed.
+/// with the scheme of the kind that the chain records for `owner`, which the verifier reads from
+/// `chain`. The error of any other answer names what the wallet signed.
 export async function ownerSignature(
   verifier: Verifier,
   wallet: string,
   owner: string,
   text: string,
   signed: WalletSignature,
-  rpc: string
+  chain: OwnerChain
 ): Promise<SignedOpen> {
   try {
-    const checked = await verifier.ownerSignature(owner, text, signed, rpc);
+    const checked = await verifier.ownerSignature(owner, text, signed, chain.rpc, chain.bunker);
 
     return {
       signature: base58(checked.signature),

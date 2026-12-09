@@ -1,6 +1,6 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
-import { parseBunker, parseBunkerRelay } from "#/responses";
+import { parseBunkerRelay } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 import type { Account, BunkerApproval, BunkerRelay, BunkerText } from "#/types";
 import type { WasmModule } from "#/wasm";
@@ -19,7 +19,11 @@ export class ApprovedRelayTransaction {
     this.feePayer = relay.feePayer;
     this.commitment = relay.commitment;
     this.coSigners = Object.freeze([...relay.coSigners]);
-    this.approval = Object.freeze({ owner: approval.owner, signature: approval.signature });
+    this.approval = Object.freeze({
+      owner: approval.owner,
+      vault: approval.vault,
+      signature: approval.signature,
+    });
     Object.freeze(this);
   }
 
@@ -38,16 +42,14 @@ export class ApprovedRelayTransaction {
     if (relay === null) return null;
 
     // An execute that reads a buffer holds no signature. Its commitment binds every other byte,
-    // and the bunker refuses every signature but the owner's of the committed text.
+    // and the bunker refuses every signature but the owner's of the committed text. The module
+    // refuses a vault that its bunker and index do not derive, and an open of another bunker.
     const approval = approvals.find((approved) => {
       if (relay.signature !== null && approved.signature !== relay.signature) return false;
       if (approved.commitment !== relay.commitment) return false;
       if (relay.openOwner !== null && relay.openOwner !== approved.owner) return false;
 
-      const input = new TextEncoder().encode(JSON.stringify({ owner: approved.owner }));
-      const derived = parseBunker(module.call(input, "bunker"));
-
-      return relay.bunker === derived.bunker && relay.vault === derived.vault;
+      return relay.vault === approved.vault;
     });
     if (approval === undefined)
       throw new VerifyError(
