@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.propose.quote",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.propose.quote@^1",
   "annotations": {
@@ -12,7 +12,8 @@
     {
       "account": "{inputs.multisig}",
       "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-      "discriminator": "e07479ba44a14fec"
+      "discriminator": "e07479ba44a14fec",
+      "message": "the multisig is not a Squads v4 multisig"
     }
   ],
   "message": "quote next tx index {outputs.transactionIndex} of multisig {inputs.multisig}",

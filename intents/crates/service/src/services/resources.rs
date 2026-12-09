@@ -14,8 +14,8 @@ use sdp_intents_chain::{CachedRpc, Freshness, ProgramAccount};
 use sdp_intents_client::json::{base58, base64};
 use sdp_intents_compiler::{decompile_circuit, decompile_implementation, decompile_interface, Id, Organizations};
 use sdp_intents_registry_client::{
-    version_address, Deprecation, IndexView, OrganizationView, VersionEntry, INDEX_DISCRIMINATOR,
-    ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
+    config_address, version_address, ConfigView, Deprecation, IndexView, OrganizationView, VersionEntry,
+    INDEX_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, REGISTRY_PROGRAM,
 };
 
 use crate::listing::RegistryListing;
@@ -37,11 +37,14 @@ struct NamedIndex {
     id: Option<Id>,
 }
 
-/// `GET /v1/registry`: every organization, interface, and implementation, without documents.
+/// `GET /v1/registry`: the config, and every organization, interface, and implementation, without
+/// documents. With the authorities of each organization and index, a client can leave out the
+/// administration actions that an address cannot sign.
 pub async fn registry(chain: &CachedRpc, listing: &RegistryListing) -> Result<Value, ServiceError> {
     let snapshot = Snapshot::read(chain, listing).await?;
 
     Ok(json!({
+        "config": config_json(chain).await?,
         "organizations": snapshot.organizations(),
         "interfaces": snapshot.summaries(DocumentKind::Interface, None),
         "implementations": snapshot.summaries(DocumentKind::Implementation, None),
@@ -452,6 +455,17 @@ fn document_name(document: &[u8]) -> Option<String> {
     name.map(text)
 }
 
+/// The registry's admin, and whether only the admin creates organizations. `null` before the
+/// registry holds its config.
+async fn config_json(chain: &CachedRpc) -> Result<Value, ServiceError> {
+    let address = config_address().map_err(ServiceError::bad_document)?;
+    let account = chain.accounts(&[address], Freshness::Live).await?.into_iter().next().flatten();
+    let Some(account) = account.filter(|account| account.owner == REGISTRY_PROGRAM) else { return Ok(Value::Null) };
+    let config = ConfigView::parse(&account.data).map_err(ServiceError::bad_document)?;
+
+    Ok(json!({ "admin": base58(config.admin()), "organizationsGated": config.organizations_gated() }))
+}
+
 fn organization_json(listed: &ProgramAccount) -> Option<Value> {
     let view = OrganizationView::parse(&listed.account.data).ok()?;
 
@@ -518,5 +532,33 @@ mod tests {
             "chewing.glass/old-transfer@1.0.0 is deprecated. Use chewing.glass/new-transfer instead. Its publisher supports it until 2027-06-30T00:00:00Z"
         );
         assert_eq!(deprecation_json(None, &ids), Value::Null);
+    }
+
+    fn config_answer(owner: &Address, data: &[u8]) -> Value {
+        use base64::Engine as _;
+
+        let data = base64::engine::general_purpose::STANDARD.encode(data);
+        let account = json!({ "lamports": 1, "data": [data, "base64"], "owner": base58(owner), "executable": false, "rentEpoch": 0 });
+
+        json!({ "context": { "slot": 5 }, "value": [account] })
+    }
+
+    /// The config names the admin. An account at the config address that the registry does not own
+    /// is no config.
+    #[tokio::test]
+    async fn the_config_names_the_admin_and_the_gate() {
+        use solana_rpc_client_api::request::RpcRequest;
+
+        let admin = Address([6; 32]);
+        let data = [&sdp_intents_registry_client::CONFIG_DISCRIMINATOR[..], &admin.0, &[1]].concat();
+        let config = |owner: &Address| {
+            let mocks = [(RpcRequest::GetMultipleAccounts, config_answer(owner, &data))];
+            let service = crate::tests::service_with(mocks.into_iter().collect());
+
+            async move { config_json(&service.chain).await.unwrap() }
+        };
+
+        assert_eq!(config(&REGISTRY_PROGRAM).await, json!({ "admin": base58(&admin), "organizationsGated": true }));
+        assert_eq!(config(&Address([9; 32])).await, Value::Null);
     }
 }

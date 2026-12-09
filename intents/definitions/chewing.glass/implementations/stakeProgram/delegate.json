@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/stakeProgram.delegate",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.delegate@^1.3",
+  "implements": "chewing.glass/stake.delegate@^2",
   "annotations": {
     "builder": "The address is a placeholder until stake-builder is deployed."
   },
   "applies": [
-    { "account": "{inputs.validator}", "owner": "Vote111111111111111111111111111111111111111" },
+    { "account": "{inputs.validator}", "owner": "Vote111111111111111111111111111111111111111", "message": "the validator is not a vote account" },
     { "value": "{inputs.amount}", "atLeast": "1000000000", "message": "the stake program delegates at least 1 SOL" }
   ],
   "message": "stake {inputs.amount} SOL from {inputs.owner} in new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",

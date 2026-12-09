@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.withdraw.quote",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw.quote@^1",
   "annotations": {
@@ -13,7 +13,8 @@
     {
       "account": "{inputs.vault}",
       "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
-      "discriminator": "2bf2ccca1af73b7f"
+      "discriminator": "2bf2ccca1af73b7f",
+      "message": "the vault is not a Kamino Lend reserve"
     }
   ],
   "message": "quote {outputs.minAmount} of {inputs.asset} for {inputs.shares} collateral of Kamino Lend reserve {inputs.vault}, less {inputs.slippageBps} bps",

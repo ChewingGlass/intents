@@ -17,7 +17,7 @@ use crate::client::IndexChange;
 use crate::svm::send_plan;
 use crate::upgrade::publish_program_documents;
 
-/// Publishes `program.upgrade` with `bpf.program.upgrade` 2.0.0 approved and 2.1.0 not, and the
+/// Publishes `program.upgrade` with `bpf.program.upgrade` 2.0.1 approved and 2.1.0 not, and the
 /// administration documents. The organization authority makes the vault the interface's approve
 /// authority.
 fn registry_setup(setup: &mut Setup) -> Result<(), Failure> {
@@ -75,7 +75,7 @@ fn a_member_proposes_approves_and_executes_a_registry_approval() {
     registry_setup(&mut setup).unwrap();
     let approval = format!(
         "approve chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade as {}; approved versions \
-         after: \"2.0.0, 2.1.0\"",
+         after: \"2.0.1, 2.1.0\"",
         setup.vault_label()
     );
 

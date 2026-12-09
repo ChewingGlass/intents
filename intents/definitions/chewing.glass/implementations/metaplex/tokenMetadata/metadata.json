@@ -1,15 +1,15 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.tokenMetadata.metadata",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.metadata@^1",
   "annotations": {
     "layout": "metaplex-builder reads the mint's Token Metadata account. A mint without one states empty texts.",
     "collectible": "A mint with a master edition, no decimals and a supply of one."
   },
-  "applies": [{ "account": "{inputs.mint}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" }],
+  "applies": [{ "account": "{inputs.mint}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "message": "the mint is not an SPL Token mint" }],
   "message": "name, symbol and metadata URI of {inputs.mint} from its Metaplex Token Metadata account",
   "recipe": {
     "kind": "program",

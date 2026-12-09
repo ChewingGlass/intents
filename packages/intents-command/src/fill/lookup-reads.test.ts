@@ -129,7 +129,7 @@ describe("lookups of a withdrawal", () => {
 
     expect(sent.at(-1)).toEqual({
       interface: "chewing.glass/vault.withdraw.quote@^1",
-      implementation: "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.1",
+      implementation: "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2",
       inputs: { vault: KAMINO_USDC, asset: USDC_MINT, shares: "5000000", slippageBps: 100 },
     });
     expect(context.quotes.inputs.get("minAmount")).toMatchObject({ kind: "quoted", text: "5.1" });
@@ -146,7 +146,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.3.2",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.3.3",
           inputs: { asset: USDC_MINT, shares: "5000000", minAmount: { decimal: "5.1" } },
         },
       },
@@ -163,7 +163,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.2",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.3",
           inputs: { asset: SOL },
         },
       },
@@ -183,10 +183,23 @@ describe("lookups of a withdrawal", () => {
     const stated = "withdraw 1 shares from kamino lend usdc asset usdc";
 
     expect(checked(read(WITHDRAW, context), context).problems).toEqual({
-      asset: "The position read failed: the reserve is stale. Enter asset",
+      asset: "No lookup: The position read failed: the reserve is stale. Enter asset yourself",
       shares: "The position read failed: the reserve is stale",
     });
     expect(checked(read(stated, context), context).problems).toEqual({});
+  });
+
+  it("names the shares that the vault does not hold", async () => {
+    const found = await lookedUp(WITHDRAW, answering([]));
+    const context = { ...found, wallet: { ...found.wallet, holdings: testWallet().holdings } };
+
+    expect(checked(read(WITHDRAW, context), context).problems.shares).toBe(
+      "you hold no Kamino USDC shares"
+    );
+    const one = "withdraw 1 shares from kamino lend usdc";
+    expect(checked(read(one, context), context).problems.shares).toBe(
+      "you hold no Kamino USDC shares"
+    );
   });
 
   it("keeps the lookups of other values out of date", async () => {

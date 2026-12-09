@@ -6,6 +6,7 @@
 import { RiArrowRightLine } from "@remixicon/react";
 import { acceptedRow, replacedText } from "@sdp/intents-command/accept";
 import type { CommandContext } from "@sdp/intents-command/context";
+import { foldedFiller } from "@sdp/intents-command/fold";
 import {
   enterResult,
   FIRST,
@@ -35,6 +36,7 @@ import {
 
 import type { WalletState } from "@/data";
 import type { Flow } from "./Flow";
+import type { PlacedRoute } from "./RouteList";
 import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
 
@@ -54,6 +56,8 @@ interface Props {
   onEscape: () => void;
   /** The card of the command that landed last, shown under the bar until the next one starts. */
   landed: ReactNode;
+  /** The routes that route selection quoted, which the list offers while the command keeps them. */
+  route: PlacedRoute | null;
 }
 
 /// What the box holds besides its text: the caret, the highlighted row, and the history entry
@@ -240,7 +244,9 @@ function useCommandBox(props: Props) {
     else props.onPlace(accepted.placement);
   };
 
-  const type = (text: string, at: number) => {
+  const type = (typed: string, typedAt: number) => {
+    const { text, caret: at } = foldedFiller(typed, typedAt, props.context);
+    if (text !== typed) nextCaret.current = at;
     setBox((current) => ({
       ...current,
       caret: at,
@@ -445,6 +451,8 @@ export function CommandLine(props: Props) {
         context={props.context}
         flow={props.flow}
         active={box.hint.active}
+        route={props.route}
+        onPlace={props.onPlace}
         onJump={(key) => {
           const placement = slotPlacement(props.parsed, key, props.context);
           if (placement !== null) props.onPlace(placement);
@@ -458,6 +466,7 @@ export function CommandLine(props: Props) {
           context={props.context}
           highlight={highlighted}
           acceptKey={enterOf(props, box).kind === "insert" ? "Enter" : "Tab"}
+          enterSigns={enterOf(props, box).kind === "sign"}
           onPick={(item) => box.pick(item.insert)}
           onHover={(index) =>
             box.setBox((current) => ({ ...current, highlight: { kind: "moved", index } }))
@@ -491,6 +500,7 @@ function SignButton(props: { flow: Flow; ready: boolean }) {
 
 const ROLE_UNDERLINE: Record<Role["kind"], string> = {
   verb: "decoration-(--content-muted)",
+  unit: "decoration-(--content-muted)",
   word: "",
   slot: "decoration-(--content-muted)",
   extra: "decoration-(--content-feedback-danger) decoration-wavy",
@@ -548,6 +558,8 @@ function SuggestionList(props: {
   highlight: number;
   /** The key that accepts the highlighted row, which the row names. */
   acceptKey: "Enter" | "Tab";
+  /** Whether Enter signs the command instead of writing a row, which the header then says. */
+  enterSigns: boolean;
   onPick: (item: Suggestion) => void;
   onHover: (index: number) => void;
 }) {
@@ -562,6 +574,7 @@ function SuggestionList(props: {
         <div id={headerId} className={GROUP_LABEL}>
           <span className="text-strong">{header.label}</span>
           {header.hint !== "" && <span> — {header.hint}</span>}
+          {props.enterSigns && <span className="text-brand"> · Enter signs, Tab writes a row</span>}
         </div>
       )}
       <div id={props.id} role="listbox" aria-labelledby={headerId} className="flex flex-col">

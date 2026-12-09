@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "ore.com/ore.stake.deposit",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "ore.com/stake.deposit@^1.1",
   "annotations": {
@@ -10,7 +10,7 @@
     "builder": "The address is a placeholder until ore-builder is deployed."
   },
   "applies": [
-    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp" }
+    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "message": "ORE staking takes only ORE" }
   ],
   "message": "stake {inputs.amount} ORE from {inputs.owner} in ORE staking, and keep its auto-compound fee",
   "recipe": {

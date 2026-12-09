@@ -2,17 +2,19 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/token2022.paymentAll",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.paymentAll@^1",
   "applies": [
     {
       "account": "{inputs.mint}",
-      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "message": "the mint is not a Token-2022 mint"
     },
     {
       "value": "{inputs.minReceived}",
-      "atLeast": "1"
+      "atLeast": "1",
+      "message": "the minimum received is zero"
     }
   ],
   "message": "pay the whole balance of {inputs.mint} from {inputs.from} to {inputs.to}, with at least {inputs.minReceived} credited, then close the source and return its rent to {inputs.from}",

@@ -22,6 +22,8 @@ export interface LiveEntry {
   detail: string;
   value: string;
   holder?: string;
+  /// Set when the key's case matters, as a short address's does.
+  exact?: true;
 }
 
 /// What the live sources read: the wallet, and the multisig that the command acts in, if any.
@@ -35,7 +37,8 @@ type LiveSource = (context: LiveContext) => LiveEntry[];
 /// The label kind that a multisig's page fills from its scope.
 export const SCOPE_LABEL_KIND = "multisig";
 
-/// "Validator <vote>" as "Validator vgcD…nWjG". Devnet names no validator.
+/// "Validator <vote>" as "Validator vgcD…nWjG". Devnet names no validator, so a row writes the short
+/// form, which the command reads back, instead of a vote address of 44 characters.
 function validatorName(vote: string): string {
   return `Validator ${short(vote)}`;
 }
@@ -43,8 +46,9 @@ function validatorName(vote: string): string {
 const LIVE_SOURCES: Partial<Record<string, LiveSource>> = {
   validator: ({ wallet }) =>
     wallet.validators.map((validator) => ({
-      key: validator.vote,
-      names: [],
+      key: short(validator.vote),
+      names: [validator.vote],
+      exact: true,
       label: validatorName(validator.vote),
       detail: `${validator.commission}% commission`,
       value: validator.vote,

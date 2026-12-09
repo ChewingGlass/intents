@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/hastra.wylds.vault.requestWithdrawal",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.requestWithdrawal@^1.2",
   "annotations": {
@@ -12,11 +12,13 @@
   "applies": [
     {
       "value": "{inputs.vault}",
-      "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih"
+      "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+      "message": "the vault is not wYLDS"
     },
     {
       "value": "{inputs.asset}",
-      "equals": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      "equals": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "message": "wYLDS pays only USDC"
     }
   ],
   "message": "request Hastra redemption of {inputs.amount} of {outputs.escrowMint} from {inputs.owner} for {inputs.asset} at par, in request {outputs.request}; Hastra pays with no deadline, and owner can cancel until then",

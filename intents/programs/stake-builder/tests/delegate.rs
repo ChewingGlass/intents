@@ -60,8 +60,8 @@ fn documents(setup: &Setup, amount: u64) -> Result<Documents, String> {
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "chewing.glass/stake.delegate@^1",
-  "implementation": "chewing.glass/stakeProgram.delegate@^1",
+  "interface": "chewing.glass/stake.delegate@^2",
+  "implementation": "chewing.glass/stakeProgram.delegate@^2",
   "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "{amount}" }},
   "options": {{ "verifyIntent": false }}
 }}"#,
@@ -161,8 +161,8 @@ fn a_zero_amount_is_refused() {
     let unchecked = IMPLEMENTATION.replacen(minimum, "", 1);
     assert_ne!(unchecked, IMPLEMENTATION, "the implementation states the minimum");
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/stake.delegate@^1",
-  "implementation": "chewing.glass/stakeProgram.delegate@^1",
+        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/stake.delegate@^2",
+  "implementation": "chewing.glass/stakeProgram.delegate@^2",
   "inputs": {{ "owner": "{}", "validator": "{VOTE}", "amount": "0" }}, "options": {{ "verifyIntent": false }} }}"#,
         setup.owner.pubkey(),
     );

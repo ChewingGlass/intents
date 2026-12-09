@@ -1,15 +1,15 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splStakePool.liquid.value",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.liquid.value@^1.1",
   "annotations": {
     "layout": "SPL stake pool: pool_mint at 162, total_lamports u64 at 258, pool_token_supply u64 at 266."
   },
   "applies": [
-    { "account": "{inputs.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "discriminator": "01" }
+    { "account": "{inputs.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "discriminator": "01", "message": "the pool is not an SPL stake pool" }
   ],
   "message": "{inputs.amount} of {outputs.liquidMint} is worth {outputs.lamports} at the rate of stake pool {inputs.pool}",
   "recipe": {

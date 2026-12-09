@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/metaplex.core.metadata": ["1.0.1"]
+      "chewing.glass/metaplex.core.metadata": ["1.0.2"]
     }
   },
   "read": true,

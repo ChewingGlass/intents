@@ -1,0 +1,155 @@
+{
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/system.token.transfer",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+          "mint": "11111111111111111111111111111111",
+          "amount": "1000000",
+          "memo": null
+        }
+      },
+      {
+        "id": "chewing.glass/splToken.transfer",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/splToken.transfer.memo",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer.memo",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer.withTransferFee",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "document {\"id\":\"chewing.glass/system.token.transfer\",\"version\":\"1.0.2\"}": {
+    "answer": {
+      "spec": "sdp-intents@1.8",
+      "kind": "implementation",
+      "id": "chewing.glass/system.token.transfer",
+      "version": "1.0.2",
+      "cluster": "devnet",
+      "implements": "chewing.glass/token.transfer@^1.1",
+      "applies": [
+        {
+          "value": "{inputs.mint}",
+          "equals": "11111111111111111111111111111111"
+        },
+        {
+          "value": "{inputs.memo}",
+          "present": false
+        }
+      ],
+      "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "from",
+            "address": "{inputs.from}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "to",
+            "address": "{inputs.to}",
+            "writable": true
+          }
+        ],
+        "instructions": [
+          {
+            "program": "11111111111111111111111111111111",
+            "accounts": ["from", "to"],
+            "data": [
+              {
+                "value": "02000000",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        }
+      ]
+    }
+  }
+}

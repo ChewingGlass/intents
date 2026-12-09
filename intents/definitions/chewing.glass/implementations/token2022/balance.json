@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.1",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/token2022.balance",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.balance@^1",
   "annotations": { "layout": "A Token-2022 account holds its amount as a u64 at byte 64. A missing associated token account holds nothing." },
-  "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }],
+  "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "message": "the mint is not a Token-2022 mint" }],
   "message": "{inputs.owner} holds {outputs.amount} of {inputs.mint} in its associated token account",
   "recipe": {
     "kind": "read",

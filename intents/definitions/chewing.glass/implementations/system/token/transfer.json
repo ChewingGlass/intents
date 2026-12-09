@@ -2,12 +2,12 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/system.token.transfer",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
   "applies": [
-    { "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" },
-    { "value": "{inputs.memo}", "present": false }
+    { "value": "{inputs.mint}", "equals": "11111111111111111111111111111111", "message": "the mint is not SOL" },
+    { "value": "{inputs.memo}", "present": false, "message": "a transfer with a memo runs through system.token.transfer.memo" }
   ],
   "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to}",
   "recipe": {

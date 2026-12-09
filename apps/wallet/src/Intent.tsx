@@ -15,7 +15,7 @@ import {
 } from "@remixicon/react";
 import { rank } from "@sdp/intents-command";
 import type { CommandContext, Scope } from "@sdp/intents-command/context";
-import { fitPlacement, fitsOf, NO_FITS } from "@sdp/intents-command/fill/fit";
+import { fitPlacement, fitsOf, NO_FITS, routeBase } from "@sdp/intents-command/fill/fit";
 import type { Matches } from "@sdp/intents-command/fill/prepare";
 import { withCommand } from "@sdp/intents-command/history";
 import { type Lookups, NO_LOOKUPS } from "@sdp/intents-command/lookups";
@@ -40,6 +40,7 @@ import { type Flow, type LandedCommand, useFlow } from "./Flow";
 import { LandedCard } from "./LandedCard";
 import { CommandPreview } from "./Preview";
 import { LABELS_ADD, PublicLabels } from "./PublicLabels";
+import type { PlacedRoute } from "./RouteList";
 import { XRay, type XRaySource } from "./XRay";
 
 interface Props {
@@ -84,6 +85,7 @@ function useCommand(props: Props) {
   const [quotes, setQuotes] = useState<Quotes>(NO_QUOTES);
   const [lookups, setLookups] = useState<Lookups>(NO_LOOKUPS);
   const placedFits = useRef(new Set<string>());
+  const [route, setRoute] = useState<PlacedRoute | null>(null);
   const [landed, setLanded] = useState<LandedCommand | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const vaultHistory = useHistory(props.wallet.vault);
@@ -121,6 +123,8 @@ function useCommand(props: Props) {
     if (found === null || placedFits.current.has(found.command)) return;
 
     placedFits.current.add(found.command);
+    if (found.fit.kind === "route")
+      setRoute({ base: routeBase(parsed, found.fit), fit: found.fit });
     const placement = fitPlacement(parsed, found.fit, context);
     if (placement !== null) place(placement);
   }, [found?.command, found?.fit]);
@@ -158,7 +162,7 @@ function useCommand(props: Props) {
     if (next !== "") setLanded(null);
   };
 
-  return { text, parsed, context, flow, history, input, placement, place, write, landed };
+  return { text, parsed, context, flow, history, input, placement, place, write, landed, route };
 }
 
 /// What the X-ray shows: the command in the bar once it is planned, else the one that landed last.
@@ -206,6 +210,7 @@ export function IntentPanel(props: Props) {
         onText={command.write}
         onPlace={command.place}
         onEscape={onEscape}
+        route={command.route}
         landed={
           command.landed !== null && command.text === "" ? (
             <LandedCard

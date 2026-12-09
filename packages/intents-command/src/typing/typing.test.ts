@@ -42,6 +42,7 @@ describe("typing walks", () => {
         const walked = await walk({
           keys: entry.keys,
           command: entry.command,
+          ...(entry.values === undefined ? {} : { values: entry.values }),
           context,
           service: tape.service,
           feePayer: world.wallet.vault,

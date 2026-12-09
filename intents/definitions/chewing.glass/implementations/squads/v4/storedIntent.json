@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.storedIntent",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.storedIntent@^2",
   "annotations": {
@@ -11,7 +11,7 @@
     "instructionsHash": "The SHA-256 of the stored segments' instructions in message form, as a vote's transaction output holds it."
   },
   "applies": [
-    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
+    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec", "message": "the multisig is not a Squads v4 multisig" }
   ],
   "message": "tx {inputs.transactionIndex} of {inputs.multisig} holds an intent that vault {outputs.rentPayer} pays for",
   "recipe": {

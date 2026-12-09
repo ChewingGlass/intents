@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.open.quote",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/liquidity.open.quote@^1",
   "annotations": {
@@ -11,7 +11,8 @@
   "applies": [
     {
       "account": "{inputs.pool}",
-      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+      "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+      "message": "the pool is not an Orca Whirlpool"
     }
   ],
   "message": "quote {outputs.minPositionTokens} position token for Orca pool {inputs.pool} of {inputs.tokenA} and {inputs.tokenB}",

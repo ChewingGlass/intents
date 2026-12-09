@@ -6,7 +6,10 @@ import { z } from "zod";
 
 import type { Action } from "#/model/actions";
 
-const Outflow = z.object({ outflow: z.object({ mint: z.string(), max: z.string() }) });
+const Outflow = z.object({
+  outflow: z.object({ from: z.string().optional(), mint: z.string(), max: z.string() }),
+});
+const Inflow = z.object({ inflow: z.object({ to: z.string() }) });
 
 const outflowsOf = (action: Action) =>
   action.definition.postConditions.flatMap((condition) => {
@@ -22,4 +25,27 @@ export function spendsAmount(action: Action, key: string): boolean {
 /// Whether an outflow sends the mint that input `key` names, so the acting address must hold it.
 export function sendsMint(action: Action, key: string): boolean {
   return outflowsOf(action).some((outflow) => outflow.mint === `{inputs.${key}}`);
+}
+
+/// Whether an outflow leaves a signer input, so the acting address sends.
+export function sendsFromSigner(action: Action): boolean {
+  const signers = action.definition.inputs.filter((input) => input.signer === true);
+  return outflowsOf(action).some((outflow) =>
+    signers.some((signer) => outflow.from === `{inputs.${signer.name}}`)
+  );
+}
+
+/// The inputs that an inflow of `conditions` lands at, such as a send's recipient.
+export function inflowInputs(conditions: readonly unknown[]): string[] {
+  return conditions.flatMap((condition) => {
+    const to = Inflow.safeParse(condition).data?.inflow.to ?? "";
+    const name = /^\{inputs\.(\w+)\}$/.exec(to)?.[1];
+    return name === undefined ? [] : [name];
+  });
+}
+
+/// Whether input `key` names where the acting address sends to: an inflow lands there, and an
+/// outflow leaves the signer. A mint's issue lands at its recipient and sends nothing.
+export function receivesAt(action: Action, key: string): boolean {
+  return sendsFromSigner(action) && inflowInputs(action.definition.postConditions).includes(key);
 }

@@ -5,13 +5,29 @@
 import { acceptedRow, replacedText } from "#/accept";
 import type { CommandContext } from "#/context";
 import type { CommandService } from "#/fill/service";
+import { foldedFiller } from "#/fold";
 import { FIRST, tabInsert } from "#/highlight";
+import { isAddress } from "#/model/addresses";
 import type { Placement } from "#/parse";
 import { type PlanProblem, problemLines } from "#/problem-lines";
 import { checked, isComplete } from "#/problems";
 import { type Hint, hintAt, type Suggestion } from "#/suggest";
+import { wordsOf } from "#/words";
 import { type Preview, type Rest, Session } from "./session";
-import { deadEnd, type Failure, notActionable, reached } from "./verdicts";
+import {
+  deadEnd,
+  type Failure,
+  hiddenBound,
+  lostUnit,
+  notActionable,
+  offTrack,
+  reached,
+  refusedAll,
+  silentEmpty,
+  silentMissing,
+  waitsUnreached,
+  wrongKind,
+} from "./verdicts";
 
 export type Keystroke =
   /** Typed character by character. The person rests after each space and at the end. */
@@ -110,15 +126,18 @@ class Walker {
       return;
     }
 
-    this.place(acceptedRow(this.text, hint, row.insert, this.context).placement);
+    const written = acceptedRow(this.text, hint, row.insert, this.context).placement;
+    const added = wordsOf(written.text).filter((word) => !this.text.includes(word.value));
+    const address = added.find((word) => isAddress(word.value));
+    if (address !== undefined)
+      this.fail("longAddress", `the ${row.label} row writes ${address.value}`);
+    this.place(written);
     await this.observe(`pick ${keystroke.pick}`, true);
   }
 
   private async typeCharacter(character: string) {
-    this.place({
-      text: this.text.slice(0, this.caret) + character + this.text.slice(this.caret),
-      caret: this.caret + 1,
-    });
+    const text = this.text.slice(0, this.caret) + character + this.text.slice(this.caret);
+    this.place(foldedFiller(text, this.caret + 1, this.context));
     await this.observe(character === " " ? "space" : character, character === " ");
   }
 
@@ -144,7 +163,9 @@ class Walker {
     const typing = hint.active?.kind === "slot" ? hint.active.key : null;
     const lines = problemLines(parsed, this.context, planProblemOf(this.session.preview), typing);
     const problems = lines.map((line): SeenProblem => {
-      const premature = line.key !== null && !reached(line.key, parsed, hint.active);
+      const premature =
+        line.key !== null &&
+        (!reached(line.key, parsed, hint.active) || waitsUnreached(line.message, parsed));
       const why = notActionable(line.label, line.message);
       const verdict = premature ? "premature" : why === null ? "shown" : `notActionable: ${why}`;
       if (rest && premature) this.fail("premature", line.text);
@@ -156,6 +177,26 @@ class Walker {
     const atEnd = this.caret === this.text.length;
     const stuck = rest && atEnd && !complete ? deadEnd(hint, parsed) : null;
     if (stuck !== null) this.fail("deadEnd", stuck);
+    const unitless = rest ? lostUnit(hint, parsed) : null;
+    if (unitless !== null) this.fail("lostUnit", unitless);
+    const all = rest ? refusedAll(hint, parsed) : null;
+    if (all !== null) this.fail("misleadingHint", all);
+    const aside = rest ? offTrack(hint, parsed) : null;
+    if (aside !== null) this.fail("offTrack", aside);
+    const empty = rest ? silentEmpty(hint, parsed) : null;
+    if (empty !== null) this.fail("silentEmpty", empty);
+    const kind = rest ? wrongKind(hint, parsed) : null;
+    if (kind !== null) this.fail("wrongKind", kind);
+    const bound = rest && atEnd && !complete ? hiddenBound(hint, parsed) : null;
+    if (bound !== null) this.fail("hiddenBound", bound);
+    const silent =
+      rest && atEnd
+        ? silentMissing(
+            parsed,
+            lines.map((line) => line.text)
+          )
+        : null;
+    if (silent !== null) this.fail("silentMissing", silent);
 
     this.steps.push({
       key,
@@ -175,6 +216,8 @@ export interface WalkRun {
   keys: Keystroke[];
   /// The command that the keys must write.
   command: string;
+  /// Values that the command must hold in its slots, by key, as the parse reads them.
+  values?: Readonly<Record<string, string>>;
   context: CommandContext;
   service: CommandService;
   feePayer: string;
@@ -193,6 +236,16 @@ export async function walk(run: WalkRun): Promise<Walked> {
   if (walker.text.trim() !== run.command)
     walker.fail("wrongCommand", `the keys wrote "${walker.text.trim()}"`);
   if (session.preview.kind !== "ready") walker.fail("notPlanned", previewText(session.preview));
+
+  const held = session.parsed(walker.text).values;
+  const misread = Object.entries(run.values ?? {}).filter(([key, value]) => held[key] !== value);
+  if (misread.length > 0) walker.fail("wrongValues", `the slots hold ${JSON.stringify(held)}`);
+
+  const ignored = session
+    .parsed(walker.text)
+    .roles.flatMap((role) => (role.kind === "extra" ? [role.word] : []));
+  if (session.preview.kind === "ready" && ignored.length > 0)
+    walker.fail("ignoredWords", `the plan leaves out "${ignored.join(" ")}"`);
 
   return {
     steps: walker.steps,

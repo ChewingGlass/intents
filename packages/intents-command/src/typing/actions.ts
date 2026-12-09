@@ -22,6 +22,7 @@ export interface ActionWalk {
   organizations: string[];
   keys: Keystroke[];
   command: string;
+  values?: Readonly<Record<string, string>>;
   open?: OpenIssue[];
   blocked?: string;
 }
@@ -35,16 +36,6 @@ const pick = (text: string): Keystroke => ({ pick: text });
 const TAB: Keystroke = { tab: true };
 
 /// The open issues of ISSUES.md that a walk shows.
-const FAILED_QUOTE_TEXT: OpenIssue = {
-  issue: "I-3 a failed quote's line runs two sentences together",
-  owner: "this branch",
-  kinds: ["notActionable"],
-};
-const QUOTE_BEFORE_CHOICE: OpenIssue = {
-  issue: "I-4 a quote runs before an implementation is chosen",
-  owner: "swap design",
-  kinds: ["notActionable", "deadEnd", "notPlanned"],
-};
 const REFUSAL_LIST: OpenIssue = {
   issue: "I-5 no implementation applies, and the line lists each refusal",
   owner: "definitions",
@@ -59,8 +50,6 @@ const UNIT_WORD: OpenIssue = {
 /// The registry walks whose plan names each implementation's refusal.
 const refused = ["set-idl", "upgrade-program"];
 
-// biome-ignore lint/security/noSecrets: the first devnet vote account that the fixture records.
-const VALIDATOR = "2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const RECIPIENT = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 
@@ -70,6 +59,37 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/token.transfer",
     organizations: DEFAULT,
     keys: [type("se"), TAB, type("0.001 "), pick("sol"), type(`${RECIPIENT} `)],
+    command: `send 0.001 sol to ${RECIPIENT}`,
+  },
+  {
+    name: "pay-self",
+    interface: "chewing.glass/token.payment",
+    organizations: DEFAULT,
+    keys: [type("exact payment of 0.001 sol to va"), TAB],
+    command: "exact payment of 0.001 sol to vault 0",
+    blocked: "the recipient is the vault that sends",
+  },
+  {
+    name: "send-without-amount",
+    interface: "chewing.glass/token.transfer",
+    organizations: DEFAULT,
+    keys: [type(`send sol to ${RECIPIENT} `)],
+    command: `send sol to ${RECIPIENT}`,
+    blocked: "the command states no amount",
+  },
+  {
+    name: "send-to-self",
+    interface: "chewing.glass/token.transfer",
+    organizations: DEFAULT,
+    keys: [type("send 0.001 sol to va"), TAB],
+    command: "send 0.001 sol to vault 0",
+    blocked: "the recipient is the vault that sends",
+  },
+  {
+    name: "transfer-keyword",
+    interface: "chewing.glass/token.transfer",
+    organizations: DEFAULT,
+    keys: [type(`transfer 0.001 sol to ${RECIPIENT}`), pick("send 0.001 sol")],
     command: `send 0.001 sol to ${RECIPIENT}`,
   },
   {
@@ -106,17 +126,47 @@ export const WALKS: ActionWalk[] = [
     name: "swap-sol-for-devusdc",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB],
-    command: "swap 0.001 sol for devusdc pool",
-    open: [QUOTE_BEFORE_CHOICE],
+    keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB, TAB],
+    command: "swap 0.001 sol for devusdc pool orca sol/devusdc min out 0.022176",
+  },
+  {
+    name: "swap-devusdc-for-sol",
+    interface: "chewing.glass/token.swap",
+    organizations: DEFAULT,
+    keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB, TAB],
+    command: "swap 1 devusdc for sol pool orca sol/devusdc min out 0.044017766",
   },
   {
     name: "swap-usdc-for-sol",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB],
-    command: "swap 1 devusdc for sol pool",
-    open: [QUOTE_BEFORE_CHOICE],
+    keys: [type("swap 1 usdc for sol")],
+    command: "swap 1 usdc for sol",
+    values: { sell: "usdc", buy: "SOL" },
+    blocked: "the test vault holds no USDC, so the sell slot says so and the command does not plan",
+  },
+  {
+    name: "swap-sol-for-usdc",
+    interface: "chewing.glass/token.swap",
+    organizations: DEFAULT,
+    keys: [type("swap 1 "), pick("sol"), pick("usdc"), TAB, TAB],
+    command: "swap 1 sol for usdc pool orca sol/usdc min out 9.676756",
+  },
+  {
+    name: "swap-sol-to-usdc",
+    interface: "chewing.glass/token.swap",
+    organizations: DEFAULT,
+    keys: [type("swap 1 sol to "), pick("usdc"), TAB, TAB],
+    command: "swap 1 sol for usdc pool orca sol/usdc min out 9.676756",
+    values: { sell: "SOL", buy: "USDC" },
+  },
+  {
+    name: "swap-tab-partial",
+    interface: "chewing.glass/token.swap",
+    organizations: DEFAULT,
+    keys: [type("swap 1 us"), TAB],
+    command: "swap 1 us",
+    blocked: "the vault holds no USDC, so the sell slot offers no row for us",
   },
   {
     name: "burn-bnkr",
@@ -136,15 +186,15 @@ export const WALKS: ActionWalk[] = [
     name: "create-token",
     interface: "chewing.glass/token.create",
     organizations: DEFAULT,
-    keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB],
-    command: "create token Glass GLS https://example.com/glass.json 1000 decimals",
-    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
+    keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB, TAB, TAB],
+    command:
+      "create token Glass GLS with metadata https://example.com/glass.json and mint 1000 via token2022 mint rent 1248875 max cost 1248875",
   },
   {
     name: "issue-bnkr",
     interface: "chewing.glass/token.mint",
     organizations: DEFAULT,
-    keys: [type("issue 1 "), pick("bnkr"), type(`${RECIPIENT} `)],
+    keys: [type("issue 1 "), pick("bnkr"), type(`to ${RECIPIENT} `)],
     command: `issue 1 bnkr to ${RECIPIENT}`,
   },
   {
@@ -160,7 +210,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/stake.delegate",
     organizations: DEFAULT,
     keys: [type("stake 1 "), pick("validator")],
-    command: `stake 1 with ${VALIDATOR}`,
+    command: "stake 1 with 2f9C…gRVv",
   },
   {
     name: "stake-sol-with-unit",
@@ -233,9 +283,9 @@ export const WALKS: ActionWalk[] = [
     name: "mint-collectible",
     interface: "chewing.glass/collectible.mint",
     organizations: DEFAULT,
-    keys: [type("mint collectible Glass https://example.com/glass.json "), TAB],
-    command: "mint collectible Glass https://example.com/glass.json max price",
-    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
+    keys: [type("mint collectible Glass https://example.com/glass.json "), TAB, TAB],
+    command:
+      "mint collectible Glass with metadata https://example.com/glass.json via metaplex-core max price 1100000",
   },
   {
     name: "create-multisig",
@@ -369,6 +419,7 @@ export const WALKS: ActionWalk[] = [
     organizations: WITH_BUNKER,
     keys: [type("set maximum message lifetime to 600 ")],
     command: "set maximum message lifetime to 600",
+    values: { maxMessageAgeSeconds: "600" },
   },
   {
     name: "add-vault",

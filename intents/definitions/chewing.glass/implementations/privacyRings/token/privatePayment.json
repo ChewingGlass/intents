@@ -2,13 +2,14 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.privatePayment",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.privatePayment@^1",
   "applies": [
     {
       "value": "{inputs.amount}",
-      "atLeast": "1"
+      "atLeast": "1",
+      "message": "the amount is zero"
     }
   ],
   "message": "create one private note of {inputs.amount} of {inputs.mint} from {inputs.from} for {inputs.to}, in Solana Privacy Rings default ring",

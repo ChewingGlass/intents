@@ -2,16 +2,18 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splToken.close",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.close@^1.1",
   "annotations": {
     "amount": "The burn reads the whole balance at byte 64 of the account when the plan builds it. verify_intent reads it again when the transaction runs, so a balance that changed in between fails the transaction."
   },
   "applies": [
+    { "value": "{inputs.mint}", "notEquals": "11111111111111111111111111111111", "message": "SOL has no token account to close" },
     {
       "account": "{inputs.mint}",
-      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "message": "the mint is not an SPL Token mint"
     }
   ],
   "message": "burn whole balance of SPL Token mint {inputs.mint} from {inputs.owner}, then close its account and return rent to {inputs.owner}",

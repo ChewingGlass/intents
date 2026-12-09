@@ -100,6 +100,55 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
     })
 }
 
+/// A sentence for a person about a failed `applies` check that states no message, such as `the
+/// mint is not an account that splToken.burn takes`. `input` names the input that the check reads.
+pub fn unmet_text(kind: AppliesKind, input: &str, implementation: &str) -> String {
+    let input = spoken(input);
+
+    match kind {
+        AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
+            format!("the {input} is not an account that {implementation} takes")
+        }
+        AppliesKind::InputPresent => format!("{implementation} needs the {input}"),
+        AppliesKind::InputAbsent => format!("{implementation} takes no {input}"),
+        AppliesKind::InputEquals | AppliesKind::InputNotEquals => {
+            format!("{implementation} does not take this {input}")
+        }
+        AppliesKind::InputAtLeast => format!("the {input} is less than {implementation} takes"),
+        AppliesKind::InputAtMost => format!("the {input} is more than {implementation} takes"),
+    }
+}
+
+/// A sentence for a person about a read whose `ensure` refuses the inputs that its condition names,
+/// such as `kamino.lend.vault.deposit.quote does not take this asset`.
+pub fn refused_inputs_text(implementation: &str, inputs: &[String]) -> String {
+    match inputs {
+        [] => format!("{implementation} refuses these inputs"),
+        named => {
+            let named: Vec<String> = named.iter().map(|input| format!("this {}", spoken(input))).collect();
+
+            format!("{implementation} does not take {}", named.join(" with "))
+        }
+    }
+}
+
+/// `stakeAccount` as `stake account`.
+fn spoken(name: &str) -> String {
+    name.chars()
+        .flat_map(|letter| match letter.is_ascii_uppercase() {
+            true => vec![' ', letter.to_ascii_lowercase()],
+            false => vec![letter],
+        })
+        .collect()
+}
+
+/// `chewing.glass/splToken.burn@1.0.3` as `splToken.burn`.
+pub fn short_name(reference: &str) -> &str {
+    let name = reference.split_once('/').map_or(reference, |(_, name)| name);
+
+    name.split_once('@').map_or(name, |(name, _)| name)
+}
+
 /// The extension's name, such as `transferFeeConfig`, or its number for one that the spec does not
 /// name.
 fn extension(applies: &AppliesV1) -> String {
@@ -119,5 +168,34 @@ pub fn recipe_name(kind: RecipeKind) -> &'static str {
         RecipeKind::Flow => "flow",
         RecipeKind::Read => "read",
         RecipeKind::RemoteOutputs => "remote outputs",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_check_without_a_message_reads_as_a_sentence() {
+        assert_eq!(
+            unmet_text(AppliesKind::Owner, "stakeAccount", short_name("chewing.glass/stakeProgram.deactivate@1.0.4")),
+            "the stake account is not an account that stakeProgram.deactivate takes"
+        );
+        assert_eq!(
+            unmet_text(AppliesKind::InputAbsent, "memo", "splToken.transfer"),
+            "splToken.transfer takes no memo"
+        );
+    }
+
+    #[test]
+    fn a_refusing_read_names_the_inputs_of_its_condition() {
+        let reference = "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2";
+        let asset = ["asset".to_owned()];
+
+        assert_eq!(
+            refused_inputs_text(short_name(reference), &asset),
+            "kamino.lend.vault.deposit.quote does not take this asset"
+        );
+        assert_eq!(refused_inputs_text("x.quote", &[]), "x.quote refuses these inputs");
     }
 }

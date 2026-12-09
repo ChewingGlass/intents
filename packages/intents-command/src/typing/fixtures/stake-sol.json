@@ -17,5 +17,70 @@
         }
       }
     ]
+  },
+  "document {\"id\":\"chewing.glass/stakeProgram.delegate\",\"version\":\"1.0.4\"}": {
+    "answer": {
+      "spec": "sdp-intents@1.8",
+      "kind": "implementation",
+      "id": "chewing.glass/stakeProgram.delegate",
+      "version": "1.0.4",
+      "cluster": "devnet",
+      "implements": "chewing.glass/stake.delegate@^1.3",
+      "applies": [
+        {
+          "account": "{inputs.validator}",
+          "owner": "Vote111111111111111111111111111111111111111"
+        },
+        {
+          "value": "{inputs.amount}",
+          "atLeast": "1000000000",
+          "message": "the stake program delegates at least 1 SOL"
+        }
+      ],
+      "message": "stake {inputs.amount} SOL from {inputs.owner} in new stake account {outputs.stakeAccount}, delegated to vote account {inputs.validator}, with {inputs.owner} as its staker and withdrawer",
+      "recipe": {
+        "kind": "program",
+        "program": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "validator",
+            "address": "{inputs.validator}"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "data": [
+          {
+            "value": "5c0a370cde190660",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.amount}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ],
+        "outputs": {
+          "sol": "systemProgram"
+        }
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "11111111111111111111111111111111",
+            "Stake11111111111111111111111111111111111111"
+          ]
+        }
+      ]
+    }
   }
 }

@@ -2,7 +2,7 @@
 //! head, removals, deprecations, authorities, the approval policy, and publishing. Each message names
 //! its documents by id. The organization authority signs each change, and another key pays.
 //!
-//! The administered documents are `program.upgrade` with `bpf.program.upgrade` 2.0.0 approved, and
+//! The administered documents are `program.upgrade` with `bpf.program.upgrade` 2.0.1 approved, and
 //! `bpf.program.upgrade` 2.1.0 published and not approved.
 
 use anchor_lang::Address;
@@ -41,7 +41,7 @@ pub(crate) const OPERATIONS: [(&str, &str); 9] = [
 pub(crate) fn bpf_upgrade_document(organization: &Organization, name: &str, version: &str) -> Result<Vec<u8>, Failure> {
     let json = read(&format!("implementations/{BPF_UPGRADE}"))?
         .replace(r#""id": "chewing.glass/bpf.program.upgrade""#, &format!(r#""id": "chewing.glass/{name}""#))
-        .replace(r#""version": "2.0.0""#, &format!(r#""version": "{version}""#));
+        .replace(r#""version": "2.0.1""#, &format!(r#""version": "{version}""#));
     let mut catalog = catalog(organization);
     catalog.compile_interface(&read("interfaces/program/upgrade")?).map_err(report)?;
 
@@ -187,7 +187,7 @@ fn the_approve_authority_approves_a_version_that_the_message_names() {
     let mut setup = setup().unwrap();
     let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
     let expected = format!(
-        "approve chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade as {}; approved versions after: \"2.0.0, \
+        "approve chewing.glass/bpf.program.upgrade@2.1.0 for chewing.glass/program.upgrade as {}; approved versions after: \"2.0.1, \
          2.1.0\"; \"each later version needs its own approval\"",
         setup.authority()
     );
@@ -219,10 +219,10 @@ fn an_approval_names_each_version_that_it_approves_again() {
 #[test]
 fn the_approve_authority_unapproves_one_version() {
     let mut setup = setup().unwrap();
-    let plan = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.0.0")).unwrap();
+    let plan = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.0.1")).unwrap();
     assert!(plan
         .message
-        .contains("unapprove chewing.glass/bpf.program.upgrade@2.0.0 for chewing.glass/program.upgrade"));
+        .contains("unapprove chewing.glass/bpf.program.upgrade@2.0.1 for chewing.glass/program.upgrade"));
     assert!(plan.message.contains("; approved versions after: \"none\"\n\n"), "{}", plan.message);
 
     setup.send(&plan).unwrap();
@@ -239,7 +239,7 @@ fn the_approve_authority_clears_a_version_while_the_implementation_is_off_the_li
     setup.send(&off).unwrap();
     assert_eq!(setup.approvals(), approvals(&[version(2, 0, 0)], false));
 
-    let clear = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.0.0")).unwrap();
+    let clear = setup.plan(OPERATIONS[1], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.0.1")).unwrap();
     setup.send(&clear).unwrap();
     assert_eq!(setup.approvals(), approvals(&[], false));
 
@@ -263,10 +263,10 @@ fn the_update_authority_moves_the_head_then_removes_the_old_version() {
         setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap_err();
     assert!(refused.error.contains("removesHead"), "{refused}");
 
-    let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.0.0")).unwrap();
+    let remove = setup.plan(OPERATIONS[3], &setup.document_inputs("chewing.glass/bpf.program.upgrade@2.0.1")).unwrap();
     let authority = setup.authority();
     let expected = format!(
-        "remove implementation chewing.glass/bpf.program.upgrade@2.0.0 as {authority}: it no longer plans, it cannot be \
+        "remove implementation chewing.glass/bpf.program.upgrade@2.0.1 as {authority}: it no longer plans, it cannot be \
          published again, and its rent goes to {authority}"
     );
     assert!(remove.message.contains(&expected), "{}", remove.message);
@@ -434,7 +434,7 @@ fn the_publish_builder_checks_an_interface_version_against_the_one_below() {
     let interface = |version: &str, swapped: bool| {
         let mut text = read("interfaces/program/upgrade")
             .unwrap()
-            .replace(r#""version": "2.0.0""#, &format!(r#""version": "{version}""#));
+            .replace(r#""version": "2.0.1""#, &format!(r#""version": "{version}""#));
         if swapped {
             text = text
                 .replacen(r#""name": "buffer""#, r#""name": "swap""#, 1)

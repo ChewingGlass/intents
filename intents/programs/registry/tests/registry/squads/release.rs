@@ -94,8 +94,8 @@ fn release_text(setup: &Setup, intents: &ReleaseIntents) -> String {
     let vault = setup.vault_label();
 
     format!(
-        "\n  chewing.glass/bpf.program.release@2.0.0\n  release\n  {CHECKED}\n    chewing.glass/bpf.program.upgrade@2.0.0\n    \
-         {}\n    chewing.glass/pmp.program.setIdl@1.0.5\n    {}\n",
+        "\n  chewing.glass/bpf.program.release@2.0.1\n  release\n  {CHECKED}\n    chewing.glass/bpf.program.upgrade@2.0.1\n    \
+         {}\n    chewing.glass/pmp.program.setIdl@1.0.6\n    {}\n",
         release.upgrade_text(),
         release.idl_text(&vault)
     )

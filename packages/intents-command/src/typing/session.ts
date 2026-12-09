@@ -7,7 +7,7 @@ import type { CommandContext } from "#/context";
 import { type Fit, fitOf, fitPlacement, fitsOf, NO_FITS, needsFit } from "#/fill/fit";
 import { lookupsOf, lookupsWanted } from "#/fill/lookup-reads";
 import { type Preparation, prepare } from "#/fill/prepare";
-import { quotesOf, quotesWanted } from "#/fill/quote-reads";
+import { quotedFit, quotesOf, quotesWanted } from "#/fill/quote-reads";
 import type { CommandService } from "#/fill/service";
 import { lookupKey, NO_LOOKUPS } from "#/lookups";
 import { type Parsed, type Placement, parse } from "#/parse";
@@ -98,10 +98,25 @@ export class Session {
           quote.kind === "quoted" ? `quoted ${quote.text}` : `failed: ${quote.message}`,
         ])
       );
+      this.placeQuotedFit(parsed, rest);
       return true;
     }
 
     return this.plan(parsed, rest);
+  }
+
+  /// The page takes the fit that the quotes found while no plan can run, as `useFlow` does.
+  private placeQuotedFit(parsed: Parsed, rest: Rest) {
+    const fit = quotedFit(parsed, this.context.quotes);
+    const key = fingerprint(parsed);
+    if (fit === undefined) return;
+
+    rest.fit = fit;
+    this.context = { ...this.context, fits: fitsOf(fit) };
+    if (this.placedFits.has(key)) return;
+
+    this.placedFits.add(key);
+    rest.placed = fitPlacement(parsed, fit, this.context);
   }
 
   private async plan(parsed: Parsed, rest: Rest): Promise<boolean> {

@@ -31,5 +31,81 @@
         "inputs": null
       }
     ]
+  },
+  "document {\"id\":\"chewing.glass/token2022.burn\",\"version\":\"1.0.2\"}": {
+    "answer": {
+      "spec": "sdp-intents@1.8",
+      "kind": "implementation",
+      "id": "chewing.glass/token2022.burn",
+      "version": "1.0.2",
+      "cluster": "devnet",
+      "implements": "chewing.glass/token.burn@^1.1",
+      "applies": [
+        {
+          "account": "{inputs.mint}",
+          "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        }
+      ],
+      "message": "burn {inputs.amount} of Token-2022 mint {inputs.mint} from {inputs.owner}",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}",
+            "signer": true
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}",
+            "writable": true
+          },
+          {
+            "name": "tokenProgram",
+            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          },
+          {
+            "name": "source",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.owner}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.tokenProgram}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "accounts": ["source", "mint", "owner"],
+            "data": [
+              {
+                "value": "0f",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.amount}",
+                "encoding": "u64le"
+              },
+              {
+                "read": {
+                  "account": "{accounts.mint}",
+                  "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+                  "offset": "44",
+                  "length": "1"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": ["TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"]
+        }
+      ]
+    }
   }
 }

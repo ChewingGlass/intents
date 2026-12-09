@@ -129,7 +129,7 @@ fn an_intent_without_verify_intent_is_not_in_the_message() {
     let verified = verify(&setup.svm, &plan.transaction).unwrap();
 
     assert_ne!(verified.message, plan.message);
-    assert_eq!(verified.message.matches("chewing.glass/system.token.transfer@1.0.2").count(), 1);
+    assert_eq!(verified.message.matches("chewing.glass/system.token.transfer@1.0.3").count(), 1);
     assert!(!verified.message.contains("||"));
     assert_eq!(verified.unverified, (3..plan.transaction.instructions.len()).collect::<Vec<_>>());
 }
