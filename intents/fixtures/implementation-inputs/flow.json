@@ -1,0 +1,22 @@
+{
+  "spec": "sdp-intents@1.1",
+  "kind": "implementation",
+  "id": "chewing.glass/test.pool.send.flow",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/test.pool.send@^1",
+  "message": "send",
+  "recipe": {
+    "kind": "flow",
+    "steps": [
+      {
+        "name": "transfer",
+        "intent": {
+          "interface": "chewing.glass/token.transfer@^1",
+          "implementation": "chewing.glass/test.pool.transfer@^1",
+          "inputs": { "from": "{inputs.from}", "to": "{inputs.to}", "mint": "{inputs.mint}", "amount": "{inputs.amount}" }
+        }
+      }
+    ]
+  }
+}

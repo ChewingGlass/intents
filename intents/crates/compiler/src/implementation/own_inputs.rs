@@ -337,4 +337,28 @@ mod tests {
         let bytes = catalog.compile_intent(&absent).unwrap().bytes;
         assert_eq!(Intent::parse(&bytes).unwrap().input(5).unwrap(), [0]);
     }
+
+    /// A flow binds only the step interface's inputs, so it cannot pin a step implementation that
+    /// declares inputs of its own.
+    #[test]
+    fn a_flow_refuses_a_step_that_declares_own_inputs() {
+        let mut catalog = with_route();
+        catalog.compile_interface(&fixture("flow-interface")).unwrap();
+        catalog.compile_implementation(&fixture("transfer")).unwrap();
+        let report = catalog.compile_implementation(&fixture("flow")).unwrap_err();
+        let finding = report.diagnostics.iter().find(|diagnostic| diagnostic.code == Code::InvalidValue).unwrap();
+        assert_eq!(finding.pointer, "/recipe/steps/0/intent/implementation");
+        assert!(finding.message.contains("declares inputs of its own"), "{}", finding.message);
+
+        let mut plain = catalog_with_flow_interface();
+        plain.compile_implementation(&fixture("transfer-without-pool")).unwrap();
+        assert!(plain.compile_implementation(&fixture("flow")).is_ok());
+    }
+
+    fn catalog_with_flow_interface() -> Catalog {
+        let mut catalog = catalog();
+        catalog.compile_interface(&fixture("flow-interface")).unwrap();
+
+        catalog
+    }
 }

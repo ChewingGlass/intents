@@ -1,0 +1,12 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "intent",
+  "interface": "chewing.glass/test.pool.send@^1",
+  "implementation": "chewing.glass/test.pool.send.flow@^1",
+  "inputs": {
+    "from": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+    "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+    "mint": "11111111111111111111111111111111",
+    "amount": "250000000"
+  }
+}

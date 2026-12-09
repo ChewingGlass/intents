@@ -457,18 +457,7 @@ mod tests {
     #[test]
     fn refuses_an_intent_without_the_own_inputs() {
         let compiled = Compiled::with_own_input(&own_input_fixture("intent"));
-        let transfer = own_input_fixture("transfer");
-        let start = transfer.find("  \"inputs\": [").unwrap();
-        let end = transfer.find("  \"applies\"").unwrap();
-        let edits = [
-            ("sdp-intents@1.14", "sdp-intents@1.8"),
-            (",\n    { \"value\": \"{inputs.pool}\", \"present\": true }", ""),
-            (" through pool {inputs.pool}", ""),
-            (",\n      { \"name\": \"pool\", \"address\": \"{inputs.pool}\" }", ""),
-            (r#"["from", "to", "pool"]"#, r#"["from", "to"]"#),
-        ];
-        let cut = [transfer.get(..start).unwrap(), transfer.get(end..).unwrap()].concat();
-        let without_pool = edits.into_iter().fold(cut, |text, (from, to)| edit(&text, from, to));
+        let without_pool = own_input_fixture("transfer-without-pool");
         let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
         let short = Compiled::compile(&without_pool, &intent);
 
@@ -481,5 +470,43 @@ mod tests {
 
         assert_eq!(Intent::parse(&short.intent).unwrap().inputs().unwrap().len(), 5);
         assert_eq!(bound.err(), Some(EngineError::WrongDocument));
+    }
+
+    /// A flow binds only the step interface's inputs. A later version of a step's implementation
+    /// that adds an input of its own gives a step intent that the flow cannot bind.
+    #[test]
+    fn a_flow_step_refuses_an_implementation_with_own_inputs() {
+        use sdp_intents_spec::{check_step_binding, BindingError, StepBinding};
+
+        let mut catalog = sdp_intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        catalog.compile_interface(TOKEN_TRANSFER).unwrap();
+        catalog.compile_interface(&own_input_fixture("flow-interface")).unwrap();
+        catalog.compile_interface(&own_input_fixture("route-interface")).unwrap();
+        catalog.compile_implementation(&own_input_fixture("route")).unwrap();
+        catalog.compile_implementation(&own_input_fixture("transfer-without-pool")).unwrap();
+        let flow = catalog.compile_implementation(&own_input_fixture("flow")).unwrap().bytes.clone();
+        let flow_intent = catalog.compile_intent(&own_input_fixture("flow-intent")).unwrap().bytes;
+
+        let later = edit(&own_input_fixture("transfer"), r#""version": "1.0.0""#, r#""version": "1.1.0""#);
+        catalog.compile_implementation(&later).unwrap();
+        let with_pool = edit(&own_input_fixture("intent"), "test.pool.transfer@^1", "test.pool.transfer@1.1.0");
+        let with_pool = catalog.compile_intent(&with_pool).unwrap().bytes;
+        let plain = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
+        let plain =
+            catalog.compile_intent(&edit(&plain, "test.pool.transfer@^1", "test.pool.transfer@1.0.0")).unwrap().bytes;
+
+        let payer = Address([1; 32]);
+        let binding = StepBinding {
+            flow: Implementation::parse(&flow).unwrap(),
+            flow_intent: Intent::parse(&flow_intent).unwrap(),
+            step: 0,
+            recovery: false,
+            fee_payer: &payer,
+            rent_payer: &payer,
+            blanked: 0,
+        };
+
+        assert_eq!(check_step_binding(&binding, &Intent::parse(&plain).unwrap()), Ok(()));
+        assert_eq!(check_step_binding(&binding, &Intent::parse(&with_pool).unwrap()), Err(BindingError::StepOwnInputs));
     }
 }
