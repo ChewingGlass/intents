@@ -1,0 +1,5 @@
+{
+  "local": "http://127.0.0.1:8790/v1/endpoints/",
+  "hosted": "https://bunker.chewing.glass/api/v1/endpoints/",
+  "implementations": ["chewing.glass/orca.whirlpools.swap.route"]
+}

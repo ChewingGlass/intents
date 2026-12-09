@@ -120,7 +120,8 @@ that adds the migration instructions skips that phase, as `README.md` says in "S
 and `bunker` in `definitions`. It keeps only what the chain can run. An organization's
 `organization.json` takes the keys of `devnet/organizations/<name>.json`. A labels list keeps its
 entries that devnet holds, after the entries of the same list in `devnet/labels`, such as devnet's
-USDC mint in place of mainnet's.
+USDC mint in place of mainnet's. A remote recipe stays only when `devnet/endpoints.json` names its
+implementation, and its URL then names the hosted service, `https://bunker.chewing.glass/api`.
 The generator replaces an existing output only when its files match its generation manifest.
 Use a new output directory for a tree from an older generator or for one with local edits.
 

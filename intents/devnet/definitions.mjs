@@ -13,6 +13,10 @@
 // and every implementation it names stays. Anyone can fund any address, so an account that only
 // the System program owns does not count. An interface stays when a kept document names it. Circuits stay out, because
 // devnet has no Privacy Rings pool.
+//
+// A remote recipe stays only when `devnet/endpoints.json` names its implementation. Its URL must
+// start with the local service's endpoints, and the tree names the hosted service's endpoints in its
+// place.
 
 import { createHash } from "node:crypto";
 import {
@@ -39,6 +43,8 @@ const OFFCHAIN_RECIPES = new Set(["remote", "shielded"]);
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const REFERENCE = /"([a-z0-9.-]+\/[A-Za-z0-9.]+)@/g;
 const MAX_ACCOUNTS_PER_CALL = 100;
+const ENDPOINTS = JSON.parse(readFileSync("devnet/endpoints.json", "utf8"));
+const HOSTED = new Set(ENDPOINTS.implementations);
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 /// The runtime builds the instructions sysvar for each transaction, so no account holds it.
 const RUNTIME_ACCOUNTS = ["Sysvar1nstructions1111111111111111111111111"];
@@ -106,9 +112,24 @@ const named = [...new Set(documents.flatMap((document) => addressesOf(document.j
 );
 const onDevnet = await programOwned(named);
 
+const hosted = ({ json }) => json.recipe?.kind === "remote" && HOSTED.has(json.id);
+const runsOnDevnet = (document) => hosted(document) || !OFFCHAIN_RECIPES.has(document.json.recipe?.kind);
 const runnable = implementations.filter(
-  ({ json }) => !OFFCHAIN_RECIPES.has(json.recipe?.kind) && addressesOf(json).every((address) => onDevnet.has(address)),
+  (document) => runsOnDevnet(document) && addressesOf(document.json).every((address) => onDevnet.has(address)),
 );
+
+/// The hosted service's URL in place of the local service's.
+const withHostedEndpoint = (json) => {
+  if (json.recipe?.kind !== "remote") return json;
+
+  if (!json.recipe.url.startsWith(ENDPOINTS.local)) {
+    throw new Error(`${json.id} names ${json.recipe.url}, which is not under ${ENDPOINTS.local}`);
+  }
+
+  const url = `${ENDPOINTS.hosted}${json.recipe.url.slice(ENDPOINTS.local.length)}`;
+
+  return { ...json, recipe: { ...json.recipe, url } };
+};
 
 /// Drops an implementation that names a dropped implementation, until none does.
 const keep = (kept) => {
@@ -167,7 +188,10 @@ const organizationFiles = ORGANIZATIONS.flatMap((organization) => {
 const written = [
   ...organizationFiles,
   ...keptInterfaces.map((document) => ({ ...document, json: withKeptApprovals(document.json) })),
-  ...keptImplementations.map((document) => ({ ...document, json: { ...withKeptApprovals(document.json), cluster: "devnet" } })),
+  ...keptImplementations.map((document) => ({
+    ...document,
+    json: { ...withHostedEndpoint(withKeptApprovals(document.json)), cluster: "devnet" },
+  })),
   ...documents
     .filter(({ kind }) => kind === "labels")
     .map((document) => ({ ...document, json: withDevnetLabels(document.path, document.json) })),
