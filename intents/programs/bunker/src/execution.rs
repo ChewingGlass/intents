@@ -51,7 +51,7 @@ impl Execution<'_> {
         let maximum = self.bunker.max_message_age.get()?;
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
-        let suffix = bunker_message_suffix(CLUSTER, &vault_address, &nonce, window, rent.as_ref(), fee.as_ref());
+        let suffix = bunker_message_suffix(CLUSTER, self.vault.index(), &nonce, window, rent.as_ref(), fee.as_ref());
 
         let begun = inner.begin(outputs)?;
         let part = begun.text().map_err(ProgramError::from)?;

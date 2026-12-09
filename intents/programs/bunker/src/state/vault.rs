@@ -15,6 +15,12 @@ impl VaultSigner {
         Self { bunker: *bunker, index: [index], bump: [bump] }
     }
 
+    pub(crate) fn index(&self) -> u8 {
+        let [index] = self.index;
+
+        index
+    }
+
     pub(crate) fn seeds(&self) -> [&[u8]; 4] {
         [VAULT_SEED, self.bunker.as_ref(), &self.index, &self.bump]
     }
