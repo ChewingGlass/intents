@@ -1,0 +1,57 @@
+{
+  "matches {\"body\":{\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.position\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.position",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "vault": "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW"
+        }
+      },
+      {
+        "id": "chewing.glass/kamino.vault.position",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "account 0 has another owner",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "read {\"implementation\":\"chewing.glass/kamino.lend.vault.position@^1\",\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"interface\":\"chewing.glass/vault.position@^1\"}": {
+    "answer": {
+      "interface": "chewing.glass/vault.position@1.2.0",
+      "implementation": "chewing.glass/kamino.lend.vault.position@1.0.2",
+      "recipe": "program",
+      "outputs": {
+        "shares": {
+          "amount": "0",
+          "decimals": 6,
+          "uiAmountString": "0",
+          "mint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd"
+        },
+        "assets": {
+          "amount": "0",
+          "decimals": 6,
+          "uiAmountString": "0",
+          "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+        },
+        "shareMint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd",
+        "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+      },
+      "rawOutputs": "000000000000000000000000000000004e03a76ff7417f9ad2bce2eff54572c7fc9d9b4c095416e805827afb8fad36e43b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7",
+      "message": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE holds 0 collateral of Kamino Lend reserve HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW, which redeems for about 0 of 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+      "display": "Position of Gmnj…ZdPE in vault HRwM…PKMW"
+    }
+  }
+}

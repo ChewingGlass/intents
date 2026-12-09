@@ -189,7 +189,7 @@ test("a quote suggests the deposit's minimum, and a click accepts it (lands noth
   const suggested = page.getByRole("option").first();
   const unheld = page.getByText(/you hold no /);
   await expect(
-    suggested.filter({ hasText: "suggested from the" }).or(unheld).first()
+    suggested.filter({ hasText: "quoted by " }).or(unheld).first()
   ).toBeVisible();
   test.skip(
     await unheld.isVisible(),
@@ -197,8 +197,7 @@ test("a quote suggests the deposit's minimum, and a click accepts it (lands noth
   );
 
   await expect(suggested).toContainText(/^min shares \d+/);
-  await expect(suggested).toContainText("suggested from the");
-  await expect(suggested).toContainText("quote");
+  await expect(suggested).toContainText("quoted by ");
   const row = ((await suggested.locator("span").first().textContent()) ?? "").trim();
   await suggested.click();
   await expect(command).toHaveValue(`${DEPOSIT} ${row} `);
@@ -218,7 +217,7 @@ test("a withdrawal of all shares finds its asset and suggests its minimum (lands
   const suggested = page.getByRole("option").first();
   const unheld = page.getByText(/all needs a held token/);
   await expect(
-    suggested.filter({ hasText: "suggested from the" }).or(unheld).first()
+    suggested.filter({ hasText: "quoted by " }).or(unheld).first()
   ).toBeVisible();
 
   test.skip(

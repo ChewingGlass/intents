@@ -23,6 +23,14 @@ const TEAM: Multisig = {
 };
 
 describe("parse", () => {
+  it("keeps a mint that the vault does not hold in its own slot", () => {
+    const solOnly = testContext({ holdings: [{ ...SOL, amount: 2, units: "2000000000" }] });
+    const parsed = parse(wordsOf("swap 1 usdc for sol"), solOnly);
+
+    expect(parsed.values).toMatchObject({ sell: "usdc", buy: "SOL" });
+    expect(checked(parsed, solOnly).problems).toMatchObject({ sell: "you hold no usdc" });
+  });
+
   it("reads an implementation that via names before the template", () => {
     const parsed = read("deposit via kamino-lend 1 sol into");
     expect(parsed.values["@via"]).toBe("kamino-lend");

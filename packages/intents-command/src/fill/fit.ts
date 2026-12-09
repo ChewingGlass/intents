@@ -6,17 +6,35 @@
 import { choicesFor, type SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import { optionPlacement, valuesPlacement } from "#/jump";
-import type { OptionStep } from "#/model/grammar";
+import { type OptionStep, VIA } from "#/model/grammar";
 import { roleOf } from "#/model/inputs";
 import type { Parsed, Placement } from "#/parse";
 import { type Applied, appliedCommand, type Matches, type Preparation } from "./prepare";
 import type { CommandService } from "./service";
 
-/// `key` is the option's slot. `values` are the keys of the choices that fit, in list order.
+/// `key` is the option's slot. `values` are the keys of the choices that fit, in list order. A
+/// `route` writes the `values` of its best option, or none when `rule` is null and the routes do
+/// not rank. `bound` is the key of the bound that each option quotes.
 export type Fit =
   | { kind: "none" }
   | { kind: "one"; key: string; value: string }
-  | { kind: "several"; key: string; values: string[] };
+  | { kind: "several"; key: string; values: string[] }
+  | {
+      kind: "route";
+      values: Readonly<Record<string, string>>;
+      bound: string;
+      options: RouteOption[];
+      rule: string | null;
+    };
+
+/// A route that the list shows: what it writes, its quote of the bound, and who quoted it.
+export interface RouteOption {
+  values: Readonly<Record<string, string>>;
+  quote: string;
+  quotedBy: string;
+  implementation: string;
+  tier: 1 | 2;
+}
 
 export interface FitProblem {
   key: string;
@@ -145,7 +163,50 @@ export function fitPlacement(parsed: Parsed, fit: Fit, context: CommandContext):
       );
     case "several":
       return optionPlacement(parsed, fit.key, context);
+    case "route": {
+      if (fit.rule === null) return optionPlacement(parsed, VIA, context);
+
+      const values = { ...parsed.values, ...fit.values };
+      return valuesPlacement(action, values, Object.keys(fit.values).at(-1) ?? VIA, context);
+    }
   }
+}
+
+type RouteFit = Extract<Fit, { kind: "route" }>;
+
+/// The keys that a route writes: `via`, each option's choice, and the bound.
+function routeKeys(fit: RouteFit): Set<string> {
+  return new Set([VIA, fit.bound, ...fit.options.flatMap((option) => Object.keys(option.values))]);
+}
+
+/// The command with another route of the list written in: its values and its quote of the bound.
+export function routeOptionPlacement(
+  parsed: Parsed,
+  fit: RouteFit,
+  option: RouteOption,
+  context: CommandContext
+): Placement | null {
+  const { action } = parsed;
+  if (action === null) return null;
+
+  const keys = routeKeys(fit);
+  const kept = Object.entries(parsed.values).filter(([key]) => !keys.has(key));
+  const values = { ...Object.fromEntries(kept), ...option.values, [fit.bound]: option.quote };
+  return valuesPlacement(action, values, fit.bound, context);
+}
+
+/// What the routes of a fit were quoted for: the command without the values that a route writes.
+/// The list of routes shows while the command keeps this base.
+export function routeBase(parsed: Parsed, fit: RouteFit): string {
+  const keys = routeKeys(fit);
+  const kept = Object.entries(parsed.values).filter(
+    ([key, value]) => !keys.has(key) && value !== ""
+  );
+  return JSON.stringify([
+    parsed.action?.id ?? null,
+    Object.fromEntries(kept),
+    parsed.acting.address,
+  ]);
 }
 
 export const NO_FITS: CommandContext["fits"] = new Map();
@@ -160,17 +221,23 @@ export function fitsOf(fit: Fit | undefined): CommandContext["fits"] {
       return new Map([[fit.key, [fit.value]]]);
     case "several":
       return new Map([[fit.key, fit.values]]);
+    case "route":
+      return new Map(Object.entries(fit.values).map(([key, value]) => [key, [value]]));
   }
 }
 
 /// Several choices that fit ask the person to pick one. No choice that fits names the option that
 /// the person must state. One choice that fits is written into the command, so the problem stays.
 export function problemAfterFit(parsed: Parsed, fit: Fit, problem: FitProblem): FitProblem {
-  return fit.kind === "one" ? problem : (fitProblem(parsed, fit) ?? problem);
+  return fit.kind === "one" || fit.kind === "route"
+    ? problem
+    : (fitProblem(parsed, fit) ?? problem);
 }
 
 /// What the person does about a fit, keyed by its option. `null` when the command has no open option.
 export function fitProblem(parsed: Parsed, fit: Fit): FitProblem | null {
+  if (fit.kind === "route") return routeProblem(parsed, fit);
+
   const key = fit.kind === "none" ? openOptions(parsed)[0]?.slot.key : fit.key;
   const option = parsed.action?.phrase.options.find((entry) => entry.slot.key === key);
   if (key === undefined || option === undefined) return null;
@@ -187,4 +254,22 @@ export function fitProblem(parsed: Parsed, fit: Fit): FitProblem | null {
     case "several":
       return { key, message: `${fit.values.length} choices of ${words} fit. Pick one.` };
   }
+}
+
+function routeProblem(parsed: Parsed, fit: Extract<Fit, { kind: "route" }>): FitProblem {
+  const options = parsed.action?.phrase.options ?? [];
+  const written = Object.entries(fit.values).map(([key, value]) => {
+    const option = options.find((entry) => entry.slot.key === key);
+    return `${option?.words.join(" ") ?? key} ${value}`;
+  });
+  const route = written.join(" ");
+  const count = fit.options.length;
+  const message =
+    fit.rule === null
+      ? `${count} routes fit, and their quotes do not rank. Pick one with via.`
+      : count > 1
+        ? `Of ${count} routes that fit, ${route} quotes best. Pick it.`
+        : `The route ${route} fits these values. Pick it.`;
+
+  return { key: Object.keys(fit.values).at(-1) ?? VIA, message };
 }

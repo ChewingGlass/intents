@@ -1,0 +1,36 @@
+{
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.payment\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/system.token.payment",
+        "version": "1.0.1",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+          "mint": "11111111111111111111111111111111",
+          "amount": "1000000"
+        }
+      },
+      {
+        "id": "chewing.glass/splToken.payment",
+        "version": "1.0.1",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  }
+}

@@ -1,0 +1,175 @@
+{
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"500\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "position": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+          "pool": "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt",
+          "tokenA": "11111111111111111111111111111111",
+          "tokenB": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "maxA": "10000000",
+          "maxB": "1000000",
+          "lowerPrice": "50000000",
+          "upperPrice": "500000000",
+          "minPositionTokens": "0",
+          "slippageBps": 100
+        }
+      }
+    ]
+  },
+  "document {\"id\":\"chewing.glass/orca.whirlpools.liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": {
+      "spec": "sdp-intents@1.9",
+      "kind": "implementation",
+      "id": "chewing.glass/orca.whirlpools.liquidity.open",
+      "version": "2.0.0",
+      "cluster": "devnet",
+      "implements": "chewing.glass/liquidity.open@^2",
+      "reads": {
+        "quote": "chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.1"
+      },
+      "applies": [
+        {
+          "account": "{inputs.pool}",
+          "owner": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc"
+        }
+      ],
+      "message": "open Whirlpool position {inputs.position} for {inputs.owner} in pool {inputs.pool}, range {inputs.lowerPrice} to {inputs.upperPrice} of {inputs.tokenB} per {inputs.tokenA} widened to tick spacing; deposit at most {inputs.maxA} of {inputs.tokenA} and {inputs.maxB} of {inputs.tokenB} at price within {inputs.slippageBps} bps of plan price, Q64.64 sqrt {outputs.planSqrtPrice}; receive at least {inputs.minPositionTokens} position tokens",
+      "recipe": {
+        "kind": "program",
+        "program": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+        "accounts": [
+          {
+            "name": "owner",
+            "address": "{inputs.owner}"
+          },
+          {
+            "name": "position",
+            "address": "{inputs.position}"
+          },
+          {
+            "name": "pool",
+            "address": "{inputs.pool}"
+          },
+          {
+            "name": "tokenA",
+            "address": "{inputs.tokenA}"
+          },
+          {
+            "name": "tokenB",
+            "address": "{inputs.tokenB}"
+          }
+        ],
+        "data": [
+          {
+            "value": "e5d49e377d3008e1",
+            "encoding": "hex"
+          },
+          {
+            "value": "{inputs.lowerPrice}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.upperPrice}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.maxA}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.maxB}",
+            "encoding": "u64le"
+          },
+          {
+            "value": "{inputs.slippageBps}",
+            "encoding": "u16le"
+          },
+          {
+            "value": "{builder.bumps}",
+            "encoding": "borsh"
+          }
+        ]
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+            "11111111111111111111111111111111",
+            "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          ]
+        }
+      ],
+      "funderSlots": [
+        {
+          "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "dataPrefix": "d42f5f5c726683fa",
+          "account": "0",
+          "prefund": {
+            "maxLamports": "3953280"
+          }
+        },
+        {
+          "program": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "dataPrefix": "2921a5c878e78e32",
+          "account": "1"
+        }
+      ]
+    }
+  },
+  "decimals \"11111111111111111111111111111111\"": {
+    "answer": 9
+  },
+  "decimals \"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"": {
+    "answer": 6
+  },
+  "read {\"implementation\":\"chewing.glass/orca.whirlpools.liquidity.open.quote@^1.0.1\",\"inputs\":{\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\"},\"interface\":\"chewing.glass/liquidity.open.quote@^1\"}": {
+    "answer": {
+      "interface": "chewing.glass/liquidity.open.quote@1.0.0",
+      "implementation": "chewing.glass/orca.whirlpools.liquidity.open.quote@1.0.1",
+      "recipe": "read",
+      "outputs": {
+        "minPositionTokens": "1"
+      },
+      "rawOutputs": "0100000000000000",
+      "message": "quote 1 position token for Orca pool 3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt of SOL and BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+      "display": "Quote liquidity position in 3KBZ…HvPt for SOL and BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k"
+    }
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"1\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":\"2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk\",\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"500\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "position": "2iEfJCtSV2C7AdBwKEhBemP2tk2FMSnV31mqDZrztfKk",
+          "pool": "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt",
+          "tokenA": "11111111111111111111111111111111",
+          "tokenB": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "maxA": "10000000",
+          "maxB": "1000000",
+          "lowerPrice": "50000000",
+          "upperPrice": "500000000",
+          "minPositionTokens": "1",
+          "slippageBps": 100
+        }
+      }
+    ]
+  }
+}

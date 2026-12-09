@@ -4,6 +4,7 @@
 // implementation's read binding picks each read's implementation.
 
 import {
+  type AmountDisplay,
   type BatchedRead,
   type Candidate,
   type InterfaceDefinition,
@@ -16,7 +17,13 @@ import { type LookupOutputs, lookedUpOutput, lookupReads } from "#/lookups";
 import { type Action, caretRange, implementationName } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import { scopeFills, slotStep, VIA } from "#/model/grammar";
-import { type Input, referencedInput, roleOf, statedReadInputs } from "#/model/inputs";
+import {
+  type Input,
+  referencedInput,
+  referencedOutput,
+  roleOf,
+  statedReadInputs,
+} from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
 import type { Parsed } from "#/parse";
@@ -176,8 +183,9 @@ class Preparer {
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
     const reads = readsIn(action, readSet);
     const bindings = await this.bindings(chosen, reads);
+    const probe = nested || readSet === "filling" ? null : chosen;
     const converted =
-      nested || reads.length > 0 ? await this.baseUnitInputs(action, inputs) : inputs;
+      nested || reads.length > 0 ? await this.baseUnitInputs(action, inputs, probe) : inputs;
     const pending = await Promise.all(
       reads.map((read) => this.pendingRead(read, bindings[read.name], converted, slot))
     );
@@ -264,7 +272,14 @@ class Preparer {
     return bindings;
   }
 
-  private async baseUnitInputs(action: Action, inputs: Inputs): Promise<Inputs> {
+  /// `probe` is the chosen implementation of a quote or a fit probe. The service answers those reads
+  /// itself, so its base units of an amount whose mint only the implementation names add no trust.
+  /// The intent takes only units that the wallet converts.
+  private async baseUnitInputs(
+    action: Action,
+    inputs: Inputs,
+    probe: Candidate | null
+  ): Promise<Inputs> {
     const entries = await Promise.all(
       action.definition.inputs.map(async (input) => {
         const value = inputs[input.name];
@@ -276,12 +291,25 @@ class Preparer {
         }
 
         const unit = input.display?.amount;
+        const units = probe === null ? null : this.probeUnits(probe, input.name, unit);
+        if (units !== null) return [input.name, units] as const;
+
         const decimals = await this.amountDecimals(input.name, unit, inputs);
         return [input.name, exactUnits(input.name, value.decimal, decimals)] as const;
       })
     );
 
     return Object.fromEntries(entries);
+  }
+
+  /// The service's base units of an amount whose mint is an output that no lookup found.
+  private probeUnits(probe: Candidate, name: string, unit: AmountDisplay | undefined) {
+    const mint = unit !== undefined && "mint" in unit ? unit.mint : null;
+    if (mint === null || referencedOutput(mint) === null) return null;
+    if (lookedUpOutput(this.lookupOutputs(), mint) !== undefined) return null;
+
+    const units = probe.inputs?.[name];
+    return typeof units === "string" && /^\d+$/.test(units) ? units : null;
   }
 
   private async amountDecimals(

@@ -5,6 +5,7 @@ import type { CommandContext } from "#/context";
 import { FIRST, tabInsert } from "#/highlight";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
+import { quoteLines } from "#/quote-lines";
 import { NO_QUOTES, type Quotes } from "#/quotes";
 import { hintAt } from "#/suggest";
 import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
@@ -93,7 +94,7 @@ describe("quotes of stated bounds", () => {
       text: "990000",
       decimals: null,
       bound: "minimum",
-      source: "suggested from the kamino lend quote",
+      source: "quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage",
     });
   });
 
@@ -103,7 +104,7 @@ describe("quotes of stated bounds", () => {
 
     expect(hint.items[0]).toMatchObject({
       label: "min shares 990000",
-      detail: "suggested from the kamino lend quote",
+      detail: "quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage",
     });
     expect(tabbed(`${DEPOSIT} `, context)).toBe(`${DEPOSIT} min shares 990000 `);
   });
@@ -126,7 +127,7 @@ describe("quotes of stated bounds", () => {
     const context = await quoted(DEPOSIT, quoting("990000"));
     const open = `${DEPOSIT} min shares `;
     const typed = `${DEPOSIT} min shares 5`;
-    const source = "suggested from the kamino lend quote";
+    const source = "quoted by kamino lend, vault Kamino Lend USDC (HRwM…PKMW), 1% slippage";
 
     expect(hintAt(open, open.length, context).items[0]).toMatchObject({ word: "990000" });
     expect(hintAt(typed, typed.length, context).items[0]).toMatchObject({ word: "990000" });
@@ -143,9 +144,22 @@ describe("quotes of stated bounds", () => {
       text: "0.001",
       decimals: 6,
       bound: "minimum",
-      source: "suggested from the orca whirlpools quote",
+      source: "quoted by orca whirlpools, pool Orca SOL/devUSDC (3KBZ…HvPt), 1% slippage",
     });
     expect(tabbed(`${SWAP} `, context)).toBe(`${SWAP} min out 0.001 `);
+  });
+
+  it("names who quoted an accepted bound, and the quote beside a typed one", async () => {
+    const context = await quoted(SWAP, quoting("0"));
+    const source = "quoted by orca whirlpools, pool Orca SOL/devUSDC (3KBZ…HvPt), 1% slippage";
+
+    expect(quoteLines(read(`${SWAP} min out 0.001`, context), context)).toEqual([
+      `min out 0.001: ${source}`,
+    ]);
+    expect(quoteLines(read(`${SWAP} min out 0.0005`, context), context)).toEqual([
+      `min out 0.0005: typed. The quote is 0.001, ${source}`,
+    ]);
+    expect(quoteLines(read(SWAP, context), context)).toEqual([]);
   });
 
   it("shows a failed quote as the input's problem", async () => {
@@ -196,13 +210,12 @@ describe("quotes of stated bounds", () => {
     const context = await quoted(POOLLESS_SWAP, testCommandService);
     const parsed = read(POOLLESS_SWAP, context);
 
-    expect(quotedFit(parsed, context.quotes)).toEqual({
-      kind: "one",
-      key: "pool",
-      value: "Orca SOL/USDC",
+    expect(quotedFit(parsed, context.quotes)).toMatchObject({
+      kind: "route",
+      values: { pool: "Orca SOL/USDC" },
     });
     expect(checked(parsed, context).problems).toEqual({
-      pool: "The listed pool Orca SOL/USDC fits these values. Pick it.",
+      pool: "The route pool Orca SOL/USDC fits these values. Pick it.",
     });
   });
 

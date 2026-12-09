@@ -15,7 +15,7 @@ import type { OptionStep } from "#/model/grammar";
 export type Bound = "minimum" | "maximum" | "unordered";
 
 /// `text` is the value as the command takes it. `decimals` places its point, and is null for base
-/// units. `source` names the read that suggests it, such as "suggested from the kamino lend quote".
+/// units. `source` names who quoted it, such as "quoted by kamino lend, 1% slippage".
 /// An unrouted quote did not read, because no implementation applies without an open option. It
 /// holds the fit of that option, and `key` names the option that its problem is about.
 export type Quote =

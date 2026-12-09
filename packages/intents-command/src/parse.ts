@@ -150,18 +150,29 @@ interface Placed {
 }
 
 /// Where the word at `at` goes. In order: a later step it names exactly, an empty earlier slot it
-/// names exactly, a filler word typed again, and else the next slot as typed.
+/// names exactly, a filler word typed again, and else the next slot as typed. A word never passes an
+/// empty slot of its own kind, so "swap 1 usdc for sol" sells USDC even when no USDC is held.
 function place(walk: Walk, words: Word[], at: number, slot: SlotContext): Placed | null {
   const { steps } = slot.action.phrase;
   const here = { ...slot, values: walk.values };
+  const empty = (step: Step) => step.kind === "slot" && (walk.values[step.key] ?? "") === "";
+  const passesOwnKind = (step: Step, index: number) =>
+    step.kind === "slot" &&
+    steps
+      .slice(walk.next, index)
+      .some(
+        (earlier) =>
+          empty(earlier) && earlier.kind === "slot" && earlier.type.kind === step.type.kind
+      );
   const hits = (keep: (step: Step, index: number) => boolean) =>
     steps.flatMap((step, index) => {
-      const hit = keep(step, index) ? exactHit(step, words, at, here) : null;
+      const hit =
+        keep(step, index) && !passesOwnKind(step, index) ? exactHit(step, words, at, here) : null;
       return hit === null ? [] : [{ step, index, hit }];
     });
   const [exact] = [
     ...hits((_, index) => index >= walk.next),
-    ...hits((step) => step.kind === "slot" && (walk.values[step.key] ?? "") === ""),
+    ...hits(empty),
     ...hits((step) => step.kind === "word"),
   ];
   if (exact !== undefined) return exact;

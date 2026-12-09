@@ -35,6 +35,7 @@ import {
 
 import type { WalletState } from "@/data";
 import type { Flow } from "./Flow";
+import type { PlacedRoute } from "./RouteList";
 import { SlotChips } from "./SlotChips";
 import { shownToken, TokenMark } from "./TokenMark";
 
@@ -54,6 +55,8 @@ interface Props {
   onEscape: () => void;
   /** The card of the command that landed last, shown under the bar until the next one starts. */
   landed: ReactNode;
+  /** The routes that route selection quoted, which the list offers while the command keeps them. */
+  route: PlacedRoute | null;
 }
 
 /// What the box holds besides its text: the caret, the highlighted row, and the history entry
@@ -445,6 +448,8 @@ export function CommandLine(props: Props) {
         context={props.context}
         flow={props.flow}
         active={box.hint.active}
+        route={props.route}
+        onPlace={props.onPlace}
         onJump={(key) => {
           const placement = slotPlacement(props.parsed, key, props.context);
           if (placement !== null) props.onPlace(placement);

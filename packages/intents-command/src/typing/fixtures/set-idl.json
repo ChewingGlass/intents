@@ -1,0 +1,20 @@
+{
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"program\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.setIdl\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/pmp.program.setIdl",
+        "version": "1.0.5",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.buffer} is owned by ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S\" does not hold",
+        "failed": {
+          "input": "buffer",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  }
+}
