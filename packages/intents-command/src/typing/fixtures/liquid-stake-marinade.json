@@ -247,5 +247,49 @@
         }
       ]
     }
+  },
+  "read {\"implementation\":\"chewing.glass/marinade.liquid.quote@^1.0.1\",\"inputs\":{\"amount\":\"10000000\",\"pool\":\"8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC\",\"slippageBps\":100},\"interface\":\"chewing.glass/stake.liquid.quote@^1\"}": {
+    "answer": {
+      "interface": "chewing.glass/stake.liquid.quote@1.0.0",
+      "implementation": "chewing.glass/marinade.liquid.quote@1.0.1",
+      "recipe": "read",
+      "outputs": {
+        "minOut": "9050933"
+      },
+      "rawOutputs": "351b8a0000000000",
+      "message": "quote 9050933 mSOL for 10000000 lamports in Marinade, less 100 bps",
+      "display": "Quote liquid stake of 10000000 lamports in 8szG…qdGC"
+    }
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.01\"},\"minOut\":\"9050933\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/marinade.liquid",
+        "version": "1.0.4",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "pool": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC",
+          "amount": "10000000",
+          "minOut": "9050933"
+        }
+      },
+      {
+        "id": "chewing.glass/splStakePool.liquid",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "account 1 has another owner",
+        "failed": null,
+        "inputs": null
+      }
+    ]
   }
 }

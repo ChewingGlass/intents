@@ -114,5 +114,49 @@
         }
       ]
     }
+  },
+  "read {\"implementation\":\"chewing.glass/splStakePool.liquid.quote@^1.0.1\",\"inputs\":{\"amount\":\"10000\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\",\"slippageBps\":100},\"interface\":\"chewing.glass/stake.liquid.quote@^1\"}": {
+    "answer": {
+      "interface": "chewing.glass/stake.liquid.quote@1.0.0",
+      "implementation": "chewing.glass/splStakePool.liquid.quote@1.0.1",
+      "recipe": "read",
+      "outputs": {
+        "minOut": "9653"
+      },
+      "rawOutputs": "b525000000000000",
+      "message": "quote 9653 pool tokens for 10000 lamports in stake pool Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb, less 100 bps",
+      "display": "Quote liquid stake of 10000 lamports in Jito…Awbb"
+    }
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.00001\"},\"minOut\":\"9653\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.liquid\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splStakePool.liquid",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "pool": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
+          "amount": "10000",
+          "minOut": "9653"
+        }
+      },
+      {
+        "id": "chewing.glass/marinade.liquid",
+        "version": "1.0.4",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "applies check 0 does not hold",
+        "failed": null,
+        "inputs": null
+      }
+    ]
   }
 }

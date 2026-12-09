@@ -35,11 +35,6 @@ const pick = (text: string): Keystroke => ({ pick: text });
 const TAB: Keystroke = { tab: true };
 
 /// The open issues of ISSUES.md that a walk shows.
-const OUTPUT_UNIT_QUOTE: OpenIssue = {
-  issue: "I-1 a quote cannot convert an amount whose mint is an output",
-  owner: "this branch",
-  kinds: ["notActionable", "deadEnd", "notPlanned"],
-};
 const LABEL_BY_KEY: OpenIssue = {
   issue: "I-2 a problem line names an unset option by its key",
   owner: "this branch",
@@ -193,8 +188,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liq"), TAB, type("0.00001 "), type("j"), TAB, TAB],
-    command: "liquid stake 0.00001 in jito min out",
-    open: [OUTPUT_UNIT_QUOTE, LABEL_BY_KEY, FAILED_QUOTE_TEXT],
+    command: "liquid stake 0.00001 in jito min out 9653",
   },
   {
     name: "liquid-stake-jito-with-unit",
@@ -209,8 +203,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/stake.liquid",
     organizations: DEFAULT,
     keys: [type("liquid stake 0.01 "), pick("marinade"), TAB],
-    command: "liquid stake 0.01 in marinade min out",
-    open: [OUTPUT_UNIT_QUOTE, LABEL_BY_KEY, FAILED_QUOTE_TEXT],
+    command: "liquid stake 0.01 in marinade min out 9050933",
   },
   {
     name: "deposit-sol-kamino",
