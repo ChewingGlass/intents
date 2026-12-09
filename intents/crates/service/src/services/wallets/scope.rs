@@ -54,6 +54,7 @@ pub(crate) async fn handle(service: &Service, vault: &str, body: ScopeRequest) -
     let rent_sysvar = rent.first().and_then(Option::as_ref).ok_or_else(|| invalid("the cluster has no Rent sysvar"))?;
     let change = ScopeChange {
         owner: &identity.owner,
+        addresses: identity.addresses,
         owner_kind: identity.owner_key.kind(),
         nonce: identity.nonces.epoch_nonce(),
         cluster: &service.cluster,
@@ -126,8 +127,7 @@ async fn submit(
     let signed = SignedCall::compile(service, call, &signature, &payer, execution).await?;
     match execution {
         Execution::Relay { .. } => {
-            let addresses = bunker::addresses(&identity.owner).map_err(invalid)?;
-            let written = vec![addresses.bunker, addresses.vault];
+            let written = vec![identity.addresses.bunker(), identity.addresses.vault()];
             let signature = crate::kora::submit_owner_call(service, &signed.message, call, &signature, written).await?;
 
             Ok(json!({ "kind": "done", "signature": signature, "transaction": null }))

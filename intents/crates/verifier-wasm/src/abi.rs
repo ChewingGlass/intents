@@ -1,7 +1,7 @@
 use std::sync::{Mutex, PoisonError};
 
 use crate::address::program_address_json_answer;
-use crate::bunker::{bunker_json_answer, owner_messages_json_answer};
+use crate::bunker::{bunker_json_answer, owned_bunkers_json_answer, owner_messages_json_answer};
 use crate::landed::landed_json_answer;
 use crate::owner_review::owner_review_json;
 use crate::owner_signature::owner_signature_json;
@@ -44,12 +44,21 @@ pub extern "C" fn landed() -> usize {
     write_output(answer)
 }
 
-/// Derives a bunker's addresses from its owner, and returns the length of its JSON. The input of
-/// this call is JSON, not the layout above.
+/// Derives a bunker's addresses from its create key, or a vault's from its bunker and index, and
+/// returns the length of its JSON. The input of this call is JSON, not the layout above.
 #[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
 #[no_mangle]
 pub extern "C" fn bunker() -> usize {
     let answer = bunker_json_answer(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// The bunkers that an owner's key account lists and that still name the owner, and returns the
+/// length of its JSON.
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn owned_bunkers() -> usize {
+    let answer = owned_bunkers_json_answer(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

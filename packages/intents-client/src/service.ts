@@ -363,8 +363,9 @@ export interface TextStep {
   text: string;
   /// The unsigned message that the owner reviews.
   reviewMessage?: string;
-  /// The lane that the text names, and the lane's nonce in base58.
-  bunker: { account: string; vault: string; lane: number; nonce: string };
+  /// The bunker, the vault that runs the text and its index, the lane that the text names, and the
+  /// lane's nonce in base58.
+  bunker: { account: string; vault: string; vaultIndex: number; lane: number; nonce: string };
   display: string[];
   /// The sentence of each postcondition of each intent, which the spec words from its check.
   guarantees: string[][];
@@ -512,20 +513,25 @@ interface ErrorBody {
   error?: { code: string; message: string; details: unknown };
 }
 
-/// An owner's bunker (`programs/bunker`): its account, and its vault, which holds the funds. The
 /// A lane of a bunker and the nonce that a text on it names.
 export interface BunkerLane {
   lane: number;
   nonce: string;
 }
 
-/// Before `open`, `opened` is false and the bunker has no lanes: `open` seeds the epoch with the
-/// newest slot hash.
+/// A bunker (`programs/bunker`) and one of its vaults, which holds the funds. The bunker is the
+/// address of the create key that signed its `open`, and the vault the address of the bunker and
+/// `vaultIndex`. Before `open`, `opened` is false, the bunker has no owner and no lanes: `open`
+/// seeds the epoch with the newest slot hash. The owner can change, so a caller reads it here.
 export interface Bunker {
   maxMessageAgeSeconds: number;
+  /// Whether the vault's wallet lookup names this bunker and index, so the service runs its texts.
   walletRegistered: boolean;
-  owner: string;
+  owner: string | null;
+  ownerKind: number | null;
+  createKey: string | null;
   bunker: string;
+  vaultIndex: number;
   vault: string;
   /// The vault's book, whose labels the bunker's text prints.
   book: string;
@@ -536,6 +542,36 @@ export interface Bunker {
   /// The intents that the vault runs, or `null` before `open`.
   scope: BunkerScope | null;
   relay?: RelayQuote | null;
+}
+
+/// A bunker that the owner's key account lists and that still names the owner, at its default
+/// vault. A page derives the same list itself with `Verifier.ownedBunkers`.
+export interface OwnerBunker {
+  bunker: string;
+  vault: string;
+  createKey: string;
+}
+
+/// The owner's open of the bunker of `createKey`. `open` is the owner's signature of the open text,
+/// or `null` to ask for the text. A relayed open answers its message first. `createKeySigned`
+/// carries that message and the create key's base58 signature of it, and the relay sends it.
+export interface BunkerWalletRequest {
+  createKey: string;
+  owner: string;
+  /// The key that pays and signs, or `null` for the local Kora relay.
+  feePayer: string | null;
+  open: SignedOpen | null;
+  createKeySigned?: { messageBytes: string; signature: string } | null;
+}
+
+/// The answer to a `BunkerWalletRequest`: the open text to sign, the open's message for the fee
+/// payer and the create key to sign, or the relay's signature once the bunker is open. All are
+/// `null` for a bunker that was open before.
+export interface BunkerWalletAnswer {
+  wallet: { address: string; type: "bunker" };
+  signature: string | null;
+  transaction: NonNullable<Plan["transaction"]> | null;
+  openText: string | null;
 }
 
 /// How the owner can change a scope. A mode only moves to a later one in this list.
@@ -756,7 +792,14 @@ function intentRoutes({ send }: ServiceTransport) {
 
 function walletRoutes({ get, send }: ServiceTransport) {
   return {
-    bunker: (owner: string) => get<Bunker>(`/v1/bunker/${owner}`),
+    /// The state of `bunker` and its vault at `vaultIndex`.
+    bunker: (bunker: string, vaultIndex = 0) =>
+      get<Bunker>(`/v1/bunkers/${bunker}?vault=${vaultIndex}`),
+    /// The bunkers that the key account of `owner` of `ownerKind` lists and that still name it.
+    ownerBunkers: (owner: string, ownerKind: number) =>
+      get<{ owner: string; bunkers: OwnerBunker[] }>(
+        `/v1/owners/${owner}/bunkers?kind=${ownerKind}`
+      ),
     prepareWalletSettings: (vault: string, maxMessageAgeSeconds: number, feePayer: string | null) =>
       send<{
         kind: "sign";
@@ -824,15 +867,31 @@ function walletRoutes({ get, send }: ServiceTransport) {
         signatures,
         ...(signatureBuffer === null ? {} : { signatureBuffer }),
       }),
-    /// Opens and registers the owner's bunker. A bunker that is not open answers its `openText`
-    /// first. The owner signs it, and the caller sends the request again with `open`.
-    createBunkerWallet: (owner: string, feePayer: string | null, open: SignedOpen | null = null) =>
-      send<{
-        wallet: { address: string; type: "bunker" };
-        signature: string | null;
-        transaction: NonNullable<Plan["transaction"]> | null;
-        openText: string | null;
-      }>("/v1/wallets", { type: "bunker", owner, ...relayOrFeePayer(feePayer), ...open }),
+    /// Opens the bunker of `createKey`, which also registers its default vault. A bunker that is
+    /// not open answers its `openText` first. The owner signs it, and the caller sends the request
+    /// again with `open`. With a fee payer, the answer is the open's transaction, which the fee payer
+    /// and the create key sign. With the relay, the answer is the same transaction for the create
+    /// key alone to sign, and the request again with `createKeySigned` sends it.
+    createBunkerWallet: ({
+      createKey,
+      owner,
+      feePayer,
+      open,
+      createKeySigned,
+    }: BunkerWalletRequest) =>
+      send<BunkerWalletAnswer>("/v1/wallets", {
+        type: "bunker",
+        createKey,
+        owner,
+        ...relayOrFeePayer(feePayer),
+        ...open,
+        ...(createKeySigned == null
+          ? {}
+          : {
+              messageBytes: createKeySigned.messageBytes,
+              createKeySignature: createKeySigned.signature,
+            }),
+      }),
     /// Has the relay register the key account of an owner whose kind stores its key. `owner` is
     /// the base58 SHA-256 of `publicKey`, which is base64. Answers once the account is complete.
     /// `signature` is `null` when the account was complete before the call. A 409

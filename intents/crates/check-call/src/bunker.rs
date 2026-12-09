@@ -32,7 +32,9 @@ pub use owner_key::{
     key_account_address, owned_bunkers, owner_key_address, register_key_transaction, stored_public_key,
 };
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment, RelayedSignature};
-pub use sdp_intents_bunker_text::{stored_key_owner, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout};
+pub use sdp_intents_bunker_text::{
+    owner_key_len, stored_key_owner, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNED_BUNKER_LEN,
+};
 pub use signature_buffer::{
     buffered_transactions, close_signature_buffer, signature_buffer_address, signature_buffer_transaction,
     signature_placement, signed_transactions, write_signature_buffer, written_signature, SignaturePlacement,

@@ -42,7 +42,9 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
     Ok(json!({ "relay": {
         "bunker": base58(&call.bunker),
         "vault": base58(&call.vault),
+        "vaultIndex": call.vault_index,
         "openOwner": call.open.map(|open| base58(&open.owner)),
+        "openCreateKey": call.open.map(|open| base58(&open.create_key)),
         "feePayer": base58(&transaction.fee_payer),
         "coSigners": co_signers.collect::<Vec<Address>>().iter().map(base58).collect::<Vec<_>>(),
         "signature": signature,

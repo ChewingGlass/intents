@@ -6,6 +6,7 @@ import { Verifier, VerifyError } from "#/index";
 import {
   parseBunker,
   parseLanded,
+  parseOwnedBunkers,
   parseOwnerMessages,
   parseOwnerSignatureStep,
   parseRpcResponse,
@@ -23,6 +24,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "verify",
     "landed",
     "bunker",
+    "owned_bunkers",
     "bunker_relay",
     "owner_review",
     "owner_messages",
@@ -36,8 +38,12 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
 
   const verifier = await Verifier.load(bytes);
   const owner = "11111111111111111111111111111111";
-  const addresses = verifier.bunker(owner);
+  const addresses = verifier.bunker({ createKey: owner });
   assert.notEqual(addresses.bunker, addresses.vault);
+  assert.equal(addresses.vaultIndex, 0);
+  assert.deepEqual(verifier.bunker({ bunker: addresses.bunker }), addresses);
+  const second = verifier.bunker({ bunker: addresses.bunker, vaultIndex: 1 });
+  assert.notEqual(second.vault, addresses.vault);
   assert.ok(verifier.ownerMessages(owner).derivation.length > 0);
   await assert.rejects(
     verifier.registryInterfaces(["test/interface@^1"], [], "https://rpc.example"),
@@ -52,10 +58,14 @@ test("typed responses accept valid values and preserve verifier errors", () => {
   assert.deepEqual(parseLanded({ intents: [{ outputs: { amount: "1" }, absent: {} }] }), [
     { outputs: { amount: "1" }, absent: {} },
   ]);
-  assert.deepEqual(parseBunker({ bunker: "bunker", vault: "vault" }), {
+  assert.deepEqual(parseBunker({ bunker: "bunker", vaultIndex: 2, vault: "vault" }), {
     bunker: "bunker",
+    vaultIndex: 2,
     vault: "vault",
   });
+  const owned = { bunker: "bunker", vaultIndex: 0, vault: "vault", createKey: "key" };
+  assert.deepEqual(parseOwnedBunkers({ bunkers: [owned] }), { bunkers: [owned] });
+  assert.deepEqual(parseOwnedBunkers({ fetch: ["key account"] }), { fetch: ["key account"] });
   assert.deepEqual(parseOwnerMessages({ derivation: "bytes" }), { derivation: "bytes" });
   assert.deepEqual(parseOwnerSignatureStep({ verified: { ownerKind: 1 } }), {
     check: { kind: "verified", ownerKind: 1 },
@@ -77,6 +87,11 @@ test("typed responses accept valid values and preserve verifier errors", () => {
   );
   assert.throws(() => parseLanded({ intents: [{ outputs: [], absent: {} }] }), VerifyError);
   assert.throws(() => parseBunker({ bunker: "bunker", vault: 1 }), VerifyError);
+  assert.throws(
+    () => parseBunker({ bunker: "bunker", vaultIndex: 256, vault: "vault" }),
+    VerifyError
+  );
+  assert.throws(() => parseOwnedBunkers({ bunkers: [{ ...owned, createKey: 1 }] }), VerifyError);
   assert.throws(() => parseOwnerMessages({ derivation: "bytes", spend: false }), VerifyError);
   assert.throws(() => parseOwnerSignatureStep({ verified: true }), VerifyError);
   assert.throws(() => parseOwnerSignatureStep({ verified: { ownerKind: 256 } }), VerifyError);

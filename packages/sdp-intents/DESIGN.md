@@ -804,11 +804,11 @@ signer input other than the PDA is a new account:
 2. A bunker's caller generates the key, puts its address in the input, and co-signs the final
    transaction. The signed step lists `signers`: the fee payer as `payer:fee`, and each new account as
    `input:<name>`. The list is information only. A client signs only with keys that it generated for
-   the request, for signers that the message requires, and only a transaction that runs the owner's
-   bunker alone: its `open`, and one execute with the text signature that the client approved
-   (`sign_new_accounts`). The local wallet signs a relay as its fee payer alone. It sends a
-   co-signed relay only with the caller's `bunkerText`, the owner and that signature, and checks the
-   same rule.
+   the request, for signers that the message requires, and only a transaction that runs the approved
+   vault alone: the `open` of its bunker for the owner, and one execute with the text signature that
+   the client approved (`sign_new_accounts`). The local wallet signs a relay as its fee payer alone.
+   It sends a co-signed relay only with the caller's `bunkerText`, the owner, the vault and that
+   signature, and checks the same rule.
 3. A relay signs only as the fee payer. Kora pays the network fee of each signature, so the text's
    relay fee is the quote times the signer count. The service does not submit a relayed step with a
    new signer. It answers the transaction, and the caller signs as the new key and sends it to
@@ -821,8 +821,8 @@ signer input other than the PDA is a new account:
    also refuses a builder's signer that is a payer, and lets a payer that is no signer input sit
    only in a funder slot that funds only rent (F33), as `begin_intent` does.
 6. A relayer reads a relay with `Relay::parse`, which refuses the fee payer as a signer or a
-   writable account outside the places where the relay program takes a payer: an `open` or
-   `register_wallet` payer, a paid execute's payee, each check's fee payer, and the ring's payer
+   writable account outside the places where the relay program takes a payer: an `open` payer, a
+   paid execute's payee, each check's fee payer, and the ring's payer
    of a private execute (`sdp_intents_check_call::relay_payer`). The Kora gateway and the local
    wallet both read relays so. The ring program passes an outer signature only to the ring's payer.
 
@@ -1280,11 +1280,10 @@ A bunker request identifies the spending vault, without its owner's key:
 
 `type` selects the wallet resolver. It grants no authority.
 The service reads `WalletLookupV1` at seeds `["wallet", vault]`, owned by the bunker program.
-The lookup stores version 1, the owner, the canonical bump, and six reserved bytes that must be zero.
-Its data takes 40 bytes after the eight-byte discriminator. No instruction but `register_wallet` touches it, so it is only the index from a vault to its owner.
-`register_wallet` creates the lookup with account constraints that bind the bunker state, owner, and canonical vault.
-Anyone can fund registration. Registration cannot change the authority or move vault funds.
-The service derives the vault and bunker state from the stored owner and checks their relationship.
+The lookup stores version 1, the bunker, the vault's index, the canonical bump, and five reserved bytes that must be zero.
+Its data takes 40 bytes after the eight-byte discriminator. `open` creates the lookup of vault 0, and nothing changes it, so it is only the index from a vault to its bunker.
+The service keeps the pair of a vault, because it never changes, and derives the vault again from the bunker and the index.
+It reads the owner from the bunker state on each request, because the owner can change.
 It validates the bunker state's program owner, discriminator, and stored authority.
 Only this resolver constructs the authority used for signing. Client progress never supplies a trusted authority.
 
@@ -1713,7 +1712,7 @@ key. Each entry is 128 bytes:
 
 The name is the rule in readable form, so the wallet lists the scope without a lookup. A longer name
 is refused (`ScopeNameTooLong`). The IDL of a slab shows only its header. The service's
-`GET /v1/bunker/{owner}` and the wallet decode the entries.
+`GET /v1/bunkers/{bunker}` and the wallet decode the entries.
 
 **Entries.** A rule has one canonical text, and a text in another form is refused:
 

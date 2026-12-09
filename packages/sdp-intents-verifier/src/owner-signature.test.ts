@@ -20,6 +20,18 @@ function base58(bytes: Uint8Array): string {
   return "1".repeat(zeros < 0 ? bytes.length : zeros) + digits(value);
 }
 
+/// The 32 bytes of a base58 address.
+function fromBase58(text: string): Uint8Array {
+  const value = [...text].reduce(
+    (total, digit) => total * 58n + BigInt(ALPHABET.indexOf(digit)),
+    0n
+  );
+
+  return Uint8Array.from({ length: 32 }, (_, index) =>
+    Number((value >> BigInt(8 * (31 - index))) & 0xffn)
+  );
+}
+
 function concat(parts: Uint8Array[]): Uint8Array {
   return Uint8Array.from(parts.flatMap((part) => [...part]));
 }
@@ -93,16 +105,24 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(bytes)));
 }
 
-/// An open bunker of `owner` whose account records `kind`, as `BunkerV1` lays it out: version 1
-/// and the default message age of 300 seconds.
-async function openBunker(owner: Uint8Array, kind: number) {
-  const data = new Uint8Array(412);
+/// An open bunker of `owner` whose account records `kind`, as `BunkerV1` lays it out: version 1,
+/// the default message age of 300 seconds, and a create key. It answers the bunker's address.
+async function openBunker(
+  owner: Uint8Array,
+  kind: number,
+  createKey = new Uint8Array(32).fill(kind + 1)
+): Promise<string> {
+  const data = new Uint8Array(443);
   data.set((await sha256(utf8("account:BunkerV1"))).subarray(0, 8));
   data.set(owner, 8);
   data[40] = 1;
   data[41] = kind;
-  new DataView(data.buffer).setUint32(333, 300, true);
-  chain.set((await verifier).bunker(base58(owner)).bunker, { owner: BUNKER_PROGRAM, data });
+  new DataView(data.buffer).setUint32(332, 300, true);
+  data.set(createKey, 336);
+  const { bunker } = (await verifier).bunker({ createKey: base58(createKey) });
+  chain.set(bunker, { owner: BUNKER_PROGRAM, data });
+
+  return bunker;
 }
 
 /// What the wallet returns when it signs `signedMessage` with `signer`'s key.
@@ -245,8 +265,8 @@ test("the module checks an Ed25519 signature with the scheme of its kind", async
   const module = await verifier;
   const message = utf8(TEXT);
   const signature = await signer.sign(message);
-  const check = (bytes: Uint8Array, signed: Uint8Array) =>
-    module.checkOwnerSignature(signer.address, bytes, signed, RPC);
+  const check = (bytes: Uint8Array, signed: Uint8Array, bunker: string | null = null) =>
+    module.checkOwnerSignature(signer.address, bytes, signed, RPC, bunker);
 
   assert.deepEqual(await check(message, signature), { kind: "verified", ownerKind: OWNER_ED25519 });
   assert.deepEqual(await check(utf8("send 2"), signature), {
@@ -255,31 +275,33 @@ test("the module checks an Ed25519 signature with the scheme of its kind", async
   });
   assert.equal((await check(message, signature.subarray(0, 63))).kind, "wrongOwnerSignature");
 
-  await openBunker(signer.publicKey, OWNER_ED25519);
-  assert.deepEqual(await check(message, signature), { kind: "verified", ownerKind: OWNER_ED25519 });
+  const bunker = await openBunker(signer.publicKey, OWNER_ED25519);
+  assert.deepEqual(await check(message, signature, bunker), {
+    kind: "verified",
+    ownerKind: OWNER_ED25519,
+  });
 });
 
 test("the kind comes from the bunker account, and one the module does not check is refused", async () => {
   const signer = await owner();
   const module = await verifier;
   const signed = await signedBy(signer, utf8(TEXT));
-  await openBunker(signer.publicKey, 2);
+  const unknown = await openBunker(signer.publicKey, 2);
+  const check = (bunker: string) =>
+    module.checkOwnerSignature(signer.address, signed.signedMessage, signed.signature, RPC, bunker);
 
-  assert.deepEqual(
-    await module.checkOwnerSignature(signer.address, signed.signedMessage, signed.signature, RPC),
-    {
-      kind: "unknownOwnerKind",
-      message: "the bunker names an owner kind that the verifier does not check",
-    }
-  );
+  assert.deepEqual(await check(unknown), {
+    kind: "unknownOwnerKind",
+    message: "the bunker names an owner kind that the verifier does not check",
+  });
   await assert.rejects(
-    module.ownerSignature(signer.address, TEXT, signed, RPC),
+    module.ownerSignature(signer.address, TEXT, signed, RPC, unknown),
     (error: unknown) => error instanceof VerifyError && error.code === "unknownOwnerKind"
   );
 
-  await openBunker(signer.publicKey, OWNER_ML_DSA_44);
+  const mlDsa = await openBunker(signer.publicKey, OWNER_ML_DSA_44);
   await assert.rejects(
-    module.checkOwnerSignature(signer.address, signed.signedMessage, signed.signature, RPC),
+    check(mlDsa),
     (error: unknown) => error instanceof VerifyError && error.code === "ownerAccount"
   );
 });
@@ -327,8 +349,8 @@ function storeKey(
 test("the module checks an ML-DSA-44 signature with the key that its key account holds", async () => {
   const signer = await mlDsa44Owner();
   const module = await verifier;
-  const check = (bytes: Uint8Array) =>
-    module.checkOwnerSignature(signer.address, bytes, signer.signature, RPC);
+  const check = (bytes: Uint8Array, bunker: string | null = null) =>
+    module.checkOwnerSignature(signer.address, bytes, signer.signature, RPC, bunker);
   storeKey(signer, signer.publicKey);
 
   assert.deepEqual(await check(utf8(signer.text)), {
@@ -346,16 +368,42 @@ test("the module checks an ML-DSA-44 signature with the key that its key account
     message: "a stored key that is not the key of the identity",
   });
 
-  await openBunker(signer.identity, OWNER_ML_DSA_44);
+  const bunker = await openBunker(signer.identity, OWNER_ML_DSA_44);
   storeKey(signer, signer.publicKey, 10_240);
   await assert.rejects(
-    check(utf8(signer.text)),
+    check(utf8(signer.text), bunker),
     (error: unknown) => error instanceof VerifyError && error.code === "ownerAccount"
   );
 
   storeKey(signer, signer.publicKey);
-  assert.deepEqual(await check(utf8(signer.text)), {
+  assert.deepEqual(await check(utf8(signer.text), bunker), {
     kind: "verified",
     ownerKind: OWNER_ML_DSA_44,
   });
+});
+
+test("an owner's bunkers are the listed bunkers that still name the owner", async () => {
+  const [signer, other] = [await owner(), await owner()];
+  const module = await verifier;
+  const keys = [new Uint8Array(32).fill(7), new Uint8Array(32).fill(8)];
+  const owned = await openBunker(signer.publicKey, OWNER_ED25519, keys[0]);
+  const moved = await openBunker(other.publicKey, OWNER_ED25519, keys[1]);
+  const keyAccount = module.programAddress(BUNKER_PROGRAM, [
+    utf8("owner-key"),
+    Uint8Array.of(OWNER_ED25519),
+    signer.publicKey,
+  ]);
+
+  assert.deepEqual(await module.ownedBunkers(signer.address, OWNER_ED25519, RPC), []);
+
+  const header = Uint8Array.of(1, OWNER_ED25519, 0, 0, 0, 0, 0, 0);
+  chain.set(keyAccount, {
+    owner: BUNKER_PROGRAM,
+    data: concat([header, fromBase58(owned), fromBase58(moved)]),
+  });
+
+  const createKey = base58(keys[0] ?? new Uint8Array());
+  assert.deepEqual(await module.ownedBunkers(signer.address, OWNER_ED25519, RPC), [
+    { ...module.bunker({ createKey }), createKey },
+  ]);
 });

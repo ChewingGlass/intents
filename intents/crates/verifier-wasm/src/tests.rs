@@ -25,7 +25,7 @@ fn transaction() -> Transaction {
 }
 
 /// The bytes that `@sdp/intents-verifier` writes for `message` and `accounts`.
-fn encoded(message: &[u8], accounts: &[(Address, Option<Account>)]) -> Vec<u8> {
+pub(crate) fn encoded(message: &[u8], accounts: &[(Address, Option<Account>)]) -> Vec<u8> {
     let address = |address: &Address| {
         let text = base58(address);
 

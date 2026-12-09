@@ -1,5 +1,5 @@
 mod bunker;
-pub use bunker::BunkerOwners;
+pub use bunker::BunkerVaults;
 pub(crate) mod cancel;
 pub(crate) mod owner_key;
 pub(crate) mod scope;
@@ -51,6 +51,7 @@ pub(crate) enum Relay {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Signer {
     owner_key: crate::owner_signature::OwnerKey,
+    addresses: sdp_intents_client::bunker::BunkerAddresses,
     execution: Execution,
     nonces: sdp_intents_client::bunker::BunkerNonces,
     lane: sdp_intents_client::bunker::Lane,
@@ -64,6 +65,11 @@ impl Signer {
 
     pub(crate) fn owner_key(&self) -> &crate::owner_signature::OwnerKey {
         &self.owner_key
+    }
+
+    /// The bunker and the vault that the wallet names.
+    pub(crate) fn addresses(&self) -> sdp_intents_client::bunker::BunkerAddresses {
+        self.addresses
     }
 
     pub(crate) fn execution(&self) -> Execution {
@@ -100,7 +106,7 @@ pub(crate) async fn resolve(
     let lane = sdp_intents_client::bunker::Lane::try_from(lane.unwrap_or(0))
         .map_err(|_| ServiceError::invalid_request("wallet.lane is 0 to 7"))?;
     let identity = bunker::identity(service, address).await?;
-    crate::bunker::configure_request(request, &identity.owner, identity.maximum)?;
+    crate::bunker::configure_request(request, &identity.addresses.vault(), identity.maximum)?;
 
     if let Execution::Relay { relay: Relay::LocalKora } = execution {
         let relay = service
@@ -118,6 +124,7 @@ pub(crate) async fn resolve(
 
     Ok(Some(Signer {
         owner_key: identity.owner_key,
+        addresses: identity.addresses,
         execution,
         nonces: identity.nonces,
         lane,

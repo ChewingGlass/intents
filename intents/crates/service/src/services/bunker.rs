@@ -21,19 +21,22 @@ use crate::owner_signature::{OwnerKey, SignedText};
 use crate::wallets::Execution;
 use crate::Service;
 
-/// The owner's bunker: its account, its vault, and each lane's nonce. Before `open` it has no
-/// lanes, because `open` seeds the epoch with the newest slot hash.
-pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
-    let owner = address(Some(&json!(owner)), "owner")?;
-    let addresses = bunker::addresses(&owner).map_err(refused)?;
-    let lookup = bunker::wallet_lookup_address(&addresses.vault).map_err(refused)?;
-    let found = service.chain.accounts(&[addresses.bunker, lookup], Freshness::Live).await?;
+/// A bunker and one of its vaults: the owner, each lane's nonce, and whether the vault's wallet is
+/// registered. `query` may name the vault's index as `vault=<index>`, and the default vault is 0.
+/// Before `open` the bunker has no owner and no lanes, because `open` seeds the epoch with the
+/// newest slot hash.
+pub async fn of(service: &Service, bunker: &str, query: Option<&str>) -> Result<Value, ServiceError> {
+    let bunker = address(Some(&json!(bunker)), "bunker")?;
+    let addresses = bunker::BunkerAddresses::of(bunker, vault_index(query)?).map_err(refused)?;
+    let lookup = bunker::wallet_lookup_address(&addresses.vault()).map_err(refused)?;
+    let found = service.chain.accounts(&[addresses.bunker(), lookup], Freshness::Live).await?;
     let [account, lookup] = found.as_slice() else {
         return Err(refused("the RPC returned another account count"));
     };
-    let nonces = account
-        .as_ref()
-        .map(|account| bunker::nonces(&account.data).ok_or_else(|| refused("the bunker's account is not a bunker")))
+    let account = account.as_ref().filter(|account| account.owner == bunker::BUNKER_PROGRAM);
+    let data = account.map(|account| account.data.as_slice());
+    let nonces = data
+        .map(|data| bunker::nonces(data).ok_or_else(|| refused("the bunker's account is not a bunker")))
         .transpose()?;
     let lanes: Vec<Value> = nonces
         .iter()
@@ -43,21 +46,83 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
                 .map(|lane| json!({ "lane": lane.get(), "nonce": nonces.lane_nonce(lane).text() }))
         })
         .collect();
+    let book = sdp_intents_registry_client::labels_address(&addresses.vault(), "")
+        .map_err(|error| refused(error.to_string()))?;
+    let maximum = data
+        .map(|data| bunker::bunker_maximum(data).ok_or_else(|| refused("the bunker's message lifetime is invalid")))
+        .transpose()?
+        .unwrap_or(bunker::MessageAge::DEFAULT);
+    let registered = lookup.as_ref().is_some_and(|lookup| {
+        lookup.owner == bunker::BUNKER_PROGRAM
+            && bunker::wallet_lookup_vault(&lookup.data).and_then(Result::ok) == Some(addresses)
+    });
 
     Ok(json!({
-        "owner": base58(&owner),
-        "bunker": base58(&addresses.bunker),
-        "vault": base58(&addresses.vault),
-        "book": base58(&sdp_intents_registry_client::labels_address(&addresses.vault, "").map_err(|error| refused(error.to_string()))?),
-        "maxMessageAgeSeconds": account.as_ref().map(|account| bunker::bunker_maximum(&account.data).ok_or_else(|| refused("the bunker's message lifetime is invalid"))).transpose()?.unwrap_or(bunker::MessageAge::DEFAULT).seconds(),
+        "bunker": base58(&addresses.bunker()),
+        "vault": base58(&addresses.vault()),
+        "vaultIndex": addresses.vault_index(),
+        "owner": data.and_then(bunker::bunker_owner).map(|owner| base58(&owner)),
+        "ownerKind": data.and_then(bunker::bunker_owner_kind).map(|kind| kind.get()),
+        "createKey": data.and_then(bunker::bunker_create_key).map(|key| base58(&key)),
+        "book": base58(&book),
+        "maxMessageAgeSeconds": maximum.seconds(),
         "opened": account.is_some(),
         "lanes": lanes,
         "epochNonce": nonces.map(|nonces| nonces.epoch_nonce().text()),
-        "scope": account.as_ref().map(|account| scope_json(&account.data)).transpose()?,
-        "walletRegistered": lookup.as_ref().is_some_and(|lookup| lookup.owner == bunker::BUNKER_PROGRAM
-            && bunker::wallet_lookup_owner(&lookup.data) == Some(owner)),
+        "scope": data.map(scope_json).transpose()?,
+        "walletRegistered": registered,
         "relay": service.bunker_relay.as_ref().map(|relay| relay.quote()),
     }))
+}
+
+/// The vault's index that `query` names as `vault=<index>`, or the default vault's.
+fn vault_index(query: Option<&str>) -> Result<u8, ServiceError> {
+    let named = query.into_iter().flat_map(|query| query.split('&')).find_map(|pair| pair.strip_prefix("vault="));
+
+    named.map_or(Ok(bunker::DEFAULT_VAULT_INDEX), |index| {
+        index.parse().map_err(|_| ServiceError::invalid_request("vault is a vault index from 0 to 255"))
+    })
+}
+
+/// The bunkers that the key account of `owner` of `kind` lists, and that `owner` still owns. A
+/// bunker stays in the list of its old owner until `set_owner` moves it, so each bunker's owner is
+/// read again.
+pub async fn of_owner(service: &Service, owner: &str, query: Option<&str>) -> Result<Value, ServiceError> {
+    let owner = address(Some(&json!(owner)), "owner")?;
+    let named = query.into_iter().flat_map(|query| query.split('&')).find_map(|pair| pair.strip_prefix("kind="));
+    let kind = named
+        .map_or(Ok(0), str::parse::<u8>)
+        .ok()
+        .and_then(|kind| bunker::OwnerKind::try_from(kind).ok())
+        .ok_or_else(|| ServiceError::invalid_request("kind is 0 for Ed25519 or 1 for ML-DSA-44"))?;
+    let key_account = bunker::key_account_address(kind, &owner).map_err(refused)?;
+    let found = service.chain.accounts(&[key_account], Freshness::Live).await?.into_iter().next().flatten();
+    let Some(key_account) = found.filter(|account| account.owner == bunker::BUNKER_PROGRAM) else {
+        return Ok(json!({ "owner": base58(&owner), "bunkers": [] }));
+    };
+
+    let listed = bunker::owned_bunkers(&key_account.data, kind)
+        .map_err(|error| refused(format!("the owner's key account does not list bunkers: {error:?}")))?;
+    let accounts = service.chain.accounts(listed, Freshness::Live).await?;
+    let owned = listed
+        .iter()
+        .zip(&accounts)
+        .filter_map(|(bunker, account)| {
+            let data = &account.as_ref().filter(|account| account.owner == bunker::BUNKER_PROGRAM)?.data;
+            let owns = bunker::bunker_owner(data) == Some(owner) && bunker::bunker_owner_kind(data) == Some(kind);
+
+            owns.then(|| owned_json(*bunker, data))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    Ok(json!({ "owner": base58(&owner), "bunkers": owned }))
+}
+
+fn owned_json(bunker: Address, data: &[u8]) -> Result<Value, ServiceError> {
+    let vault = bunker::BunkerAddresses::of(bunker, bunker::DEFAULT_VAULT_INDEX).map_err(refused)?.vault();
+    let create_key = bunker::bunker_create_key(data).ok_or_else(|| refused("the bunker's account is not a bunker"))?;
+
+    Ok(json!({ "bunker": base58(&bunker), "vault": base58(&vault), "createKey": base58(&create_key) }))
 }
 
 /// The scope's mode and its entries by name, in the bunker's key order.
@@ -76,11 +141,10 @@ fn scope_json(data: &[u8]) -> Result<Value, ServiceError> {
 /// Bunker requests use the vault's book and fund rent from the vault unless another payer is explicit.
 pub(crate) fn configure_request(
     request: &mut crate::requests::plan::PlanRequest,
-    owner: &Address,
+    vault: &Address,
     maximum: bunker::MessageAge,
 ) -> Result<(), ServiceError> {
-    let vault = bunker::addresses(owner).map_err(refused)?.vault;
-    let book = sdp_intents_registry_client::labels_address(&vault, "").map_err(|error| refused(error.to_string()))?;
+    let book = sdp_intents_registry_client::labels_address(vault, "").map_err(|error| refused(error.to_string()))?;
     let options = request.options.get_or_insert_default();
     // The default leaves room for a text to start `CLOCK_SKEW_SECONDS` early, or half the
     // maximum when that is shorter, so the default is never zero.
@@ -92,12 +156,12 @@ pub(crate) fn configure_request(
     }
 
     request.labels.get_or_insert_with(|| base58(&book));
-    request.payers.get_or_insert_default().rent.get_or_insert_with(|| base58(&vault));
+    request.payers.get_or_insert_default().rent.get_or_insert_with(|| base58(vault));
 
     Ok(())
 }
 
-/// The text that the owner signs for `plan`, whose signer input is the vault of the owner's bunker,
+/// The text that the owner signs for `plan`, whose signer input is the vault that the wallet names,
 /// and the bunker's call that runs it. The text states the cluster that `request` names, or the
 /// service's cluster, which the bunker program's build names.
 pub(crate) async fn text_step(
@@ -107,12 +171,13 @@ pub(crate) async fn text_step(
     request: &crate::requests::plan::PlanRequest,
 ) -> Result<TextStep, ServiceError> {
     let owner = signer.owner();
-    let addresses = bunker::addresses(owner).map_err(refused)?;
+    let addresses = signer.addresses();
     let issued_at = now(service).await?.saturating_sub(bunker::CLOCK_SKEW_SECONDS);
     let nonce = signer.nonces().lane_nonce(signer.lane());
     let cluster = request.cluster.as_deref().unwrap_or(&service.cluster);
     let state = BunkerState {
         owner,
+        addresses,
         owner_kind: signer.owner_key().kind(),
         nonces: Some(signer.nonces()),
         lane: signer.lane(),
@@ -147,7 +212,7 @@ pub(crate) async fn text_step(
                     .ok_or_else(|| refused("the relay fee has no associated token account"))
             };
             Some(bunker::RelayTokenAccounts {
-                source: ata(&addresses.vault)?,
+                source: ata(&addresses.vault())?,
                 destination: ata(&fee.recipient)?,
                 token_program: mint.owner,
             })
@@ -166,7 +231,7 @@ pub(crate) async fn text_step(
             "signer": base58(owner),
             "text": call.text,
             "reviewMessage": review,
-            "bunker": { "account": base58(&addresses.bunker), "vault": base58(&addresses.vault), "lane": nonce.lane.get(), "nonce": nonce.text() },
+            "bunker": { "account": base58(&addresses.bunker()), "vault": base58(&addresses.vault()), "vaultIndex": addresses.vault_index(), "lane": nonce.lane.get(), "nonce": nonce.text() },
             "display": plan.intents.iter().map(|intent| intent.display.clone()).collect::<Vec<_>>(),
             "guarantees": plan.intents.iter().map(|intent| intent.guarantees.clone()).collect::<Vec<_>>(),
             "keptOutputs": plan
@@ -405,6 +470,84 @@ mod tests {
             ])
         );
         assert_eq!(signed.json["transaction"]["presigned"], json!([]));
+    }
+
+    fn answer(accounts: &[Option<Vec<u8>>]) -> Value {
+        use base64::Engine as _;
+
+        let account = |data: &Option<Vec<u8>>| {
+            data.as_ref().map(|data| {
+                let data = base64::engine::general_purpose::STANDARD.encode(data);
+
+                json!({ "lamports": 1, "data": [data, "base64"], "owner": base58(&bunker::BUNKER_PROGRAM), "executable": false, "rentEpoch": 0 })
+            })
+        };
+
+        json!({ "context": { "slot": 5 }, "value": accounts.iter().map(account).collect::<Vec<_>>() })
+    }
+
+    fn bunker_data(owner: &Address, create_key: &Address) -> Vec<u8> {
+        bunker::BunkerHeaderV1::new(owner, bunker::OwnerKind::Ed25519, create_key).account_data(&[]).unwrap()
+    }
+
+    /// The owner's bunkers are the ones that its key account lists and that still name it as their
+    /// owner. A bunker that moved to another owner and a closed bunker are left out.
+    #[tokio::test]
+    async fn an_owner_lists_only_the_bunkers_that_it_still_owns() {
+        use solana_rpc_client_api::request::RpcRequest;
+
+        let (owner, other) = (Address([3; 32]), Address([8; 32]));
+        let keys = [Address([4; 32]), Address([5; 32]), Address([6; 32])];
+        let bunkers = keys.map(|key| bunker::bunker_address(&key).unwrap());
+        let list =
+            [&bunker::OwnerKeyHeaderV1::new(0).to_bytes()[..], &bunkers.map(|bunker| bunker.0).concat()].concat();
+        let mocks = [
+            (RpcRequest::GetMultipleAccounts, answer(&[Some(list)])),
+            (
+                RpcRequest::GetMultipleAccounts,
+                answer(&[Some(bunker_data(&owner, &keys[0])), Some(bunker_data(&other, &keys[1])), None]),
+            ),
+        ];
+        let service = crate::tests::service_with(mocks.into_iter().collect());
+
+        let listed = of_owner(&service, &base58(&owner), Some("kind=0")).await.unwrap();
+        let vault = bunker::BunkerAddresses::opened_by(&keys[0]).unwrap().vault();
+        assert_eq!(
+            listed["bunkers"],
+            json!([{ "bunker": base58(&bunkers[0]), "vault": base58(&vault), "createKey": base58(&keys[0]) }])
+        );
+        assert!(of_owner(&service, &base58(&owner), Some("kind=2")).await.is_err());
+    }
+
+    /// An owner with no key account owns no bunker.
+    #[tokio::test]
+    async fn an_owner_without_a_key_account_lists_no_bunker() {
+        use solana_rpc_client_api::request::RpcRequest;
+
+        let mocks = [(RpcRequest::GetMultipleAccounts, answer(&[None]))];
+        let service = crate::tests::service_with(mocks.into_iter().collect());
+
+        let listed = of_owner(&service, &base58(&Address([3; 32])), None).await.unwrap();
+        assert_eq!(listed["bunkers"], json!([]));
+    }
+
+    /// The bunker's state names its owner and create key, and the vault of the index in the query.
+    #[tokio::test]
+    async fn a_bunker_names_its_owner_and_the_vault_of_the_index() {
+        use solana_rpc_client_api::request::RpcRequest;
+
+        let (owner, create_key) = (Address([3; 32]), Address([4; 32]));
+        let bunker_address = bunker::bunker_address(&create_key).unwrap();
+        let mocks = [(RpcRequest::GetMultipleAccounts, answer(&[Some(bunker_data(&owner, &create_key)), None]))];
+        let service = crate::tests::service_with(mocks.into_iter().collect());
+
+        let state = of(&service, &base58(&bunker_address), Some("vault=2")).await.unwrap();
+        let vault = bunker::BunkerAddresses::of(bunker_address, 2).unwrap().vault();
+        assert_eq!(state["vault"], json!(base58(&vault)));
+        assert_eq!((state["vaultIndex"].clone(), state["owner"].clone()), (json!(2), json!(base58(&owner))));
+        assert_eq!(state["createKey"], json!(base58(&create_key)));
+        assert_eq!(state["walletRegistered"], json!(false));
+        assert!(vault_index(Some("vault=256")).is_err());
     }
 
     /// A call whose instructions need a key that it names as no new signer is refused.

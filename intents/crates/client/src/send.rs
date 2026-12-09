@@ -194,15 +194,15 @@ mod tests {
 
     const APPROVED: [u8; 64] = [4; 64];
 
-    /// The execute of `owner`'s bunker with the approved signature, which `fee_payer` and
-    /// `mint` sign, as an instruction of `program`.
-    fn execute(program: Address, owner: &Address, fee_payer: &Keypair, mint: &Keypair) -> Instruction {
-        let bunker = crate::bunker::addresses(owner).unwrap();
+    /// The execute of the default vault of `create_key`'s bunker with the approved signature, which
+    /// `fee_payer` and `mint` sign, as an instruction of `program`.
+    fn execute(program: Address, create_key: &Address, fee_payer: &Keypair, mint: &Keypair) -> Instruction {
+        let bunker = crate::bunker::BunkerAddresses::opened_by(create_key).unwrap();
         let meta = |address: Address, role| sdp_intents_planner::AccountMeta { address, role };
         let readonly = |address: Address| meta(address, sdp_intents_spec::AccountRole::Readonly);
         let accounts = vec![
-            meta(bunker.bunker, sdp_intents_spec::AccountRole::Writable),
-            meta(bunker.vault, sdp_intents_spec::AccountRole::Writable),
+            meta(bunker.bunker(), sdp_intents_spec::AccountRole::Writable),
+            meta(bunker.vault(), sdp_intents_spec::AccountRole::Writable),
             readonly(Address([6; 32])),
             readonly(crate::bunker::BUNKER_PROGRAM),
             readonly(crate::bunker::BUNKER_PROGRAM),
@@ -210,10 +210,12 @@ mod tests {
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];
         let discriminator = sdp_intents_registry_client::instruction_discriminator("execute");
-        let (no_fee, invocation, start, lane, nonce, envelope) = ([0], [1, 0, 0, 0, 1], [0; 8], [0], [0; 32], [0; 4]);
+        let (vault_index, no_fee) = ([0], [0]);
+        let (invocation, start, lane, nonce, envelope) = ([1, 0, 0, 0, 1], [0; 8], [0], [0; 32], [0; 4]);
         let (in_args, kind, length) = ([0], [0], [64, 0, 0, 0]);
         let data = [
             &discriminator[..],
+            &vault_index,
             &no_fee,
             &invocation,
             &start,
@@ -241,17 +243,19 @@ mod tests {
         WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap()
     }
 
-    fn launch(program: Address, owner: &Address, fee_payer: &Keypair, mint: &Keypair) -> WireMessage {
-        message(fee_payer, vec![execute(program, owner, fee_payer, mint)])
+    fn launch(program: Address, create_key: &Address, fee_payer: &Keypair, mint: &Keypair) -> WireMessage {
+        message(fee_payer, vec![execute(program, create_key, fee_payer, mint)])
     }
 
-    /// The new mint signs the owner's launch. A transaction of another program, another owner's
-    /// execute, a key that the transaction does not need, and the fee payer's key are refused.
+    /// The new mint signs the launch from the approved vault. A transaction of another program,
+    /// another vault's execute, a key that the transaction does not need, and the fee payer's key are
+    /// refused.
     #[test]
     fn a_new_key_signs_only_the_owners_relay_that_needs_it() {
         let (fee_payer, mint, other) = (Keypair::new(), Keypair::new(), Keypair::new());
         let owner = Address([3; 32]);
-        let approved = ApprovedText { owner, signature: OwnerSignatureBuf::new(0, APPROVED.to_vec()) };
+        let vault = crate::bunker::BunkerAddresses::opened_by(&owner).unwrap().vault();
+        let approved = ApprovedText { owner, vault, signature: OwnerSignatureBuf::new(0, APPROVED.to_vec()) };
         let relayed = launch(crate::bunker::BUNKER_PROGRAM, &owner, &fee_payer, &mint);
 
         let signed = sign_new_accounts(&relayed, &[&mint], &approved).unwrap();

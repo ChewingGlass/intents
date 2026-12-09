@@ -3,6 +3,8 @@ import type {
   BunkerAddresses,
   BunkerRelayStep,
   LandedIntentOutputs,
+  OwnedBunker,
+  OwnedBunkersStep,
   OwnerMessages,
   OwnerReviewStep,
   OwnerSignature,
@@ -188,14 +190,47 @@ export function parseLanded(value: unknown): LandedIntentOutputs[] {
   throw new VerifyError("badOutput", "the verifier returned invalid landed outputs");
 }
 
+function vaultIndex(value: unknown): value is number {
+  return position(value) && value <= 255;
+}
+
+function bunkerAddresses(value: unknown): value is BunkerAddresses {
+  return (
+    record(value) &&
+    typeof value.bunker === "string" &&
+    vaultIndex(value.vaultIndex) &&
+    typeof value.vault === "string"
+  );
+}
+
 export function parseBunker(value: unknown): BunkerAddresses {
   const response = answer(value);
 
-  if (typeof response.bunker === "string" && typeof response.vault === "string") {
-    return { bunker: response.bunker, vault: response.vault };
+  if (bunkerAddresses(response)) {
+    return { bunker: response.bunker, vaultIndex: response.vaultIndex, vault: response.vault };
   }
 
   throw new VerifyError("badOutput", "the verifier returned invalid bunker addresses");
+}
+
+export function parseOwnedBunkers(value: unknown): OwnedBunkersStep {
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const owned = (entry: unknown): entry is OwnedBunker =>
+    bunkerAddresses(entry) && typeof Reflect.get(entry, "createKey") === "string";
+  if (Array.isArray(response.bunkers) && response.bunkers.every(owned)) {
+    return {
+      bunkers: response.bunkers.map((entry) => ({
+        bunker: entry.bunker,
+        vaultIndex: entry.vaultIndex,
+        vault: entry.vault,
+        createKey: entry.createKey,
+      })),
+    };
+  }
+
+  throw new VerifyError("badOutput", "the verifier returned an invalid list of bunkers");
 }
 
 export function parseBunkerRelay(value: unknown): BunkerRelayStep {
@@ -206,9 +241,10 @@ export function parseBunkerRelay(value: unknown): BunkerRelayStep {
   if (relay === null) return { relay };
   if (
     record(relay) &&
-    typeof relay.bunker === "string" &&
-    typeof relay.vault === "string" &&
+    bunkerAddresses(relay) &&
     (relay.openOwner === null || typeof relay.openOwner === "string") &&
+    (relay.openCreateKey === null || typeof relay.openCreateKey === "string") &&
+    (relay.openOwner === null) === (relay.openCreateKey === null) &&
     typeof relay.feePayer === "string" &&
     (relay.signature === null || typeof relay.signature === "string") &&
     (relay.signatureBuffer === null || typeof relay.signatureBuffer === "string") &&
@@ -219,8 +255,10 @@ export function parseBunkerRelay(value: unknown): BunkerRelayStep {
     return {
       relay: {
         bunker: relay.bunker,
+        vaultIndex: relay.vaultIndex,
         vault: relay.vault,
         openOwner: relay.openOwner,
+        openCreateKey: relay.openCreateKey,
         feePayer: relay.feePayer,
         coSigners: relay.coSigners,
         signature: relay.signature,

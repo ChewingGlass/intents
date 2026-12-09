@@ -19,7 +19,8 @@ pub(crate) struct SendRequest {
     pub allowed_signers: Option<Vec<Address>>,
     #[serde(default, deserialize_with = "labels")]
     pub labels: Option<Address>,
-    /// The owner's signature of a bunker's text, which a relay with co-signers must carry.
+    /// The owner's signature of a bunker's text and the vault that runs it, which a relay with
+    /// co-signers must carry.
     #[serde(default, rename = "bunkerText", deserialize_with = "bunker_text")]
     pub bunker_text: Option<ApprovedText>,
 }
@@ -28,6 +29,8 @@ pub(crate) struct SendRequest {
 struct BunkerText {
     #[serde(deserialize_with = "super::address")]
     owner: Address,
+    #[serde(deserialize_with = "super::address")]
+    vault: Address,
     signature: String,
 }
 
@@ -85,7 +88,9 @@ fn allowed_signers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<
 
 fn bunker_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<ApprovedText>, D::Error> {
     Option::<BunkerText>::deserialize(deserializer)?
-        .map(|text| Ok(ApprovedText { owner: text.owner, signature: owner_signature(&text.signature)? }))
+        .map(|text| {
+            Ok(ApprovedText { owner: text.owner, vault: text.vault, signature: owner_signature(&text.signature)? })
+        })
         .transpose()
 }
 
