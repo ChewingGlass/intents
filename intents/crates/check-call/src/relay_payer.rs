@@ -23,7 +23,7 @@ pub fn misplaced_fee_payer(instruction: &Instruction, fee_payer: &Address) -> Op
 }
 
 /// The accounts where a relay program takes the transaction's payer: the payer of a bunker's
-/// `open`, `register_wallet` and `register_key`, the writer of a signature buffer, the payee of a
+/// `open` and `register_key`, the writer of a signature buffer, the payee of a
 /// paid execute, and the fee payer of each `begin_inner_intent`, which funds the intent scratch
 /// account. A private execute also takes the ring's payer, the first of the pool's accounts.
 fn payer_slots(instruction: &Instruction) -> Vec<usize> {
@@ -35,7 +35,6 @@ fn payer_slots(instruction: &Instruction) -> Vec<usize> {
     match instruction.program {
         BUNKER_PROGRAM
             if discriminator("open")
-                || discriminator("register_wallet")
                 || discriminator("register_key")
                 || discriminator("write_signature_buffer")
                 || discriminator("close_signature_buffer") =>
@@ -79,19 +78,12 @@ pub struct RelayShape {
     pub steps: &'static [&'static [&'static str]],
 }
 
-pub const RELAY_SHAPES: [RelayShape; 4] = [
-    RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"], &["register_wallet", "execute"]] },
+pub const RELAY_SHAPES: [RelayShape; 5] = [
+    RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"]] },
+    RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"], &["execute"]] },
     RelayShape {
         program: BUNKER_PROGRAM,
-        steps: &[&[
-            "register_wallet",
-            "configure",
-            "cancel",
-            "scope",
-            "execute",
-            "write_signature_buffer",
-            "close_signature_buffer",
-        ]],
+        steps: &[&["configure", "cancel", "scope", "execute", "write_signature_buffer", "close_signature_buffer"]],
     },
     RelayShape { program: BUNKER_PROGRAM, steps: &[&["register_key"], &["register_key"], &["register_key"]] },
     RelayShape {

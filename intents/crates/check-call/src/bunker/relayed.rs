@@ -184,7 +184,7 @@ mod tests {
     use sdp_intents_planner::AccountMeta;
     use sdp_intents_spec::AccountRole;
 
-    use super::super::{wallet_registration, BunkerOpen, OwnerKind, SignedOpen, TextSignature, WalletRegistration};
+    use super::super::{open_instruction, BunkerOpen, OwnerKind, SignedOpen, TextSignature};
     use super::*;
 
     const PAYER: Address = Address([2; 32]);
@@ -195,7 +195,7 @@ mod tests {
         let signed = SignedOpen { kind: OwnerKind::Ed25519, signature: TextSignature::ed25519_text(&signature) };
         let open = BunkerOpen { create_key: CREATE_KEY, owner: Address([3; 32]), signed };
 
-        wallet_registration(&PAYER, &WalletRegistration::Open(open)).unwrap().remove(0)
+        open_instruction(&PAYER, &open).unwrap()
     }
 
     /// An unpaid execute of `vault` at `vault_index`, with the owner's signature in its args.

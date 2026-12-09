@@ -39,8 +39,8 @@ pub use signature_buffer::{
     SignedTransactions,
 };
 pub use wallet::{
-    bunker_create_key, bunker_maximum, bunker_owner, bunker_owner_kind, wallet_lookup_address, wallet_lookup_vault,
-    wallet_registration, wallet_registration_transaction, WalletRegistration, WALLET_LOOKUP_SEED,
+    bunker_create_key, bunker_maximum, bunker_owner, bunker_owner_kind, open_transaction, wallet_lookup_address,
+    wallet_lookup_vault, WALLET_LOOKUP_SEED,
 };
 
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedLabels, Transaction, REGISTRY_PROGRAM};
@@ -57,7 +57,7 @@ pub use sdp_intents_owner_schemes::{
 use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};
 
-pub use sdp_intents_bunker_text::BUNKER_PROGRAM;
+pub use sdp_intents_bunker_text::{BUNKER_PROGRAM, DEFAULT_VAULT_INDEX};
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// The name of the bunker's account type, whose Anchor discriminator starts its data.
 pub const BUNKER_ACCOUNT: &str = "BunkerV1";
@@ -280,9 +280,10 @@ pub struct BunkerOpen<'a> {
 /// The position of the create key in an `open`'s accounts, after the payer.
 pub const OPEN_CREATE_KEY: usize = 1;
 
-/// `open` also labels the vault `my vault` in the vault's own book, through the registry, and adds
-/// the bunker to the owner's key account, which it creates for an Ed25519 owner.
-fn open_instruction(payer: &Address, open: &BunkerOpen<'_>) -> Result<Instruction, String> {
+/// `open` also labels the default vault in the vault's own book, through the registry, creates the
+/// vault's wallet lookup, and adds the bunker to the owner's key account, which it creates for an
+/// Ed25519 owner.
+pub fn open_instruction(payer: &Address, open: &BunkerOpen<'_>) -> Result<Instruction, String> {
     let addresses = BunkerAddresses::opened_by(&open.create_key)?;
     let book = labels_address(&addresses.vault, "").map_err(text)?;
     let key_account = key_account_address(open.signed.kind, &open.owner)?;
@@ -305,6 +306,7 @@ fn open_instruction(payer: &Address, open: &BunkerOpen<'_>) -> Result<Instructio
             meta(book, AccountRole::Writable),
             meta(REGISTRY_PROGRAM, AccountRole::Readonly),
             meta(key_account, AccountRole::Writable),
+            meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Writable),
         ],
         data: data.concat(),
     })
