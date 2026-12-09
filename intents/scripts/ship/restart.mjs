@@ -23,9 +23,10 @@ const SERVICE = "127.0.0.1:8790";
 const RELAY_FEE = "5000";
 const READY_MS = 120_000;
 
-/// The PIDs that listen on `port`, from `ss -ltnpH`.
+/// The PIDs that listen on `port`, from `ss -ltnpH`. The path is absolute, because a command named
+/// `ss` earlier on the `PATH` is not iproute2.
 function listeners(port) {
-  const lines = execFileSync("ss", ["-ltnpH", `sport = :${port}`], { encoding: "utf8" });
+  const lines = execFileSync("/usr/bin/ss", ["-ltnpH", `sport = :${port}`], { encoding: "utf8" });
   return [...new Set([...lines.matchAll(/pid=(\d+)/g)].map(([, pid]) => Number(pid)))];
 }
 
