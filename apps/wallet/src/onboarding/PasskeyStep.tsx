@@ -5,18 +5,21 @@ import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { useMutation } from "@tanstack/react-query";
 
+import { describeUnknown } from "@/devnet/errors";
+import type { VaultFailure } from "@/devnet/passkey-vault/failure";
 import { enrollOwnerKey, forgetOwnerKey, type OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { vaultFailureMessage } from "@/onboarding/vault-failure-message";
 
 /// Creates the passkey for the key of `mnemonic`. The parent drops the mnemonic once it hears
-/// `onEnrolled`.
+/// `onEnrolled`. A rotation passes its own `enroll`, which keeps the key that signs today.
 export function PasskeyStep(props: {
   mnemonic: Mnemonic;
   onEnrolled: (enrolled: OwnerKeyEnrolled) => void;
+  enroll?: (mnemonic: Mnemonic) => Promise<OwnerKeyEnrolled | VaultFailure>;
 }) {
   const enrolling = useMutation({
     mutationFn: async () => {
-      const result = await enrollOwnerKey(props.mnemonic);
+      const result = await (props.enroll ?? enrollOwnerKey)(props.mnemonic);
       if (result.kind === "enrolled") props.onEnrolled(result);
 
       return result;
@@ -52,6 +55,15 @@ export function PasskeyStep(props: {
               Remove the stored key
             </Button>
           )}
+        </Alert.Root>
+      )}
+      {enrolling.isError && (
+        <Alert.Root tone="danger">
+          <RiErrorWarningFill aria-hidden />
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <Alert.Title>No passkey was created</Alert.Title>
+            <Alert.Description>{describeUnknown(enrolling.error)}</Alert.Description>
+          </div>
         </Alert.Root>
       )}
       <Button

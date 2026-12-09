@@ -56,7 +56,7 @@ export function CreateFlow({ onDone }: { onDone: () => void }) {
   );
 }
 
-function WritePhrase(props: { mnemonic: Mnemonic; onSaved: () => void }) {
+export function WritePhrase(props: { mnemonic: Mnemonic; onSaved: () => void }) {
   const [saved, setSaved] = useState(false);
 
   return (

@@ -1,4 +1,6 @@
+import { RiAlertFill } from "@remixicon/react";
 import { type BunkerScope, SCOPE_MODES, type ScopeMode } from "@sdp/intents-client/service";
+import { Alert } from "@solana/ui/alert";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
@@ -15,6 +17,13 @@ import {
   submitScopeChange,
   useBunkerScope,
 } from "@/devnet/scope";
+import {
+  describeScopeWarning,
+  SCOPE_STANDING_LABEL,
+  scopeEntriesOf,
+  scopeStanding,
+  scopeWarnings,
+} from "@/devnet/scope-standing";
 import { useSession } from "@/devnet/session-context";
 import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
@@ -65,6 +74,8 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   }
 
   const mode = MODE[scope.mode];
+  const permitted = scopeEntriesOf(scope);
+  const warnings = scopeWarnings(permitted);
   const busy = submitting.isPending || confirming.isPending;
   const error = submitting.error ?? confirming.error;
   const change: Change = (edit) => {
@@ -78,8 +89,15 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
         <div className="flex items-center gap-2xs">
           <Card.Description>Mode</Card.Description>
           <Badge tone={mode.tone}>{SCOPE_MODE_LABEL[scope.mode]}</Badge>
+          <Badge tone="neutral">{SCOPE_STANDING_LABEL[scopeStanding(permitted)]}</Badge>
         </div>
         <Card.Description>{mode.detail}</Card.Description>
+        {warnings.map((warning) => (
+          <Alert.Root key={warning.kind} tone="warning">
+            <RiAlertFill aria-hidden />
+            <Alert.Description>{describeScopeWarning(warning)}</Alert.Description>
+          </Alert.Root>
+        ))}
         <ScopeEntries scope={scope} busy={busy} change={change} />
         {(scope.mode === "open" || scope.mode === "scoped") && (
           <AddEntry busy={busy} change={change} />

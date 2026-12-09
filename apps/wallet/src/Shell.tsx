@@ -8,6 +8,8 @@ import {
   RiFilter3Fill,
   RiFilter3Line,
   RiForbidLine,
+  RiKey2Fill,
+  RiKey2Line,
   RiLogoutBoxRLine,
   RiShieldKeyholeFill,
   RiShieldKeyholeLine,
@@ -37,12 +39,14 @@ const WalletIcon = icon(RiWallet3Line, RiWallet3Fill);
 const ContactsIcon = icon(RiContactsBook3Line, RiContactsBook3Fill);
 const TeamIcon = icon(RiTeamLine, RiTeamFill);
 const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
+const KeyIcon = icon(RiKey2Line, RiKey2Fill);
 const RegistryIcon = icon(RiBookOpenLine, RiBookOpenFill);
 
 export type Route =
   | { page: "wallet" }
   | { page: "contacts" }
   | { page: "scope" }
+  | { page: "rotation" }
   | { page: "join" }
   | { page: "multisig"; address: string };
 
@@ -54,7 +58,13 @@ export function routeOf(hash: string): Route | null {
   if (hash.startsWith("#ms-"))
     return { page: "multisig", address: decodeURIComponent(hash.slice(4)) };
 
-  if (hash === "#wallet" || hash === "#contacts" || hash === "#scope" || hash === "#join")
+  if (
+    hash === "#wallet" ||
+    hash === "#contacts" ||
+    hash === "#scope" ||
+    hash === "#rotation" ||
+    hash === "#join"
+  )
     return { page: hash.slice(1) } as Route;
   return null;
 }
@@ -145,6 +155,10 @@ export function AppSidebar(props: SidebarProps) {
                 {SCOPE_MODE_LABEL[props.scopeMode]}
               </Badge>
             )}
+          </Sidebar.Item>
+          <Sidebar.Item href="#rotation" selected={is({ page: "rotation" })}>
+            <KeyIcon />
+            Owner key
           </Sidebar.Item>
         </Sidebar.Group>
 

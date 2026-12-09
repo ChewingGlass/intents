@@ -54,7 +54,7 @@ export function RestoreFlow({ onDone }: { onDone: () => void }) {
   );
 }
 
-function EnterPhrase({ onEntered }: { onEntered: (mnemonic: Mnemonic) => void }) {
+export function EnterPhrase({ onEntered }: { onEntered: (mnemonic: Mnemonic) => void }) {
   const [text, setText] = useState("");
   const count = wordsIn(text);
   const invalid = count >= WORD_COUNT && !isValidMnemonic(text);
