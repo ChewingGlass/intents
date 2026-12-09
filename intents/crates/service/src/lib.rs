@@ -22,11 +22,12 @@
 //! | `/v1/intents/prover/*` | The Privacy Rings prover's API | The answer of the service's prover (`--prover`) |
 //! | `GET /v1/labels/{organization}/{name}` | | An organization's labels list, which suggests input values |
 //! | `GET /v1/labels/book/{owner}` | | A user's book, whose labels the user's messages print (`DESIGN.md`, 4.5) |
-//! | `GET /v1/bunker/{owner}` | | The owner's bunker, its vault, its book, and its nonce |
+//! | `GET /v1/bunkers/{bunker}?vault=` | | The bunker's owner and create key, the vault of the index, its book, and its nonces |
+//! | `GET /v1/owners/{owner}/bunkers?kind=` | | The bunkers that the owner's key account lists and that still name the owner |
 //! | `GET /v1/wallets/{vault}/history?before=&limit=` | | The vault's landed transactions, newest first, each intent with the text that its owner signed |
 //! | `POST /v1/wallets/{vault}/settings` | `kind: prepare` or `submit` | Owner-signed maximum message lifetime |
 //! | `POST /v1/wallets/{vault}/cancel` | `kind: prepare` or `submit` | Owner-signed cancel of every unsent text, or of one lane's |
-//! | `POST /v1/wallets` | `{ type: "bunker", owner, execution?, payers? }` | The wallet and its setup transaction or submission signature |
+//! | `POST /v1/wallets` | `{ type: "bunker", createKey, owner, execution?, payers?, signature?, messageBytes?, createKeySignature? }` | The open text, the open's transaction, or the relay's signature of the open |
 //! | `POST /v1/owner-keys` | `{ ownerKind: 1, owner, publicKey }` | `{ owner, keyAccount, signature }` of the key account that Kora registered or continued. `signature` is `null` when the account was complete, and a 409 `ownerKeyDiffers` refuses an account with another key |
 //! | `/v1/bunker/private/*` | A bunker owner's private spends, with the `private-bunker` feature | See `private_bunker` |
 //!
