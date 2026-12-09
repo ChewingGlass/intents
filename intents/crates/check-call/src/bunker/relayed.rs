@@ -11,7 +11,7 @@ use super::compact::{length_prefixed, SignatureSource};
 use super::execute_accounts::{
     BUNKER, PAYMENT_MINT, PAYMENT_RECIPIENT, SIGNATURE_BUFFER, TOKEN_DESTINATION, TOKEN_PROGRAM, TOKEN_SOURCE, VAULT,
 };
-use super::{addresses, OwnerSignatureBuf, RelayTokenAccounts, BUNKER_PROGRAM, SYSTEM_PROGRAM};
+use super::{BunkerAddresses, OwnerSignatureBuf, RelayTokenAccounts, BUNKER_PROGRAM, OPEN_CREATE_KEY, SYSTEM_PROGRAM};
 
 /// The bunker that the execute runs, its payment, and the owner's signature that ends its data.
 /// `unsigned_len` is where the owner's envelope and signature start in the execute's data.
@@ -20,6 +20,7 @@ pub struct RelayedCall {
     pub open: Option<RelayedOpen>,
     pub bunker: Address,
     pub vault: Address,
+    pub vault_index: u8,
     pub payment: Option<RelayedPayment>,
     pub signature: RelayedSignature,
     pub unsigned_len: usize,
@@ -33,10 +34,12 @@ pub enum RelayedSignature {
     Buffer { buffer: Address },
 }
 
-/// An `open` of the executed bunker, by the account that pays for it.
+/// An `open` of the executed bunker, by the account that pays for it. The create key signs it and
+/// seeds the bunker's address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelayedOpen {
     pub payer: Address,
+    pub create_key: Address,
     pub owner: Address,
 }
 
@@ -50,7 +53,7 @@ pub struct RelayedPayment {
 }
 
 impl RelayedCall {
-    /// An `open` must open the bunker that the execute runs.
+    /// An `open` must open the bunker and the vault that the execute runs.
     pub fn parse(transaction: &Transaction) -> Result<Self, String> {
         let instructions: Vec<&Instruction> =
             transaction.instructions.iter().filter(|instruction| !instruction.is_budget()).collect();
@@ -70,17 +73,22 @@ impl RelayedCall {
         }
 
         if let Some(open) = &open {
-            let opened = addresses(&open.owner)?;
+            let opened = BunkerAddresses::opened_by(&open.create_key)?;
 
             if opened.bunker != bunker || opened.vault != vault {
                 return Err("the open must belong to the executed bunker".to_owned());
             }
         }
 
-        let fee_option = execute
+        let args = execute
             .data
             .strip_prefix(&instruction_discriminator("execute")[..])
             .ok_or("the instruction is no bunker execute")?;
+        let (&vault_index, fee_option) = args.split_first().ok_or("the execute has no vault index")?;
+        if BunkerAddresses::of(bunker, vault_index)?.vault != vault {
+            return Err("the execute's vault is not the vault of its index".to_owned());
+        }
+
         let relay_fee = match fee_option.split_first() {
             Some((0, _)) => None,
             Some((1, amount)) => Some(amount.first_chunk::<8>().map(|amount| u64::from_le_bytes(*amount))),
@@ -112,7 +120,7 @@ impl RelayedCall {
             }
         };
 
-        let fixed = if payment.is_some() { 17 } else { 9 };
+        let fixed = if payment.is_some() { 18 } else { 10 };
         let unsigned_len = signed_tail_start(&execute.data, fixed)?;
         let (_, source) =
             execute.data.get(unsigned_len..).and_then(length_prefixed).ok_or("the execute's envelope is truncated")?;
@@ -123,12 +131,12 @@ impl RelayedCall {
             },
         };
 
-        Ok(Self { open, bunker, vault, payment, signature, unsigned_len })
+        Ok(Self { open, bunker, vault, vault_index, payment, signature, unsigned_len })
     }
 }
 
-/// Where the owner's envelope starts: after the discriminator and the fee option (`fixed`), the invocation,
-/// the start, the lane, and the nonce.
+/// Where the owner's envelope starts: after the discriminator, the vault's index and the fee option
+/// (`fixed`), the invocation, the start, the lane, and the nonce.
 fn signed_tail_start(data: &[u8], fixed: usize) -> Result<usize, String> {
     let invocation =
         data.get(fixed..).and_then(|rest| rest.first_chunk::<4>()).ok_or("the execute has no invocation")?;
@@ -155,7 +163,7 @@ fn owner_signature(tail: &[u8]) -> Result<OwnerSignatureBuf, String> {
 }
 
 /// `open` with the owner, its kind, then the owner's envelope and signature as its data, paid by its
-/// first account.
+/// first account and signed by the create key after it.
 fn read_open(open: &Instruction) -> Result<RelayedOpen, String> {
     let refused = || "only a bunker open may precede the execute".to_owned();
     let args = open.data.strip_prefix(&instruction_discriminator("open")[..]).ok_or_else(refused)?;
@@ -163,9 +171,89 @@ fn read_open(open: &Instruction) -> Result<RelayedOpen, String> {
     let (_kind, signed) = rest.split_first().ok_or_else(refused)?;
     owner_signature(signed).map_err(|_| refused())?;
     let payer = open.accounts.first().map(|meta| meta.address);
+    let create_key = open.accounts.get(OPEN_CREATE_KEY).filter(|meta| meta.role.signer()).map(|meta| meta.address);
 
-    match (open.program == BUNKER_PROGRAM, payer) {
-        (true, Some(payer)) => Ok(RelayedOpen { payer, owner: Address(*owner) }),
+    match (open.program == BUNKER_PROGRAM, payer, create_key) {
+        (true, Some(payer), Some(create_key)) => Ok(RelayedOpen { payer, create_key, owner: Address(*owner) }),
         _ => Err(refused()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sdp_intents_planner::AccountMeta;
+    use sdp_intents_spec::AccountRole;
+
+    use super::super::{wallet_registration, BunkerOpen, OwnerKind, SignedOpen, TextSignature, WalletRegistration};
+    use super::*;
+
+    const PAYER: Address = Address([2; 32]);
+    const CREATE_KEY: Address = Address([5; 32]);
+
+    fn open() -> Instruction {
+        let signature = [7; 64];
+        let signed = SignedOpen { kind: OwnerKind::Ed25519, signature: TextSignature::ed25519_text(&signature) };
+        let open = BunkerOpen { create_key: CREATE_KEY, owner: Address([3; 32]), signed };
+
+        wallet_registration(&PAYER, &WalletRegistration::Open(open)).unwrap().remove(0)
+    }
+
+    /// An unpaid execute of `vault` at `vault_index`, with the owner's signature in its args.
+    fn execute(addresses: &BunkerAddresses) -> Instruction {
+        let fixed = [addresses.bunker, addresses.vault, Address([6; 32]), BUNKER_PROGRAM, BUNKER_PROGRAM];
+        let signed = TextSignature::unsigned().execute_tail().unwrap();
+        let data = [
+            &instruction_discriminator("execute")[..],
+            &[addresses.vault_index, 0],
+            &[1, 0, 0, 0, 9],
+            &[0; 8],
+            &[0],
+            &[0; 32],
+            &signed,
+        ];
+
+        Instruction {
+            program: BUNKER_PROGRAM,
+            accounts: fixed.map(|address| AccountMeta { address, role: AccountRole::Writable }).to_vec(),
+            data: data.concat(),
+        }
+    }
+
+    fn relayed(instructions: Vec<Instruction>) -> Result<RelayedCall, String> {
+        RelayedCall::parse(&Transaction {
+            fee_payer: PAYER,
+            instructions,
+            budget: sdp_intents_planner::Budget {
+                compute_unit_limit: 0,
+                loaded_accounts_data_size_limit: 0,
+                heap_size: 0,
+            },
+            priority_fee_lamports: 0,
+        })
+    }
+
+    /// The open names its create key, and the execute after it must run the default vault of the
+    /// bunker that the create key derives.
+    #[test]
+    fn an_open_belongs_to_the_bunker_of_its_create_key() {
+        let opened = BunkerAddresses::opened_by(&CREATE_KEY).unwrap();
+        let call = relayed(vec![open(), execute(&opened)]).unwrap();
+
+        assert_eq!(call.open.map(|open| open.create_key), Some(CREATE_KEY));
+        assert_eq!((call.bunker, call.vault, call.vault_index), (opened.bunker, opened.vault, 0));
+        assert_eq!(call.unsigned_len, 8 + 2 + 5 + 8 + 1 + 32);
+
+        let other = BunkerAddresses::of(opened.bunker, 1).unwrap();
+        assert!(relayed(vec![open(), execute(&other)]).is_err());
+        assert_eq!(relayed(vec![execute(&other)]).map(|call| call.vault_index), Ok(1));
+    }
+
+    /// An execute whose vault is not the vault of its index for its bunker is refused.
+    #[test]
+    fn an_execute_names_the_vault_of_its_index() {
+        let mut wrong = execute(&BunkerAddresses::opened_by(&CREATE_KEY).unwrap());
+        wrong.data[8] = 2;
+
+        assert!(relayed(vec![wrong]).is_err());
     }
 }

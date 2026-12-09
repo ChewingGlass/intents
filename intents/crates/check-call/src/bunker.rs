@@ -28,7 +28,9 @@ mod wallet;
 pub use compact::{
     compact_invocation, compact_payload, execute_accounts, CompactPayload, SignatureSource, SignedArguments,
 };
-pub use owner_key::{owner_key_address, register_key_transaction, stored_public_key};
+pub use owner_key::{
+    key_account_address, owned_bunkers, owner_key_address, register_key_transaction, stored_public_key,
+};
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment, RelayedSignature};
 pub use sdp_intents_bunker_text::{stored_key_owner, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout};
 pub use signature_buffer::{
@@ -37,8 +39,8 @@ pub use signature_buffer::{
     SignedTransactions,
 };
 pub use wallet::{
-    bunker_maximum, bunker_owner, bunker_owner_kind, wallet_lookup_address, wallet_lookup_owner, wallet_registration,
-    wallet_registration_transaction, WALLET_LOOKUP_SEED,
+    bunker_create_key, bunker_maximum, bunker_owner, bunker_owner_kind, wallet_lookup_address, wallet_lookup_vault,
+    wallet_registration, wallet_registration_transaction, WalletRegistration, WALLET_LOOKUP_SEED,
 };
 
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedLabels, Transaction, REGISTRY_PROGRAM};
@@ -82,25 +84,53 @@ pub(crate) const fn verify_units(kind: OwnerKind) -> u32 {
 }
 const HEAP_SIZE: u32 = 64 * 1024;
 
-/// The bunker's account, which holds its owner and nonce, and its vault, which holds the funds.
+/// The bunker's account, which holds its owner and nonce, and one of its vaults, which holds the
+/// funds. No address derives from the owner, so the owner can change. Only the constructors make
+/// one, so the vault is always the vault of the bunker at the index.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BunkerAddresses {
-    pub bunker: Address,
-    pub vault: Address,
+    bunker: Address,
+    vault_index: u8,
+    vault: Address,
 }
 
-pub fn addresses(owner: &Address) -> Result<BunkerAddresses, String> {
-    let program = solana_address::Address::new_from_array(BUNKER_PROGRAM.0);
-    let find = |seed: &[u8]| {
-        solana_address::Address::try_find_program_address(&[seed, &owner.0], &program)
-            .map(|(address, _)| Address(address.to_bytes()))
-            .ok_or_else(|| "the bunker has no program address".to_owned())
-    };
+impl BunkerAddresses {
+    /// The default vault of the bunker that `create_key` opens.
+    pub fn opened_by(create_key: &Address) -> Result<Self, String> {
+        Self::of(bunker_address(create_key)?, sdp_intents_bunker_text::DEFAULT_VAULT_INDEX)
+    }
 
-    Ok(BunkerAddresses {
-        bunker: find(sdp_intents_bunker_text::BUNKER_SEED)?,
-        vault: find(sdp_intents_bunker_text::BUNKER_VAULT_SEED)?,
-    })
+    /// The vault of `bunker` at `vault_index`.
+    pub fn of(bunker: Address, vault_index: u8) -> Result<Self, String> {
+        let seeds = sdp_intents_bunker_text::vault_seeds(&bunker, &vault_index);
+        let vault = program_address(&seeds).ok_or("the vault has no program address")?;
+
+        Ok(Self { bunker, vault_index, vault })
+    }
+
+    pub fn bunker(&self) -> Address {
+        self.bunker
+    }
+
+    pub fn vault_index(&self) -> u8 {
+        self.vault_index
+    }
+
+    pub fn vault(&self) -> Address {
+        self.vault
+    }
+}
+
+/// The bunker that `create_key` opens.
+pub fn bunker_address(create_key: &Address) -> Result<Address, String> {
+    program_address(&sdp_intents_bunker_text::bunker_seeds(create_key))
+        .ok_or_else(|| "the bunker has no program address".to_owned())
+}
+
+fn program_address(seeds: &[&[u8]]) -> Option<Address> {
+    let program = solana_address::Address::new_from_array(BUNKER_PROGRAM.0);
+
+    solana_address::Address::try_find_program_address(seeds, &program).map(|(address, _)| Address(address.to_bytes()))
 }
 
 /// The nonces that a bunker's account holds, or `None` when the bytes are not a bunker's.
@@ -124,6 +154,8 @@ pub struct BunkerCall {
 /// The state of the owner's bunker that the call depends on.
 pub struct BunkerState<'a> {
     pub owner: &'a Address,
+    /// The bunker and the vault that runs the call.
+    pub addresses: BunkerAddresses,
     /// The kind that the bunker's account records (`bunker_owner_kind`).
     pub owner_kind: OwnerKind,
     /// The nonces, or `None` when the bunker has no account yet. A bunker opens in its own
@@ -154,7 +186,7 @@ impl BunkerCall {
         tokens: Option<&RelayTokenAccounts>,
     ) -> Result<Self, String> {
         let [intent] = plan.intents.as_slice() else { return Err("a bunker runs one intent".to_owned()) };
-        let addresses = addresses(state.owner)?;
+        let addresses = state.addresses;
         refuse_foreign_book(intent.labels.as_ref(), &addresses.vault)?;
         let extra = intent
             .message_accounts
@@ -188,7 +220,14 @@ impl BunkerCall {
             .map_err(|_| "the message exceeds the wallet's maximum message lifetime")?;
         let nonce =
             state.nonces.ok_or("the bunker is not open: send its open transaction first")?.lane_nonce(state.lane);
-        let suffix = sdp_intents_bunker_text::bunker_message_suffix(state.cluster, &nonce, window, rent.as_ref(), fee);
+        let suffix = sdp_intents_bunker_text::bunker_message_suffix(
+            state.cluster,
+            &addresses.vault,
+            &nonce,
+            window,
+            rent.as_ref(),
+            fee,
+        );
 
         let text = format!("{}{suffix}", intent.text);
 
@@ -213,9 +252,10 @@ impl BunkerCall {
     }
 }
 
-/// The text that `owner` signs to open its bunker on `cluster`.
-pub fn open_text(owner: &Address, cluster: &str) -> Result<String, String> {
-    let addresses = addresses(owner)?;
+/// The text that the owner signs to open the bunker of `create_key` on `cluster`. It names the
+/// bunker and its default vault.
+pub fn open_text(create_key: &Address, cluster: &str) -> Result<String, String> {
+    let addresses = BunkerAddresses::opened_by(create_key)?;
 
     Ok(sdp_intents_bunker_text::bunker_open_text(cluster, &addresses.bunker, &addresses.vault))
 }
@@ -228,28 +268,45 @@ pub struct SignedOpen<'a> {
     pub signature: TextSignature<'a>,
 }
 
-/// `open` also labels the vault `my vault` in the vault's own book, through the registry.
-fn open_instruction(
-    payer: &Address,
-    owner: &Address,
-    addresses: &BunkerAddresses,
-    open: &SignedOpen<'_>,
-) -> Result<Instruction, String> {
+/// An `open` of the bunker of `create_key` for `owner`. The create key signs the transaction, and
+/// the owner signs the open text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BunkerOpen<'a> {
+    pub create_key: Address,
+    pub owner: Address,
+    pub signed: SignedOpen<'a>,
+}
+
+/// The position of the create key in an `open`'s accounts, after the payer.
+pub const OPEN_CREATE_KEY: usize = 1;
+
+/// `open` also labels the vault `my vault` in the vault's own book, through the registry, and adds
+/// the bunker to the owner's key account, which it creates for an Ed25519 owner.
+fn open_instruction(payer: &Address, open: &BunkerOpen<'_>) -> Result<Instruction, String> {
+    let addresses = BunkerAddresses::opened_by(&open.create_key)?;
     let book = labels_address(&addresses.vault, "").map_err(text)?;
+    let key_account = key_account_address(open.signed.kind, &open.owner)?;
+    let data = [
+        &instruction_discriminator("open")[..],
+        &open.owner.0,
+        &[open.signed.kind.get()],
+        &open.signed.signature.tail()?,
+    ];
 
     Ok(Instruction {
         program: BUNKER_PROGRAM,
         accounts: vec![
             meta(*payer, AccountRole::WritableSigner),
+            meta(open.create_key, AccountRole::ReadonlySigner),
             meta(addresses.bunker, AccountRole::Writable),
             meta(SYSTEM_PROGRAM, AccountRole::Readonly),
             meta(SLOT_HASHES, AccountRole::Readonly),
             meta(addresses.vault, AccountRole::Readonly),
             meta(book, AccountRole::Writable),
             meta(REGISTRY_PROGRAM, AccountRole::Readonly),
-            owner_key_account(open.kind, owner)?,
+            meta(key_account, AccountRole::Writable),
         ],
-        data: [&instruction_discriminator("open")[..], &owner.0, &[open.kind.get()], &open.signature.tail()?].concat(),
+        data: data.concat(),
     })
 }
 
@@ -292,6 +349,7 @@ fn execute_instruction(
         accounts: fixed.into_iter().chain(payment).chain(check.accounts).collect(),
         data: [
             &instruction_discriminator("execute")[..],
+            &[addresses.vault_index],
             &relay_fee,
             &vec_bytes(&invocation)?,
             &signed.issued_at.to_le_bytes(),
@@ -456,6 +514,30 @@ pub(crate) fn vec_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bunker is the bunker program's address of `bunker` and the create key, and each vault is
+    /// its address of `vault`, the bunker and the index.
+    #[test]
+    fn the_addresses_derive_from_the_create_key_and_the_index() {
+        let program = solana_address::Address::new_from_array(BUNKER_PROGRAM.0);
+        let find =
+            |seeds: &[&[u8]]| Address(solana_address::Address::find_program_address(seeds, &program).0.to_bytes());
+        let bunker = find(&[b"bunker", &[5; 32]]);
+
+        let opened = BunkerAddresses::opened_by(&Address([5; 32])).unwrap();
+        assert_eq!((opened.bunker(), opened.vault_index()), (bunker, 0));
+        assert_eq!(opened.vault(), find(&[b"vault", &bunker.0, &[0]]));
+        assert_eq!(BunkerAddresses::of(bunker, 7).unwrap().vault(), find(&[b"vault", &bunker.0, &[7]]));
+    }
+
+    /// The open text names the bunker of the create key and its default vault.
+    #[test]
+    fn the_open_text_names_the_bunker_of_the_create_key() {
+        let opened = BunkerAddresses::opened_by(&Address([5; 32])).unwrap();
+        let expected = sdp_intents_bunker_text::bunker_open_text("devnet", &opened.bunker, &opened.vault);
+
+        assert_eq!(open_text(&Address([5; 32]), "devnet"), Ok(expected));
+    }
 
     #[test]
     fn the_slot_hashes_address_is_the_sysvar() {

@@ -1,8 +1,10 @@
-//! The key account of an owner whose kind stores its key, as a client reads it. The bunker owns it
-//! at the PDA of `"owner-key"`, the kind and the owner, which is the SHA-256 of the key.
+//! The key account of an owner, as a client reads it. The bunker owns it at the PDA of
+//! `"owner-key"`, the kind and the owner, which is an Ed25519 key or the SHA-256 of a stored key.
+//! After the key, it lists the bunkers of the owner ([`owned_bunkers`]).
 
+pub use sdp_intents_bunker_text::owned_bunkers;
 use sdp_intents_bunker_text::{stored_key_owner, OwnerKey, OwnerKeyError, OwnerKeyLayout, OWNER_KEY_SEED};
-use sdp_intents_owner_schemes::StoredKeyScheme;
+use sdp_intents_owner_schemes::{OwnerKind, StoredKeyScheme};
 use sdp_intents_planner::{Budget, Instruction, Transaction};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
@@ -17,9 +19,15 @@ const REGISTER_KEY_LOADED_DATA: u32 = 4 * 1024 * 1024;
 const REGISTER_KEY_UNITS: u32 = 1_400_000;
 
 pub fn owner_key_address<S: StoredKeyScheme>(owner: &Address) -> Result<Address, String> {
+    key_account_address(S::KIND.try_into().map_err(|_| "the scheme names no owner kind")?, owner)
+}
+
+/// The key account of `owner` of `kind`, which lists the owner's bunkers. `open` creates it for an
+/// Ed25519 owner, whose key it does not store.
+pub fn key_account_address(kind: OwnerKind, owner: &Address) -> Result<Address, String> {
     let program = solana_address::Address::new_from_array(BUNKER_PROGRAM.0);
 
-    solana_address::Address::try_find_program_address(&[OWNER_KEY_SEED, &[S::KIND], &owner.0], &program)
+    solana_address::Address::try_find_program_address(&[OWNER_KEY_SEED, &[kind.get()], &owner.0], &program)
         .map(|(address, _)| Address(address.to_bytes()))
         .ok_or_else(|| "the owner's key account has no program address".to_owned())
 }
@@ -84,6 +92,9 @@ mod tests {
         let (expected, _) = solana_address::Address::find_program_address(&[b"owner-key", &[1], &[7; 32]], &program);
 
         assert_eq!(owner_key_address::<MlDsa44>(&owner), Ok(Address(expected.to_bytes())));
+
+        let (ed25519, _) = solana_address::Address::find_program_address(&[b"owner-key", &[0], &[7; 32]], &program);
+        assert_eq!(key_account_address(OwnerKind::Ed25519, &owner), Ok(Address(ed25519.to_bytes())));
     }
 
     /// The first call carries the key, and the two calls after it grow the account to its full
