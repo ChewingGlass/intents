@@ -189,6 +189,19 @@ describe("lookups of a withdrawal", () => {
     expect(checked(read(stated, context), context).problems).toEqual({});
   });
 
+  it("names the shares that the vault does not hold", async () => {
+    const found = await lookedUp(WITHDRAW, answering([]));
+    const context = { ...found, wallet: { ...found.wallet, holdings: testWallet().holdings } };
+
+    expect(checked(read(WITHDRAW, context), context).problems.shares).toBe(
+      "you hold no Kamino USDC shares"
+    );
+    const one = "withdraw 1 shares from kamino lend usdc";
+    expect(checked(read(one, context), context).problems.shares).toBe(
+      "you hold no Kamino USDC shares"
+    );
+  });
+
   it("keeps the lookups of other values out of date", async () => {
     const context = await lookedUp(WITHDRAW, answering([]));
     const other = "withdraw all shares from kamino lend sol";

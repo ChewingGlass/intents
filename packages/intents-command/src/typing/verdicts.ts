@@ -46,6 +46,7 @@ const INTERNAL: { pattern: RegExp; why: string }[] = [
     why: "names a unit check",
   },
   { pattern: /applies check \d+ does not hold/, why: "names an implementation's check by index" },
+  { pattern: /all needs a held token/, why: "does not name the token" },
 ];
 
 /// A label that is an input's key, such as `minOut` or `read:quote`, and no words of the command.

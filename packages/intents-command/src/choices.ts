@@ -116,17 +116,21 @@ function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
   return unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
 }
 
-/// The holding that an amount counts, once the slot of its mint or a lookup names one.
-export function amountHolding(step: SlotStep, slot: SlotContext): Holding | undefined {
+/// The mint of an amount, once the slot of its mint or a lookup names one.
+export function amountMint(step: SlotStep, slot: SlotContext): string | undefined {
   const unit = step.type.unit;
   if (unit === null || !("mint" in unit)) return undefined;
 
   const input = referencedInput(unit.mint);
   const typed = input === null ? "" : (slot.values[input] ?? "");
-  const mint =
-    input === null || typed === ""
-      ? lookedUp(slot, unit.mint)
-      : resolvedValue(choicesFor(mintStep(input), slot), typed);
+  return input === null || typed === ""
+    ? lookedUp(slot, unit.mint)
+    : resolvedValue(choicesFor(mintStep(input), slot), typed);
+}
+
+/// The holding that an amount counts, once the slot of its mint or a lookup names one.
+export function amountHolding(step: SlotStep, slot: SlotContext): Holding | undefined {
+  const mint = amountMint(step, slot);
   return slot.acting.holdings.find((holding) => holding.mint === mint);
 }
 

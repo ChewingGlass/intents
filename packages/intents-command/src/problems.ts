@@ -3,11 +3,14 @@
 // refuses, a failed lookup of an input left out, and a required slot left empty. Each problem is
 // keyed by its slot, and a nested command's by `<intent key>/<key>`.
 
+import { short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
-import { roleOf, words } from "#/model/inputs";
+import { referencedInput, roleOf, words } from "#/model/inputs";
+import { labelsOfKind } from "#/model/offered";
 import {
   amountHolding,
+  amountMint,
   choicesFor,
   knownMints,
   namesAddress,
@@ -45,7 +48,7 @@ export function baseUnits(amount: string, decimals: number): bigint | null {
 
 /// Why `all` counts no holding: the lookup that names the mint is loading or failed, or the acting
 /// address holds none of it. A lookup whose inputs the command does not hold yet is no problem yet.
-function allProblem(held: Holding | undefined, slot: SlotContext): string | null {
+function allProblem(held: Holding | undefined, step: SlotStep, slot: SlotContext): string | null {
   if (held !== undefined) return null;
 
   const reads = lookupReads(slot.action).map((read) => words(read.name));
@@ -58,20 +61,33 @@ function allProblem(held: Holding | undefined, slot: SlotContext): string | null
       return lookup.message;
     case "found":
     case undefined:
-      return "all needs a held token";
+      return unheldProblem(step, slot) ?? "all needs a held token";
   }
+}
+
+/// A sent amount of a mint that a lookup found and the acting address does not hold, such as the
+/// shares of a vault, names the mint.
+function unheldProblem(step: SlotStep, slot: SlotContext): string | null {
+  const { unit } = step.type;
+  const fromLookup = unit !== null && "mint" in unit && referencedInput(unit.mint) === null;
+  const mint = fromLookup ? amountMint(step, slot) : undefined;
+  if (mint === undefined) return null;
+
+  const name = labelsOfKind(slot.context.offered, "mint").get(mint) ?? short(mint);
+  return `you hold no ${name}`;
 }
 
 function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const spends = spendsAmount(slot.action, step.key);
   const held = amountHolding(step, slot);
   if (typed.toLowerCase() === "all")
-    return spends ? allProblem(held, slot) : "all is only for an amount that you send";
+    return spends ? allProblem(held, step, slot) : "all is only for an amount that you send";
   if (!DECIMAL.test(typed))
     return spends
       ? "an amount is a number, such as 1.5, or all"
       : "an amount is a number, such as 1.5";
-  if (held === undefined || !spends) return null;
+  if (!spends) return null;
+  if (held === undefined) return unheldProblem(step, slot);
 
   const wanted = baseUnits(typed, held.decimals);
   return wanted !== null && wanted > BigInt(held.units)
