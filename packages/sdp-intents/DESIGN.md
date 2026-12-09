@@ -3114,7 +3114,10 @@ reads them. The postconditions bound every value, whatever its source.
    economic bound, such as a `quote` output or an amount, is the exception. The person states it,
    and the client offers the read's output as a suggestion that the person accepts.
 2. `default`: the client fills the input and offers it as an option that the person can change. A
-   default is a literal or another input of the same type.
+   default is a literal or another input of the same type. The compiler also fills an input that an
+   intent leaves out with its default, so the service plans the intent. It does this only when the
+   implementation's message prints the input, or when the interface is a read. So the signer reads
+   each value that a default gives. An optional input that states `null` stays absent.
 3. `new`: the client makes a fresh key for the input. Only a signer address takes it.
 4. A signer without `new` is the person's own account.
 5. A read input that the interface leaves unbound is an option of the action, and takes the read

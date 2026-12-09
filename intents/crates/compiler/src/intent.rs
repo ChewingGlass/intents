@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use crate::borsh::encode;
 use crate::catalog::Catalog;
+use crate::defaults::{Defaults, StatedInput};
 use crate::diagnostic::{Code, Diagnostic, Report};
 use crate::envelope::{parse_json, read_kind, root};
 use crate::implementation::CompiledImplementation;
@@ -15,7 +16,7 @@ use crate::interface::CompiledInterface;
 use crate::limits;
 use crate::reader::{Node, Object, Sink};
 use crate::resolve::{read_implementation, read_interface, InterfaceMatch};
-use crate::scope::{Field, Schema};
+use crate::scope::Field;
 use crate::writer::{Pool, Writer};
 
 /// An intent in binary form, with the documents of the catalog that it names.
@@ -60,10 +61,11 @@ pub(crate) fn read_intent<'c>(
     }
 
     let inputs = object.required("inputs", sink);
-    let inputs = interface
-        .as_ref()
-        .zip(inputs)
-        .and_then(|(found, node)| read_inputs(&node, &found.interface.schema, catalog, sink));
+    let inputs = interface.as_ref().zip(inputs).and_then(|(found, node)| {
+        let documents = TargetDocuments { interface: found.interface, implementation };
+
+        read_inputs(&node, documents, catalog, sink)
+    });
     let options = object.field("options").map_or(Some(IntentOptions::default()), |node| read_options(&node, sink));
 
     let interface = interface?.interface;
@@ -100,41 +102,82 @@ fn check_implements(
     }
 }
 
-fn read_inputs(node: &Node<'_>, schema: &Schema, catalog: &Catalog, sink: &mut Sink) -> Option<Vec<Vec<u8>>> {
+/// The documents that an intent's inputs fill. The implementation is `None` when it does not resolve.
+#[derive(Clone, Copy)]
+struct TargetDocuments<'c> {
+    interface: &'c CompiledInterface,
+    implementation: Option<&'c CompiledImplementation>,
+}
+
+fn read_inputs(
+    node: &Node<'_>,
+    documents: TargetDocuments<'_>,
+    catalog: &Catalog,
+    sink: &mut Sink,
+) -> Option<Vec<Vec<u8>>> {
+    let fields = documents.interface.schema.inputs.as_slice();
     let mut object = node.object(sink)?;
-    let inputs: Vec<Option<Vec<u8>>> =
-        schema.inputs.iter().map(|field| read_input(&mut object, field, &node.pointer, catalog, sink)).collect();
+    let stated: Vec<StatedInput> = fields.iter().map(|field| read_input(&mut object, field, catalog, sink)).collect();
+
+    let defaults = documents
+        .implementation
+        .and_then(|implementation| Defaults::new(&documents.interface.bytes, &implementation.bytes, fields, &stated));
+
+    let inputs: Vec<Option<Vec<u8>>> = stated
+        .iter()
+        .zip(fields)
+        .zip(0u8..)
+        .map(|((input, field), index)| match input {
+            StatedInput::Stated(bytes) => Some(bytes.clone()),
+            StatedInput::Invalid => None,
+            StatedInput::Omitted => omitted_input(field, index, defaults.as_ref(), &node.pointer, sink),
+        })
+        .collect();
+
     object.finish(sink);
 
     inputs.into_iter().collect()
 }
 
-/// An optional input is `null` or left out when it is absent, and its borsh starts with the tag.
-fn read_input(
-    object: &mut Object<'_>,
+/// An optional input that states `null` is absent, and its borsh starts with the tag.
+fn read_input(object: &mut Object<'_>, field: &Field, catalog: &Catalog, sink: &mut Sink) -> StatedInput {
+    let optional = field.shape.optional;
+    let Some(value) = object.field(&field.name) else { return StatedInput::Omitted };
+
+    let bytes = match value.value.is_null() {
+        true if optional => Some(vec![0]),
+        _ if field.shape.value_type.base == BaseType::StatedIntent => read_stated_intent(&value, catalog, sink),
+        _ if optional => encode(&value, field.shape.value_type, sink).map(|bytes| [&[1], &bytes[..]].concat()),
+        _ => encode(&value, field.shape.value_type, sink),
+    };
+
+    bytes.map_or(StatedInput::Invalid, StatedInput::Stated)
+}
+
+/// An input that the intent leaves out takes its default, else it is absent when it is optional.
+fn omitted_input(
     field: &Field,
+    index: u8,
+    defaults: Option<&Defaults<'_>>,
     pointer: &str,
-    catalog: &Catalog,
     sink: &mut Sink,
 ) -> Option<Vec<u8>> {
-    let optional = field.shape.optional;
-    let value = object.field(&field.name).filter(|value| !(optional && value.value.is_null()));
-
-    match value {
-        Some(value) if field.shape.value_type.base == BaseType::StatedIntent => {
-            read_stated_intent(&value, catalog, sink)
-        }
-        Some(value) if optional => {
-            encode(&value, field.shape.value_type, sink).map(|bytes| [&[1], &bytes[..]].concat())
-        }
-        Some(value) => encode(&value, field.shape.value_type, sink),
-        None if optional => Some(vec![0]),
-        None => {
-            sink.push(Diagnostic::new(Code::MissingKey, pointer, format!("missing the input `{}`", field.name)));
-
-            None
-        }
+    if let Some(bytes) = defaults.and_then(|defaults| defaults.fill(index)) {
+        return Some(bytes);
     }
+
+    if field.shape.optional {
+        return Some(vec![0]);
+    }
+
+    let missing = Diagnostic::new(Code::MissingKey, pointer, format!("missing the input `{}`", field.name));
+    let missing = match defaults.is_some_and(|defaults| defaults.has_unprinted_default(index)) {
+        true => missing.help("the implementation's message does not print the input, so its default does not apply"),
+        false => missing,
+    };
+    sink.push(missing);
+
+    None
 }
 
 /// A stated intent is an intent's `interface`, `implementation`, `inputs`, and `options`, which

@@ -23,23 +23,30 @@ pub(crate) fn organization_address() -> Address {
     sdp_intents_registry_client::organization_address(ORGANIZATION).unwrap()
 }
 
-/// A chain that holds the clock and the organization account, as the registry lays it out: the
-/// discriminator, the authority, the name's hash, the name's length, and the name in 64 bytes.
+/// A chain that holds the clock and the account of the organization that publishes every test
+/// document.
 pub(crate) fn chain() -> AccountMap {
-    let name = ORGANIZATION.as_bytes();
+    chain_of(ORGANIZATION)
+}
+
+/// A chain that holds the clock and the account of `organization`, as the registry lays it out:
+/// the discriminator, the authority, the name's hash, the name's length, and the name in 64 bytes.
+pub(crate) fn chain_of(organization: &str) -> AccountMap {
+    let name = organization.as_bytes();
     let data = [
         &sdp_intents_registry_client::ORGANIZATION_DISCRIMINATOR[..],
         &[0; 32],
-        &sdp_intents_registry_client::name_hash(ORGANIZATION),
+        &sdp_intents_registry_client::name_hash(organization),
         &[u8::try_from(name.len()).unwrap()],
         name,
         &vec![0; 64usize.saturating_sub(name.len())],
     ]
     .concat();
     let account = Account { owner: sdp_intents_registry_client::REGISTRY_PROGRAM, lamports: 1, data };
+    let address = sdp_intents_registry_client::organization_address(organization).unwrap();
     let mut chain = AccountMap::default();
     let sysvars = [crate::programs::CLOCK_SYSVAR, sdp_intents_engine::RENT_SYSVAR];
-    chain.insert_fetched(&[organization_address()], vec![Some(account)]);
+    chain.insert_fetched(&[address], vec![Some(account)]);
     chain.insert_fetched(&sysvars, vec![Some(clock()), Some(rent())]);
 
     chain
@@ -72,6 +79,11 @@ pub(crate) struct Compiled {
 }
 
 impl Compiled {
+    /// The documents of one intent, whose plan `payer` pays the fee and the rent of.
+    pub(crate) fn new(interface: Vec<u8>, implementation: Vec<u8>, intent: Vec<u8>, payer: Address) -> Self {
+        Self { interface, implementation, intent, payer, rent_payer: payer }
+    }
+
     pub(crate) fn documents(&self) -> IntentDocuments<'_> {
         IntentDocuments {
             interface: &self.interface,
