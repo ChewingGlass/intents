@@ -39,7 +39,7 @@ const TAB: Keystroke = { tab: true };
 const REFUSAL_LIST: OpenIssue = {
   issue: "I-5 no implementation applies, and the line lists each refusal",
   owner: "definitions",
-  kinds: ["notActionable"],
+  kinds: ["notActionable", "rawText"],
 };
 const UNIT_WORD: OpenIssue = {
   issue: "I-6 a unit word after an amount whose mint is an output fills the next slot",

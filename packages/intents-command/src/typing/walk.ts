@@ -21,6 +21,7 @@ import {
   lostUnit,
   notActionable,
   offTrack,
+  rawText,
   reached,
   refusedAll,
   silentEmpty,
@@ -208,6 +209,20 @@ class Walker {
           )
         : null;
     if (silent !== null) this.fail("silentMissing", silent);
+
+    const read = [
+      ...lines.map((line) => line.text),
+      ...(hint.header === null ? [] : [`${hint.header.label}: ${hint.header.hint}`]),
+      ...hint.items.map((item) => item.detail),
+      ...(this.session.preview.kind === "problem" ? [this.session.preview.message] : []),
+    ];
+    const keys = (parsed.action?.definition.inputs ?? []).map((input) => input.name);
+    const typed = wordsOf(this.text).map((word) => word.value);
+    const texts = [
+      ...read.map((text) => ({ text, why: rawText(text, keys) })),
+      ...hint.items.map((item) => ({ text: item.label, why: rawText(item.label, keys, typed) })),
+    ];
+    for (const { text, why } of texts) if (why !== null) this.fail("rawText", `"${text}" ${why}`);
 
     this.steps.push({
       key,

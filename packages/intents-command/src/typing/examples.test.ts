@@ -25,7 +25,16 @@ interface Known {
   misread?: true;
 }
 
+/// A quote row writes a quoted mint by its address (`fill/quote-reads.ts`, `quotedValue`), and names a
+/// position that no list labels by its whole address (`fill/provenance.ts`, `venues`).
+const RAW_QUOTE_ROWS: Known = {
+  issue: "a quote row names a mint and a position by their whole addresses",
+  failures: ["rawText"],
+};
+
 const KNOWN: Readonly<Record<string, Known>> = {
+  "chewing.glass/liquidity.collect #0": RAW_QUOTE_ROWS,
+  "chewing.glass/liquidity.remove #0": RAW_QUOTE_ROWS,
   "chewing.glass/vault.deposit #0": {
     issue: "min shares takes base units, because no read reports the share mint",
     failures: ["notPlanned"],

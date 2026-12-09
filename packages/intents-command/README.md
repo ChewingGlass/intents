@@ -80,6 +80,8 @@ of the wallet page, and the page's reads when the person rests. Each step record
 ghost text, the problem lines and the reads. A walk fails on a dead end, on a premature or
 unactionable problem, and on a finished command that does not plan. `verdicts.ts` holds these
 checks and the others, such as a header that hides a unit or a plan that leaves out a typed word.
+No problem line, header, row or preview may hold a raw address, an input key, a brace, a line of a
+program log, or doubled punctuation. A row may write back an address that the person typed.
 `actions.ts` holds the table.
 An entry's `open` names the known issues that its failures show, and an open issue that no longer
 shows fails the walk too.
