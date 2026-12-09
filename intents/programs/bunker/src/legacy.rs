@@ -4,12 +4,12 @@
 //! An old bunker sits at `PDA["bunker", owner]` and holds the owner at offset 0. The new layout keeps
 //! the `BunkerV1` discriminator, so [`LegacyBunker::parse`] knows an old bunker by its length and its
 //! address. The new header grows by a length that is not a multiple of [`SCOPE_ENTRY_LEN`], so no
-//! new bunker has the length of an old one. The migration writes the new bunker's address into the
-//! first reserved bytes of the old header, as `migrated_to`.
+//! new bunker has the length of an old one. The migration records its step in the first reserved
+//! bytes of the old header: the new bunker's address, then whether a token sweep ran.
 
 use anchor_lang::bytemuck::{self, Pod, Zeroable};
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_text::{MessageAge, ScopeEntry, SCOPE_ENTRY_LEN};
+use sdp_intents_bunker_text::{LegacyScopeMode, MessageAge, ScopeEntry, SCOPE_ENTRY_LEN};
 use sdp_intents_owner_schemes::OwnerKind;
 
 use crate::BunkerError;
@@ -22,13 +22,14 @@ pub(crate) const LEGACY_HEADER_LEN: usize = 400;
 pub(crate) const LEGACY_LOOKUP_LEN: usize = 48;
 const LEGACY_VERSION: u8 = 1;
 const LEGACY_LANES: usize = 8;
-const LEGACY_RESERVED_LEN: usize = 39;
-const LEGACY_BUNKER_SEED: &[u8] = b"bunker";
-const LEGACY_VAULT_SEED: &[u8] = b"vault";
-const LEGACY_LOOKUP_SEED: &[u8] = b"wallet";
+const LEGACY_RESERVED_LEN: usize = 38;
+pub(crate) const LEGACY_BUNKER_SEED: &[u8] = b"bunker";
+pub(crate) const LEGACY_VAULT_SEED: &[u8] = b"vault";
+pub(crate) const LEGACY_LOOKUP_SEED: &[u8] = b"wallet";
 
 /// The header of an old bunker after the discriminator, as main held it before create-key
-/// addresses. `migrated_to` was the first 32 of 71 reserved bytes, which main required to be zero.
+/// addresses. `migrated_to` and `swept` were the first 33 of 71 reserved bytes, which main required
+/// to be zero.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable)]
 pub(crate) struct LegacyBunkerHeader {
@@ -42,6 +43,7 @@ pub(crate) struct LegacyBunkerHeader {
     scope_mode: u8,
     max_message_age: [u8; 4],
     migrated_to: [u8; 32],
+    swept: u8,
     reserved: [u8; LEGACY_RESERVED_LEN],
 }
 
@@ -68,7 +70,8 @@ const _: () = {
     assert!(core::mem::offset_of!(LegacyBunkerHeader, scope_mode) == 324);
     assert!(core::mem::offset_of!(LegacyBunkerHeader, max_message_age) == 325);
     assert!(core::mem::offset_of!(LegacyBunkerHeader, migrated_to) == 329);
-    assert!(core::mem::offset_of!(LegacyBunkerHeader, reserved) == 361);
+    assert!(core::mem::offset_of!(LegacyBunkerHeader, swept) == 361);
+    assert!(core::mem::offset_of!(LegacyBunkerHeader, reserved) == 362);
     assert!(core::mem::size_of::<LegacyWalletLookupV1>() == LEGACY_LOOKUP_LEN - 8);
     assert!(core::mem::align_of::<LegacyWalletLookupV1>() == 1);
     assert!(core::mem::offset_of!(LegacyWalletLookupV1, version) == 0);
@@ -84,25 +87,33 @@ const _: () = {
     assert!(core::mem::offset_of!(ScopeEntry, name) == 34);
 };
 
-/// The scope modes of the old layout, by their stored byte.
+/// The migration's step for an old bunker, from `migrated_to` and `swept`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum LegacyScopeMode {
-    Open,
-    Scoped,
-    NarrowOnly,
-    Frozen,
+pub(crate) enum LegacyMigration {
+    NotMigrated,
+    /// `migrate_bunker` created the new bunker at this address.
+    Migrated(Address),
+    /// `migrate_vault_tokens` ran at least once for the new bunker at this address.
+    Swept(Address),
 }
 
-impl TryFrom<u8> for LegacyScopeMode {
-    type Error = LegacyError;
+impl LegacyMigration {
+    fn read(header: &LegacyBunkerHeader) -> core::result::Result<Self, LegacyError> {
+        let to = Address::new_from_array(header.migrated_to);
+        match (header.migrated_to == [0; 32], header.swept) {
+            (true, 0) => Ok(Self::NotMigrated),
+            (false, 0) => Ok(Self::Migrated(to)),
+            (false, 1) => Ok(Self::Swept(to)),
+            (true, _) | (false, _) => Err(LegacyError::BadHeader),
+        }
+    }
 
-    fn try_from(byte: u8) -> core::result::Result<Self, LegacyError> {
-        match byte {
-            0 => Ok(Self::Open),
-            1 => Ok(Self::Scoped),
-            2 => Ok(Self::NarrowOnly),
-            3 => Ok(Self::Frozen),
-            _ => Err(LegacyError::BadHeader),
+    /// A step only moves forward, and never to another new bunker. A sweep can repeat.
+    fn may_become(self, next: Self) -> bool {
+        match (self, next) {
+            (Self::NotMigrated, Self::Migrated(_)) => true,
+            (Self::Migrated(before) | Self::Swept(before), Self::Swept(after)) => before == after,
+            (Self::NotMigrated | Self::Migrated(_) | Self::Swept(_), _) => false,
         }
     }
 }
@@ -119,6 +130,8 @@ pub(crate) enum LegacyError {
     BadLength,
     /// The account is not at the address that its owner and bump derive.
     WrongAddress,
+    /// The migration is at another step, or names another new bunker.
+    WrongMigration,
 }
 
 impl From<LegacyError> for Error {
@@ -128,6 +141,7 @@ impl From<LegacyError> for Error {
                 BunkerError::WrongVersion.into()
             }
             LegacyError::WrongAddress => BunkerError::WrongAccount.into(),
+            LegacyError::WrongMigration => BunkerError::WrongMigration.into(),
         }
     }
 }
@@ -140,12 +154,13 @@ pub(crate) struct LegacyBunker<'a> {
     owner_kind: OwnerKind,
     scope_mode: LegacyScopeMode,
     maximum: MessageAge,
+    migration: LegacyMigration,
 }
 
 #[cfg(target_pointer_width = "64")]
-const _: () = assert!(core::mem::size_of::<LegacyBunker<'_>>() == 32);
+const _: () = assert!(core::mem::size_of::<LegacyBunker<'_>>() == 64);
 #[cfg(target_pointer_width = "32")]
-const _: () = assert!(core::mem::size_of::<LegacyBunker<'_>>() == 20);
+const _: () = assert!(core::mem::size_of::<LegacyBunker<'_>>() == 52);
 
 impl<'a> LegacyBunker<'a> {
     /// The old bunker that `data` holds at `address`. The `Accounts` struct checks the account's owner.
@@ -158,7 +173,8 @@ impl<'a> LegacyBunker<'a> {
 
         let header: &LegacyBunkerHeader = bytemuck::try_from_bytes(header).map_err(|_| LegacyError::NotLegacy)?;
         let owner_kind = OwnerKind::try_from(header.owner_kind).map_err(|_| LegacyError::BadHeader)?;
-        let scope_mode = LegacyScopeMode::try_from(header.scope_mode)?;
+        let scope_mode = LegacyScopeMode::try_from(header.scope_mode).map_err(|_| LegacyError::BadHeader)?;
+        let migration = LegacyMigration::read(header)?;
         let maximum =
             MessageAge::try_from(u32::from_le_bytes(header.max_message_age)).map_err(|_| LegacyError::BadHeader)?;
         if header.version != LEGACY_VERSION || header.reserved != [0; LEGACY_RESERVED_LEN] {
@@ -169,7 +185,7 @@ impl<'a> LegacyBunker<'a> {
         let seeds: [&[u8]; 3] = [LEGACY_BUNKER_SEED, &header.owner, core::slice::from_ref(&header.bump)];
         anchor_lang::cpi::verify_program_address(&seeds, &crate::ID, address).map_err(|_| LegacyError::WrongAddress)?;
 
-        Ok(Self { header, entries, owner_kind, scope_mode, maximum })
+        Ok(Self { header, entries, owner_kind, scope_mode, maximum, migration })
     }
 
     /// The Ed25519 key, or the SHA-256 of a stored ML-DSA-44 key.
@@ -194,9 +210,8 @@ impl<'a> LegacyBunker<'a> {
         self.maximum
     }
 
-    /// The new bunker that the migration created, or `None` before the migration.
-    pub(crate) fn migrated_to(&self) -> Option<Address> {
-        (self.header.migrated_to != [0; 32]).then(|| Address::new_from_array(self.header.migrated_to))
+    pub(crate) fn migration(&self) -> LegacyMigration {
+        self.migration
     }
 
     /// The old vault, at `PDA["vault", owner]`.
@@ -205,6 +220,28 @@ impl<'a> LegacyBunker<'a> {
 
         anchor_lang::cpi::create_program_address(&seeds, &crate::ID).map_err(|_| LegacyError::BadHeader)
     }
+}
+
+/// Moves the old bunker at `address` to the migration step `next`.
+pub(crate) fn record_migration(
+    address: &Address,
+    data: &mut [u8],
+    next: LegacyMigration,
+) -> core::result::Result<(), LegacyError> {
+    let current = LegacyBunker::parse(address, data)?.migration;
+    if !current.may_become(next) {
+        return Err(LegacyError::WrongMigration);
+    }
+
+    let header = data.get_mut(8..8 + LEGACY_HEADER_LEN).ok_or(LegacyError::NotLegacy)?;
+    let header: &mut LegacyBunkerHeader = bytemuck::try_from_bytes_mut(header).map_err(|_| LegacyError::NotLegacy)?;
+    (header.migrated_to, header.swept) = match next {
+        LegacyMigration::NotMigrated => ([0; 32], 0),
+        LegacyMigration::Migrated(to) => (to.to_bytes(), 0),
+        LegacyMigration::Swept(to) => (to.to_bytes(), 1),
+    };
+
+    Ok(())
 }
 
 /// The count and the entries after the header. Their length must hold exactly `count` entries.
@@ -219,19 +256,20 @@ fn entries(rest: &[u8]) -> core::result::Result<&[ScopeEntry], LegacyError> {
     Ok(entries)
 }
 
-/// An old wallet lookup of a [`LegacyBunker`]'s vault, at `PDA["wallet", vault]`.
+/// The proof that an account is the old wallet lookup of a [`LegacyBunker`]'s vault, at
+/// `PDA["wallet", vault]`. The migration only closes it, so it holds no values.
 #[derive(Clone, Copy)]
-pub(crate) struct LegacyWalletLookup<'a> {
-    stored: &'a LegacyWalletLookupV1,
+pub(crate) struct LegacyWalletLookup {
+    _parsed: (),
 }
 
-const _: () = assert!(core::mem::size_of::<LegacyWalletLookup<'_>>() == core::mem::size_of::<usize>());
+const _: () = assert!(core::mem::size_of::<LegacyWalletLookup>() == 0);
 
-impl<'a> LegacyWalletLookup<'a> {
+impl LegacyWalletLookup {
     pub(crate) fn parse(
         bunker: &LegacyBunker<'_>,
         address: &Address,
-        data: &'a [u8],
+        data: &[u8],
     ) -> core::result::Result<Self, LegacyError> {
         let (discriminator, rest) = data.split_first_chunk::<8>().ok_or(LegacyError::NotLegacy)?;
         if *discriminator != LEGACY_LOOKUP_DISCRIMINATOR {
@@ -250,11 +288,7 @@ impl<'a> LegacyWalletLookup<'a> {
             return Err(LegacyError::WrongAddress);
         }
 
-        Ok(Self { stored })
-    }
-
-    pub(crate) fn owner(&self) -> Address {
-        Address::new_from_array(self.stored.owner)
+        Ok(Self { _parsed: () })
     }
 }
 

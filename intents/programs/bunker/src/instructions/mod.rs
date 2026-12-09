@@ -1,8 +1,14 @@
 mod cancel;
+mod close_migrated_bunker;
 mod configure;
+mod migrate_bunker;
+mod migrate_vault_tokens;
 mod scope;
 pub use cancel::*;
+pub use close_migrated_bunker::*;
 pub use configure::*;
+pub use migrate_bunker::*;
+pub use migrate_vault_tokens::*;
 pub use scope::*;
 pub mod execute;
 pub mod open;

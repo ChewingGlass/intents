@@ -18,6 +18,7 @@ const ML_DSA_44_LOOKUP: &[u8] = include_bytes!("../../tests/fixtures/devnet-look
 const COUNT: core::ops::Range<usize> = 408..412;
 const SCOPE_MODE: usize = 8 + 324;
 const MIGRATED_TO: core::ops::Range<usize> = 337..369;
+const SWEPT: usize = 369;
 
 struct Devnet {
     bunker: &'static [u8],
@@ -73,12 +74,7 @@ fn entry(name: &str) -> ScopeEntry {
 /// The bunker with `entries` in `mode`, in the order given.
 fn with_entries(bunker: &[u8], mode: LegacyScopeMode, entries: &[ScopeEntry]) -> Vec<u8> {
     let mut data = bunker[..COUNT.start].to_vec();
-    data[SCOPE_MODE] = match mode {
-        LegacyScopeMode::Open => 0,
-        LegacyScopeMode::Scoped => 1,
-        LegacyScopeMode::NarrowOnly => 2,
-        LegacyScopeMode::Frozen => 3,
-    };
+    data[SCOPE_MODE] = mode.get();
     data.extend_from_slice(&u32::try_from(entries.len()).unwrap().to_le_bytes());
     data.extend(entries.iter().flat_map(bytemuck::bytes_of));
 
@@ -99,17 +95,6 @@ fn the_discriminators_are_the_anchor_names() {
     assert_eq!(LEGACY_LOOKUP_DISCRIMINATOR[..], anchor_lang::sha256(b"account:WalletLookupV1")[..8]);
 }
 
-#[test]
-fn the_scope_modes_are_mains_bytes() {
-    let modes = [0, 1, 2, 3].map(|byte| LegacyScopeMode::try_from(byte).unwrap());
-
-    assert_eq!(
-        modes,
-        [LegacyScopeMode::Open, LegacyScopeMode::Scoped, LegacyScopeMode::NarrowOnly, LegacyScopeMode::Frozen]
-    );
-    assert_eq!(LegacyScopeMode::try_from(4), Err(LegacyError::BadHeader));
-}
-
 /// Each devnet bunker parses at its devnet address, with its owner, kind, vault and lookup.
 #[test]
 fn each_devnet_bunker_and_lookup_parse() {
@@ -117,7 +102,7 @@ fn each_devnet_bunker_and_lookup_parse() {
         let address = bunker_address(&owner_of(devnet.bunker));
         let bunker = LegacyBunker::parse(&address, devnet.bunker).unwrap();
         let vault = bunker.vault().unwrap();
-        let lookup = LegacyWalletLookup::parse(&bunker, &lookup_address(&vault), devnet.lookup).unwrap();
+        LegacyWalletLookup::parse(&bunker, &lookup_address(&vault), devnet.lookup).unwrap();
 
         assert_eq!(text(&address), devnet.bunker_address);
         assert_eq!(text(&bunker.owner()), devnet.owner);
@@ -125,10 +110,10 @@ fn each_devnet_bunker_and_lookup_parse() {
         assert_eq!(bunker.scope_mode(), LegacyScopeMode::Open);
         assert!(bunker.entries().is_empty());
         assert_eq!(bunker.maximum(), MessageAge::DEFAULT);
-        assert_eq!(bunker.migrated_to(), None);
+        assert_eq!(bunker.migration(), LegacyMigration::NotMigrated);
         assert_eq!(text(&vault), devnet.vault);
         assert_eq!(text(&lookup_address(&vault)), devnet.lookup_address);
-        assert_eq!(lookup.owner(), bunker.owner());
+        assert_eq!(devnet.lookup[9..41], bunker.owner().to_bytes());
     }
 }
 
@@ -158,7 +143,7 @@ fn a_bunker_with_entries_in_each_mode_parses() {
     let address = bunker_address(&owner_of(devnet.bunker));
     let entries = sorted_entries();
 
-    for mode in [LegacyScopeMode::Open, LegacyScopeMode::Scoped, LegacyScopeMode::NarrowOnly, LegacyScopeMode::Frozen] {
+    for mode in LegacyScopeMode::ALL {
         let data = with_entries(devnet.bunker, mode, &entries);
         let bunker = LegacyBunker::parse(&address, &data).unwrap();
 
@@ -187,18 +172,35 @@ fn a_bad_scope_refuses() {
     }
 }
 
-/// `migrated_to` reads back, and every other reserved byte must stay zero.
+/// Each migration step reads back, a step moves only forward to the same bunker, and every other
+/// reserved byte must stay zero.
 #[test]
-fn migrated_to_reads_back_and_the_rest_stays_reserved() {
+fn the_migration_steps_read_back_and_move_forward() {
     let devnet = &DEVNET[1];
     let address = bunker_address(&owner_of(devnet.bunker));
-    let mut migrated = devnet.bunker.to_vec();
-    migrated[MIGRATED_TO].copy_from_slice(&[9; 32]);
-    let mut reserved = migrated.clone();
-    reserved[8 + LEGACY_HEADER_LEN - 1] = 1;
+    let (to, other) = (Address::new_from_array([9; 32]), Address::new_from_array([8; 32]));
+    let mut data = devnet.bunker.to_vec();
+    let step = |data: &[u8]| LegacyBunker::parse(&address, data).map(|bunker| bunker.migration());
 
-    assert_eq!(LegacyBunker::parse(&address, &migrated).unwrap().migrated_to(), Some(Address::new_from_array([9; 32])));
-    assert_eq!(LegacyBunker::parse(&address, &reserved).err(), Some(LegacyError::BadHeader));
+    assert_eq!(record_migration(&address, &mut data, LegacyMigration::Swept(to)), Err(LegacyError::WrongMigration));
+    record_migration(&address, &mut data, LegacyMigration::Migrated(to)).unwrap();
+    assert_eq!(data[MIGRATED_TO], [9; 32]);
+    assert_eq!(step(&data), Ok(LegacyMigration::Migrated(to)));
+    assert_eq!(record_migration(&address, &mut data, LegacyMigration::Migrated(to)), Err(LegacyError::WrongMigration));
+    assert_eq!(record_migration(&address, &mut data, LegacyMigration::Swept(other)), Err(LegacyError::WrongMigration));
+    record_migration(&address, &mut data, LegacyMigration::Swept(to)).unwrap();
+    record_migration(&address, &mut data, LegacyMigration::Swept(to)).unwrap();
+    assert_eq!(step(&data), Ok(LegacyMigration::Swept(to)));
+
+    let mut reserved = data.clone();
+    reserved[8 + LEGACY_HEADER_LEN - 1] = 1;
+    let mut unknown_step = data.clone();
+    unknown_step[SWEPT] = 2;
+    let mut swept_nowhere = devnet.bunker.to_vec();
+    swept_nowhere[SWEPT] = 1;
+    assert_eq!(step(&reserved), Err(LegacyError::BadHeader));
+    assert_eq!(step(&unknown_step), Err(LegacyError::BadHeader));
+    assert_eq!(step(&swept_nowhere), Err(LegacyError::BadHeader));
 }
 
 #[test]
@@ -288,7 +290,8 @@ fn a_valid_bunker_round_trips() {
             vault_bump,
             scope_mode: u8::try_from(generator.below(4)).unwrap(),
             max_message_age: seconds.to_le_bytes(),
-            migrated_to: if generator.below(2) == 0 { [0; 32] } else { generator.bytes() },
+            migrated_to: generator.bytes(),
+            swept: u8::try_from(generator.below(2)).unwrap(),
             reserved: [0; LEGACY_RESERVED_LEN],
         };
         let mut entries: Vec<ScopeEntry> = (0..generator.below(4))

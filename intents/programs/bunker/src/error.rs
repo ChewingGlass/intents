@@ -38,4 +38,6 @@ pub enum BunkerError {
     UnknownOwnerKind,
     #[msg("The signature buffer is missing, is not the writer's buffer for this bunker, or is named beside a signature in the args")]
     WrongSignatureBuffer,
+    #[msg("The old bunker is at another migration step, or the migration names another bunker")]
+    WrongMigration,
 }
