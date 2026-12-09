@@ -53,17 +53,6 @@
   left: calc(50% + 10px);
 }
 
-/* The line that joins the numbered steps of an execute. */
-.primer-steps > li:not(:last-child)::before {
-  content: "";
-  position: absolute;
-  top: var(--size-control-sm);
-  bottom: calc(-1 * var(--gap-lg));
-  left: calc(var(--size-control-sm) / 2 - 1px);
-  width: 2px;
-  background: var(--border-default);
-}
-
 /* The flow draws itself once, node by node, on load. */
 @media (prefers-reduced-motion: no-preference) {
   .primer-flow > li {

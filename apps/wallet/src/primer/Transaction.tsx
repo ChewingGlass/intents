@@ -57,7 +57,11 @@ function Lane(props: { label: string; tampered: boolean }) {
 
 export function Transaction() {
   return (
-    <Section id="transaction" title="The transaction proves its sentence">
+    <Section
+      id="transaction"
+      title="The transaction proves its sentence"
+      lede="The service builds the transaction, and the chain does not trust it. The onchain registry rebuilds the instructions and checks them."
+    >
       <figure className="flex flex-col gap-2xl">
         <Lane label="What the service returned" tampered={false} />
         <Lane label="What a compromised service returns" tampered />

@@ -47,7 +47,7 @@ export function Call() {
     <Section
       id="call"
       title="One call for any protocol"
-      lede="Inputs in. A transaction and its sentence out. No ATAs, PDAs or hook accounts in the request."
+      lede="The service takes inputs and returns a transaction and its sentence. No ATAs, PDAs or hook accounts in the request."
     >
       <figure className="grid grid-cols-1 items-center gap-md md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-lg">
         <Code text={REQUEST} label="The request" />

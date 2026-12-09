@@ -18,11 +18,12 @@ function Glyph({ children }: { children: ReactNode }) {
   );
 }
 
-/// A catalogue with three drawers: the registry.
-export const RegistryGlyph = () => (
+/// A server with a dashed outline: the service, which nobody trusts.
+export const ServiceGlyph = () => (
   <Glyph>
-    <rect x="8" y="5" width="32" height="38" rx="4" />
-    <path d="M8 17.5h32M8 30.5h32M20 11h8M20 24h8M20 37h8" />
+    <rect x="7" y="6" width="34" height="15" rx="3" strokeDasharray="4 3" />
+    <rect x="7" y="27" width="34" height="15" rx="3" strokeDasharray="4 3" />
+    <path d="M14 13.5h2M14 34.5h2M24 13.5h10M24 34.5h10" />
   </Glyph>
 );
 
