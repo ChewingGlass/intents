@@ -69,6 +69,16 @@ export interface PendingRead {
 /// placeholder in each bound.
 type ReadSet = "filling" | "all" | "quotes";
 
+/// How a stated bound takes its value: as the person typed it, or by a placeholder. A probe of every
+/// read takes a placeholder only for a bound that the person leaves empty, so a fit needs no bound.
+type BoundFill = "typed" | "placeholder" | "placeholderWhenEmpty";
+
+const BOUND_FILLS: Record<ReadSet, BoundFill> = {
+  filling: "typed",
+  all: "placeholderWhenEmpty",
+  quotes: "placeholder",
+};
+
 /// A lookup read's outputs, and the implementation that answered it.
 interface Lookup {
   implementation: string;
@@ -160,7 +170,7 @@ class Preparer {
     if (action === null) throw new Problem(VIA, "the command names no action");
 
     const slot = slotOf(parsed, action, this.context);
-    const stated = await this.statedInputs(parsed, slot, nested, readSet === "quotes");
+    const stated = await this.statedInputs(parsed, slot, nested, BOUND_FILLS[readSet]);
     const given = { ...stated, ...this.defaults(action, stated) };
     const inputs = { ...given, ...(await this.lookups(action, given, slot)) };
     const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
@@ -182,7 +192,7 @@ class Preparer {
     if (action === null) throw new Problem(VIA, "the command names no action");
 
     const slot = slotOf(parsed, action, this.context);
-    const stated = await this.statedInputs(parsed, slot, false, true);
+    const stated = await this.statedInputs(parsed, slot, false, "placeholder");
     await this.runLookups(
       lookupReads(action),
       { ...stated, ...this.defaults(action, stated) },
@@ -307,11 +317,11 @@ class Preparer {
     parsed: Parsed,
     slot: SlotContext,
     nested: boolean,
-    quoting: boolean
+    bounds: BoundFill
   ): Promise<Inputs> {
     const entries = await Promise.all(
       slot.action.definition.inputs.map(async (input): Promise<[string, unknown] | null> => {
-        const value = await this.statedValue(input, parsed, slot, nested, quoting);
+        const value = await this.statedValue(input, parsed, slot, nested, bounds);
         return value === undefined ? null : [input.name, value];
       })
     );
@@ -325,7 +335,7 @@ class Preparer {
     parsed: Parsed,
     slot: SlotContext,
     nested: boolean,
-    quoting: boolean
+    bounds: BoundFill
   ): Promise<unknown> {
     const role = roleOf(input);
     const type = slotTypeOf(input);
@@ -337,7 +347,7 @@ class Preparer {
       case "newKey":
         return nested ? null : this.freshKey();
       case "read":
-        return readValue(input, slot, typed, quoting);
+        return readValue(input, slot, typed, bounds);
       case "lookup":
         return typed === undefined || typed === "" || type === null
           ? undefined
@@ -502,16 +512,17 @@ function readValue(
   input: Input,
   slot: SlotContext,
   typed: string | undefined,
-  quoting: boolean
+  bounds: BoundFill
 ): unknown {
   const type = slotTypeOf(input);
   const option = slot.action.phrase.options.find(
     (entry) => entry.required && entry.slot.key === input.name
   );
+  const empty = typed === undefined || typed === "";
+  const placeholder = bounds === "placeholder" || (bounds === "placeholderWhenEmpty" && empty);
 
-  if (option === undefined || quoting) return type === null ? null : placeholderValue(type);
-  if (typed === undefined || typed === "")
-    throw new Problem(input.name, `Enter ${option.slot.label}.`);
+  if (option === undefined || placeholder) return type === null ? null : placeholderValue(type);
+  if (empty) throw new Problem(input.name, `Enter ${option.slot.label}.`);
 
   return typedValue(option.slot, typed, slot);
 }
@@ -602,9 +613,10 @@ export async function appliedCommand(
   }
 }
 
+/// `matches` holds the implementations that apply, so a caller can tell when none does.
 export type QuotedCommand =
   | { kind: "applied"; applied: Applied }
-  | { kind: "problem"; message: string };
+  | { kind: "problem"; message: string; matches: Matches };
 
 /// What every lookup read of the command finds. It picks no implementation.
 export async function lookedUpCommand(
@@ -624,12 +636,13 @@ export async function quotedCommand(
   service: CommandService,
   feePayer: string
 ): Promise<QuotedCommand> {
+  const preparer = new Preparer(context, service, feePayer);
+
   try {
-    const applied = await new Preparer(context, service, feePayer).applied(parsed, false, "quotes");
-    return { kind: "applied", applied };
+    return { kind: "applied", applied: await preparer.applied(parsed, false, "quotes") };
   } catch (error) {
-    if (error instanceof Problem) return { kind: "problem", message: error.message };
-    throw error;
+    if (!(error instanceof Problem)) throw error;
+    return { kind: "problem", message: error.message, matches: preparer.matches };
   }
 }
 

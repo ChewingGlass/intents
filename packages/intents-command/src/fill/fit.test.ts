@@ -78,15 +78,30 @@ describe("fitOf", () => {
     expect(rows.slice(0, 2).every((row) => row.detail.startsWith("fits"))).toBe(true);
   });
 
-  it("keeps the problem when no pool fits", async () => {
+  it("names the open pool when no pool fits", async () => {
     const { parsed, preparation, fit, placement } = await fitIn(OFFERED);
 
     expect(fit).toEqual({ kind: "none" });
     expect(placement).toBeNull();
     if (preparation.kind !== "problem") throw new Error("the command applies");
-    expect(problemAfterFit(parsed, fit, preparation).message).toMatch(
-      /^No implementation applies\./
-    );
+    expect(preparation.message).toMatch(/^No implementation applies\./);
+    expect(problemAfterFit(parsed, fit, preparation)).toEqual({
+      key: "pool",
+      message:
+        "No implementation applies without a pool, and no listed pool fits these values. Enter a pool address.",
+    });
+  });
+
+  it("fits a pool before the person states the minimum", async () => {
+    serviceState.answers = answersPools(USDC_POOL);
+    const context = testContext({}, { kind: "wallet" }, new Map(), [], OFFERED);
+    const parsed = parse(wordsOf("swap 1 usdc for sol"), context);
+
+    await expect(fitOf(parsed, context, testCommandService, FEE_PAYER)).resolves.toEqual({
+      kind: "one",
+      key: "pool",
+      value: "Orca SOL/USDC",
+    });
   });
 
   it("tries nothing when an implementation applies without the options", async () => {

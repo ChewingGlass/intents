@@ -153,8 +153,8 @@ function boundProblem(typed: string, quote: Extract<Quote, { kind: "quoted" }>):
   }
 }
 
-/// A failed or outdated quote is a problem only while the input is empty, because a value that the
-/// person states needs no quote.
+/// A failed, unrouted or outdated quote is a problem only while the input is empty, because a value
+/// that the person states needs no quote.
 function quoteProblem(typed: string, quote: QuoteState | undefined, words: string): string | null {
   switch (quote?.kind) {
     case undefined:
@@ -163,6 +163,8 @@ function quoteProblem(typed: string, quote: QuoteState | undefined, words: strin
       return typed === "" ? "the quote is out of date. A new quote is loading" : null;
     case "failed":
       return typed === "" ? `${quote.message}. Enter ${words}` : null;
+    case "unrouted":
+      return typed === "" ? quote.message : null;
     case "quoted":
       return typed === "" ? null : boundProblem(typed, quote);
   }
@@ -177,7 +179,8 @@ function quoteProblems(parsed: Parsed, context: CommandContext): [string, string
     const { key } = option.slot;
     const quote = quoteFor(context.quotes, key, command);
     const problem = quoteProblem(parsed.values[key] ?? "", quote, option.words.join(" "));
-    return problem === null ? [] : [[key, problem]];
+    const about = quote?.kind === "unrouted" ? quote.key : key;
+    return problem === null ? [] : [[about, problem]];
   });
 }
 

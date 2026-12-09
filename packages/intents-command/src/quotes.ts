@@ -6,6 +6,7 @@
 import type { InterfaceDefinition } from "@sdp/intents-client/service";
 import { z } from "zod";
 
+import type { Fit } from "#/fill/fit";
 import type { Action } from "#/model/actions";
 import type { OptionStep } from "#/model/grammar";
 
@@ -15,9 +16,12 @@ export type Bound = "minimum" | "maximum" | "unordered";
 
 /// `text` is the value as the command takes it. `decimals` places its point, and is null for base
 /// units. `source` names the read that suggests it, such as "suggested from the kamino lend quote".
+/// An unrouted quote did not read, because no implementation applies without an open option. It
+/// holds the fit of that option, and `key` names the option that its problem is about.
 export type Quote =
   | { kind: "quoted"; text: string; decimals: number | null; bound: Bound; source: string }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string }
+  | { kind: "unrouted"; key: string; message: string; fit: Fit };
 
 /// A quote as the command stands: its own, or one read for another command.
 export type QuoteState = Quote | { kind: "outdated" };
