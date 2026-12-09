@@ -1,4 +1,4 @@
-import type { BatchedRead, InterfaceDefinition, LabelEntry } from "@sdp/intents-client/service";
+import type { BatchedRead, InterfaceDefinition } from "@sdp/intents-client/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Offered } from "#/model/offered";
 import type { Multisig } from "#/model/wallet";
@@ -19,19 +19,12 @@ import { prepare } from "./prepare";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const DEV_USDC_POOL = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
 // biome-ignore lint/security/noSecrets: a public devnet address.
-const USDC_POOL = "Czfq3xZZDmsdGdUyrNLtRhGc47cXcZtLG4crryfu44zE";
+const USDC_POOL = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
 const FEE_PAYER = "11111111111111111111111111111111";
 const SWAP = "chewing.glass/token.swap";
 const SWAP_INPUTS = "swap 0.001 sol for devusdc";
 const MINIMUM = "min out 0.5";
 const COMMAND = `${SWAP_INPUTS} ${MINIMUM}`;
-
-const usdcPool: LabelEntry = { address: USDC_POOL, label: "Orca SOL/USDC", kind: "pool" };
-
-function withPools(offered: Offered, pools: LabelEntry[]): Offered {
-  const lists = [...offered.lists].map(([id, entries]) => [id, [...entries, ...pools]] as const);
-  return { ...offered, lists: new Map(lists) };
-}
 
 const answersPools =
   (...pools: string[]) =>
@@ -54,7 +47,7 @@ beforeEach(() => resetService(IMPLEMENTATION_DOCUMENTS));
 describe("fitOf", () => {
   it("fills the one pool whose quote answers", async () => {
     serviceState.answers = answersPools(DEV_USDC_POOL);
-    const { preparation, fit, placement } = await fitIn(withPools(OFFERED, [usdcPool]));
+    const { preparation, fit, placement } = await fitIn(OFFERED);
 
     expect(preparation.kind).toBe("problem");
     expect(fit).toEqual({ kind: "one", key: "pool", value: "Orca SOL/devUSDC" });
@@ -64,9 +57,7 @@ describe("fitOf", () => {
 
   it("fills nothing when two pools fit, and lists them first as fitting", async () => {
     serviceState.answers = answersPools(DEV_USDC_POOL, USDC_POOL);
-    const { context, parsed, preparation, fit, placement } = await fitIn(
-      withPools(OFFERED, [usdcPool])
-    );
+    const { context, parsed, preparation, fit, placement } = await fitIn(OFFERED);
 
     expect(fit).toEqual({
       kind: "several",
@@ -88,7 +79,7 @@ describe("fitOf", () => {
   });
 
   it("keeps the problem when no pool fits", async () => {
-    const { parsed, preparation, fit, placement } = await fitIn(withPools(OFFERED, [usdcPool]));
+    const { parsed, preparation, fit, placement } = await fitIn(OFFERED);
 
     expect(fit).toEqual({ kind: "none" });
     expect(placement).toBeNull();

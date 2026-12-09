@@ -51,7 +51,7 @@ describe("commands that enter the signing request", () => {
 
   it("requires a user-stated swap minimum and retains that exact value", async () => {
     const context = testContext();
-    const text = "swap 0.001 sol for devusdc pool orca";
+    const text = "swap 0.001 sol for devusdc pool orca sol/devusdc";
     const service: CommandService = {
       ...testCommandService,
       matches: async (...args) =>
