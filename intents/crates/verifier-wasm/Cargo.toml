@@ -25,8 +25,11 @@ sdp-intents-owner-schemes.workspace = true
 sdp-intents-planner.workspace = true
 sdp-intents-spec.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 
 [dev-dependencies]
+# Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context.
+fips204 = "=0.4.6"
 solana-hash = "=4.6.0"
 
 # The workspace lints, except that `unsafe_code` is `deny`, not `forbid`. A WebAssembly export needs

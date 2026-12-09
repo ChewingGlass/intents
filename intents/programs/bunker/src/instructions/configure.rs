@@ -5,7 +5,7 @@ use sdp_intents_bunker_text::{bunker_settings_text, MessageAge};
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::owner_signature::{self, OwnerSignatureArgs};
-use crate::state::{Bunker, WalletLookupV1, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+use crate::state::{Bunker, WalletLookupV1, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 use crate::{policy, BunkerError, CLUSTER};
 
 #[derive(Accounts)]
@@ -21,6 +21,11 @@ pub struct Configure {
         constraint = lookup.owner == bunker.owner @ BunkerError::WrongAccount,
         constraint = lookup.version == 1 && lookup.reserved == [0; 2] @ BunkerError::BadData)]
     pub lookup: Account<WalletLookupV1>,
+    /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
+    /// program in its place.
+    #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
+        owner = crate::ID @ BunkerError::WrongKeyAccount)]
+    pub owner_key: Option<UncheckedAccount>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -43,7 +48,13 @@ impl Configure {
         let nonce = accounts.bunker.nonces().epoch_nonce();
         let vault = SpecAddress(accounts.vault.address().to_bytes());
         let text = bunker_settings_text(CLUSTER, &vault, &nonce, maximum, window);
-        owner_signature::verify(&accounts.bunker, &form, &args.signature, &[text.as_bytes()])?;
+        owner_signature::verify(
+            &accounts.bunker,
+            accounts.owner_key.as_ref(),
+            &form,
+            &args.signature,
+            &[text.as_bytes()],
+        )?;
         accounts.bunker.epoch = nonce.next(&args.signature.hash());
         accounts.lookup.max_message_age_seconds = maximum.seconds().to_le_bytes();
 

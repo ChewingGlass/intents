@@ -2,8 +2,9 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::offchain::SignedForm;
-use sdp_intents_bunker_text::SignatureHash;
-use sdp_intents_owner_schemes::{Ed25519, OwnerKind, OwnerSignature, SchemeError};
+use sdp_intents_bunker_text::{OwnerKey, SignatureHash};
+use sdp_intents_owner_schemes::ml_dsa_44::PreparedKey;
+use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerSignature, SchemeError};
 
 use crate::state::BunkerV2;
 use crate::BunkerError;
@@ -19,7 +20,7 @@ pub struct OwnerSignatureArgs<'a> {
 impl<'a> OwnerSignatureArgs<'a> {
     /// The signature, when its kind is the one that `bunker` records. The kind in the request never
     /// selects the scheme.
-    pub(crate) fn of_owner(&self, bunker: &BunkerV2) -> Result<OwnerSignature<'a>> {
+    fn of_owner(&self, bunker: &BunkerV2) -> Result<OwnerSignature<'a>> {
         require!(self.kind == bunker.owner_kind()?.get(), BunkerError::WrongOwnerKind);
 
         Ok(OwnerSignature::new(self.kind, self.bytes))
@@ -35,39 +36,65 @@ pub(crate) fn signed_form(envelope: &[u8]) -> Result<SignedForm<'_>> {
     SignedForm::parse(envelope).map_err(|_| BunkerError::BadEnvelope.into())
 }
 
+/// The key that verifies an owner's signatures.
+pub(crate) enum OwnerIdentity<'a> {
+    Ed25519(&'a [u8; 32]),
+    MlDsa44(&'a PreparedKey),
+}
+
 /// Verifies the owner's signature of the text, given in parts, in `form` with the scheme of the
-/// bunker's owner kind.
+/// bunker's owner kind. `owner_key` is the key account that the instruction's `Accounts` struct
+/// derives from the bunker and checks the owner of. An Ed25519 owner has none.
 pub(crate) fn verify(
     bunker: &BunkerV2,
+    owner_key: Option<&UncheckedAccount>,
     form: &SignedForm<'_>,
     signature: &OwnerSignatureArgs<'_>,
     text: &[&[u8]],
 ) -> Result<()> {
     let signature = signature.of_owner(bunker)?;
+    let owner = bunker.owner.to_bytes();
 
-    verify_owner(bunker.owner_kind()?, &bunker.owner, form, signature, text).map_err(Into::into)
+    match (bunker.owner_kind()?, owner_key) {
+        (OwnerKind::Ed25519, None) => verify_owner(OwnerIdentity::Ed25519(&owner), form, signature, text)?,
+        (OwnerKind::MlDsa44, Some(key_account)) => {
+            let data = key_account.account().try_borrow()?;
+            let key = OwnerKey::<MlDsa44>::parse(&data).map_err(|_| BunkerError::WrongKeyAccount)?;
+            let prepared = key.identity().map_err(|_| BunkerError::WrongKeyAccount)?;
+            verify_owner(OwnerIdentity::MlDsa44(prepared), form, signature, text)?;
+        }
+        (OwnerKind::Ed25519, Some(_)) | (OwnerKind::MlDsa44, None) => return Err(BunkerError::WrongKeyAccount.into()),
+    }
+
+    Ok(())
 }
 
 /// The owner signed the text, given in parts, as it is or inside the off-chain message that `form`
 /// heads. The program renders the text, and rebuilds the message around it from the request's
-/// header. `proofs.rs` checks it. It is inlined, so the handler pays no extra call.
+/// header. The header names a 32-byte Ed25519 signer, so an ML-DSA-44 owner signs the raw text
+/// only. `proofs.rs` checks the Ed25519 path. It is inlined, so the handler pays no extra call.
 #[inline(always)]
 pub(crate) fn verify_owner(
-    kind: OwnerKind,
-    owner: &Address,
+    identity: OwnerIdentity<'_>,
     form: &SignedForm<'_>,
     signature: OwnerSignature<'_>,
     text: &[&[u8]],
 ) -> core::result::Result<(), BunkerError> {
-    let owner = owner.to_bytes();
-    let preamble = form.preamble(&owner, text).map_err(|_| BunkerError::BadEnvelope)?;
-    let message: Vec<&[u8]> = preamble.pieces().into_iter().chain(text.iter().copied()).collect();
-    let verified = match kind {
-        OwnerKind::Ed25519 => signature.verify::<Ed25519>(&owner, &message),
+    let verified = match identity {
+        OwnerIdentity::Ed25519(owner) => {
+            let preamble = form.preamble(owner, text).map_err(|_| BunkerError::BadEnvelope)?;
+            let message: Vec<&[u8]> = preamble.pieces().into_iter().chain(text.iter().copied()).collect();
+            signature.verify::<Ed25519>(owner, &message)
+        }
+        OwnerIdentity::MlDsa44(prepared) => match form {
+            SignedForm::Text => signature.verify::<MlDsa44>(prepared, text),
+            SignedForm::OffchainV0(_) | SignedForm::OffchainV1(_) => return Err(BunkerError::BadEnvelope),
+        },
     };
 
     verified.map_err(|error| match error {
         SchemeError::WrongKind => BunkerError::WrongOwnerKind,
         SchemeError::WrongSignature => BunkerError::WrongSignature,
+        SchemeError::WrongKey => BunkerError::WrongKeyAccount,
     })
 }

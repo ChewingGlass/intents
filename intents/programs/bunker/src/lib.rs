@@ -30,7 +30,10 @@ pub use instructions::*;
 pub use owner_signature::OwnerSignatureArgs;
 /// The refusals of the intent that the vault runs, from 7000.
 pub use sdp_intents_inner_intent::InnerError;
-pub use state::{Bunker, BunkerV2, WalletLookupV1, BUNKER_SEED, OWNER_ED25519, VAULT_SEED, WALLET_LOOKUP_SEED};
+pub use state::{
+    Bunker, BunkerV2, WalletLookupV1, BUNKER_SEED, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44, VAULT_SEED,
+    WALLET_LOOKUP_SEED,
+};
 
 declare_id!("BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3");
 
@@ -57,8 +60,12 @@ pub mod bunker {
         Cancel::handler(ctx, &args)
     }
 
-    pub fn open(ctx: &mut Context<Open>, owner: Address) -> Result<()> {
-        Open::handler(ctx, owner)
+    pub fn open(ctx: &mut Context<Open>, args: OpenArgs) -> Result<()> {
+        Open::handler(ctx, &args)
+    }
+
+    pub fn register_key(ctx: &mut Context<RegisterKey>, args: RegisterKeyArgs<'_>) -> Result<()> {
+        RegisterKey::handler(ctx, &args)
     }
 
     pub fn register_wallet(ctx: &mut Context<RegisterWallet>) -> Result<()> {

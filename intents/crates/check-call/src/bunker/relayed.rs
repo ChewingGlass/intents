@@ -145,9 +145,14 @@ fn length_prefixed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(usize::try_from(u32::from_le_bytes(*length)).ok()?)
 }
 
-/// `open` with the owner as its data, paid by its first account.
+/// `open` with the owner and its kind as its data, paid by its first account.
 fn read_open(open: &Instruction) -> Result<RelayedOpen, String> {
-    let owner = open.data.strip_prefix(&instruction_discriminator("open")[..]).and_then(|owner| owner.try_into().ok());
+    let owner = open
+        .data
+        .strip_prefix(&instruction_discriminator("open")[..])
+        .and_then(|args| args.split_first_chunk::<32>())
+        .filter(|(_, kind)| kind.len() == 1)
+        .map(|(owner, _)| *owner);
     let payer = open.accounts.first().map(|meta| meta.address);
 
     match (open.program == BUNKER_PROGRAM, owner, payer) {

@@ -4,16 +4,19 @@ use sdp_intents_bunker_text::{
     BunkerNonces, Lane, ScopeEntry, ScopeMode, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
     BUNKER_LANES_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES, SCOPE_ENTRY_LEN,
 };
-use sdp_intents_owner_schemes::{Ed25519, OwnerKind, OwnerScheme};
+use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
 use crate::BunkerError;
 
 pub const BUNKER_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_SEED;
 pub const VAULT_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_VAULT_SEED;
 pub const BUNKER_VERSION: u8 = 2;
-/// `owner` is an Ed25519 key. A later kind can name a post-quantum key by its hash, and the bunker
-/// verifies a text by the kind that it records.
+/// `owner` is an Ed25519 key. The bunker verifies a text by the kind that it records.
 pub const OWNER_ED25519: u8 = Ed25519::KIND;
+/// `owner` is the SHA-256 of an ML-DSA-44 key. The key's account is at the PDA of
+/// [`OWNER_KEY_SEED`], this kind and `owner`.
+pub const OWNER_ML_DSA_44: u8 = MlDsa44::KIND;
+pub const OWNER_KEY_SEED: &[u8] = sdp_intents_bunker_text::OWNER_KEY_SEED;
 
 /// A bunker's account: this header, then its scope's entries sorted by key.
 pub type Bunker = Slab<BunkerV2, ScopeEntry>;
@@ -54,11 +57,11 @@ const _: () = {
 };
 
 impl BunkerV2 {
-    /// The only bunker that this program reads: version 2, an Ed25519 owner, a known scope mode,
+    /// The only bunker that this program reads: version 2, a known owner kind, a known scope mode,
     /// and zero reserved bytes.
     pub fn is_current(&self) -> bool {
         self.version == BUNKER_VERSION
-            && self.owner_kind == OWNER_ED25519
+            && OwnerKind::try_from(self.owner_kind).is_ok()
             && ScopeMode::try_from(self.scope_mode).is_ok()
             && self.reserved == [0; 3]
     }
@@ -87,13 +90,20 @@ impl BunkerV2 {
     }
 
     /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes and an open scope.
-    pub fn opened(owner: Address, bunker: &Address, slot_hash: &[u8; 32], bump: u8, vault_bump: u8) -> Self {
+    pub fn opened(
+        owner: Address,
+        kind: OwnerKind,
+        bunker: &Address,
+        slot_hash: &[u8; 32],
+        bump: u8,
+        vault_bump: u8,
+    ) -> Self {
         let nonces = BunkerNonces::opened(&sdp_intents_spec::Address(bunker.to_bytes()), slot_hash);
 
         Self {
             owner,
             version: BUNKER_VERSION,
-            owner_kind: OWNER_ED25519,
+            owner_kind: kind.get(),
             epoch: nonces.epoch,
             lanes: nonces.lanes,
             bump,

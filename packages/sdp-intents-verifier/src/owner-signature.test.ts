@@ -7,6 +7,7 @@ import { Verifier, VerifyError } from "#/index";
 const TEXT = "send 1 USDC to bob\nNonce: 0-abc";
 const DOMAIN = new Uint8Array(32).fill(3);
 const OWNER_ED25519 = 0;
+const OWNER_ML_DSA_44 = 1;
 // biome-ignore lint/security/noSecrets: the base58 alphabet.
 const ALPHABET = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -218,12 +219,12 @@ test("the module checks an Ed25519 signature with the scheme of its kind", async
 test("a kind that the module does not check is refused with its own code", async () => {
   const signer = await owner();
   const module = await verifier;
-  const unknown = { ...signer.account, kind: 1 };
+  const unknown = { ...signer.account, kind: 2 };
   const signed = await signedBy(signer, utf8(TEXT));
 
   assert.deepEqual(module.checkOwnerSignature(unknown, signed.signedMessage, signed.signature), {
     kind: "unknownOwnerKind",
-    message: "a signature of owner kind 1, which the verifier does not check",
+    message: "a signature of owner kind 2, which the verifier does not check",
   });
   await assert.rejects(
     module.ownerSignature(unknown, TEXT, signed),
@@ -239,6 +240,54 @@ test("an Ed25519 owner with a stored key is refused", async () => {
 
   assert.throws(
     () => module.checkOwnerSignature(stored, signed.signedMessage, signed.signature),
+    (error: unknown) => error instanceof VerifyError && error.code === "badInput"
+  );
+});
+
+const hex = (text: string) =>
+  Uint8Array.from(text.match(/../g) ?? [], (pair) => Number.parseInt(pair, 16));
+
+/// An ML-DSA-44 key from a fixed seed and its signature of a text, made with the Rust `fips204`
+/// crate. The owner is the SHA-256 of the key, as the bunker records it.
+async function mlDsa44Owner() {
+  const vector = JSON.parse(
+    await readFile(new URL("./fixtures/ml-dsa-44-owner.json", import.meta.url), "utf8")
+  ) as { text: string; owner: string; publicKey: string; signature: string };
+  const publicKey = hex(vector.publicKey);
+
+  return {
+    account: { kind: OWNER_ML_DSA_44, address: vector.owner, storedKey: { publicKey } },
+    text: vector.text,
+    signature: hex(vector.signature),
+  };
+}
+
+test("the module checks an ML-DSA-44 signature with the key that the owner's hash names", async () => {
+  const signer = await mlDsa44Owner();
+  const module = await verifier;
+
+  assert.deepEqual(
+    module.checkOwnerSignature(signer.account, utf8(signer.text), signer.signature),
+    {
+      kind: "verified",
+    }
+  );
+  assert.deepEqual(module.checkOwnerSignature(signer.account, utf8("send 2"), signer.signature), {
+    kind: "wrongOwnerSignature",
+    message: "a signature that does not verify over the bytes it signed",
+  });
+  const otherKey = { ...signer.account, storedKey: { publicKey: new Uint8Array(1312) } };
+  assert.deepEqual(module.checkOwnerSignature(otherKey, utf8(signer.text), signer.signature), {
+    kind: "wrongOwnerSignature",
+    message: "a stored key that is not the key of the identity",
+  });
+  assert.throws(
+    () =>
+      module.checkOwnerSignature(
+        { ...signer.account, storedKey: null },
+        utf8(signer.text),
+        signer.signature
+      ),
     (error: unknown) => error instanceof VerifyError && error.code === "badInput"
   );
 });

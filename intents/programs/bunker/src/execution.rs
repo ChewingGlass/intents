@@ -5,7 +5,7 @@ use sdp_intents_spec::Address as SpecAddress;
 
 use crate::fee::RelayPayment;
 use crate::own_book::BookBeforeSpan;
-use crate::owner_signature::{signed_form, verify_owner};
+use crate::owner_signature::{self, signed_form};
 use crate::policy;
 use crate::state::{Bunker, VAULT_SEED};
 use crate::ExecuteArgs;
@@ -14,6 +14,7 @@ use crate::{BunkerError, CLUSTER};
 pub(crate) struct Execution<'a> {
     pub bunker: &'a mut Bunker,
     pub wallet_lookup: &'a UncheckedAccount,
+    pub owner_key: Option<&'a UncheckedAccount>,
     pub vault_bump: u8,
 }
 
@@ -28,7 +29,6 @@ impl Execution<'_> {
         payment: Option<&RelayPayment<'_>>,
     ) -> Result<()> {
         let form = signed_form(args.envelope)?;
-        let signature = args.signature.of_owner(self.bunker)?;
         let nonce = self.current_nonce(args)?;
         let check = crate::compact::expand(args.invocation, remaining)?;
         let outputs = crate::scope_check::check(self.bunker, remaining)?;
@@ -57,7 +57,7 @@ impl Execution<'_> {
 
         let begun = inner.begin(outputs)?;
         let part = begun.text().map_err(ProgramError::from)?;
-        verify_owner(self.bunker.owner_kind()?, &owner, &form, signature, &[&part, suffix.as_bytes()])?;
+        owner_signature::verify(self.bunker, self.owner_key, &form, &args.signature, &[&part, suffix.as_bytes()])?;
         drop(part);
 
         let signature_hash = args.signature.hash();

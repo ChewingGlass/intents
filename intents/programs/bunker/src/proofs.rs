@@ -10,9 +10,9 @@ use core::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::offchain::{SignedForm, SIGNING_DOMAIN};
-use sdp_intents_owner_schemes::{Ed25519, OwnerKind, OwnerScheme, OwnerSignature};
+use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
 
-use crate::owner_signature::verify_owner;
+use crate::owner_signature::{verify_owner, OwnerIdentity};
 
 const MESSAGE_MAX: usize = 96;
 
@@ -40,7 +40,8 @@ fn accepts_only_the_text_or_its_envelope(envelope: &[u8]) {
     };
 
     let signature = OwnerSignature::new(Ed25519::KIND, &[0; Ed25519::SIGNATURE_LEN]);
-    let accepted = verify_owner(OwnerKind::Ed25519, &OWNER, &form, signature, &[&part, &suffix]).is_ok();
+    let owner = OWNER.to_bytes();
+    let accepted = verify_owner(OwnerIdentity::Ed25519(&owner), &form, signature, &[&part, &suffix]).is_ok();
 
     let content_len = u16::try_from(part.len() + suffix.len()).unwrap_or(u16::MAX).to_le_bytes();
     let (domain, length): (&[u8], &[u8]) = match envelope.first() {

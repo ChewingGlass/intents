@@ -11,7 +11,17 @@ rust-version.workspace = true
 # `fast-sha512` hashes in the program: mainnet has no `sol_sha512` syscall yet. A host build always
 # hashes in software.
 brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
+bytemuck.workspace = true
+# Verifies ML-DSA-44 with a prepared key, and hashes the signed message in parts with SHAKE256. Not
+# audited yet. The same code verifies in the bunker, in the WebAssembly verifier and in the service.
+solana-ml-dsa = "=0.1.0"
+solana-shake = "=0.1.1"
 solana-address.workspace = true
+
+[dev-dependencies]
+# Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context. Tests only.
+fips204 = "=0.4.6"
+serde_json.workspace = true
 
 [lints]
 workspace = true

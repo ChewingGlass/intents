@@ -1,0 +1,546 @@
+//! An ML-DSA-44 owner. Its key registers in three calls of one v1 transaction, its bunker opens
+//! over the full key account, and the bunker verifies its cancel, settings and scope texts with the
+//! prepared key in that account. The registry's tests run its execute
+//! (`programs/registry/tests/registry/squads/ml_dsa_44.rs`). The measuring test prints the compute
+//! and the sizes.
+
+use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
+use anchor_lang::{Address, Id, InstructionData};
+use anchor_v2_testing::litesvm::types::TransactionMetadata;
+use anchor_v2_testing::litesvm::LiteSVM;
+use anchor_v2_testing::{Keypair, Signer, VersionedMessage, VersionedTransaction};
+use bunker::{BUNKER_SEED, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44, VAULT_SEED, WALLET_LOOKUP_SEED};
+use fips204::ml_dsa_44;
+use fips204::traits::{KeyGen, SerDes, Signer as _};
+use sdp_intents_bunker_text::offchain::v1_wire;
+use sdp_intents_bunker_text::{
+    bunker_account_len, bunker_cancel_text, bunker_scope_text, bunker_settings_text, BunkerNonces, CancelScope,
+    MessageAge, MessageWindow, ScopeEdit, ScopeEffect, ScopeMode, ScopeRent, ScopeRule, StoredScope,
+};
+use solana_message::v1::{Message as V1Message, TransactionConfig};
+
+mod support;
+
+use support::pda;
+
+const SOL: u64 = 1_000_000_000;
+const COMPUTE_LIMIT: u32 = 1_400_000;
+/// A v1 transaction with no limit may load no account data.
+const LOADED_DATA_LIMIT: u32 = 4 * 1_048_576;
+const KEY_LEN: usize = 1_312;
+const KEY_ACCOUNT_LEN: usize = 21_864;
+const SIGNATURE_LEN: usize = 2_420;
+const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
+
+const WRONG_SIGNATURE: u32 = 6002;
+const BAD_ENVELOPE: u32 = 6013;
+const WRONG_OWNER_KIND: u32 = 6014;
+const WRONG_KEY_ACCOUNT: u32 = 6015;
+const UNKNOWN_OWNER_KIND: u32 = 6016;
+
+type Tested<T = ()> = Result<T, String>;
+
+/// What a landed transaction cost, from LiteSVM's metadata.
+struct Landed {
+    compute_units: u64,
+    /// The compute of each top-level bunker instruction, in order.
+    bunker_compute_units: Vec<u64>,
+    v1_size: usize,
+}
+
+struct KeyOwner {
+    public_key: [u8; KEY_LEN],
+    signing_key: ml_dsa_44::PrivateKey,
+}
+
+impl KeyOwner {
+    /// A fixed seed, so that each run measures the same key. It is a test fixture only.
+    fn new(seed: u8) -> Self {
+        let (public_key, signing_key) = ml_dsa_44::KG::keygen_from_seed(&[seed; 32]);
+
+        Self { public_key: public_key.into_bytes(), signing_key }
+    }
+
+    fn owner(&self) -> Address {
+        Address::new_from_array(anchor_lang::sha256(&self.public_key))
+    }
+
+    fn key_account(&self) -> Address {
+        key_account(OWNER_ML_DSA_44, &self.owner())
+    }
+
+    /// The first call creates the account with the key. Each later call only grows it.
+    fn register_call(&self, first: bool) -> Instruction {
+        let key: &[u8] = if first { &self.public_key } else { &[] };
+        let args = bunker::RegisterKeyArgs { kind: OWNER_ML_DSA_44, key_hash: self.owner().to_bytes(), key };
+
+        register_instruction(&self.key_account(), args)
+    }
+
+    fn register_calls(&self) -> [Instruction; 3] {
+        [self.register_call(true), self.register_call(false), self.register_call(false)]
+    }
+
+    fn sign(&self, message: &[u8]) -> Tested<[u8; SIGNATURE_LEN]> {
+        self.signing_key.try_sign_with_seed(&[7; 32], message, &[]).map_err(debug)
+    }
+}
+
+fn key_account(kind: u8, owner: &Address) -> Address {
+    Address::find_program_address(&[OWNER_KEY_SEED, &[kind], owner.as_ref()], &bunker::ID).0
+}
+
+fn register_instruction(key_account: &Address, args: bunker::RegisterKeyArgs<'_>) -> Instruction {
+    let accounts = vec![
+        AccountMeta::new(payer(), true),
+        AccountMeta::new(*key_account, false),
+        AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
+    ];
+
+    Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::RegisterKey { args }.data() }
+}
+
+/// The relayer pays every transaction. Its key is fixed, so the instructions can name it.
+fn payer() -> Address {
+    relayer().pubkey()
+}
+
+fn relayer() -> Keypair {
+    Keypair::new_from_array([3; 32])
+}
+
+/// A bunker of an ML-DSA-44 owner in LiteSVM, and the relayer that sends its calls.
+struct Bunker {
+    svm: LiteSVM,
+    relayer: Keypair,
+    owner: KeyOwner,
+}
+
+impl Bunker {
+    fn new(seed: u8) -> Tested<Self> {
+        let mut svm = support::svm()?;
+        let relayer = relayer();
+        svm.airdrop(&relayer.pubkey(), 10 * SOL).map_err(debug)?;
+
+        Ok(Self { svm, relayer, owner: KeyOwner::new(seed) })
+    }
+
+    /// Registers the key, opens the bunker, and gives the vault rent for its scope.
+    fn opened(seed: u8) -> Tested<Self> {
+        let mut bunker = Self::new(seed)?;
+        let calls = bunker.owner.register_calls();
+        bunker.send(&calls).map_err(debug)?;
+        bunker.send(&[bunker.open()]).map_err(debug)?;
+        bunker.svm.airdrop(&bunker.pda(VAULT_SEED), SOL).map_err(debug)?;
+
+        Ok(bunker)
+    }
+
+    fn pda(&self, seed: &[u8]) -> Address {
+        pda(seed, &self.owner.owner())
+    }
+
+    fn key_meta(&self) -> AccountMeta {
+        AccountMeta::new_readonly(self.owner.key_account(), false)
+    }
+
+    fn open(&self) -> Instruction {
+        support::open_of_kind(&payer(), &self.owner.owner(), OWNER_ML_DSA_44, self.key_meta())
+    }
+
+    fn nonces(&self) -> Tested<BunkerNonces> {
+        let account = self.svm.get_account(&self.pda(BUNKER_SEED)).ok_or("no bunker")?;
+        let epoch = *account.data.get(42..74).and_then(|bytes| bytes.first_chunk::<32>()).ok_or("no epoch")?;
+        let (lanes, _) = account.data.get(74..330).ok_or("no lanes")?.as_chunks::<32>();
+
+        Ok(BunkerNonces { epoch, lanes: <[[u8; 32]; 8]>::try_from(lanes).map_err(debug)? })
+    }
+
+    fn vault(&self) -> sdp_intents_spec::Address {
+        sdp_intents_spec::Address(self.pda(VAULT_SEED).to_bytes())
+    }
+
+    /// The raw cancel text of every text, as the bunker renders it.
+    fn cancel_text(&self) -> Tested<String> {
+        Ok(bunker_cancel_text("mainnet", &self.vault(), &CancelScope::All(self.nonces()?.epoch_nonce())))
+    }
+
+    fn cancel(&self, signature: &[u8]) -> Instruction {
+        self.cancel_with(signature, OWNER_ML_DSA_44, Vec::new(), self.key_meta())
+    }
+
+    fn cancel_with(&self, signature: &[u8], kind: u8, envelope: Vec<u8>, owner_key: AccountMeta) -> Instruction {
+        let args = bunker::CancelArgs {
+            lane: None,
+            envelope,
+            signature: bunker::OwnerSignatureArgs { kind, bytes: signature },
+        };
+        let accounts = vec![
+            AccountMeta::new(self.pda(BUNKER_SEED), false),
+            AccountMeta::new_readonly(self.pda(VAULT_SEED), false),
+            owner_key,
+        ];
+
+        Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Cancel { args }.data() }
+    }
+
+    fn signed_cancel(&self) -> Tested<Instruction> {
+        Ok(self.cancel(&self.owner.sign(self.cancel_text()?.as_bytes())?))
+    }
+
+    fn lookup(&self) -> Address {
+        Address::find_program_address(&[WALLET_LOOKUP_SEED, self.pda(VAULT_SEED).as_ref()], &bunker::ID).0
+    }
+
+    fn register_wallet(&self) -> Instruction {
+        let accounts = vec![
+            AccountMeta::new(payer(), true),
+            AccountMeta::new_readonly(self.pda(BUNKER_SEED), false),
+            AccountMeta::new_readonly(self.pda(VAULT_SEED), false),
+            AccountMeta::new(self.lookup(), false),
+            AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
+        ];
+
+        Instruction { program_id: bunker::ID, accounts, data: support::discriminator("register_wallet").to_vec() }
+    }
+
+    fn window(&self) -> Tested<MessageWindow> {
+        let now = u64::try_from(self.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(debug)?;
+
+        MessageWindow::new(now, now.saturating_add(60), now, MessageAge::DEFAULT).map_err(debug)
+    }
+
+    /// The owner's signed change of the wallet's maximum message lifetime to a day.
+    fn configure(&self) -> Tested<Instruction> {
+        let window = self.window()?;
+        let maximum = MessageAge::try_from(86_400).map_err(debug)?;
+        let text = bunker_settings_text("mainnet", &self.vault(), &self.nonces()?.epoch_nonce(), maximum, window);
+        let signature = self.owner.sign(text.as_bytes())?;
+        let args = bunker::ConfigureArgs {
+            max_message_age_seconds: maximum.seconds(),
+            issued_at: window.issued_at(),
+            expires_at: window.expires_at(),
+            envelope: Vec::new(),
+            signature: bunker::OwnerSignatureArgs { kind: OWNER_ML_DSA_44, bytes: &signature },
+        };
+        let accounts = vec![
+            AccountMeta::new(self.pda(BUNKER_SEED), false),
+            AccountMeta::new_readonly(self.pda(VAULT_SEED), false),
+            AccountMeta::new(self.lookup(), false),
+            self.key_meta(),
+        ];
+
+        Ok(Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Configure { args }.data() })
+    }
+
+    /// The owner's signed scope that adds the transfer interface and moves to the scoped mode.
+    fn scope(&self) -> Tested<Instruction> {
+        let window = self.window()?;
+        let add = [ScopeRule::parse(TRANSFER).map_err(debug)?];
+        let edit = ScopeEdit { add: &add, remove: &[], mode: ScopeMode::Scoped };
+        let rent = |entries| self.svm.minimum_balance_for_rent_exemption(bunker_account_len(entries).unwrap_or(0));
+        let effect = ScopeEffect { entries_after: 1, rent: ScopeRent::between(rent(0), rent(1)) };
+        let text = bunker_scope_text("mainnet", &self.vault(), &edit, effect, &self.nonces()?.epoch_nonce(), window);
+        let signature = self.owner.sign(text.as_bytes())?;
+        let args = bunker::ScopeArgs {
+            add: vec![TRANSFER.to_owned()],
+            remove: Vec::new(),
+            mode: ScopeMode::Scoped.get(),
+            issued_at: window.issued_at(),
+            expires_at: window.expires_at(),
+            envelope: Vec::new(),
+            signature: bunker::OwnerSignatureArgs { kind: OWNER_ML_DSA_44, bytes: &signature },
+        };
+        let accounts = vec![
+            AccountMeta::new(self.pda(BUNKER_SEED), false),
+            AccountMeta::new(self.pda(VAULT_SEED), false),
+            AccountMeta::new_readonly(self.lookup(), false),
+            AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
+            self.key_meta(),
+        ];
+
+        Ok(Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Scope { args }.data() })
+    }
+
+    /// Sends `instructions` in one v1 transaction that the relayer pays and signs. A failure is the
+    /// bunker's error code, or `None` for an error of another kind.
+    fn send(&mut self, instructions: &[Instruction]) -> Result<Landed, Option<u32>> {
+        self.send_or_refusal(instructions).map_err(|refusal| custom_code(&refusal))
+    }
+
+    fn send_or_refusal(&mut self, instructions: &[Instruction]) -> Result<Landed, String> {
+        let config = TransactionConfig::empty()
+            .with_compute_unit_limit(COMPUTE_LIMIT)
+            .with_loaded_accounts_data_size_limit(LOADED_DATA_LIMIT);
+        let message = V1Message::try_compile_with_config(&payer(), instructions, self.svm.latest_blockhash(), config)
+            .map_err(debug)?;
+        let message = VersionedMessage::V1(message);
+        let v1_size = v1_size(&message);
+
+        let transaction = VersionedTransaction::try_new(message, &[&self.relayer]).map_err(debug)?;
+        let sent = self.svm.send_transaction(transaction);
+        self.svm.expire_blockhash();
+
+        sent.map(|meta| landed(&meta, v1_size)).map_err(|failed| debug(failed.err))
+    }
+
+    /// Writes the key account as `edit` changes it.
+    fn edit_key_account(&mut self, edit: impl FnOnce(&mut solana_account::Account)) -> Tested {
+        let address = self.owner.key_account();
+        let mut account: solana_account::Account = self.svm.get_account(&address).ok_or("no key account")?;
+        edit(&mut account);
+
+        self.svm.set_account(address, account).map_err(debug)
+    }
+}
+
+/// A v1 transaction writes one 64-byte signature for each required signer, with no length prefix.
+fn v1_size(message: &VersionedMessage) -> usize {
+    let signers = usize::from(message.header().num_required_signatures);
+
+    message.serialize().len().saturating_add(signers.saturating_mul(64))
+}
+
+fn landed(meta: &TransactionMetadata, v1_size: usize) -> Landed {
+    let prefix = format!("Program {} consumed ", bunker::ID);
+    let bunker_compute_units =
+        meta.logs.iter().filter_map(|line| line.strip_prefix(&prefix)?.split_once(' ')?.0.parse().ok()).collect();
+
+    Landed { compute_units: meta.compute_units_consumed, bunker_compute_units, v1_size }
+}
+
+#[test]
+#[allow(clippy::print_stdout, reason = "the test reports the measured compute and sizes")]
+fn a_registered_key_signs_a_cancel() -> Tested {
+    let mut bunker = Bunker::new(42)?;
+    let calls = bunker.owner.register_calls();
+    let registered = bunker.send(&calls).map_err(debug)?;
+    bunker.send(&[bunker.open()]).map_err(debug)?;
+    let key_account = bunker.svm.get_account(&bunker.owner.key_account()).ok_or("no key account")?;
+    assert_eq!(key_account.owner, bunker::ID);
+    assert_eq!(key_account.data.len(), KEY_ACCOUNT_LEN);
+    assert_eq!(key_account.data.get(..8), Some([1, OWNER_ML_DSA_44, 0, 0, 0, 0, 0, 0].as_slice()));
+    assert_eq!(key_account.data.get(8..1_320), Some(bunker.owner.public_key.as_slice()));
+
+    let before = bunker.nonces()?;
+    let cancel = bunker.signed_cancel()?;
+    let cancelled = bunker.send(std::slice::from_ref(&cancel)).map_err(debug)?;
+    assert_ne!(bunker.nonces()?.epoch, before.epoch);
+    assert_eq!(bunker.send(&[cancel]).err(), Some(Some(WRONG_SIGNATURE)));
+
+    println!(
+        "MEASURE register_key: {:?} CU by call, {} CU in all, {} B as v1",
+        registered.bunker_compute_units, registered.compute_units, registered.v1_size
+    );
+    println!(
+        "MEASURE ML-DSA-44 cancel: {:?} CU in the bunker, {} CU in all, {} B as v1",
+        cancelled.bunker_compute_units, cancelled.compute_units, cancelled.v1_size
+    );
+
+    Ok(())
+}
+
+#[test]
+fn a_signed_configuration_changes_the_lifetime() -> Tested {
+    let mut bunker = Bunker::opened(42)?;
+    bunker.send(&[bunker.register_wallet()]).map_err(debug)?;
+    let before = bunker.nonces()?;
+    let configure = bunker.configure()?;
+    bunker.send(std::slice::from_ref(&configure)).map_err(debug)?;
+
+    let lookup = bunker.svm.get_account(&bunker.lookup()).ok_or("no lookup")?;
+    let policy = sdp_intents_bunker_text::WalletPolicy::parse(&lookup.data).map_err(debug)?;
+    assert_eq!(policy.maximum().seconds(), 86_400);
+    assert_ne!(bunker.nonces()?.epoch, before.epoch);
+    assert_eq!(bunker.send(&[configure]).err(), Some(Some(WRONG_SIGNATURE)));
+
+    Ok(())
+}
+
+#[test]
+fn a_signed_scope_adds_its_entry() -> Tested {
+    let mut bunker = Bunker::opened(42)?;
+    let scope = bunker.scope()?;
+    bunker.send(std::slice::from_ref(&scope)).map_err(debug)?;
+
+    let data = bunker.svm.get_account(&bunker.pda(BUNKER_SEED)).ok_or("no bunker")?.data;
+    let stored = StoredScope::parse(&data).ok_or("the scope does not parse")?;
+    assert_eq!(stored.mode, ScopeMode::Scoped);
+    assert_eq!(stored.entries.iter().map(|entry| entry.name()).collect::<Vec<_>>(), [Some(TRANSFER)]);
+    assert_eq!(bunker.send(&[scope]).err(), Some(Some(WRONG_SIGNATURE)));
+
+    Ok(())
+}
+
+#[test]
+fn a_signature_of_another_key_or_text_is_refused() -> Tested {
+    let mut bunker = Bunker::opened(42)?;
+    let text = bunker.cancel_text()?;
+
+    let other_key = KeyOwner::new(43).sign(text.as_bytes())?;
+    assert_eq!(bunker.send(&[bunker.cancel(&other_key)]).err(), Some(Some(WRONG_SIGNATURE)));
+
+    let mut flipped = bunker.owner.sign(text.as_bytes())?;
+    flipped[100] ^= 1;
+    assert_eq!(bunker.send(&[bunker.cancel(&flipped)]).err(), Some(Some(WRONG_SIGNATURE)));
+
+    let other_text = bunker.owner.sign(format!("{text}.").as_bytes())?;
+    assert_eq!(bunker.send(&[bunker.cancel(&other_text)]).err(), Some(Some(WRONG_SIGNATURE)));
+    assert_eq!(bunker.send(&[bunker.cancel(&[0; 64])]).err(), Some(Some(WRONG_SIGNATURE)));
+
+    Ok(())
+}
+
+/// A bunker opens only over a full key account, a full account does not grow again, and a key
+/// account that is not full refuses every verification.
+#[test]
+fn a_partial_key_account_opens_no_bunker_and_verifies_nothing() -> Tested {
+    let mut bunker = Bunker::new(42)?;
+    let [first, second, third] = bunker.owner.register_calls();
+    bunker.send(&[first, second]).map_err(debug)?;
+    assert_eq!(bunker.send(&[bunker.open()]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+
+    bunker.send(std::slice::from_ref(&third)).map_err(debug)?;
+    assert_eq!(bunker.send(&[third]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    bunker.send(&[bunker.open()]).map_err(debug)?;
+
+    let cancel = bunker.signed_cancel()?;
+    bunker.edit_key_account(|account| account.data.truncate(KEY_ACCOUNT_LEN - 64))?;
+    assert_eq!(bunker.send(std::slice::from_ref(&cancel)).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+
+    Ok(())
+}
+
+/// The key account must be the bunker's own. A copy that another program owns is refused at open
+/// and at each verification.
+#[test]
+fn a_key_account_that_another_program_owns_is_refused() -> Tested {
+    let mut bunker = Bunker::new(42)?;
+    let calls = bunker.owner.register_calls();
+    bunker.send(&calls).map_err(debug)?;
+    bunker.edit_key_account(|account| account.owner = support::REGISTRY)?;
+    assert_eq!(bunker.send(&[bunker.open()]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+
+    bunker.edit_key_account(|account| account.owner = bunker::ID)?;
+    bunker.send(&[bunker.open()]).map_err(debug)?;
+    let cancel = bunker.signed_cancel()?;
+    bunker.edit_key_account(|account| account.owner = support::REGISTRY)?;
+    assert_eq!(bunker.send(std::slice::from_ref(&cancel)).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+
+    Ok(())
+}
+
+/// The seeds of the key account come from the bunker's kind and owner. Another owner's full key
+/// account is refused, and so is a bunker without its key account.
+#[test]
+fn a_key_account_at_another_seed_or_none_is_refused() -> Tested {
+    let mut bunker = Bunker::opened(42)?;
+    let other = KeyOwner::new(43);
+    let calls = other.register_calls();
+    bunker.send(&calls).map_err(debug)?;
+    let signature = bunker.owner.sign(bunker.cancel_text()?.as_bytes())?;
+
+    let other_key = AccountMeta::new_readonly(other.key_account(), false);
+    let at_another_seed = bunker.cancel_with(&signature, OWNER_ML_DSA_44, Vec::new(), other_key);
+    assert!(bunker.send_or_refusal(&[at_another_seed]).err().is_some_and(|refusal| refusal.contains("InvalidSeeds")));
+
+    let without_key = bunker.cancel_with(&signature, OWNER_ML_DSA_44, Vec::new(), support::no_owner_key());
+    assert_eq!(bunker.send(&[without_key]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+
+    let other_open = support::open_of_kind(
+        &payer(),
+        &KeyOwner::new(44).owner(),
+        OWNER_ML_DSA_44,
+        AccountMeta::new_readonly(other.key_account(), false),
+    );
+    assert!(bunker.send_or_refusal(&[other_open]).err().is_some_and(|refusal| refusal.contains("InvalidSeeds")));
+    bunker.send(&[bunker.cancel(&signature)]).map_err(debug)?;
+
+    Ok(())
+}
+
+/// The kind of the signature must be the kind that the bunker records, and `open` takes the key
+/// account only for a kind that stores its key.
+#[test]
+fn a_request_that_names_another_kind_is_refused() -> Tested {
+    let mut bunker = Bunker::opened(42)?;
+    let signature = bunker.owner.sign(bunker.cancel_text()?.as_bytes())?;
+    let as_ed25519 = bunker.cancel_with(&signature, OWNER_ED25519, Vec::new(), bunker.key_meta());
+    assert_eq!(bunker.send(&[as_ed25519]).err(), Some(Some(WRONG_OWNER_KIND)));
+
+    let ed25519_owner = Keypair::new();
+    let ed25519_open = support::open(&payer(), &ed25519_owner.pubkey());
+    bunker.send(&[ed25519_open]).map_err(debug)?;
+    let ed25519_bunker = pda(BUNKER_SEED, &ed25519_owner.pubkey());
+    let vault = sdp_intents_spec::Address(pda(VAULT_SEED, &ed25519_owner.pubkey()).to_bytes());
+    let account = bunker.svm.get_account(&ed25519_bunker).ok_or("no Ed25519 bunker")?;
+    let epoch = *account.data.get(42..74).and_then(|bytes| bytes.first_chunk::<32>()).ok_or("no epoch")?;
+    let text = bunker_cancel_text("mainnet", &vault, &CancelScope::All(sdp_intents_bunker_text::EpochNonce(epoch)));
+    let as_ml_dsa = bunker::CancelArgs {
+        lane: None,
+        envelope: Vec::new(),
+        signature: bunker::OwnerSignatureArgs { kind: OWNER_ML_DSA_44, bytes: &bunker.owner.sign(text.as_bytes())? },
+    };
+    let accounts = vec![
+        AccountMeta::new(ed25519_bunker, false),
+        AccountMeta::new_readonly(pda(VAULT_SEED, &ed25519_owner.pubkey()), false),
+        support::no_owner_key(),
+    ];
+    let cancel =
+        Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Cancel { args: as_ml_dsa }.data() };
+    assert_eq!(bunker.send(&[cancel]).err(), Some(Some(WRONG_OWNER_KIND)));
+
+    let unregistered = KeyOwner::new(44);
+    let without_key = support::open_of_kind(&payer(), &unregistered.owner(), OWNER_ML_DSA_44, support::no_owner_key());
+    assert_eq!(bunker.send(&[without_key]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    let unknown = support::open_of_kind(&payer(), &unregistered.owner(), 2, support::no_owner_key());
+    assert_eq!(bunker.send(&[unknown]).err(), Some(Some(UNKNOWN_OWNER_KIND)));
+
+    Ok(())
+}
+
+/// The off-chain message header names a 32-byte Ed25519 signer, so an ML-DSA-44 owner signs only
+/// the raw text.
+#[test]
+fn an_offchain_envelope_is_refused_for_an_ml_dsa_44_owner() -> Tested {
+    let mut bunker = Bunker::opened(42)?;
+    let envelope = v1_wire(&[bunker.owner.owner().to_bytes()]);
+    let signature = bunker.owner.sign(bunker.cancel_text()?.as_bytes())?;
+    let enveloped = bunker.cancel_with(&signature, OWNER_ML_DSA_44, envelope, bunker.key_meta());
+
+    assert_eq!(bunker.send(&[enveloped]).err(), Some(Some(BAD_ENVELOPE)));
+    bunker.send(&[bunker.cancel(&signature)]).map_err(debug)?;
+
+    Ok(())
+}
+
+/// `register_key` takes only a stored-key kind, and a first call only with the key that the seeds
+/// name.
+#[test]
+fn a_registration_of_another_kind_or_key_is_refused() -> Tested {
+    let mut bunker = Bunker::new(42)?;
+    let owner = bunker.owner.owner();
+    let ed25519 = bunker::RegisterKeyArgs { kind: OWNER_ED25519, key_hash: owner.to_bytes(), key: &[0; 32] };
+    let ed25519 = register_instruction(&key_account(OWNER_ED25519, &owner), ed25519);
+    assert_eq!(bunker.send(&[ed25519]).err(), Some(Some(UNKNOWN_OWNER_KIND)));
+
+    let other = KeyOwner::new(43);
+    let wrong_key =
+        bunker::RegisterKeyArgs { kind: OWNER_ML_DSA_44, key_hash: owner.to_bytes(), key: &other.public_key };
+    let wrong_key = register_instruction(&bunker.owner.key_account(), wrong_key);
+    assert_eq!(bunker.send(&[wrong_key]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    assert_eq!(bunker.send(&[bunker.owner.register_call(false)]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+
+    Ok(())
+}
+
+fn custom_code(error: &str) -> Option<u32> {
+    let (_, rest) = error.split_once("Custom(")?;
+    let (code, _) = rest.split_once(')')?;
+
+    code.parse().ok()
+}
+
+fn debug(error: impl std::fmt::Debug) -> String {
+    format!("{error:?}")
+}

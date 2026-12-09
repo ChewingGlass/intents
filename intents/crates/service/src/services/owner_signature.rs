@@ -1,39 +1,82 @@
 //! The owner's signature of a text as a request carries it: base58, beside the `signedForm` that
-//! names how the owner's wallet signed the text (`envelope_from_json`).
+//! names how the owner's wallet signed the text (`envelope_from_json`). The request does not name
+//! the owner's kind. The kind comes from the owner that the caller read from the chain.
 
-use sdp_intents_client::bunker::{self, Ed25519, OwnerScheme, OwnerSignatureBuf, SignedForm, TextSignature};
+use sdp_intents_client::bunker::{self, Ed25519, MlDsa44, OwnerScheme, OwnerSignature, SignedForm, TextSignature};
+use sdp_intents_owner_schemes::ml_dsa_44::PreparedKeyBuf;
 use sdp_intents_spec::Address;
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::ServiceError;
 
+/// A bunker's owner as the chain records it.
+pub(crate) enum OwnerKey<'a> {
+    Ed25519(&'a Address),
+    /// `owner` is the SHA-256 of `public_key`, which the owner's key account holds
+    /// (`bunker::stored_public_key`).
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "no transaction builder passes an ML-DSA-44 owner's key account yet")
+    )]
+    MlDsa44 {
+        owner: &'a Address,
+        public_key: &'a [u8],
+    },
+}
+
 pub(crate) struct SignedText {
-    signature: OwnerSignatureBuf,
+    signature: Vec<u8>,
     envelope: Vec<u8>,
 }
 
 impl SignedText {
-    /// A request names the signature of an Ed25519 owner.
     pub(crate) fn read(signature: &str, signed_form: Option<&Value>) -> Result<Self, ServiceError> {
         let signature = bs58::decode(signature)
             .into_vec()
             .map_err(|_| ServiceError::invalid_request("the text's signature is not base58"))?;
         let envelope = bunker::envelope_from_json(signed_form).map_err(ServiceError::invalid_request)?;
 
-        Ok(Self { signature: OwnerSignatureBuf::new(Ed25519::KIND, signature), envelope })
+        Ok(Self { signature, envelope })
     }
 
     /// The signature when it is `owner`'s over `text` in its form. A signature of anything else
     /// fails as `refusal`.
-    pub(crate) fn verified(&self, owner: &Address, text: &str, refusal: &str) -> Result<TextSignature<'_>, String> {
+    pub(crate) fn verified(
+        &self,
+        owner: &OwnerKey<'_>,
+        text: &str,
+        refusal: &str,
+    ) -> Result<TextSignature<'_>, String> {
         let form = SignedForm::parse(&self.envelope).map_err(|error| format!("signedForm names {error}"))?;
-        let signed = TextSignature { signature: self.signature.as_signature(), form };
-        let message = signed.message(owner, text).map_err(|error| format!("the owner's wallet signed {error}"))?;
 
-        match signed.signature.verify::<Ed25519>(&owner.0, &[&message]) {
-            Ok(()) => Ok(signed),
-            Err(_) => Err(refusal.to_owned()),
-        }
+        let verified = match owner {
+            OwnerKey::Ed25519(owner) => {
+                let signed = TextSignature { signature: OwnerSignature::new(Ed25519::KIND, &self.signature), form };
+                let message =
+                    signed.message(owner, text).map_err(|error| format!("the owner's wallet signed {error}"))?;
+
+                signed.signature.verify::<Ed25519>(&owner.0, &[&message]).map(|()| signed)
+            }
+            OwnerKey::MlDsa44 { owner, public_key } => {
+                if form != SignedForm::Text {
+                    return Err("an ML-DSA-44 owner signs the raw text only".to_owned());
+                }
+
+                if <[u8; 32]>::from(Sha256::digest(public_key)) != owner.0 {
+                    return Err("the stored key is not the owner's key".to_owned());
+                }
+
+                let prepared =
+                    PreparedKeyBuf::prepare(public_key).map_err(|_| "the stored key is invalid".to_owned())?;
+                let identity = prepared.identity().map_err(|_| "the stored key is invalid".to_owned())?;
+                let signed = TextSignature::of_text(OwnerSignature::new(MlDsa44::KIND, &self.signature));
+
+                signed.signature.verify::<MlDsa44>(identity, &[text.as_bytes()]).map(|()| signed)
+            }
+        };
+
+        verified.map_err(|_| refusal.to_owned())
     }
 }
 
@@ -46,7 +89,7 @@ mod tests {
     use solana_keypair::Keypair;
     use solana_signer::Signer;
 
-    use super::SignedText;
+    use super::{OwnerKey, SignedText};
 
     const TEXT: &str = "send 1 USDC to bob\nNonce: 0-abc";
 
@@ -72,14 +115,23 @@ mod tests {
         let raw = bs58::encode(owner.sign_message(TEXT.as_bytes()).as_ref()).into_string();
         let (enveloped, form) = enveloped(&owner, &[address(&owner)], TEXT);
 
-        assert!(SignedText::read(&raw, None).unwrap().verified(&address(&owner), TEXT, "refused").is_ok());
+        assert!(SignedText::read(&raw, None)
+            .unwrap()
+            .verified(&OwnerKey::Ed25519(&address(&owner)), TEXT, "refused")
+            .is_ok());
         assert!(SignedText::read(&raw, Some(&json!({ "kind": "text" })))
             .unwrap()
-            .verified(&address(&owner), TEXT, "refused")
+            .verified(&OwnerKey::Ed25519(&address(&owner)), TEXT, "refused")
             .is_ok());
-        assert!(SignedText::read(&enveloped, Some(&form)).unwrap().verified(&address(&owner), TEXT, "refused").is_ok());
+        assert!(SignedText::read(&enveloped, Some(&form))
+            .unwrap()
+            .verified(&OwnerKey::Ed25519(&address(&owner)), TEXT, "refused")
+            .is_ok());
         assert_eq!(
-            SignedText::read(&enveloped, None).unwrap().verified(&address(&owner), TEXT, "refused").err(),
+            SignedText::read(&enveloped, None)
+                .unwrap()
+                .verified(&OwnerKey::Ed25519(&address(&owner)), TEXT, "refused")
+                .err(),
             Some("refused".to_owned())
         );
     }
@@ -89,12 +141,65 @@ mod tests {
         let (owner, other) = (Keypair::new(), Keypair::new());
         let (another_text, form) = enveloped(&owner, &[address(&owner)], "send 2 USDC to bob");
         let signed = SignedText::read(&another_text, Some(&form)).unwrap();
-        let refused = signed.verified(&address(&owner), TEXT, "refused").err();
+        let refused = signed.verified(&OwnerKey::Ed25519(&address(&owner)), TEXT, "refused").err();
         assert_eq!(refused, Some("refused".to_owned()));
 
         let (unnamed, form) = enveloped(&owner, &[address(&other)], TEXT);
         let signed = SignedText::read(&unnamed, Some(&form)).unwrap();
-        let refused = signed.verified(&address(&owner), TEXT, "refused").err();
+        let refused = signed.verified(&OwnerKey::Ed25519(&address(&owner)), TEXT, "refused").err();
         assert!(refused.is_some_and(|error| error.contains("does not name the owner")));
+    }
+
+    /// An ML-DSA-44 owner from a fixed seed, which signs the raw text.
+    struct KeyOwner {
+        public_key: [u8; 1_312],
+        signature: [u8; 2_420],
+    }
+
+    impl KeyOwner {
+        fn new(seed: u8, text: &str) -> Self {
+            use fips204::traits::{KeyGen as _, SerDes as _, Signer as _};
+            let (public_key, signing_key) = fips204::ml_dsa_44::KG::keygen_from_seed(&[seed; 32]);
+            let signature = signing_key.try_sign_with_seed(&[7; 32], text.as_bytes(), &[]).unwrap();
+
+            Self { public_key: public_key.into_bytes(), signature }
+        }
+
+        fn owner(&self) -> Address {
+            use sha2::{Digest, Sha256};
+
+            Address(Sha256::digest(self.public_key).into())
+        }
+
+        fn read(&self, signed_form: Option<&Value>) -> SignedText {
+            SignedText::read(&bs58::encode(self.signature).into_string(), signed_form).unwrap()
+        }
+    }
+
+    #[test]
+    fn an_ml_dsa_44_signature_of_the_raw_text_verifies_with_the_stored_key() {
+        let (owner, other) = (KeyOwner::new(42, TEXT), KeyOwner::new(43, TEXT));
+        let address = owner.owner();
+        let key = OwnerKey::MlDsa44 { owner: &address, public_key: &owner.public_key };
+        let signed = owner.read(None);
+
+        assert!(signed.verified(&key, TEXT, "refused").is_ok_and(|signed| signed.signature.kind() == 1));
+        assert_eq!(signed.verified(&key, "send 2 USDC to bob", "refused").err(), Some("refused".to_owned()));
+        assert_eq!(other.read(None).verified(&key, TEXT, "refused").err(), Some("refused".to_owned()));
+
+        let other_key = OwnerKey::MlDsa44 { owner: &address, public_key: &other.public_key };
+        let refused = signed.verified(&other_key, TEXT, "refused").err();
+        assert_eq!(refused, Some("the stored key is not the owner's key".to_owned()));
+    }
+
+    #[test]
+    fn an_ml_dsa_44_owner_signs_no_offchain_message() {
+        let owner = KeyOwner::new(42, TEXT);
+        let address = owner.owner();
+        let key = OwnerKey::MlDsa44 { owner: &address, public_key: &owner.public_key };
+        let (_, form) = enveloped(&Keypair::new(), &[address], TEXT);
+        let refused = owner.read(Some(&form)).verified(&key, TEXT, "refused").err();
+
+        assert_eq!(refused, Some("an ML-DSA-44 owner signs the raw text only".to_owned()));
     }
 }

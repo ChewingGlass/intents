@@ -8,7 +8,7 @@ use sdp_intents_spec::Address;
 use serde_json::{json, Value};
 
 use super::Execution;
-use crate::owner_signature::SignedText;
+use crate::owner_signature::{OwnerKey, SignedText};
 use crate::requests::wallets::WalletPayers;
 use crate::{Service, ServiceError};
 
@@ -19,7 +19,9 @@ pub(super) fn owner_signature<'s>(
     signed: &'s SignedText,
     action: &str,
 ) -> Result<TextSignature<'s>, ServiceError> {
-    signed.verified(owner, &call.text, &format!("the signature does not authorize this {action}")).map_err(invalid)
+    signed
+        .verified(&OwnerKey::Ed25519(owner), &call.text, &format!("the signature does not authorize this {action}"))
+        .map_err(invalid)
 }
 
 /// The call's transaction with the owner's signature, as a message that the payer signs and sends.

@@ -3,7 +3,8 @@ use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
 
 use super::{
-    addresses, meta, wallet_lookup_address, BunkerCall, EpochNonce, MessageAge, MessageWindow, BUNKER_PROGRAM,
+    addresses, meta, no_owner_key, wallet_lookup_address, BunkerCall, EpochNonce, MessageAge, MessageWindow,
+    BUNKER_PROGRAM,
 };
 
 pub struct Settings<'a> {
@@ -29,6 +30,7 @@ pub fn settings_call(settings: &Settings<'_>) -> Result<BunkerCall, String> {
             meta(addresses.bunker, AccountRole::Writable),
             meta(addresses.vault, AccountRole::Readonly),
             meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Writable),
+            no_owner_key(),
         ],
         data: [
             &instruction_discriminator("configure")[..],

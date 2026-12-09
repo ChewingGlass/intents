@@ -32,4 +32,8 @@ pub enum BunkerError {
     BadEnvelope,
     #[msg("The signature names another owner kind than the bunker records")]
     WrongOwnerKind,
+    #[msg("The owner's key account is missing, not complete, or not the key of the owner's kind")]
+    WrongKeyAccount,
+    #[msg("The instruction does not take this owner kind")]
+    UnknownOwnerKind,
 }

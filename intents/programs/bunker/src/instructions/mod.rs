@@ -6,8 +6,10 @@ pub use configure::*;
 pub use scope::*;
 pub mod execute;
 pub mod open;
+pub mod register_key;
 pub mod register_wallet;
 
 pub use execute::*;
 pub use open::*;
+pub use register_key::*;
 pub use register_wallet::*;

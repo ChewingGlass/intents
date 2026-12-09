@@ -143,6 +143,7 @@ impl Bunker {
                 AccountMeta::new(vault, false),
                 AccountMeta::new_readonly(lookup, false),
                 AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
+                support::no_owner_key(),
             ],
         }
     }
@@ -328,6 +329,7 @@ fn frozen_refuses_everything_but_cancel() -> Tested {
         accounts: vec![
             AccountMeta::new(bunker.pda(BUNKER_SEED), false),
             AccountMeta::new_readonly(bunker.pda(VAULT_SEED), false),
+            support::no_owner_key(),
         ],
     };
     bunker.send(cancel).map_err(debug)?;

@@ -124,7 +124,11 @@ impl Bunker {
         Ok(Instruction {
             program_id: bunker::ID,
             data: bunker::instruction::Cancel { args }.data(),
-            accounts: vec![AccountMeta::new(self.pda(BUNKER_SEED), false), AccountMeta::new_readonly(vault, false)],
+            accounts: vec![
+                AccountMeta::new(self.pda(BUNKER_SEED), false),
+                AccountMeta::new_readonly(vault, false),
+                support::no_owner_key(),
+            ],
         })
     }
 }
@@ -295,6 +299,7 @@ impl Bunker {
                 AccountMeta::new(self.pda(BUNKER_SEED), false),
                 AccountMeta::new_readonly(vault, false),
                 AccountMeta::new(lookup, false),
+                support::no_owner_key(),
             ],
         })
     }
