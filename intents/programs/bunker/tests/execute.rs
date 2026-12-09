@@ -1,7 +1,7 @@
 //! Wallet settings and cancels require the owner's signature and move the bunker's nonces.
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
-use anchor_lang::{Address, Id};
+use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
 use sdp_intents_bunker_text::{bunker_cancel_text, BunkerNonces, CancelScope, Lane};
@@ -10,7 +10,7 @@ mod owner_form;
 mod support;
 
 use owner_form::{ed25519, OwnerForm};
-use support::{discriminator, SLOT_HASHES};
+use support::SLOT_HASHES;
 
 const SOL: u64 = 1_000_000_000;
 
@@ -23,21 +23,6 @@ struct Bunker {
 }
 
 impl Bunker {
-    fn register_wallet(&mut self, vault: Address) -> Result<(), Option<u32>> {
-        let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
-        let accounts = vec![
-            AccountMeta::new(self.relayer.pubkey(), true),
-            AccountMeta::new_readonly(self.bunker_address(), false),
-            AccountMeta::new_readonly(vault, false),
-            AccountMeta::new(lookup, false),
-            AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
-        ];
-
-        let data = [&discriminator("register_wallet")[..], &[0]].concat();
-
-        self.send(Instruction { program_id: bunker::ID, accounts, data })
-    }
-
     fn open() -> Tested<Self> {
         Self::open_with(|_| Ok(()))
     }
@@ -78,14 +63,11 @@ impl Bunker {
     }
 }
 
+/// `open` creates the wallet lookup of vault 0, which names the bunker and index 0.
 #[test]
-fn the_lookup_records_the_bunker_of_the_canonical_vault() -> Tested {
-    let mut bunker = Bunker::open()?;
-    let wrong_vault = Address::new_unique();
-    assert!(bunker.register_wallet(wrong_vault).is_err());
-    let vault = bunker.vault_address();
-    bunker.register_wallet(vault).map_err(debug)?;
-    let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
+fn open_creates_the_lookup_of_vault_0() -> Tested {
+    let bunker = Bunker::open()?;
+    let lookup = support::lookup_of(&bunker.vault_address());
     let account = bunker.svm.get_account(&lookup).ok_or("the lookup is absent")?;
     assert_eq!(account.owner, bunker::ID);
     assert_eq!(account.data.len(), 48);
@@ -93,7 +75,8 @@ fn the_lookup_records_the_bunker_of_the_canonical_vault() -> Tested {
     assert_eq!(account.data.get(9..41), Some(bunker.bunker_address().as_ref()));
     assert_eq!(account.data.get(41), Some(&0));
     assert_eq!(account.data.get(43..), Some([0; 5].as_slice()));
-    assert!(bunker.register_wallet(vault).is_err());
+    let lookup = sdp_intents_bunker_text::WalletLookup::parse(&account.data).map_err(debug)?;
+    assert_eq!((lookup.bunker().0, lookup.vault_index()), (bunker.bunker_address().to_bytes(), 0));
 
     Ok(())
 }
@@ -365,13 +348,13 @@ fn a_lifetime_under_the_floor_is_refused() -> Tested {
 #[test]
 fn a_configuration_updates_the_bunker_and_cannot_replay() -> Tested {
     let mut bunker = Bunker::open()?;
+    let lookup = support::lookup_of(&bunker.vault_address());
+    bunker.svm.set_account(lookup, solana_account::Account::default()).map_err(debug)?;
     let instruction = bunker.configuration(86400, &bunker.owner)?;
     bunker.send(instruction.clone()).map_err(debug)?;
     let account = bunker.svm.get_account(&bunker.bunker_address()).ok_or("no bunker")?;
     let stored = sdp_intents_bunker_text::BunkerAccount::parse(&account.data).map_err(debug)?;
     assert_eq!(stored.maximum().seconds(), 86400);
-    let lookup =
-        Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, bunker.vault_address().as_ref()], &bunker::ID).0;
     assert!(bunker.svm.get_account(&lookup).is_none_or(|account| account.data.is_empty()));
     assert_eq!(bunker.send(instruction), Err(Some(6002)));
 

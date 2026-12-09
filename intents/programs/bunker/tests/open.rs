@@ -1,4 +1,4 @@
-//! `open` labels the vault `my vault` in the vault's own book, through the registry. Each book that
+//! `open` labels vault 0 `Vault 0` in the vault's own book, through the registry. Each book that
 //! the owner can make still lets a later open succeed, and only the missing entry is written.
 
 use anchor_lang::solana_program::instruction::AccountMeta;
@@ -11,7 +11,7 @@ use sdp_intents_bunker_text::offchain::{v1_wire, SignedForm};
 use sdp_intents_bunker_text::{owned_bunkers, owner_key_len, BunkerAccount};
 use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::labels::{
-    KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_KINDS, OWN_BOOK_NAME_HASH, OWN_LABEL,
+    KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_KINDS, OWN_BOOK_NAME_HASH,
 };
 use sdp_intents_spec::wire::PodU32;
 
@@ -20,6 +20,7 @@ mod support;
 use support::{book, REGISTRY};
 
 const SOL: u64 = 1_000_000_000;
+const VAULT_0: &str = "Vault 0";
 const WRONG_SIGNATURE: u32 = 6002;
 
 type Tested<T = ()> = Result<T, String>;
@@ -147,7 +148,7 @@ fn open_creates_the_book_with_the_vault_as_my_vault() -> Tested {
     assert_eq!(labels.header.owner.0, opening.vault().to_bytes());
     assert_eq!(labels.header.authority.0, opening.vault().to_bytes());
     assert_eq!(labels.header.name_hash, OWN_BOOK_NAME_HASH);
-    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+    assert_eq!(opening.entries()?, [(opening.vault(), VAULT_0.to_owned())]);
     let entry = labels.entries.first().ok_or("no entry")?;
     assert_eq!(labels.kind(entry), Ok("wallet"));
     assert_eq!(opening.svm.get_account(&book(&opening.owner.pubkey())).ok_or("no book")?.owner, REGISTRY);
@@ -162,22 +163,24 @@ fn open_adds_the_entry_to_an_existing_book() -> Tested {
     opening.write_book(&["mint"], &[(usdc, "USDC")])?;
     opening.open()?;
 
-    assert_eq!(opening.entries()?, [(usdc, "USDC".to_owned()), (opening.vault(), OWN_LABEL.to_owned())]);
+    assert_eq!(opening.entries()?, [(usdc, "USDC".to_owned()), (opening.vault(), VAULT_0.to_owned())]);
 
     Ok(())
 }
 
-/// A closed bunker opens again. Its book already holds the entry, so the book does not change.
+/// A bunker whose accounts are gone opens again. Its book already holds the entry, so the book does
+/// not change.
 #[test]
 fn a_reopen_leaves_the_book_as_it_is() -> Tested {
     let mut opening = Opening::new()?;
     opening.open()?;
     let before = opening.book_data()?;
 
-    opening
-        .svm
-        .set_account(support::bunker_of(&opening.owner.pubkey()), solana_account::Account::default())
-        .map_err(debug)?;
+    let gone = [support::bunker_of(&opening.owner.pubkey()), support::lookup_of(&opening.vault())];
+    for address in gone {
+        opening.svm.set_account(address, solana_account::Account::default()).map_err(debug)?;
+    }
+
     opening.open()?;
 
     assert_eq!(opening.book_data()?, before);
@@ -185,7 +188,7 @@ fn a_reopen_leaves_the_book_as_it_is() -> Tested {
     Ok(())
 }
 
-/// The owner can name the vault otherwise, fill every kind, or hold `my vault` for another address
+/// The owner can name the vault otherwise, fill every kind, or hold `Vault 0` for another address
 /// in a book from before the rule. Open still succeeds, and the book stays as the owner left it.
 #[test]
 fn open_succeeds_on_every_book_that_the_owner_can_make() -> Tested {
@@ -216,8 +219,8 @@ fn open_succeeds_on_every_book_that_the_owner_can_make() -> Tested {
             kind_count: 1,
             count: PodU32::new(1),
         };
-        let label_len = u8::try_from(OWN_LABEL.len()).map_err(debug)?;
-        let entry = LabelV1 { address: spec(&other), kind: 0, label_len, label: label_bytes(OWN_LABEL) };
+        let label_len = u8::try_from(VAULT_0.len()).map_err(debug)?;
+        let entry = LabelV1 { address: spec(&other), kind: 0, label_len, label: label_bytes(VAULT_0) };
         let kind = KindV1::new("wallet").map_err(debug)?;
         data.extend([&LABELS_DISCRIMINATOR[..], bytemuck::bytes_of(&header), bytemuck::bytes_of(&kind)].concat());
         data.extend_from_slice(bytemuck::bytes_of(&entry));
@@ -236,7 +239,7 @@ fn open_creates_a_book_whose_address_holds_lamports() -> Tested {
     opening.svm.airdrop(&book(&opening.owner.pubkey()), SOL).map_err(|failed| format!("{:?}", failed.err))?;
     opening.open()?;
 
-    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+    assert_eq!(opening.entries()?, [(opening.vault(), VAULT_0.to_owned())]);
 
     Ok(())
 }
@@ -275,7 +278,7 @@ fn an_open_needs_the_owners_signature_of_its_open_text() -> Tested {
     }
 
     opening.open()?;
-    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+    assert_eq!(opening.entries()?, [(opening.vault(), VAULT_0.to_owned())]);
 
     Ok(())
 }
@@ -293,7 +296,7 @@ fn an_ed25519_owner_opens_with_an_offchain_message() -> Tested {
     let signature = opening.owner.sign_message(&message);
 
     opening.send(opening.signed_open(signature.as_ref(), envelope))?;
-    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+    assert_eq!(opening.entries()?, [(opening.vault(), VAULT_0.to_owned())]);
 
     Ok(())
 }

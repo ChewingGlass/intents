@@ -57,6 +57,11 @@ pub fn owner_key(kind: u8, owner: &Address) -> Address {
     Address::find_program_address(&[OWNER_KEY_SEED, &[kind], owner.as_ref()], &bunker::ID).0
 }
 
+/// The wallet lookup of `vault`.
+pub fn lookup_of(vault: &Address) -> Address {
+    Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0
+}
+
 /// The book of `vault`: the registry's list of the empty name.
 pub fn book_at(vault: &Address) -> Address {
     Address::find_program_address(&[LABELS_SEED, vault.as_ref(), &OWN_BOOK_NAME_HASH], &REGISTRY).0
@@ -130,6 +135,7 @@ pub fn open_with_key(payer: &Address, create_key: &Address, args: OpenArgs<'_>, 
         AccountMeta::new(book_at(&vault), false),
         AccountMeta::new_readonly(REGISTRY, false),
         owner_key,
+        AccountMeta::new(lookup_of(&vault), false),
     ];
     Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Open { args }.data() }
 }

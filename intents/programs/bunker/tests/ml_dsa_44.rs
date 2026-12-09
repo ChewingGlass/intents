@@ -9,7 +9,7 @@ use anchor_lang::{Address, Id, InstructionData};
 use anchor_v2_testing::litesvm::types::TransactionMetadata;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer, VersionedMessage, VersionedTransaction};
-use bunker::{OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44, WALLET_LOOKUP_SEED};
+use bunker::{OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44};
 use fips204::ml_dsa_44;
 use fips204::traits::{KeyGen, SerDes, Signer as _};
 use sdp_intents_bunker_text::offchain::v1_wire;
@@ -208,24 +208,6 @@ impl Bunker {
         Ok(self.cancel(&self.owner.sign(self.cancel_text()?.as_bytes())?))
     }
 
-    fn lookup(&self) -> Address {
-        Address::find_program_address(&[WALLET_LOOKUP_SEED, self.vault_address().as_ref()], &bunker::ID).0
-    }
-
-    fn register_wallet(&self) -> Instruction {
-        let accounts = vec![
-            AccountMeta::new(payer(), true),
-            AccountMeta::new_readonly(self.bunker_address(), false),
-            AccountMeta::new_readonly(self.vault_address(), false),
-            AccountMeta::new(self.lookup(), false),
-            AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
-        ];
-
-        let data = [&support::discriminator("register_wallet")[..], &[0]].concat();
-
-        Instruction { program_id: bunker::ID, accounts, data }
-    }
-
     fn window(&self) -> Tested<MessageWindow> {
         let now = u64::try_from(self.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(debug)?;
 
@@ -382,7 +364,6 @@ fn a_registered_key_signs_a_cancel() -> Tested {
 #[test]
 fn a_signed_configuration_changes_the_lifetime() -> Tested {
     let mut bunker = Bunker::opened(42)?;
-    bunker.send(&[bunker.register_wallet()]).map_err(debug)?;
     let before = bunker.nonces()?;
     let configure = bunker.configure()?;
     bunker.send(std::slice::from_ref(&configure)).map_err(debug)?;

@@ -223,7 +223,7 @@ impl core::fmt::Display for LabelError {
                 "a label is printable ASCII without `|`, `{`, or `}`, and does not start or end with a space"
             }
             Self::ReservedLabel => "this label is reserved for use in intent messages",
-            Self::OwnLabel => "\"Vault <n>\" and \"my vault\" name only the owner of their book",
+            Self::OwnLabel => "\"Vault <n>\" or \"my vault\" names only the owner of its book",
             Self::KindLength => "a kind holds 1 to 31 characters",
             Self::KindText => "a kind holds lowercase letters, digits, and `.`, such as `kamino.vault`",
         })
@@ -401,7 +401,7 @@ mod tests {
             assert!(!is_own_label(label), "{label}");
         }
 
-        let labels = [0, 9, 10, 99, 100, 255].map(|index| VaultLabel::of(index));
+        let labels = [0, 9, 10, 99, 100, 255].map(VaultLabel::of);
         let texts = labels.iter().map(VaultLabel::as_str).collect::<std::vec::Vec<_>>();
         assert_eq!(texts, ["Vault 0", "Vault 9", "Vault 10", "Vault 99", "Vault 100", "Vault 255"]);
         assert!(labels.iter().all(|label| is_own_label(label.as_str())));
