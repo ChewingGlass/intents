@@ -8,7 +8,7 @@ export interface VerifiedIntent {
   verify: number;
   /// The instructions that the record built.
   built: Range;
-  /// `verify_intent` and every instruction after it that the segment holds.
+  /// `begin_intent` and every instruction after it that the segment holds.
   segment: Range;
   /// The statement that a shielded intent requires, read from the registry. `null` for another
   /// recipe. Only the wallet that built the spend can check the notes against it.

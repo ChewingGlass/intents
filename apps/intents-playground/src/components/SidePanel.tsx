@@ -148,14 +148,14 @@ function Options(props: Props) {
     <details className="options">
       <summary>Request options</summary>
       <Switch
-        label="verify_intent"
+        label="begin_intent"
         sub="The chain rebuilds the instructions from the registry."
         checked={props.options.verifyIntent}
         onChange={check("verifyIntent")}
       />
       <Switch
-        label="assert_intent"
-        sub="The registry checks each guarantee after the instructions. It needs verify_intent."
+        label="end_intent"
+        sub="The registry checks each guarantee after the instructions. It needs begin_intent."
         checked={props.options.assertions}
         onChange={check("assertions")}
       />

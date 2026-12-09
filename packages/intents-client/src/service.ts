@@ -310,7 +310,7 @@ export interface Plan {
     /// transaction's first check.
     foundWitnesses?: FoundWitness[];
   }[];
-  /// The flow's whole intent, base64, when the plan is a step of a flow. `verify_intent` holds it
+  /// The flow's whole intent, base64, when the plan is a step of a flow. `begin_intent` holds it
   /// with the inputs that the step does not show blanked.
   flowIntent: string | null;
   request: unknown;

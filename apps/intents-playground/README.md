@@ -133,13 +133,13 @@ nothing on a real cluster.
 
 "Try to break it" holds the attacks. "Tamper with the transaction" makes the service change one byte
 of a built instruction. The verifier still proves the plan's message, because it reads only
-`verify_intent`, and `verify_intent` refuses the transaction when the wallet sends it.
+`begin_intent`, and `begin_intent` refuses the transaction when the wallet sends it.
 
 The Ondo implementations route through the Jupiter wrapper, at tier 2. Their side panel has a switch that
 makes the wrapper also approve an attacker, which the segment's assertions refuse. The test
 provider's implementation returns a transaction that the provider signed, at tier 3. Turn both onchain
 checks off to accept it. The browser's verifier proves none of its instructions, because no
-`verify_intent` holds them. Hastra's implementations show the request interfaces, which settle later.
+`begin_intent` holds them. Hastra's implementations show the request interfaces, which settle later.
 
 A builder cannot name its rent payer as one of its own accounts yet, so a wallet that deposits into
 a vault cannot also pay the fee. The playground defaults the fee payer to `alice` for that reason.

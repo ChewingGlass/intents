@@ -6,11 +6,11 @@
 const PROGRAM_ERRORS: Record<string, Record<string, string>> = {
   RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky: {
     "0x1784":
-      "WrongAssert: assert_intent does not follow the instructions with the payer's snapshot",
+      "WrongAssert: end_intent does not follow the instructions with the payer's scratch account",
     "0x1788": "WrongInstruction: an instruction differs from what the implementation builds",
     "0x178a": "WrongInstructionsHash: the instructions do not hash to the builder's hash",
     "0x179d": "PostconditionFailed: a guarantee does not hold after the instructions",
-    "0x17ac": "SnapshotInSpan: an instruction names the guard snapshot of its segment",
+    "0x17ac": "ScratchInSpan: an instruction names the intent scratch account of its segment",
   },
   BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3: {
     "0x1772": "WrongSignature: the signature is not the owner's signature of the text",

@@ -45,7 +45,7 @@ export function plainRequest(bunkerRequest: Record<string, unknown>): PlainReque
 }
 
 /// Where an instruction sits in its intent's segment.
-export type InstructionRole = "verify" | "built" | "assert";
+export type InstructionRole = "begin" | "built" | "end";
 
 export interface InstructionRow {
   program: string;
@@ -60,20 +60,20 @@ export interface PlainPlan {
   rows: InstructionRow[];
 }
 
-/// A segment is the intent's `verify_intent`, the instructions that its recipe built, then its
-/// `assert_intent`, so an instruction past the span and before the next segment is the assert.
+/// A segment is the intent's `begin_intent`, the instructions that its recipe built, then its
+/// `end_intent`, so an instruction past the span and before the next segment is the end.
 function roleAt(intents: Plan["intents"], index: number): InstructionRole {
-  if (intents.some((intent) => intent.verify === index)) return "verify";
+  if (intents.some((intent) => intent.verify === index)) return "begin";
   if (intents.some((intent) => index >= intent.span.start && index < intent.span.end))
     return "built";
 
-  return "assert";
+  return "end";
 }
 
 const ROLE_NAME: Record<InstructionRole, string | null> = {
-  verify: "verify_intent",
+  begin: "begin_intent",
   built: null,
-  assert: "assert_intent",
+  end: "end_intent",
 };
 
 async function rowsOf(step: SignStep, lists: readonly LabelEntry[]): Promise<InstructionRow[]> {

@@ -1,7 +1,7 @@
 # @sdp/intents-verifier
 
 Verifies an SDP intents transaction for its signer, before it signs. It renders the plan message
-that the transaction proves, and lists each instruction that no `verify_intent` segment holds. The
+that the transaction proves, and lists each instruction that no `begin_intent` segment holds. The
 signer compares the message with the one that the plan shows.
 
 The package runs the Rust verifier of `intents/crates/verifier-wasm` as WebAssembly, so TypeScript
@@ -29,7 +29,7 @@ In Node, pass the bytes of `verifier.wasm` to `Verifier.load`, because `fetch` d
 `Verifier.step` runs one step with no IO, for a caller that reads accounts its own way.
 
 The verifier takes a message of any version: legacy, v0, or v1. A provider's signed transaction has
-no `verify_intent`, so the verifier proves none of its instructions.
+no `begin_intent`, so the verifier proves none of its instructions.
 
 ## Build
 
