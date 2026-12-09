@@ -2,7 +2,7 @@
 //! [`OwnerScheme`]. The rest of the stack sees an owner signature as a kind and opaque bytes
 //! ([`OwnerSignature`]), and only the module of the kind reads the bytes.
 //!
-//! A scheme with a small key, such as Ed25519, uses the key in `BunkerV2.owner` as its identity. A
+//! A scheme with a small key, such as Ed25519, uses the key in `BunkerV1.owner` as its identity. A
 //! stored-key scheme ([`StoredKeyScheme`]) uses a prepared key that a key account holds. Such a
 //! scheme also states the size of its key and of its prepared key, and a prepare step.
 
@@ -38,7 +38,7 @@ pub trait OwnerScheme {
     fn verify(identity: &Self::Identity, message: &[&[u8]], signature: &[u8]) -> Result<(), SchemeError>;
 }
 
-/// A scheme whose key does not fit in `BunkerV2.owner`. A key account holds the key and then its
+/// A scheme whose key does not fit in `BunkerV1.owner`. A key account holds the key and then its
 /// prepared form, and the identity is the prepared form read in place. One instruction can grow an
 /// account by 10,240 bytes, so the scheme prepares its key in parts as the account grows.
 pub trait StoredKeyScheme: OwnerScheme {
@@ -55,7 +55,7 @@ pub trait StoredKeyScheme: OwnerScheme {
     fn identity(prepared: &[u8]) -> Result<&Self::Identity, SchemeError>;
 }
 
-/// The kinds of owner that a bunker can record in `BunkerV2.owner_kind`.
+/// The kinds of owner that a bunker can record in `BunkerV1.owner_kind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnerKind {
     Ed25519,

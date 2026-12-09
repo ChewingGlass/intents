@@ -1,4 +1,4 @@
-//! Ed25519 owners. The identity is the 32-byte key in `BunkerV2.owner`, and a signature is 64 bytes.
+//! Ed25519 owners. The identity is the 32-byte key in `BunkerV1.owner`, and a signature is 64 bytes.
 //! The check is RFC 8032 strict, so a signature has one encoding.
 
 use solana_address::Address;
