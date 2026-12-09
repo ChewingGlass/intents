@@ -460,13 +460,15 @@ mod tests {
         let transfer = own_input_fixture("transfer");
         let start = transfer.find("  \"inputs\": [").unwrap();
         let end = transfer.find("  \"applies\"").unwrap();
-        let without_pool = [transfer.get(..start).unwrap(), transfer.get(end..).unwrap()]
-            .concat()
-            .replace("sdp-intents@1.14", "sdp-intents@1.8")
-            .replace(",\n    { \"value\": \"{inputs.pool}\", \"present\": true }", "")
-            .replace(" through pool {inputs.pool}", "")
-            .replace(",\n      { \"name\": \"pool\", \"address\": \"{inputs.pool}\" }", "")
-            .replace(r#"["from", "to", "pool"]"#, r#"["from", "to"]"#);
+        let edits = [
+            ("sdp-intents@1.14", "sdp-intents@1.8"),
+            (",\n    { \"value\": \"{inputs.pool}\", \"present\": true }", ""),
+            (" through pool {inputs.pool}", ""),
+            (",\n      { \"name\": \"pool\", \"address\": \"{inputs.pool}\" }", ""),
+            (r#"["from", "to", "pool"]"#, r#"["from", "to"]"#),
+        ];
+        let cut = [transfer.get(..start).unwrap(), transfer.get(end..).unwrap()].concat();
+        let without_pool = edits.into_iter().fold(cut, |text, (from, to)| edit(&text, from, to));
         let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
         let short = Compiled::compile(&without_pool, &intent);
 
