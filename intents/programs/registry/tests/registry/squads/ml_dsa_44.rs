@@ -33,6 +33,10 @@ impl KeyOwner {
         Self { public_key: public_key.into_bytes(), signing_key }
     }
 
+    pub(super) fn public_key(&self) -> &[u8] {
+        &self.public_key
+    }
+
     pub(super) fn owner(&self) -> sdp_intents_spec::Address {
         sdp_intents_spec::Address(anchor_lang::sha256(&self.public_key))
     }

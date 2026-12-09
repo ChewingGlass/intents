@@ -222,4 +222,19 @@ mod tests {
             assert!(Relay::parse(&transaction(vec![relayed])).is_err(), "{shape}");
         }
     }
+
+    /// The fee payer pays an ML-DSA-44 key's three `register_key` calls, and writes and closes its
+    /// own signature buffer.
+    #[test]
+    fn reads_a_key_registration_and_a_signature_buffer_paid_by_the_fee_payer() {
+        let registration =
+            crate::bunker::register_key_transaction::<crate::bunker::MlDsa44>(FEE_PAYER, &[9; 1_312]).unwrap();
+        let signature = crate::bunker::OwnerSignature::new(1, &[7; 2_420]);
+        let write = crate::bunker::signature_buffer_transaction(&FEE_PAYER, &BUNKER, signature).unwrap();
+        let close = transaction(vec![crate::bunker::close_signature_buffer(&FEE_PAYER, &BUNKER).unwrap()]);
+
+        for relayed in [registration, write, close] {
+            assert_eq!(Relay::parse(&relayed).unwrap().map(|relay| relay.co_signers().len()), Some(0));
+        }
+    }
 }

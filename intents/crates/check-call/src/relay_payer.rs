@@ -22,10 +22,10 @@ pub fn misplaced_fee_payer(instruction: &Instruction, fee_payer: &Address) -> Op
     })
 }
 
-/// The accounts where a relay program takes the transaction's payer: a bunker's `open` and
-/// `register_wallet` payer, the writer of a signature buffer, the payee of a paid execute, and the fee payer of each
-/// `begin_inner_intent`, which funds the intent scratch account. A private execute also takes the ring's payer, the first of the
-/// pool's accounts.
+/// The accounts where a relay program takes the transaction's payer: the payer of a bunker's
+/// `open`, `register_wallet` and `register_key`, the writer of a signature buffer, the payee of a
+/// paid execute, and the fee payer of each `begin_inner_intent`, which funds the intent scratch
+/// account. A private execute also takes the ring's payer, the first of the pool's accounts.
 fn payer_slots(instruction: &Instruction) -> Vec<usize> {
     let discriminator = |name: &str| instruction.data.starts_with(&instruction_discriminator(name));
     let pool_accounts = || instruction.data.get(8).copied().map(usize::from);
@@ -36,6 +36,7 @@ fn payer_slots(instruction: &Instruction) -> Vec<usize> {
         BUNKER_PROGRAM
             if discriminator("open")
                 || discriminator("register_wallet")
+                || discriminator("register_key")
                 || discriminator("write_signature_buffer")
                 || discriminator("close_signature_buffer") =>
         {
@@ -70,9 +71,21 @@ pub struct RelayShape {
     pub steps: &'static [&'static [&'static str]],
 }
 
-pub const RELAY_SHAPES: [RelayShape; 3] = [
+pub const RELAY_SHAPES: [RelayShape; 4] = [
     RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"], &["register_wallet", "execute"]] },
-    RelayShape { program: BUNKER_PROGRAM, steps: &[&["register_wallet", "configure", "cancel", "scope", "execute"]] },
+    RelayShape {
+        program: BUNKER_PROGRAM,
+        steps: &[&[
+            "register_wallet",
+            "configure",
+            "cancel",
+            "scope",
+            "execute",
+            "write_signature_buffer",
+            "close_signature_buffer",
+        ]],
+    },
+    RelayShape { program: BUNKER_PROGRAM, steps: &[&["register_key"], &["register_key"], &["register_key"]] },
     RelayShape {
         program: PRIVATE_EARN,
         steps: &[&["register", "shield_private", "transfer_private", "execute", "execute_private"]],
