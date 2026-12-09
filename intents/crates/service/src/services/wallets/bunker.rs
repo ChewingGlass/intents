@@ -127,8 +127,9 @@ pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Valu
     let addresses = BunkerAddresses::opened_by(&request.create_key).map_err(refused)?;
     let wallet = json!({ "address": base58(&addresses.vault()), "type": "bunker" });
     let reads = [bunker::wallet_lookup_address(&addresses.vault()).map_err(refused)?, addresses.bunker()];
+    // The bunker's owner can change, so this read is uncached.
     let state =
-        registration_state(&request.owner, &addresses, &service.chain.accounts(&reads, Freshness::Live).await?)?;
+        registration_state(&request.owner, &addresses, &service.chain.accounts(&reads, Freshness::Uncached).await?)?;
     if state == Registration::Ready {
         return Ok(json!({ "wallet": wallet, "signature": null, "transaction": null, "openText": null }));
     }
