@@ -17,6 +17,8 @@ mod error;
 mod execution;
 mod fee;
 mod instructions;
+#[cfg_attr(not(test), expect(dead_code, reason = "the migration instructions read it"))]
+mod legacy;
 mod own_book;
 mod owner_signature;
 mod policy;
