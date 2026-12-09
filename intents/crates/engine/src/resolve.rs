@@ -63,6 +63,14 @@ impl Addresses {
         }
     }
 
+    /// Sets an address and keeps the account's bump, which `state_bump` stated.
+    pub(crate) fn set_address(&mut self, account: u8, address: Address) {
+        if let Some(slot) = self.slots.get_mut(usize::from(account)) {
+            *slot = address;
+            self.resolved.insert(account);
+        }
+    }
+
     pub(crate) fn bump(&self, account: u8) -> Option<u8> {
         self.bumps.get(usize::from(account)).copied()
     }

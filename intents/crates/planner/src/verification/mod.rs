@@ -42,6 +42,8 @@ const RENT_PAYER: usize = 2;
 const INTERFACE_VERSION: usize = 5;
 const IMPLEMENTATION_VERSION: usize = 6;
 const SCRATCH: usize = 7;
+/// The implementation's account table follows the scratch account and the System program.
+const TABLE: usize = 9;
 /// `end_intent` names the scratch account's payer, then the scratch account.
 const END_SCRATCH: usize = 1;
 
@@ -95,6 +97,16 @@ struct DecodedVerify<'t> {
     nested: &'t [u8],
     segment: Range<usize>,
     built: Range<usize>,
+    recipe_accounts: RecipeAccounts,
+}
+
+/// Where the addresses of the implementation's accounts come from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RecipeAccounts {
+    /// From the chain as it is now, which a signer checks a plan against.
+    Derived,
+    /// From the instruction of a landed call, whose accounts the registry checked when it ran.
+    Landed,
 }
 
 /// The accounts that a segment's message still needs, or the message.
