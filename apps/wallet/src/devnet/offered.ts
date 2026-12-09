@@ -51,5 +51,6 @@ export async function discover(organizations: readonly string[]): Promise<Offere
     implementations,
     lists: await listsOf(definitions),
     organizations: names,
+    chosen: organizations,
   };
 }

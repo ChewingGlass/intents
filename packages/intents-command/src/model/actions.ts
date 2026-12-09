@@ -56,3 +56,37 @@ export function implementationName(implementation: string, interfaceId: string):
 export function withoutOrganization(id: string): string {
   return id.split("/")[1] ?? id;
 }
+
+export function organizationOf(id: string): string {
+  return id.split("/")[0] ?? "";
+}
+
+/// `actions` with the higher-ranked organizations' first, in the order that `offered.chosen` gives.
+export function byRank(actions: readonly Action[], offered: Offered): Action[] {
+  const rank = (action: Action) => {
+    const at = (offered.chosen ?? []).indexOf(organizationOf(action.id));
+    return at === -1 ? Number.MAX_SAFE_INTEGER : at;
+  };
+  return [...actions].sort((a, b) => rank(a) - rank(b));
+}
+
+/// The actions of the scope that share the action's verb, the highest ranked first.
+export function sharingVerb(action: Action, offered: Offered, scope: ScopeKind): Action[] {
+  const sharing = actionsIn(offered, scope).filter(
+    (other) => other.phrase.verb === action.phrase.verb
+  );
+  return byRank(sharing, offered);
+}
+
+/// The verb as a command writes it. Another organization's action that shares the verb and ranks
+/// higher would take the plain verb, so this one leads with its organization: "team.test send".
+export function spokenVerb(action: Action, offered: Offered, scope: ScopeKind): string {
+  const sharing = sharingVerb(action, offered, scope);
+  const above = sharing.slice(
+    0,
+    sharing.findIndex((other) => other.id === action.id)
+  );
+  const own = organizationOf(action.id);
+  const qualified = above.some((other) => organizationOf(other.id) !== own);
+  return qualified ? `${own} ${action.phrase.verb}` : action.phrase.verb;
+}

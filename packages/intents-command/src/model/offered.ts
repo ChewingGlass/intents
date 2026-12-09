@@ -17,6 +17,9 @@ export interface Offered {
   lists: ReadonlyMap<string, readonly LabelEntry[]>;
   /// Every organization that the registry lists, for the person to pick from.
   organizations: string[];
+  /// The organizations whose definitions the page offers, the highest ranked first. Two of them can
+  /// publish one verb, and the parse then prefers the higher-ranked one's reading (`parse.ts`).
+  chosen?: readonly string[];
 }
 
 export const NOTHING_OFFERED: Offered = {

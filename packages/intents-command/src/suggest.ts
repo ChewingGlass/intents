@@ -3,8 +3,15 @@
 // words after it, and the ghost shows them in the template. A list value carries none, so a comma
 // can add the next value. Tab after a whole list value writes the filler words.
 
-import { type Action, actionsIn, implementationName } from "#/model/actions";
-import { type OptionStep, type SlotStep, type Step, VIA } from "#/model/grammar";
+import {
+  type Action,
+  actionsIn,
+  implementationName,
+  organizationOf,
+  sharingVerb,
+  spokenVerb,
+} from "#/model/actions";
+import { type OptionStep, type ScopeKind, type SlotStep, type Step, VIA } from "#/model/grammar";
 import { formatAmount } from "#/model/holdings";
 import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
@@ -476,24 +483,37 @@ const phraseText = (action: Action) =>
     .filter((part) => part !== "")
     .join(" ");
 
-const verbRow = (action: Action) => ({
-  id: `verb-${action.id}`,
-  insert: joined(action.phrase.verb, ...fillersFrom(action.phrase.steps, 0)),
-  word: action.phrase.verb,
-  label: action.phrase.verb,
-  detail: templateOf(action.phrase.steps).join(" "),
-});
+/// A verb that two organizations publish shows each one's name, and the lower-ranked row writes it.
+function verbRow(action: Action, context: CommandContext, scope: ScopeKind) {
+  const spoken = spokenVerb(action, context.offered, scope);
+  const shared = new Set(
+    sharingVerb(action, context.offered, scope).map((one) => organizationOf(one.id))
+  );
+  const template = templateOf(action.phrase.steps).join(" ");
+  return {
+    id: `verb-${action.id}`,
+    insert: joined(spoken, ...fillersFrom(action.phrase.steps, 0)),
+    word: spoken,
+    label: spoken,
+    detail: shared.size > 1 ? `${organizationOf(action.id)} · ${template}` : template,
+  };
+}
 
 /// An action that a keyword of its interface finds, such as "earn" for deposit. The row writes the
 /// verb, so the command stays in the verb's words.
-function keywordRows(typed: string, actions: Action[]): Suggestion[] {
+function keywordRows(
+  typed: string,
+  actions: Action[],
+  context: CommandContext,
+  scope: ScopeKind
+): Suggestion[] {
   return actions.flatMap((action) => {
     const keyword = (action.definition.keywords ?? []).find((word) => offers(typed, word));
     if (keyword === undefined) return [];
 
     return [
       {
-        ...verbRow(action),
+        ...verbRow(action, context, scope),
         id: `keyword-${action.id}`,
         label: phraseText(action),
         detail: keyword,
@@ -563,8 +583,12 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
   const searched =
     typed.trim() === ""
       ? []
-      : [...keywordRows(typed.trim(), others), ...implementationRows(typed.trim(), all, context)];
-  const items = [...actions.map(verbRow), ...searched, ...keywordCommands(typed, others)];
+      : [
+          ...keywordRows(typed.trim(), others, context, acting.scope),
+          ...implementationRows(typed.trim(), all, context),
+        ];
+  const rows = actions.map((action) => verbRow(action, context, acting.scope));
+  const items = [...rows, ...searched, ...keywordCommands(typed, others)];
   const shared = sharedStart(items.map((item) => item.word));
   const tab =
     items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;

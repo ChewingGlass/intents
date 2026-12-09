@@ -53,8 +53,6 @@ function sidebar(): string {
       scopeMode={null}
       developer={false}
       onDeveloper={() => undefined}
-      organizations={[]}
-      onOrganizations={() => undefined}
       onCancelTexts={() => undefined}
       onDisconnect={() => undefined}
     />

@@ -72,6 +72,8 @@ function planProblemOf(preview: Preview): PlanProblem {
   switch (preview.kind) {
     case "problem":
       return preview;
+    case "failed":
+      return { kind: "failed", message: preview.message };
     case "incomplete":
     case "planning":
     case "ready":
@@ -80,7 +82,8 @@ function planProblemOf(preview: Preview): PlanProblem {
 }
 
 function previewText(preview: Preview): string {
-  return preview.kind === "problem" ? `problem ${preview.key}: ${preview.message}` : preview.kind;
+  if (preview.kind === "problem") return `problem ${preview.key}: ${preview.message}`;
+  return preview.kind === "failed" ? `failed: ${preview.message}` : preview.kind;
 }
 
 /// One person's walk through one command.

@@ -23,6 +23,32 @@ const TEAM: Multisig = {
 };
 
 describe("parse", () => {
+  describe("a verb that two organizations publish", () => {
+    const transfer = definition("chewing.glass/token.transfer");
+    const theirs = { ...transfer, id: "team.test/token.transfer" };
+    const contextOf = (chosen: string[]) => {
+      const definitions = new Map([...OFFERED.definitions, [theirs.id, theirs]]);
+      const offered = { ...OFFERED, definitions, chosen };
+      return testContext({}, { kind: "wallet" }, new Map(), [], offered);
+    };
+    const action = (text: string, chosen: string[]) =>
+      parse(wordsOf(text), contextOf(chosen)).action?.id;
+
+    it("reads as the higher-ranked organization's action when both fill it", () => {
+      expect(action("send 1 sol to bob", ["chewing.glass", "team.test"])).toBe(transfer.id);
+      expect(action("send 1 sol to bob", ["team.test", "chewing.glass"])).toBe(theirs.id);
+    });
+
+    it("reads as the organization that leads the command", () => {
+      const qualified = parse(
+        wordsOf("team.test send 1 sol to bob"),
+        contextOf(["chewing.glass", "team.test"])
+      );
+      expect(qualified.action?.id).toBe(theirs.id);
+      expect(qualified.values).toMatchObject({ amount: "1", to: "bob" });
+    });
+  });
+
   it("takes a unit word after an amount whose interface names its mint", () => {
     const liquid = definition("chewing.glass/stake.liquid");
     const named = {

@@ -21,6 +21,7 @@ export type Preview =
   | { kind: "incomplete" }
   | { kind: "planning" }
   | { kind: "problem"; key: string; message: string }
+  | { kind: "failed"; message: string }
   | { kind: "ready"; intent: unknown };
 
 /// The reads that one rest sent, and what each found.
@@ -147,7 +148,16 @@ export class Session {
     if (this.planned === key) return false;
 
     this.planned = key;
-    const preparation = await prepare(parsed, this.context, this.service, this.feePayer);
+    // The page shows a service error as a failed preview, so the walk does too.
+    const preparation = await prepare(parsed, this.context, this.service, this.feePayer).catch(
+      (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
+    );
+    if (preparation instanceof Error) {
+      this.preview = { kind: "failed", message: preparation.message };
+      rest.plan = `failed: ${preparation.message}`;
+      return false;
+    }
+
     this.context = { ...this.context, matches: preparation.matches };
     rest.plan =
       preparation.kind === "ready" ? "ready" : `problem ${preparation.key}: ${preparation.message}`;

@@ -3,8 +3,9 @@
 // way, so the order of the clicks never shows in the text. A filler word stays when a value or the
 // caret follows it.
 
-import type { Action } from "#/model/actions";
+import { type Action, spokenVerb } from "#/model/actions";
 import type { OptionStep, SlotStep, Step } from "#/model/grammar";
+import type { Offered } from "#/model/offered";
 import { choicesFor, type SlotContext } from "./choices";
 import { type CommandContext, topActing } from "./context";
 import { optionAt, type Parsed, type Placement, parse, typedKey } from "./parse";
@@ -77,10 +78,16 @@ function optionParts(parsed: Parsed, at: CaretAt, word: ValueWord): Part[] {
   return [...set, ...opened];
 }
 
-function written(parsed: Parsed, action: Action, at: CaretAt, word: ValueWord): Placement {
+function written(
+  parsed: Parsed,
+  action: Action,
+  at: CaretAt,
+  word: ValueWord,
+  offered: Offered
+): Placement {
   const key = caretKey(at);
   const parts = [
-    { kind: "word" as const, text: action.phrase.verb },
+    { kind: "word" as const, text: spokenVerb(action, offered, parsed.acting.scope) },
     ...templateParts(action.phrase.steps, parsed.values, at, word),
     ...optionParts(parsed, at, word),
   ];
@@ -136,11 +143,11 @@ function placement(parsed: Parsed, context: CommandContext, at: CaretAt): Placem
   if (action === null || parsed.nested !== null) return null;
 
   const slot = { context, action, values: parsed.values, acting: parsed.acting };
-  const typed = written(parsed, action, at, typedWords(slot));
+  const typed = written(parsed, action, at, typedWords(slot), context.offered);
   const kept = sameValues(parse(wordsOf(typed.text), context).values, parsed.values);
   return kept
     ? typed
-    : written(parsed, action, at, (step, value) => eachValue(step, value, quoted));
+    : written(parsed, action, at, (step, value) => eachValue(step, value, quoted), context.offered);
 }
 
 /// The command with the caret at the slot `key`: before its value, or in an empty word where it goes.

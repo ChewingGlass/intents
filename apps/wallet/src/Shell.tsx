@@ -2,6 +2,8 @@ import {
   RiAddLine,
   RiBookOpenFill,
   RiBookOpenLine,
+  RiBuilding2Fill,
+  RiBuilding2Line,
   RiContactsBook3Fill,
   RiContactsBook3Line,
   RiExternalLinkLine,
@@ -41,12 +43,14 @@ const TeamIcon = icon(RiTeamLine, RiTeamFill);
 const ScopeIcon = icon(RiFilter3Line, RiFilter3Fill);
 const KeyIcon = icon(RiKey2Line, RiKey2Fill);
 const RegistryIcon = icon(RiBookOpenLine, RiBookOpenFill);
+const OrganizationsIcon = icon(RiBuilding2Line, RiBuilding2Fill);
 
 export type Route =
   | { page: "wallet" }
   | { page: "contacts" }
   | { page: "scope" }
   | { page: "rotation" }
+  | { page: "organizations" }
   | { page: "join" }
   | { page: "multisig"; address: string };
 
@@ -63,6 +67,7 @@ export function routeOf(hash: string): Route | null {
     hash === "#contacts" ||
     hash === "#scope" ||
     hash === "#rotation" ||
+    hash === "#organizations" ||
     hash === "#join"
   )
     return { page: hash.slice(1) } as Route;
@@ -82,9 +87,6 @@ interface SidebarProps {
   scopeMode: ScopeMode | null;
   developer: boolean;
   onDeveloper: (on: boolean) => void;
-  /** The registry organizations whose actions the page offers. */
-  organizations: readonly string[];
-  onOrganizations: (organizations: readonly string[]) => void;
   /// Cancels every text that the owner signed and that has not run.
   onCancelTexts: () => void;
   onDisconnect: () => void;
@@ -160,6 +162,10 @@ export function AppSidebar(props: SidebarProps) {
             <KeyIcon />
             Owner key
           </Sidebar.Item>
+          <Sidebar.Item href="#organizations" selected={is({ page: "organizations" })}>
+            <OrganizationsIcon />
+            Organizations
+          </Sidebar.Item>
         </Sidebar.Group>
 
         <Sidebar.Group>
@@ -215,11 +221,6 @@ export function AppSidebar(props: SidebarProps) {
   );
 }
 
-/// The registry's organizations and any chosen one that it no longer lists.
-function listedOrganizations(props: SidebarProps): string[] {
-  return [...new Set([...(props.wallet.offered?.organizations ?? []), ...props.organizations])];
-}
-
 function AccountMenu(props: SidebarProps) {
   return (
     <Menu.Root>
@@ -236,26 +237,6 @@ function AccountMenu(props: SidebarProps) {
               <Menu.CheckboxItemIndicator />
               Developer mode
             </Menu.CheckboxItem>
-            <Menu.Separator />
-            <Menu.Group>
-              <Menu.GroupLabel>Actions from</Menu.GroupLabel>
-              {listedOrganizations(props).map((organization) => (
-                <Menu.CheckboxItem
-                  key={organization}
-                  checked={props.organizations.includes(organization)}
-                  onCheckedChange={(checked) =>
-                    props.onOrganizations(
-                      checked
-                        ? [...props.organizations, organization]
-                        : props.organizations.filter((chosen) => chosen !== organization)
-                    )
-                  }
-                >
-                  <Menu.CheckboxItemIndicator />
-                  {organization}
-                </Menu.CheckboxItem>
-              ))}
-            </Menu.Group>
             <Menu.Separator />
             <Menu.Item onClick={props.onCancelTexts}>
               <RiForbidLine aria-hidden />
