@@ -1,17 +1,19 @@
 use anchor_lang::accounts::Slab;
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{
-    BunkerNonces, Lane, MessageAge, ScopeEntry, ScopeMode, SignatureHash, BUNKER_BUMP_OFFSET, BUNKER_EPOCH_OFFSET,
-    BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN,
-    BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VAULT_BUMP_OFFSET,
+    BunkerNonces, Lane, MessageAge, ScopeEntry, ScopeMode, SignatureHash, BUNKER_BUMP_OFFSET, BUNKER_CREATE_KEY_OFFSET,
+    BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET,
+    BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET,
     BUNKER_VERSION_OFFSET, LANES, SCOPE_ENTRY_LEN,
 };
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
+use crate::owner_signature::SigningOwner;
 use crate::BunkerError;
 
 pub const BUNKER_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_SEED;
 pub const VAULT_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_VAULT_SEED;
+pub const DEFAULT_VAULT_INDEX: u8 = sdp_intents_bunker_text::DEFAULT_VAULT_INDEX;
 pub const BUNKER_VERSION: u8 = sdp_intents_bunker_text::BUNKER_VERSION;
 /// `owner` is an Ed25519 key. The bunker verifies a text by the kind that it records.
 pub const OWNER_ED25519: u8 = Ed25519::KIND;
@@ -43,9 +45,9 @@ impl StoredMessageAge {
     }
 }
 
-/// A bunker, at the PDA of `"bunker"` and its owner. Each text that the owner signs names the
-/// nonce of one lane (`sdp_intents_bunker_text::BunkerNonces`). `scope_mode` is a
-/// `sdp_intents_bunker_text::ScopeMode`.
+/// A bunker, at the PDA of `"bunker"` and `create_key`. Its vaults are at the PDAs of `"vault"`, the
+/// bunker and an index. Each text that the owner signs names the nonce of one lane
+/// (`sdp_intents_bunker_text::BunkerNonces`). `scope_mode` is a `sdp_intents_bunker_text::ScopeMode`.
 #[account]
 #[repr(C)]
 pub struct BunkerV1 {
@@ -55,9 +57,9 @@ pub struct BunkerV1 {
     pub epoch: [u8; 32],
     pub lanes: [[u8; 32]; LANES],
     pub bump: u8,
-    pub vault_bump: u8,
     pub scope_mode: u8,
     pub max_message_age: StoredMessageAge,
+    pub create_key: Address,
     pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
@@ -72,9 +74,9 @@ const _: () = {
     assert!(core::mem::offset_of!(BunkerV1, epoch) == BUNKER_EPOCH_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, lanes) == BUNKER_LANES_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, bump) == BUNKER_BUMP_OFFSET);
-    assert!(core::mem::offset_of!(BunkerV1, vault_bump) == BUNKER_VAULT_BUMP_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, create_key) == BUNKER_CREATE_KEY_OFFSET);
     assert!(core::mem::offset_of!(BunkerV1, reserved) == BUNKER_RESERVED_OFFSET);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::align_of::<ScopeEntry>() == 1);
@@ -118,26 +120,25 @@ impl BunkerV1 {
 
     /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes, an open scope and the
     /// default message age.
-    pub fn opened(
-        owner: Address,
-        kind: OwnerKind,
+    pub(crate) fn opened(
+        owner: &SigningOwner<'_>,
+        create_key: Address,
         bunker: &Address,
         slot_hash: &[u8; 32],
         bump: u8,
-        vault_bump: u8,
     ) -> Self {
         let nonces = BunkerNonces::opened(&sdp_intents_spec::Address(bunker.to_bytes()), slot_hash);
 
         Self {
-            owner,
+            owner: *owner.address,
             version: BUNKER_VERSION,
-            owner_kind: kind.get(),
+            owner_kind: owner.kind.get(),
             epoch: nonces.epoch,
             lanes: nonces.lanes,
             bump,
-            vault_bump,
             scope_mode: ScopeMode::Open.get(),
             max_message_age: MessageAge::DEFAULT.into(),
+            create_key,
             reserved: [0; BUNKER_RESERVED_LEN],
         }
     }

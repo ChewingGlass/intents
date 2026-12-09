@@ -14,7 +14,7 @@ use crate::BunkerError;
 pub struct WriteSignatureBuffer {
     #[account(mut)]
     pub writer: Signer,
-    #[account(seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
+    #[account(seeds = [BUNKER_SEED, bunker.create_key.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Bunker,
     #[account(mut, seeds = [SIGNATURE_BUFFER_SEED, bunker.address().as_ref(), writer.address().as_ref()], bump,

@@ -17,25 +17,33 @@ pub const BUNKER_PROGRAM: Address = Address::new_from_array(sdp_intents_bunker_t
 
 /// Labels a bunker's vault [`sdp_intents_spec::labels::OWN_LABEL`] in the vault's own book, which it
 /// creates when it is missing. The bunker's `open` calls it after it verifies the owner's signature
-/// of the open text, so only the bunker PDA of `owner` signs. The data holds only the owner, so no
-/// caller chooses the label or the address.
+/// of the open text, so only the bunker PDA of the create key signs. The data holds only the create
+/// key and the vault's index, so no caller chooses the label or the address.
 #[derive(Accounts)]
-// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
+// Anchor's exit hook binds the arguments and does not read them. The underscores keep that from a
 // warning.
-#[instruction(_owner: Address)]
+#[instruction(_create_key: Address, _vault_index: u8)]
 pub struct LabelBunkerVault {
     #[account(mut)]
     pub payer: Signer,
-    #[account(seeds = [BUNKER_SEED, _owner.as_ref()], bump, seeds::program = BUNKER_PROGRAM)]
+    #[account(seeds = [BUNKER_SEED, _create_key.as_ref()], bump, seeds::program = BUNKER_PROGRAM)]
     pub bunker: Signer,
-    #[account(seeds = [BUNKER_VAULT_SEED, _owner.as_ref()], bump, seeds::program = BUNKER_PROGRAM)]
+    #[account(seeds = [BUNKER_VAULT_SEED, bunker.address().as_ref(), core::slice::from_ref(&_vault_index)], bump,
+        seeds::program = BUNKER_PROGRAM)]
     pub vault: UncheckedAccount,
     #[account(mut, seeds = [LABELS_SEED, vault.address().as_ref(), OWN_BOOK_NAME_HASH.as_ref()], bump)]
     pub book: UncheckedAccount,
     pub system_program: Program<System>,
 }
 
-pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, _owner: Address) -> Result<()> {
+/// The bunker that signs, and the index of its vault.
+#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
+pub struct LabelBunkerVaultArgs {
+    pub create_key: Address,
+    pub vault_index: u8,
+}
+
+pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, _args: &LabelBunkerVaultArgs) -> Result<()> {
     let accounts = &ctx.accounts;
     let vault = accounts.vault.address();
 

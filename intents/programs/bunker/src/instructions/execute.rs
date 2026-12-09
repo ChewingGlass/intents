@@ -4,18 +4,21 @@ use sdp_intents_inner_intent::REGISTRY;
 use crate::execution::Execution;
 use crate::fee::RelayPayment;
 use crate::signature_source::{self, OwnerSignatureSource};
-use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
+use crate::state::{Bunker, VaultSigner, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
 use crate::BunkerError;
 
 /// Runs the intent that the owner signed. With a relay fee, the payment's accounts (`crate::fee`)
 /// start the remaining accounts, and the accounts of `begin_inner_intent` follow them.
 #[derive(Accounts)]
+// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
+// warning.
+#[instruction(_vault_index: u8)]
 pub struct Execute {
     // allow-unsigned-write: the bunker verifies the owner's signature before the lane moves.
-    #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
+    #[account(mut, seeds = [BUNKER_SEED, bunker.create_key.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Bunker,
-    #[account(mut, seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
+    #[account(mut, seeds = [VAULT_SEED, bunker.address().as_ref(), core::slice::from_ref(&_vault_index)], bump)]
     pub vault: UncheckedAccount,
     #[account(address = REGISTRY @ BunkerError::WrongAccount)]
     pub registry: UncheckedAccount,
@@ -32,6 +35,8 @@ pub struct Execute {
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ExecuteArgs<'a> {
+    /// The vault that runs the intent and pays the relay fee. The text names its address.
+    pub vault_index: u8,
     /// The amount that the vault pays the relayer after the intent, which the text names.
     pub relay_fee: Option<u64>,
     pub invocation: &'a [u8],
@@ -53,8 +58,7 @@ impl Execute {
             .map(|amount| RelayPayment::parse(amount, accounts.vault.address(), &remaining))
             .transpose()?;
         let intent_accounts = payment.as_ref().map_or(&remaining[..], RelayPayment::intent_accounts);
-        let owner = accounts.bunker.owner;
-        let bump = [ctx.bumps.vault];
+        let vault = VaultSigner::new(accounts.bunker.address(), args.vault_index, ctx.bumps.vault);
         let check_payer = intent_accounts.first();
 
         let buffer = accounts.signature_buffer.as_ref().map(UncheckedAccount::account);
@@ -66,11 +70,8 @@ impl Execute {
             check_payer,
         )?;
 
-        let mut execution = Execution {
-            bunker: &mut accounts.bunker,
-            owner_key: accounts.owner_key.as_ref(),
-            vault_bump: ctx.bumps.vault,
-        };
+        let mut execution =
+            Execution { bunker: &mut accounts.bunker, owner_key: accounts.owner_key.as_ref(), vault: &vault };
         execution.run(args, &signature, intent_accounts, payment.as_ref())?;
         drop(buffer_data);
 
@@ -78,6 +79,6 @@ impl Execute {
             signature_source::close(buffer, writer)?;
         }
 
-        payment.map_or(Ok(()), |payment| payment.pay(accounts.vault.account(), &[VAULT_SEED, owner.as_ref(), &bump]))
+        payment.map_or(Ok(()), |payment| payment.pay(accounts.vault.account(), &vault))
     }
 }

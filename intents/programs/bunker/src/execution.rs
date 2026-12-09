@@ -7,14 +7,14 @@ use crate::fee::RelayPayment;
 use crate::own_book::BookBeforeSpan;
 use crate::owner_signature::{self, signed_form, OwnerSignatureArgs};
 use crate::policy;
-use crate::state::{Bunker, VAULT_SEED};
+use crate::state::{Bunker, VaultSigner};
 use crate::ExecuteArgs;
 use crate::{BunkerError, CLUSTER};
 
 pub(crate) struct Execution<'a> {
     pub bunker: &'a mut Bunker,
     pub owner_key: Option<&'a UncheckedAccount>,
-    pub vault_bump: u8,
+    pub vault: &'a VaultSigner,
 }
 
 impl Execution<'_> {
@@ -32,9 +32,7 @@ impl Execution<'_> {
         let nonce = self.current_nonce(args)?;
         let check = crate::compact::expand(args.invocation, remaining)?;
         let outputs = crate::scope_check::check(self.bunker, remaining)?;
-        let owner = self.bunker.owner;
-        let bump = [self.vault_bump];
-        let vault_seeds = [VAULT_SEED, owner.as_ref(), &bump];
+        let vault_seeds = self.vault.seeds();
         let vault = PdaSigner::new(&vault_seeds, &crate::ID).map_err(ProgramError::from)?;
         let vault_address = SpecAddress(vault.address().to_bytes());
         let book = BookBeforeSpan::read(vault.address(), remaining)?;
@@ -53,7 +51,7 @@ impl Execution<'_> {
         let maximum = self.bunker.max_message_age.get()?;
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
-        let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref());
+        let suffix = bunker_message_suffix(CLUSTER, &vault_address, &nonce, window, rent.as_ref(), fee.as_ref());
 
         let begun = inner.begin(outputs)?;
         let part = begun.text().map_err(ProgramError::from)?;

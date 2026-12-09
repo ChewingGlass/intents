@@ -33,8 +33,8 @@ pub use owner_signature::OwnerSignatureArgs;
 pub use sdp_intents_inner_intent::InnerError;
 pub use signature_source::OwnerSignatureSource;
 pub use state::{
-    Bunker, BunkerV1, StoredMessageAge, WalletLookupV1, BUNKER_SEED, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44,
-    VAULT_SEED, WALLET_LOOKUP_SEED,
+    Bunker, BunkerV1, StoredMessageAge, WalletLookupV1, BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_ED25519,
+    OWNER_KEY_SEED, OWNER_ML_DSA_44, VAULT_SEED, WALLET_LOOKUP_SEED,
 };
 
 declare_id!("BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3");
@@ -70,8 +70,8 @@ pub mod bunker {
         RegisterKey::handler(ctx, &args)
     }
 
-    pub fn register_wallet(ctx: &mut Context<RegisterWallet>) -> Result<()> {
-        RegisterWallet::handler(ctx)
+    pub fn register_wallet(ctx: &mut Context<RegisterWallet>, vault_index: u8) -> Result<()> {
+        RegisterWallet::handler(ctx, vault_index)
     }
 
     pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {

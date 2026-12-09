@@ -13,19 +13,22 @@ use sdp_intents_spec::registry::ORGANIZATION_SEED;
 
 use crate::owner_signature::{self, OwnerSignatureArgs};
 use crate::scope_check::position;
-use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
+use crate::state::{Bunker, VaultSigner, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
 use crate::{policy, BunkerError, CLUSTER};
 
 /// The owner's signed change of the vault's scope. The vault pays the rent of the entries that the
 /// text adds, and gets back the rent of the entries that it removes.
 #[derive(Accounts)]
+// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
+// warning.
+#[instruction(_vault_index: u8)]
 pub struct Scope {
     // allow-unsigned-write: the owner signs the scope text and the epoch's nonce.
-    #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
+    #[account(mut, seeds = [BUNKER_SEED, bunker.create_key.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Bunker,
     // allow-unsigned-write: the vault pays or gets back only the rent that the owner's text names.
-    #[account(mut, seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
+    #[account(mut, seeds = [VAULT_SEED, bunker.address().as_ref(), core::slice::from_ref(&_vault_index)], bump)]
     pub vault: UncheckedAccount,
     pub system_program: Program<System>,
     /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
@@ -39,6 +42,8 @@ pub struct Scope {
 /// `mode` is a `ScopeMode` byte.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct ScopeArgs<'a> {
+    /// The vault that the scope text names, and that pays or gets back the rent.
+    pub vault_index: u8,
     pub add: Vec<String>,
     pub remove: Vec<String>,
     pub mode: u8,
@@ -74,7 +79,8 @@ impl Scope {
         accounts.authorize(args, &form, &edit)?;
 
         accounts.remove(&remove.entries)?;
-        accounts.settle_rent(&add.entries)?;
+        let vault = VaultSigner::new(accounts.bunker.address(), args.vault_index, ctx.bumps.vault);
+        accounts.settle_rent(&add.entries, &vault)?;
         accounts.insert(&add.entries)?;
         accounts.bunker.scope_mode = mode.get();
 
@@ -115,7 +121,7 @@ impl Scope {
 
     /// Sizes the account for `added` more entries. The vault pays a shortfall of rent, and gets
     /// back a surplus.
-    fn settle_rent(&mut self, added: &[ScopeEntry]) -> Result<()> {
+    fn settle_rent(&mut self, added: &[ScopeEntry], signer: &VaultSigner) -> Result<()> {
         let capacity = self.bunker.len().checked_add(added.len()).ok_or(BunkerError::ScopeEntryConflict)?;
         self.bunker.resize_to_capacity(u32::try_from(capacity).map_err(|_| BunkerError::ScopeEntryConflict)?)?;
         let required = self.bunker.min_lamports()?;
@@ -124,16 +130,14 @@ impl Scope {
 
         match held.checked_sub(required) {
             Some(_) => self.bunker.refund(&mut vault)?,
-            None => self.pay_rent(required.abs_diff(held))?,
+            None => self.pay_rent(required.abs_diff(held), signer)?,
         }
 
         Ok(())
     }
 
-    fn pay_rent(&mut self, lamports: u64) -> Result<()> {
-        let owner = self.bunker.owner;
-        let bump = [self.bunker.vault_bump];
-        let seeds: [&[u8]; 3] = [VAULT_SEED, owner.as_ref(), &bump];
+    fn pay_rent(&mut self, lamports: u64, signer: &VaultSigner) -> Result<()> {
+        let seeds = signer.seeds();
         let signer = [seeds.as_slice()];
         let transfer = Transfer { from: self.vault.try_cpi_handle_mut()?, to: self.bunker.try_cpi_handle_mut()? };
 

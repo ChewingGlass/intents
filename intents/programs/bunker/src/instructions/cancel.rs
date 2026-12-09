@@ -11,12 +11,15 @@ use crate::{BunkerError, CLUSTER};
 /// Anyone can send the owner's signed cancel. It stops the texts that name the nonce it moves:
 /// every text when it moves the epoch, or one lane's texts.
 #[derive(Accounts)]
+// Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
+// warning.
+#[instruction(_vault_index: u8)]
 pub struct Cancel {
     // allow-unsigned-write: the handler verifies the owner's signature of the cancel text.
-    #[account(mut, seeds = [BUNKER_SEED, bunker.owner.as_ref()], bump = bunker.bump,
+    #[account(mut, seeds = [BUNKER_SEED, bunker.create_key.as_ref()], bump = bunker.bump,
         constraint = bunker.is_current() @ BunkerError::WrongVersion)]
     pub bunker: Bunker,
-    #[account(seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
+    #[account(seeds = [VAULT_SEED, bunker.address().as_ref(), core::slice::from_ref(&_vault_index)], bump)]
     pub vault: UncheckedAccount,
     /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
     /// program in its place.
@@ -28,6 +31,8 @@ pub struct Cancel {
 /// `lane` is `None` for every text, or the lane whose texts stop.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct CancelArgs<'a> {
+    /// The vault that the cancel text names. A cancel stops the texts of every vault of the bunker.
+    pub vault_index: u8,
     pub lane: Option<u8>,
     /// The off-chain message header around the text, or empty for the raw text.
     pub envelope: Vec<u8>,

@@ -116,6 +116,7 @@ enum KeyProgress {
     Partial {
         filled_len: usize,
     },
+    /// The key is prepared. A list of bunkers can follow it (`sdp_intents_bunker_text::owned_bunkers`).
     Full,
 }
 
@@ -133,8 +134,7 @@ impl KeyProgress {
         match data.len() {
             filled_len if filled_len < OwnerKeyLayout::<S>::PREPARED_OFFSET => Err(BunkerError::WrongKeyAccount.into()),
             filled_len if filled_len < OwnerKeyLayout::<S>::LEN => Ok(Self::Partial { filled_len }),
-            filled_len if filled_len == OwnerKeyLayout::<S>::LEN => Ok(Self::Full),
-            _ => Err(BunkerError::WrongKeyAccount.into()),
+            _ => Ok(Self::Full),
         }
     }
 }

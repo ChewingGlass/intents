@@ -12,6 +12,7 @@ use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use sdp_intents_bunker_text::RelayFee;
 
+use crate::state::VaultSigner;
 use crate::BunkerError;
 
 const SYSTEM: Address = Address::new_from_array([0; 32]);
@@ -80,8 +81,8 @@ impl<'a> RelayPayment<'a> {
         self.intent_accounts
     }
 
-    pub(crate) fn pay(self, vault: &AccountView, seeds: &[&[u8]; 3]) -> Result<()> {
-        let signer_seeds = seeds.map(Seed::from);
+    pub(crate) fn pay(self, vault: &AccountView, signer: &VaultSigner) -> Result<()> {
+        let signer_seeds = signer.seeds().map(Seed::from);
         let signer = Signer::from(signer_seeds.as_slice());
 
         match self.asset {
