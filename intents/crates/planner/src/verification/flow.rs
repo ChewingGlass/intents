@@ -7,7 +7,7 @@ use crate::flow_step::{FlowPart, FlowRender, FlowStep};
 use super::decode::{document, WholeIntent};
 use super::transaction::ResolvedVerify;
 use super::VerifyError;
-/// The flow that a transaction is a step of, as its `verify_intent` states it.
+/// The flow that a transaction is a step of, as its `begin_intent` states it.
 pub(super) enum FlowResolved {
     None,
     Missing(Vec<Address>),
@@ -19,7 +19,7 @@ struct FlowIntent<'a> {
     intent: &'a WholeIntent,
 }
 
-/// Every `verify_intent` names the same flow, and they are its consecutive steps, each with the
+/// Every `begin_intent` names the same flow, and they are its consecutive steps, each with the
 /// inputs that the flow binds. A recovery is the transaction's only intent.
 pub(super) fn resolve_flow<C: Chain>(
     resolved: &[ResolvedVerify<'_, '_>],
@@ -35,7 +35,7 @@ pub(super) fn resolve_flow<C: Chain>(
         };
     };
 
-    let bad = || VerifyError::BadVerifyIntent(first.position);
+    let bad = || VerifyError::BadBeginIntent(first.position);
     let outer = Intent::parse(intent).map_err(|_| bad())?;
     let [interface_address, implementation_address] = crate::registry::intent_versions(&outer)?;
     let (Some(interface), Some(implementation)) =

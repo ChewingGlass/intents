@@ -407,7 +407,7 @@ fn the_assertions_refuse_a_larger_amount() {
 }
 
 #[test]
-fn refuses_verify_intent_without_the_assertions() {
+fn refuses_begin_intent_without_the_assertions() {
     let setup = setup().unwrap();
     let text = intent(&setup, SOL).replace("\"inputs\"", "\"options\": { \"assertions\": false },\n  \"inputs\"");
     let documents = setup.published.compile(&text, &setup.fee_payer.pubkey()).unwrap();

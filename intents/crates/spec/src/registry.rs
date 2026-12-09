@@ -22,13 +22,6 @@ pub const BUFFER_SEED: &[u8] = b"buffer";
 pub const INTERFACE_SEED: &[u8] = b"interface";
 pub const IMPLEMENTATION_SEED: &[u8] = b"implementation";
 pub const CIRCUIT_SEED: &[u8] = b"circuit";
-/// The seed of the guard snapshot of the off-chain planner and check client. The registry creates
-/// no account at it: `scratch::INTENT_SCRATCH_SEED` replaces it.
-pub const SNAPSHOT_SEED: &[u8] = b"snapshot";
-
-/// The discriminator of `assert_intent`, as the off-chain planner and check client write it. The
-/// registry has no such instruction: `end_intent` replaces it.
-pub const ASSERT_INTENT: [u8; 8] = [138, 143, 152, 190, 131, 250, 66, 189];
 
 /// The Anchor discriminator of `end_intent`, which takes no arguments.
 pub const END_INTENT: [u8; 8] = [80, 207, 37, 20, 172, 58, 24, 2];
@@ -61,7 +54,6 @@ mod tests {
     fn each_discriminator_is_the_hash_of_its_instruction_name() {
         let discriminator = |name: &str| Sha256::digest(format!("global:{name}")).get(..8).map(<[u8]>::to_vec);
 
-        assert_eq!(discriminator("assert_intent"), Some(super::ASSERT_INTENT.to_vec()));
         assert_eq!(discriminator("end_intent"), Some(super::END_INTENT.to_vec()));
         assert_eq!(discriminator("label_bunker_vault"), Some(super::LABEL_BUNKER_VAULT.to_vec()));
     }

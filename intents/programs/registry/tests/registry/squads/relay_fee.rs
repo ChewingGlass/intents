@@ -78,7 +78,7 @@ fn the_relay_fee_is_paid_once_and_bound_to_the_text() {
     assert!(call.text.contains(&format!("\nRelay: 0.001 SOL to {recipient}\n")), "{}", call.text);
 
     let more = signed_instructions(&call, &owner, &relayer, |execute| {
-        execute.data[8..16].copy_from_slice(&(2 * FEE).to_le_bytes());
+        execute.data[9..17].copy_from_slice(&(2 * FEE).to_le_bytes());
     })
     .unwrap();
     let failed = send(&mut setup.svm, &relayer, &more, &[&relayer]).unwrap_err();

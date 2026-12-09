@@ -40,7 +40,7 @@ fn the_planner_refuses_a_witness_that_the_transaction_does_not_hold() {
 /// The witness that `begin_intent` carries sends 2 SOL in its intent and its instructions, so it
 /// builds, and its message form differs from the stored transaction's.
 #[test]
-fn verify_intent_refuses_a_witness_that_the_transaction_does_not_hold() {
+fn begin_intent_refuses_a_witness_that_the_transaction_does_not_hold() {
     let (mut setup, voter) = keypair_setup(VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey()).unwrap();
 
@@ -56,7 +56,7 @@ fn verify_intent_refuses_a_witness_that_the_transaction_does_not_hold() {
 
 /// A stored transaction that changes after the plan gives the builder another output.
 #[test]
-fn verify_intent_refuses_a_transaction_that_changed_after_the_plan() {
+fn begin_intent_refuses_a_transaction_that_changed_after_the_plan() {
     let (mut setup, voter) = keypair_setup(VOTE).unwrap();
     let plan = vote_plan(&setup, Vote::Approve, TRANSACTION_INDEX, &voter.pubkey()).unwrap();
 

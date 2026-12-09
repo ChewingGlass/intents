@@ -4,7 +4,7 @@
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::{definitions, endpoints, prepare, prepare_intents, Documents};
+use sdp_intents_program_testing::{definitions, prepare, prepare_intents, Documents};
 
 use crate::intents::{builder_roles, publish_transfer, unguarded, Published};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
@@ -47,11 +47,11 @@ fn verify_at(plan: &Plan, intent: usize) -> Result<&sdp_intents_planner::Instruc
         .get(intent)
         .and_then(|intent| intent.verify)
         .and_then(|position| plan.transaction.instructions.get(position))
-        .ok_or_else(|| failure(format!("intent {intent} has no verify_intent")))
+        .ok_or_else(|| failure(format!("intent {intent} has no begin_intent")))
 }
 
 #[test]
-fn the_planner_builds_the_verify_intent_of_a_client() {
+fn the_planner_builds_the_begin_intent_of_a_client() {
     let mut svm = svm().unwrap();
     let published = publish_transfer(&mut svm, definitions::SYSTEM_TRANSFER, true).unwrap();
     let wallets = wallets(&mut svm).unwrap();
@@ -61,7 +61,7 @@ fn the_planner_builds_the_verify_intent_of_a_client() {
     let plan = prepare(&svm, &documents).unwrap();
     let by_hand = published.verify_instruction(&svm, &documents, &[], &[], unguarded(&svm, 1, NO_RENT)).unwrap();
 
-    assert_eq!(endpoints::instruction(verify_at(&plan, 0).unwrap()), by_hand);
+    assert_eq!(verify_at(&plan, 0).unwrap(), &by_hand);
     assert_eq!(plan.intents[0].span, 1..2);
 }
 
@@ -113,7 +113,7 @@ fn verifies_a_builder_that_the_planner_planned() {
             unguarded(&svm, 1, NO_RENT),
         )
         .unwrap();
-    assert_eq!(endpoints::instruction(verify_at(&plan, 0).unwrap()), by_hand);
+    assert_eq!(verify_at(&plan, 0).unwrap(), &by_hand);
 
     send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();
 

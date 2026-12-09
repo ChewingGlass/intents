@@ -3,7 +3,7 @@ use sdp_intents_check_call::bunker;
 use sdp_intents_compiler::Catalog;
 use sdp_intents_planner::{json::from_base58, AccountMeta, REGISTRY_PROGRAM};
 use sdp_intents_registry_client::{
-    instruction_discriminator, name_hash, organization_address, snapshot_address, IMPLEMENTATION_DISCRIMINATOR,
+    instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
     INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
 };
 use sdp_intents_spec::{AccountRole, Intent};
@@ -170,7 +170,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
     let versions = VersionAddresses::for_intent(&Intent::parse(&compiled.bytes).unwrap()).unwrap();
     let publisher = organization_address(ORGANIZATION).unwrap();
     let data = [
-        instruction_discriminator("verify_intent").as_slice(),
+        instruction_discriminator("begin_intent").as_slice(),
         &u32::try_from(compiled.bytes.len()).unwrap().to_le_bytes(),
         &compiled.bytes,
         &[0; 16],
@@ -180,7 +180,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
         &[0; 8],
     ]
     .concat();
-    let snapshot = snapshot_address(&FEE_PAYER).unwrap();
+    let scratch = scratch_address(&FEE_PAYER).unwrap();
     let readonly = |address| AccountMeta { address, role: AccountRole::Readonly };
     let verify = Instruction {
         program: REGISTRY_PROGRAM,
@@ -192,7 +192,7 @@ fn registry_fixture(intent: &Value) -> RegistryFixture {
             Address([9; 32]),
             versions.interface,
             versions.implementation,
-            snapshot,
+            scratch,
         ]
         .map(readonly)
         .to_vec(),

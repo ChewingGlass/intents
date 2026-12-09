@@ -21,36 +21,6 @@ const GUARDED_AT: usize = 8;
 const BUILT_AT: usize = 9;
 const ASSERTED_AT: usize = 10;
 
-/// The byte of the segment layout as the off-chain planner and check client write it. `Returned`
-/// names guards in a check's return data, which no program reads. The programs read
-/// [`SegmentLayoutView::asserted`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SnapshotPlace {
-    /// The intent turns its assertions off.
-    Off,
-    Account,
-    Returned,
-}
-
-impl SnapshotPlace {
-    pub fn from_byte(byte: u8) -> Option<Self> {
-        match byte {
-            0 => Some(Self::Off),
-            1 => Some(Self::Account),
-            2 => Some(Self::Returned),
-            _ => None,
-        }
-    }
-
-    pub fn byte(self) -> u8 {
-        match self {
-            Self::Off => 0,
-            Self::Account => 1,
-            Self::Returned => 2,
-        }
-    }
-}
-
 /// `begin_intent`'s arguments, borrowed from its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerifyArgsView<'a> {
@@ -145,21 +115,6 @@ impl<'a> SegmentLayoutView<'a> {
 
     pub fn built(&self) -> u8 {
         self.count(BUILT_AT)
-    }
-
-    /// The layout's byte as a [`SnapshotPlace`], or `None` for a byte that names no place.
-    pub fn snapshot_place(&self) -> Option<SnapshotPlace> {
-        SnapshotPlace::from_byte(self.count(ASSERTED_AT))
-    }
-
-    /// The layout with the byte of `place`.
-    pub fn with_snapshot_place(&self, place: SnapshotPlace) -> [u8; SEGMENT_LAYOUT_LEN] {
-        let mut layout = *self.bytes;
-        if let Some(byte) = layout.get_mut(ASSERTED_AT) {
-            *byte = place.byte();
-        }
-
-        layout
     }
 
     /// Whether the begin call writes guards that `end_intent` evaluates, or `None` for a byte that

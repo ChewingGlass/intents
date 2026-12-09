@@ -218,7 +218,7 @@ fn review(transaction: &Transaction, signatures: usize, payer: Address, fee: &Re
         .ok_or_else(|| refused("the relay fee overflows"))?;
 
     let call = bunker::RelayedCall::parse(transaction).map_err(refused)?;
-    let payment = call.payment.ok_or_else(|| refused("the relay requires a paid compact bunker execute"))?;
+    let payment = call.payment.ok_or_else(|| refused("the relay requires a paid bunker execute"))?;
 
     if payment.amount != quoted.get() {
         return Err(refused("the payment differs from the relay's quote"));
@@ -410,9 +410,9 @@ mod tests {
     /// then the owner's empty envelope, the owner kind and the signature that end it.
     fn paid(amount: u64) -> Vec<u8> {
         let stated = [&[0; 4][..], &[0; 8], &[0], &[0; 32]].concat();
-        let discriminator = instruction_discriminator("execute_compact_with_fee");
+        let discriminator = instruction_discriminator("execute");
 
-        [&discriminator[..], &amount.to_le_bytes(), &stated, &[0; 4], &[0], &[64, 0, 0, 0], &[7; 64]].concat()
+        [&discriminator[..], &[1], &amount.to_le_bytes(), &stated, &[0; 4], &[0], &[64, 0, 0, 0], &[7; 64]].concat()
     }
 
     fn transaction() -> Transaction {

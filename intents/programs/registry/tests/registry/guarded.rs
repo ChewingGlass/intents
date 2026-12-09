@@ -6,7 +6,7 @@ use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
 use sdp_intents_planner::{Plan, VerifyError};
-use sdp_intents_program_testing::{definitions, endpoints, prepare, prepare_intents, verify};
+use sdp_intents_program_testing::{definitions, prepare, prepare_intents, verify};
 
 use crate::intents::{publish_transfer, spec_address, Published};
 use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
@@ -62,7 +62,7 @@ fn plan(
 
 fn assert_count(plan: &Plan) -> usize {
     let asserts = |instruction: &&sdp_intents_planner::Instruction| {
-        instruction.program == spec_address(&registry::ID) && instruction.data == sdp_intents_spec::ASSERT_INTENT
+        instruction.program == spec_address(&registry::ID) && instruction.data == sdp_intents_spec::END_INTENT
     };
 
     plan.transaction.instructions.iter().filter(asserts).count()
@@ -85,7 +85,7 @@ fn verifies_a_sol_transfer_with_the_default_checks() {
 
     let sent = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("verify_intent with assertions, system.token.transfer: {units} CU, the plan {} CU", plan.units_consumed);
+    println!("begin_intent with assertions, system.token.transfer: {units} CU, the plan {} CU", plan.units_consumed);
 
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(2 * SOL));
 }
@@ -111,7 +111,7 @@ fn verifies_a_token_transfer_that_its_sender_pays_for() {
 
     let sent = send_plan(&mut setup.svm, &plan, &[&setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("verify_intent with assertions, splToken.transfer: {units} CU, the plan {} CU", plan.units_consumed);
+    println!("begin_intent with assertions, splToken.transfer: {units} CU, the plan {} CU", plan.units_consumed);
 
     let destination = associated_token_account(&setup.to.pubkey(), &mint);
     assert_eq!(token_amount(&setup.svm, &destination), Some(100_000_000));
@@ -220,7 +220,7 @@ fn a_builder_refuses_a_bump_that_it_does_not_use() {
 }
 
 /// Each segment writes and evaluates its own guards. The first `end_intent` closes the fee
-/// payer's snapshot before the second `begin_intent` creates it again.
+/// payer's scratch account before the second `begin_intent` creates it again.
 #[test]
 fn verifies_a_plan_of_two_guarded_intents() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
@@ -237,8 +237,9 @@ fn verifies_a_plan_of_two_guarded_intents() {
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(3 * SOL));
 }
 
-/// `begin_intent` requires `end_intent` with the fee payer's snapshot right after the span, and
-/// refuses a span instruction that names the snapshot, which could pass it to the registry by CPI.
+/// `begin_intent` requires `end_intent` with the fee payer's scratch account right after the span,
+/// and refuses a span instruction that names the scratch account, which could pass it to the
+/// registry by CPI.
 #[test]
 fn refuses_a_segment_without_its_assert() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
@@ -258,7 +259,7 @@ fn refuses_a_segment_without_its_assert() {
 
     let mut named = plan.clone();
     let mut naming = named.transaction.instructions[span.start].clone();
-    naming.accounts.push(endpoints::instruction(&plan.transaction.instructions[span.end]).accounts[1]);
+    naming.accounts.push(plan.transaction.instructions[span.end].accounts[1]);
     named.transaction.instructions[span.start] = naming;
     let failed = send_plan(&mut setup.svm, &named, &signers).unwrap_err();
     assert!(failed.is(RegistryError::ScratchInSpan), "{failed}");

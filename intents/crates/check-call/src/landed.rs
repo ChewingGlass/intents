@@ -1,12 +1,13 @@
-//! Reads portable intents from the first argument of registry instructions.
+//! Reads portable intents from the first argument of registry instructions. A transaction that
+//! landed before `begin_intent` holds the registry's legacy calls
+//! (`sdp_intents_planner::LEGACY_REGISTRY_CALLS`), which hold the intent at the same place.
 
-use sdp_intents_planner::REGISTRY_PROGRAM;
+use sdp_intents_planner::{LEGACY_REGISTRY_CALLS, REGISTRY_PROGRAM};
 use sdp_intents_spec::Address;
 
 use sdp_intents_registry_client::instruction_discriminator;
 
-const REGISTRY_CALLS: [&str; 5] =
-    ["verify_intent", "check_intent", "check_intent_message", "check_intent_digest", "authorize_intent"];
+const REGISTRY_CALLS: [&str; 2] = ["begin_intent", "begin_inner_intent"];
 
 /// One top-level instruction: the program that it calls, and its data.
 #[derive(Clone, Copy, Debug)]
@@ -27,7 +28,8 @@ pub fn called_intents<'a>(calls: &[ProgramCall<'a>]) -> Vec<&'a [u8]> {
 }
 
 fn registry_intent(data: &[u8]) -> Option<&[u8]> {
-    let named = REGISTRY_CALLS.iter().any(|name| data.starts_with(&instruction_discriminator(name)));
+    let mut names = REGISTRY_CALLS.iter().chain(&LEGACY_REGISTRY_CALLS);
+    let named = names.any(|name| data.starts_with(&instruction_discriminator(name)));
 
     named.then(|| first_argument(data)).flatten()
 }
@@ -51,14 +53,14 @@ mod tests {
 
     #[test]
     fn reads_top_level_registry_calls() {
-        let verify = call("verify_intent", b"first");
-        let digest = call("check_intent_digest", b"second");
-        let other = call("remember_guards", b"no");
+        let begin = call("begin_intent", b"first");
+        let inner = call("begin_inner_intent", b"second");
+        let other = call("end_intent", b"no");
         let calls = [
-            ProgramCall { program: REGISTRY_PROGRAM, data: &verify },
+            ProgramCall { program: REGISTRY_PROGRAM, data: &begin },
             ProgramCall { program: REGISTRY_PROGRAM, data: &other },
-            ProgramCall { program: REGISTRY_PROGRAM, data: &digest },
-            ProgramCall { program: Address([3; 32]), data: &verify },
+            ProgramCall { program: REGISTRY_PROGRAM, data: &inner },
+            ProgramCall { program: Address([3; 32]), data: &begin },
         ];
 
         assert_eq!(called_intents(&calls), [&b"first"[..], &b"second"[..]]);
@@ -66,18 +68,21 @@ mod tests {
 
     #[test]
     fn skips_a_call_whose_argument_is_short() {
-        let mut verify = call("verify_intent", b"first");
-        verify.truncate(14);
+        let mut begin = call("begin_intent", b"first");
+        begin.truncate(14);
 
-        assert!(called_intents(&[ProgramCall { program: REGISTRY_PROGRAM, data: &verify }]).is_empty());
+        assert!(called_intents(&[ProgramCall { program: REGISTRY_PROGRAM, data: &begin }]).is_empty());
     }
 
     #[test]
-    fn reads_a_registry_authorization() {
+    fn reads_the_legacy_calls_of_landed_transactions() {
         let data = call("authorize_intent", b"authorized intent");
-        assert_eq!(
-            called_intents(&[ProgramCall { program: REGISTRY_PROGRAM, data: &data }]),
-            [b"authorized intent".as_slice()]
-        );
+        let digest = call("check_intent_digest", b"checked intent");
+        let calls = [
+            ProgramCall { program: REGISTRY_PROGRAM, data: &data },
+            ProgramCall { program: REGISTRY_PROGRAM, data: &digest },
+        ];
+
+        assert_eq!(called_intents(&calls), [b"authorized intent".as_slice(), b"checked intent".as_slice()]);
     }
 }

@@ -1,11 +1,12 @@
 //! A registry call of a landed transaction, read back into the intent's part of the message and the
-//! interface's display. A top-level `verify_intent` holds its accounts as the verifier reads them. A
-//! program that runs an intent by CPI calls `check_intent`, `check_intent_message`,
-//! `check_intent_digest`, or `authorize_intent`, whose accounts start at the fee payer.
+//! interface's display. A top-level `begin_intent` holds its accounts as the verifier reads them. A
+//! program that runs an intent by CPI calls `begin_inner_intent`, whose accounts start at the fee
+//! payer.
 //!
-//! The text renders from the accounts as the chain holds them now, not as the call read them. An
-//! authorization holds the owner's signature over the text, so its caller can tell whether the two
-//! agree.
+//! The text renders from the accounts as the chain holds them now, not as the call read them. A
+//! transaction that landed before `begin_intent` holds the registry's earlier calls, which
+//! [`LEGACY_REGISTRY_CALLS`] names. Of those, `authorize_intent` holds the owner's signature over the text,
+//! so its caller can tell whether the two agree.
 
 use sdp_intents_engine::{Chain, Payers, Recipe, Resolution};
 use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature};
@@ -37,7 +38,7 @@ pub struct LandedCall<'d> {
     nested: &'d [u8],
     book: Option<Address>,
     hints: Option<Vec<u16>>,
-    /// The instructions sysvar, then the accounts of a check, as `verify_intent` orders them.
+    /// The instructions sysvar, then the accounts of a check, as `begin_intent` orders them.
     accounts: Vec<AccountMeta>,
     /// The accounts of the call whose labels this call takes ([`LandedCall::with_labels_of`]). One
     /// of them owns the book.
@@ -45,7 +46,7 @@ pub struct LandedCall<'d> {
     pub authorization: Option<CallAuthorization<'d>>,
 }
 
-/// What `authorize_intent` adds to a check: the owner signs the intent's part, then the suffix,
+/// What a legacy `authorize_intent` adds to a check: the owner signs the intent's part, then the suffix,
 /// raw or in the off-chain message that `envelope` heads.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CallAuthorization<'d> {
@@ -72,44 +73,64 @@ pub enum LandedCallStep {
     Done(Box<RenderedCall>),
 }
 
+/// A registry call that holds an intent, by what follows the check's arguments.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum CallKind {
     Verify,
+    /// `begin_inner_intent`, whose output policy ends the data.
     Check,
+    /// A check whose data ends at the labels: a legacy check, or the check that a program holds
+    /// before it adds the output policy.
+    BareCheck,
+    /// A legacy `authorize_intent`, whose owner's signature follows the labels.
     Authorize,
 }
 
-const CALLS: [(&str, CallKind); 5] = [
-    ("verify_intent", CallKind::Verify),
-    ("check_intent", CallKind::Check),
-    ("check_intent_message", CallKind::Check),
-    ("check_intent_digest", CallKind::Check),
-    ("authorize_intent", CallKind::Authorize),
-];
+const CALLS: [(&str, CallKind); 2] = [("begin_intent", CallKind::Verify), ("begin_inner_intent", CallKind::Check)];
+
+/// The registry's calls before `begin_intent`, `begin_inner_intent` and `end_intent`. No program
+/// takes them now. History reads them, because the transactions that landed with them do not change.
+pub const LEGACY_REGISTRY_CALLS: [&str; 5] =
+    ["verify_intent", "check_intent", "check_intent_message", "check_intent_digest", "authorize_intent"];
+
+fn call_kind(data: &[u8]) -> Option<CallKind> {
+    let legacy = |name: &str| match name {
+        "verify_intent" => CallKind::Verify,
+        "authorize_intent" => CallKind::Authorize,
+        _ => CallKind::BareCheck,
+    };
+    let calls = CALLS.into_iter().chain(LEGACY_REGISTRY_CALLS.into_iter().map(|name| (name, legacy(name))));
+
+    calls.into_iter().find(|(name, _)| data.starts_with(&instruction_discriminator(name))).map(|(_, kind)| kind)
+}
 
 impl<'d> LandedCall<'d> {
-    /// `None` for a call that holds no intent, such as `assert_intent`. `accounts` are the
-    /// call's accounts in order.
+    /// `None` for a call that holds no intent, such as `end_intent`. `accounts` are the call's
+    /// accounts in order.
     pub fn parse(data: &'d [u8], accounts: &[Address]) -> Result<Option<Self>, VerifyError> {
-        let kind =
-            CALLS.iter().find(|(name, _)| data.starts_with(&instruction_discriminator(name))).map(|(_, kind)| *kind);
         let meta = |address: &Address| AccountMeta { address: *address, role: AccountRole::Readonly };
 
-        match kind {
+        match call_kind(data) {
             None => Ok(None),
             Some(CallKind::Verify) => {
                 let accounts: Vec<AccountMeta> = accounts.iter().map(meta).collect();
 
                 Self::verify(data, accounts).map(Some)
             }
-            Some(kind @ (CallKind::Check | CallKind::Authorize)) => {
-                let sysvar = meta(&INSTRUCTIONS_SYSVAR);
-                let accounts: Vec<AccountMeta> = core::iter::once(sysvar).chain(accounts.iter().map(meta)).collect();
-                let authorizes = kind == CallKind::Authorize;
-
-                Self::check(data, accounts, authorizes).map(Some)
+            Some(kind @ (CallKind::Check | CallKind::BareCheck | CallKind::Authorize)) => {
+                Self::check(data, check_accounts(accounts), kind).map(Some)
             }
         }
+    }
+
+    /// The `begin_inner_intent` that a program makes from `check`, the call's data without the
+    /// output policy, which the program adds. A bunker's execute holds such a check.
+    pub fn from_check(check: &'d [u8], accounts: &[Address]) -> Result<Self, VerifyError> {
+        if !check.starts_with(&instruction_discriminator("begin_inner_intent")) {
+            return Err(VerifyError::BadBeginIntent(0));
+        }
+
+        Self::check(check, check_accounts(accounts), CallKind::BareCheck)
     }
 
     /// The intent as the call holds it. A private intent holds its private inputs blanked.
@@ -167,7 +188,7 @@ impl<'d> LandedCall<'d> {
     }
 
     fn verify(data: &'d [u8], accounts: Vec<AccountMeta>) -> Result<Self, VerifyError> {
-        let arguments = VerifyArgsView::parse(data).map_err(|_| VerifyError::BadVerifyIntent(0))?;
+        let arguments = VerifyArgsView::parse(data).map_err(|_| VerifyError::BadBeginIntent(0))?;
 
         Ok(Self {
             intent: arguments.intent,
@@ -185,11 +206,10 @@ impl<'d> LandedCall<'d> {
         })
     }
 
-    /// The registry's `CheckArgs`, then for an authorization the owner, the signature, and the
-    /// suffix. A check states no rent cap in its text: a bunker's
-    /// suffix states it.
-    fn check(data: &'d [u8], accounts: Vec<AccountMeta>, authorizes: bool) -> Result<Self, VerifyError> {
-        let bad = || VerifyError::BadVerifyIntent(0);
+    /// The registry's check arguments, then what `kind` adds. A check states no rent cap in its
+    /// text: a bunker's suffix states it.
+    fn check(data: &'d [u8], accounts: Vec<AccountMeta>, kind: CallKind) -> Result<Self, VerifyError> {
+        let bad = || VerifyError::BadBeginIntent(0);
         let mut reader = Reader(data.get(8..).ok_or_else(bad)?);
         let intent = reader.bytes().ok_or_else(bad)?;
         let outputs = reader.bytes().ok_or_else(bad)?;
@@ -204,9 +224,14 @@ impl<'d> LandedCall<'d> {
             [1] => CheckLabels::read(reader.bytes().ok_or_else(bad)?).ok_or_else(bad)?,
             _ => return Err(bad()),
         };
-        let authorization = match authorizes {
-            true => Some(authorization(core::mem::take(&mut reader.0)).ok_or_else(bad)?),
-            false => None,
+        let authorization = match kind {
+            CallKind::Authorize => Some(authorization(core::mem::take(&mut reader.0)).ok_or_else(bad)?),
+            CallKind::Check => {
+                reader.array::<1>().filter(|[policy]| *policy <= 1).ok_or_else(bad)?;
+
+                None
+            }
+            CallKind::Verify | CallKind::BareCheck => None,
         };
 
         if !reader.0.is_empty() {
@@ -228,6 +253,13 @@ impl<'d> LandedCall<'d> {
             authorization,
         })
     }
+}
+
+/// A check's accounts as `begin_intent` orders them: the instructions sysvar, then `accounts`.
+fn check_accounts(accounts: &[Address]) -> Vec<AccountMeta> {
+    let meta = |address: &Address| AccountMeta { address: *address, role: AccountRole::Readonly };
+
+    core::iter::once(meta(&INSTRUCTIONS_SYSVAR)).chain(accounts.iter().map(meta)).collect()
 }
 
 /// A check's `labels`: the book, then the index of each entry that the message prints.
@@ -372,7 +404,7 @@ fn render_call<C: Chain>(
 
             Ok(LandedCallStep::Done(Box::new(details)))
         }
-        (Part::Rendered(_), None) => Err(VerifyError::BadVerifyIntent(0)),
+        (Part::Rendered(_), None) => Err(VerifyError::BadBeginIntent(0)),
     }
 }
 
@@ -398,7 +430,7 @@ fn display<C: Chain>(
     chain: &C,
     shown: Shown<'_>,
 ) -> Result<DisplayedCall, VerifyError> {
-    let bad = || VerifyError::BadVerifyIntent(0);
+    let bad = || VerifyError::BadBeginIntent(0);
     let intent = Intent::parse(whole).map_err(|_| bad())?;
     let document_of = |index, kind, id| {
         let address = account(verify, index)?;

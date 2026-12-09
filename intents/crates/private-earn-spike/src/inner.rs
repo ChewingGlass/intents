@@ -1,11 +1,11 @@
 //! An inner intent for the ring program: planned by the SDP planner from the state that the spend
-//! before it leaves, then turned into the registry's `check_intent` call
+//! before it leaves, then turned into the registry's `begin_inner_intent` call
 //! (`sdp_intents_client::check_call`). Nothing here knows which intent it plans.
 
 use crate::surfnet::token_amount;
 use crate::text;
 use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::check_call::{self, CheckInstruction};
+use sdp_intents_client::check_call;
 use sdp_intents_compiler::Catalog;
 use sdp_intents_planner::{Account, AccountMap, Budget, Plan, Planner, ShieldedLeg, Simulation, Step, Transaction};
 use sdp_intents_spec::{AccountRole, Address as SpecAddress};
@@ -64,8 +64,8 @@ pub async fn quote(chain: &CachedRpc, planned: &Planned, account: SpecAddress) -
     amount(after)?.checked_sub(amount(before)?).ok_or_else(|| "the account loses tokens".to_owned())
 }
 
-/// The registry's `check_intent` for one planned intent: its data, and its accounts as the ring
-/// program passes them.
+/// The registry's `begin_inner_intent` for one planned intent: its data without the output policy,
+/// which the ring program adds, and its accounts as the ring program passes them.
 pub struct CheckCall {
     pub data: Vec<u8>,
     pub accounts: Vec<AccountMeta>,
@@ -119,32 +119,29 @@ pub async fn plan(chain: &CachedRpc, catalog: &Catalog, request: &str, legs: &Le
 }
 
 impl CheckCall {
-    /// The plan's one intent as a `check_intent` call. `signer` signs the outer transaction; no other
-    /// account of the call is a signer there, because the ring program signs for its position.
+    /// The plan's one intent as a `begin_inner_intent` call. `signer` signs the outer transaction;
+    /// no other account of the call is a signer there, because the ring program signs for its
+    /// position.
     pub fn from_plan(plan: &Plan, signer: &Address) -> Result<Self, String> {
-        Self::with_instruction(plan, signer, CheckInstruction::CheckIntent).map(|(call, _)| call)
+        Self::with_expiry(plan, signer).map(|(call, _)| call)
     }
 
-    /// The plan's one intent as a `check_intent_message` call, which a private spend of a bunker
-    /// owner makes, and the check's expiry. The ring program refuses any book, because anyone can
-    /// write the buffer's, so a plan with labels fails here.
+    /// The plan's one intent as the call that a private spend of a bunker owner makes, and the
+    /// check's expiry. The ring program refuses any book, because anyone can write the buffer's,
+    /// so a plan with labels fails here.
     pub fn message_from_plan(plan: &Plan, signer: &Address) -> Result<(Self, u64), String> {
         if plan.intents.iter().any(|intent| intent.labels.is_some()) {
             return Err("a private spend's text prints no labels".to_owned());
         }
 
-        Self::with_instruction(plan, signer, CheckInstruction::CheckIntentMessage)
+        Self::with_expiry(plan, signer)
     }
 
-    fn with_instruction(plan: &Plan, signer: &Address, instruction: CheckInstruction) -> Result<(Self, u64), String> {
-        let extra = match instruction {
-            CheckInstruction::CheckIntent => &[][..],
-            CheckInstruction::CheckIntentMessage | CheckInstruction::CheckIntentDigest => {
-                plan.intents.first().map(|intent| intent.message_accounts.as_slice()).unwrap_or_default()
-            }
-        };
+    /// The registry renders the text of every call, so the text's accounts end the accounts.
+    fn with_expiry(plan: &Plan, signer: &Address) -> Result<(Self, u64), String> {
+        let extra = plan.intents.first().map(|intent| intent.message_accounts.as_slice()).unwrap_or_default();
         let buffer = SpecAddress(crate::program::buffer().to_bytes());
-        let call = check_call::CheckCall::from_plan(plan, instruction, extra, &buffer)?;
+        let call = check_call::CheckCall::from_plan(plan, extra, &buffer)?;
 
         if !call.new_signers.is_empty() {
             return Err("a private spend runs no intent with a new signer, because only the relayer signs".to_owned());

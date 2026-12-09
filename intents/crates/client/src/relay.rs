@@ -125,14 +125,12 @@ fn supported_operation(transaction: &Transaction) -> bool {
             let Some(next) = operations.next() else { return false };
 
             next.program == BUNKER_PROGRAM
-                && operation(next, &["register_wallet", "execute_compact", "execute_compact_with_fee"])
+                && operation(next, &["register_wallet", "execute"])
                 && operations.next().is_none()
         }
         BUNKER_PROGRAM => {
-            operation(
-                first,
-                &["register_wallet", "configure", "cancel", "scope", "execute_compact", "execute_compact_with_fee"],
-            ) && operations.next().is_none()
+            operation(first, &["register_wallet", "configure", "cancel", "scope", "execute"])
+                && operations.next().is_none()
         }
         sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM => {
             operation(first, &["register", "shield_private", "transfer_private", "execute", "execute_private"])
@@ -173,15 +171,15 @@ mod tests {
         Instruction { program, accounts: vec![meta(signer, AccountRole::WritableSigner)], data: vec![] }
     }
 
-    /// A compact bunker execute whose check names `check` from its fee payer on, after the four
-    /// fixed accounts.
+    /// A bunker execute with no relay fee, whose check names `check` from its fee payer on, after
+    /// the four fixed accounts.
     fn execute(check: &[AccountMeta]) -> Instruction {
         let fixed = [BUNKER, OTHER, OTHER, OTHER].map(|address| meta(address, AccountRole::Readonly));
 
         Instruction {
             program: BUNKER_PROGRAM,
             accounts: fixed.into_iter().chain(check.iter().cloned()).collect(),
-            data: instruction_discriminator("execute_compact").to_vec(),
+            data: [&instruction_discriminator("execute")[..], &[0]].concat(),
         }
     }
 

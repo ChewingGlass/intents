@@ -68,7 +68,7 @@ fn a_bunker_proposes_a_transaction_that_its_owner_read() {
 /// The intent in `begin_intent` states 2 SOL, so the builder compiles another message than the
 /// transaction's `vault_transaction_create` holds.
 #[test]
-fn verify_intent_refuses_a_proposal_of_another_intent() {
+fn begin_intent_refuses_a_proposal_of_another_intent() {
     let (mut setup, proposer) = keypair_setup(INITIATE).unwrap();
     let plan = propose_plan(&setup, &proposer.pubkey()).unwrap();
 
@@ -84,7 +84,7 @@ fn verify_intent_refuses_a_proposal_of_another_intent() {
 /// The planner's build of the stated intent and the stored transaction both state 2 SOL. The registry
 /// calls the stated intent's builder, which builds 1 SOL.
 #[test]
-fn verify_intent_refuses_a_stated_build_that_its_builder_does_not_build() {
+fn begin_intent_refuses_a_stated_build_that_its_builder_does_not_build() {
     let (mut setup, proposer) = keypair_setup(INITIATE).unwrap();
     let plan = propose_plan_of(&setup, &proposer.pubkey(), Transfer::Builder).unwrap();
     let transfer_data = |lamports: u64| [&[2, 0, 0, 0][..], &lamports.to_le_bytes()].concat();

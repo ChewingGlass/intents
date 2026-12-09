@@ -6,7 +6,6 @@
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
 use sdp_intents_planner::AccountMeta;
-use sdp_intents_program_testing::endpoints;
 use sdp_intents_spec::scratch::{IntentScratchHeaderV1, INTENT_SCRATCH_DISCRIMINATOR};
 use sdp_intents_spec::AccountRole;
 use sdp_intents_squads::VOTE;
@@ -35,8 +34,7 @@ fn signed_vote() -> Result<SignedVote, Failure> {
     let signed = bunker_call::TextSignature::ed25519_text(&signature);
     let transaction =
         bunker_call::signed_transaction(&call, &signed, &spec_address(&relayer.pubkey())).map_err(failure)?;
-    let execute =
-        transaction.instructions.last().map(endpoints::instruction).ok_or_else(|| failure("no execute".into()))?;
+    let execute = transaction.instructions.last().cloned().ok_or_else(|| failure("no execute".into()))?;
 
     Ok(SignedVote { setup, relayer, execute })
 }

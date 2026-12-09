@@ -58,7 +58,7 @@ pub(super) fn part<C: Chain>(
     labeled: Labeled<'_>,
 ) -> Result<Part, VerifyError> {
     let book = labeled.book;
-    let intent = Intent::parse(verify.intent).map_err(|_| VerifyError::BadVerifyIntent(verify.position))?;
+    let intent = Intent::parse(verify.intent).map_err(|_| VerifyError::BadBeginIntent(verify.position))?;
     let interface_version = account(verify, INTERFACE_VERSION)?;
     let implementation_version = account(verify, IMPLEMENTATION_VERSION)?;
 
@@ -71,7 +71,7 @@ pub(super) fn part<C: Chain>(
     let interface = document(&interface_version, &interface, DocumentKind::Interface, intent.interface())?;
     let implementation =
         document(&implementation_version, &implementation, DocumentKind::Implementation, intent.implementation())?;
-    let whole = whole.ok_or(VerifyError::BadVerifyIntent(verify.position))?;
+    let whole = whole.ok_or(VerifyError::BadBeginIntent(verify.position))?;
     let mut recipe = Recipe::parse(interface, implementation, whole, payers).map_err(PlanError::from)?;
 
     if let Resolution::Missing(missing) = recipe.resolve(chain).map_err(PlanError::from)? {
@@ -87,7 +87,7 @@ pub(super) fn part<C: Chain>(
     }
 
     let names = labeled.names(chain, &recipe)?;
-    let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadVerifyIntent(verify.position))?;
+    let nested = decode_witnesses(verify.nested).ok_or(VerifyError::BadBeginIntent(verify.position))?;
     let expected = intent_outputs(&recipe, verify.outputs).map_err(PlanError::from)?;
     let rendering = Rendering { names: &names, column: labeled.column, outputs: &expected };
     let intents = match witness_messages(verify, &nested, chain, rendering)? {
@@ -157,7 +157,7 @@ struct WitnessRendering<'n> {
     checks: NestedChecks,
 }
 
-/// Each witness's message, or its display, with the outer message's names. `verify_intent` checks
+/// Each witness's message, or its display, with the outer message's names. `begin_intent` checks
 /// each witness against its intent output, so the verifier only renders it, from the witness's
 /// documents and accounts.
 pub(super) fn witness_messages<C: Chain>(
@@ -166,7 +166,7 @@ pub(super) fn witness_messages<C: Chain>(
     chain: &C,
     rendering: Rendering<'_>,
 ) -> Result<Witnessed, VerifyError> {
-    let bad = || VerifyError::BadVerifyIntent(verify.position);
+    let bad = || VerifyError::BadBeginIntent(verify.position);
     let mut witnesses = witness_accounts(&verify.instruction.accounts, nested).ok_or_else(bad)?;
     let mut missing = Vec::new();
     let mut messages = Vec::new();
@@ -209,7 +209,7 @@ pub struct WitnessedRequest<'a> {
 
 /// Reads the intent and payer that each output witness names.
 pub fn witnessed_requests(instruction: &crate::Instruction) -> Result<Vec<WitnessedRequest<'_>>, VerifyError> {
-    let bad = || VerifyError::BadVerifyIntent(0);
+    let bad = || VerifyError::BadBeginIntent(0);
     let args = sdp_intents_spec::verify_args::VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
     let nested = decode_witnesses(args.nested).ok_or_else(bad)?;
     let mut accounts = witness_accounts(&instruction.accounts, &nested).ok_or_else(bad)?;
@@ -234,14 +234,14 @@ const WITNESS_IMPLEMENTATION_VERSION: usize = 3;
 const WITNESS_FIXED_ACCOUNTS: usize = 4;
 
 /// What checks a witness's instructions when they run: the witness itself when its intent output
-/// binds it, or else nothing. `verify_intent` refuses an output that binds neither.
+/// binds it, or else nothing. `begin_intent` refuses an output that binds neither.
 fn witness_checks(
     witness: &DecodedWitness<'_>,
     accounts: &[crate::AccountMeta],
     output: &[u8; 32],
     position: usize,
 ) -> Result<NestedChecks, VerifyError> {
-    let bad = || VerifyError::BadVerifyIntent(position);
+    let bad = || VerifyError::BadBeginIntent(position);
     let indexed = accounts.get(WITNESS_FIXED_ACCOUNTS..).ok_or_else(bad)?;
     let address = |index: u8| indexed.get(usize::from(index)).map(|meta| meta.address).ok_or_else(bad);
     let instructions = IndexedInstructions::parse(witness.instructions)
@@ -282,7 +282,7 @@ fn witness_message<C: Chain>(
     rendering: WitnessRendering<'_>,
 ) -> Result<Witnessed, VerifyError> {
     let address =
-        |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(position));
+        |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(position));
     let rent_payer = address(WITNESS_FIXED_ACCOUNTS.saturating_add(witness.rent_payer))?;
     let payers = Payers { fee: &rent_payer, rent: &rent_payer };
     let own = WitnessedIntent { intent: witness.intent, outputs: witness.outputs, fixed: 0 };
@@ -295,23 +295,23 @@ fn witness_message<C: Chain>(
         });
     }
 
-    let steps = crate::witness::decode_steps(witness.steps).ok_or(VerifyError::BadVerifyIntent(position))?;
+    let steps = crate::witness::decode_steps(witness.steps).ok_or(VerifyError::BadBeginIntent(position))?;
     let flow_version = address(WITNESS_IMPLEMENTATION_VERSION)?;
     let Some(flow_account) = chain.account(&flow_version) else {
         return Ok(Witnessed::Missing(vec![flow_version]));
     };
 
-    let flow_intent = Intent::parse(witness.intent).map_err(|_| VerifyError::BadVerifyIntent(position))?;
+    let flow_intent = Intent::parse(witness.intent).map_err(|_| VerifyError::BadBeginIntent(position))?;
     let flow_document =
         document(&flow_version, &flow_account, DocumentKind::Implementation, flow_intent.implementation())?;
     let step_intents = steps
         .iter()
         .zip(0u8..)
         .map(|(step, step_position)| {
-            let tagged = StepIntent::read_tagged(step.intent).map_err(|_| VerifyError::BadVerifyIntent(position))?;
+            let tagged = StepIntent::read_tagged(step.intent).map_err(|_| VerifyError::BadBeginIntent(position))?;
 
             sdp_intents_render::stated_step_intent(flow_document, witness.intent, step_position, tagged)
-                .map_err(|_| VerifyError::BadVerifyIntent(position))
+                .map_err(|_| VerifyError::BadBeginIntent(position))
         })
         .collect::<Result<Vec<_>, _>>()?;
 
@@ -339,13 +339,13 @@ fn witness_message<C: Chain>(
     let text = match rendering.rendering.column {
         Column::Message | Column::BareMessage | Column::LegacyMessage => {
             let mut steps: Vec<MessagePart> = parts.into_iter().filter_map(PartText::part).collect();
-            let flow = steps.pop().ok_or(VerifyError::BadVerifyIntent(position))?;
+            let flow = steps.pop().ok_or(VerifyError::BadBeginIntent(position))?;
 
             sdp_intents_render::flow_text(&flow, &steps)
         }
         Column::Display => {
             let mut texts: Vec<String> = parts.into_iter().filter_map(PartText::display).collect();
-            let flow = texts.pop().ok_or(VerifyError::BadVerifyIntent(position))?;
+            let flow = texts.pop().ok_or(VerifyError::BadBeginIntent(position))?;
             let steps: Vec<String> = (1usize..).zip(&texts).map(|(number, step)| format!("{number}: {step}")).collect();
 
             format!("{flow}: {}", steps.join(", then "))
@@ -406,8 +406,8 @@ fn witness_part<C: Chain>(
 ) -> Result<PartText, VerifyError> {
     let rendering = shown.rendering;
     let address =
-        |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(position));
-    let intent = Intent::parse(witnessed.intent).map_err(|_| VerifyError::BadVerifyIntent(position))?;
+        |index: usize| accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(position));
+    let intent = Intent::parse(witnessed.intent).map_err(|_| VerifyError::BadBeginIntent(position))?;
     let interface_version = address(witnessed.fixed.saturating_add(WITNESS_INTERFACE_VERSION))?;
     let implementation_version = address(witnessed.fixed.saturating_add(WITNESS_IMPLEMENTATION_VERSION))?;
 

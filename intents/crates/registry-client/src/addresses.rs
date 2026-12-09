@@ -3,7 +3,8 @@
 
 use sha2::{Digest as _, Sha256};
 
-use sdp_intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED, SNAPSHOT_SEED};
+use sdp_intents_spec::registry::{BUFFER_SEED, CONFIG_SEED, INDEX_SEED, ORGANIZATION_SEED};
+use sdp_intents_spec::scratch::INTENT_SCRATCH_SEED;
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind, SemverV1};
 use sdp_intents_spec::Address;
 
@@ -56,9 +57,9 @@ pub fn buffer_address(writer: &Address, buffer_id: u32) -> Result<Address, Regis
     find(&[BUFFER_SEED, &writer.0, &buffer_id.to_le_bytes()])
 }
 
-/// The guard snapshot that `verify_intent` writes for `payer`, and `assert_intent` closes.
-pub fn snapshot_address(payer: &Address) -> Result<Address, RegistryError> {
-    find(&[SNAPSHOT_SEED, &payer.0])
+/// The intent scratch account of `payer`, which a begin call creates and `end_intent` closes.
+pub fn scratch_address(payer: &Address) -> Result<Address, RegistryError> {
+    find(&[INTENT_SCRATCH_SEED, &payer.0])
 }
 
 fn find(seeds: &[&[u8]]) -> Result<Address, RegistryError> {
@@ -80,10 +81,10 @@ mod tests {
     }
 
     #[test]
-    fn the_assert_discriminator_is_anchors() {
-        let digest: [u8; 32] = Sha256::digest(b"global:assert_intent").into();
+    fn the_end_discriminator_is_anchors() {
+        let digest: [u8; 32] = Sha256::digest(b"global:end_intent").into();
 
-        assert_eq!(digest[..8], sdp_intents_spec::ASSERT_INTENT);
+        assert_eq!(digest[..8], sdp_intents_spec::END_INTENT);
     }
 
     #[test]

@@ -22,8 +22,8 @@ pub fn misplaced_fee_payer(instruction: &Instruction, fee_payer: &Address) -> Op
 }
 
 /// The accounts where a relay program takes the transaction's payer: a bunker's `open` and
-/// `register_wallet` payer, the payee of a paid execute, and the fee payer of each `check_intent`,
-/// which funds the guard snapshot. A private execute also takes the ring's payer, the first of the
+/// `register_wallet` payer, the payee of a paid execute, and the fee payer of each
+/// `begin_inner_intent`, which funds the intent scratch account. A private execute also takes the ring's payer, the first of the
 /// pool's accounts.
 fn payer_slots(instruction: &Instruction) -> Vec<usize> {
     let discriminator = |name: &str| instruction.data.starts_with(&instruction_discriminator(name));
@@ -32,10 +32,12 @@ fn payer_slots(instruction: &Instruction) -> Vec<usize> {
 
     match instruction.program {
         BUNKER_PROGRAM if discriminator("open") || discriminator("register_wallet") => vec![0],
-        BUNKER_PROGRAM if discriminator("execute_compact_with_fee") => {
-            vec![BUNKER_FEE_RECIPIENT, if system_fee { BUNKER_SOL_FEE_CHECK } else { BUNKER_TOKEN_FEE_CHECK }]
-        }
-        BUNKER_PROGRAM if discriminator("execute_compact") => vec![BUNKER_EXECUTE_CHECK],
+        BUNKER_PROGRAM if discriminator("execute") => match instruction.data.get(8) {
+            Some(1) => {
+                vec![BUNKER_FEE_RECIPIENT, if system_fee { BUNKER_SOL_FEE_CHECK } else { BUNKER_TOKEN_FEE_CHECK }]
+            }
+            _ => vec![BUNKER_EXECUTE_CHECK],
+        },
         PRIVATE_EARN if discriminator("execute") => private_slots(EXECUTE_DECLARED, pool_accounts()),
         PRIVATE_EARN if discriminator("execute_private") => private_slots(EXECUTE_PRIVATE_DECLARED, pool_accounts()),
         _ => Vec::new(),

@@ -80,10 +80,10 @@ fn verifies_a_system_transfer() {
 
     let sent = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("verify_intent, system.token.transfer: {units} CU");
+    println!("begin_intent, system.token.transfer: {units} CU");
 
     assert_eq!(setup.svm.get_account(&setup.wallets.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
-    assert!(units < 15_000, "verify_intent used {units} CU");
+    assert!(units < 15_000, "begin_intent used {units} CU");
 }
 
 #[test]
@@ -254,13 +254,13 @@ fn verifies_an_spl_token_transfer() {
 
     let sent = send_plan(&mut setup.svm, &with_verify(&verified.plan, verified.verify), &signers).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("verify_intent, splToken.transfer: {units} CU");
+    println!("begin_intent, splToken.transfer: {units} CU");
 
     assert_eq!(token_amount(&setup.svm, &tokens.destination), Some(100_000_000));
     assert_eq!(token_amount(&setup.svm, &tokens.source), Some(400_000_000));
     // The wallets are random, so the bump search of each associated token account varies the
     // count in steps of 1,500 CU.
-    assert!(units < 36_000, "verify_intent used {units} CU");
+    assert!(units < 36_000, "begin_intent used {units} CU");
 }
 
 #[test]

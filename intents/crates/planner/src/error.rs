@@ -41,8 +41,8 @@ pub enum PlanError {
     /// The endpoint names this output with another address than the implementation binds, or leaves out
     /// an output that the implementation does not bind.
     RemoteOutput(u8),
-    /// A remote or shielded recipe with `verify_intent` needs the assertions, because
-    /// `verify_intent` cannot rebuild its instructions.
+    /// A remote or shielded recipe with `begin_intent` needs the assertions, because
+    /// `begin_intent` cannot rebuild its instructions.
     RemoteNeedsAssertions,
     /// A shielded recipe's note is not one owner, a 32-byte asset, and an 8-byte amount.
     ShieldedNote,
@@ -60,7 +60,7 @@ pub enum PlanError {
     NoWitness,
     /// The witness of an intent output builds other instructions than the accounts hold.
     WitnessDiffers,
-    /// A witness's recipe is not static or program, or its builder names a signer, so `verify_intent`
+    /// A witness's recipe is not static or program, or its builder names a signer, so `begin_intent`
     /// cannot check it or a multisig cannot sign it.
     WitnessRecipe,
     /// A witness holds an intent output of its own.
@@ -126,7 +126,7 @@ pub enum PlanError {
     CannotProject(&'static str),
     /// The plan holds no intent.
     NoIntents,
-    /// The recipe built no instructions, so no instruction can follow `verify_intent`.
+    /// The recipe built no instructions, so no instruction can follow `begin_intent`.
     NoInstructions,
     /// The transaction breaks a runtime limit.
     DoesNotFit {
@@ -221,7 +221,7 @@ impl fmt::Display for PlanError {
                 base58(address)
             ),
             Self::RemoteNeedsAssertions => f.write_str(
-                "a remote or shielded recipe needs `assertions`, because verify_intent cannot rebuild its instructions",
+                "a remote or shielded recipe needs `assertions`, because begin_intent cannot rebuild its instructions",
             ),
             Self::ShieldedNote => f.write_str("a shielded note is not one owner, a 32-byte asset, and an 8-byte amount"),
             Self::ShieldedSpend => f.write_str("the shielded spend calls another program than the pool, or is empty"),

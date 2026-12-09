@@ -194,7 +194,7 @@ mod tests {
 
     const APPROVED: [u8; 64] = [4; 64];
 
-    /// The compact execute of `owner`'s bunker with the approved signature, which `fee_payer` and
+    /// The execute of `owner`'s bunker with the approved signature, which `fee_payer` and
     /// `mint` sign, as an instruction of `program`.
     fn execute(program: Address, owner: &Address, fee_payer: &Keypair, mint: &Keypair) -> Instruction {
         let bunker = crate::bunker::addresses(owner).unwrap();
@@ -208,11 +208,12 @@ mod tests {
             meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];
-        let discriminator = sdp_intents_registry_client::instruction_discriminator("execute_compact");
-        let (invocation, start, lane, nonce, envelope) = ([1, 0, 0, 0, 1], [0; 8], [0], [0; 32], [0; 4]);
+        let discriminator = sdp_intents_registry_client::instruction_discriminator("execute");
+        let (no_fee, invocation, start, lane, nonce, envelope) = ([0], [1, 0, 0, 0, 1], [0; 8], [0], [0; 32], [0; 4]);
         let (kind, length) = ([0], [64, 0, 0, 0]);
         let data =
-            [&discriminator[..], &invocation, &start, &lane, &nonce, &envelope, &kind, &length, &APPROVED].concat();
+            [&discriminator[..], &no_fee, &invocation, &start, &lane, &nonce, &envelope, &kind, &length, &APPROVED]
+                .concat();
 
         Instruction { program, accounts, data }
     }

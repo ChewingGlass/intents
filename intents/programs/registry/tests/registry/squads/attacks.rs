@@ -11,7 +11,7 @@
 
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_bunker_text::{bunker_message_suffix, MessageWindow};
-use sdp_intents_check_call::check_call::{CheckCall, CheckInstruction};
+use sdp_intents_check_call::check_call::CheckCall;
 use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
 use sdp_intents_engine::{index_address, version_address};
 use sdp_intents_message::MessageKey;
@@ -175,7 +175,7 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
     let owner_address = spec_address(&owner.pubkey());
     let addresses = bunker_call::addresses(&owner_address).map_err(failure)?;
     let extra: Vec<SpecAddress> = intent.message_accounts.iter().chain(&intent.input_accounts).copied().collect();
-    let check = CheckCall::from_plan(plan, CheckInstruction::CheckIntentDigest, &extra, pda).map_err(failure)?;
+    let check = CheckCall::from_plan(plan, &extra, pda).map_err(failure)?;
 
     let bunker = setup.svm.get_account(&solana(&addresses.bunker)).map(|account| account.data).unwrap_or_default();
     let nonces = bunker_call::nonces(&bunker).ok_or_else(|| failure("the bunker holds no nonces".to_owned()))?;
@@ -195,7 +195,8 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
         sdp_intents_bunker_wire::compact(&check.data, &keys).map_err(|error| failure(format!("{error:?}")))?;
     let invocation_len = u32::try_from(invocation.len()).map_err(|error| failure(error.to_string()))?;
     let data = [
-        &instruction_discriminator("execute_compact")[..],
+        &instruction_discriminator("execute")[..],
+        &[0],
         &invocation_len.to_le_bytes(),
         &invocation,
         &issued_at.to_le_bytes(),

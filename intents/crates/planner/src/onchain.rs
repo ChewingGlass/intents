@@ -1,5 +1,5 @@
-//! The onchain checks of a segment: `verify_intent` before the built instructions, which writes the
-//! guards, and `assert_intent` after them, which evaluates the guards. The segment's simulation runs
+//! The onchain checks of a segment: `begin_intent` before the built instructions, which writes the
+//! guards, and `end_intent` after them, which evaluates the guards. The segment's simulation runs
 //! them with a placeholder rent cap, and the planner builds them again with the rent cap that the
 //! simulation measures.
 
@@ -8,7 +8,7 @@ use sdp_intents_guards::{guarded_addresses, span_signers, Guard, GuardedAccount,
 use sdp_intents_spec::{Address, RecipeKind};
 
 use crate::plan::Built;
-use crate::registry::{assert_intent, SegmentCounts, VerifyIntent};
+use crate::registry::{end_intent, BeginIntent, SegmentCounts};
 use crate::{Account, AccountMeta, Instruction, PlanError};
 
 /// The rent cap of the simulation, before it measures the rent. Any rent passes it.
@@ -19,7 +19,7 @@ pub(crate) const PLACEHOLDER_RENT_CAP: u64 = u64::MAX;
 pub(crate) struct OnchainChecks {
     pub(crate) verify: Option<Instruction>,
     pub(crate) assert: Option<Instruction>,
-    /// The bytes of the guards that `verify_intent` writes.
+    /// The bytes of the guards that `begin_intent` writes.
     pub(crate) guards_len: usize,
 }
 
@@ -36,9 +36,9 @@ pub(crate) struct OnchainInputs<'o, 'a> {
     pub(crate) rent_cap: u64,
     pub(crate) expires_at: u64,
     pub(crate) flow: &'o [u8],
-    /// The stated intent's build, which `verify_intent` passes to the builder.
+    /// The stated intent's build, which `begin_intent` passes to the builder.
     pub(crate) stated_build: Option<&'o [u8]>,
-    /// The step intents of a stated flow, whose approval `verify_intent` checks.
+    /// The step intents of a stated flow, whose approval `begin_intent` checks.
     pub(crate) stated_steps: &'o [Vec<u8>],
     /// The accounts that a later segment writes.
     pub(crate) written_later: &'o [Address],
@@ -66,7 +66,7 @@ impl OnchainInputs<'_, '_> {
 
         let counts = SegmentCounts { built: count(self.built.instructions.len())?, asserted: options.assertions };
         let verify = options.verify_intent.then(|| self.verify_instruction(&guarded, counts)).transpose()?;
-        let assert = options.assertions.then(|| assert_intent(fee_payer, &guarded)).transpose()?;
+        let assert = options.assertions.then(|| end_intent(fee_payer, &guarded)).transpose()?;
 
         Ok(OnchainChecks { verify, assert, guards_len })
     }
@@ -85,7 +85,7 @@ impl OnchainInputs<'_, '_> {
         let bumps = self.recipe.bumps()?;
         let mut onchain_intent = self.intent.to_vec();
         blank_private_inputs(&mut onchain_intent, self.recipe.interface(), self.recipe.implementation())?;
-        let verify = VerifyIntent {
+        let verify = BeginIntent {
             intent: &onchain_intent,
             extra_accounts: self.extra_accounts,
             builder_roles,
@@ -106,7 +106,7 @@ impl OnchainInputs<'_, '_> {
         verify.instruction(self.recipe)
     }
 
-    /// The length of the guards that `verify_intent` writes. It builds them, so a plan that the
+    /// The length of the guards that `begin_intent` writes. It builds them, so a plan that the
     /// registry refuses fails here.
     fn guards_len(&self, guarded: &[Address], signers: &[Address]) -> Result<usize, PlanError> {
         let accounts = guarded

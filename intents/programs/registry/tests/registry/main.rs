@@ -15,7 +15,7 @@ mod payment;
 mod plans;
 mod registry_client;
 mod remote_authority;
-mod snapshot;
+mod scratch;
 mod squads;
 mod svm;
 mod token;

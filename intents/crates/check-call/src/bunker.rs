@@ -1,5 +1,6 @@
 //! The owner signs [`BunkerCall::text`]. A relayer sends its signature and compact invocation.
-//! The registry reconstructs the canonical text and verifies the signature before the vault acts.
+//! The registry renders the canonical text into the intent scratch account, and the bunker verifies
+//! the signature over it before the vault acts.
 
 mod cancel;
 mod compact;
@@ -29,8 +30,8 @@ pub use wallet::{
 
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedLabels, Transaction, REGISTRY_PROGRAM};
 
+use crate::check_call::CheckCall;
 pub use crate::check_call::NewSigner;
-use crate::check_call::{CheckCall, CheckInstruction};
 use crate::text;
 pub use sdp_intents_bunker_text::offchain;
 pub use sdp_intents_bunker_text::offchain::{EnvelopeError, SignedForm};
@@ -98,7 +99,7 @@ pub fn nonces(account_data: &[u8]) -> Option<BunkerNonces> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BunkerCall {
     pub text: String,
-    /// The compact execute lacks the signature that [`signed_transaction`] appends.
+    /// The execute lacks the signature that [`signed_transaction`] appends.
     pub instructions: Vec<Instruction>,
     pub expires_at: u64,
     pub compute_unit_limit: u32,
@@ -148,7 +149,7 @@ impl BunkerCall {
             .collect::<std::collections::BTreeSet<_>>();
 
         let extra = extra.into_iter().map(Address).collect::<Vec<_>>();
-        let check = CheckCall::from_plan(plan, CheckInstruction::CheckIntentDigest, &extra, &addresses.vault)?;
+        let check = CheckCall::from_plan(plan, &extra, &addresses.vault)?;
 
         if check.accounts.get(1).is_some_and(|payer| payer.address == addresses.vault) {
             let options =
@@ -217,7 +218,7 @@ fn start_within(earliest: u64, expires_at: u64, maximum: MessageAge) -> u64 {
     earliest.max(expires_at.saturating_sub(u64::from(maximum.seconds())))
 }
 
-/// The arguments of `execute_compact` that the text states, before the owner's signature.
+/// The arguments of `execute` that the text states, before the owner's signature.
 struct SignedArgs {
     issued_at: u64,
     nonce: LaneNonce,
@@ -239,18 +240,17 @@ fn execute_instruction(
     let payment = fee.map(|fee| payment_accounts(fee, &addresses.vault, tokens)).transpose()?.unwrap_or_default();
     let account_keys = check.accounts.iter().map(|account| account.address).collect::<Vec<_>>();
     let invocation = sdp_intents_bunker_wire::compact(&check.data, &account_keys).map_err(text)?;
-    let prefix = match fee {
-        None => instruction_discriminator("execute_compact").to_vec(),
-        Some(fee) => {
-            [&instruction_discriminator("execute_compact_with_fee")[..], &fee.amount.get().to_le_bytes()].concat()
-        }
+    let relay_fee = match fee {
+        None => vec![0],
+        Some(fee) => [&[1][..], &fee.amount.get().to_le_bytes()].concat(),
     };
 
     Ok(Instruction {
         program: BUNKER_PROGRAM,
         accounts: fixed.into_iter().chain(payment).chain(check.accounts).collect(),
         data: [
-            &prefix[..],
+            &instruction_discriminator("execute")[..],
+            &relay_fee,
             &vec_bytes(&invocation)?,
             &signed.issued_at.to_le_bytes(),
             &[signed.nonce.lane.get()],

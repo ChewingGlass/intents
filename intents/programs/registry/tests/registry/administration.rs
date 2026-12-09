@@ -401,7 +401,7 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
 /// another version address. Its bump can differ from the stated bump, and the builder then refuses
 /// before `begin_intent` compares the outputs.
 #[test]
-fn verify_intent_refuses_a_publish_after_the_buffer_changed() {
+fn begin_intent_refuses_a_publish_after_the_buffer_changed() {
     const WRONG_BUMPS: u32 = 0x5d1b_0007;
     let mut setup = setup().unwrap();
     let document = bpf_upgrade_document(&setup.organization, BPF_UPGRADE, "2.2.0").unwrap();
@@ -504,7 +504,7 @@ fn the_builder_refuses_a_signer_that_is_not_the_authority() {
 /// The authority approves 2.1.0 by hand after the plan. The builder refuses under `begin_intent`,
 /// because the version is approved already.
 #[test]
-fn verify_intent_refuses_an_approval_after_the_state_changed() {
+fn begin_intent_refuses_an_approval_after_the_state_changed() {
     let mut setup = setup().unwrap();
     let plan = setup.plan(OPERATIONS[0], &setup.approval_inputs("chewing.glass/bpf.program.upgrade@2.1.0")).unwrap();
 

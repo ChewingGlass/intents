@@ -68,7 +68,7 @@ pub struct Planner<'a> {
     /// The genesis hash of the cluster that every implementation of the plan is for.
     cluster: Address,
     valid_for_seconds: u64,
-    /// The Unix time after which no `verify_intent` of the plan runs, once the clock is read.
+    /// The Unix time after which no `begin_intent` of the plan runs, once the clock is read.
     expires_at: Option<u64>,
     flow: Option<FlowStep<'a>>,
     flow_part: Option<FlowPart>,
@@ -87,7 +87,7 @@ pub struct Planner<'a> {
     /// The accounts that each planned segment guards, in plan order.
     guarded: Vec<Vec<Address>>,
     /// The accounts that a later segment writes and an earlier one names readonly. The plan starts
-    /// again once with them, so that the earlier segment guards them as `verify_intent` does.
+    /// again once with them, so that the earlier segment guards them as `begin_intent` does.
     written_later: Vec<Address>,
     restart: Restart<'a>,
 }
@@ -259,7 +259,7 @@ impl<'a> Planner<'a> {
     }
 
     pub fn next<C: Chain>(&mut self, chain: &C) -> Result<Step, PlanError> {
-        // Every `verify_intent` of the plan names one expiry, so the clock is read once, before any
+        // Every `begin_intent` of the plan names one expiry, so the clock is read once, before any
         // segment plans, in the same call as the first segment's accounts. The payer rules read the
         // cluster's rent, so the Rent sysvar comes in the same call.
         if self.expires_at.is_none() {
@@ -613,7 +613,7 @@ mod tests {
         );
     }
 
-    /// `verify_intent` writes the guards before the two built instructions, and `assert_intent`
+    /// `begin_intent` writes the guards before the two built instructions, and `end_intent`
     /// evaluates them after, in the segment's one simulation.
     #[test]
     fn assertions_guard_the_segment() {
@@ -631,7 +631,7 @@ mod tests {
         assert_eq!(programs, [registry, account(ASSOCIATED_TOKEN), account(TOKEN_PROGRAM), registry]);
         assert_eq!(
             guarded.transaction.instructions.last().map(|assert| assert.data.as_slice()),
-            Some(&sdp_intents_spec::ASSERT_INTENT[..])
+            Some(&sdp_intents_spec::END_INTENT[..])
         );
 
         planner.simulated(spl_result(400_000_000, SOL - 15_000 - ATA_RENT)).unwrap();

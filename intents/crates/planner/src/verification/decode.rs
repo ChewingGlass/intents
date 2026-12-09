@@ -1,19 +1,18 @@
 use sdp_intents_engine::{blank_private_inputs, Chain};
-use sdp_intents_spec::verify_args::{SnapshotPlace, VerifyArgsView};
+use sdp_intents_spec::verify_args::VerifyArgsView;
 use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{Address, Implementation, Intent, Interface};
 
 use crate::registry::{
-    snapshot_address, verify_intent_discriminator, version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN,
+    begin_intent_discriminator, scratch_address, version_address, REGISTRY_PROGRAM, VERSION_HEADER_LEN,
 };
 use crate::{Instruction, PlanError, Transaction};
 
-use super::{
-    DecodedVerify, VerifyError, ASSERT_SNAPSHOT, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, SNAPSHOT,
-};
-/// Every `verify_intent` of the transaction, in order. No segment may hold another `verify_intent`.
+use super::{DecodedVerify, VerifyError, END_SCRATCH, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, SCRATCH};
+
+/// Every `begin_intent` of the transaction, in order. No segment may hold another `begin_intent`.
 pub(super) fn decode_all(transaction: &Transaction) -> Result<Vec<DecodedVerify<'_>>, VerifyError> {
-    let discriminator = verify_intent_discriminator();
+    let discriminator = begin_intent_discriminator();
     let verifies = transaction
         .instructions
         .iter()
@@ -39,13 +38,9 @@ fn decode<'t>(
     position: usize,
     instruction: &'t Instruction,
 ) -> Result<DecodedVerify<'t>, VerifyError> {
-    let bad = || VerifyError::BadVerifyIntent(position);
+    let bad = || VerifyError::BadBeginIntent(position);
     let args = VerifyArgsView::parse(&instruction.data).map_err(|_| bad())?;
-    let asserted = match args.layout.snapshot_place().ok_or_else(bad)? {
-        SnapshotPlace::Off => false,
-        SnapshotPlace::Account => true,
-        SnapshotPlace::Returned => return Err(bad()),
-    };
+    let asserted = args.layout.asserted().ok_or_else(bad)?;
 
     if instruction.accounts.get(FEE_PAYER).map(|meta| meta.address) != Some(transaction.fee_payer) {
         return Err(VerifyError::WrongFeePayer(position));
@@ -59,13 +54,13 @@ fn decode<'t>(
         return Err(VerifyError::BadSegment(position));
     }
 
-    let assert = transaction.instructions.get(built_end).filter(|assert| is_assert_intent(assert));
+    let end_call = transaction.instructions.get(built_end).filter(|end_call| is_end_intent(end_call));
 
-    if asserted && assert.is_none() {
+    if asserted && end_call.is_none() {
         return Err(VerifyError::BadSegment(position));
     }
 
-    check_snapshot(transaction, position, instruction, assert)?;
+    check_scratch(transaction, position, instruction, end_call)?;
 
     Ok(DecodedVerify {
         position,
@@ -82,29 +77,29 @@ fn decode<'t>(
     })
 }
 
-/// `verify_intent` and its `assert_intent` name the fee payer's snapshot PDA. The registry writes
-/// and closes the snapshot, so any other account there is one that the segment could close to the
-/// payer.
-fn check_snapshot(
+/// `begin_intent` and its `end_intent` name the fee payer's scratch PDA. The registry writes and
+/// closes the scratch account, so any other account there is one that the segment could close to
+/// the payer.
+fn check_scratch(
     transaction: &Transaction,
     position: usize,
-    verify: &Instruction,
-    assert: Option<&Instruction>,
+    begin: &Instruction,
+    end: Option<&Instruction>,
 ) -> Result<(), VerifyError> {
-    let expected = snapshot_address(&transaction.fee_payer)?;
-    let names_snapshot = |instruction: &Instruction, at: usize| {
+    let expected = scratch_address(&transaction.fee_payer)?;
+    let names_scratch = |instruction: &Instruction, at: usize| {
         instruction.accounts.get(at).is_some_and(|meta| meta.address == expected)
     };
 
-    match names_snapshot(verify, SNAPSHOT) && assert.is_none_or(|assert| names_snapshot(assert, ASSERT_SNAPSHOT)) {
+    match names_scratch(begin, SCRATCH) && end.is_none_or(|end| names_scratch(end, END_SCRATCH)) {
         true => Ok(()),
-        false => Err(VerifyError::WrongSnapshot(position)),
+        false => Err(VerifyError::WrongScratch(position)),
     }
 }
 
-/// The registry's `assert_intent`, which ends a segment whose intent keeps its assertions.
-fn is_assert_intent(instruction: &Instruction) -> bool {
-    instruction.program == REGISTRY_PROGRAM && instruction.data == sdp_intents_spec::ASSERT_INTENT
+/// The registry's `end_intent`, which ends a segment whose intent keeps its assertions.
+fn is_end_intent(instruction: &Instruction) -> bool {
+    instruction.program == REGISTRY_PROGRAM && instruction.data == sdp_intents_spec::END_INTENT
 }
 
 /// An intent with no input blanked, and which of its inputs its implementation keeps private.
@@ -113,14 +108,14 @@ pub(super) struct WholeIntent {
     pub(super) private_inputs: u64,
 }
 
-/// The whole intent that a `verify_intent` holds: its bytes, or for a private intent the one of
+/// The whole intent that a `begin_intent` holds: its bytes, or for a private intent the one of
 /// `known` whose private inputs blank to them. `None` until the version accounts are loaded.
 pub(super) fn full_intent<C: Chain>(
     verify: &DecodedVerify<'_>,
     chain: &C,
     known: &[&[u8]],
 ) -> Result<Option<WholeIntent>, VerifyError> {
-    let bad = || VerifyError::BadVerifyIntent(verify.position);
+    let bad = || VerifyError::BadBeginIntent(verify.position);
     let intent = Intent::parse(verify.intent).map_err(|_| bad())?;
     let interface_version = account(verify, INTERFACE_VERSION)?;
     let implementation_version = account(verify, IMPLEMENTATION_VERSION)?;
@@ -170,7 +165,7 @@ pub(super) fn document<'c>(
 }
 
 pub(super) fn account(verify: &DecodedVerify<'_>, index: usize) -> Result<Address, VerifyError> {
-    verify.instruction.accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadVerifyIntent(verify.position))
+    verify.instruction.accounts.get(index).map(|meta| meta.address).ok_or(VerifyError::BadBeginIntent(verify.position))
 }
 
 /// Reads borsh arguments from the front of the data.

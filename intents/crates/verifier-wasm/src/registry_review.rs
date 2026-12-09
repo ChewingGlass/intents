@@ -37,7 +37,7 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         return Err("the transaction header requires an unrelated signer".to_owned());
     }
 
-    let instructions: Vec<&Instruction> = decoded.transaction.instructions.iter().filter(|ix| is_verify(ix)).collect();
+    let instructions: Vec<&Instruction> = decoded.transaction.instructions.iter().filter(|ix| is_begin(ix)).collect();
     let expected = plan.get("intents").and_then(Value::as_array).ok_or("the request has no intents")?;
     if instructions.is_empty() {
         return Err("the transaction has no checked intents".to_owned());
@@ -168,8 +168,8 @@ fn flow_transaction<'a>(instructions: &[&'a Instruction]) -> Result<Option<Vec<c
         .ok_or("the message mixes flow and standalone intents".to_owned())
 }
 
-fn is_verify(instruction: &Instruction) -> bool {
-    instruction.program == REGISTRY_PROGRAM && instruction.data.starts_with(&instruction_discriminator("verify_intent"))
+fn is_begin(instruction: &Instruction) -> bool {
+    instruction.program == REGISTRY_PROGRAM && instruction.data.starts_with(&instruction_discriminator("begin_intent"))
 }
 
 pub(crate) enum Binding {

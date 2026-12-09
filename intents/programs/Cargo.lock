@@ -3087,8 +3087,6 @@ dependencies = [
  "base64 0.22.1",
  "bs58",
  "litesvm",
- "sdp-intents-bunker-text",
- "sdp-intents-bunker-wire",
  "sdp-intents-compiler",
  "sdp-intents-message",
  "sdp-intents-planner",

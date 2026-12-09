@@ -151,7 +151,7 @@ fn refuses_documents_outside_the_registry() {
 /// The verifier reads the counts of the layout and the outputs, so `begin_intent` refuses ones that
 /// differ from what it derives.
 #[test]
-fn verify_intent_refuses_a_layout_or_outputs_that_lie() {
+fn begin_intent_refuses_a_layout_or_outputs_that_lie() {
     let mut setup = setup().unwrap();
     let plan = plan(&setup, &[(SOL, "{}")]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
@@ -195,7 +195,7 @@ fn refuses_a_transaction_that_another_fee_payer_pays() {
 
 /// The transaction retains its enforced expiry without a separate text authorization window.
 #[test]
-fn verify_intent_refuses_an_expired_intent() {
+fn begin_intent_refuses_an_expired_intent() {
     let mut setup = setup().unwrap();
     let plan = plan(&setup, &[(SOL, "{}")]).unwrap();
     let signers = [&setup.fee_payer, &setup.from];
@@ -215,7 +215,7 @@ fn verify_intent_refuses_an_expired_intent() {
 /// A flow's step names the flow in its message, and `begin_intent` refuses the step when its
 /// flow context names a step that the flow does not have, or a flow that is not approved (F7).
 #[test]
-fn verify_intent_checks_a_step_against_its_flow() {
+fn begin_intent_checks_a_step_against_its_flow() {
     let mut setup = setup().unwrap();
     let organization = &setup.published.organization;
     let interface_index = setup.published.accounts.interface_index;
@@ -252,9 +252,9 @@ fn verify_intent_checks_a_step_against_its_flow() {
     // `begin_inner_intent` takes no flow context, so a bunker cannot run a flow step. Before the refusal,
     // the call placed the guarded accounts one slot off, and the registry refused it after the
     // owner signed.
-    use sdp_intents_check_call::check_call::{CheckCall, CheckInstruction};
+    use sdp_intents_check_call::check_call::CheckCall;
     let pda = spec_address(&setup.from.pubkey());
-    let refused = CheckCall::from_plan(&plan, CheckInstruction::CheckIntentDigest, &[], &pda).unwrap_err();
+    let refused = CheckCall::from_plan(&plan, &[], &pda).unwrap_err();
     assert!(refused.contains("flow"), "{refused}");
 
     let signers = [&setup.fee_payer, &setup.from];

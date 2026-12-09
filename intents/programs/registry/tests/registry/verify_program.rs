@@ -99,10 +99,10 @@ fn verifies_a_two_round_builder_transfer() {
 
     let sent = send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
     let units = units_consumed(&sent.logs, &registry::ID).unwrap();
-    println!("verify_intent, test-builder-transfer: {units} CU");
+    println!("begin_intent, test-builder-transfer: {units} CU");
 
     assert_eq!(setup.svm.get_account(&setup.to.pubkey()).map(|account| account.lamports), Some(2 * SOL));
-    assert!(units < 25_000, "verify_intent used {units} CU");
+    assert!(units < 25_000, "begin_intent used {units} CU");
 }
 
 #[test]

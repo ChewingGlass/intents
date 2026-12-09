@@ -1,5 +1,5 @@
-//! A bunker transaction as a relayer reads it from the wire: an optional `open`, then one compact
-//! execute, beside ComputeBudget instructions. The Kora gateway and a relayer's wallet read it with
+//! A bunker transaction as a relayer reads it from the wire: an optional `open`, then one
+//! `execute`, beside ComputeBudget instructions. The Kora gateway and a relayer's wallet read it with
 //! [`RelayedCall::parse`], so both admit the same shape. The bunker checks the text and the
 //! signature onchain.
 
@@ -33,7 +33,7 @@ pub struct RelayedOpen {
     pub owner: Address,
 }
 
-/// The relay fee of `execute_compact_with_fee`.
+/// The relay fee of a paid `execute`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelayedPayment {
     pub amount: u64,
@@ -70,10 +70,18 @@ impl RelayedCall {
             }
         }
 
-        let with_fee = instruction_discriminator("execute_compact_with_fee");
-        let payment = match execute.data.get(..8) {
-            Some(prefix) if prefix == with_fee => {
-                let amount = execute.data.get(8..16).and_then(|bytes| bytes.try_into().ok()).map(u64::from_le_bytes);
+        let fee_option = execute
+            .data
+            .strip_prefix(&instruction_discriminator("execute")[..])
+            .ok_or("the instruction is no bunker execute")?;
+        let relay_fee = match fee_option.split_first() {
+            Some((0, _)) => None,
+            Some((1, amount)) => Some(amount.first_chunk::<8>().map(|amount| u64::from_le_bytes(*amount))),
+            _ => return Err("the execute has no relay fee option".to_owned()),
+        };
+        let payment = match relay_fee {
+            None => None,
+            Some(amount) => {
                 let (Some(amount), Some(recipient), Some(mint)) =
                     (amount, account(PAYMENT_RECIPIENT), account(PAYMENT_MINT))
                 else {
@@ -93,11 +101,9 @@ impl RelayedCall {
 
                 Some(RelayedPayment { amount, recipient, mint, token_accounts })
             }
-            Some(prefix) if prefix == instruction_discriminator("execute_compact") => None,
-            _ => return Err("the execute is no compact bunker execute".to_owned()),
         };
 
-        let fixed = if payment.is_some() { 16 } else { 8 };
+        let fixed = if payment.is_some() { 17 } else { 9 };
         let unsigned_len = signed_tail_start(&execute.data, fixed)?;
         let signature = owner_signature(execute.data.get(unsigned_len..).unwrap_or_default())?;
 
@@ -105,7 +111,7 @@ impl RelayedCall {
     }
 }
 
-/// Where the owner's envelope starts: after the discriminator and any fee (`fixed`), the invocation,
+/// Where the owner's envelope starts: after the discriminator and the fee option (`fixed`), the invocation,
 /// the start, the lane, and the nonce.
 fn signed_tail_start(data: &[u8], fixed: usize) -> Result<usize, String> {
     let invocation =

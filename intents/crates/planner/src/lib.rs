@@ -109,7 +109,7 @@ pub use verifier::{
     render_landed_call, render_legacy_landed_call, render_review_call, verify_transaction, verify_transaction_labeled,
     verify_transaction_labeled_with_fee, witnessed_requests, CallAuthorization, LandedCall, LandedCallStep,
     MovementDirection, RenderedCall, ReviewedMovement, VerifiedIntent, VerifiedTransaction, VerifyError, VerifyStep,
-    WitnessedRequest,
+    WitnessedRequest, LEGACY_REGISTRY_CALLS,
 };
 
 pub use witness::IndexedInstructionsWriter;

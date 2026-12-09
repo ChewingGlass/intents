@@ -31,9 +31,7 @@ pub(crate) fn instructions(transaction: &Transaction) -> Vec<Instruction> {
         budget_instructions.push(compute_budget(REQUEST_HEAP_FRAME, budget.heap_size));
     }
 
-    let current = crate::endpoints::current(transaction);
-
-    budget_instructions.into_iter().chain(current.instructions.iter().map(solana_instruction)).collect()
+    budget_instructions.into_iter().chain(transaction.instructions.iter().map(solana_instruction)).collect()
 }
 
 /// An account after a run. An account with no lamports does not exist.

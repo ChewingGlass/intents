@@ -4,8 +4,8 @@ use sdp_intents_check_call::bunker::{self, BUNKER_PROGRAM};
 use sdp_intents_compiler::{Catalog, CompiledIntent};
 use sdp_intents_planner::{json::from_base58, AccountMeta};
 use sdp_intents_registry_client::{
-    account_discriminator, instruction_discriminator, name_hash, organization_address, IMPLEMENTATION_DISCRIMINATOR,
-    INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
+    account_discriminator, instruction_discriminator, name_hash, organization_address, scratch_address,
+    IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
 };
 use sdp_intents_spec::{AccountRole, Intent, REGISTRY_PROGRAM};
 use serde_json::Value;
@@ -150,10 +150,13 @@ impl Fixture {
             Address([9; 32]),
             versions.interface,
             versions.implementation,
+            scratch_address(&FEE_PAYER).unwrap(),
+            Address([0; 32]),
         ];
         let compact = compact(&compiled, &keys);
         let data = [
-            instruction_discriminator("execute_compact").as_slice(),
+            instruction_discriminator("execute").as_slice(),
+            &[0],
             &borsh(&compact),
             &100u64.to_le_bytes(),
             &[0],
@@ -190,7 +193,7 @@ impl Fixture {
     }
 }
 
-fn execute_accounts(addresses: bunker::BunkerAddresses, lookup: Address, keys: [Address; 6]) -> Vec<AccountMeta> {
+fn execute_accounts(addresses: bunker::BunkerAddresses, lookup: Address, keys: [Address; 8]) -> Vec<AccountMeta> {
     let fixed = [
         (addresses.bunker, AccountRole::Writable),
         (addresses.vault, AccountRole::Writable),
@@ -204,17 +207,19 @@ fn execute_accounts(addresses: bunker::BunkerAddresses, lookup: Address, keys: [
         AccountRole::Readonly,
         AccountRole::Readonly,
         AccountRole::Readonly,
+        AccountRole::Writable,
+        AccountRole::Readonly,
     ];
     fixed.into_iter().chain(keys.into_iter().zip(roles)).map(|(address, role)| AccountMeta { address, role }).collect()
 }
 
 fn compact(compiled: &CompiledIntent<'_>, keys: &[Address]) -> Vec<u8> {
     let check = [
-        instruction_discriminator("check_intent_digest").as_slice(),
+        instruction_discriminator("begin_inner_intent").as_slice(),
         &borsh(&compiled.bytes),
         &[0; 12],
         &0u64.to_le_bytes(),
-        &[0, 0, 2],
+        &[0, 0, 1],
         &300u64.to_le_bytes(),
         &[0; 10],
     ]

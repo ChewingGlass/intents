@@ -1,31 +1,28 @@
-//! A plan's one intent as the registry's `check_intent` or `check_intent_message` call, for a
-//! program that runs the intent's instructions by CPI (`DESIGN.md`, 4.7). The plan's
-//! `verify_intent` already holds every argument, so the call is that instruction's data and
-//! accounts, with the segment's instructions passed as data
-//! (`sdp_intents_spec::builder::IndexedInstructions`). `sdp_intents_spec::verify_args` reads the
-//! arguments.
+//! A plan's one intent as the registry's `begin_inner_intent` call, for a program that runs the
+//! intent's instructions by CPI (`DESIGN.md`, 4.7). The plan's `begin_intent` already holds every
+//! argument, so the call is that instruction's data and accounts, with the segment's instructions
+//! passed as data (`sdp_intents_spec::builder::IndexedInstructions`). `sdp_intents_spec::verify_args`
+//! reads the arguments.
 //!
-//! `check_intent` takes no flow context, so a step of a flow has no call. [`CheckablePlan`] refuses
-//! one before any text reaches a signer, because the registry would refuse the call after.
+//! `begin_inner_intent` takes no flow context, so a step of a flow has no call. [`CheckablePlan`]
+//! refuses one before any text reaches a signer, because the registry would refuse the call after.
 
 use sdp_intents_planner::{
     AccountMeta, IndexedInstructionsWriter, Instruction, Plan, PlannedLabels, SignerInput, SignerRole,
 };
 use sdp_intents_registry_client::instruction_discriminator;
-use sdp_intents_spec::verify_args::{SnapshotPlace, VerifyArgsView};
-use sdp_intents_spec::{AccountRole, Address};
+use sdp_intents_spec::verify_args::VerifyArgsView;
+use sdp_intents_spec::{AccountRole, Address, REGISTRY_PROGRAM};
 
 use crate::bunker::{meta, vec_bytes};
 use crate::text;
 
-/// `verify_intent`'s instructions sysvar, fee payer, rent payer, two indexes, and two versions, then
-/// the guard snapshot and the System program.
-const VERIFY_CHECK_ACCOUNTS: usize = 7;
-const VERIFY_FIXED_ACCOUNTS: usize = 9;
-/// The most return data that a program can set, which holds the guards a check returns.
-const MAX_RETURN_DATA: usize = 1_024;
+/// `begin_intent`'s instructions sysvar, then the fee payer, the rent payer, the two indexes, the
+/// two versions, the scratch account and the System program, which `begin_inner_intent` takes too.
+const BEGIN_FIXED_ACCOUNTS: usize = 9;
+const BEGIN_SCRATCH: usize = 7;
 
-/// A plan of one intent that is not a step of a flow, with its `verify_intent` and arguments.
+/// A plan of one intent that is not a step of a flow, with its `begin_intent` and arguments.
 pub struct CheckablePlan<'p> {
     plan: &'p Plan,
     intent: &'p sdp_intents_planner::PlannedIntent,
@@ -36,50 +33,48 @@ pub struct CheckablePlan<'p> {
 impl<'p> CheckablePlan<'p> {
     pub fn new(plan: &'p Plan) -> Result<Self, String> {
         let [intent] = plan.intents.as_slice() else { return Err("the plan holds one intent".to_owned()) };
-        let position = intent.verify.ok_or("the intent keeps no verify_intent")?;
-        let verify = plan.transaction.instructions.get(position).ok_or("no verify_intent")?;
-        let arguments = VerifyArgsView::parse(&verify.data).map_err(text)?;
+        let position = intent.verify.ok_or("the intent keeps no begin_intent")?;
+        let begin = plan.transaction.instructions.get(position).ok_or("no begin_intent")?;
+        let arguments = VerifyArgsView::parse(&begin.data).map_err(text)?;
 
         if arguments.is_flow_step() {
-            return Err("a step of a flow has no check call, because check_intent takes no flow context".to_owned());
+            return Err(
+                "a step of a flow has no check call, because begin_inner_intent takes no flow context".to_owned()
+            );
         }
 
         Ok(Self { plan, intent, position, arguments })
     }
 }
 
-/// The registry instruction that checks the intent.
+/// Whether the registry may match a witness to an intent output that nothing checks when it runs.
+/// The calling program picks it from its own state, and adds it after [`CheckCall::data`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CheckInstruction {
-    CheckIntent,
-    /// `check_intent`, then the intent's part of the message as the return data.
-    CheckIntentMessage,
-    /// `check_intent`, then the SHA-256 of the intent's part of the message as the return data.
-    CheckIntentDigest,
+pub enum UncheckedOutputs {
+    Allowed,
+    Refused,
 }
 
-impl CheckInstruction {
-    fn name(self) -> &'static str {
+impl UncheckedOutputs {
+    /// The borsh byte of the registry's `UncheckedOutputs`.
+    pub fn byte(self) -> u8 {
         match self {
-            Self::CheckIntent => "check_intent",
-            Self::CheckIntentMessage => "check_intent_message",
-            Self::CheckIntentDigest => "check_intent_digest",
+            Self::Allowed => 0,
+            Self::Refused => 1,
         }
     }
 }
 
 /// The call's data and accounts. The fee payer and the new signers sign it, and `extra` ends the
-/// accounts, such as the mints and the organization that `check_intent_message` renders.
+/// accounts, such as the mints and the organization that the registry renders into the text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckCall {
+    /// The data of `begin_inner_intent` without the output policy, which the calling program adds.
     pub data: Vec<u8>,
     pub accounts: Vec<AccountMeta>,
     pub expires_at: u64,
     pub rent_cap_lamports: u64,
     pub new_signers: Vec<NewSigner>,
-    /// Where the check puts the guards. `Account` adds the snapshot account and the System program,
-    /// because the guards and the check's own return data exceed the 1,024 bytes of return data.
-    pub guards: SnapshotPlace,
 }
 
 /// A signer input other than the PDA. Its key signs the outer transaction, so the account it names
@@ -95,12 +90,7 @@ impl CheckCall {
     /// `pda` is the signer input that the calling program signs for by seeds. Every other signer
     /// input comes from the intent's interface, never from the built instructions' signer flags, and
     /// must name an account that held no lamports and no data when the plan simulated.
-    pub fn from_plan(
-        plan: &Plan,
-        instruction: CheckInstruction,
-        extra: &[Address],
-        pda: &Address,
-    ) -> Result<Self, String> {
+    pub fn from_plan(plan: &Plan, extra: &[Address], pda: &Address) -> Result<Self, String> {
         let CheckablePlan { plan, intent, position, arguments } = CheckablePlan::new(plan)?;
         let new_signers = new_signers(&intent.signer_inputs, pda, &plan.transaction.fee_payer)?;
 
@@ -113,16 +103,12 @@ impl CheckCall {
         }
 
         let instructions = &plan.transaction.instructions;
-        let verify = instructions.get(position).ok_or("no verify_intent")?;
+        let begin = instructions.get(position).ok_or("no begin_intent")?;
 
-        let payload = payload_len(instruction, intent);
-        let place = snapshot_place(arguments.layout.snapshot_place(), intent.guards_len, payload);
-        let fixed_end = match place {
-            SnapshotPlace::Account => VERIFY_FIXED_ACCOUNTS,
-            SnapshotPlace::Off | SnapshotPlace::Returned => VERIFY_CHECK_ACCOUNTS,
-        };
-        let fixed = verify.accounts.get(1..fixed_end).ok_or("verify_intent has too few accounts")?;
-        let tail = verify.accounts.get(VERIFY_FIXED_ACCOUNTS..).ok_or("verify_intent has too few accounts")?;
+        let too_few = "begin_intent has too few accounts";
+        let fixed = begin.accounts.get(1..BEGIN_FIXED_ACCOUNTS).ok_or(too_few)?;
+        let scratch = begin.accounts.get(BEGIN_SCRATCH).ok_or(too_few)?.address;
+        let tail = begin.accounts.get(BEGIN_FIXED_ACCOUNTS..).ok_or(too_few)?;
         let witnesses = arguments.witness_accounts().map_err(text)?;
         let witness_start = tail.len().checked_sub(witnesses).ok_or("the witnesses are wrong")?;
         let (tail, witness_accounts) = tail.split_at(witness_start);
@@ -134,10 +120,9 @@ impl CheckCall {
         let addresses = tail.iter().map(|meta| meta.address).collect();
         let indexed = IndexedInstructionsWriter::new(addresses, segment.iter()).map_err(text)?;
 
-        let data = check_data(instruction, &arguments, place, chain_len, &indexed, intent.labels.as_ref())?;
+        let data = check_data(&arguments, chain_len, &indexed, intent.labels.as_ref())?;
 
         let fee_payer = plan.transaction.fee_payer;
-        let snapshot = sdp_intents_registry_client::snapshot_address(&fee_payer).map_err(text)?;
         let named = fixed.iter().map(|meta| meta.address).chain(indexed.addresses.iter().copied());
         let named: Vec<Address> = named.collect();
         let signs = |address: &Address| *address == fee_payer || new_signers.iter().any(|new| new.address == *address);
@@ -152,7 +137,7 @@ impl CheckCall {
         let accounts = named
             .into_iter()
             .map(|address| {
-                let writable = role_in(segment, &address).writable() || address == fee_payer || address == snapshot;
+                let writable = role_in(segment, &address).writable() || address == fee_payer || address == scratch;
 
                 meta(address, role(writable, signs(&address)))
             })
@@ -170,55 +155,36 @@ impl CheckCall {
             expires_at: arguments.layout.expires_at(),
             rent_cap_lamports: arguments.layout.rent_cap_lamports(),
             new_signers,
-            guards: place,
         })
+    }
+
+    /// The call as a top-level instruction of the registry, with `policy` after the data.
+    pub fn instruction(&self, policy: UncheckedOutputs) -> Instruction {
+        let data = [&self.data[..], &[policy.byte()]].concat();
+
+        Instruction { program: REGISTRY_PROGRAM, accounts: self.accounts.clone(), data }
     }
 }
 
 fn check_data(
-    instruction: CheckInstruction,
     arguments: &VerifyArgsView<'_>,
-    place: SnapshotPlace,
     chain_len: usize,
     indexed: &IndexedInstructionsWriter,
     labels: Option<&PlannedLabels>,
 ) -> Result<Vec<u8>, String> {
     Ok([
-        &instruction_discriminator(instruction.name())[..],
+        &instruction_discriminator("begin_inner_intent")[..],
         &vec_bytes(arguments.intent)?,
         &vec_bytes(arguments.outputs)?,
         &vec_bytes(arguments.bumps)?,
         &vec_bytes(arguments.builder_bumps)?,
-        &arguments.layout.with_snapshot_place(place),
+        arguments.layout.as_bytes(),
         &[u8::try_from(chain_len).map_err(text)?],
         &vec_bytes(&indexed.bytes)?,
         &vec_bytes(arguments.nested)?,
         &option_bytes(labels.map(|labels| PlannedLabels::check_argument(Some(labels))))?,
     ]
     .concat())
-}
-
-/// Where the check puts the guards: in its return data while they fit with what the check returns
-/// itself, and in the fee payer's snapshot account otherwise, which costs two more accounts.
-/// `verified` is the place that `verify_intent` states.
-fn snapshot_place(verified: Option<SnapshotPlace>, guards_len: usize, payload_len: usize) -> SnapshotPlace {
-    let returned = 2usize.saturating_add(guards_len).saturating_add(payload_len);
-
-    match verified {
-        Some(SnapshotPlace::Account) if returned <= MAX_RETURN_DATA => SnapshotPlace::Returned,
-        Some(SnapshotPlace::Account) => SnapshotPlace::Account,
-        Some(place @ (SnapshotPlace::Off | SnapshotPlace::Returned)) => place,
-        None => SnapshotPlace::Off,
-    }
-}
-
-/// The bytes that `instruction` returns besides the guards.
-fn payload_len(instruction: CheckInstruction, intent: &sdp_intents_planner::PlannedIntent) -> usize {
-    match instruction {
-        CheckInstruction::CheckIntent => 0,
-        CheckInstruction::CheckIntentMessage => intent.text.len(),
-        CheckInstruction::CheckIntentDigest => 32,
-    }
 }
 
 /// The signer inputs other than `pda`. A key that the caller generated for this request names a new
@@ -255,8 +221,8 @@ fn option_bytes(bytes: Option<Vec<u8>>) -> Result<Vec<u8>, String> {
     }
 }
 
-/// The built instructions, which follow `verify_intent` at `position`. The calling program runs
-/// them and then calls `assert_intent` itself.
+/// The built instructions, which follow `begin_intent` at `position`. The calling program runs
+/// them and then calls `end_intent` itself.
 fn built_span(arguments: &VerifyArgsView<'_>, position: usize) -> Result<core::ops::Range<usize>, String> {
     let built = usize::from(arguments.layout.built());
     let first = position.checked_add(1).ok_or("overflow")?;
@@ -283,16 +249,9 @@ mod tests {
         SignerInput { name: name.to_owned(), address, existed }
     }
 
-    /// Guards that fit the return data with the check's own data go there, and larger ones go to
-    /// the snapshot account. An intent without guards keeps none.
     #[test]
-    fn the_guards_go_to_the_return_data_while_they_fit() {
-        let account = Some(SnapshotPlace::Account);
-
-        assert_eq!(snapshot_place(account, 300, 32), SnapshotPlace::Returned);
-        assert_eq!(snapshot_place(account, 990, 32), SnapshotPlace::Returned);
-        assert_eq!(snapshot_place(account, 991, 32), SnapshotPlace::Account);
-        assert_eq!(snapshot_place(Some(SnapshotPlace::Off), 0, 32), SnapshotPlace::Off);
+    fn the_policy_byte_is_the_registrys() {
+        assert_eq!([UncheckedOutputs::Allowed.byte(), UncheckedOutputs::Refused.byte()], [0, 1]);
     }
 
     /// The vault signs by seeds, so only the mint signs the outer transaction.

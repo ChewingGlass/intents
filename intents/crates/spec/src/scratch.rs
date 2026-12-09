@@ -43,7 +43,7 @@ const _: () = {
     assert!(core::mem::offset_of!(IntentScratchHeaderV1, guards_len) == 36);
     assert!(core::mem::offset_of!(IntentScratchHeaderV1, text_len) == 40);
     assert!(INTENT_SCRATCH_HEADER_LEN == 52);
-    assert!(core::mem::size_of::<IntentScratch<'_>>() == 5 * core::mem::size_of::<usize>());
+    assert!(core::mem::size_of::<IntentScratch<'_>>() == core::mem::size_of::<[usize; 5]>());
 };
 
 impl IntentScratchHeaderV1 {

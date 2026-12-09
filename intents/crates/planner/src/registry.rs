@@ -1,4 +1,4 @@
-//! The `verify_intent` instruction of the registry program, as the planner builds it into a segment.
+//! The `begin_intent` instruction of the registry program, as the planner builds it into a segment.
 //! `DESIGN.md`, section 4.6, gives its accounts and data.
 
 use sha2::{Digest as _, Sha256};
@@ -18,15 +18,15 @@ pub(crate) const INSTRUCTIONS_SYSVAR: Address = Address([
     186, 203, 95, 8, 0, 0, 0,
 ]);
 
-/// What `verify_intent` reads, besides the recipe.
-pub(crate) struct VerifyIntent<'v> {
+/// What `begin_intent` reads, besides the recipe.
+pub(crate) struct BeginIntent<'v> {
     /// The intent document, which is the instruction's data.
     pub(crate) intent: &'v [u8],
     /// The accounts of a builder's last round.
     pub(crate) extra_accounts: &'v [Address],
     /// The builder's role of each account of its instructions, in order. A static recipe has none.
     pub(crate) builder_roles: Vec<u8>,
-    /// The interface's outputs, in borsh, which `verify_intent` checks against the implementation.
+    /// The interface's outputs, in borsh, which `begin_intent` checks against the implementation.
     pub(crate) outputs: &'v [u8],
     /// The canonical bump of each program address of the implementation, in implementation order.
     pub(crate) bumps: &'v [u8],
@@ -35,13 +35,13 @@ pub(crate) struct VerifyIntent<'v> {
     pub(crate) builder_bumps: &'v [u8],
     /// The most that the rent payer spends on new accounts in the segment.
     pub(crate) rent_cap: u64,
-    /// The Unix time after which `verify_intent` refuses to run.
+    /// The Unix time after which `begin_intent` refuses to run.
     pub(crate) expires_at: u64,
     /// A flow step's position and the flow's intent, or empty.
     pub(crate) flow: &'v [u8],
     /// The accounts that the span can change, which the assertions guard.
     pub(crate) guarded: &'v [Address],
-    /// The guarded accounts that a later segment writes. `verify_intent` names them writable, so
+    /// The guarded accounts that a later segment writes. `begin_intent` names them writable, so
     /// every simulation of a prefix of the transaction gives them the role that the whole
     /// transaction gives them.
     pub(crate) written_later: &'v [Address],
@@ -54,19 +54,19 @@ pub(crate) struct VerifyIntent<'v> {
     pub(crate) stated_steps: &'v [Vec<u8>],
 }
 
-/// The instructions of a segment after `verify_intent`, which `verify_intent` checks, so a signer
-/// can read the segment from the data: the built instructions, then `assert_intent` when `asserted`.
+/// The instructions of a segment after `begin_intent`, which `begin_intent` checks, so a signer
+/// can read the segment from the data: the built instructions, then `end_intent` when `asserted`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SegmentCounts {
     pub(crate) built: u8,
     pub(crate) asserted: bool,
 }
 
-impl VerifyIntent<'_> {
+impl BeginIntent<'_> {
     /// The accounts are the instructions sysvar, the fee payer, the rent payer, the two indexes, the
-    /// two version accounts, the fee payer's guard snapshot, the System program, the implementation's
+    /// two version accounts, the fee payer's scratch account, the System program, the implementation's
     /// account table, the extra accounts, and the guarded accounts. Each one is readonly, but the
-    /// snapshot, which `verify_intent` writes, and a guarded account that a later segment writes.
+    /// scratch account, which `begin_intent` writes, and a guarded account that a later segment writes.
     pub(crate) fn instruction(&self, recipe: &Recipe<'_>) -> Result<Instruction, PlanError> {
         let payers = recipe.payers();
         let [interface_index, implementation_index, interface_version, implementation_version] =
@@ -104,11 +104,11 @@ impl VerifyIntent<'_> {
             true => AccountMeta { address: *address, role: AccountRole::Writable },
             false => readonly(*address),
         });
-        let snapshot = AccountMeta { address: snapshot_address(payers.fee)?, role: AccountRole::Writable };
+        let scratch = AccountMeta { address: scratch_address(payers.fee)?, role: AccountRole::Writable };
         let accounts = registry
             .into_iter()
             .map(readonly)
-            .chain([snapshot, readonly(crate::programs::SYSTEM_PROGRAM)])
+            .chain([scratch, readonly(crate::programs::SYSTEM_PROGRAM)])
             .chain(table.into_iter().chain(self.extra_accounts.iter().copied()).map(readonly))
             .chain(guarded)
             .chain(
@@ -130,7 +130,7 @@ impl VerifyIntent<'_> {
     /// each as a `Vec<u8>`. The witnesses are their count, then each one, or nothing.
     fn data(&self, stated_intents: usize) -> Result<Vec<u8>, PlanError> {
         let length = |bytes: &[u8]| u32::try_from(bytes.len()).map_err(|_| PlanError::too_long(bytes.len()));
-        let discriminator = verify_intent_discriminator();
+        let discriminator = begin_intent_discriminator();
         let guarded = u8::try_from(self.guarded.len()).map_err(|_| PlanError::DoesNotFit {
             limit: Limit::Accounts,
             used: self.guarded.len(),
@@ -162,13 +162,13 @@ impl VerifyIntent<'_> {
     }
 }
 
-/// `assert_intent`: the fee payer, which takes the snapshot's rent back, the snapshot, and the
-/// guarded accounts, which the guards read after the span. The fee payer comes first, so the guarded
-/// accounts leave it out.
-pub(crate) fn assert_intent(fee_payer: &Address, guarded: &[Address]) -> Result<Instruction, PlanError> {
+/// `end_intent`: the fee payer, which takes the scratch account's rent back, the scratch account, and
+/// the guarded accounts, which the guards read after the span. The fee payer comes first, so the
+/// guarded accounts leave it out.
+pub(crate) fn end_intent(fee_payer: &Address, guarded: &[Address]) -> Result<Instruction, PlanError> {
     let fixed = [
         AccountMeta { address: *fee_payer, role: AccountRole::WritableSigner },
-        AccountMeta { address: snapshot_address(fee_payer)?, role: AccountRole::Writable },
+        AccountMeta { address: scratch_address(fee_payer)?, role: AccountRole::Writable },
     ];
     let guarded = guarded.iter().filter(|address| *address != fee_payer);
     let guarded = guarded.map(|address| AccountMeta { address: *address, role: AccountRole::Readonly });
@@ -176,16 +176,16 @@ pub(crate) fn assert_intent(fee_payer: &Address, guarded: &[Address]) -> Result<
     Ok(Instruction {
         program: REGISTRY_PROGRAM,
         accounts: fixed.into_iter().chain(guarded).collect(),
-        data: sdp_intents_spec::ASSERT_INTENT.to_vec(),
+        data: sdp_intents_spec::END_INTENT.to_vec(),
     })
 }
 
-/// The registry's guard snapshot of `payer`.
-pub(crate) fn snapshot_address(payer: &Address) -> Result<Address, PlanError> {
-    sdp_intents_registry_client::snapshot_address(payer).map_err(|_| PlanError::NoRegistryAddress)
+/// The registry's intent scratch account of `payer`.
+pub(crate) fn scratch_address(payer: &Address) -> Result<Address, PlanError> {
+    sdp_intents_registry_client::scratch_address(payer).map_err(|_| PlanError::NoRegistryAddress)
 }
 
-/// The nested intents as `verify_intent` takes them: the count of witnesses, each one, then the
+/// The nested intents as `begin_intent` takes them: the count of witnesses, each one, then the
 /// count of stated intents, a stated flow's steps included, and the stated intent's build, or nothing.
 fn nested(witnesses: &[PlannedWitness], stated_intents: usize, stated_build: &[u8]) -> Result<Vec<u8>, PlanError> {
     if witnesses.is_empty() && stated_intents == 0 {
@@ -206,7 +206,7 @@ fn nested(witnesses: &[PlannedWitness], stated_intents: usize, stated_build: &[u
 }
 
 /// The interface index and the implementation index of the stated intent, and of each step of a
-/// stated flow, whose approval `verify_intent` checks.
+/// stated flow, whose approval `begin_intent` checks.
 fn stated_indexes(recipe: &Recipe<'_>, steps: &[Vec<u8>]) -> Result<Vec<[Address; 2]>, PlanError> {
     let Some(stated) = recipe.stated_intent()? else { return Ok(Vec::new()) };
     let indexes = |intent: &[u8]| -> Result<[Address; 2], PlanError> {
@@ -221,10 +221,10 @@ fn stated_indexes(recipe: &Recipe<'_>, steps: &[Vec<u8>]) -> Result<Vec<[Address
     core::iter::once(stated.document).chain(steps.iter().map(Vec::as_slice)).map(indexes).collect()
 }
 
-/// The Anchor discriminator of `verify_intent`: the first 8 bytes of the SHA-256 of
-/// `global:verify_intent`.
-pub(crate) fn verify_intent_discriminator() -> [u8; 8] {
-    let digest: [u8; 32] = Sha256::digest(b"global:verify_intent").into();
+/// The Anchor discriminator of `begin_intent`: the first 8 bytes of the SHA-256 of
+/// `global:begin_intent`.
+pub(crate) fn begin_intent_discriminator() -> [u8; 8] {
+    let digest: [u8; 32] = Sha256::digest(b"global:begin_intent").into();
     let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };
 
     *discriminator

@@ -43,8 +43,7 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
 
     let documents = verified.versions.documents(state.input)?;
     let check = verified.expand(&documents)?;
-    let call =
-        LandedCall::parse(&check, &verified.accounts).map_err(error)?.ok_or("the relay has no registry check")?;
+    let call = LandedCall::from_check(&check, &verified.accounts).map_err(error)?;
     let expected = request.get("intent").ok_or("the review has no requested intent")?;
     let intent = Intent::parse(call.intent()).map_err(error)?;
     let interface = Interface::parse(documents.interface).map_err(error)?;
@@ -182,7 +181,7 @@ impl Draft {
             implementation: document_id(documents.implementation)?,
         };
 
-        self.invocation.expand(ids, &instruction_discriminator("check_intent_digest")).map_err(error)
+        self.invocation.expand(ids, &instruction_discriminator("begin_inner_intent")).map_err(error)
     }
 
     fn review(&self, state: &ReviewState<'_>, request: &Value, execution: &Execution<'_>) -> Result<Review, String> {
