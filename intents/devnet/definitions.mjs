@@ -1,8 +1,12 @@
-// Writes the devnet definitions tree from `definitions/chewing.glass`:
+// Writes the devnet definitions tree from the organizations `chewing.glass` and `bunker` in
+// `definitions`:
 //
 //     node devnet/definitions.mjs [--out target/devnet/definitions] [--doppler]
 //
 // The RPC comes from `scripts/rpc.mjs`.
+//
+// An organization's `organization.json` takes the keys of `devnet/organizations/<name>.json`, such
+// as the pinned authority of `bunker`.
 //
 // The chain decides what devnet can run, so the tree needs no list. An implementation stays when
 // its recipe runs on devnet, every address it names is a program or program-owned account there,
@@ -28,11 +32,12 @@ const { values: args } = parseArgs({
 
 const rpc = await resolveRpc("devnet");
 
-const ORGANIZATION = "chewing.glass";
-const SOURCE = join("definitions", ORGANIZATION);
+const ORGANIZATIONS = ["chewing.glass", "bunker"];
+const DEFINITIONS = "definitions";
+const DEVNET_ORGANIZATIONS = "devnet/organizations";
 const OFFCHAIN_RECIPES = new Set(["remote", "shielded"]);
 const BASE58 = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
-const REFERENCE = new RegExp(`"${ORGANIZATION.replace(".", "\\.")}/([A-Za-z0-9.]+)@`, "g");
+const REFERENCE = /"([a-z0-9.-]+\/[A-Za-z0-9.]+)@/g;
 const MAX_ACCOUNTS_PER_CALL = 100;
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 /// The runtime builds the instructions sysvar for each transaction, so no account holds it.
@@ -44,9 +49,12 @@ const files = (folder) =>
     return statSync(path).isDirectory() ? files(path) : path.endsWith(".json") ? [path] : [];
   });
 
-const documents = files(SOURCE).map((path) => {
-  const text = readFileSync(path, "utf8");
-  return { path, text, json: JSON.parse(text), kind: relative(SOURCE, path).split("/")[0] };
+const documents = ORGANIZATIONS.flatMap((organization) => {
+  const source = join(DEFINITIONS, organization);
+  return files(source).map((path) => {
+    const text = readFileSync(path, "utf8");
+    return { path, text, json: JSON.parse(text), kind: relative(source, path).split("/")[0] };
+  });
 });
 
 /// Every literal address in a document. Templates hold `{`, so they never match.
@@ -104,8 +112,8 @@ const runnable = implementations.filter(
 
 /// Drops an implementation that names a dropped implementation, until none does.
 const keep = (kept) => {
-  const ids = new Set(kept.map(({ json }) => json.id.slice(ORGANIZATION.length + 1)));
-  const isImplementation = (id) => implementations.some(({ json }) => json.id === `${ORGANIZATION}/${id}`);
+  const ids = new Set(kept.map(({ json }) => json.id));
+  const isImplementation = (id) => implementations.some(({ json }) => json.id === id);
   const next = kept.filter(({ text }) => referencesOf(text).every((id) => !isImplementation(id) || ids.has(id)));
 
   return next.length === kept.length ? kept : keep(next);
@@ -115,7 +123,7 @@ const keptImplementations = keep(runnable);
 const keptIds = new Set(keptImplementations.map(({ json }) => json.id));
 const referenced = new Set(keptImplementations.flatMap(({ text }) => referencesOf(text)));
 const keptInterfaces = documents.filter(
-  ({ kind, json }) => kind === "interfaces" && referenced.has(json.id.slice(ORGANIZATION.length + 1)),
+  ({ kind, json }) => kind === "interfaces" && referenced.has(json.id),
 );
 
 const withKeptApprovals = (json) =>
@@ -134,7 +142,7 @@ const withKeptApprovals = (json) =>
 /// USDC mint in place of mainnet's.
 const DEVNET_LABELS = "devnet/labels";
 const overlayOf = (path) => {
-  const overlay = join(DEVNET_LABELS, relative(join(SOURCE, "labels"), path));
+  const overlay = join(DEVNET_LABELS, relative(join(DEFINITIONS, "chewing.glass", "labels"), path));
   return statSync(overlay, { throwIfNoEntry: false }) ? JSON.parse(readFileSync(overlay, "utf8")).labels : [];
 };
 const withDevnetLabels = (path, json) => {
@@ -145,7 +153,19 @@ const withDevnetLabels = (path, json) => {
   return { ...json, labels: [...overlay, ...kept] };
 };
 
+/// Each organization's `organization.json` with the keys of its devnet file. An organization without
+/// either file gets none, so `apply` gives it the authority that signs.
+const organizationFiles = ORGANIZATIONS.flatMap((organization) => {
+  const read = (path) => statSync(path, { throwIfNoEntry: false }) && JSON.parse(readFileSync(path, "utf8"));
+  const path = join(DEFINITIONS, organization, "organization.json");
+  const source = read(path);
+  const devnet = read(join(DEVNET_ORGANIZATIONS, `${organization}.json`));
+
+  return source || devnet ? [{ path, json: { ...source, ...devnet } }] : [];
+});
+
 const written = [
+  ...organizationFiles,
   ...keptInterfaces.map((document) => ({ ...document, json: withKeptApprovals(document.json) })),
   ...keptImplementations.map((document) => ({ ...document, json: { ...withKeptApprovals(document.json), cluster: "devnet" } })),
   ...documents
@@ -196,7 +216,7 @@ function publish(out, documents) {
   try {
     mkdirSync(stage);
     for (const { path, json } of documents) {
-      const target = join(stage, ORGANIZATION, relative(SOURCE, path));
+      const target = join(stage, relative(DEFINITIONS, path));
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, `${JSON.stringify(json, null, 2)}\n`);
     }
@@ -218,8 +238,14 @@ function publish(out, documents) {
 }
 
 publish(resolve(args.out), written);
-const root = join(args.out, ORGANIZATION);
+
+const organizationOf = ({ json }) => json.id.split("/")[0];
+for (const organization of ORGANIZATIONS) {
+  const count = (list) => list.filter((document) => organizationOf(document) === organization).length;
+  console.log(
+    `wrote ${count(keptInterfaces)} interfaces and ${count(keptImplementations)} implementations to ${join(args.out, organization)}`,
+  );
+}
 
 const dropped = implementations.filter(({ json }) => !keptIds.has(json.id)).map(({ json }) => json.id);
-console.log(`wrote ${keptInterfaces.length} interfaces and ${keptImplementations.length} implementations to ${root}`);
 console.log(`left out ${dropped.length} implementations: ${dropped.join(", ")}`);
