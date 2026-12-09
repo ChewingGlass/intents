@@ -5,8 +5,9 @@
 //! with the keys that the message requires. A relayed
 //! transaction ([`Relay`]) takes no such list: the wallet reads its shape itself and signs it with
 //! the fee payer's key alone. A co-signer's signature comes only from the caller's `presigned`,
-//! even when the wallet holds that key, and such a relay must carry the execute of the text that
-//! the caller's owner signed (`bunkerText`). Each spend from
+//! even when the wallet holds that key. Such a relay must carry the execute of the text that the
+//! caller's owner signed (`bunkerText`), or be a ring shield that only its depositor co-signs. Each
+//! spend from
 //! the Privacy Rings pool must sit in a shielded segment, and be exactly an instruction that the
 //! wallet built from the statement that the segment's intent requires. The notes are hidden
 //! onchain, so the key holder is the one party that can check them.
@@ -14,7 +15,7 @@
 use serde_json::{json, Value};
 
 use sdp_intents_client::message::WireMessage;
-use sdp_intents_client::relay::{runs_only_approved_text, ApprovedText, Relay};
+use sdp_intents_client::relay::{runs_only_approved_text, runs_only_shield, ApprovedText, Relay};
 use std::collections::HashMap;
 
 use sdp_intents_planner::{Instruction, ShieldedSpend, VerifiedTransaction};
@@ -93,11 +94,15 @@ impl Wallet {
         let relay = Relay::parse(&transaction).map_err(|error| WalletError::refused("relay", error.to_string()))?;
 
         if relay.as_ref().is_some_and(|relay| !relay.co_signers().is_empty()) {
-            let text = bunker_text.ok_or_else(|| {
-                WalletError::refused("coSigners", "a relay with co-signers needs the owner's `bunkerText`")
-            })?;
-            runs_only_approved_text(wire, &transaction, text)
-                .map_err(|error| WalletError::refused("coSigners", error.to_string()))?;
+            let checked = match bunker_text {
+                Some(text) => runs_only_approved_text(wire, &transaction, text),
+                None => runs_only_shield(&transaction).map_err(|_| {
+                    sdp_intents_client::ClientError::Relay(
+                        "a relay with co-signers needs the owner's `bunkerText`, or is a ring shield that only its depositor co-signs".to_owned(),
+                    )
+                }),
+            };
+            checked.map_err(|error| WalletError::refused("coSigners", error.to_string()))?;
         }
 
         if relay.is_some() && !accepted.is_empty() {

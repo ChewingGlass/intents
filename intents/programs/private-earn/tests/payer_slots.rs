@@ -7,7 +7,9 @@ use std::path::{Path, PathBuf};
 
 use sdp_intents_check_call::bunker::execute_accounts::UNPAID_CHECK;
 use sdp_intents_check_call::bunker::BUNKER_PROGRAM;
-use sdp_intents_check_call::relay_payer::{PayerSlot, PAYER_SLOTS, PRIVATE_EARN, RELAY_SHAPES};
+use sdp_intents_check_call::relay_payer::{
+    PayerSlot, PAYER_SLOTS, PRIVATE_EARN, RELAY_SHAPES, SHIELD_DEPOSITOR_FROM_END,
+};
 use sdp_intents_spec::Address;
 
 type Tested<T = ()> = Result<T, String>;
@@ -160,6 +162,18 @@ fn the_payer_slots_are_the_programs_payers() -> Tested {
         let listed = checked.contains(&(entry.program, entry.instruction));
         assert!(listed, "`{}` has payer slots but is no relay instruction", entry.instruction);
     }
+
+    Ok(())
+}
+
+/// A relayer's wallet admits a shield that only its depositor co-signs, at the position that the
+/// ring program reads the depositor from.
+#[test]
+fn the_shield_depositor_is_where_the_ring_program_reads_it() -> Tested {
+    let source = read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src/pool_cpi.rs"))?;
+    let read_at = format!("let position = pool.len().checked_sub({SHIELD_DEPOSITOR_FROM_END})");
+
+    assert!(source.contains(&read_at), "`ShieldDepositor::from_leg` reads the depositor elsewhere");
 
     Ok(())
 }

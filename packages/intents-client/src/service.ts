@@ -655,9 +655,13 @@ export interface WalletHistory {
   next: string | null;
 }
 
+/// `coSigners` are the keys beside the fee payer that the message needs, such as a shield's
+/// depositor. Each signs the message, and the fee payer's wallet takes the signatures as
+/// `presigned`.
 export interface BunkerTransaction {
   transaction: NonNullable<Plan["transaction"]>;
   instructions: number;
+  coSigners: string[];
 }
 
 /// A bunker owner's private side (`/v1/bunker/private`): the derivation message that the owner's
@@ -700,8 +704,10 @@ export interface PrivatePrepared extends PrivateProving {
   message: string;
 }
 
+/// A shield deposits from `depositor`, which co-signs it and must not be the fee payer: a relayer's
+/// key pays only the fee.
 export type PrivateAction =
-  | { kind: "shield"; mint: string; amount: string }
+  | { kind: "shield"; mint: string; amount: string; depositor: string }
   | { kind: "transfer"; mint: string; amount: string; recipient: string };
 
 /// A call to the service at `base`, such as `/api` behind a dev server or the service's own URL.

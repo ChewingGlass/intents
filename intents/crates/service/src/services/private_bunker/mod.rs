@@ -194,7 +194,9 @@ pub async fn prepare(service: &Service, body: PrepareRequest) -> Result<Value, S
 }
 
 /// The call with the proof in its place, compiled for the fee payer to sign. `proof` is the
-/// 256-byte proof that the program reads, in base64.
+/// 256-byte proof that the program reads, in base64. `coSigners` are the other keys that the
+/// message needs, such as a shield's depositor. Each signs the message, and the relayer's wallet
+/// takes their signatures as `presigned`.
 pub async fn transaction(service: &Service, body: &TransactionRequest) -> Result<Value, ServiceError> {
     let fee_payer = Address(solana_address(&body.fee_payer, "feePayer")?.to_bytes());
     let mut instruction =
@@ -215,6 +217,8 @@ pub async fn transaction(service: &Service, body: &TransactionRequest) -> Result
     let recent = service.chain.latest_blockhash().await?;
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[])
         .map_err(|error| refused(error.to_string()))?;
+    let co_signers: Vec<String> =
+        message.signers().iter().filter(|signer| **signer != fee_payer).map(sdp_intents_client::json::base58).collect();
 
     Ok(json!({
         "transaction": {
@@ -224,6 +228,7 @@ pub async fn transaction(service: &Service, body: &TransactionRequest) -> Result
             "presigned": [],
         },
         "instructions": 1,
+        "coSigners": co_signers,
     }))
 }
 
