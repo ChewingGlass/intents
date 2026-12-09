@@ -23,10 +23,11 @@
 #
 # A bunker script (`bunker*.mjs`) runs against the playground's stack, as after `just
 # playground-kora`: the script's run funds the playground wallets, publishes the definitions, and
-# starts the test provider, the local wallet, and the service with a local Kora. E2E_KORA names
-# Kora. The default is `target/kora-bin/kora`, else the main worktree's when it holds the revision
-# that `build-kora.mjs` pins. `--build` makes it with `build-kora.mjs` when both are missing. Each
-# namespace mounts its own `target/playground`, so two runs never share a wallet.
+# starts the test provider, the local wallet, and the service with a local Kora. Kora sponsors the
+# opens and the key registrations of the owners that `sponsoredOwners` in `surfnet.mjs` names.
+# E2E_KORA names Kora. The default is `target/kora-bin/kora`, else the main worktree's when it holds
+# the revision that `build-kora.mjs` pins. `--build` makes it with `build-kora.mjs` when both are
+# missing. Each namespace mounts its own `target/playground`, so two runs never share a wallet.
 # `bunker-private.mjs` also needs the WebAssembly prover (`just build-prover`) and Zolana.
 #
 # Each run reads the mainnet accounts that the last run cloned in a few batched calls at its
@@ -164,11 +165,13 @@ if wants_doppler "$@" && [[ ${INTENTS_DOPPLER_WRAPPED-} != 1 ]]; then
   INTENTS_DOPPLER_WRAPPED=1 exec "${doppler[@]}" "$SELF" "$@"
 fi
 
-# The playground's service takes the Privacy Rings flags, so the service builds with
-# `private-bunker`. The playground's setup runs `bunker-setup` and places the ring program. A bunker script needs Kora, which takes minutes to build, so it builds only
-# when it is missing.
+# The bunker scripts read the bunker's error codes from its IDL. The playground's service takes the
+# Privacy Rings flags, so the service builds with `private-bunker`. The playground's setup runs
+# `bunker-setup` and places the ring program. A bunker script needs Kora, which takes minutes to
+# build, so it builds only when it is missing.
 build() {
   (cd "$INTENTS" && programs/build-sbf.sh)
+  (cd "$INTENTS/programs" && cargo run -q -p sdp-intents-idl)
   node "$INTENTS/../packages/sdp-intents-verifier/build-wasm.mjs"
   node "$INTENTS/programs/tools/fetch-zolana.mjs"
   (cd "$INTENTS" && cargo build -q -p sdp-intents-cli -p sdp-intents-test-provider -p sdp-intents-local-wallet)

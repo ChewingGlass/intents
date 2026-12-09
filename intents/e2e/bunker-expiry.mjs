@@ -1,6 +1,7 @@
-// Wallet policy changes and time-based authorization on a local fork with Kora.
+// Wallet policy changes and time-based authorization on a local fork with Kora. The owner changes
+// the policy with a `bunker/settings.configure` intent that the vault signs.
 import { readFileSync } from "node:fs";
-import { call, expect, registerBunkerWithLocalPayer, rpcClient, SYSTEM, textSigner } from "./surfnet.mjs";
+import { call, expect, openBunkerWithLocalPayer, RELAY, rpcClient, SYSTEM, textSigner } from "./surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = process.argv[3] ?? "http://127.0.0.1:8787";
@@ -9,16 +10,15 @@ const idl = JSON.parse(readFileSync(new URL("../programs/target/idl/bunker.json"
 const INVALID_WINDOW = `0x${idl.errors.find((error) => error.name === "InvalidWindow").code.toString(16)}`;
 const owner = await textSigner();
 const recipient = await textSigner();
-const metadata = () => call(SERVICE, `/v1/bunker/${owner.address}`);
-const bunker = await metadata();
+const bunker = await openBunkerWithLocalPayer(SERVICE, owner);
+const metadata = () => call(SERVICE, `/v1/bunkers/${bunker.bunker}`);
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setAccount", [recipient.address, { lamports: 1_000_000 }]);
-await registerBunkerWithLocalPayer(SERVICE, owner);
-expect((await metadata()).maxMessageAgeSeconds === 300, "the default lifetime is five minutes");
+expect(bunker.maxMessageAgeSeconds === 300, "the default lifetime is five minutes");
 
 const request = {
   spec: "sdp-intents@1.0", kind: "plan", wallet: { address: bunker.vault, type: "bunker" },
-  execution: { type: "relay", relay: "local-kora" },
+  execution: RELAY,
   intents: [{ interface: "chewing.glass/token.transfer@^1", implementation: "chewing.glass/system.token.transfer@^1",
     inputs: { from: bunker.vault, to: recipient.address, mint: SYSTEM, amount: "1000" } }],
 };
@@ -29,15 +29,24 @@ async function refused(label, work, expected = null) {
   if (expected !== null) expect(error.message.includes(expected), `the onchain expiry policy rejects the message: ${error.message}`);
 }
 
-const settingsPath = `/v1/wallets/${bunker.vault}/settings`;
+const configure = (maxMessageAgeSeconds) => ({
+  ...request,
+  intents: [{ interface: "bunker/settings.configure@^1", implementation: "bunker/bunker.settings.configure@^1",
+    inputs: { vault: bunker.vault, maxMessageAgeSeconds: String(maxMessageAgeSeconds) } }],
+});
+
+/// The planned change to `maxMessageAgeSeconds` and its text.
 async function prepareSettings(maxMessageAgeSeconds) {
-  return call(SERVICE, settingsPath, { kind: "prepare", maxMessageAgeSeconds,
-    execution: { type: "relay", relay: "local-kora" } });
+  const started = await call(SERVICE, "/v1/intents", configure(maxMessageAgeSeconds));
+
+  return { started, text: started.next.steps[0].text };
 }
 
-async function saveSettings(prepared, signer = owner) {
-  const signature = await signer.signText(prepared.text);
-  return call(SERVICE, settingsPath, { kind: "submit", authorization: prepared.authorization, signature });
+/// Kora relays the change that `signer` signed the text `text` of.
+async function saveSettings(prepared, { signer = owner, text = prepared.text } = {}) {
+  const signature = await signer.signText(text);
+  const answer = await call(SERVICE, "/v1/intents/continue", { progress: prepared.started.progress, signatures: [signature] });
+  if (answer.next.kind !== "done") throw new Error(`the settings change ended in ${answer.next.kind}`);
 }
 
 /// The window line of a bunker text, as `MessageWindow::text` writes it.
@@ -88,7 +97,7 @@ async function simulateDirect(transaction) {
   return result.result;
 }
 
-await refused("a zero lifetime is refused", () => prepareSettings(0));
+await refused("a zero lifetime is refused", async () => saveSettings(await prepareSettings(0)));
 await refused("requests cannot exceed the default cap", () => call(SERVICE, "/v1/intents",
   { ...request, options: { validForSeconds: 86400 } }));
 await refused("the program rejects a signed window above the cap without the gateway", async () =>
@@ -98,12 +107,10 @@ await refused("the program rejects a signed start in the future", async () =>
   simulateDirect(await transaction(request, -120)), INVALID_WINDOW);
 const pendingDefault = await transaction();
 const day = await prepareSettings(86400);
-expect(day.text.includes("86400 seconds") && day.text.includes(bunker.vault), "settings text binds the cap and vault");
-await refused("another key cannot change the policy", () => textSigner().then((key) => saveSettings(day, key)));
-const altered = structuredClone(day);
-altered.authorization.maxMessageAgeSeconds = 3600;
-await refused("the signature binds the requested policy", async () => call(SERVICE, settingsPath,
-  { kind: "submit", authorization: altered.authorization, signature: await owner.signText(day.text) }));
+expect(day.text.includes('of bunker of "Vault 0" to 86400 seconds'), `settings text binds the cap and the vault by its label: ${day.text}`);
+await refused("another key cannot change the policy", () => textSigner().then((signer) => saveSettings(day, { signer })));
+const hour = await prepareSettings(3600);
+await refused("the signature binds the requested policy", () => saveSettings(hour, { text: day.text }));
 await saveSettings(day);
 expect((await metadata()).maxMessageAgeSeconds === 86400, "the owner sets a 24-hour maximum onchain");
 await refused("a settings signature cannot replay", () => saveSettings(day));

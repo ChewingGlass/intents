@@ -6,6 +6,14 @@ import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync } fr
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
+import { derive } from "../../packages/owner-keys/src/derive.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
+import { DEFAULT_DERIVATION_PATH } from "../../packages/owner-keys/src/path.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
+import { mlDsa44PublicKey, mlDsa44Sign } from "../../packages/owner-keys/src/signers/ml-dsa-44.ts";
+// biome-ignore lint/style/noRestrictedImports: The intents scripts have no package, so Node loads the key source by path.
+import { BIP39_TEST_MNEMONIC } from "../../packages/owner-keys/src/test-mnemonic.ts";
 import { PROFILING, currentFlow, markCheck, timed, timedSync } from "./profile.mjs";
 
 const CLI = new URL("../target/debug/sdp-intents", import.meta.url).pathname;
@@ -25,6 +33,11 @@ export const REGISTRY = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
 export const ORGANIZATION = "6sXmTFU4gHqWSxUT7LAwdU7RmHkDJVq6rnG6LbdRHXo7";
 /// The receiving wallet of the stand-in provider, which `testProvider.vault.requestDeposit` pins.
 export const PROVIDER_WALLET = "ProviderWa11et11111111111111111111111111111";
+
+export const OWNER_ED25519 = 0;
+export const OWNER_ML_DSA_44 = 1;
+
+const fromBase64Url = (text) => new Uint8Array(Buffer.from(text, "base64url"));
 
 export function base58(bytes) {
   let value = 0n;
@@ -151,48 +164,129 @@ export function intentsOf(plan) {
   return plan.flowIntent ? [...intents, plan.flowIntent] : intents;
 }
 
-/// The service's setup of `signer`'s bunker with `body`, such as its payer. A bunker that is not open
-/// answers its open text, and the signer signs it.
-export async function setupBunker(service, signer, body) {
-  const request = { type: "bunker", owner: signer.address, ...body };
+/// The local wallet of the playground's stack, which holds the fee payers.
+export const LOCAL_WALLET = "http://127.0.0.1:8794";
+/// Kora pays and sends, and the vault pays the relay fee.
+export const RELAY = { type: "relay", relay: "local-kora" };
+const OPEN_TEXT = /^open bunker (\w+) with vault (\w+)\n\nNetwork: \w+$/;
+
+/// Opens a new bunker of `owner` with a new create key, and answers the service's read of it once
+/// its default vault's lookup exists. The local wallet at `wallet` pays the open with `feePayer`,
+/// and the create key signs beside it. With `feePayer: null`, Kora pays: the create key signs the
+/// open that the service built, and the service relays it.
+export async function openBunker({ service, owner, feePayer, wallet = LOCAL_WALLET }) {
+  const createKey = await textSigner();
+  const payment = feePayer === null ? { execution: RELAY } : { payers: { fee: feePayer } };
+  const request = { type: "bunker", createKey: createKey.address, owner: owner.address, ownerKind: owner.kind, ...payment };
   const asked = await call(service, "/v1/wallets", request);
-  if (asked.openText === null) return asked;
+  const [, bunker, vault] = OPEN_TEXT.exec(asked.openText ?? "") ?? [];
+  if (bunker === undefined || asked.wallet.address !== vault) {
+    throw new Error(`the service asked to sign ${JSON.stringify(asked.openText)} for the vault ${asked.wallet.address}`);
+  }
 
-  const opening = /^open bunker \w+ with vault \w+\n\nNetwork: \w+$/;
-  if (!opening.test(asked.openText)) throw new Error(`the service asked to sign ${JSON.stringify(asked.openText)}`);
+  const signed = { ...request, signature: await owner.signText(asked.openText), signedForm: { kind: "text" } };
+  const built = await call(service, "/v1/wallets", signed);
+  const { messageBytes } = built.transaction;
+  const createKeySignature = base58(await createKey.sign(Buffer.from(messageBytes, "base64")));
+  if (feePayer === null) {
+    await call(service, "/v1/wallets", { ...signed, messageBytes, createKeySignature });
+  } else {
+    // The create key co-signs, so the wallet signs only an open of the text that the owner signed.
+    const bunkerText = { owner: owner.address, vault, signature: signed.signature };
+    const presigned = [{ address: createKey.address, signature: createKeySignature }];
+    await call(wallet, "/send", { message: messageBytes, presigned, bunkerText });
+  }
 
-  const signature = await signer.signText(asked.openText);
-  return call(service, "/v1/wallets", { ...request, signature, signedForm: { kind: "text" } });
+  const opened = await poll(() => call(service, `/v1/bunkers/${bunker}`), (read) => read.walletRegistered, {
+    attempts: 100,
+    intervalMs: 100,
+  });
+  if (opened === undefined) throw new Error("The service does not read the open bunker.");
+
+  return opened;
 }
 
-export async function registerBunkerWithLocalPayer(service, signer) {
-  const wallet = "http://127.0.0.1:8794";
-  const { wallets } = await call(wallet, "/wallets");
+/// The bunker that the local wallet's treasury opens for `owner`.
+export async function openBunkerWithLocalPayer(service, owner) {
+  const { wallets } = await call(LOCAL_WALLET, "/wallets");
   const payer = wallets.find((entry) => entry.name === "treasury")?.address;
   if (payer === undefined) throw new Error("The playground wallet has no treasury key.");
 
-  const owner = signer.address;
-  const setup = await setupBunker(service, signer, { payers: { fee: payer } });
-  if (setup.transaction !== null) {
-    await call(wallet, "/send", { message: setup.transaction.messageBytes });
+  return openBunker({ service, owner, feePayer: payer });
+}
+
+/// A plan of `intents` that `vault` signs on `lane`. `feePayer` pays, or Kora with `feePayer: null`.
+export function bunkerPlan(vault, intents, { feePayer = null, lane = 0 } = {}) {
+  const payment = feePayer === null ? { execution: RELAY } : { payers: { fee: feePayer } };
+
+  return { spec: "sdp-intents@1.0", kind: "plan", wallet: { address: vault, type: "bunker", lane }, ...payment,
+    options: { validForSeconds: 300 }, intents };
+}
+
+/// The service plans `request`, and `signer` signs its one text.
+export async function signBunkerText(service, request, signer) {
+  const started = await call(service, "/v1/intents", request);
+  const [step, other] = started.next.steps;
+  if (other !== undefined) throw new Error("The plan has more than one text.");
+
+  return { started, text: step.text, signature: await signer.signText(step.text) };
+}
+
+/// Lands a text that `signBunkerText` signed, and answers the signatures of its transactions. Kora
+/// relays it, or the local wallet at `wallet` pays and sends it.
+export async function landBunkerText(service, { started, signature }, wallet = LOCAL_WALLET) {
+  let answer = await call(service, "/v1/intents/continue", { progress: started.progress, signatures: [signature] });
+  for (let waits = 0; answer.next.kind === "wait" && waits < 60; waits += 1) {
+    await pause(250);
+    answer = await call(service, "/v1/intents/continue", { progress: answer.progress });
   }
 
-  const registered = await poll(() => call(service, `/v1/bunker/${owner}`), (bunker) => bunker.walletRegistered, {
-    attempts: 40,
-    intervalMs: 100,
-  });
-  if (registered === undefined) throw new Error("The service does not read the bunker's registration.");
+  if (answer.next.kind === "done") return answer.transactions.map((transaction) => transaction.signature);
+
+  const [built, other] = answer.next.steps;
+  if (other !== undefined) throw new Error("The text needs more than one transaction.");
+
+  return [(await call(wallet, "/send", { message: built.transaction.messageBytes, presigned: [] })).signature];
+}
+
+/// The PKCS #8 header of an Ed25519 private key, which the 32-byte seed follows.
+const ED25519_PKCS8_HEADER = Buffer.from("302e020100300506032b657004220420", "hex");
+
+/// The Ed25519 key of `name`, the same on each run, for an owner that the playground's Kora
+/// sponsors. Anyone can derive it, so it is for a local surfnet only.
+export function namedTextSigner(name) {
+  const seed = createHash("sha256").update(`sdp-intents e2e owner ${name}`).digest();
+
+  return textSigner(Buffer.concat([ED25519_PKCS8_HEADER, seed]));
+}
+
+/// The ML-DSA-44 key of the BIP39 test mnemonic at the default path. It signs text, and its
+/// `publicKey` is what `register_key` stores. Anyone can sign for it, so it is a test key.
+export function mlDsa44Signer() {
+  const seed = derive(BIP39_TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
+  const key = mlDsa44PublicKey(seed);
+  const signText = async (text) => base58(mlDsa44Sign(seed, [new TextEncoder().encode(text)]).signed[0].signature);
+
+  return { address: base58(key.identity), kind: OWNER_ML_DSA_44, publicKey: key.publicKey, signText };
+}
+
+/// The owners that the playground's Kora sponsors one open and one key registration for.
+export async function sponsoredOwners() {
+  return { ed25519: await namedTextSigner("sponsored"), mlDsa44: mlDsa44Signer() };
 }
 
 /// A new Ed25519 key that stands in for a browser wallet, which signs bytes and text only.
-export async function textSigner() {
-  const keys = await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"]);
-  const sign = async (bytes) => new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, bytes));
-  const publicKey = new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey));
+export async function textSigner(pkcs8 = null) {
+  const privateKey = pkcs8 === null
+    ? (await crypto.subtle.generateKey({ name: "Ed25519" }, true, ["sign", "verify"])).privateKey
+    : await crypto.subtle.importKey("pkcs8", pkcs8, { name: "Ed25519" }, true, ["sign"]);
+  const sign = async (bytes) => new Uint8Array(await crypto.subtle.sign("Ed25519", privateKey, bytes));
+  const publicKey = fromBase64Url((await crypto.subtle.exportKey("jwk", privateKey)).x);
   const address = base58(publicKey);
 
   return {
     address,
+    kind: OWNER_ED25519,
     sign,
     /// The signature of the UTF-8 text, in base58.
     signText: async (text) => base58(await sign(new TextEncoder().encode(text))),
@@ -245,9 +339,6 @@ export async function publishDefinitions(rpc, url, authority) {
 /// proxy then reads the accounts of those addresses in batches at the start of a run. Anyone can
 /// derive these keys, so they are for a local surfnet only.
 const STABLE_KEYS = process.env.E2E_STABLE_KEYS === "1";
-
-/// The PKCS #8 header of an Ed25519 private key, which the 32-byte seed follows.
-const ED25519_PKCS8_HEADER = Buffer.from("302e020100300506032b657004220420", "hex");
 
 function newKeyPair(name) {
   if (!STABLE_KEYS) return generateKeyPairSync("ed25519");

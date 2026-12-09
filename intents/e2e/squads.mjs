@@ -19,7 +19,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 
 import { currentFlow, inFlow, positional, timed } from "./profile.mjs";
-import { SYSTEM, call, cli, expect, fromBase58, intentsOf, keypair, pause, poll, publishDefinitions, rpcClient, setupBunker, textSigner } from "./surfnet.mjs";
+import { SYSTEM, call, cli, expect, fromBase58, intentsOf, keypair, openBunker, pause, poll, publishDefinitions, rpcClient, textSigner } from "./surfnet.mjs";
 
 const RPC = positional()[0] ?? "http://127.0.0.1:8899";
 const SERVICE_PORT = process.env.SERVICE_PORT ?? "8787";
@@ -87,13 +87,8 @@ await timed("start a service", async () => {
 });
 
 const ownerSigner = await textSigner();
-const { address: owner, signText } = ownerSigner;
-const bunker = await call(SERVICE, `/v1/bunker/${owner}`);
-const setup = await setupBunker(SERVICE, ownerSigner, { payers: { fee: treasury.address } });
-if (setup.transaction) {
-  await call(WALLET, "/send", { message: setup.transaction.messageBytes, presigned: [] });
-}
-await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (wallet) => wallet.walletRegistered, { attempts: 40, intervalMs: 100 });
+const { signText } = ownerSigner;
+const bunker = await openBunker({ service: SERVICE, owner: ownerSigner, feePayer: treasury.address, wallet: WALLET });
 
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 
@@ -230,7 +225,7 @@ async function proposals() {
   const VAULT_LABEL = "multisig vault 0";
   const expiry = `, expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`;
   const transferBlock = `\n  transfer 0.1 SOL from ${vault} ("${VAULT_LABEL}") to ${bob.address}\n  Checked: guarantees, instructions\n\n`;
-  expect(proposed.text.includes(`propose tx ${index} of ${multisig} as "my vault", expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
+  expect(proposed.text.includes(`propose tx ${index} of ${multisig} as "Vault 0", expiry ${expiresAt}\n  chewing.glass/system.token.transfer@`), "the text names the bunker's vault by the label that open wrote in its own book, and the transfer's implementation");
   expect(proposed.text.includes(transferBlock), "the text shows the transfer, with the vault by its label, and its checks");
 
   const read = await call(SERVICE, "/v1/read", {

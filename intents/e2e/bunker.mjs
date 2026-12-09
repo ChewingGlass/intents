@@ -6,7 +6,7 @@
 //
 // It sends 1 USDC from the vault to bob, then shows the bunker refuse other text and a replay.
 
-import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, poll, rpcClient, setupBunker, textSigner, tokenAmount } from "./surfnet.mjs";
+import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, openBunkerWithLocalPayer, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = "http://127.0.0.1:8787";
@@ -19,14 +19,11 @@ const owner = ownerKey.address;
 const wallets = (await call(WALLET, "/wallets")).wallets;
 const payer = wallets.find((wallet) => wallet.name === "treasury").address;
 const bob = wallets.find((wallet) => wallet.name === "bob").address;
-const bunker = await call(SERVICE, `/v1/bunker/${owner}`);
-const setup = await setupBunker(SERVICE, ownerKey, { payers: { fee: payer } });
-if (setup.transaction) {
-  await call(WALLET, "/send", { message: setup.transaction.messageBytes, presigned: [] });
-}
-const opened = await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (wallet) => wallet.walletRegistered, { attempts: 40, intervalMs: 100 });
+const bunker = await openBunkerWithLocalPayer(SERVICE, ownerKey);
+const read = () => call(SERVICE, `/v1/bunkers/${bunker.bunker}`);
 
-console.log(`owner ${owner}, vault ${bunker.vault}, lane 0 nonce ${opened.lanes[0].nonce}`);
+console.log(`owner ${owner}, bunker ${bunker.bunker}, vault ${bunker.vault}, lane 0 nonce ${bunker.lanes[0].nonce}`);
+expect(bunker.owner === owner && bunker.vaultIndex === 0, "the open bunker names its owner and its default vault");
 
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
@@ -94,7 +91,7 @@ console.log(`  text: ${first.text}`);
 console.log(`  landed: ${first.sent.signature}`);
 expect((await tokenAmount(rpc, bob, USDC)) - bobBefore === 1_000_000n, "bob holds 1 USDC more");
 expect((await tokenAmount(rpc, bunker.vault, USDC)) === 9_000_000n, "the vault holds 9 USDC");
-const moved = await poll(() => call(SERVICE, `/v1/bunker/${owner}`), (read) => !first.text.includes(read.lanes[0].nonce), {
+const moved = await poll(read, (state) => !first.text.includes(state.lanes[0].nonce), {
   attempts: 40,
   intervalMs: 250,
 });
@@ -154,7 +151,7 @@ expect(otherEnveloped.includes(WRONG_SIGNATURE), "an off-chain message of other 
 
 console.log("the vault labels USDC and bob by intent, and the next text prints the labels");
 const waiting = await sign({ lane: 1 });
-const lanesBeforeLabels = (await call(SERVICE, `/v1/bunker/${owner}`)).lanes;
+const lanesBeforeLabels = (await read()).lanes;
 const addLabels = {
   ...transfer,
   intents: [
@@ -169,12 +166,12 @@ const labelsAdded = await send({ request: addLabels });
 console.log(`  text: ${labelsAdded.text}`);
 expect(labelsAdded.text.includes(`label ${USDC}, ${bob} as USDC, Bob of kinds mint, wallet`), "the text of labels.add shows each address in full");
 const book = await bookOf(SERVICE, bunker.vault, 3);
-expect(book.address === bunker.book && book.entries.length === 3, "the vault's book holds my vault from open and its 2 labels");
+expect(book.address === bunker.book && book.entries.length === 3, "the vault's book holds Vault 0 from open and its 2 labels");
 
 console.log("the label change moves every lane, so a text signed before it does not run");
 const everyLaneMoved = await poll(
-  () => call(SERVICE, `/v1/bunker/${owner}`),
-  (read) => read.lanes.every((lane, index) => lane.nonce !== lanesBeforeLabels[index].nonce),
+  read,
+  (state) => state.lanes.every((lane, index) => lane.nonce !== lanesBeforeLabels[index].nonce),
   { attempts: 40, intervalMs: 250 },
 );
 expect(everyLaneMoved !== undefined, "a change to the vault's book moves every lane");
@@ -188,7 +185,7 @@ const bobBeforeLabels = await tokenAmount(rpc, bob, USDC);
 const labeledSend = await send();
 console.log(`  text: ${labeledSend.text}`);
 expect(
-  labeledSend.text.includes(`transfer 1 USDC from "my vault" to Bob\n\n`),
+  labeledSend.text.includes(`transfer 1 USDC from "Vault 0" to Bob\n\n`),
   "the owner's text names USDC and bob by the vault's own labels, and the bunker checks the same text",
 );
 expect((await tokenAmount(rpc, bob, USDC)) - bobBeforeLabels === 1_000_000n, "bob holds 1 USDC more");

@@ -4,13 +4,15 @@ import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the surfnet test helpers.
-import { base58, keypair, rpcClient, SYSTEM } from "../../e2e/surfnet.mjs";
+import { base58, keypair, rpcClient, SYSTEM, sponsoredOwners } from "../../e2e/surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const KORA = process.argv[3];
 const LISTEN = process.argv[4] ?? "127.0.0.1:8787";
 const ROOT = new URL("../..", import.meta.url).pathname;
 const children = new Set();
+/// The e2e owners' opens and ML-DSA-44 key accounts, with room to spare.
+const SPONSOR_BUDGET_LAMPORTS = 2_000_000_000;
 
 function start(binary, args, options = {}) {
   const child = spawn(binary, args, { cwd: ROOT, stdio: "inherit", ...options });
@@ -146,6 +148,13 @@ async function run() {
       // biome-ignore lint/suspicious/noUndeclaredEnvVars: Just starts this local process outside Turbo.
       process.env.INTENTS_BUNKER_RELAY_FEE ?? "5000"
     );
+  }
+
+  // The e2e scripts' owners are test keys, and the relay runs only on a local surfnet.
+  if (relay) {
+    const owners = Object.values(await sponsoredOwners());
+    args.push(...owners.flatMap((owner) => ["--bunker-sponsor-owner", owner.address]));
+    args.push("--bunker-sponsor-budget", String(SPONSOR_BUDGET_LAMPORTS));
   }
 
   const service = start(`${ROOT}/target/debug/sdp-intents-service`, args, {

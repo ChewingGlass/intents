@@ -1,14 +1,17 @@
-// Run against the playground service with local Kora enabled. The owner signs text only.
+// Run against the playground service with local Kora enabled. The owner signs text only. Kora
+// sponsors the open, which the create key signs and the service relays.
 
 import { readFileSync } from "node:fs";
 import {
   call,
   fromBase58,
   expect,
+  openBunker,
   poll,
+  RELAY,
   rpcClient,
-  registerBunkerWithLocalPayer,
   SYSTEM,
+  sponsoredOwners,
   TOKEN_PROGRAM,
   USDC,
   textSigner,
@@ -17,9 +20,11 @@ import {
 
 const bunkerIdl = JSON.parse(readFileSync(new URL("../programs/target/idl/bunker.json", import.meta.url), "utf8"));
 const AUTHORIZATION_ERROR = `0x${bunkerIdl.errors.find((error) => error.name === "WrongSignature").code.toString(16)}`;
-// A paid `execute` holds its discriminator, the fee option and the fee, then the invocation's length.
-const FEE_AT = 9;
-const INVOCATION_AT = 17;
+// A paid `execute` holds its discriminator, the vault index, the fee option and the fee, then the
+// invocation's length.
+const FEE_OPTION_AT = 9;
+const FEE_AT = 10;
+const INVOCATION_AT = 18;
 /// An execute's accounts: the bunker, the vault, the registry, the owner's key account and the
 /// signature buffer, then the payee and the mint, and for a token fee its three token accounts.
 const PAYMENT_AT = 5;
@@ -28,11 +33,18 @@ const PAYMENT_MINT = PAYMENT_AT + 1;
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = process.argv[3] ?? "http://127.0.0.1:8787";
 const rpc = rpcClient(RPC);
-const owner = await textSigner();
+const owner = (await sponsoredOwners()).ed25519;
 const recipient = await textSigner();
-const bunker = await call(SERVICE, `/v1/bunker/${owner.address}`);
+// Kora sponsors one open of the owner for each start of the service, so a second run on the same
+// playground uses the bunker of the first.
+const [listed] = (await call(SERVICE, `/v1/owners/${owner.address}/bunkers`)).bunkers;
+const bunker =
+  listed === undefined
+    ? await openBunker({ service: SERVICE, owner, feePayer: null })
+    : await call(SERVICE, `/v1/bunkers/${listed.bunker}`);
 const fee = bunker.relay;
 if (!fee) throw new Error("The service needs --bunker-kora");
+expect(bunker.owner === owner.address && bunker.walletRegistered, "Kora opens the bunker that the create key signed");
 
 const ACTION_AMOUNT = 1_000_000n;
 const balance = async (address) => BigInt((await rpc("getBalance", [address])).value);
@@ -53,13 +65,13 @@ if (fee.mint !== SYSTEM) {
   ]);
 }
 
-await registerBunkerWithLocalPayer(SERVICE, owner);
 const reopened = await call(SERVICE, "/v1/wallets", {
   type: "bunker",
+  createKey: bunker.createKey,
   owner: owner.address,
-  execution: { type: "relay", relay: "local-kora" },
+  execution: RELAY,
 });
-expect(reopened.signature === null, "wallet setup is idempotent");
+expect(reopened.signature === null && reopened.openText === null, "wallet setup is idempotent");
 
 const request = {
   spec: "sdp-intents@1.0",
@@ -183,7 +195,7 @@ async function koraDirect(prepared) {
 async function nextNonce(text) {
   const [, lane, used] = /\nNonce: (\d)-(\w+)\n/.exec(text);
   const found = await poll(
-    () => call(SERVICE, `/v1/bunker/${owner.address}`),
+    () => call(SERVICE, `/v1/bunkers/${bunker.bunker}`),
     (value) => value.lanes[Number(lane)].nonce !== used,
     { attempts: 40, intervalMs: 100 }
   );
@@ -338,7 +350,7 @@ await refused("the fee clause cannot authorize an unpaid execute", async () =>
     await prepare((call) => {
       const execute = call.instructions.at(-1);
       const data = Buffer.from(execute.data, "base64");
-      execute.data = Buffer.concat([data.subarray(0, 8), Buffer.from([0]), data.subarray(INVOCATION_AT)]).toString("base64");
+      execute.data = Buffer.concat([data.subarray(0, FEE_OPTION_AT), Buffer.from([0]), data.subarray(INVOCATION_AT)]).toString("base64");
       execute.accounts.splice(PAYMENT_AT, fee.mint === SYSTEM ? 2 : 5);
     })
   )
@@ -383,7 +395,7 @@ const rentSol =
     ""
   );
 expect(
-  createAccount.text.includes(`Rent: up to ${rentSol} SOL from "my vault"`),
+  createAccount.text.includes(`Rent: up to ${rentSol} SOL from "Vault 0"`),
   "the signed text binds the vault, by the label that open wrote in its book, and its account-creation rent cap"
 );
 await relay(createAccount);
