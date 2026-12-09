@@ -3,7 +3,7 @@
 // Each call shows the texts, unlocks the seed with one passkey prompt, signs, and erases the seed.
 
 import { base58 } from "@sdp/intents-client/encoding";
-import { mlDsa44Signer, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { mlDsa44Sign, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { storedKeySeed } from "@sdp/owner-keys/slip-0174";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
@@ -68,13 +68,13 @@ async function signWithPasskey(
   if (unlocked.kind !== "unlocked") throw new OwnerTextError(unlocked);
 
   try {
-    const signer = mlDsa44Signer(storedKeySeed(unlocked.secret, "ML-DSA-44"));
-    if (!sameBytes(signer.identity, options.identity))
+    const signed = mlDsa44Sign(storedKeySeed(unlocked.secret, "ML-DSA-44"), messages);
+    if (!sameBytes(signed.identity, options.identity))
       throw new OwnerTextError({ kind: "wrong-passkey" });
 
-    return messages.map((message) => ({
-      kind: signer.kind,
-      signature: signer.sign(message),
+    return signed.signed.map(({ message, signature }) => ({
+      kind: signed.kind,
+      signature,
       signedMessage: message,
     }));
   } finally {

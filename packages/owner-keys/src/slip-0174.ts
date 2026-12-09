@@ -28,10 +28,18 @@ const uint32BigEndian = (value: number): Uint8Array => {
   return bytes;
 };
 
-const splitHalves = (digest: Uint8Array): Node => ({
-  key: digest.slice(0, HALF_BYTES),
-  chainCode: digest.slice(HALF_BYTES),
-});
+/** Splits a digest into a node and zeroes the digest. */
+const splitHalves = (digest: Uint8Array): Node => {
+  const node = { key: digest.slice(0, HALF_BYTES), chainCode: digest.slice(HALF_BYTES) };
+  digest.fill(0);
+
+  return node;
+};
+
+export const eraseNode = (node: Node): void => {
+  node.key.fill(0);
+  node.chainCode.fill(0);
+};
 
 /** The master node: HMAC-SHA512 keyed with the algorithm label over the BIP39 seed. */
 export const masterNode = (seed: Uint8Array, algorithm: Algorithm): Node => {
@@ -44,17 +52,26 @@ export const masterNode = (seed: Uint8Array, algorithm: Algorithm): Node => {
 };
 
 /** Hardened child derivation. Every byte string is a valid key, so no retry exists. */
-export const hardenedChild = (parent: Node, hardenedIndex: number): Node =>
-  splitHalves(
-    hmac(
-      sha512,
-      parent.chainCode,
-      concatBytes(HARDENED_PADDING, parent.key, uint32BigEndian(wireIndex(hardenedIndex)))
-    )
-  );
+export const hardenedChild = (parent: Node, hardenedIndex: number): Node => {
+  const data = concatBytes(HARDENED_PADDING, parent.key, uint32BigEndian(wireIndex(hardenedIndex)));
+  try {
+    return splitHalves(hmac(sha512, parent.chainCode, data));
+  } finally {
+    data.fill(0);
+  }
+};
 
+/** The node at `path`. Each node above it is zeroed once its child exists. */
 export const deriveNode = (seed: Uint8Array, algorithm: Algorithm, path: DerivationPath): Node =>
-  path.hardenedIndexes.reduce(hardenedChild, masterNode(seed, algorithm));
+  path.hardenedIndexes.reduce(
+    (parent, index) => {
+      const child = hardenedChild(parent, index);
+      eraseNode(parent);
+
+      return child;
+    },
+    masterNode(seed, algorithm)
+  );
 
 /** SP 800-108 counter mode with HMAC-SHA512, an empty label and an empty context. */
 export const expandKeySeed = (node: Node, algorithm: Algorithm): KeySeed => {
@@ -69,7 +86,11 @@ export const expandKeySeed = (node: Node, algorithm: Algorithm): KeySeed => {
     )
   );
 
-  return concatBytes(...blocks).slice(0, length) as KeySeed;
+  const expanded = concatBytes(...blocks);
+  const keySeed = expanded.slice(0, length) as KeySeed;
+  for (const block of [expanded, ...blocks]) block.fill(0);
+
+  return keySeed;
 };
 
 /**

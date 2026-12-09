@@ -9,15 +9,21 @@ import { DEFAULT_DERIVATION_PATH, DerivationPath } from "#/path";
 import {
   ML_DSA_44_PUBLIC_KEY_BYTES,
   ML_DSA_44_SIGNATURE_BYTES,
-  mlDsa44Signer,
+  mlDsa44PublicKey,
+  mlDsa44Sign,
   OWNER_ML_DSA_44,
 } from "#/signers/ml-dsa-44";
 import { BIP39_TEST_MNEMONIC } from "#/test-mnemonic";
 
-const signer = mlDsa44Signer(derive(BIP39_TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH));
+const seed = derive(BIP39_TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
+const signer = {
+  ...mlDsa44PublicKey(seed),
+  sign: (message: Uint8Array) =>
+    mlDsa44Sign(seed, [message]).signed[0]?.signature ?? new Uint8Array(),
+};
 const text = utf8ToBytes("Send 1 SOL to the treasury.");
 
-describe("mlDsa44Signer", () => {
+describe("ML-DSA-44", () => {
   it("pins the public key hash of the BIP39 test mnemonic at the default path", () => {
     expect(bytesToHex(signer.identity)).toBe(
       "5fe9ed26cd0f5b2709da7c3566665e51b074d7a8263d323055e1c9a331230756"
@@ -45,7 +51,7 @@ describe("mlDsa44Signer", () => {
 
   it("refuses a signature over another message or by another key", () => {
     const signature = signer.sign(text);
-    const other = mlDsa44Signer(
+    const other = mlDsa44PublicKey(
       derive(BIP39_TEST_MNEMONIC, "ML-DSA-44", DerivationPath.parse("m/44'/501'/1'/0'"))
     );
 
@@ -62,5 +68,28 @@ describe("mlDsa44Signer", () => {
     expect(
       ml_dsa44.verify(signature, text, signer.publicKey, { context: new Uint8Array([1]) })
     ).toBe(false);
+  });
+
+  it("signs each message of one call and names the identity that signed", () => {
+    const signed = mlDsa44Sign(seed, [text, utf8ToBytes("Other.")]);
+
+    expect(signed.identity).toEqual(signer.identity);
+    expect(signed.kind).toBe(OWNER_ML_DSA_44);
+    expect(signed.signed).toHaveLength(2);
+    expect(
+      signed.signed.every(({ message, signature }) =>
+        ml_dsa44.verify(signature, message, signer.publicKey)
+      )
+    ).toBe(true);
+  });
+
+  it("keeps no secret key in what it returns", () => {
+    const returned = [mlDsa44PublicKey(seed), mlDsa44Sign(seed, [text])];
+
+    expect(
+      returned.flatMap((value) => Object.values(value)).some((field) => typeof field === "function")
+    ).toBe(false);
+    expect(Object.keys(returned[0] ?? {}).sort()).toEqual(["identity", "kind", "publicKey"]);
+    expect(Object.keys(returned[1] ?? {}).sort()).toEqual(["identity", "kind", "signed"]);
   });
 });

@@ -1,7 +1,7 @@
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { derive } from "@sdp/owner-keys/derive";
 import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
-import { mlDsa44Signer } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { mlDsa44PublicKey } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { getWallets } from "@wallet-standard/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -37,7 +37,7 @@ const WALLET = "Test post-quantum key";
 const TEXT = "chewing.glass/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
 
 const seed = derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
-const signer = mlDsa44Signer(seed);
+const key = mlDsa44PublicKey(seed);
 const encode = (text: string) => new TextEncoder().encode(text);
 
 let unregister: () => void;
@@ -54,7 +54,7 @@ beforeEach(async () => {
   unregister = registerOwnerTextWallet({
     name: WALLET,
     vaultName: VAULT,
-    identity: signer.identity,
+    identity: key.identity,
     confirm,
   });
 });
@@ -102,7 +102,7 @@ describe("the owner text wallet", () => {
     expect(signed?.kind).toBe(1);
     expect(signed?.signedMessage).toEqual(encode(TEXT));
     expect(
-      ml_dsa44.verify(signed?.signature ?? new Uint8Array(), encode(TEXT), signer.publicKey)
+      ml_dsa44.verify(signed?.signature ?? new Uint8Array(), encode(TEXT), key.publicKey)
     ).toBe(true);
     expect(confirm).toHaveBeenCalledWith([TEXT]);
   });

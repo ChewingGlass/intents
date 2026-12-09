@@ -15,6 +15,7 @@ import {
 import { type WalletState, walletWithoutSigner } from "@solana/kit-plugin-wallet";
 import { getWallets } from "@wallet-standard/app";
 import type { WalletAccount } from "@wallet-standard/base";
+import type { UiWallet } from "@wallet-standard/ui";
 
 import { utf8 } from "@/devnet/bytes";
 import { type OwnerKind, type OwnerSigner, ownerKind } from "@/devnet/owner";
@@ -35,6 +36,16 @@ export type OwnerConnection = Pick<Connection, "signer"> & {
 };
 
 type TextSigner = Pick<OwnerSigner, "kind" | "sign">;
+
+/// Connects `wallet` through the plugin, which remembers it for the next load.
+export async function connectWallet(wallet: UiWallet): Promise<OwnerSigner> {
+  await walletClient.wallet.connect(wallet);
+
+  const connected = walletClient.wallet.getState().connected;
+  if (connected === null) throw new Error(`${wallet.name} connected no account`);
+
+  return ownerOf(connected);
+}
 
 /// The connected wallet as the owner. A wallet with `solana:signMessage` signs as an Ed25519 owner.
 /// A wallet with `sdp:signOwnerText` signs as the kind that its feature names.

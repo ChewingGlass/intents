@@ -29,7 +29,7 @@ import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
 import { enableTestKey, isTestKeyWallet, registerKeptTestKey } from "@/devnet/test-key";
-import { type Connection, ownerOf, walletClient } from "@/devnet/wallets";
+import { type Connection, connectWallet, ownerOf, walletClient } from "@/devnet/wallets";
 import { Onboarding } from "@/onboarding/Onboarding";
 import { registerKeptOwnerWallet } from "@/onboarding/owner-key";
 import { TextBox } from "./SignedText";
@@ -61,15 +61,8 @@ function useWalletState() {
   return useSyncExternalStore(walletClient.wallet.subscribe, walletClient.wallet.getState);
 }
 
-/// Connects `wallet` through the plugin, which remembers it for the next load.
 async function connectOwner(wallet: UiWallet | "test"): Promise<OwnerSigner> {
-  const chosen = wallet === "test" ? await testKeyWallet() : wallet;
-  await walletClient.wallet.connect(chosen);
-
-  const connected = walletClient.wallet.getState().connected;
-  if (connected === null) throw new Error(`${chosen.name} connected no account`);
-
-  return ownerOf(connected);
+  return connectWallet(wallet === "test" ? await testKeyWallet() : wallet);
 }
 
 async function testKeyWallet(): Promise<UiWallet> {
@@ -136,12 +129,13 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
     void registerKeptOwnerWallet().catch(() => null);
   }, []);
 
-  // A wallet that the plugin reconnected on load opens the session with no click.
+  // A wallet that the plugin reconnected on load opens the session with no click. Onboarding
+  // connects the wallet of its new key and opens the bunker itself, so the session waits for it.
   useEffect(() => {
-    if (state.status === "connected" && state.connected !== null && setup.isIdle) {
+    if (!onboarding && state.status === "connected" && state.connected !== null && setup.isIdle) {
       setup.mutate(state.connected);
     }
-  }, [state.status, state.connected, setup.isIdle, setup.mutate]);
+  }, [onboarding, state.status, state.connected, setup.isIdle, setup.mutate]);
 
   if (onboarding) return <Onboarding onClose={() => setOnboarding(false)} />;
 

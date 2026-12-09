@@ -29,13 +29,18 @@ export async function seal(
 ): Promise<Sealed> {
   const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH));
   const additionalData = associatedData(RECORD_VERSION, credentialId);
-  const ciphertext = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv, additionalData },
-    await wrappingKey(prfOutput),
-    Uint8Array.from(secret)
-  );
+  const plaintext = Uint8Array.from(secret);
+  try {
+    const ciphertext = await crypto.subtle.encrypt(
+      { name: "AES-GCM", iv, additionalData },
+      await wrappingKey(prfOutput),
+      plaintext
+    );
 
-  return { iv, ciphertext: new Uint8Array(ciphertext) };
+    return { iv, ciphertext: new Uint8Array(ciphertext) };
+  } finally {
+    plaintext.fill(0);
+  }
 }
 
 /// Returns `null` when the ciphertext, its associated data or the PRF output is not the sealed one.

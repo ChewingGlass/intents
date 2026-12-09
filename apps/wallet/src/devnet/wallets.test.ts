@@ -2,7 +2,7 @@ import { base58 } from "@sdp/intents-client/encoding";
 import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
 import { derive } from "@sdp/owner-keys/derive";
 import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
-import { mlDsa44Signer, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { mlDsa44PublicKey, mlDsa44Sign, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { afterEach, describe, expect, it } from "vitest";
@@ -13,14 +13,17 @@ import { TEST_MNEMONIC } from "@/test/owner-key";
 
 const NAME = "Owner text test wallet";
 const TEXT = "chewing.glass/system.token.transfer@1.0.0\n\ntransfer 0.5 SOL";
-const signer = mlDsa44Signer(derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH));
+const seed = derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
+const key = mlDsa44PublicKey(seed);
+const sign = (message: Uint8Array) =>
+  mlDsa44Sign(seed, [message]).signed[0]?.signature ?? new Uint8Array();
 const encode = (text: string) => new TextEncoder().encode(text);
 
 type Answer = (input: SignOwnerTextInput) => unknown;
 
 const signs: Answer = ({ message }) => ({
-  kind: signer.kind,
-  signature: signer.sign(message),
+  kind: key.kind,
+  signature: sign(message),
   signedMessage: message,
 });
 
@@ -35,8 +38,8 @@ afterEach(() => {
 /// connection as the plugin reports it.
 function connectOwnerTextWallet(kind: unknown, answer: Answer = signs): OwnerConnection {
   const account: WalletAccount = {
-    address: base58(signer.identity),
-    publicKey: signer.identity,
+    address: base58(key.identity),
+    publicKey: key.identity,
     chains: ["solana:devnet"],
     features: [SIGN_OWNER_TEXT],
   };
@@ -69,8 +72,8 @@ describe("ownerOf with sdp:signOwnerText", () => {
     const signed = await owner.sign(TEXT);
 
     expect(owner.kind).toBe(OWNER_ML_DSA_44);
-    expect(owner.identity).toEqual(signer.identity);
-    expect(owner.address).toBe(base58(signer.identity));
+    expect(owner.identity).toEqual(key.identity);
+    expect(owner.address).toBe(base58(key.identity));
     expect(owner.signOwnTransaction).toBeNull();
     expect(signed.signedMessage).toEqual(encode(TEXT));
     expect(signed.signature).toHaveLength(2420);
@@ -96,8 +99,8 @@ describe("ownerOf with sdp:signOwnerText", () => {
     const enveloped = Uint8Array.from([0xff, ...encode("solana offchain"), ...encode(TEXT)]);
     const owner = ownerOf(
       connectOwnerTextWallet(OWNER_ML_DSA_44, () => ({
-        kind: signer.kind,
-        signature: signer.sign(enveloped),
+        kind: key.kind,
+        signature: sign(enveloped),
         signedMessage: enveloped,
       }))
     );

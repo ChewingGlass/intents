@@ -5,7 +5,8 @@
 import { derive } from "@sdp/owner-keys/derive";
 import type { Mnemonic } from "@sdp/owner-keys/mnemonic";
 import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
-import { type MlDsa44Signer, mlDsa44Signer } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { type MlDsa44PublicKey, mlDsa44PublicKey } from "@sdp/owner-keys/signers/ml-dsa-44";
+import type { KeySeed } from "@sdp/owner-keys/slip-0174";
 
 import { forgetValue, keepValue, keptValue } from "@/devnet/kept-keys";
 import { registerOwnerTextWallet } from "@/devnet/owner-text-wallet";
@@ -20,7 +21,8 @@ const VAULT_NAME = "owner-ml-dsa-44";
 const IDENTITY_RECORD = `owner-identity:${VAULT_NAME}`;
 const IDENTITY_LENGTH = 32;
 
-export type OwnerKeyEnrolled = { kind: "enrolled"; signer: MlDsa44Signer; sync: PasskeySync };
+/// Only public parts of the key. Each signature unlocks the seed through the wallet again.
+export type OwnerKeyEnrolled = { kind: "enrolled"; key: MlDsa44PublicKey; sync: PasskeySync };
 
 let unregisterWallet: (() => void) | null = null;
 
@@ -33,23 +35,29 @@ function registerWallet(identity: Uint8Array): void {
   });
 }
 
+/// Stores `seed` under a new passkey and keeps only its public key. The seed is zeroed in every case.
+async function sealSeed(seed: KeySeed) {
+  try {
+    return { key: mlDsa44PublicKey(seed), enrolled: await enroll(VAULT_NAME, seed) };
+  } finally {
+    erase(seed);
+  }
+}
+
 /// Derives the key of `mnemonic`, stores its seed under a new passkey and registers the wallet.
 export async function enrollOwnerKey(mnemonic: Mnemonic): Promise<OwnerKeyEnrolled | VaultFailure> {
-  const seed = derive(mnemonic, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
-  const signer = mlDsa44Signer(seed);
-
-  const enrolled = await enroll(VAULT_NAME, seed).finally(() => erase(seed));
+  const { key, enrolled } = await sealSeed(derive(mnemonic, "ML-DSA-44", DEFAULT_DERIVATION_PATH));
   if (enrolled.kind !== "enrolled") return enrolled;
 
-  const kept = await keepValue(IDENTITY_RECORD, { identity: signer.identity });
+  const kept = await keepValue(IDENTITY_RECORD, { identity: key.identity });
   if (kept !== "kept") {
     await forgetVault(VAULT_NAME);
     return { kind: "storage-unavailable" };
   }
 
-  registerWallet(signer.identity);
+  registerWallet(key.identity);
 
-  return { kind: "enrolled", signer, sync: enrolled.sync };
+  return { kind: "enrolled", key, sync: enrolled.sync };
 }
 
 /// Registers the wallet of an earlier visit. A browser with no enrolled key registers nothing.

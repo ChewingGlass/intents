@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 
+import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
+import { toBase64 } from "@sdp/intents-client/encoding";
 import { derive } from "@sdp/owner-keys/derive";
 import { parseMnemonic } from "@sdp/owner-keys/mnemonic";
 import { DEFAULT_DERIVATION_PATH } from "@sdp/owner-keys/path";
@@ -8,9 +10,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { getWallets } from "@wallet-standard/app";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { BUNKER_PROGRAM } from "@/data";
 import type { PasskeySync, VaultFailure } from "@/devnet/passkey-vault/failure";
 import { Onboarding } from "@/onboarding/Onboarding";
-import { forgetOwnerKey, OWNER_WALLET_NAME } from "@/onboarding/owner-key";
+import { enrollOwnerKey, forgetOwnerKey, OWNER_WALLET_NAME } from "@/onboarding/owner-key";
 import { installDomStubs } from "@/test/dom";
 import { type FakeIndexedDb, installFakeIndexedDb } from "@/test/indexed-db";
 import { TEST_MNEMONIC } from "@/test/owner-key";
@@ -42,9 +45,68 @@ vi.mock("@/devnet/passkey-vault/vault", async (importOriginal) => {
   };
 });
 
+/// The service, the RPC and the relay of the last step. The open fails `openFailures` times.
+const chain = vi.hoisted(() => ({
+  registeredOwners: [] as string[],
+  keyRegistered: false,
+  opens: 0,
+  openFailures: 0,
+}));
+
+vi.mock("@/devnet/config", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/devnet/config")>()),
+  service: {
+    registerOwnerKey: async (_kind: number, owner: string) => {
+      chain.registeredOwners.push(owner);
+      chain.keyRegistered = true;
+
+      return { owner, keyAccount: KEY_ACCOUNT, signature: "registered" };
+    },
+  },
+}));
+
+vi.mock("@/devnet/rpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/devnet/rpc")>()),
+  accountInfo: async () =>
+    chain.keyRegistered
+      ? { owner: BUNKER_PROGRAM, lamports: 1, data: [toBase64(new Uint8Array(21_864)), "base64"] }
+      : null,
+}));
+
+vi.mock("@/devnet/bunker", () => ({
+  ownerKeyAccount: async () => KEY_ACCOUNT,
+  openThroughRelay: async (owner: { address: string }) => {
+    chain.opens++;
+    if (chain.openFailures > 0) {
+      chain.openFailures--;
+      throw new Error("The bunker's registration has not appeared yet.");
+    }
+
+    return { owner: owner.address };
+  },
+}));
+
+vi.mock("@/devnet/wallets", () => ({
+  walletClient: { wallet: { getState: () => ({ wallets: [{ name: "Post-quantum key" }] }) } },
+  connectWallet: async (wallet: { name: string }) => ({
+    wallet: { name: wallet.name },
+    kind: 1,
+    identity: new Uint8Array(32),
+    address: chain.registeredOwners[0],
+    sign: async () => ({ signature: new Uint8Array(), signedMessage: new Uint8Array() }),
+    signOwnTransaction: null,
+  }),
+}));
+
+const KEY_ACCOUNT = "KeyAccount1111111111111111111111111111111111";
+
 let storage: FakeIndexedDb;
 
 beforeEach(() => {
+  chain.registeredOwners = [];
+  chain.keyRegistered = false;
+  chain.opens = 0;
+  chain.openFailures = 0;
   vault.enrolledSeeds = [];
   vault.enrolledSecrets = [];
   vault.outcome = { kind: "enrolled", credentialId: new Uint8Array(32), sync: "synced" };
@@ -71,6 +133,11 @@ function renderOnboarding(onClose = vi.fn()) {
 
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 
+const stepStatuses = (): (string | null)[] =>
+  within(screen.getByLabelText("Open your bunker"))
+    .getAllByRole("listitem")
+    .map((item) => item.getAttribute("data-status"));
+
 const shownWords = (): string[] =>
   within(screen.getByRole("list", { name: "Recovery phrase" }))
     .getAllByRole("listitem")
@@ -82,10 +149,31 @@ function seedOf(words: readonly string[]): Uint8Array {
 
 /// Everything that the page wrote to IndexedDB and localStorage, as text.
 function storedText(records: FakeIndexedDb): string {
-  const local = Object.keys(localStorage).map((key) => `${key}=${localStorage.getItem(key)}`);
-  const kept = [...records.records].map(([name, value]) => `${name}=${describeValue(value)}`);
+  return [...storedNames(records), ...storedValues(records)].join("\n");
+}
 
-  return [...local, ...kept].join("\n");
+function storedNames(records: FakeIndexedDb): string[] {
+  return [...Object.keys(localStorage), ...records.records.keys()];
+}
+
+function storedValues(records: FakeIndexedDb): string[] {
+  const local = Object.keys(localStorage).map((key) => localStorage.getItem(key) ?? "");
+
+  return [...local, ...[...records.records.values()].map(describeValue)];
+}
+
+/// The mnemonic words that the stored values hold as whole words. A record name such as
+/// `owner-identity` can hold a BIP39 word such as "owner", so only the values count, and a name
+/// counts only when it holds two words of the phrase in order.
+function storedPhraseWords(records: FakeIndexedDb, words: readonly string[]): string[] {
+  const stored = new Set(storedValues(records).flatMap((value) => value.match(/[a-z]+/g) ?? []));
+  const pairs = words.slice(1).map((word, index) => `${words[index]} ${word}`);
+  const names = storedNames(records).map((name) => (name.match(/[a-z]+/g) ?? []).join(" "));
+
+  return [
+    ...words.filter((word) => stored.has(word)),
+    ...pairs.filter((pair) => names.some((name) => name.includes(pair))),
+  ];
 }
 
 function describeValue(value: unknown): string {
@@ -121,9 +209,7 @@ describe("the create flow", () => {
     expect(vault.enrolledSecrets[0]?.every((byte) => byte === 0)).toBe(true);
     expect(document.body.textContent).not.toContain(words.join(" "));
 
-    for (const word of new Set(words)) {
-      expect(storedText(storage)).not.toContain(word);
-    }
+    expect(storedPhraseWords(storage, words)).toEqual([]);
     expect(
       getWallets()
         .get()
@@ -131,8 +217,9 @@ describe("the create flow", () => {
     ).toContain(OWNER_WALLET_NAME);
   });
 
-  it("shows the typed not-available result of the last step", async () => {
-    renderOnboarding();
+  it("registers the key and opens the bunker, and a retry after a failed open skips the key", async () => {
+    chain.openFailures = 1;
+    const onClose = renderOnboarding();
     click("Create");
     fireEvent.click(screen.getByRole("checkbox", { name: "I saved these 24 words" }));
     click("Continue");
@@ -140,8 +227,17 @@ describe("the create flow", () => {
     await screen.findByText("Open your bunker");
 
     click("Open bunker");
+    await screen.findByText("Open the bunker failed");
+    expect(stepStatuses()).toEqual(["done", "failed"]);
 
-    await screen.findByText("Post-quantum bunkers are not available yet");
+    click("Try again");
+    await screen.findByRole("button", { name: "Go to your bunker" });
+    expect(stepStatuses()).toEqual(["done", "done"]);
+    expect(chain.registeredOwners).toHaveLength(1);
+    expect(chain.opens).toBe(2);
+
+    click("Go to your bunker");
+    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("states that a device-bound passkey does not sync", async () => {
@@ -170,6 +266,35 @@ describe("the create flow", () => {
     await screen.findByText("Open your bunker");
 
     expect(Array.from(vault.enrolledSeeds[1] ?? [])).toEqual(Array.from(seedOf(words)));
+  });
+});
+
+/// Every value inside `value`, depth first.
+function nestedValues(value: unknown): unknown[] {
+  if (value instanceof Uint8Array || typeof value !== "object" || value === null) return [value];
+
+  return [value, ...Object.values(value).flatMap(nestedValues)];
+}
+
+describe("the enrolled key", () => {
+  it("holds no signer, seed or secret key, only the public key and its identity", async () => {
+    const enrolled = await enrollOwnerKey(TEST_MNEMONIC);
+    if (enrolled.kind !== "enrolled") throw new Error(`not enrolled: ${enrolled.kind}`);
+
+    const seed = derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH);
+    const { publicKey, secretKey } = ml_dsa44.keygen(seed);
+    const values = nestedValues(enrolled);
+    const sameBytes = (left: Uint8Array, right: Uint8Array) =>
+      left.length === right.length && left.every((byte, index) => byte === right[index]);
+    const byteValues = values.filter((value) => value instanceof Uint8Array);
+
+    expect(values.some((value) => typeof value === "function")).toBe(false);
+    expect(byteValues.some((bytes) => sameBytes(bytes, seed) || sameBytes(bytes, secretKey))).toBe(
+      false
+    );
+    expect(Object.keys(enrolled.key).sort()).toEqual(["identity", "kind", "publicKey"]);
+    expect(Array.from(enrolled.key.publicKey)).toEqual(Array.from(publicKey));
+    expect(vault.enrolledSecrets[0]?.every((byte) => byte === 0)).toBe(true);
   });
 });
 

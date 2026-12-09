@@ -152,7 +152,7 @@ async function openInstruction(
 
 /// The owner's key account, or the bunker program in its place for an Ed25519 owner, which stores
 /// no key.
-async function ownerKeyAccount(kind: number, owner: string): Promise<string> {
+export async function ownerKeyAccount(kind: number, owner: string): Promise<string> {
   return kind === OWNER_ED25519
     ? BUNKER_PROGRAM
     : programAddress(BUNKER_PROGRAM, [utf8("owner-key"), Uint8Array.of(kind), fromBase58(owner)]);
