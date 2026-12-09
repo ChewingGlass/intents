@@ -146,7 +146,7 @@ export function WalletMenu() {
             onChange={bunkerMode.set}
           />
           {mode && connected !== null && bunker !== null && (
-            <BunkerSettings key={bunker.vault} connected={connected} bunker={bunker} />
+            <BunkerSettings key={bunker.vault} bunker={bunker} />
           )}
         </div>
       )}

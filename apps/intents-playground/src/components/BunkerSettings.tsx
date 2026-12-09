@@ -1,10 +1,6 @@
-import type { Connected } from "@sdp/intents-client/browser-wallet";
 import type { Bunker } from "@sdp/intents-client/service";
-import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
-import { saveBunkerPolicy } from "@/bunker";
-import { errorMessage } from "@/errors";
-import { queryClient } from "@/queries";
+import { settingsRuns } from "@/settings-run";
 
 const PRESETS = [
   { seconds: 60, label: "1 minute" },
@@ -14,41 +10,29 @@ const PRESETS = [
   { seconds: 86400, label: "24 hours" },
 ];
 
-export function BunkerSettings({ connected, bunker }: { connected: Connected; bunker: Bunker }) {
+export function BunkerSettings({ bunker }: { bunker: Bunker }) {
   const [draft, setDraft] = useState<string | null>(null);
   const value = draft ?? String(bunker.maxMessageAgeSeconds);
   const seconds = Number(value);
-  const save = useMutation({
-    mutationFn: () => saveBunkerPolicy(connected, bunker, seconds),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["bunker", connected.account.address] });
-      setDraft(null);
-    },
-  });
   const valid = Number.isInteger(seconds) && seconds > 0 && seconds <= 4_294_967_295;
 
   return (
     <div className="bunker-settings">
-      <LifetimeInput value={value} disabled={save.isPending} onChange={setDraft} />
+      <LifetimeInput value={value} disabled={false} onChange={setDraft} />
       <div className="section-sub">
         Changes require your text signature and invalidate pending messages.
       </div>
       <button
         type="button"
         className="btn btn-sec-sm"
-        disabled={save.isPending || !valid || seconds === bunker.maxMessageAgeSeconds}
-        onClick={() => save.mutate()}
+        disabled={!valid || seconds === bunker.maxMessageAgeSeconds}
+        onClick={() => {
+          settingsRuns.start(seconds);
+          setDraft(null);
+        }}
       >
-        {save.isPending ? "Saving…" : "Save message lifetime"}
+        Save message lifetime
       </button>
-      {save.isError && (
-        <div className="callout callout-red error-text">{errorMessage(save.error)}</div>
-      )}
-      {save.isSuccess && (
-        <div className="section-sub" role="status">
-          Message lifetime saved.
-        </div>
-      )}
     </div>
   );
 }

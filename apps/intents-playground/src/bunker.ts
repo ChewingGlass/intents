@@ -191,51 +191,26 @@ async function waitForRegistration(bunker: string): Promise<void> {
   throw new Error("The wallet registration has not appeared yet.");
 }
 
-export async function saveBunkerPolicy(
-  connected: Connected,
-  bunker: Bunker,
-  seconds: number
-): Promise<void> {
-  const wallets = bunker.relay ? [] : await api.wallets();
-  const payer = bunker.relay ? null : wallets.find((wallet) => wallet.name === "alice")?.address;
-  if (payer === undefined) throw new Error("No fee payer is available.");
-
-  const prepared = await api.prepareWalletSettings(bunker.vault, seconds, payer);
-  const { maxMessageAgeSeconds, issuedAt, expiresAt } = prepared.authorization;
-  if (maxMessageAgeSeconds !== seconds) {
-    throw new Error("The service returned another settings authorization.");
-  }
-
-  const owner = connected.account.address;
-  const terms = {
-    kind: "settings",
-    owner,
-    bunker: bunker.bunker,
-    vaultIndex: bunker.vaultIndex,
-    vault: bunker.vault,
-    cluster: "mainnet",
-    maxMessageAgeSeconds: seconds,
-    issuedAt,
-    expiresAt,
-  } as const;
-  const review = await reviewOwnerAuthorization(terms, prepared.text);
-  const authorization = {
-    maxMessageAgeSeconds: seconds,
-    issuedAt,
-    expiresAt,
-    nonce: review.nonce,
-    execution: payer === null ? { type: "relay", relay: "local-kora" } : { type: "wallet" },
-    ...(payer === null ? {} : { payers: { fee: payer } }),
+/// A plan of one `bunker/settings.configure` for the bunker's vault. The vault signs through the
+/// bunker, and the owner signs the text. The change cancels every unsent text.
+export function configureRequest(
+  bunker: Pick<Bunker, "vault" | "relay">,
+  feePayer: string,
+  maxMessageAgeSeconds: number
+) {
+  return {
+    spec: "sdp-intents@1.0",
+    kind: "plan",
+    wallet: { address: bunker.vault, type: "bunker" },
+    ...(bunker.relay
+      ? { execution: { type: "relay", relay: "local-kora" } }
+      : { payers: { fee: feePayer, rent: bunker.vault } }),
+    intents: [
+      {
+        interface: "bunker/settings.configure@^1",
+        implementation: "bunker/bunker.settings.configure@^1",
+        inputs: { vault: bunker.vault, maxMessageAgeSeconds },
+      },
+    ],
   };
-  const signed = await signText(connected, review.consume(owner), bunker.bunker);
-  const completed = await api.submitWalletSettings(bunker.vault, authorization, signed);
-  if (completed.transaction === null) return;
-  if (payer === null) throw new Error("Sponsored settings returned an unexpected transaction.");
-
-  const reviewed = await reviewTransaction(fromBase64(completed.transaction.messageBytes), {
-    ...terms,
-    feePayer: payer,
-    ...signed,
-  });
-  await api.send(reviewed);
 }

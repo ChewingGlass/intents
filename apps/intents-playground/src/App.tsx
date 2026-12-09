@@ -4,10 +4,11 @@ import type { Wallet } from "@/api";
 import { InterfacePage } from "@/components/InterfacePage";
 import { LabelRunDialog } from "@/components/LabelRunDialog";
 import { RegistryTree } from "@/components/RegistryTree";
+import { SettingsRunDialog } from "@/components/SettingsRunDialog";
 import { SidePanel, type Tab } from "@/components/SidePanel";
 import { describe } from "@/errors";
 import type { IntentOptions, Output } from "@/intent";
-import { useAdapterMode, useRefreshRing, useRegistry, useWallets } from "@/queries";
+import { queryClient, useAdapterMode, useRefreshRing, useRegistry, useWallets } from "@/queries";
 import { useIntentRequest, useSelection } from "@/workspace";
 
 const DEFAULT_OPTIONS: IntentOptions = {
@@ -94,6 +95,11 @@ export function App() {
         </div>
       </div>
       <LabelRunDialog feePayer={form.feePayer} wallets={wallets.data ?? []} />
+      <SettingsRunDialog
+        feePayer={form.feePayer}
+        wallets={wallets.data ?? []}
+        onSaved={() => void queryClient.invalidateQueries({ queryKey: ["bunker"] })}
+      />
     </div>
   );
 }
