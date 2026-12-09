@@ -1,21 +1,21 @@
 // The calls of an owner rotation. The new key signs a test message before it owns anything. The
-// `set_owner` intent waits for the admin intents, and fails with `NotWiredError` until then.
+// `bunker/owner.set` intent then moves the bunker to it.
 
 import { base58, toBase64 } from "@sdp/intents-client/encoding";
 import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { getWallets } from "@wallet-standard/app";
 import { z } from "zod";
-
+import { runAdminIntent } from "@/devnet/admin-intent";
+import { servedBunker } from "@/devnet/bunker";
 import { service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import { mlDsa44KeyRegistered } from "@/devnet/ml-dsa-44-key-account";
-import { NotWiredError } from "@/devnet/not-wired";
 import { SIGN_OWNER_TEXT, type SignOwnerTextInput } from "@/devnet/owner-text-wallet";
-import type { SubmittedRevocation } from "@/devnet/revocation";
 import { serviceCall } from "@/devnet/service-call";
 import type { Session } from "@/devnet/session";
 import { checkOwnerSignature } from "@/devnet/verifier";
-import { type OwnerKeyEnrolled, walletNameOf } from "@/onboarding/owner-key";
+import { connectWallet, walletClient } from "@/devnet/wallets";
+import { type OwnerKeyEnrolled, promoteNextKey, walletNameOf } from "@/onboarding/owner-key";
 
 const SignedAnswers = z
   .array(z.object({ signature: z.instanceof(Uint8Array), signedMessage: z.instanceof(Uint8Array) }))
@@ -38,7 +38,7 @@ async function registerNewKey(newOwner: OwnerKeyEnrolled): Promise<string> {
 /// account onchain. The bunker changes owner only after the new key proves that it can sign.
 export async function signRotationTestMessage(newOwner: OwnerKeyEnrolled): Promise<void> {
   const owner = await registerNewKey(newOwner);
-  const name = walletNameOf("next");
+  const name = await walletNameOf("next");
   const wallet =
     getWallets()
       .get()
@@ -65,10 +65,32 @@ export async function signRotationTestMessage(newOwner: OwnerKeyEnrolled): Promi
   await checkOwnerSignature({ wallet: { name }, address: owner }, TEST_MESSAGE, signed, null);
 }
 
-/// Signs and submits the `set_owner` intent that moves the bunker to `newOwner`.
+/// Runs the `bunker/owner.set` intent that moves the bunker to `newOwner`. The implementation is the
+/// one of the new owner's kind, and the bunker needs the new key's complete key account first.
+/// Returns the signature of the landed transaction.
 export async function submitSetOwner(
-  _session: Session,
-  _newOwner: OwnerKeyEnrolled
-): Promise<SubmittedRevocation> {
-  throw new NotWiredError("The set owner intent");
+  session: Session,
+  newOwner: OwnerKeyEnrolled
+): Promise<string> {
+  return runAdminIntent(session, {
+    interface: "bunker/owner.set@^1",
+    implementation: "bunker/bunker.owner.set.mlDsa44@^1",
+    inputs: { vault: session.bunker.vault, owner: base58(newOwner.key.identity) },
+  });
+}
+
+/// Connects the page as the new owner, which is the `next` key of this browser, and makes it the
+/// `current` one. The bunker is the same, and its owner is the new key.
+export async function reconnectAsNewOwner(session: Session): Promise<Session> {
+  const name = await walletNameOf("next");
+  const wallet = walletClient.wallet
+    .getState()
+    .wallets.find((candidate) => candidate.name === name);
+  if (wallet === undefined)
+    return fail({ kind: "wallet", reason: `${name} is not registered in this page.` });
+
+  const owner = await connectWallet(wallet);
+  await promoteNextKey();
+
+  return { owner, bunker: await servedBunker(session.bunker.bunker) };
 }

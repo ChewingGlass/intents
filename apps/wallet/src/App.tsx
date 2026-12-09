@@ -90,6 +90,7 @@ export function App() {
         session={session}
         route={route}
         onRoute={setRoute}
+        onSession={setSession}
         onDisconnect={() => {
           void walletClient.wallet.disconnect();
           setSession(null);
@@ -183,6 +184,7 @@ function ConnectedApp(props: {
   session: Session;
   route: Route;
   onRoute: (route: Route) => void;
+  onSession: (session: Session) => void;
   onDisconnect: () => void;
 }) {
   const { session, route } = props;
@@ -240,7 +242,9 @@ function ConnectedApp(props: {
         )}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {route.page === "scope" && <ScopePage onLanded={onLanded} />}
-        {route.page === "rotation" && <RotationPage onLanded={onLanded} />}
+        {route.page === "rotation" && (
+          <RotationPage onLanded={onLanded} onRotated={props.onSession} />
+        )}
         {(route.page === "join" || route.page === "multisig") && (
           <MultisigRoute
             {...shared}

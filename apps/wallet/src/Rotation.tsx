@@ -1,5 +1,6 @@
 import { RiAlertFill, RiErrorWarningFill } from "@remixicon/react";
 import { type Mnemonic, newMnemonic } from "@sdp/owner-keys/mnemonic";
+import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
@@ -7,9 +8,10 @@ import { Steps } from "@solana/ui/steps";
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
-import { signRotationTestMessage, submitSetOwner } from "@/devnet/rotation";
+import { reconnectAsNewOwner, signRotationTestMessage, submitSetOwner } from "@/devnet/rotation";
 import { useBunkerScope } from "@/devnet/scope";
-import { describeScopeWarning, scopeEntriesOf, scopeWarnings } from "@/devnet/scope-standing";
+import { describeScopeWarning, permitsSetOwnerTo, scopeWarnings } from "@/devnet/scope-standing";
+import type { Session } from "@/devnet/session";
 import { useSession } from "@/devnet/session-context";
 import { WritePhrase } from "@/onboarding/CreateFlow";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
@@ -52,7 +54,10 @@ function assertNever(value: never): never {
 
 /// Moves the bunker to a new owner key. The new key signs a test message first, so a key that
 /// cannot sign never becomes the owner.
-export function RotationPage(props: { onLanded: (landed: Landed) => void }) {
+export function RotationPage(props: {
+  onLanded: (landed: Landed) => void;
+  onRotated: (session: Session) => void;
+}) {
   const [phase, setPhase] = useState<Phase>({ kind: "choose" });
 
   return (
@@ -95,7 +100,13 @@ export function RotationPage(props: { onLanded: (landed: Landed) => void }) {
           onSigned={() => setPhase({ kind: "move", enrolled: phase.enrolled })}
         />
       )}
-      {phase.kind === "move" && <MoveBunker enrolled={phase.enrolled} onLanded={props.onLanded} />}
+      {phase.kind === "move" && (
+        <MoveBunker
+          enrolled={phase.enrolled}
+          onLanded={props.onLanded}
+          onRotated={props.onRotated}
+        />
+      )}
     </Page>
   );
 }
@@ -150,22 +161,31 @@ function TestMessage(props: { enrolled: OwnerKeyEnrolled; onSigned: () => void }
   );
 }
 
-function MoveBunker(props: { enrolled: OwnerKeyEnrolled; onLanded: (landed: Landed) => void }) {
+function MoveBunker(props: {
+  enrolled: OwnerKeyEnrolled;
+  onLanded: (landed: Landed) => void;
+  onRotated: (session: Session) => void;
+}) {
   const session = useSession();
   const scope = useBunkerScope(session);
-  const warnings = scope === null ? [] : scopeWarnings(scopeEntriesOf(scope));
+  const warnings = scope === null ? [] : scopeWarnings(scope);
+  const permitted = scope !== null && permitsSetOwnerTo(scope, OWNER_ML_DSA_44);
   const moving = useMutation({
-    mutationFn: () => submitSetOwner(session, props.enrolled),
-    onSuccess: (receipt) =>
-      props.onLanded(landedOnDevnet("Moved the bunker to a new owner key", receipt.signature)),
+    mutationFn: async () => {
+      const signature = await submitSetOwner(session, props.enrolled);
+      props.onLanded(landedOnDevnet("Moved the bunker to a new owner key", signature));
+
+      return reconnectAsNewOwner(session);
+    },
+    onSuccess: props.onRotated,
   });
 
   return (
     <Card.Root variant="elevated" size="sm">
       <Card.Title>Move the bunker to the new key</Card.Title>
       <Card.Description>
-        You sign the set owner intent with the current key. The new key owns the bunker once it
-        runs, and the current key then signs nothing.
+        You sign the owner.set intent with the current key. The new key owns the bunker once it
+        runs, and the page then connects as the new key.
       </Card.Description>
       <Warning>
         Move the private balances of your Privacy Rings first. A ring that the current key opened
@@ -174,11 +194,14 @@ function MoveBunker(props: { enrolled: OwnerKeyEnrolled; onLanded: (landed: Land
       {warnings.map((warning) => (
         <Warning key={warning.kind}>{describeScopeWarning(warning)}</Warning>
       ))}
+      {scope !== null && warnings.length === 0 && !permitted && (
+        <Warning>This scope does not permit owner.set for an ML-DSA-44 key.</Warning>
+      )}
       {moving.isError && <TransactionFailure error={moving.error} lead="The move failed: " />}
       <Button
         className="self-start"
         loading={moving.isPending}
-        disabled={scope === null || warnings.length > 0}
+        disabled={!permitted}
         onClick={() => moving.mutate()}
       >
         Move the bunker

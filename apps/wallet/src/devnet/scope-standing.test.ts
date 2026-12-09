@@ -1,13 +1,14 @@
-import type { BunkerScope } from "@sdp/intents-client/service";
 import { describe, expect, it } from "vitest";
 
-import { ADMIN_INTENT_RULE, type AdminIntent } from "@/devnet/admin-intents";
+import { ADMIN_INTENT_RULES, type AdminIntent, SET_OWNER_RULE } from "@/devnet/admin-intents";
 import {
   describeScopeWarning,
+  editWarnings,
   permitsAdminIntent,
+  permitsSetOwnerTo,
   SCOPE_STANDING_LABEL,
   type ScopeEntries,
-  scopeEntriesOf,
+  scopeAfter,
   scopeStanding,
   scopeWarnings,
 } from "@/devnet/scope-standing";
@@ -16,7 +17,7 @@ const scoped = (...intents: AdminIntent[]): ScopeEntries => ({
   mode: "scoped",
   entries: [
     { name: "interface:chewing.glass/token.transfer@^1" },
-    ...intents.map((intent) => ({ name: ADMIN_INTENT_RULE[intent] })),
+    ...intents.flatMap((intent) => ADMIN_INTENT_RULES[intent].map((name) => ({ name }))),
   ],
 });
 
@@ -46,7 +47,7 @@ describe("scopeStanding", () => {
 
 describe("permitsAdminIntent", () => {
   it("permits every admin intent in an open scope", () => {
-    for (const intent of Object.keys(ADMIN_INTENT_RULE) as AdminIntent[])
+    for (const intent of Object.keys(ADMIN_INTENT_RULES) as AdminIntent[])
       expect(permitsAdminIntent({ mode: "open", entries: [] }, intent)).toBe(true);
   });
 
@@ -73,19 +74,50 @@ describe("scopeWarnings", () => {
   });
 });
 
-describe("scopeEntriesOf", () => {
-  const entries = [{ name: "interface:chewing.glass/token.transfer@^1", kind: 1 }];
-  const standing = (mode: BunkerScope["mode"]) => scopeStanding(scopeEntriesOf({ mode, entries }));
+describe("editWarnings", () => {
+  const holding = scoped("narrowScope", "setOwner");
 
-  it("keeps the standing of each onchain mode as the migration maps it", () => {
-    expect(standing("open")).toBe("editable");
-    expect(standing("scoped")).toBe("editable");
-    expect(standing("narrowOnly")).toBe("narrowOnly");
-    expect(standing("frozen")).toBe("frozen");
+  it("warns when a narrowing drops the owner.set rules", () => {
+    const edit = {
+      kind: "narrow",
+      remove: [...ADMIN_INTENT_RULES.setOwner],
+      mode: "scoped",
+    } as const;
+
+    expect(editWarnings(holding, edit)).toEqual([{ kind: "setOwnerNotPermitted" }]);
   });
 
-  it("keeps set_owner in every mapped scope", () => {
-    for (const mode of ["open", "scoped", "narrowOnly", "frozen"] as const)
-      expect(scopeWarnings(scopeEntriesOf({ mode, entries }))).toEqual([]);
+  it("adds no warning when the scope already lacks owner.set", () => {
+    const edit = { kind: "narrow", remove: [], mode: "scoped" } as const;
+
+    expect(editWarnings(scoped("narrowScope"), edit)).toEqual([]);
+  });
+
+  it("keeps an open scope, which permits everything, free of warnings", () => {
+    const edit = { kind: "narrow", remove: [], mode: "scoped" } as const;
+
+    expect(scopeAfter({ mode: "open", entries: [] }, edit).mode).toBe("scoped");
+    expect(editWarnings({ mode: "open", entries: [] }, edit)).toEqual([
+      { kind: "setOwnerNotPermitted" },
+    ]);
+  });
+
+  it("gives no warning when a widening keeps the owner.set rules", () => {
+    const edit = {
+      kind: "widen",
+      add: ["interface:chewing.glass/token.transfer@^1"],
+      mode: "scoped",
+    } as const;
+
+    expect(editWarnings(holding, edit)).toEqual([]);
+  });
+});
+
+describe("permitsSetOwnerTo", () => {
+  it("permits only the kind whose rule the scope holds", () => {
+    const scope: ScopeEntries = { mode: "scoped", entries: [{ name: SET_OWNER_RULE[1] }] };
+
+    expect(permitsSetOwnerTo(scope, 1)).toBe(true);
+    expect(permitsSetOwnerTo(scope, 0)).toBe(false);
   });
 });

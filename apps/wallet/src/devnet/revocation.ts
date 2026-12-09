@@ -1,5 +1,4 @@
 import { fromBase58 } from "@sdp/intents-client/encoding";
-import type { ScopeMode } from "@sdp/intents-client/service";
 import { z } from "zod";
 
 import { BUNKER_PROGRAM } from "@/data";
@@ -9,13 +8,6 @@ import { fail } from "@/devnet/errors";
 import type { OwnerKind } from "@/devnet/owner";
 import { landedTransaction } from "@/devnet/rpc";
 
-interface ScopeExpectation {
-  mode: ScopeMode;
-  names: string[];
-}
-
-type Revocation = { kind: "cancel" } | { kind: "scope"; expected: ScopeExpectation };
-
 export interface SubmittedRevocation {
   owner: string;
   ownerKind: OwnerKind;
@@ -24,7 +16,6 @@ export interface SubmittedRevocation {
   nonce: string;
   ownerSignature: string;
   signature: string;
-  operation: Revocation;
 }
 
 const Landed = z.object({
@@ -84,7 +75,7 @@ export async function checkRevocationNonce(epoch: Uint8Array, nonce: string): Pr
 }
 
 async function revocationSlot(receipt: SubmittedRevocation): Promise<number> {
-  const discriminator = (await hash(utf8(`global:${receipt.operation.kind}`))).subarray(0, 8);
+  const discriminator = (await hash(utf8("global:cancel"))).subarray(0, 8);
   const tail = ownerSignatureTail(receipt.ownerKind, fromBase58(receipt.ownerSignature));
   const landed = await landedTransaction(receipt.signature, "json", "finalized", Landed);
   if (landed.meta.err !== null)
@@ -107,7 +98,7 @@ async function revocationSlot(receipt: SubmittedRevocation): Promise<number> {
     const data = fromBase58(instruction.data);
     return (
       discriminator.every((byte, index) => data[index] === byte) &&
-      (receipt.operation.kind === "scope" || cancelsEveryLane(data, tail)) &&
+      cancelsEveryLane(data, tail) &&
       endsWith(data, tail)
     );
   });
@@ -128,20 +119,6 @@ export async function confirmRevocation(receipt: SubmittedRevocation): Promise<s
 
   if (!expected.every((byte, index) => state.epoch[index] === byte))
     return unconfirmed(receipt.signature, "The vault's epoch does not match the revocation.");
-
-  if (receipt.operation.kind === "scope") {
-    const { expected } = receipt.operation;
-    const names = state.scope.entries.map((entry) => entry.name).sort();
-    if (
-      state.scope.mode !== expected.mode ||
-      names.length !== expected.names.length ||
-      !names.every((name, index) => name === expected.names[index])
-    )
-      return unconfirmed(
-        receipt.signature,
-        "The vault's scope does not match the approved change."
-      );
-  }
 
   return receipt.signature;
 }

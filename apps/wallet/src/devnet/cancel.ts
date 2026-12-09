@@ -48,6 +48,5 @@ export async function submitCancelUnsentTexts(session: Session): Promise<Submitt
     nonce: review.nonce,
     ownerSignature: signed.signature,
     signature,
-    operation: { kind: "cancel" },
   };
 }

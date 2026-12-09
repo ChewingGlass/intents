@@ -1,16 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { submitCancelUnsentTexts } from "@/devnet/cancel";
-import { submitScopeChange } from "@/devnet/scope";
 import { relayCoSigned, type ServiceTransaction } from "@/devnet/send";
 import type { Session } from "@/devnet/session";
 
 const calls = vi.hoisted(() => ({
   prepareCancel: vi.fn(),
-  prepareScope: vi.fn(),
   relayTransaction: vi.fn(),
   submitCancel: vi.fn(),
-  submitScope: vi.fn(),
   reviewOwnerAuthorization: vi.fn(),
   approveBunkerRelay: vi.fn(),
   signOwnerText: vi.fn(),
@@ -88,35 +85,6 @@ describe("owner authorization", () => {
     );
     expect(calls.signOwnerText).not.toHaveBeenCalled();
     expect(calls.submitCancel).not.toHaveBeenCalled();
-  });
-
-  it("reviews the requested scope edit even when the response describes another edit", async () => {
-    const change = { add: ["org:example.com"], remove: [], mode: "scoped" } as const;
-    calls.prepareScope.mockResolvedValue({
-      text: "unrelated text",
-      authorization: { add: [], mode: "open", issuedAt: 100, expiresAt: 200, nonce: "epoch" },
-    });
-    calls.reviewOwnerAuthorization.mockRejectedValue(new Error("text differs"));
-
-    await expect(
-      submitScopeChange(SESSION, { ...change, add: [...change.add], remove: [] })
-    ).rejects.toThrow("text differs");
-    expect(calls.reviewOwnerAuthorization).toHaveBeenCalledWith(
-      {
-        ...change,
-        kind: "scope",
-        owner: "owner",
-        bunker: "bunker",
-        vaultIndex: 0,
-        vault: "vault",
-        cluster: "devnet",
-        issuedAt: 100,
-        expiresAt: 200,
-      },
-      "unrelated text"
-    );
-    expect(calls.signOwnerText).not.toHaveBeenCalled();
-    expect(calls.submitScope).not.toHaveBeenCalled();
   });
 
   it("keeps the generated key idle when the message has no relay proof", async () => {

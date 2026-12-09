@@ -1,5 +1,5 @@
 import { RiAlertFill } from "@remixicon/react";
-import { type BunkerScope, SCOPE_MODES, type ScopeMode } from "@sdp/intents-client/service";
+import type { BunkerScope } from "@sdp/intents-client/service";
 import { Alert } from "@solana/ui/alert";
 import { Badge } from "@solana/ui/badge";
 import { Button } from "@solana/ui/button";
@@ -9,18 +9,13 @@ import { Input } from "@solana/ui/input";
 import { List } from "@solana/ui/list";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { confirmRevocation } from "@/devnet/revocation";
-import {
-  bunkerKey,
-  SCOPE_MODE_LABEL,
-  type ScopeChange,
-  submitScopeChange,
-  useBunkerScope,
-} from "@/devnet/scope";
+import { bunkerKey, SCOPE_MODE_LABEL, submitScopeChange, useBunkerScope } from "@/devnet/scope";
 import {
   describeScopeWarning,
+  editWarnings,
+  permitsAdminIntent,
   SCOPE_STANDING_LABEL,
-  scopeEntriesOf,
+  type ScopeEdit,
   scopeStanding,
   scopeWarnings,
 } from "@/devnet/scope-standing";
@@ -29,40 +24,29 @@ import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
 import { TransactionFailure } from "./TransactionFailure";
 
-const MODE: Record<ScopeMode, { detail: string; tone: "info" | "success" | "warning" }> = {
+const MODE: Record<BunkerScope["mode"], { detail: string; tone: "info" | "success" }> = {
   open: { detail: "Every intent runs.", tone: "info" },
   scoped: { detail: "Only the intents below run.", tone: "success" },
-  narrowOnly: {
-    detail: "Only the intents below run, and entries can only be removed.",
-    tone: "warning",
-  },
-  frozen: { detail: "Only the intents below run, and nothing changes them.", tone: "warning" },
 };
 
-/// The modes that the scope can move to: each mode after the current one.
-function stricterModes(mode: ScopeMode): ScopeMode[] {
-  return SCOPE_MODES.slice(SCOPE_MODES.indexOf(mode) + 1);
-}
+type Stage = (edit: ScopeEdit) => void;
 
-type Change = (edit: Partial<ScopeChange>) => void;
-
-/// The vault's scope by name, with its mode. The owner adds and removes entries and makes the mode
-/// stricter here, each change by one signed text.
+/// The vault's scope by name, with its mode. The owner adds and removes entries and switches the
+/// mode where the scope permits the admin intent, each change by one signed text. A change that
+/// drops `owner.set` shows its warning before the owner signs.
 export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   const session = useSession();
   const queryClient = useQueryClient();
   const scope = useBunkerScope(session);
-  const confirming = useMutation({
-    mutationFn: confirmRevocation,
+  const [staged, setStaged] = useState<ScopeEdit | null>(null);
+  const submitting = useMutation({
+    mutationFn: (edit: ScopeEdit) => submitScopeChange(session, edit),
     onSuccess: (signature) => {
+      setStaged(null);
       props.onLanded(landedOnDevnet("Changed the vault's scope", signature));
       void queryClient.invalidateQueries({ queryKey: bunkerKey(session.bunker.bunker) });
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
     },
-  });
-  const submitting = useMutation({
-    mutationFn: (change: ScopeChange) => submitScopeChange(session, change),
-    onSuccess: (receipt) => confirming.mutate(receipt),
   });
   if (scope === null) {
     return (
@@ -73,13 +57,12 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   }
 
   const mode = MODE[scope.mode];
-  const permitted = scopeEntriesOf(scope);
-  const warnings = scopeWarnings(permitted);
-  const busy = submitting.isPending || confirming.isPending;
-  const error = submitting.error ?? confirming.error;
-  const change: Change = (edit) => {
-    confirming.reset();
-    submitting.mutate({ add: [], remove: [], mode: scope.mode, ...edit });
+  const busy = submitting.isPending;
+  const canWiden = permitsAdminIntent(scope, "widenScope");
+  const canNarrow = permitsAdminIntent(scope, "narrowScope");
+  const stage: Stage = (edit) => {
+    submitting.reset();
+    setStaged(edit);
   };
 
   return (
@@ -88,49 +71,112 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
         <div className="flex items-center gap-2xs">
           <Card.Description>Mode</Card.Description>
           <Badge tone={mode.tone}>{SCOPE_MODE_LABEL[scope.mode]}</Badge>
-          <Badge tone="neutral">{SCOPE_STANDING_LABEL[scopeStanding(permitted)]}</Badge>
+          <Badge tone="neutral">{SCOPE_STANDING_LABEL[scopeStanding(scope)]}</Badge>
         </div>
         <Card.Description>{mode.detail}</Card.Description>
-        {warnings.map((warning) => (
-          <Alert.Root key={warning.kind} tone="warning">
-            <RiAlertFill aria-hidden />
-            <Alert.Description>{describeScopeWarning(warning)}</Alert.Description>
-          </Alert.Root>
+        {scopeWarnings(scope).map((warning) => (
+          <Warning key={warning.kind}>{describeScopeWarning(warning)}</Warning>
         ))}
-        <ScopeEntries scope={scope} busy={busy} change={change} />
-        {(scope.mode === "open" || scope.mode === "scoped") && (
-          <AddEntry busy={busy} change={change} />
-        )}
+        <ScopeEntries scope={scope} busy={busy} canRemove={canNarrow} stage={stage} />
+        {canWiden && <AddEntry mode={scope.mode} busy={busy} stage={stage} />}
         <div className="flex flex-wrap gap-2xs">
-          {stricterModes(scope.mode).map((next) => (
+          {scope.mode === "open" && canNarrow && (
             <Button
-              key={next}
               size="sm"
               variant="secondary"
               disabled={busy}
-              onClick={() => change({ mode: next })}
+              onClick={() => stage({ kind: "narrow", remove: [], mode: "scoped" })}
             >
-              Make {SCOPE_MODE_LABEL[next].toLowerCase()}
+              Make scoped
             </Button>
-          ))}
+          )}
+          {scope.mode === "scoped" && canWiden && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={busy}
+              onClick={() => stage({ kind: "widen", add: [], mode: "open" })}
+            >
+              Make open
+            </Button>
+          )}
         </div>
+        {staged !== null && (
+          <Staged
+            scope={scope}
+            edit={staged}
+            busy={busy}
+            onSign={() => submitting.mutate(staged)}
+            onCancel={() => setStaged(null)}
+          />
+        )}
         {submitting.isPending && (
-          <p className="type-body-xs text-subtle">Submitting the scope change…</p>
+          <p className="type-body-xs text-subtle">Waiting for the scope change to land…</p>
         )}
-        {confirming.isPending && (
-          <p className="type-body-xs text-subtle">
-            Scope change submitted. Waiting for devnet confirmation…
-          </p>
-        )}
-        {error !== null && (
-          <TransactionFailure error={error} lead="The scope change could not be confirmed: " />
+        {submitting.isError && (
+          <TransactionFailure error={submitting.error} lead="The scope change failed: " />
         )}
       </Card.Root>
     </Page>
   );
 }
 
-function ScopeEntries(props: { scope: BunkerScope; busy: boolean; change: Change }) {
+function Warning(props: { children: string }) {
+  return (
+    <Alert.Root tone="warning">
+      <RiAlertFill aria-hidden />
+      <Alert.Description>{props.children}</Alert.Description>
+    </Alert.Root>
+  );
+}
+
+function describeEdit(edit: ScopeEdit): string {
+  switch (edit.kind) {
+    case "widen":
+      return edit.add.length === 0
+        ? `Make the scope ${edit.mode}.`
+        : `Add ${edit.add.join(", ")} and make the scope ${edit.mode}.`;
+    case "narrow":
+      return edit.remove.length === 0
+        ? `Make the scope ${edit.mode}.`
+        : `Remove ${edit.remove.join(", ")} and make the scope ${edit.mode}.`;
+    default:
+      return edit satisfies never;
+  }
+}
+
+/// The change that waits for the owner's signature, with the warnings that it adds.
+function Staged(props: {
+  scope: BunkerScope;
+  edit: ScopeEdit;
+  busy: boolean;
+  onSign: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div className="flex flex-col gap-2xs">
+      <Card.Description>{describeEdit(props.edit)}</Card.Description>
+      {editWarnings(props.scope, props.edit).map((warning) => (
+        <Warning key={warning.kind}>{describeScopeWarning(warning)}</Warning>
+      ))}
+      <div className="flex gap-2xs">
+        <Button size="sm" loading={props.busy} onClick={props.onSign}>
+          Sign the change
+        </Button>
+        <Button size="sm" variant="ghost" disabled={props.busy} onClick={props.onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function ScopeEntries(props: {
+  scope: BunkerScope;
+  busy: boolean;
+  canRemove: boolean;
+  stage: Stage;
+}) {
   const { scope } = props;
   if (scope.entries.length === 0) {
     return (
@@ -145,13 +191,15 @@ function ScopeEntries(props: { scope: BunkerScope; busy: boolean; change: Change
       {scope.entries.map((entry) => (
         <List.Item key={entry.name}>
           <span className="min-w-0 flex-1 wrap-anywhere type-body-sm">{entry.name}</span>
-          {scope.mode !== "frozen" && (
+          {props.canRemove && (
             <Button
               size="xs"
               variant="ghost"
               aria-label={`Remove ${entry.name}`}
               disabled={props.busy}
-              onClick={() => props.change({ remove: [entry.name] })}
+              onClick={() =>
+                props.stage({ kind: "narrow", remove: [entry.name], mode: scope.mode })
+              }
             >
               Remove
             </Button>
@@ -163,7 +211,7 @@ function ScopeEntries(props: { scope: BunkerScope; busy: boolean; change: Change
 }
 
 /// Names separated by spaces or commas, each added by one text.
-function AddEntry(props: { busy: boolean; change: Change }) {
+function AddEntry(props: { mode: BunkerScope["mode"]; busy: boolean; stage: Stage }) {
   const [name, setName] = useState("");
 
   return (
@@ -181,7 +229,7 @@ function AddEntry(props: { busy: boolean; change: Change }) {
           variant="secondary"
           disabled={name.trim() === "" || props.busy}
           onClick={() => {
-            props.change({ add: name.trim().split(/[\s,]+/) });
+            props.stage({ kind: "widen", add: name.trim().split(/[\s,]+/), mode: props.mode });
             setName("");
           }}
         >

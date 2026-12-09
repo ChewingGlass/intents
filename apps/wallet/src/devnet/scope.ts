@@ -1,88 +1,58 @@
-// The owner's change of the vault's scope. The owner signs the text that names each entry, and the
-// bunker hashes the names from that text, so the stored list is what the owner read. Kora sponsors
-// the fee, and the vault pays the rent of each added entry.
+// The owner's change of the vault's scope. Each change is an admin intent that the owner signs as
+// the text of an `execute`: `bunker/scope.widen` adds entries and can open the vault, and
+// `bunker/scope.narrow` removes entries and can scope an open vault. The bunker hashes each name
+// itself, so the stored list is what the owner read, and the vault pays the rent of each added entry.
 
-import type { BunkerScope, ScopeMode } from "@sdp/intents-client/service";
+import type { BunkerScope } from "@sdp/intents-client/service";
 import { useQuery } from "@tanstack/react-query";
-import { z } from "zod";
+
+import { runAdminIntent } from "@/devnet/admin-intent";
 import { readBunkerState } from "@/devnet/bunker-state";
-import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
-import { fail } from "@/devnet/errors";
-import { signOwnerText } from "@/devnet/owner";
-import { checkRevocationNonce, type SubmittedRevocation } from "@/devnet/revocation";
-import { serviceCall } from "@/devnet/service-call";
+import type { ScopeEdit } from "@/devnet/scope-standing";
 import type { Session } from "@/devnet/session";
-import { reviewOwnerAuthorization } from "@/devnet/verifier";
 
-export interface ScopeChange {
-  add: string[];
-  remove: string[];
-  mode: ScopeMode;
+/// The implementations of the two scope intents.
+const SCOPE_INTENT = {
+  widen: {
+    interface: "bunker/scope.widen@^1",
+    implementation: "bunker/bunker.scope.widen@^1",
+  },
+  narrow: {
+    interface: "bunker/scope.narrow@^1",
+    implementation: "bunker/bunker.scope.narrow@^1",
+  },
+} as const;
+
+/// Signs and runs `edit`. Returns the signature of the landed transaction.
+export async function submitScopeChange(session: Session, edit: ScopeEdit): Promise<string> {
+  const vault = session.bunker.vault;
+
+  switch (edit.kind) {
+    case "widen":
+      return runAdminIntent(session, {
+        ...SCOPE_INTENT.widen,
+        inputs: { vault, add: [...edit.add], mode: edit.mode },
+      });
+    case "narrow":
+      return runAdminIntent(session, {
+        ...SCOPE_INTENT.narrow,
+        inputs: { vault, remove: [...edit.remove], mode: edit.mode },
+      });
+    default:
+      return assertNever(edit);
+  }
 }
 
-const ScopeWindow = z.object({
-  nonce: z.string(),
-  issuedAt: z.number().int().nonnegative(),
-  expiresAt: z.number().int().nonnegative(),
-});
-
-export async function submitScopeChange(
-  session: Session,
-  change: ScopeChange
-): Promise<SubmittedRevocation> {
-  const owner = session.owner.address;
-  const { bunker, vault, epoch, scope } = await readBunkerState(session.bunker, owner);
-  const edit = { add: [...change.add], remove: [...change.remove], mode: change.mode };
-  const prepared = await serviceCall(() => service.prepareScope(vault, edit, null));
-  const window = ScopeWindow.parse(prepared.authorization);
-  const review = await reviewOwnerAuthorization(
-    {
-      ...edit,
-      kind: "scope",
-      owner,
-      bunker,
-      vaultIndex: session.bunker.vaultIndex,
-      vault,
-      cluster: CLUSTER,
-      issuedAt: window.issuedAt,
-      expiresAt: window.expiresAt,
-    },
-    prepared.text
-  );
-  if (review.nonce !== window.nonce)
-    return fail({ kind: "wallet", reason: "The service returned another scope authorization." });
-
-  const authorization = { ...edit, ...window, execution: RELAY_EXECUTION, payers: null };
-  await checkRevocationNonce(epoch, review.nonce);
-  const signed = await signOwnerText(session.owner, review, bunker);
-  const submitted = await serviceCall(() => service.submitScope(vault, authorization, signed));
-  const signature =
-    submitted.signature ?? fail({ kind: "wallet", reason: "The relay sent no scope change." });
-
-  const kept = scope.entries.filter((entry) => !edit.remove.includes(entry.name));
-  const names = [...kept.map((entry) => entry.name), ...edit.add].sort();
-  const operation = { kind: "scope", expected: { mode: edit.mode, names } } as const;
-
-  return {
-    owner,
-    ownerKind: session.owner.kind,
-    bunker,
-    vault,
-    nonce: review.nonce,
-    ownerSignature: signed.signature,
-    signature,
-    operation,
-  };
+function assertNever(value: never): never {
+  throw new Error(`unhandled scope change ${JSON.stringify(value)}`);
 }
 
-export const SCOPE_MODE_LABEL: Record<ScopeMode, string> = {
+export const SCOPE_MODE_LABEL: Record<BunkerScope["mode"], string> = {
   open: "Open",
   scoped: "Scoped",
-  narrowOnly: "Narrow only",
-  frozen: "Frozen",
 };
 
-/// The bunker's metadata, which holds the scope. It changes only through the owner's texts.
+/// The bunker's metadata, which holds the scope. It changes only through admin intents.
 export function bunkerKey(bunker: string): readonly unknown[] {
   return ["bunker", bunker];
 }
