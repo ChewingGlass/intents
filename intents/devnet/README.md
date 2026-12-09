@@ -73,15 +73,35 @@ node devnet/idls.mjs --keypair <admin>
 
 ### Bunker layout
 
-The bunker program reads only `BunkerV1` accounts. Devnet held `BunkerV2` accounts until the
-temporary `migrate_bunker` moved each one. After a deploy, check that none remains:
+The bunker program reads only bunkers at create-key addresses. Devnet holds bunkers in the layout
+before them, at `PDA["bunker", owner]`. The temporary migration instructions move each one. List
+what each old bunker and its vault hold first:
+
+```sh
+node devnet/migrate-bunkers.mjs --doppler --dry-run
+```
+
+The dry run sends nothing. It lists each old bunker, its owner kind and scope, and its vault's SOL,
+token accounts, stake accounts, authorities and Squads memberships. A token account that is frozen,
+non-transferable, paused, or under a transfer fee or a transfer hook cannot move. The migration moves
+only SOL and tokens.
+
+The admin intents publish under the registry organization `bunker`, whose authority is the bunker
+program's upgrade authority. Without `--keypair`, the script below only reports:
+
+```sh
+node devnet/bunker-organization.mjs --doppler --keypair <registry admin>
+```
+
+After a deploy, check the bunkers and the organization:
 
 ```sh
 node devnet/check-bunkers.mjs --doppler
 ```
 
-The script sends nothing. It lists each `BunkerV2`, and each `BunkerV1` that does not parse, and
-fails when it finds one.
+The script sends nothing. It fails on a `BunkerV2`, a bunker in the old layout, a `BunkerV1` that
+does not parse, an old bunker whose entries permit an admin intent that its mode did not allow, and
+a `bunker` organization that is missing or has another authority than the upgrade authority.
 
 ## Definitions
 

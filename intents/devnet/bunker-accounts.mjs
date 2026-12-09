@@ -1,0 +1,188 @@
+// The bunker accounts that the devnet migration scripts read: the old bunker layout before
+// create-key addresses, the bunker program's upgrade authority, and the `bunker` registry
+// organization. `programs/bunker/src/legacy.rs` holds the same old layout.
+
+import { createHash } from "node:crypto";
+
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC client.
+import { base58, fromBase58 } from "../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the PDA helper.
+import { findProgramAddress } from "../programs/tools/anchor-idl.mjs";
+
+// biome-ignore lint/security/noSecrets: The value is the bunker program's public address.
+export const BUNKER_PROGRAM = "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3";
+// biome-ignore lint/security/noSecrets: The value is the registry program's public address.
+export const REGISTRY_PROGRAM = "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky";
+// biome-ignore lint/security/noSecrets: The value is the upgradeable loader's public address.
+const UPGRADEABLE_LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
+export const BUNKER_ORGANIZATION = "bunker";
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest();
+export const discriminator = (name) => sha256(name).subarray(0, 8);
+export const BUNKER_V1 = discriminator("account:BunkerV1");
+export const WALLET_LOOKUP = discriminator("account:WalletLookupV1");
+const ORGANIZATION = discriminator("account:OrganizationV1");
+
+/// The old layout: the header after the discriminator, then a `u32` count and 128-byte entries.
+const OLD_HEADER_LEN = 400;
+const OLD_ENTRIES_AT = 8 + OLD_HEADER_LEN + 4;
+const OLD = { version: 8 + 32, kind: 8 + 33, bump: 8 + 322, mode: 8 + 324, age: 8 + 325 };
+const MIGRATED_TO_AT = 8 + 329;
+const ENTRY_LEN = 128;
+const ENTRY_NAME_AT = 34;
+
+export const OWNER_KINDS = ["Ed25519", "ML-DSA-44"];
+export const SCOPE_MODES = ["open", "scoped", "narrow only", "frozen"];
+
+/// The admin intents and the scope rules that name each one. These are stubs until the admin
+/// intents publish in the `bunker` organization.
+export const ADMIN_INTENTS = ["widen_scope", "narrow_scope", "set_owner", "configure"].map(
+  (instruction) => ({
+    instruction,
+    interface: `${BUNKER_ORGANIZATION}/${instruction}`,
+    implementation: `${BUNKER_ORGANIZATION}/${instruction}`,
+  })
+);
+
+/// The admin intents that each old mode allows, as the migration maps them.
+const ALLOWED_BY_MODE = {
+  open: ["widen_scope", "narrow_scope", "set_owner", "configure"],
+  scoped: ["widen_scope", "narrow_scope", "set_owner", "configure"],
+  "narrow only": ["narrow_scope", "set_owner", "configure"],
+  frozen: ["set_owner", "configure"],
+};
+
+const bunkerProgram = fromBase58(BUNKER_PROGRAM);
+export const bunkerAddress = (seeds) => base58(findProgramAddress(seeds, bunkerProgram));
+
+export function oldVault(owner) {
+  return bunkerAddress([Buffer.from("vault"), owner]);
+}
+
+export function oldLookup(vault) {
+  return bunkerAddress([Buffer.from("wallet"), fromBase58(vault)]);
+}
+
+export function ownerKeyAddress(kind, owner) {
+  return bunkerAddress([Buffer.from("owner-key"), Buffer.from([kind]), owner]);
+}
+
+function entryNames(data, count) {
+  return Array.from({ length: count }, (_, index) => {
+    const at = OLD_ENTRIES_AT + index * ENTRY_LEN;
+    const length = data[at + ENTRY_NAME_AT - 1];
+    return data.subarray(at + ENTRY_NAME_AT, at + ENTRY_NAME_AT + length).toString("utf8");
+  });
+}
+
+/// The old bunker that `data` holds at `address`, or `undefined` when it is not one. An old bunker
+/// has the length of its entries after a 400-byte header, and sits at `PDA["bunker", owner]`.
+export function oldBunker(address, data) {
+  if (data.length < OLD_ENTRIES_AT || !data.subarray(0, 8).equals(BUNKER_V1)) return undefined;
+
+  const count = data.readUInt32LE(OLD_ENTRIES_AT - 4);
+  const owner = data.subarray(8, 40);
+  if (data.length !== OLD_ENTRIES_AT + count * ENTRY_LEN || data[OLD.version] !== 1)
+    return undefined;
+  if (bunkerAddress([Buffer.from("bunker"), owner]) !== address) return undefined;
+
+  const migratedTo = data.subarray(MIGRATED_TO_AT, MIGRATED_TO_AT + 32);
+  return {
+    address,
+    owner,
+    kind: data[OLD.kind],
+    mode: SCOPE_MODES[data[OLD.mode]] ?? `unknown mode ${data[OLD.mode]}`,
+    age: data.readUInt32LE(OLD.age),
+    entries: entryNames(data, count),
+    migratedTo: migratedTo.every((byte) => byte === 0) ? undefined : base58(migratedTo),
+  };
+}
+
+/// Whether the scope rule `name` permits the admin intent `intent`.
+function permits(name, intent) {
+  const [kind, rest = ""] = name.split(/:(.*)/s);
+  const [id] = rest.split("@");
+  if (kind === "org") return rest === BUNKER_ORGANIZATION;
+  if (kind === "interface") return id === intent.interface;
+  if (kind === "impl") return id === intent.implementation;
+
+  return false;
+}
+
+/// The admin intents that an old bunker's entries permit and its old mode did not allow. The
+/// migration keeps the entries, so the new bunker would permit them.
+export function widenedAdminIntents(bunker) {
+  const allowed = ALLOWED_BY_MODE[bunker.mode] ?? [];
+  return ADMIN_INTENTS.filter(
+    (intent) =>
+      !allowed.includes(intent.instruction) &&
+      bunker.entries.some((name) => permits(name, intent))
+  ).map((intent) => intent.instruction);
+}
+
+/// The program's accounts whose data starts with `prefix`.
+export async function accountsWith(rpc, program, prefix) {
+  const filter = { memcmp: { offset: 0, bytes: base58(prefix) } };
+  const found = await rpc("getProgramAccounts", [
+    program,
+    { encoding: "base64", filters: [filter] },
+  ]);
+
+  return found.map(({ pubkey, account }) => ({
+    address: pubkey,
+    lamports: account.lamports,
+    data: Buffer.from(account.data[0], "base64"),
+  }));
+}
+
+async function accountData(rpc, address) {
+  const { value } = await rpc("getAccountInfo", [
+    address,
+    { encoding: "base64", commitment: "confirmed" },
+  ]);
+  return value && { owner: value.owner, data: Buffer.from(value.data[0], "base64") };
+}
+
+/// The upgrade authority of the bunker program, from its program data account. A program data
+/// account holds a `u32` tag, the slot, then an optional authority.
+export async function upgradeAuthority(rpc) {
+  const program = await accountData(rpc, BUNKER_PROGRAM);
+  if (program?.owner !== UPGRADEABLE_LOADER)
+    throw new Error("the bunker program is not upgradeable");
+
+  const programData = await accountData(rpc, base58(program.data.subarray(4, 36)));
+  if (programData === null || programData.data[12] !== 1)
+    throw new Error("the bunker program has no upgrade authority");
+
+  return base58(programData.data.subarray(13, 45));
+}
+
+export function organizationAddress(name) {
+  const seeds = [Buffer.from("org"), sha256(name)];
+  return base58(findProgramAddress(seeds, fromBase58(REGISTRY_PROGRAM)));
+}
+
+/// The authority of the registry organization `name`, or `undefined` when the registry holds none.
+export async function organizationAuthority(rpc, name) {
+  const account = await accountData(rpc, organizationAddress(name));
+  if (account === null) return undefined;
+  if (account.owner !== REGISTRY_PROGRAM || !account.data.subarray(0, 8).equals(ORGANIZATION))
+    throw new Error(`${organizationAddress(name)} is not a registry organization`);
+
+  return base58(account.data.subarray(8, 40));
+}
+
+/// A finding when the `bunker` organization is missing or has another authority than the bunker
+/// program's upgrade authority, else `undefined`.
+export async function organizationFinding(rpc) {
+  const [upgrade, organization] = await Promise.all([
+    upgradeAuthority(rpc),
+    organizationAuthority(rpc, BUNKER_ORGANIZATION),
+  ]);
+  if (organization === undefined)
+    return `the registry holds no organization ${BUNKER_ORGANIZATION}`;
+  if (organization !== upgrade)
+    return `the authority of ${BUNKER_ORGANIZATION} is ${organization}, not the bunker program's upgrade authority ${upgrade}`;
+
+  return undefined;
+}
