@@ -151,6 +151,16 @@ describe("PRF support", () => {
     expect(await vaultState(NAME)).toEqual({ kind: "empty" });
   });
 
+  it("reads a PRF output that arrives as an array of numbers", async () => {
+    installFakeAuthenticator({ ...PLATFORM, prfAsNumbers: true });
+
+    expect(await enroll(NAME, SEED)).toMatchObject({ kind: "enrolled" });
+
+    const unlocked = await unlock(NAME);
+    expect(unlocked.kind).toBe("unlocked");
+    if (unlocked.kind === "unlocked") expect(Array.from(unlocked.secret)).toEqual(Array.from(SEED));
+  });
+
   it("reports a missing WebAuthn API", async () => {
     vi.stubGlobal("navigator", {});
 

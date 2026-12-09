@@ -54,6 +54,18 @@ function buffer(value: unknown): Bytes | null {
   return value instanceof ArrayBuffer ? new Uint8Array(value) : null;
 }
 
+const isByte = (value: unknown): value is number =>
+  typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255;
+
+/// The spec gives the PRF output as an ArrayBuffer. The 1Password extension gives an array of numbers.
+function prfBytes(value: unknown): Bytes | null {
+  if (Array.isArray(value)) return value.every(isByte) ? Uint8Array.from(value) : null;
+  if (ArrayBuffer.isView(value))
+    return new Uint8Array(value.buffer, value.byteOffset, value.byteLength).slice();
+
+  return buffer(value);
+}
+
 function credentialId(credential: unknown): Bytes | null {
   const id = buffer(field(credential, "rawId"));
   return field(credential, "type") === "public-key" && id !== null && id.length > 0
@@ -67,7 +79,7 @@ function clientExtensionResults(credential: unknown): unknown {
 }
 
 function prfOutput(credential: unknown): PrfOutput | null {
-  const first = buffer(
+  const first = prfBytes(
     field(field(field(clientExtensionResults(credential), "prf"), "results"), "first")
   );
   return first !== null && first.length === PRF_OUTPUT_LENGTH ? first : null;

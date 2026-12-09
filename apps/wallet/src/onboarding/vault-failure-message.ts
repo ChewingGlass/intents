@@ -10,7 +10,7 @@ export function vaultFailureMessage(failure: VaultFailure): string {
     case "unsupported":
       return "This browser cannot create passkeys.";
     case "prf-unsupported":
-      return "This passkey cannot protect a key. Try a platform passkey or a security key with the hmac-secret extension.";
+      return "This passkey provider cannot protect a key, because it does not support the PRF extension. Use 1Password, a passkey on your phone, or a security key.";
     case "cancelled":
       return "The passkey prompt was cancelled. Nothing was saved.";
     case "authenticator-error":

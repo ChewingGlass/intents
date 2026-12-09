@@ -13,6 +13,8 @@ export type AuthenticatorOptions = {
   /// Leaves out `getAuthenticatorData`, as an older browser does.
   withoutAuthenticatorData?: boolean;
   attachment?: "platform" | "cross-platform";
+  /// Gives the PRF output as an array of numbers, as the 1Password extension does.
+  prfAsNumbers?: boolean;
 };
 
 type Passkey = { id: Uint8Array<ArrayBuffer>; secret: Uint8Array<ArrayBuffer> };
@@ -53,6 +55,9 @@ export function installFakeAuthenticator(options: AuthenticatorOptions) {
   let refusePrfOnGet = false;
   let answerWithOtherId = false;
 
+  const shaped = (output: ArrayBuffer) =>
+    options.prfAsNumbers ? [...new Uint8Array(output)] : output;
+
   const credential = (passkey: Passkey, extensions: object, created: boolean) => ({
     type: "public-key",
     id: "ignored",
@@ -85,7 +90,7 @@ export function installFakeAuthenticator(options: AuthenticatorOptions) {
 
     const prf =
       options.prf === "at-create"
-        ? { enabled: true, results: { first: await prfOutput(passkey.secret, salt) } }
+        ? { enabled: true, results: { first: shaped(await prfOutput(passkey.secret, salt)) } }
         : { enabled: true };
     return credential(passkey, { prf }, true);
   });
@@ -102,7 +107,7 @@ export function installFakeAuthenticator(options: AuthenticatorOptions) {
 
     return credential(
       passkey,
-      { prf: { results: { first: await prfOutput(passkey.secret, salt) } } },
+      { prf: { results: { first: shaped(await prfOutput(passkey.secret, salt)) } } },
       false
     );
   });
