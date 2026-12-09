@@ -93,8 +93,8 @@ fn documents(setup: &Setup, amount: u64, min_out: u64) -> Result<Documents, Stri
         r#"{{
   "spec": "sdp-intents@1.0",
   "kind": "intent",
-  "interface": "chewing.glass/stake.liquid@^1",
-  "implementation": "chewing.glass/splStakePool.liquid@^1",
+  "interface": "chewing.glass/stake.liquid@^2",
+  "implementation": "chewing.glass/splStakePool.liquid@^2",
   "inputs": {{ "owner": "{}", "pool": "{POOL}", "amount": "{amount}", "minOut": "{min_out}" }},
   "options": {{ "verifyIntent": false }}
 }}"#,
