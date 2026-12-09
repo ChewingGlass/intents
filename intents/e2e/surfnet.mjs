@@ -260,6 +260,14 @@ export function namedTextSigner(name) {
   return textSigner(Buffer.concat([ED25519_PKCS8_HEADER, seed]));
 }
 
+/// The signer of a keypair file in the Solana CLI's format, whose first 32 bytes are the seed. It is
+/// for a local surfnet's wallets only.
+export function keypairFileSigner(path) {
+  const seed = Buffer.from(JSON.parse(readFileSync(path, "utf8")).slice(0, 32));
+
+  return textSigner(Buffer.concat([ED25519_PKCS8_HEADER, seed]));
+}
+
 /// The ML-DSA-44 key of the BIP39 test mnemonic at the default path. It signs text, and its
 /// `publicKey` is what `register_key` stores. Anyone can sign for it, so it is a test key.
 export function mlDsa44Signer() {

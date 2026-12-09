@@ -10,7 +10,7 @@
 //! is writable only where the relay program takes a payer, so its key never reaches the intent that
 //! the program runs. The programs refuse that onchain too (`sdp-intents-inner-intent`).
 
-use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, RELAY_SHAPES};
+use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, shield_depositor, RELAY_SHAPES};
 use sdp_intents_message::WireMessage;
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
@@ -119,6 +119,24 @@ pub fn runs_only_approved_text(
     match owned {
         true => Ok(()),
         false => Err(ClientError::Relay("the transaction runs more than the owner's approved text".to_owned())),
+    }
+}
+
+/// Fails unless the transaction is one ring `shield_private` whose only co-signer is its depositor.
+/// The depositor signs the whole message itself and the ring program checks the proof onchain, so
+/// the relayer's key only pays the fee. The relay checks refuse that key as the depositor.
+pub fn runs_only_shield(transaction: &Transaction) -> Result<(), ClientError> {
+    let refused = || ClientError::Relay("the co-signed relay is no ring shield of its depositor".to_owned());
+    let instructions: Vec<&Instruction> =
+        transaction.instructions.iter().filter(|instruction| !instruction.is_budget()).collect();
+    let [shield] = instructions.as_slice() else { return Err(refused()) };
+    let depositor = shield_depositor(shield).ok_or_else(refused)?;
+    let co_signers: Vec<Address> =
+        transaction.signers().into_iter().filter(|signer| *signer != transaction.fee_payer).collect();
+
+    match co_signers == [depositor] {
+        true => Ok(()),
+        false => Err(refused()),
     }
 }
 
@@ -369,6 +387,44 @@ mod tests {
             let signature = owner.signs_open(&owner.create_key);
             let unapproved = opened(owner.address(), owner.create_key, &signature, &[]);
             assert!(checked(&unapproved, &owner.approved(&other_text)).is_err());
+        }
+    }
+
+    /// A ring shield that only its depositor co-signs passes. Another co-signer, a depositor that
+    /// does not sign, and a co-signed instruction that is no shield fail.
+    mod shield {
+        use sdp_intents_check_call::relay_payer::{PRIVATE_EARN, SHIELD_PRIVATE_DECLARED};
+
+        use super::*;
+
+        const DEPOSITOR: Address = Address([7; 32]);
+
+        fn shield(name: &str, signers: &[Address]) -> Transaction {
+            let accounts = (0..SHIELD_PRIVATE_DECLARED + 5).map(|at| match at == SHIELD_PRIVATE_DECLARED + 2 {
+                true => meta(DEPOSITOR, AccountRole::WritableSigner),
+                false => meta(Address([1; 32]), AccountRole::Writable),
+            });
+            let pool_payer = meta(FEE_PAYER, AccountRole::WritableSigner);
+            let mut accounts: Vec<AccountMeta> = accounts.collect();
+            accounts[SHIELD_PRIVATE_DECLARED] = pool_payer;
+            for (at, signer) in signers.iter().enumerate() {
+                accounts[at] = meta(*signer, AccountRole::ReadonlySigner);
+            }
+            let data = [&instruction_discriminator(name)[..], &[0; 8]].concat();
+
+            Transaction {
+                fee_payer: FEE_PAYER,
+                instructions: vec![Instruction { program: PRIVATE_EARN, accounts, data }],
+                budget: Budget::MAXIMUM,
+                priority_fee_lamports: 0,
+            }
+        }
+
+        #[test]
+        fn only_the_depositor_co_signs_a_shield() {
+            assert!(runs_only_shield(&shield("shield_private", &[])).is_ok());
+            assert!(runs_only_shield(&shield("shield_private", &[OTHER])).is_err());
+            assert!(runs_only_shield(&shield("transfer_private", &[])).is_err());
         }
     }
 }

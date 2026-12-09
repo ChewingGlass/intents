@@ -30,10 +30,16 @@ pub struct AssetAmount {
     pub amount: JsonInteger,
 }
 
+/// `depositor` is the account that a shield deposits from and that co-signs it. A relayer's key
+/// pays only the fee, so the depositor is never the fee payer.
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Action {
-    Shield(AssetAmount),
+    Shield {
+        #[serde(flatten)]
+        asset: AssetAmount,
+        depositor: String,
+    },
     Transfer {
         #[serde(flatten)]
         asset: AssetAmount,
@@ -44,7 +50,7 @@ pub enum Action {
 impl Action {
     pub fn asset(&self) -> &AssetAmount {
         match self {
-            Self::Shield(asset) | Self::Transfer { asset, .. } => asset,
+            Self::Shield { asset, .. } | Self::Transfer { asset, .. } => asset,
         }
     }
 }
