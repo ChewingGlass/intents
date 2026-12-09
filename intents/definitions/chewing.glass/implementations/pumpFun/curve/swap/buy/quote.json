@@ -1,25 +1,23 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.swap.buy.quote",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap.quote@^1",
+  "implements": "chewing.glass/token.swap.quote@^2",
   "annotations": {
     "layout": "Pump Global: initial virtual token and SOL reserves u64 at 73 and 81, fee_basis_points u64 at 105, creator_fee_basis_points u64 at 154. A bonding curve: virtual token reserves u64 at 8, virtual SOL reserves u64 at 16. Pump's fee config can add a tier fee, which the slippage covers."
   },
   "applies": [
     {
       "value": "{inputs.sell}",
-      "equals": "11111111111111111111111111111111"
+      "equals": "11111111111111111111111111111111",
+      "message": "pump.fun buys only with SOL"
     },
     {
       "account": "{inputs.buy}",
-      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-    },
-    {
-      "value": "{inputs.pool}",
-      "present": false
+      "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "message": "the token is not a pump.fun coin"
     }
   ],
   "message": "quote {outputs.minOut} of {inputs.buy} for {inputs.amount} SOL on pump.fun curve, less fees and {inputs.slippageBps} bps",

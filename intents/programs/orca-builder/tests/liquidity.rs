@@ -23,9 +23,13 @@ const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZ
 
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../target/deploy/orca_builder.so");
 const SOL_ACCOUNTS: &str = include_str!("../fixtures/sol-accounts.json");
-const SWAP_INTERFACE: &str = include_str!("../../../definitions/chewing.glass/interfaces/token/swap.json");
+const SWAP_INTERFACE: &str = include_str!("../../../fixtures/definitions/swap-1.x/interfaces/token/swap.json");
+const SWAP_QUOTE_INTERFACE: &str =
+    include_str!("../../../fixtures/definitions/swap-1.x/interfaces/token/swap/quote.json");
+const SWAP_QUOTE_IMPLEMENTATION: &str =
+    include_str!("../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/quote.json");
 const FROM_SOL_IMPLEMENTATION: &str =
-    include_str!("../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/fromSol.json");
+    include_str!("../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/fromSol.json");
 
 macro_rules! definition {
     ($kind:literal, $path:literal) => {
@@ -359,8 +363,12 @@ fn swap_sol_for_usdc(svm: &mut LiteSVM, wallets: &Wallets, amount: u64) -> Resul
              "options": {{ "verifyIntent": false }} }}"#,
         wallets.owner.pubkey()
     );
-    let documents =
-        Documents::compile(&[SWAP_INTERFACE], &[FROM_SOL_IMPLEMENTATION], &text, &wallets.fee_payer.pubkey())?;
+    let documents = Documents::compile(
+        &[SWAP_QUOTE_INTERFACE, SWAP_INTERFACE],
+        &[SWAP_QUOTE_IMPLEMENTATION, FROM_SOL_IMPLEMENTATION],
+        &text,
+        &wallets.fee_payer.pubkey(),
+    )?;
 
     land(svm, wallets, &documents)
 }

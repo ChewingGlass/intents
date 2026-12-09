@@ -50,6 +50,8 @@ sdp-intents-program-testing = { path = "../../crates/program-testing" }
 sdp-intents-registry-client = { path = "../../crates/registry-client" }
 sdp-intents-message = { path = "../../crates/message", default-features = false }
 sdp-intents-squads = { path = "../../crates/squads" }
+# Reads the version of a definition, which an intent of the tests names by its major.
+serde_json = { version = "=1.0.154", features = ["preserve_order"] }
 solana-account = "=4.7.0"
 program-builder = { path = "../program-builder", features = ["no-entrypoint"] }
 solana-sha256-hasher.workspace = true

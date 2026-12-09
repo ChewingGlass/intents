@@ -1,0 +1,17 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/orca.whirlpools.swap.route",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.swap.route@^1",
+  "annotations": {
+    "endpoint": "The service lists the Whirlpools of the two mints in both orders, prices the amount over each pool's tick arrays, and returns the pool with the most output. The devnet tree points at https://bunker.chewing.glass/api/v1/endpoints/orca/whirlpools/route."
+  },
+  "message": "Orca pool {outputs.pool} for {inputs.amount} of {inputs.sell} to {inputs.buy}, as the service prices it",
+  "recipe": {
+    "kind": "remote",
+    "url": "http://127.0.0.1:8790/v1/endpoints/orca/whirlpools/route",
+    "returns": "outputs"
+  }
+}

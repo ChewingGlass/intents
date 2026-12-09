@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/token.swap.route",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/orca.whirlpools.swap.route": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "inputs": [
+    { "name": "sell", "type": "mint" },
+    { "name": "buy", "type": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.sell}" } } }
+  ],
+  "outputs": [
+    { "name": "pool", "type": "address", "labelKind": "pool" }
+  ],
+  "display": "Route a swap of {inputs.amount} {inputs.sell} for {inputs.buy}",
+  "postConditions": []
+}

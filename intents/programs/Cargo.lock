@@ -2888,6 +2888,7 @@ dependencies = [
  "sdp-intents-render",
  "sdp-intents-spec",
  "sdp-intents-squads",
+ "serde_json",
  "solana-account",
  "solana-clock 4.0.0",
  "solana-instruction 4.0.0",

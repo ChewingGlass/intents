@@ -2,17 +2,16 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.swap.buy",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/token.swap@^1.3",
-  "reads": { "quote": "chewing.glass/pumpFun.curve.swap.buy.quote@^1.0.1" },
+  "implements": "chewing.glass/token.swap@^2",
+  "reads": { "quote": "chewing.glass/pumpFun.curve.swap.buy.quote@^2" },
   "annotations": {
     "release": "Pump buy_exact_quote_in_v3, as pump-fun/pump-public-docs of 2026-11-27 states it, checked against devnet and mainnet transactions."
   },
   "applies": [
-    { "value": "{inputs.sell}", "equals": "11111111111111111111111111111111" },
-    { "account": "{inputs.buy}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" },
-    { "value": "{inputs.pool}", "present": false }
+    { "value": "{inputs.sell}", "equals": "11111111111111111111111111111111", "message": "pump.fun buys only with SOL" },
+    { "account": "{inputs.buy}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "message": "the token is not a pump.fun coin" }
   ],
   "message": "buy at least {inputs.minOut} of {inputs.buy} for {inputs.owner} with {inputs.amount} SOL, fees included, on coin pump.fun bonding curve",
   "recipe": {

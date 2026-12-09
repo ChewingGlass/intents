@@ -10,7 +10,10 @@ use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_program_testing::{fixture_program, load_fixture_accounts, send, spl_token_account, Documents};
 use solana_address::Address;
 
-use common::{balance, prepare, token_address, Wallets, SWAP_INTERFACE, WHIRLPOOL};
+use common::{
+    balance, prepare, token_address, Wallets, SWAP_INTERFACE, SWAP_QUOTE_IMPLEMENTATION, SWAP_QUOTE_INTERFACE,
+    WHIRLPOOL,
+};
 
 const DEEP_POOL: Address = Address::from_str_const("75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE");
 const SHALLOW_POOL: Address = Address::from_str_const("5GPCnpWwoDayCP5FVCJT1cS7dePufC5FrjPTVvPoUYnm");
@@ -20,7 +23,10 @@ const SYSTEM_PROGRAM: Address = Address::from_str_const("11111111111111111111111
 const BUILDER_PROGRAM: &[u8] = include_bytes!("../../target/deploy/orca_builder.so");
 const DEEP_ACCOUNTS: &str = include_str!("../fixtures/devnet-75cF-accounts.json");
 const SHALLOW_ACCOUNTS: &str = include_str!("../fixtures/devnet-5GPC-accounts.json");
-const TO_SOL_IMPLEMENTATION: &str =
+const TO_SOL_1X: &str =
+    include_str!("../../../fixtures/definitions/swap-1.x/implementations/orca/whirlpools/swap/toSol.json");
+const SWAP_2: &str = include_str!("../../../definitions/chewing.glass/interfaces/token/swap.json");
+const TO_SOL_2: &str =
     include_str!("../../../definitions/chewing.glass/implementations/orca/whirlpools/swap/toSol.json");
 
 const SOL: u64 = 1_000_000_000;
@@ -50,39 +56,65 @@ fn setup(fixture: &str) -> Result<(LiteSVM, Wallets), String> {
     Ok((svm, wallets))
 }
 
-/// A swap of 1 USDC for at least `min_out` lamports in `pool`.
-fn usdc_for_sol(wallets: &Wallets, pool: &Address, min_out: u64) -> Result<Documents, String> {
+/// The documents of one version of the swap. The 1.x documents stay published beside 2.0.0.
+#[derive(Clone, Copy)]
+enum Version {
+    One,
+    Two,
+}
+
+/// A swap of 1 USDC for at least `min_out` lamports in `pool`. In 2.0.0 the pool is an input of
+/// the Orca implementation.
+fn usdc_for_sol(wallets: &Wallets, pool: &Address, min_out: u64, version: Version) -> Result<Documents, String> {
+    let major = match version {
+        Version::One => 1,
+        Version::Two => 2,
+    };
     let intent = format!(
         r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
-             "interface": "chewing.glass/token.swap@^1",
-             "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^1",
+             "interface": "chewing.glass/token.swap@^{major}",
+             "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^{major}",
              "inputs": {{ "owner": "{}", "sell": "{DEVNET_USDC}", "buy": "{SYSTEM_PROGRAM}", "amount": "{USDC}", "minOut": "{min_out}", "pool": "{pool}" }},
              "options": {{ "verifyIntent": false }} }}"#,
         wallets.owner.pubkey(),
     );
+    let fee_payer = wallets.fee_payer.pubkey();
 
-    Documents::compile(&[SWAP_INTERFACE], &[TO_SOL_IMPLEMENTATION], &intent, &wallets.fee_payer.pubkey())
+    match version {
+        Version::One => Documents::compile(
+            &[SWAP_QUOTE_INTERFACE, SWAP_INTERFACE],
+            &[SWAP_QUOTE_IMPLEMENTATION, TO_SOL_1X],
+            &intent,
+            &fee_payer,
+        ),
+        Version::Two => Documents::compile(&[SWAP_2], &[TO_SOL_2], &intent, &fee_payer),
+    }
 }
 
 #[test]
 fn the_deep_pool_pays_what_the_route_quotes() {
-    let (mut svm, wallets) = setup(DEEP_ACCOUNTS).unwrap();
-    let owner = wallets.owner.pubkey();
-    let plan = prepare(&svm, &usdc_for_sol(&wallets, &DEEP_POOL, USDC_FOR_SOL_IN_75CF).unwrap()).unwrap().plan;
+    for version in [Version::One, Version::Two] {
+        let (mut svm, wallets) = setup(DEEP_ACCOUNTS).unwrap();
+        let owner = wallets.owner.pubkey();
+        let documents = usdc_for_sol(&wallets, &DEEP_POOL, USDC_FOR_SOL_IN_75CF, version).unwrap();
+        let plan = prepare(&svm, &documents).unwrap().plan;
 
-    send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
+        send(&mut svm, &plan, &[&wallets.fee_payer, &wallets.owner]).unwrap();
 
-    let lamports = svm.get_account(&owner).map_or(0, |account| account.lamports);
-    assert_eq!(lamports, OWNER_FLOAT + USDC_FOR_SOL_IN_75CF);
-    assert_eq!(balance(&svm, &owner, &DEVNET_USDC).unwrap(), 0);
+        let lamports = svm.get_account(&owner).map_or(0, |account| account.lamports);
+        assert_eq!(lamports, OWNER_FLOAT + USDC_FOR_SOL_IN_75CF);
+        assert_eq!(balance(&svm, &owner, &DEVNET_USDC).unwrap(), 0);
+    }
 }
 
 #[test]
 fn the_shallow_pool_fails_the_deep_pools_quote() {
-    let (svm, wallets) = setup(SHALLOW_ACCOUNTS).unwrap();
+    for version in [Version::One, Version::Two] {
+        let (svm, wallets) = setup(SHALLOW_ACCOUNTS).unwrap();
 
-    let result = prepare(&svm, &usdc_for_sol(&wallets, &SHALLOW_POOL, USDC_FOR_SOL_IN_75CF).unwrap());
-    let error = format!("{:?}", result.err());
+        let result = prepare(&svm, &usdc_for_sol(&wallets, &SHALLOW_POOL, USDC_FOR_SOL_IN_75CF, version).unwrap());
+        let error = format!("{:?}", result.err());
 
-    assert!(error.contains(&format!("Custom({AMOUNT_OUT_BELOW_MINIMUM})")), "{error}");
+        assert!(error.contains(&format!("Custom({AMOUNT_OUT_BELOW_MINIMUM})")), "{error}");
+    }
 }
