@@ -20,7 +20,7 @@ export function vaultFailureMessage(failure: VaultFailure): string {
     case "decryption-failed":
       return "The passkey did not unlock the stored key.";
     case "already-enrolled":
-      return "This browser already holds a key.";
+      return "This browser already holds a key. Go back to the wallets and choose Post-quantum key under Connect wallet.";
     case "not-enrolled":
       return "This browser holds no key.";
     case "corrupt-record":

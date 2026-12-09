@@ -314,15 +314,15 @@ describe("the restore flow", () => {
     );
   });
 
-  it("derives the key of the words, enrolls a passkey and drops the words", async () => {
-    renderOnboarding();
+  it("derives the key of the words, enrolls a passkey, drops the words and opens the bunker", async () => {
+    const onClose = renderOnboarding();
     click("Restore");
     type(`  ${TEST_MNEMONIC.replaceAll(" ", "\n")}  `);
 
     click("Continue");
     expect(screen.queryByRole("textbox")).toBeNull();
     click("Create passkey");
-    await screen.findByText("Your key is restored");
+    await screen.findByText("Open your bunker");
 
     expect(Array.from(vault.enrolledSeeds[0] ?? [])).toEqual(
       Array.from(derive(TEST_MNEMONIC, "ML-DSA-44", DEFAULT_DERIVATION_PATH))
@@ -336,5 +336,12 @@ describe("the restore flow", () => {
           .map((wallet) => wallet.name)
       ).toContain(OWNER_WALLET_NAME)
     );
+
+    click("Open bunker");
+    await screen.findByRole("button", { name: "Go to your bunker" });
+    expect(chain.opens).toBe(1);
+
+    click("Go to your bunker");
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

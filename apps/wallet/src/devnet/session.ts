@@ -2,14 +2,17 @@
 // texts. The page holds no key. Kora pays each network fee, and the vault pays the relay's fee and
 // the rent of what a text creates, so setup puts a little SOL in the vault.
 
+import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
+
 import {
   openFromWallet,
   openThroughRelay,
   type RelayedBunker,
   servedBunker,
 } from "@/devnet/bunker";
-import { describeUnknown } from "@/devnet/errors";
+import { describeUnknown, fail } from "@/devnet/errors";
 import { forgetKeyPair } from "@/devnet/kept-keys";
+import { mlDsa44KeyRegistered } from "@/devnet/ml-dsa-44-key-account";
 import type { OwnerSigner } from "@/devnet/owner";
 import { lamports, sleep } from "@/devnet/rpc";
 
@@ -51,9 +54,18 @@ const FUNDS_POLL_MS = 3000;
 /// The key of the page's former fee payer. Kora pays every fee now.
 const FORMER_FEE_PAYER = "fee-payer";
 
-/// The wallet plugin connects the owner before this runs, so the first step is already done.
+/// The wallet plugin connects the owner before this runs, so the first step is already done. Only
+/// onboarding registers an ML-DSA-44 key. Without its key account, the verifier reads the owner as
+/// Ed25519 and refuses every signature.
 export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promise<Session> {
   void forgetKeyPair(FORMER_FEE_PAYER);
+
+  if (owner.kind === OWNER_ML_DSA_44 && !(await mlDsa44KeyRegistered(owner.address))) {
+    fail({
+      kind: "wallet",
+      reason: `${owner.wallet.name} has no registered key on devnet. Restore it from its 24 words to register the key and open its bunker.`,
+    });
+  }
 
   hooks.onStep(1);
   const served = await servedBunker(owner.address);

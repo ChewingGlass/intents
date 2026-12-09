@@ -1,6 +1,4 @@
-import { RiCheckboxCircleFill } from "@remixicon/react";
 import { isValidMnemonic, type Mnemonic, parseMnemonic } from "@sdp/owner-keys/mnemonic";
-import { Alert } from "@solana/ui/alert";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { Field } from "@solana/ui/field";
@@ -8,27 +6,31 @@ import { Steps } from "@solana/ui/steps";
 import { Textarea } from "@solana/ui/textarea";
 import { useState } from "react";
 
+import { OpenBunker } from "@/onboarding/OpenBunker";
 import type { OwnerKeyEnrolled } from "@/onboarding/owner-key";
 import { PasskeyStep } from "@/onboarding/PasskeyStep";
-import { SyncCaveat } from "@/onboarding/SyncCaveat";
 
-const STEPS = ["Recovery phrase", "Passkey"];
+const STEPS = ["Recovery phrase", "Passkey", "Bunker"];
 const WORD_COUNT = 24;
 
 type Phase =
   | { kind: "phrase" }
   | { kind: "passkey"; mnemonic: Mnemonic }
-  | { kind: "restored"; enrolled: OwnerKeyEnrolled };
+  | { kind: "bunker"; enrolled: OwnerKeyEnrolled };
+
+const stepOf = (phase: Phase): number =>
+  phase.kind === "phrase" ? 0 : phase.kind === "passkey" ? 1 : 2;
 
 const wordsIn = (text: string): number => text.trim().split(/\s+/).filter(Boolean).length;
 
-/// Restores a key from its words. The words leave the page state once the passkey step ends.
+/// Restores a key from its words, then opens or reconnects its bunker. The words leave the page
+/// state once the passkey step ends.
 export function RestoreFlow({ onDone }: { onDone: () => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: "phrase" });
 
   return (
     <div className="flex flex-col gap-xl">
-      <Steps.Root value={phase.kind === "phrase" ? 0 : 1} aria-label="Restore a post-quantum key">
+      <Steps.Root value={stepOf(phase)} aria-label="Restore a post-quantum key">
         <Steps.List>
           {STEPS.map((title) => (
             <Steps.Item key={title}>
@@ -44,24 +46,10 @@ export function RestoreFlow({ onDone }: { onDone: () => void }) {
       {phase.kind === "passkey" && (
         <PasskeyStep
           mnemonic={phase.mnemonic}
-          onEnrolled={(enrolled) => setPhase({ kind: "restored", enrolled })}
+          onEnrolled={(enrolled) => setPhase({ kind: "bunker", enrolled })}
         />
       )}
-      {phase.kind === "restored" && (
-        <div className="flex flex-col gap-md">
-          <Alert.Root tone="success">
-            <RiCheckboxCircleFill aria-hidden />
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <Alert.Title>Your key is restored</Alert.Title>
-              <Alert.Description>It appears in the wallet list.</Alert.Description>
-            </div>
-          </Alert.Root>
-          <SyncCaveat sync={phase.enrolled.sync} />
-          <Button className="self-start" onClick={onDone}>
-            Done
-          </Button>
-        </div>
-      )}
+      {phase.kind === "bunker" && <OpenBunker enrolled={phase.enrolled} onDone={onDone} />}
     </div>
   );
 }
