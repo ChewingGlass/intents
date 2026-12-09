@@ -1,9 +1,17 @@
 // The owner's signature of a bunker's text, from what a wallet's `solana:signMessage` returned.
 
-import { type Verifier, VerifyError } from "@sdp/intents-verifier";
+import { type OwnerKey, type Verifier, VerifyError } from "@sdp/intents-verifier";
 
 import { base58 } from "#/encoding";
 import type { SignedText } from "#/service";
+
+/// The `owner_kind` byte of an Ed25519 owner, whose identity is its key.
+export const OWNER_ED25519 = 0;
+
+/// The Ed25519 owner whose key is `address`.
+export function ed25519Owner(address: string): OwnerKey {
+  return { kind: OWNER_ED25519, address, storedKey: null };
+}
 
 /// What `solana:signMessage` returns: the signature, and the bytes that the wallet signed. A wallet
 /// that signs for a Ledger signs a Solana off-chain message around the message. A wallet that
@@ -31,21 +39,25 @@ export function readWalletSignature(
 }
 
 /// The owner's signature of `text`, read from what the wallet signed. The wallet signed the text, or
-/// an off-chain message of it that names the owner, and the signature verifies over those bytes.
-/// The error of any other answer names what the wallet signed.
+/// an off-chain message of it that names the owner, and the signature verifies over those bytes
+/// with the scheme of `owner.kind`. The error of any other answer names what the wallet signed.
 export async function ownerSignature(
   verifier: Verifier,
   wallet: string,
-  account: { address: string; publicKey: Uint8Array },
+  owner: OwnerKey,
   text: string,
   signed: WalletSignature
 ): Promise<SignedText> {
   try {
-    const checked = await verifier.ownerSignature(account, text, signed);
+    const checked = await verifier.ownerSignature(owner, text, signed);
 
     return { signature: base58(checked.signature), signedForm: checked.signedForm };
   } catch (error) {
-    if (!(error instanceof VerifyError) || error.code !== "signedMessage") throw error;
+    if (
+      !(error instanceof VerifyError) ||
+      (error.code !== "signedMessage" && error.code !== "unknownOwnerKind")
+    )
+      throw error;
 
     throw new Error(`${wallet} signed ${error.message}, so the page does not send it`);
   }

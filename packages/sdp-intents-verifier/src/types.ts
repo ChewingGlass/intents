@@ -72,6 +72,29 @@ export interface OwnerSignature {
   readonly hardwareReadable: boolean;
 }
 
+/// The owner as a bunker records it: the `owner_kind` byte, and `address`, the base58 of the 32
+/// bytes in `BunkerV2.owner`. A stored-key scheme records a hash of its key there, so `storedKey`
+/// then holds the key from the bunker's key account. It is `null` for a scheme whose identity is
+/// its key, such as Ed25519.
+export interface OwnerKey {
+  readonly kind: number;
+  readonly address: string;
+  readonly storedKey: StoredOwnerKey | null;
+}
+
+/// The public key of a stored-key scheme, as the bunker's key account holds it.
+export interface StoredOwnerKey {
+  readonly publicKey: Uint8Array;
+}
+
+/// Why the module refused an owner's signature. `unknownOwnerKind` names a kind that no scheme in
+/// the module checks.
+export type OwnerSignatureRefusal = "unknownOwnerKind" | "wrongOwnerSignature";
+
+export type OwnerSignatureCheck =
+  | { readonly kind: "verified" }
+  | { readonly kind: OwnerSignatureRefusal; readonly message: string };
+
 export interface BunkerText {
   owner: string;
   signature: string;

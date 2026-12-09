@@ -35,6 +35,7 @@ mod input;
 mod landed;
 mod operation_review;
 mod owner_review;
+mod owner_signature;
 mod registry_interface;
 mod registry_review;
 mod relay;
@@ -46,8 +47,8 @@ mod tests;
 mod verification;
 
 pub use abi::{
-    bunker, bunker_relay, input, landed, output, owner_messages, owner_review, registry_interface, signed_message,
-    signing_review, verify,
+    bunker, bunker_relay, input, landed, output, owner_messages, owner_review, owner_signature, registry_interface,
+    signed_message, signing_review, verify,
 };
 pub use input::{Input, InputError};
 pub use verification::{step, Step, StepError};
