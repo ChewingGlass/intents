@@ -1,6 +1,5 @@
 // Run against the playground service with local Kora enabled. The owner signs text only.
 
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import {
   call,
@@ -16,8 +15,11 @@ import {
   tokenAmount,
 } from "./surfnet.mjs";
 
-const registryIdl = JSON.parse(readFileSync(new URL("../programs/target/idl/registry.json", import.meta.url), "utf8"));
-const AUTHORIZATION_ERROR = `0x${registryIdl.errors.find((error) => error.name === "WrongAuthorization").code.toString(16)}`;
+const bunkerIdl = JSON.parse(readFileSync(new URL("../programs/target/idl/bunker.json", import.meta.url), "utf8"));
+const AUTHORIZATION_ERROR = `0x${bunkerIdl.errors.find((error) => error.name === "WrongSignature").code.toString(16)}`;
+// A paid `execute` holds its discriminator, the fee option and the fee, then the invocation's length.
+const FEE_AT = 9;
+const INVOCATION_AT = 17;
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = process.argv[3] ?? "http://127.0.0.1:8787";
@@ -93,8 +95,8 @@ async function prepare(edit = () => {}, source = request, renderText = (text) =>
 function compactCheck(call) {
   const execute = call.instructions.at(-1);
   const data = Buffer.from(execute.data, "base64");
-  const length = data.readUInt32LE(16);
-  const encoded = data.subarray(20, 20 + length);
+  const length = data.readUInt32LE(INVOCATION_AT);
+  const encoded = data.subarray(INVOCATION_AT + 4, INVOCATION_AT + 4 + length);
   const firstAccount = execute.accounts[5].address === SYSTEM ? 6 : 9;
   const accounts = execute.accounts.slice(firstAccount).map((account) => Buffer.from(fromBase58(account.address)));
   const chunks = [];
@@ -140,7 +142,7 @@ function setRentCap(call, amount) {
   const length = Buffer.alloc(4);
   length.writeUInt32LE(encoded.length);
   compact.execute.data = Buffer.concat([
-    compact.data.subarray(0, 16), length, encoded, compact.data.subarray(20 + compact.length),
+    compact.data.subarray(0, INVOCATION_AT), length, encoded, compact.data.subarray(INVOCATION_AT + 4 + compact.length),
   ]).toString("base64");
 }
 
@@ -281,7 +283,7 @@ await refused("a changed fee fails", async () =>
     await prepare((call) => {
       const execute = call.instructions.at(-1);
       const data = Buffer.from(execute.data, "base64");
-      data.writeBigUInt64LE(BigInt(fee.amount) + 1n, 8);
+      data.writeBigUInt64LE(BigInt(fee.amount) + 1n, FEE_AT);
       execute.data = data.toString("base64");
     })
   )
@@ -313,7 +315,7 @@ await refused("the program rejects an unsupported compact format", async () =>
   koraDirect(await prepare((call) => {
     const execute = call.instructions.at(-1);
     const data = Buffer.from(execute.data, "base64");
-    data[20] = 2;
+    data[INVOCATION_AT + 4] = 2;
     execute.data = data.toString("base64");
   }))
 );
@@ -322,7 +324,7 @@ await refused("the program rejects a changed fee even without the gateway", asyn
     await prepare((call) => {
       const execute = call.instructions.at(-1);
       const data = Buffer.from(execute.data, "base64");
-      data.writeBigUInt64LE(BigInt(fee.amount) + 1n, 8);
+      data.writeBigUInt64LE(BigInt(fee.amount) + 1n, FEE_AT);
       execute.data = data.toString("base64");
     })
   )
@@ -332,8 +334,7 @@ await refused("the fee clause cannot authorize an unpaid execute", async () =>
     await prepare((call) => {
       const execute = call.instructions.at(-1);
       const data = Buffer.from(execute.data, "base64");
-      const discriminator = createHash("sha256").update("global:execute_compact").digest().subarray(0, 8);
-      execute.data = Buffer.concat([discriminator, data.subarray(16)]).toString("base64");
+      execute.data = Buffer.concat([data.subarray(0, 8), Buffer.from([0]), data.subarray(INVOCATION_AT)]).toString("base64");
       execute.accounts.splice(4, fee.mint === SYSTEM ? 2 : 5);
     })
   )

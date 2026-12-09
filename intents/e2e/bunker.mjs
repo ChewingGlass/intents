@@ -83,8 +83,9 @@ async function send(options) {
   return deliver(await sign(options));
 }
 
-/// The registry rejects a signature that does not match the canonical message.
-const WRONG_AUTHORIZATION = "0x17af";
+/// The bunker rejects a signature that does not match the text that the registry renders
+/// (`BunkerError::WrongSignature`, 6002).
+const WRONG_SIGNATURE = "0x1772";
 /// The bunker refuses a text whose lane already moved past its nonce.
 const STALE_NONCE = "0x1774";
 
@@ -106,7 +107,7 @@ const other = await send({ edit: (call) => ({ ...call, text: call.text.replace("
   () => "",
   (error) => error.message,
 );
-expect(other.includes(WRONG_AUTHORIZATION), "text that the registry did not render fails with WrongAuthorization");
+expect(other.includes(WRONG_SIGNATURE), "text that the registry did not render fails with WrongSignature");
 
 console.log("the bunker refuses a replay");
 const replayed = await send({ started: first.started, edit: (call) => ({ ...call, computeUnitLimit: call.computeUnitLimit + 1, instructions: call.instructions.slice(-1) }) }).then(
@@ -151,7 +152,7 @@ const otherEnveloped = await send({ envelope: 0, edit: (call) => ({ ...call, tex
   () => "",
   (error) => error.message,
 );
-expect(otherEnveloped.includes(WRONG_AUTHORIZATION), "an off-chain message of other text fails with WrongAuthorization");
+expect(otherEnveloped.includes(WRONG_SIGNATURE), "an off-chain message of other text fails with WrongSignature");
 
 console.log("the vault labels USDC and bob by intent, and the next text prints the labels");
 const waiting = await sign({ lane: 1 });

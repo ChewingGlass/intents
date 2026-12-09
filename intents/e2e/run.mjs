@@ -355,7 +355,7 @@ async function run(name, request, signers, reviewer) {
   );
   expect(remote.matches && remote.unverified.length === 0, `${name}: the service's verifier proves it too`);
 
-  // No `verify_intent` proves a provider's transaction. Only a new plan of its request checks it.
+  // No `begin_intent` proves a provider's transaction. Only a new plan of its request checks it.
   if (presigned.length === 0) {
     expect(await typescriptProves(compiled, plan), `${name}: the TypeScript verifier proves it too`);
   }
@@ -722,8 +722,8 @@ const FLOWS = {
       (error) => error.message,
     );
     await fetch("http://127.0.0.1:8791/mode", { method: "POST", body: JSON.stringify({ malicious: false }) });
-    // The segment's `assert_intent` fails in the planner's simulation, as it would onchain.
-    const assertionFailed = refused?.includes("assert_intent: a postcondition does not hold") === true;
+    // The segment's `end_intent` fails in the planner's simulation, as it would onchain.
+    const assertionFailed = refused?.includes("end_intent: a postcondition does not hold") === true;
     expect(assertionFailed || refused?.includes("breaks a guarantee") === true, "the service refuses it: the assertions fail");
   },
   async hastra({ sender, receiver, payer, authority }) {
@@ -915,12 +915,12 @@ const FLOWS = {
     const shielded = signing.next.steps[0];
     expect(
       shielded.message.includes("Checked: guarantees, programs\nBuilder: private spend"),
-      "the shielded spend runs with verify_intent and the assertions",
+      "the shielded spend runs with begin_intent and the assertions",
     );
     expect(await typescriptProves(shielded.transaction.messageBytes, shielded), "the verifier proves the spend's message");
     const amount = new Uint8Array(new BigUint64Array([250_000_000n]).buffer);
     const onchain = Buffer.from(shielded.transaction.messageBytes, "base64");
-    expect(!onchain.includes(Buffer.from(amount)), "the transaction holds no private amount: verify_intent gets the intent with it blanked");
+    expect(!onchain.includes(Buffer.from(amount)), "the transaction holds no private amount: begin_intent gets the intent with it blanked");
 
     const unasserted = await service(
       "/v1/intents",
@@ -929,7 +929,7 @@ const FLOWS = {
       () => undefined,
       (error) => error.message,
     );
-    expect(unasserted?.includes("needs `assertions`") === true, "a shielded spend with verify_intent needs the assertions");
+    expect(unasserted?.includes("needs `assertions`") === true, "a shielded spend with begin_intent needs the assertions");
 
     const transferred = await runFlow(signing);
     expect(transferred.answer.next.kind === "done", `the transfer is done: ${transferred.answer.next.message}`);

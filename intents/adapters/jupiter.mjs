@@ -1,6 +1,6 @@
 // The Jupiter swap wrapper: an endpoint for remote recipes (DESIGN.md, 4.16) that asks Jupiter's
 // public API for a route. Neither the service nor the signer trusts it. The planner simulates what
-// it returns, and the registry's `assert_intent` checks the intent's postconditions onchain.
+// it returns, and the registry's `end_intent` checks the intent's postconditions onchain.
 //
 //   node adapters/jupiter.mjs            listens on 127.0.0.1:8791
 //
