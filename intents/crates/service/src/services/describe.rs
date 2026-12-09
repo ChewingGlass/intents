@@ -109,6 +109,7 @@ pub fn unmet_text(kind: AppliesKind, input: &str, implementation: &str) -> Strin
         AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
             format!("the {input} is not an account that {implementation} takes")
         }
+        AppliesKind::OptionEquals => format!("the {input} names another authority than {implementation} takes"),
         AppliesKind::InputPresent => format!("{implementation} needs the {input}"),
         AppliesKind::InputAbsent => format!("{implementation} takes no {input}"),
         AppliesKind::InputEquals | AppliesKind::InputNotEquals => {
