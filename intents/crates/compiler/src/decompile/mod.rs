@@ -31,6 +31,7 @@ mod interface;
 mod json;
 mod landed;
 mod names;
+mod own_inputs;
 mod post_condition;
 mod programs;
 mod recipe;

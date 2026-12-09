@@ -74,7 +74,9 @@ pub fn check(catalog: &Catalog, definition: &str) -> Result<(), String> {
     }
 
     let applies = source.get("applies").and_then(Json::as_array).map(Vec::as_slice).unwrap_or_default();
-    let sample = Sample { implementation: format!("{id}@{version}"), interface: &implements, view: &view, applies };
+    let implementation = format!("{id}@{version}");
+    let own_inputs = own_inputs(catalog, &implementation)?;
+    let sample = Sample { implementation, interface: &implements, view: &view, applies, own_inputs };
 
     (0..SAMPLES).try_for_each(|seed| sample.check(catalog, &mut Random(seed)))
 }
@@ -86,6 +88,30 @@ struct Sample<'s> {
     view: &'s Interface<'s>,
     /// The implementation's `applies` checks, which a sample keeps so that its intent binds.
     applies: &'s [Json],
+    own_inputs: Vec<OwnInput>,
+}
+
+/// An input that the implementation declares (spec 1.14). It is optional.
+struct OwnInput {
+    name: String,
+    value_type: ValueType,
+}
+
+fn own_inputs(catalog: &Catalog, implementation: &str) -> Result<Vec<OwnInput>, String> {
+    let range = IdRange::parse(implementation).map_err(|error| error.to_string())?;
+    let Some(compiled) = catalog.implementation(&range) else { return Ok(Vec::new()) };
+    let view = sdp_intents_spec::Implementation::parse(&compiled.bytes).map_err(|error| error.to_string())?;
+    let inputs = view.implementation_inputs().map_err(|error| error.to_string())?;
+
+    inputs
+        .iter()
+        .map(|input| {
+            let name = view.text(input.name).map_err(|error| error.to_string())?;
+            let value_type = input.value_type().map_err(|error| error.to_string())?;
+
+            Ok(OwnInput { name: String::from_utf8_lossy(name).into_owned(), value_type })
+        })
+        .collect()
 }
 
 impl Sample<'_> {
@@ -137,6 +163,15 @@ impl Sample<'_> {
                 Ok((String::from_utf8_lossy(name).into_owned(), value))
             })
             .collect::<Result<Map<String, Json>, String>>()?;
+        let own = self.own_inputs.iter().map(|input| {
+            let value = match random.below(3) {
+                0 => Json::Null,
+                _ => sample_json(input.value_type, random, book),
+            };
+
+            (input.name.clone(), value)
+        });
+        let inputs: Map<String, Json> = inputs.into_iter().chain(own.collect::<Vec<_>>()).collect();
         let inputs = self.applies.iter().fold(inputs, kept);
 
         Ok(json!({

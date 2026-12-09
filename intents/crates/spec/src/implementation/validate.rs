@@ -293,6 +293,10 @@ fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<
         return Err(SpecError::BadCode);
     }
 
+    if kind == AppliesKind::OptionEquals && spec_minor < crate::OPTION_EQUALS_MINOR {
+        return Err(SpecError::BadCode);
+    }
+
     match kind {
         AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
             counts.check_value(value)?;
@@ -307,6 +311,11 @@ fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<
         }
         AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast | AppliesKind::InputAtMost => {
             check_input(counts, value)
+        }
+        AppliesKind::OptionEquals => {
+            counts.check_value(value)?;
+            check_index(applies.owner, counts.addresses)?;
+            check_input(counts, applies.option_equals()?.input)
         }
     }
 }

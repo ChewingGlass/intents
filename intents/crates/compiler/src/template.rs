@@ -93,8 +93,7 @@ mod tests {
             name: name.to_owned(),
             shape: Shape { value_type: ValueType { base: BaseType::Address, array: false }, optional: false },
         };
-        let schema =
-            Schema { inputs: vec![field("from"), field("to")], outputs: Vec::new(), landed: Vec::new(), read: false };
+        let schema = Schema { inputs: vec![field("from"), field("to")], ..Schema::default() };
         let names = Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false });
         let mut sink = Sink::default();
 
@@ -114,8 +113,7 @@ mod tests {
             name: "transaction".to_owned(),
             shape: Shape { value_type: ValueType { base: BaseType::StatedIntent, array: false }, optional: false },
         };
-        let schema =
-            Schema { inputs: vec![address("to"), stated], outputs: Vec::new(), landed: Vec::new(), read: false };
+        let schema = Schema { inputs: vec![address("to"), stated], ..Schema::default() };
         let names = Names::new(&schema, &[], Allowed { payers: false, accounts: false, builder: false });
         let mut sink = Sink::default();
         let value = json!(template);
