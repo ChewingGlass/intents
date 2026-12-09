@@ -5,7 +5,7 @@ import type { Scope } from "#/context";
 import type { Multisig } from "#/model/wallet";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
-import { testContext } from "#/test/definitions";
+import { definition, OFFERED, testContext } from "#/test/definitions";
 import { BOB, SOL, VAULT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 
@@ -23,6 +23,64 @@ const TEAM: Multisig = {
 };
 
 describe("parse", () => {
+  it("takes a unit word after an amount whose interface names its mint", () => {
+    const liquid = definition("chewing.glass/stake.liquid");
+    const named = {
+      ...liquid,
+      inputs: liquid.inputs.map((input) =>
+        input.name === "amount" ? { ...input, display: { amount: { mint: SOL.mint } } } : input
+      ),
+    };
+    const offered = {
+      ...OFFERED,
+      definitions: new Map([...OFFERED.definitions, [named.id, named]]),
+    };
+    const context = testContext({}, { kind: "wallet" }, new Map(), [], offered);
+    const read = (text: string) => parse(wordsOf(text), context);
+
+    expect(read("liquid stake 0.01 sol in jito").values).toMatchObject({
+      amount: "0.01",
+      pool: "Jito",
+    });
+    expect(checked(read("liquid stake 0.01 sol in jito"), context).problems).toEqual({});
+    expect(checked(read("liquid stake 0.01 usdc in jito"), context).problems).toEqual({
+      amount: "the amount is in SOL, not usdc",
+    });
+    expect(checked(read("liquid stake 2 in jito"), context).problems).toEqual({
+      amount: "more than the 1.5 SOL held",
+    });
+  });
+
+  it("takes a filler's synonym, as in swap 1 sol to usdc", () => {
+    expect(read("swap 1 sol to usdc").values).toMatchObject({ sell: "SOL", buy: "USDC" });
+    expect(read("deposit 1 sol in kamino lend sol").values.vault).toBe("Kamino Lend SOL");
+  });
+
+  it("keeps a filler that the display writes over a synonym of another filler", () => {
+    const moved = {
+      ...definition("chewing.glass/token.transfer"),
+      id: "chewing.glass/token.move",
+      display: "Move {inputs.amount} for {inputs.mint} to {inputs.to}",
+    };
+    const offered = {
+      ...OFFERED,
+      definitions: new Map([...OFFERED.definitions, [moved.id, moved]]),
+    };
+    const context = testContext({}, { kind: "wallet" }, new Map(), [], offered);
+    const parsed = parse(wordsOf(`move 1 to ${BOB}`), context);
+
+    expect(parsed.action?.id).toBe(moved.id);
+    expect(parsed.values).toMatchObject({ amount: "1", to: BOB });
+    expect(parsed.values.mint ?? "").toBe("");
+  });
+
+  it("reads a shared verb as the action whose words fill the most slots", () => {
+    expect(read(`label ${BOB} as bob`).action?.id).toBe("chewing.glass/labels.add");
+    const registry = read(`label ${BOB} as bob of kinds wallet in list assets of chewing.glass`);
+    expect(registry.action?.id).toBe("chewing.glass/registry.addLabels");
+    expect(registry.values.organization).toBe("chewing.glass");
+  });
+
   it("keeps a mint that the vault does not hold in its own slot", () => {
     const solOnly = testContext({ holdings: [{ ...SOL, amount: 2, units: "2000000000" }] });
     const parsed = parse(wordsOf("swap 1 usdc for sol"), solOnly);

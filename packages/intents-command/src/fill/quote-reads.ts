@@ -7,7 +7,7 @@ import { isReadAmount } from "@sdp/intents-client/service";
 import type { CommandContext } from "#/context";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
-import { type Input, referencedInput, roleOf } from "#/model/inputs";
+import { type Input, referencedInput, referencedOutput, roleOf } from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -52,17 +52,25 @@ function quotedInputs(parsed: Parsed): QuotedInput[] {
   });
 }
 
-/// The decimals of an amount that the quote reports in base units only, from its mint's input.
+/// The decimals of an amount that the quote reports in base units only, from its mint's input, or
+/// from an output that the quote reports, such as a stake pool's mint. The wallet reads the decimals
+/// of that mint itself.
 async function unitDecimals(
   input: Input,
-  inputs: Record<string, unknown>,
+  known: { inputs: Record<string, unknown>; outputs: Record<string, unknown> },
   service: CommandService
 ): Promise<number | null> {
   const unit = input.display?.amount;
   if (unit === undefined || !("mint" in unit)) return null;
 
   const reference = referencedInput(unit.mint);
-  const mint = reference === null ? unit.mint : inputs[reference];
+  const output = referencedOutput(unit.mint);
+  const mint =
+    reference !== null
+      ? known.inputs[reference]
+      : output !== null
+        ? known.outputs[output]
+        : unit.mint;
   return typeof mint === "string" ? service.mintDecimals(mint) : null;
 }
 
@@ -70,7 +78,7 @@ async function unitDecimals(
 async function quotedValue(
   quoted: QuotedInput,
   value: unknown,
-  inputs: Record<string, unknown>,
+  known: { inputs: Record<string, unknown>; outputs: Record<string, unknown> },
   service: CommandService
 ): Promise<Pick<Extract<Quote, { kind: "quoted" }>, "text" | "decimals"> | null> {
   const amount = quoted.option.slot.type.kind === "amount";
@@ -82,7 +90,7 @@ async function quotedValue(
   if (typeof value !== "string" && typeof value !== "number") return null;
   if (!amount) return { text: String(value), decimals: null };
 
-  const decimals = await unitDecimals(quoted.input, inputs, service);
+  const decimals = await unitDecimals(quoted.input, known, service);
   return decimals === null ? null : { text: unitsText(BigInt(value), decimals), decimals };
 }
 
@@ -98,7 +106,8 @@ async function quoteOf(
   if ("error" in outcome)
     return { kind: "failed", message: `the ${quoted.read} read failed: ${outcome.error}` };
 
-  const value = await quotedValue(quoted, outcome.outputs[quoted.output], inputs, context.service);
+  const known = { inputs, outputs: outcome.outputs };
+  const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context.service);
   if (value === null)
     return { kind: "failed", message: `the ${quoted.read} read gave no ${quoted.output}` };
 

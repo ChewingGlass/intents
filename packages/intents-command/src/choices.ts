@@ -85,9 +85,11 @@ function unique(choices: Choice[]): Choice[] {
 }
 
 /// Every mint the page can name: the acting holdings, the live entries of the slot's kind, such as
-/// held positions, and the organization's mints.
+/// held positions, and the organization's mints. A slot of another kind than a plain mint, such as
+/// a liquidity position, takes no plain holding.
 export function knownMints(slot: SlotContext, kind: string | null): Choice[] {
-  const held = slot.acting.holdings.map(holdingChoice);
+  const plain = kind === null || kind === "mint";
+  const held = plain ? slot.acting.holdings.map(holdingChoice) : [];
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
   return unique([...held, ...live, ...listEntries(slot, kind ?? "mint").map(listChoice)]);
 }
@@ -99,32 +101,45 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
     : knownMints(slot, kind);
 }
 
+/// The acting address comes last and says so, because a command seldom sends to its own vault.
 function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
+  const own = (address: string) => address === slot.acting.address;
   const book = slot.context.wallet.book
     .filter((entry) => kind === null || entry.kind === kind)
     .map((entry) => ({
       key: entry.name,
       names: [entry.address],
       label: entry.name,
-      detail: short(entry.address),
+      detail: own(entry.address) ? `this vault · ${short(entry.address)}` : short(entry.address),
       value: entry.address,
     }));
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
+  const all = unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
 
-  return unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
+  return [
+    ...all.filter((choice) => !own(choice.value)),
+    ...all.filter((choice) => own(choice.value)),
+  ];
+}
+
+/// The mint of an amount: the mint that the interface names, or the one that the slot of its mint or
+/// a lookup names.
+export function amountMint(step: SlotStep, slot: SlotContext): string | undefined {
+  const unit = step.type.unit;
+  if (unit === null || !("mint" in unit)) return undefined;
+
+  if (isAddress(unit.mint)) return unit.mint;
+
+  const input = referencedInput(unit.mint);
+  const typed = input === null ? "" : (slot.values[input] ?? "");
+  return input === null || typed === ""
+    ? lookedUp(slot, unit.mint)
+    : resolvedValue(choicesFor(mintStep(input), slot), typed);
 }
 
 /// The holding that an amount counts, once the slot of its mint or a lookup names one.
 export function amountHolding(step: SlotStep, slot: SlotContext): Holding | undefined {
-  const unit = step.type.unit;
-  if (unit === null || !("mint" in unit)) return undefined;
-
-  const input = referencedInput(unit.mint);
-  const typed = input === null ? "" : (slot.values[input] ?? "");
-  const mint =
-    input === null || typed === ""
-      ? lookedUp(slot, unit.mint)
-      : resolvedValue(choicesFor(mintStep(input), slot), typed);
+  const mint = amountMint(step, slot);
   return slot.acting.holdings.find((holding) => holding.mint === mint);
 }
 

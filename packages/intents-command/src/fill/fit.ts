@@ -155,11 +155,8 @@ export function fitPlacement(parsed: Parsed, fit: Fit, context: CommandContext):
     case "none":
       return null;
     case "one":
-      return valuesPlacement(
-        action,
-        withValue(parsed, fit.key, fit.value).values,
-        fit.key,
-        context
+      return spacedAtEnd(
+        valuesPlacement(action, withValue(parsed, fit.key, fit.value).values, fit.key, context)
       );
     case "several":
       return optionPlacement(parsed, fit.key, context);
@@ -167,9 +164,20 @@ export function fitPlacement(parsed: Parsed, fit: Fit, context: CommandContext):
       if (fit.rule === null) return optionPlacement(parsed, VIA, context);
 
       const values = { ...parsed.values, ...fit.values };
-      return valuesPlacement(action, values, Object.keys(fit.values).at(-1) ?? VIA, context);
+      const filled = Object.keys(fit.values).at(-1) ?? VIA;
+      return spacedAtEnd(valuesPlacement(action, values, filled, context));
     }
   }
+}
+
+/// A fit that ends the command ends it with a space, as a typed value does, so the list moves on to
+/// what the command still needs.
+function spacedAtEnd(placement: Placement | null): Placement | null {
+  if (placement === null || placement.caret !== placement.text.length) return placement;
+  if (/\s$/.test(placement.text)) return placement;
+
+  const text = `${placement.text} `;
+  return { ...placement, text, caret: text.length };
 }
 
 type RouteFit = Extract<Fit, { kind: "route" }>;

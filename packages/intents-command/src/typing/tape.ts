@@ -26,7 +26,7 @@ export interface RawService {
   implementationDocument: (
     id: string,
     version: string
-  ) => Promise<Pick<ImplementationDefinition, "reads">>;
+  ) => Promise<Pick<ImplementationDefinition, "reads" | "postConditions">>;
   mintDecimals: (mint: string) => Promise<number>;
 }
 

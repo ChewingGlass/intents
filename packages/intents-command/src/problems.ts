@@ -3,11 +3,14 @@
 // refuses, a failed lookup of an input left out, and a required slot left empty. Each problem is
 // keyed by its slot, and a nested command's by `<intent key>/<key>`.
 
+import { short } from "#/model/addresses";
 import type { SlotStep } from "#/model/grammar";
 import type { Holding } from "#/model/holdings";
-import { roleOf, words } from "#/model/inputs";
+import { referencedInput, roleOf, words } from "#/model/inputs";
+import { labelsOfKind } from "#/model/offered";
 import {
   amountHolding,
+  amountMint,
   choicesFor,
   knownMints,
   namesAddress,
@@ -15,9 +18,9 @@ import {
   type SlotContext,
 } from "./choices";
 import type { CommandContext } from "./context";
-import { lookupFor, lookupReads } from "./lookups";
-import { sendsMint, spendsAmount } from "./outflows";
-import type { Parsed } from "./parse";
+import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
+import { receivesAt, sendsMint, spendsAmount } from "./outflows";
+import type { Parsed, Role } from "./parse";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
 
 export interface Checked {
@@ -44,33 +47,47 @@ export function baseUnits(amount: string, decimals: number): bigint | null {
 }
 
 /// Why `all` counts no holding: the lookup that names the mint is loading or failed, or the acting
-/// address holds none of it.
-function allProblem(held: Holding | undefined, slot: SlotContext): string | null {
+/// address holds none of it. A lookup whose inputs the command does not hold yet is no problem yet.
+function allProblem(held: Holding | undefined, step: SlotStep, slot: SlotContext): string | null {
   if (held !== undefined) return null;
 
   const reads = lookupReads(slot.action).map((read) => words(read.name));
   const lookup = reads.length === 0 ? undefined : lookupFor(slot);
+  const unbound = unboundLookupInputs(slot.action, slot.values).length > 0;
   switch (lookup?.kind) {
     case "loading":
-      return `all waits for the ${reads.join(" and ")} read`;
+      return unbound ? null : `all waits for the ${reads.join(" and ")} read`;
     case "failed":
       return lookup.message;
     case "found":
     case undefined:
-      return "all needs a held token";
+      return unheldProblem(step, slot) ?? "all needs a held token";
   }
+}
+
+/// A sent amount of a mint that a lookup found and the acting address does not hold, such as the
+/// shares of a vault, names the mint.
+function unheldProblem(step: SlotStep, slot: SlotContext): string | null {
+  const { unit } = step.type;
+  const fromLookup = unit !== null && "mint" in unit && referencedInput(unit.mint) === null;
+  const mint = fromLookup ? amountMint(step, slot) : undefined;
+  if (mint === undefined) return null;
+
+  const name = labelsOfKind(slot.context.offered, "mint").get(mint) ?? short(mint);
+  return `you hold no ${name}`;
 }
 
 function amountProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const spends = spendsAmount(slot.action, step.key);
   const held = amountHolding(step, slot);
   if (typed.toLowerCase() === "all")
-    return spends ? allProblem(held, slot) : "all is only for an amount that you send";
+    return spends ? allProblem(held, step, slot) : "all is only for an amount that you send";
   if (!DECIMAL.test(typed))
     return spends
       ? "an amount is a number, such as 1.5, or all"
       : "an amount is a number, such as 1.5";
-  if (held === undefined || !spends) return null;
+  if (!spends) return null;
+  if (held === undefined) return unheldProblem(step, slot);
 
   const wanted = baseUnits(typed, held.decimals);
   return wanted !== null && wanted > BigInt(held.units)
@@ -89,6 +106,14 @@ function mintProblem(step: SlotStep, typed: string, slot: SlotContext): string |
   return held ? null : `you hold no ${typed}`;
 }
 
+/// A token's name where an address goes is most often the unit of the amount before it, which the
+/// command does not take.
+function addressProblem(typed: string, slot: SlotContext): string {
+  return namesAddress(knownMints(slot, "mint"), typed)
+    ? `${typed} is a token, and this slot takes a contact or an address`
+    : `${typed} is no contact or address`;
+}
+
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const value = resolvedValue(choicesFor(step, slot), typed);
   if (!WHOLE.test(value)) return "a whole number";
@@ -97,9 +122,18 @@ function integerProblem(step: SlotStep, typed: string, slot: SlotContext): strin
   return BigInt(value) >= 2n ** BigInt(bits) ? `at most ${2n ** BigInt(bits) - 1n}` : null;
 }
 
-function stringProblem(step: SlotStep, typed: string): string | null {
+/// A text slot takes one word, so a name of two words without quotes moves each later value on. A
+/// URL slot that holds a plain word then says how to keep the name whole.
+function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   if (step.type.labelKind !== METADATA_KIND) return null;
-  if (!/^https?:\/\/\S+$/.test(typed)) return "a URL, such as https://example.com/token.json";
+  if (!/^https?:\/\/\S+$/.test(typed)) {
+    const texts = slot.action.phrase.steps.filter(
+      (other) => other.kind === "slot" && other.type.kind === "string" && other.key !== step.key
+    );
+    const shifted = texts.length > 0 && /^[\w-]+$/.test(typed);
+    const advice = shifted ? `. Put a name of several words in quotes, as "Glass Coin"` : "";
+    return `a URL, such as https://example.com/token.json${advice}`;
+  }
 
   return typed.length > METADATA_URI_LENGTH ? `at most ${METADATA_URI_LENGTH} characters` : null;
 }
@@ -112,7 +146,11 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
     case "mint":
       return mintProblem(step, typed, slot);
     case "address":
-      return namesAddress(choices, typed) ? null : `${typed} is no contact or address`;
+      if (!namesAddress(choices, typed)) return addressProblem(typed, slot);
+      return receivesAt(slot.action, step.key) &&
+        resolvedValue(choices, typed) === slot.acting.address
+        ? `${typed} is this vault, which sends it`
+        : null;
     case "amount":
       return amountProblem(step, typed, slot);
     case "integer":
@@ -120,7 +158,7 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
     case "bool":
       return /^(yes|no)$/i.test(typed) ? null : "yes or no";
     case "string":
-      return stringProblem(step, typed);
+      return stringProblem(step, typed, slot);
     case "implementation":
       return choices.some((choice) => choice.value === resolvedValue(choices, typed))
         ? null
@@ -136,6 +174,10 @@ export function valueProblem(step: SlotStep, typed: string, slot: SlotContext): 
   const problems = parts.filter((part) => part !== "").map((part) => oneProblem(step, part, slot));
   return problems.find((problem) => problem !== null) ?? null;
 }
+
+/// A reason and the advice after it, each one sentence, whether or not the reason ends with a period.
+const sentences = (reason: string, advice: string) =>
+  `${reason.trim().replace(/\.$/, "")}. ${advice}`;
 
 function boundProblem(typed: string, quote: Extract<Quote, { kind: "quoted" }>): string | null {
   const decimals = quote.decimals ?? 0;
@@ -162,7 +204,9 @@ function quoteProblem(typed: string, quote: QuoteState | undefined, words: strin
     case "outdated":
       return typed === "" ? "the quote is out of date. A new quote is loading" : null;
     case "failed":
-      return typed === "" ? `${quote.message}. Enter ${words}` : null;
+      return typed === ""
+        ? sentences(`No quote: ${quote.message}`, `Enter ${words} yourself`)
+        : null;
     case "unrouted":
       return typed === "" ? quote.message : null;
     case "quoted":
@@ -197,7 +241,8 @@ function lookupProblems(parsed: Parsed, context: CommandContext): [string, strin
     const { key } = option.slot;
     const input = action.definition.inputs.find((entry) => entry.name === key);
     const open = input !== undefined && roleOf(input).kind === "lookup" && !parsed.values[key];
-    return open ? [[key, `${lookup.message}. Enter ${option.words.join(" ")}`]] : [];
+    const advice = `Enter ${option.words.join(" ")} yourself`;
+    return open ? [[key, sentences(`No lookup: ${lookup.message}`, advice)]] : [];
   });
 }
 
@@ -225,7 +270,7 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
     return problem === null ? [] : [[step.key, problem] as const];
   });
   const required = action.phrase.steps.flatMap((step) =>
-    step.kind === "slot" && step.type.kind !== "intent" ? [step.key] : []
+    step.kind === "slot" && step.type.kind !== "intent" && step.optional !== true ? [step.key] : []
   );
   const requiredOptions = action.phrase.options
     .filter((option) => option.required)
@@ -249,15 +294,70 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
   };
 }
 
+/// The key of the problem of the words that fill no slot.
+export const EXTRA = "@extra";
+
+/// The words that fill no slot. The plan would leave them out, so a command with one cannot sign.
+/// A run of them at the end that starts an option's words is still being typed: it is missing,
+/// not a problem.
+function extraChecks(parsed: Parsed): Checked {
+  const { action, roles } = parsed;
+  if (action === null) return { problems: {}, missing: [] };
+
+  const runStart = roles.map((role) => role.kind !== "extra").lastIndexOf(true) + 1;
+  const extraWord = (role: Role) => (role.kind === "extra" ? [role.word] : []);
+  const run = roles.slice(runStart).flatMap(extraWord).join(" ").toLowerCase();
+  const typing =
+    run !== "" && action.phrase.options.some((option) => option.words.join(" ").startsWith(run));
+  const extras = (typing ? roles.slice(0, runStart) : roles).flatMap(extraWord);
+  const message = `${extras.join(" ")} fills no slot. Start an option with its words, as the list shows`;
+
+  return {
+    problems: extras.length === 0 ? {} : { [EXTRA]: message },
+    missing: typing ? [EXTRA] : [],
+  };
+}
+
+/// A unit word that names another mint than the one that its amount takes.
+function unitProblems(parsed: Parsed, context: CommandContext): Record<string, string> {
+  const { action } = parsed;
+  if (action === null) return {};
+
+  const slot: SlotContext = { context, action, values: parsed.values, acting: parsed.acting };
+  const known = knownMints(slot, "mint");
+  const wrong = parsed.roles.flatMap((role) => {
+    if (role.kind !== "unit") return [];
+
+    const step = action.phrase.steps.find((one) => one.kind === "slot" && one.key === role.key);
+    const unit = step?.kind === "slot" ? step.type.unit : null;
+    const mint = unit !== null && "mint" in unit ? unit.mint : null;
+    if (mint === null || resolvedValue(known, role.word) === mint) return [];
+
+    const name = known.find((choice) => choice.value === mint)?.label ?? short(mint);
+    return [[role.key, `the amount is in ${name}, not ${role.word}`] as const];
+  });
+
+  return Object.fromEntries(wrong);
+}
+
 /// The wallet reads the quotes and lookups of the top command only, so a nested command has none.
 export function checked(parsed: Parsed, context: CommandContext): Checked {
   const slots = slotChecks(parsed, context);
+  const extras = extraChecks(parsed);
   const readProblems = Object.fromEntries([
     ...lookupProblems(parsed, context),
     ...quoteProblems(parsed, context),
   ]);
 
-  return { ...slots, problems: { ...readProblems, ...slots.problems } };
+  return {
+    problems: {
+      ...readProblems,
+      ...extras.problems,
+      ...unitProblems(parsed, context),
+      ...slots.problems,
+    },
+    missing: [...slots.missing, ...extras.missing],
+  };
 }
 
 export function isComplete(result: Checked): boolean {

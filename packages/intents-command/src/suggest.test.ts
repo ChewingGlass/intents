@@ -10,6 +10,12 @@ const at = (text: string, matches: ReadonlyMap<string, readonly string[]> = new 
 const labels = (text: string) => at(text).items.map((item) => item.label);
 
 describe("suggest", () => {
+  it("writes the verb in place of a keyword that starts a whole command", () => {
+    const text = "transfer 1 sol to bob";
+    const hint = hintAt(text, text.length, testContext());
+    expect(hint.items.map((item) => item.insert)).toContain("send 1 sol to bob ");
+  });
+
   it("offers the verbs that start the typed text, and the template after the first", () => {
     const hint = at("sen");
     expect(hint.items.map((item) => item.word)).toEqual(["send", "send all"]);

@@ -183,10 +183,23 @@ describe("lookups of a withdrawal", () => {
     const stated = "withdraw 1 shares from kamino lend usdc asset usdc";
 
     expect(checked(read(WITHDRAW, context), context).problems).toEqual({
-      asset: "The position read failed: the reserve is stale. Enter asset",
+      asset: "No lookup: The position read failed: the reserve is stale. Enter asset yourself",
       shares: "The position read failed: the reserve is stale",
     });
     expect(checked(read(stated, context), context).problems).toEqual({});
+  });
+
+  it("names the shares that the vault does not hold", async () => {
+    const found = await lookedUp(WITHDRAW, answering([]));
+    const context = { ...found, wallet: { ...found.wallet, holdings: testWallet().holdings } };
+
+    expect(checked(read(WITHDRAW, context), context).problems.shares).toBe(
+      "you hold no Kamino USDC shares"
+    );
+    const one = "withdraw 1 shares from kamino lend usdc";
+    expect(checked(read(one, context), context).problems.shares).toBe(
+      "you hold no Kamino USDC shares"
+    );
   });
 
   it("keeps the lookups of other values out of date", async () => {

@@ -6,8 +6,10 @@
 import { type Action, actionsIn, implementationName } from "#/model/actions";
 import { type OptionStep, type SlotStep, type Step, VIA } from "#/model/grammar";
 import { formatAmount } from "#/model/holdings";
+import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
+import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
 import { type Quote, quoteFor, quoteKey } from "./quotes";
 import { rankedActions } from "./rank";
@@ -90,16 +92,35 @@ function restOf(spaced: boolean, parts: string[]): string {
 const closed = (raw: string, caret: CaretWord) =>
   raw.includes('"') ? quoted(caret.word.value) : raw;
 
-/// An amount's header names what the acting address holds of its mint.
+/// An amount that the action sends takes `all`, and its header names what the acting address holds
+/// of its mint. A slot of a label kind that knows no entry says so, such as an unstake
+/// when the vault holds no stake account.
 function headerOf(step: SlotStep, slot: SlotContext): Header {
-  const holding = step.type.kind === "amount" ? amountHolding(step, slot) : undefined;
-  if (holding === undefined) return { label: step.label, hint: step.hint };
+  const amount = step.type.kind === "amount";
+  const hint = amount && !spendsAmount(slot.action, step.key) ? SENT_NOWHERE_HINT : step.hint;
+  if (knowsNone(step, slot))
+    return { label: step.label, hint: `${hint}. No ${step.label.toLowerCase()} is known here` };
+
+  const spent = amount && spendsAmount(slot.action, step.key);
+  const holding = spent ? amountHolding(step, slot) : undefined;
+  if (holding === undefined) return { label: step.label, hint };
 
   return {
     label: step.label,
-    hint: `${step.hint}. ${formatAmount(holding.amount)} ${holding.symbol} held`,
+    hint: `${hint}. ${formatAmount(holding.amount)} ${holding.symbol} held`,
   };
 }
+
+const SENT_NOWHERE_HINT = "a number";
+
+/// An address of a label kind, or a mint of another kind than a plain mint, such as a position.
+const knowsNone = (step: SlotStep, slot: SlotContext) => {
+  const { kind, labelKind } = step.type;
+  const labelled =
+    (kind === "address" && labelKind !== null) ||
+    (kind === "mint" && labelKind !== null && labelKind !== "mint");
+  return labelled && choicesFor(step, slot).length === 0;
+};
 
 /// The slot the caret fills: the next one, or else the first earlier one left empty, with the
 /// filler words before it that the command does not hold yet and the ones after it.
@@ -213,6 +234,9 @@ function chosenSlot(steps: Step[], key: string | null) {
   return { step, index, lead: [], trail: fillersFrom(steps, index + 1) };
 }
 
+/// The slot kinds whose values the person picks from the list. Tab writes no partial word there.
+const PICKED_KINDS: ReadonlySet<SlotKind> = new Set(["mint", "implementation", "bool"]);
+
 /// What Tab writes in a slot with no row chosen. In an empty word it writes the filler words before
 /// the slot only when no row offers a value, because the first row writes them with its value.
 function slotTab(
@@ -226,7 +250,8 @@ function slotTab(
   if (caret.typed === "")
     return items.length === 0 && at.lead.length > 0 ? joined(...at.lead) : null;
 
-  return items[0]?.insert ?? joined(...at.lead, closed(raw, caret), ...at.trail);
+  const picked = PICKED_KINDS.has(at.step.type.kind);
+  return items[0]?.insert ?? (picked ? null : joined(...at.lead, closed(raw, caret), ...at.trail));
 }
 
 function slotHint(
@@ -251,7 +276,7 @@ function slotHint(
     at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
   const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot, held);
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
-  const after = [...later, ...(unset.length > 0 ? [OPTIONS] : [])];
+  const after = [...later, ...optionsGhost(unset)];
   const ghost = ghostOf(caret, at, items, after);
 
   return {
@@ -298,16 +323,26 @@ interface OptionsExtra {
   quoted: Suggestion[];
 }
 
+/// The ghost of the options not set yet. A bound that the command needs shows by its words, so the
+/// person sees that the command is not whole.
+function optionsGhost(unset: OptionStep[]): string[] {
+  const needed = unset.find((option) => option.required === true);
+  const others = unset.some((option) => option !== needed) ? [OPTIONS] : [];
+  return needed === undefined
+    ? others
+    : [...needed.words, placeholder(needed.slot.label), ...others];
+}
+
 /// Once the template is whole: the options not set yet, each with what the wallet sends without it.
+/// A bound that the command needs comes first, so Tab writes it.
 function optionsHint(
   caret: CaretWord,
   raw: string,
   unset: OptionStep[],
   { via, fillers, quoted }: OptionsExtra
 ): Hinted {
-  const ordered = via
-    ? [...unset.filter((o) => o.slot.key === VIA), ...unset.filter((o) => o.slot.key !== VIA)]
-    : unset;
+  const first = (option: OptionStep) => (via ? option.slot.key === VIA : option.required === true);
+  const ordered = [...unset.filter(first), ...unset.filter((option) => !first(option))];
   const typed = caret.typed !== "";
   const options = ordered
     .map((option) => ({ option, phrase: option.words.join(" ") }))
@@ -326,7 +361,7 @@ function optionsHint(
     : unset.length === 0
       ? COMPLETE
       : { label: "Options", hint: "each shows what the wallet sends without it" };
-  const pending = via ? ["via", placeholder("implementation")] : unset.length > 0 ? [OPTIONS] : [];
+  const pending = via ? ["via", placeholder("implementation")] : optionsGhost(unset);
 
   return {
     header,
@@ -455,6 +490,31 @@ function keywordRows(typed: string, actions: Action[]): Suggestion[] {
   });
 }
 
+/// A whole command that starts with a keyword instead of the verb, such as "transfer 1 sol to bob".
+/// The row writes the verb in the keyword's place and keeps the rest of the command.
+function keywordCommands(typed: string, actions: Action[]): Suggestion[] {
+  const [first = "", ...rest] = typed.trim().split(/\s+/);
+  if (rest.length === 0) return [];
+
+  return actions.flatMap((action) => {
+    const keyword = (action.definition.keywords ?? []).find(
+      (word) => word.toLowerCase() === first.toLowerCase()
+    );
+    if (keyword === undefined) return [];
+
+    const insert = joined(action.phrase.verb, ...rest);
+    return [
+      {
+        id: `command-${action.id}`,
+        insert,
+        word: insert.trim(),
+        label: insert.trim(),
+        detail: keyword,
+      },
+    ];
+  });
+}
+
 /// An action that an approved implementation serves, by the implementation's name, such as
 /// "kamino lend" for deposit. The row writes the verb and picks the implementation with `via`.
 function implementationRows(
@@ -492,7 +552,7 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
     typed.trim() === ""
       ? []
       : [...keywordRows(typed.trim(), others), ...implementationRows(typed.trim(), all, context)];
-  const items = [...actions.map(verbRow), ...searched];
+  const items = [...actions.map(verbRow), ...searched, ...keywordCommands(typed, others)];
   const shared = sharedStart(items.map((item) => item.word));
   const tab =
     items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;

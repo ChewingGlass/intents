@@ -27,6 +27,7 @@ import {
 } from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
+import { inflowInputs, sendsFromSigner } from "#/outflows";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -35,6 +36,7 @@ import {
   hasOwnInputs,
   ownInputsOf,
 } from "./implementation-inputs";
+import { refusalOf } from "./refusal";
 import type { CommandService, NewKey } from "./service";
 import { literalValue, placeholderValue, typedValue } from "./values";
 
@@ -167,6 +169,7 @@ class Preparer {
   /// stated signers stand in for each new key, so the page makes none.
   async intentOf(parsed: Parsed, nested = false): Promise<IntentRequest> {
     const { action, chosen, inputs, reads } = await this.applied(parsed, nested);
+    if (!nested) await this.refuseOwnRecipient(parsed, chosen, inputs);
     const outputs = await Promise.all(
       reads.map(async (pending) => ({ read: pending.read, outputs: await this.answer(pending) }))
     );
@@ -178,6 +181,20 @@ class Preparer {
     };
   }
 
+  /// A send whose implementation lands an inflow at the acting address sends nothing anywhere, and
+  /// its plan fails a guarantee. The implementation states the inflow when its interface does not.
+  private async refuseOwnRecipient(parsed: Parsed, chosen: Candidate, inputs: Inputs) {
+    const { action } = parsed;
+    if (action === null || !sendsFromSigner(action)) return;
+
+    const document = await this.service.implementationDocument(chosen.id, chosen.version);
+    const own = inflowInputs(document.postConditions ?? []).find(
+      (key) => inputs[key] === parsed.acting.address
+    );
+    if (own !== undefined)
+      throw new Problem(own, `${parsed.values[own] ?? own} is this vault, which sends it`);
+  }
+
   /// The implementation that applies to the command, its inputs, and the reads that fill the rest.
   async applied(parsed: Parsed, nested = false, readSet: ReadSet = "filling"): Promise<Applied> {
     const { action } = parsed;
@@ -187,12 +204,7 @@ class Preparer {
     const stated = await this.statedInputs(parsed, slot, nested, BOUND_FILLS[readSet]);
     const given = { ...stated, ...this.defaults(action, stated) };
     const inputs = { ...given, ...(await this.lookups(action, given, slot)) };
-    const { chosen, own } = await this.implementation(
-      action,
-      inputs,
-      parsed.values[VIA] ?? "",
-      slot
-    );
+    const { chosen, own } = await this.implementation(action, inputs, parsed, slot);
     const reads = readsIn(action, readSet);
     const bindings = await this.bindings(chosen, reads);
     const probe = nested || readSet === "filling" ? null : chosen;
@@ -437,14 +449,15 @@ class Preparer {
   private async implementation(
     action: Action,
     inputs: Inputs,
-    via: string,
+    parsed: Parsed,
     slot: SlotContext
   ): Promise<{ chosen: Candidate; own: Inputs }> {
     const payers = { fee: this.feePayer };
     const first = await this.service.matches(action.id, action.version, { inputs, payers });
     const owned = await this.withOwnInputs(action, first, inputs, slot);
     const candidates = owned.map((entry) => entry.candidate);
-    const chosen = this.chosen(action, candidates, via);
+    const typedLast = Object.keys(parsed.values).at(-1) ?? null;
+    const chosen = this.chosen(action, candidates, parsed.values[VIA] ?? "", typedLast);
     const own = owned.find((entry) => entry.candidate === chosen)?.own ?? {};
     this.calls.set(action.id, {
       interfaceId: action.id,
@@ -487,7 +500,12 @@ class Preparer {
   }
 
   /// The implementation that `via` names, or the one that applies.
-  private chosen(action: Action, candidates: Candidate[], via: string): Candidate {
+  private chosen(
+    action: Action,
+    candidates: Candidate[],
+    via: string,
+    typedLast: string | null
+  ): Candidate {
     const applied = candidates.filter(isApplied);
     this.matches.set(
       action.id,
@@ -503,12 +521,8 @@ class Preparer {
     if (named !== undefined) return named;
 
     const [only, second] = applied;
-    const stated = candidates.find(
-      (candidate) =>
-        candidate.approved && candidate.failed?.input != null && candidate.failed.message != null
-    )?.failed;
-    if (only === undefined && stated?.input != null && stated.message != null)
-      throw new Problem(stated.input, stated.message);
+    const refusal = only === undefined ? refusalOf(action, candidates, typedLast) : null;
+    if (refusal !== null) throw new Problem(refusal.input, refusal.message);
     if (only === undefined) {
       const reasons = candidates.map(
         (candidate) =>

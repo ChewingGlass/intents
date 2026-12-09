@@ -164,7 +164,7 @@ describe("route selection", () => {
     const routed = parse(wordsOf(best), context);
     const switched = routeOptionPlacement(routed, fit, other, context)?.text ?? "";
 
-    expect(best).toBe("swap 1 usdc for sol pool orca sol/usdc");
+    expect(best).toBe("swap 1 usdc for sol pool orca sol/usdc ");
     expect(switched).toBe("swap 1 usdc for sol pool orca sol/devusdc min out 0.0009");
     expect(routeBase(parse(wordsOf(switched), context), fit)).toBe(routeBase(typed, fit));
     expect(routeBase(parse(wordsOf("swap 2 usdc for sol"), context), fit)).not.toBe(

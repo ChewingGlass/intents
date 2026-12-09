@@ -18,5 +18,27 @@
         }
       }
     ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"kinds\":[\"wallet\"],\"labels\":[\"coinbase\"],\"list\":\"assets\",\"organization\":\"chewing.glass\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.addLabels\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.addLabels",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "organization": "chewing.glass",
+          "list": "assets",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"],
+          "labels": ["coinbase"],
+          "kinds": ["wallet"]
+        }
+      }
+    ]
   }
 }

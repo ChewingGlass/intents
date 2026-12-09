@@ -10,6 +10,7 @@ import {
   type Input,
   nameWords,
   referencedInput,
+  referencedOutput,
   roleOf,
   statedReadInputs,
   words,
@@ -28,6 +29,8 @@ export interface SlotStep {
   label: string;
   type: SlotType;
   hint: string;
+  /// A template slot that the command may leave empty, which then takes the input's default.
+  optional?: true;
 }
 
 export type Step = { kind: "word"; words: string[] } | SlotStep;
@@ -52,6 +55,15 @@ export interface Phrase {
 export const VIA = "@via";
 
 const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
+/// The other words that a filler word takes, as a person says "swap 1 sol to usdc". A filler's
+/// first word is the one that the box writes. The parse takes a synonym only where it names nothing
+/// else of the command (`parse.ts`, `exactHit`).
+const FILLER_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
+  for: ["to"],
+  to: ["for"],
+  into: ["in"],
+  in: ["into"],
+};
 const ARTICLES = new Set(["the", "a", "an"]);
 
 export const wordsIn = (text: string) =>
@@ -77,7 +89,14 @@ type Piece =
   | { kind: "slot"; step: SlotStep }
   | { kind: "dropped" };
 
-function piecesOf(definition: InterfaceDefinition, scope: ScopeKind): Piece[] {
+/// `withOptions` also makes a slot of each option input that the display places, as an optional
+/// slot. A phrase takes it when no stated input makes a slot, so the display's words still lead to
+/// the value, as in "set maximum message lifetime to 600".
+function piecesOf(
+  definition: InterfaceDefinition,
+  scope: ScopeKind,
+  withOptions: boolean
+): Piece[] {
   const used = new Set<string>();
   const parts = definition.display.split(REFERENCE);
 
@@ -88,13 +107,15 @@ function piecesOf(definition: InterfaceDefinition, scope: ScopeKind): Piece[] {
     const input =
       parts[index - 1] === "inputs" ? definition.inputs.find((i) => i.name === part) : undefined;
     const type = input === undefined ? null : slotTypeOf(input);
-    const stated =
-      input !== undefined && roleOf(input).kind === "stated" && !scopeFills(input, scope);
-    if (input === undefined || type === null || !stated || used.has(part))
+    const role = input === undefined ? null : roleOf(input).kind;
+    const stated = input !== undefined && role === "stated" && !scopeFills(input, scope);
+    const optional = withOptions && role === "option";
+    if (input === undefined || type === null || !(stated || optional) || used.has(part))
       return [{ kind: "dropped" }];
 
     used.add(part);
-    return [{ kind: "slot", step: slotStep(part, part, type) }];
+    const step = slotStep(part, part, type);
+    return [{ kind: "slot", step: optional ? { ...step, optional: true } : step }];
   });
 }
 
@@ -110,7 +131,10 @@ function stepsOf(pieces: Piece[]): Step[] {
     piece.kind === "slot"
       ? [piece.step]
       : piece.kind === "text"
-        ? wordsIn(piece.text).map((word) => ({ kind: "word", words: [word] }))
+        ? wordsIn(piece.text).map((word) => ({
+            kind: "word",
+            words: [word, ...(FILLER_SYNONYMS[word] ?? [])],
+          }))
         : []
   );
   const lastSlot = steps.map((step) => step.kind === "slot").lastIndexOf(true);
@@ -145,7 +169,26 @@ function inputOptions(definition: InterfaceDefinition, named: ReadonlySet<string
   });
 }
 
-function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
+/// Whether the read that fills `input` reports the output `output`, as a stake quote reports the
+/// pool's mint. The wallet then reads the bound's mint from the quote.
+function readReports(
+  definition: InterfaceDefinition,
+  definitions: ReadonlyMap<string, InterfaceDefinition>,
+  input: Input,
+  output: string
+): boolean {
+  const role = roleOf(input);
+  const read = (definition.reads ?? []).find(
+    (one) => role.kind === "read" && one.name === role.read
+  );
+  const reader = read === undefined ? undefined : definitions.get(withoutVersion(read.interface));
+  return (reader?.outputs ?? []).some((one) => one.name === output);
+}
+
+function statedReadOptions(
+  definition: InterfaceDefinition,
+  definitions: ReadonlyMap<string, InterfaceDefinition>
+): OptionStep[] {
   const stated = statedReadInputs(definition);
   return definition.inputs.flatMap((input): OptionStep[] => {
     if (!stated.has(input.name)) return [];
@@ -153,13 +196,17 @@ function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
     const type = slotTypeOf(input);
     if (type === null) return [];
 
-    const needsOutput =
-      type.unit !== null && "mint" in type.unit && type.unit.mint.startsWith("{outputs.");
-    const slot = slotStep(
-      input.name,
-      input.name,
-      needsOutput ? { ...type, kind: "integer", unit: null } : type
-    );
+    const output =
+      type.unit !== null && "mint" in type.unit ? referencedOutput(type.unit.mint) : null;
+    if (output === null || readReports(definition, definitions, input, output)) {
+      const slot = slotStep(input.name, input.name, type);
+      return [{ words: nameWords(input.name), slot, fallback: "required", required: true }];
+    }
+
+    // Without a read that reports the mint, the wallet learns it only from the plan, so the bound
+    // takes base units.
+    const units = slotStep(input.name, input.name, { ...type, kind: "integer", unit: null });
+    const slot = { ...units, hint: `${units.hint} in ${words(output)} base units` };
     return [{ words: nameWords(input.name), slot, fallback: "required", required: true }];
   });
 }
@@ -253,7 +300,10 @@ export function phraseOf(
   );
   if (untyped) return null;
 
-  const pieces = piecesOf(definition, scope);
+  const stated = piecesOf(definition, scope, false);
+  const pieces = stated.some((piece) => piece.kind === "slot")
+    ? stated
+    : piecesOf(definition, scope, true);
   const [lead, ...rest] = pieces;
   const verb = lead?.kind === "text" ? wordsIn(lead.text) : [];
   if (verb.length === 0) return null;
@@ -274,7 +324,7 @@ export function phraseOf(
     steps: [...steps, ...appended],
     options: [
       ...inputOptions(definition, named),
-      ...statedReadOptions(definition),
+      ...statedReadOptions(definition, definitions),
       ...lookupOptions(definition),
       ...readOptions(definition, definitions),
       ...implementationOptions(definition, implementations),

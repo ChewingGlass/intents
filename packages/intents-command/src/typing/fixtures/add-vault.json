@@ -17,5 +17,168 @@
         }
       }
     ]
+  },
+  "document {\"id\":\"bunker/bunker.vault.add\",\"version\":\"1.0.0\"}": {
+    "answer": {
+      "spec": "sdp-intents@1.8",
+      "kind": "implementation",
+      "id": "bunker/bunker.vault.add",
+      "version": "1.0.0",
+      "cluster": "devnet",
+      "implements": "bunker/vault.add@^1",
+      "message": "add vault {inputs.index} at {outputs.newVault} to bunker of {inputs.vault}, pay at most {inputs.maxRent} SOL of rent",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "vault",
+            "address": "{inputs.vault}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "lookup",
+            "address": {
+              "pda": {
+                "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                "seeds": [
+                  {
+                    "value": "wallet",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{inputs.vault}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "bunker",
+            "address": {
+              "read": {
+                "account": "{accounts.lookup}",
+                "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                "offset": "9"
+              }
+            }
+          },
+          {
+            "name": "newVault",
+            "address": {
+              "pda": {
+                "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                "seeds": [
+                  {
+                    "value": "vault",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.bunker}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "{inputs.index}",
+                    "encoding": "u8"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "newLookup",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                "seeds": [
+                  {
+                    "value": "wallet",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.newVault}",
+                    "encoding": "address"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "newBook",
+            "writable": true,
+            "address": {
+              "pda": {
+                "program": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+                "seeds": [
+                  {
+                    "value": "labels",
+                    "encoding": "utf8"
+                  },
+                  {
+                    "value": "{accounts.newVault}",
+                    "encoding": "address"
+                  },
+                  {
+                    "value": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+                    "encoding": "hex"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "name": "registry",
+            "address": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          }
+        ],
+        "instructions": [
+          {
+            "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+            "accounts": [
+              "bunker",
+              "vault",
+              "newVault",
+              "newLookup",
+              "newBook",
+              "registry",
+              "systemProgram"
+            ],
+            "data": [
+              {
+                "value": "84c55fab592ca582",
+                "encoding": "hex"
+              },
+              {
+                "read": {
+                  "account": "{accounts.lookup}",
+                  "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+                  "offset": "41",
+                  "length": "1"
+                }
+              },
+              {
+                "value": "{inputs.index}",
+                "encoding": "u8"
+              }
+            ]
+          }
+        ],
+        "outputs": {
+          "sol": "systemProgram",
+          "newVault": "newVault"
+        }
+      },
+      "postConditions": [
+        {
+          "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"]
+        }
+      ]
+    }
   }
 }

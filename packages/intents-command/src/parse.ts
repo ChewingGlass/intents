@@ -7,7 +7,7 @@
 import { type Action, actionsIn } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, SlotStep, Step } from "#/model/grammar";
-import { type Choice, choicesFor, type SlotContext } from "./choices";
+import { type Choice, choicesFor, knownMints, resolvedValue, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
@@ -18,7 +18,8 @@ export type Role =
   | { kind: "verb" }
   | { kind: "word" }
   | { kind: "slot"; key: string }
-  | { kind: "extra" };
+  | { kind: "extra"; word: string }
+  | { kind: "unit"; key: string; word: string };
 
 export interface Parsed {
   action: Action | null;
@@ -52,16 +53,18 @@ export interface VerbMatch {
   length: number;
 }
 
-/// The action whose whole verb starts the command, the longest one.
-export function verbOf(words: Word[], actions: Action[]): VerbMatch | null {
-  return actions
-    .map((action) => ({ action, parts: lowerWords(action.phrase.verb) }))
-    .filter(({ parts }) => parts.every((part, index) => words[index]?.value.toLowerCase() === part))
-    .reduce<VerbMatch | null>(
-      (best, { action, parts }) =>
-        parts.length > (best?.length ?? 0) ? { action, length: parts.length } : best,
-      null
+/// The actions whose whole verb starts the command, each with the longest such verb.
+function verbsOf(words: Word[], actions: Action[]): VerbMatch[] {
+  const matched = actions
+    .map((action) => ({ action, length: lowerWords(action.phrase.verb).length }))
+    .filter(({ action }) =>
+      lowerWords(action.phrase.verb).every(
+        (part, index) => words[index]?.value.toLowerCase() === part
+      )
     );
+  const longest = Math.max(0, ...matched.map((match) => match.length));
+
+  return matched.filter((match) => match.length === longest);
 }
 
 interface Hit {
@@ -104,20 +107,42 @@ export function readsBack(text: string, key: string, choices: Choice[]): boolean
   return hit?.value === key && hit.length === words.length && other < hit.length;
 }
 
-/// The whole name of the choice `key`, lowercase as a person types it. An address keeps its case.
+/// The whole name of the choice `key`, lowercase as a person types it. An address, and a key whose
+/// case matters, keep their case.
 /// Null when the parse does not read the name back as this choice, so the name needs quotes.
 export function typedKey(key: string, choices: Choice[]): string | null {
-  if (isAddress(key)) return key;
+  const exact = choices.some((choice) => choice.key === key && choice.exact === true);
+  if (isAddress(key) || exact) return key;
 
   const typed = key.toLowerCase();
   return readsBack(typed, key, choices) ? typed : null;
+}
+
+/// Whether a typed word is the filler `words`: its own word, or a synonym that is no filler word, no
+/// option's first word and no action's first verb word of its own. Then "to" stays the filler of a
+/// display that writes "to", whatever "for" takes.
+function fillerHit(words: readonly string[], value: string, slot: SlotContext): boolean {
+  const typed = value.toLowerCase();
+  if (words[0] === typed) return true;
+  if (!words.includes(typed)) return false;
+
+  const { steps, options } = slot.action.phrase;
+  const verbs = actionsIn(slot.context.offered, slot.acting.scope).map(
+    (action) => lowerWords(action.phrase.verb)[0]
+  );
+  const named = [
+    ...steps.flatMap((step) => (step.kind === "word" ? [step.words[0]] : [])),
+    ...options.map((option) => option.words[0]),
+    ...verbs,
+  ];
+  return !named.includes(typed);
 }
 
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.
 export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
   const plain = { length: 1, value };
-  if (step.kind === "word") return step.words.includes(value.toLowerCase()) ? plain : null;
+  if (step.kind === "word") return fillerHit(step.words, value, slot) ? plain : null;
 
   const choices = () => matchChoice(choicesFor(step, slot), words, at);
   switch (step.type.kind) {
@@ -235,10 +260,40 @@ function stepHit(
   return hit;
 }
 
+/// The mint that an amount names itself, such as SOL for a stake, when the word before `at` filled it.
+function literalUnitBefore(walk: Walk, slot: SlotContext): { key: string; mint: string } | null {
+  const last = walk.roles.at(-1);
+  if (last?.kind !== "slot") return null;
+
+  const step = slot.action.phrase.steps.find((one) => one.kind === "slot" && one.key === last.key);
+  const unit = step?.kind === "slot" && step.type.kind === "amount" ? step.type.unit : null;
+  return unit !== null && "mint" in unit && isAddress(unit.mint)
+    ? { key: last.key, mint: unit.mint }
+    : null;
+}
+
+/// A token's name, or the mint's own address, after an amount whose interface names its mint is the
+/// amount's unit, as in "liquid stake 0.00001 sol in jito". `checked` compares it with the mint.
+function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): Role | null {
+  const unit = literalUnitBefore(walk, slot);
+  if (unit === null) return null;
+
+  const word = words[at]?.value ?? "";
+  const known = knownMints(slot, "mint");
+  const value = resolvedValue(known, word);
+  const named = !isAddress(word) && known.some((choice) => choice.value === value);
+  if (value !== unit.mint && !named) return null;
+
+  return { kind: "unit", key: unit.key, word };
+}
+
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
+  const unit = unitWord(walk, words, at, slot);
+  if (unit !== null) return { walk: { ...walk, roles: [...walk.roles, unit] }, length: 1 };
+
   const placed = place(walk, words, at, slot);
   if (placed === null) {
-    const extra: Role = { kind: "extra" };
+    const extra: Role = { kind: "extra", word: words[at]?.value ?? "" };
     return { walk: { ...walk, roles: [...walk.roles, extra] }, length: 1 };
   }
 
@@ -302,13 +357,25 @@ function nestedRoles(roles: Role[], key: string): Role[] {
   );
 }
 
+const extraCount = (parsed: Parsed) => parsed.roles.filter((role) => role.kind === "extra").length;
+
+/// Two actions can share a verb, such as a book label and a registry label. The command reads as the
+/// one whose words fill the most slots, and as the first of those.
 export function parseIn(words: Word[], context: CommandContext, acting: Acting): Parsed {
-  const verb = verbOf(words, actionsIn(context.offered, acting.scope));
-  if (verb === null) {
-    const roles = words.map((): Role => ({ kind: "extra" }));
+  const verbs = verbsOf(words, actionsIn(context.offered, acting.scope));
+  const readings = verbs.map((verb) => parseAs(verb, words, context, acting));
+  const [first] = readings;
+  if (first === undefined) {
+    const roles = words.map((word): Role => ({ kind: "extra", word: word.value }));
     return { action: null, values: {}, nested: null, acting, roles, next: 0 };
   }
 
+  return readings.reduce((best, reading) =>
+    extraCount(reading) < extraCount(best) ? reading : best
+  );
+}
+
+function parseAs(verb: VerbMatch, words: Word[], context: CommandContext, acting: Acting): Parsed {
   const { action } = verb;
   const slot: SlotContext = { context, action, values: {}, acting };
   const verbRoles = Array.from({ length: verb.length }, (): Role => ({ kind: "verb" }));

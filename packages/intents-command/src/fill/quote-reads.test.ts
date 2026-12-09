@@ -166,7 +166,7 @@ describe("quotes of stated bounds", () => {
     const context = await quoted(DEPOSIT, failing);
 
     expect(checked(read(DEPOSIT, context), context).problems).toEqual({
-      minShares: "the quote read failed: the reserve is stale. Enter min shares",
+      minShares: "No quote: the quote read failed: the reserve is stale. Enter min shares yourself",
     });
     expect(checked(read(`${DEPOSIT} min shares 5`, context), context).problems).toEqual({});
   });
@@ -230,5 +230,40 @@ describe("quotes of stated bounds", () => {
     expect(quotedFit(read(`${POOLLESS_SWAP} pool orca sol/usdc`, context), context.quotes)).toBe(
       undefined
     );
+  });
+});
+
+describe("quotes of a bound whose mint the quote reports", () => {
+  // biome-ignore lint/security/noSecrets: the public JitoSOL mint.
+  const JITO_SOL = "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn";
+  const STAKE = "liquid stake 0.00001 in jito";
+  const reporting: CommandService = {
+    ...testCommandService,
+    read: async (read) => ({
+      interface: read.interface,
+      implementation: read.implementation ?? "",
+      recipe: "read",
+      outputs: { minOut: "9653", liquidMint: JITO_SOL },
+      rawOutputs: "",
+      message: "",
+      display: "",
+    }),
+  };
+
+  it("takes the bound as a decimal of the pool's mint", async () => {
+    resetService(
+      IMPLEMENTATION_DOCUMENTS.map((document) =>
+        document.id.startsWith("chewing.glass/splStakePool.liquid")
+          ? { ...document, applies: [] }
+          : document
+      )
+    );
+    const context = testContext();
+    const parsed = read(STAKE, context);
+    const option = parsed.action?.phrase.options.find((one) => one.slot.key === "minOut");
+    expect(option?.slot.type.kind).toBe("amount");
+
+    const quotes = await quotesOf(parsed, context, reporting, VAULT);
+    expect(quotes.inputs.get("minOut")).toMatchObject({ kind: "quoted", text: "0.009653" });
   });
 });
