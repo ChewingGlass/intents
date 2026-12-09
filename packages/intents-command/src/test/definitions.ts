@@ -22,6 +22,15 @@ const IMPLEMENTATIONS = import.meta.glob(
   "../../../../intents/definitions/chewing.glass/implementations/**/*.json",
   { eager: true, import: "default" }
 );
+/// `token.swap` 1.3.0 and its Orca implementations, whose interface states the pool.
+const SWAP_1X_INTERFACES = import.meta.glob(
+  "../../../../intents/fixtures/definitions/swap-1.x/interfaces/**/*.json",
+  { eager: true, import: "default" }
+);
+const SWAP_1X_IMPLEMENTATIONS = import.meta.glob(
+  "../../../../intents/fixtures/definitions/swap-1.x/implementations/**/*.json",
+  { eager: true, import: "default" }
+);
 const ASSETS = import.meta.glob("../../../../intents/devnet/labels/assets.json", {
   eager: true,
   import: "default",
@@ -49,6 +58,7 @@ const Definition = z.object({
       from: z.string().exactOptional(),
       default: Bound.exactOptional(),
       new: z.literal(true).exactOptional(),
+      rank: z.enum(["higher", "lower"]).exactOptional(),
       display: z
         .object({
           amount: z
@@ -81,33 +91,53 @@ const Definition = z.object({
   keywords: z.array(z.string()).exactOptional(),
   postConditions: z.array(z.looseObject({ message: z.string().exactOptional() })),
 });
+const BoundValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
+/// From spec 1.14 a binding can be an object that binds the read's inputs.
+const ReadBinding = z.union([
+  z.string(),
+  z.object({ implementation: z.string(), inputs: z.record(z.string(), BoundValue) }),
+]);
+const OwnInput = z.object({
+  name: z.string(),
+  type: z.union([z.string(), z.object({ array: z.string() })]),
+  optional: z.literal(true),
+  labelKind: z.string().exactOptional(),
+  from: z.string().exactOptional(),
+});
 const Implementation = z.object({
   id: z.string(),
   version: z.string(),
   implements: z.string(),
   applies: z.array(z.record(z.string(), z.unknown())).exactOptional(),
-  reads: z.record(z.string(), z.string()).exactOptional(),
+  reads: z.record(z.string(), ReadBinding).exactOptional(),
+  inputs: z.array(OwnInput).exactOptional(),
 });
 const List = z.object({
   id: z.string(),
   labels: z.array(z.object({ address: z.string(), label: z.string(), kind: z.string() })),
 });
 
-export const DEFINITIONS: ReadonlyMap<string, InterfaceDefinition> = new Map(
-  Object.values(INTERFACES).map((file) => {
-    const definition = Definition.parse(file);
-    return [definition.id, definition];
-  })
-);
+const definitionsOf = (files: Record<string, unknown>): Map<string, InterfaceDefinition> =>
+  new Map(
+    Object.values(files).map((file) => {
+      const definition = Definition.parse(file);
+      return [definition.id, definition];
+    })
+  );
 
-function implementations(): Map<string, OfferedImplementation[]> {
-  const parsed = Object.values(IMPLEMENTATIONS).map((file) => Implementation.parse(file));
+export const DEFINITIONS: ReadonlyMap<string, InterfaceDefinition> = definitionsOf(INTERFACES);
+
+function implementations(
+  parsed: z.infer<typeof Implementation>[]
+): Map<string, OfferedImplementation[]> {
   const groups = new Map<string, OfferedImplementation[]>();
   for (const implementation of parsed) {
     const id = implementation.implements.split("@")[0] ?? "";
+    const own = implementation.inputs ?? [];
+    const offered = { id: implementation.id, version: implementation.version };
     groups.set(id, [
       ...(groups.get(id) ?? []),
-      { id: implementation.id, version: implementation.version },
+      own.length === 0 ? offered : { ...offered, inputs: own },
     ]);
   }
 
@@ -130,9 +160,27 @@ export const IMPLEMENTATION_DOCUMENTS = Object.values(IMPLEMENTATIONS).map((file
 
 export const OFFERED: Offered = {
   definitions: DEFINITIONS,
-  implementations: implementations(),
+  implementations: implementations(IMPLEMENTATION_DOCUMENTS),
   lists: lists(),
   organizations: ["chewing.glass"],
+};
+
+const SWAP_1X_DOCUMENTS = Object.values(SWAP_1X_IMPLEMENTATIONS).map((file) =>
+  Implementation.parse(file)
+);
+const replaced = new Set(SWAP_1X_DOCUMENTS.map((document) => document.id));
+
+/// The documents with `token.swap` 1.3.0's Orca implementations in place of 2.0.0's. A swap then
+/// states its pool as an option of the interface.
+export const SWAP_1X_IMPLEMENTATION_DOCUMENTS = [
+  ...IMPLEMENTATION_DOCUMENTS.filter((document) => !replaced.has(document.id)),
+  ...SWAP_1X_DOCUMENTS,
+];
+
+export const SWAP_1X_OFFERED: Offered = {
+  ...OFFERED,
+  definitions: new Map([...DEFINITIONS, ...definitionsOf(SWAP_1X_INTERFACES)]),
+  implementations: implementations(SWAP_1X_IMPLEMENTATION_DOCUMENTS),
 };
 
 export function definition(id: string): InterfaceDefinition {

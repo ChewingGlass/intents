@@ -29,6 +29,9 @@ beforeEach(() =>
   )
 );
 
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const DEV_USDC_POOL = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
+
 describe("commands that enter the signing request", () => {
   it("uses a canonical key before an alias that has the same spelling", async () => {
     const context = testContext({ book: [{ name: BOB, address: VOTE, kind: "person" }] });
@@ -72,8 +75,8 @@ describe("commands that enter the signing request", () => {
       kind: "ready",
       prepared: {
         intent: {
-          interface: "chewing.glass/token.swap@1.3.0",
-          inputs: { minOut: { decimal: "0.5" } },
+          interface: "chewing.glass/token.swap@2.0.0",
+          inputs: { minOut: { decimal: "0.5" }, pool: DEV_USDC_POOL },
         },
       },
     });

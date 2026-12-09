@@ -36,7 +36,7 @@ describe("grammar", () => {
 
   it("offers optional inputs, defaults, unbound read inputs, and via as options", () => {
     expect(options("token.transfer")).toEqual(["memo", "via"]);
-    expect(options("token.swap")).toEqual(["pool", "min out", "slippage bps", "via"]);
+    expect(options("token.swap")).toEqual(["min out", "slippage bps", "via"]);
     expect(options("token.create")).toEqual([
       "decimals",
       "mint authority",
@@ -45,6 +45,23 @@ describe("grammar", () => {
       "max cost",
       "via",
     ]);
+  });
+
+  it("offers an implementation's own input once, after the interface's options", () => {
+    const swap = definition("chewing.glass/token.swap");
+    const implementations = OFFERED.implementations.get(swap.id) ?? [];
+    const phrase = phraseOf(swap, OFFERED.definitions, "wallet", implementations);
+
+    expect(phrase?.options.map((option) => option.words.join(" "))).toEqual([
+      "min out",
+      "slippage bps",
+      "pool",
+      "via",
+    ]);
+    expect(phrase?.options.find((option) => option.slot.key === "pool")).toMatchObject({
+      fallback: "the implementation's read",
+      implementation: true,
+    });
   });
 
   it("names an option by every word of its camelCase input name", () => {

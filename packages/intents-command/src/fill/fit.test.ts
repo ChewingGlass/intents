@@ -4,7 +4,11 @@ import type { Offered } from "#/model/offered";
 import type { Multisig } from "#/model/wallet";
 import { parse } from "#/parse";
 import { hintAt } from "#/suggest";
-import { IMPLEMENTATION_DOCUMENTS, OFFERED, testContext } from "#/test/definitions";
+import {
+  SWAP_1X_IMPLEMENTATION_DOCUMENTS as IMPLEMENTATION_DOCUMENTS,
+  SWAP_1X_OFFERED as OFFERED,
+  testContext,
+} from "#/test/definitions";
 import {
   resetService,
   serviceState,

@@ -55,7 +55,7 @@ describe("the route list", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /min out 0.044/ }));
     expect(onPlace.mock.calls[0]?.[0]?.text).toBe(
-      "swap 1 usdc for sol pool orca sol/devusdc min out 0.044"
+      "swap 1 usdc for sol min out 0.044 pool orca sol/devusdc"
     );
   });
 

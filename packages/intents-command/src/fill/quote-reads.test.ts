@@ -8,7 +8,11 @@ import { checked } from "#/problems";
 import { quoteLines } from "#/quote-lines";
 import { NO_QUOTES, type Quotes } from "#/quotes";
 import { hintAt } from "#/suggest";
-import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
+import {
+  testContext as baseContext,
+  SWAP_1X_IMPLEMENTATION_DOCUMENTS as IMPLEMENTATION_DOCUMENTS,
+  SWAP_1X_OFFERED,
+} from "#/test/definitions";
 import { resetService, serviceState, testCommandService } from "#/test/service";
 import { USDC_MINT, VAULT } from "#/test/wallet";
 import { wordsOf } from "#/words";
@@ -50,6 +54,9 @@ const failing: CommandService = {
   ...testCommandService,
   read: () => Promise.reject(new Error("the reserve is stale")),
 };
+
+/// A swap of `token.swap` 1.3.0, whose interface states the pool.
+const testContext = () => baseContext({}, { kind: "wallet" }, new Map(), [], SWAP_1X_OFFERED);
 
 const read = (text: string, context: CommandContext) => parse(wordsOf(text), context);
 

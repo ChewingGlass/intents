@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { VIA } from "#/model/grammar";
 import type { Offered } from "#/model/offered";
 import { parse } from "#/parse";
-import { IMPLEMENTATION_DOCUMENTS, OFFERED, testContext } from "#/test/definitions";
+import {
+  testContext as baseContext,
+  SWAP_1X_IMPLEMENTATION_DOCUMENTS as IMPLEMENTATION_DOCUMENTS,
+  SWAP_1X_OFFERED as OFFERED,
+} from "#/test/definitions";
 import {
   resetService,
   serviceState,
@@ -21,6 +25,9 @@ const DEV_USDC_POOL = "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const USDC_POOL = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
 const SWAP = "chewing.glass/token.swap";
+
+/// A swap of `token.swap` 1.3.0, whose interface states the pool.
+const testContext = () => baseContext({}, { kind: "wallet" }, new Map(), [], OFFERED);
 
 /// An implementation of the swap that needs no pool, with its own quote.
 function poolless(
@@ -61,7 +68,7 @@ function rankedSwap(rank: "higher" | "lower" | null): Offered {
 }
 
 const rankedContext = (rank: "higher" | "lower" | null = "higher") =>
-  testContext({}, { kind: "wallet" }, new Map(), [], rankedSwap(rank));
+  baseContext({}, { kind: "wallet" }, new Map(), [], rankedSwap(rank));
 
 async function route(text: string, rank: "higher" | "lower" | null = "higher") {
   const context = rankedContext(rank);
