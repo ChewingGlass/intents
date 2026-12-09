@@ -1,6 +1,6 @@
 {
   "service": "http://127.0.0.1:8790",
-  "organizations": ["chewing.glass", "bunker"],
+  "organizations": ["team.test", "chewing.glass", "bunker"],
   "definitions": [
     {
       "spec": "sdp-intents@1.8",

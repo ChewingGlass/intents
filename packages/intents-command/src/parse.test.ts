@@ -23,6 +23,13 @@ const TEAM: Multisig = {
 };
 
 describe("parse", () => {
+  it("reads a shared verb as the action whose words fill the most slots", () => {
+    expect(read(`label ${BOB} as bob`).action?.id).toBe("chewing.glass/labels.add");
+    const registry = read(`label ${BOB} as bob of kinds wallet in list assets of chewing.glass`);
+    expect(registry.action?.id).toBe("chewing.glass/registry.addLabels");
+    expect(registry.values.organization).toBe("chewing.glass");
+  });
+
   it("reads an implementation that via names before the template", () => {
     const parsed = read("deposit via kamino-lend 1 sol into");
     expect(parsed.values["@via"]).toBe("kamino-lend");

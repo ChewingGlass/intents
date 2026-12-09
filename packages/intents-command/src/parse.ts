@@ -52,16 +52,18 @@ export interface VerbMatch {
   length: number;
 }
 
-/// The action whose whole verb starts the command, the longest one.
-export function verbOf(words: Word[], actions: Action[]): VerbMatch | null {
-  return actions
-    .map((action) => ({ action, parts: lowerWords(action.phrase.verb) }))
-    .filter(({ parts }) => parts.every((part, index) => words[index]?.value.toLowerCase() === part))
-    .reduce<VerbMatch | null>(
-      (best, { action, parts }) =>
-        parts.length > (best?.length ?? 0) ? { action, length: parts.length } : best,
-      null
+/// The actions whose whole verb starts the command, each with the longest such verb.
+function verbsOf(words: Word[], actions: Action[]): VerbMatch[] {
+  const matched = actions
+    .map((action) => ({ action, length: lowerWords(action.phrase.verb).length }))
+    .filter(({ action }) =>
+      lowerWords(action.phrase.verb).every(
+        (part, index) => words[index]?.value.toLowerCase() === part
+      )
     );
+  const longest = Math.max(0, ...matched.map((match) => match.length));
+
+  return matched.filter((match) => match.length === longest);
 }
 
 interface Hit {
@@ -291,13 +293,25 @@ function nestedRoles(roles: Role[], key: string): Role[] {
   );
 }
 
+const extraCount = (parsed: Parsed) => parsed.roles.filter((role) => role.kind === "extra").length;
+
+/// Two actions can share a verb, such as a book label and a registry label. The command reads as the
+/// one whose words fill the most slots, and as the first of those.
 export function parseIn(words: Word[], context: CommandContext, acting: Acting): Parsed {
-  const verb = verbOf(words, actionsIn(context.offered, acting.scope));
-  if (verb === null) {
+  const verbs = verbsOf(words, actionsIn(context.offered, acting.scope));
+  const readings = verbs.map((verb) => parseAs(verb, words, context, acting));
+  const [first] = readings;
+  if (first === undefined) {
     const roles = words.map((word): Role => ({ kind: "extra", word: word.value }));
     return { action: null, values: {}, nested: null, acting, roles, next: 0 };
   }
 
+  return readings.reduce((best, reading) =>
+    extraCount(reading) < extraCount(best) ? reading : best
+  );
+}
+
+function parseAs(verb: VerbMatch, words: Word[], context: CommandContext, acting: Acting): Parsed {
   const { action } = verb;
   const slot: SlotContext = { context, action, values: {}, acting };
   const verbRoles = Array.from({ length: verb.length }, (): Role => ({ kind: "verb" }));
