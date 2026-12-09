@@ -1,7 +1,7 @@
 import { RiArrowDownLine } from "@remixicon/react";
 import type { ReactNode } from "react";
 
-import { CheckGlyph, InstructionsGlyph, RegistryGlyph, RunGlyph, SignGlyph } from "./Glyphs";
+import { CheckGlyph, RegistryGlyph, SendGlyph, SignGlyph } from "./Glyphs";
 import { SENTENCE } from "./Slip";
 
 /// One word that the deeper sections use, set under the node that it names.
@@ -43,29 +43,31 @@ const Sentence = () => (
   </span>
 );
 
-/// The whole idea, left to right: what someone wants, how the chain proves it, and when it runs.
+/// The whole idea, left to right: what someone wants, what they sign, and what the chain checks.
 export function Flow() {
   return (
     <ol
       aria-label="How a transaction runs with intents"
-      className="primer-flow grid grid-cols-1 gap-y-sm md:grid-cols-[1.1fr_auto_1fr_auto_1.2fr_auto_1fr_auto_1fr_auto_1fr] md:gap-x-sm"
+      className="primer-flow grid grid-cols-1 gap-y-sm md:grid-cols-[1fr_auto_1.3fr_auto_1fr_auto_1fr_auto_1fr] md:gap-x-sm"
     >
       <Node picture={<Bubble />} label="What you want">
         <Term name="intent" meaning="what you want" />
       </Node>
       <Arrow />
       <Node picture={<RegistryGlyph />} label="The registry translates it">
-        <Term name="registry" meaning="the translator" />
+        <p className="type-body-xs text-subtle">
+          into Solana instructions and one sentence to verify:
+        </p>
+        <Sentence />
         <Term name="implementation" meaning="how one protocol does it" />
       </Node>
       <Arrow />
-      <Node picture={<InstructionsGlyph />} label="The exact instructions">
-        <p className="type-body-xs text-subtle">and one sentence to read:</p>
-        <Sentence />
+      <Node picture={<SignGlyph />} label="signMessage the sentence">
+        <p className="type-body-xs text-subtle">On a hardware or a software wallet.</p>
       </Node>
       <Arrow />
-      <Node picture={<SignGlyph />} label="You sign the sentence">
-        <Term name="Bunker" meaning="signs only sentences" />
+      <Node picture={<SendGlyph />} label="Signature and instructions go to Solana">
+        <p className="type-body-xs text-subtle">Anyone sends and pays the fee.</p>
       </Node>
       <Arrow />
       <Node
@@ -74,20 +76,9 @@ export function Flow() {
             <CheckGlyph />
           </span>
         }
-        label="The chain checks they match"
+        label="Registry and bunker verify it matches"
       >
-        <Term name="begin_intent" meaning="rebuilds and compares" />
-      </Node>
-      <Arrow />
-      <Node
-        picture={
-          <span className="text-brand">
-            <RunGlyph />
-          </span>
-        }
-        label="Only then it runs"
-      >
-        <Term name="end_intent" meaning="checks the result" />
+        <p className="type-body-xs text-subtle">Then the vault runs the instructions.</p>
       </Node>
     </ol>
   );

@@ -72,10 +72,10 @@ export function Bunker() {
 
 const ADDRESS = "7xKX…sAsU";
 
-/// The parts of a bunker that a signer notices: names, votes, and the controls of this release.
+/// The parts of a bunker that a signer notices: names and votes.
 export function BunkerDetails() {
   return (
-    <div className="grid grid-cols-1 gap-2xl md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2xl md:grid-cols-2">
       <section aria-labelledby="labels" className="flex flex-col gap-sm">
         <h3 id="labels" className="type-body-lg-strong text-strong">
           Labels from your own book
@@ -100,17 +100,6 @@ export function BunkerDetails() {
         <p className="type-body-sm text-subtle">
           <Ticks text="A bunker votes as a Squads member. The stored `verify_intent_v1` check runs again at execute." />
         </p>
-      </section>
-      <section aria-labelledby="controls" className="flex flex-col gap-sm">
-        <h3 id="controls" className="type-body-lg-strong text-strong">
-          New in this release
-        </h3>
-        <ul className="flex flex-col gap-xs type-body-sm text-subtle">
-          <li>The owner key rotates. The address stays.</li>
-          <li>Several vaults: Vault 0, Vault 1.</li>
-          <li>A scope limits which intents run.</li>
-          <li>A post-quantum owner key: ML-DSA-44.</li>
-        </ul>
       </section>
     </div>
   );

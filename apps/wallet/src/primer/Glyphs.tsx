@@ -26,16 +26,6 @@ export const RegistryGlyph = () => (
   </Glyph>
 );
 
-/// Three instructions, each a program and its accounts.
-export const InstructionsGlyph = () => (
-  <Glyph>
-    <rect x="5" y="7" width="8" height="8" rx="2" />
-    <rect x="5" y="20" width="8" height="8" rx="2" />
-    <rect x="5" y="33" width="8" height="8" rx="2" />
-    <path d="M18 11h24M18 24h18M18 37h22" />
-  </Glyph>
-);
-
 /// A pen over a signature line.
 export const SignGlyph = () => (
   <Glyph>
@@ -53,10 +43,10 @@ export const CheckGlyph = () => (
   </Glyph>
 );
 
-/// A play mark in a circle: the instructions run.
-export const RunGlyph = () => (
+/// A paper plane: the signed sentence and the instructions leave for the chain.
+export const SendGlyph = () => (
   <Glyph>
-    <circle cx="24" cy="24" r="19" />
-    <path d="M20 16l12 8-12 8z" />
+    <path d="M43 5L4 21l15 6 6 15z" />
+    <path d="M43 5L19 27" />
   </Glyph>
 );
