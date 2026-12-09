@@ -17,7 +17,7 @@ import type { MultisigReading } from "@/devnet/multisig-reading";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
 import {
   bookKey,
-  historyKey,
+  HISTORIES_KEY,
   MULTISIGS_KEY,
   multisigKey,
   useBook,
@@ -151,7 +151,8 @@ function useSessionWallet(
     if (created !== undefined) onCreated(created.value);
 
     void queryClient.invalidateQueries({ queryKey: vaultKey(session.bunker.vault) });
-    void queryClient.invalidateQueries({ queryKey: historyKey(session.bunker.vault) });
+    // An action on a multisig's page lands in its Squads vault's history too.
+    void queryClient.invalidateQueries({ queryKey: HISTORIES_KEY });
     void queryClient.invalidateQueries({ queryKey: MULTISIGS_KEY });
     return queryClient.invalidateQueries({ queryKey: bookKey(session.bunker.vault) });
   };
@@ -411,7 +412,12 @@ function WalletPage(props: {
           <Positions wallet={props.wallet} commands={commands} />
           <Collectibles wallet={props.wallet} commands={commands} />
         </div>
-        <ActivityList activity={props.activity} wallet={props.wallet} />
+        <ActivityList
+          vault={props.wallet.vault}
+          activity={props.activity}
+          wallet={props.wallet}
+          emptyText="What you do in this session shows here."
+        />
       </div>
     </Page>
   );

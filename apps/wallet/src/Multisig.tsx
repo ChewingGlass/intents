@@ -12,6 +12,7 @@ import { List } from "@solana/ui/list";
 import { Timeline } from "@solana/ui/timeline";
 import { useState } from "react";
 
+import { ActivityList } from "@/Activity";
 import { followedRow } from "@/devnet/followed-multisigs";
 import { NamedText } from "@/NamedText";
 import { type NamedPart, namedParts, nameText, shownName } from "@/names";
@@ -108,6 +109,12 @@ export function MultisigPage(props: Props) {
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={multisig.holdings} title="Vault" />
           <Members multisig={multisig} wallet={props.wallet} />
+          <ActivityList
+            vault={multisig.vault}
+            activity={[]}
+            wallet={props.wallet}
+            emptyText="The vault has no landed transactions yet."
+          />
         </div>
       </div>
     </Page>

@@ -1,5 +1,6 @@
-// The vault's activity: its landed transactions as the service reads them from devnet, with what
-// this session did on top until devnet lists it.
+// A vault's activity: its landed transactions as the service reads them from devnet, with what
+// this session did on top until devnet lists it. The bunker's vault and a multisig's Squads vault
+// both show it, because the service reads the history of any address.
 
 import type { HistoryEntry, HistoryIntent } from "@sdp/intents-client/service";
 import { short } from "@sdp/intents-command/model/addresses";
@@ -21,8 +22,18 @@ import { NamedText } from "@/NamedText";
 import { inputAddresses, signedParts } from "@/names";
 import { TextBox } from "@/SignedText";
 
-export function ActivityList(props: { activity: Activity[]; wallet: WalletState }) {
-  const history = useHistory(props.wallet.vault);
+interface ActivityProps {
+  /** The address whose landed transactions the list shows. */
+  vault: string;
+  /** What this session did that names the vault, until devnet lists it. */
+  activity: Activity[];
+  wallet: WalletState;
+  /** The text of a list with no entry. */
+  emptyText: string;
+}
+
+export function ActivityList(props: ActivityProps) {
+  const history = useHistory(props.vault);
   const entries = history.data?.pages.flatMap((page) => page.transactions) ?? [];
   const listed = new Set(entries.map((entry) => entry.signature));
   const unlisted = props.activity.filter(
@@ -43,9 +54,7 @@ export function ActivityList(props: { activity: Activity[]; wallet: WalletState 
       {empty && history.isPending && (
         <p className="type-body-sm text-subtle">Reading the vault's activity…</p>
       )}
-      {empty && history.isSuccess && (
-        <p className="type-body-sm text-subtle">What you do in this session shows here.</p>
-      )}
+      {empty && history.isSuccess && <p className="type-body-sm text-subtle">{props.emptyText}</p>}
       <Timeline.Root line aria-label="Activity">
         {unlisted.map((entry) => (
           <Timeline.Item key={entry.signature ?? `${entry.time}-${entry.title}`}>

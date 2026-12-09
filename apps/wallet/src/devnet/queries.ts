@@ -21,7 +21,9 @@ export const vaultKey = (vault: string) => ["vault", vault] as const;
 
 export const bookKey = (vault: string) => ["book", vault] as const;
 
-export const historyKey = (vault: string) => ["history", vault] as const;
+export const HISTORIES_KEY = ["history"] as const;
+
+export const historyKey = (vault: string) => [...HISTORIES_KEY, vault] as const;
 
 export const MULTISIGS_KEY = ["multisig"] as const;
 
