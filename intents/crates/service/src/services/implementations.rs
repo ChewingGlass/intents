@@ -302,12 +302,8 @@ fn failed(interface: &Document, implementation: &Document, error: EngineError) -
         let check = implementation.applies().ok()?.get(usize::from(applies))?;
         let sentence = applies_text(&implementation, check, &names).ok()?;
         let value = sdp_intents_spec::ValueRef::try_from(check.value).ok()?;
-        let inputs = interface.inputs().ok()?;
-        let input = (value.source == sdp_intents_spec::ValueSource::Input)
-            .then(|| inputs.get(usize::from(value.index)))
-            .flatten()
-            .and_then(|input| interface.text(input.name).ok())
-            .map(|name| String::from_utf8_lossy(name).into_owned());
+        let schema = sdp_intents_spec::InputSchema::new(interface, implementation);
+        let input = schema.field(value).ok().map(|field| String::from_utf8_lossy(field.name).into_owned());
         let message =
             implementation.applies_message(applies).ok()?.map(|text| String::from_utf8_lossy(text).into_owned());
 

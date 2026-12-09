@@ -54,6 +54,23 @@ pub struct CompiledImplementation {
     pub bytes: Vec<u8>,
 }
 
+impl CompiledImplementation {
+    /// The implementation's own inputs (spec 1.14), which an intent holds after the interface's.
+    pub fn own_inputs(&self) -> Result<Vec<crate::scope::Field>, sdp_intents_spec::SpecError> {
+        let view = sdp_intents_spec::Implementation::parse_published(&self.bytes)?;
+        let text = |name| view.text(name).map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+
+        view.implementation_inputs()?
+            .iter()
+            .map(|input| {
+                let shape = crate::encoding::Shape { value_type: input.value_type()?, optional: input.optional() };
+
+                Ok(crate::scope::Field { name: text(input.name)?, shape })
+            })
+            .collect()
+    }
+}
+
 /// The tables of one implementation, as the compile adds to them. The steps are methods in the files of
 /// this module.
 struct Build<'c, 's> {

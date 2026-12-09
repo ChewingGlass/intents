@@ -83,6 +83,7 @@ impl<C: Chain> Values<'_, '_, C> {
     fn typed(&self, placeholder: Placeholder<'_>) -> Result<Typed<'_>, RenderError> {
         match placeholder {
             Placeholder::Input(index) => self.input(index),
+            Placeholder::ImplementationInput(index) => self.implementation_input(index),
             Placeholder::Output(index) => self.output(index),
             Placeholder::Payer(PayerRole::Fee) => Ok(address(*self.recipe.payers().fee)),
             Placeholder::Payer(PayerRole::Rent) => Ok(address(*self.recipe.payers().rent)),

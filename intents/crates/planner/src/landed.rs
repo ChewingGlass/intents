@@ -175,6 +175,7 @@ pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanEr
                 | ValueSource::StepFact
                 | ValueSource::IntentInterface
                 | ValueSource::IntentImplementation
+                | ValueSource::ImplementationInput
                 | ValueSource::StatedBuild => None,
             };
 

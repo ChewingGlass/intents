@@ -20,7 +20,7 @@ const MAX_DEPTH: usize = 64;
 pub fn decompile_expression(implementation: &[u8], interface: &[u8], node: u8) -> Result<Value, DecompileError> {
     let view = Implementation::parse(implementation)?;
     let interface = Interface::parse(interface)?;
-    let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?;
+    let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?.with_implementation(&view)?;
     let organizations = Organizations::new();
 
     Document { view, interface, names: &names, organizations: &organizations }.expression(node)
@@ -56,6 +56,7 @@ impl Document<'_, '_> {
                 | ValueSource::StepFact
                 | ValueSource::IntentInterface
                 | ValueSource::IntentImplementation
+                | ValueSource::ImplementationInput
                 | ValueSource::StatedBuild => Value::from(self.names.reference(value)?),
             },
             ComputeNode::Field { account, owner, offset, value_type } => object([(

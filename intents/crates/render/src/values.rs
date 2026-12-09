@@ -66,6 +66,14 @@ impl<'r, 'a, C> Values<'r, 'a, C> {
 }
 
 impl<'r, C: Chain> Values<'r, '_, C> {
+    /// An input of the implementation (spec 1.14). It has no amount display.
+    pub fn implementation_input(&self, index: u8) -> Result<Typed<'r>, RenderError> {
+        let value = ValueRef { source: ValueSource::ImplementationInput, index };
+        let value_type = self.recipe.schema().field(value)?.declaration.value_type()?;
+
+        Ok(Typed { value: self.input_value(value)?, base: value_type.base, decimals: None })
+    }
+
     pub fn input(&self, index: u8) -> Result<Typed<'r>, RenderError> {
         let inputs = self.recipe.interface().inputs()?;
         let input = inputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
@@ -114,7 +122,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     pub fn address(&self, value: ValueRef, table: Table) -> Result<Address, RenderError> {
         let index = value.index;
         let typed = match value.source {
-            ValueSource::Input => self.input_value(index)?,
+            ValueSource::Input | ValueSource::ImplementationInput => self.input_value(value)?,
             ValueSource::Output => self.output(index)?.value,
             ValueSource::Payer if index == 0 => Value::Address(*self.recipe.payers().fee),
             ValueSource::Payer => Value::Address(*self.recipe.payers().rent),
@@ -136,6 +144,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
                     | ValueSource::Bumps
                     | ValueSource::StepOutput
                     | ValueSource::StepFact
+                    | ValueSource::ImplementationInput
                     | ValueSource::StatedBuild => return Err(RenderError::Spec(SpecError::BadCode)),
                 })
             }
@@ -162,7 +171,7 @@ impl<'r, C: Chain> Values<'r, '_, C> {
 
     pub fn integer(&self, value: ValueRef) -> Result<u128, RenderError> {
         let typed = match value.source {
-            ValueSource::Input => self.input_value(value.index)?,
+            ValueSource::Input | ValueSource::ImplementationInput => self.input_value(value)?,
             ValueSource::Output => self.output(value.index)?.value,
             ValueSource::None
             | ValueSource::Payer
@@ -270,11 +279,11 @@ impl<'r, C: Chain> Values<'r, '_, C> {
     }
 
     /// Reads an input without its amount display, so that a mint reads without its own decimals.
-    fn input_value(&self, index: u8) -> Result<Value<'r>, RenderError> {
-        let inputs = self.recipe.interface().inputs()?;
-        let input = inputs.get(usize::from(index)).ok_or(SpecError::BadIndex)?;
+    fn input_value(&self, value: ValueRef) -> Result<Value<'r>, RenderError> {
+        let schema = self.recipe.schema();
+        let input = schema.field(value)?.declaration;
 
-        Reader(self.recipe.intent().input(index)?).read(input.value_type()?, input.optional())
+        Reader(schema.value(self.recipe.intent(), value)?).read(input.value_type()?, input.optional())
     }
 
     fn static_address(&self, index: u8, table: Table) -> Result<Address, RenderError> {

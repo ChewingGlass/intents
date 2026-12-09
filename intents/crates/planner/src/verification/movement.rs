@@ -76,6 +76,7 @@ fn reference(interface: &Interface<'_>, reference: ValueRef, mint: &Address) -> 
         | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
+        | ValueSource::ImplementationInput
         | ValueSource::StatedBuild => None,
     };
 

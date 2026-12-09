@@ -217,6 +217,7 @@ fn restore_step(binding: &StepBinding<'_>, held: &Intent<'_>, bytes: &[u8], priv
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => return Err("a dynamic private flow value has no local binding".to_owned()),
         };
 

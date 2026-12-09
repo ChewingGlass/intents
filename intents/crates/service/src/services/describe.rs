@@ -9,6 +9,8 @@ use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecE
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     pub inputs: Vec<String>,
+    /// The implementation's own inputs (spec 1.14), which JSON also names `{inputs.<name>}`.
+    pub implementation_inputs: Vec<String>,
     pub outputs: Vec<String>,
     pub accounts: Vec<String>,
 }
@@ -19,17 +21,18 @@ impl Names {
 
         Ok(Self {
             inputs: view.inputs()?.iter().map(|input| text(input.name)).collect::<Result<_, _>>()?,
+            implementation_inputs: Vec::new(),
             outputs: view.outputs()?.iter().map(|output| text(output.name)).collect::<Result<_, _>>()?,
             accounts: Vec::new(),
         })
     }
 
+    /// The names with the accounts and the own inputs of `view`.
     pub fn with_accounts(mut self, view: &Implementation<'_>) -> Result<Self, SpecError> {
-        self.accounts = view
-            .accounts()?
-            .iter()
-            .map(|account| view.text(account.name).map(|bytes| String::from_utf8_lossy(bytes).into_owned()))
-            .collect::<Result<_, _>>()?;
+        let text = |name| view.text(name).map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+        self.accounts = view.accounts()?.iter().map(|account| text(account.name)).collect::<Result<_, _>>()?;
+        self.implementation_inputs =
+            view.implementation_inputs()?.iter().map(|input| text(input.name)).collect::<Result<_, _>>()?;
 
         Ok(self)
     }
@@ -44,6 +47,7 @@ impl Names {
 
         match source {
             ValueSource::Input => named(&self.inputs, "inputs"),
+            ValueSource::ImplementationInput => named(&self.implementation_inputs, "inputs"),
             ValueSource::Output => named(&self.outputs, "outputs"),
             ValueSource::Payer if index == 0 => "{payers.fee}".to_owned(),
             ValueSource::Payer => "{payers.rent}".to_owned(),

@@ -135,14 +135,15 @@ pub(crate) fn call(recipe: &Recipe<'_>, priority_fee_lamports: u64) -> Result<Re
     let version = interface.id().version;
     let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
 
-    let inputs = interface
-        .inputs()?
-        .iter()
-        .zip(0u8..)
-        .map(|(input, index)| {
-            let value = Reader(recipe.intent().input(index)?).read(input.value_type()?, input.optional())?;
+    let schema = recipe.schema();
+    let inputs = schema
+        .references()?
+        .map(|reference| {
+            let field = schema.field(reference)?;
+            let input = field.declaration;
+            let value = Reader(recipe.intent().input(field.position)?).read(input.value_type()?, input.optional())?;
 
-            Ok(RemoteInput { name: text(interface.text(input.name)?), value: InputValue::from(value) })
+            Ok(RemoteInput { name: text(field.name), value: InputValue::from(value) })
         })
         .collect::<Result<Vec<_>, PlanError>>()?;
 
