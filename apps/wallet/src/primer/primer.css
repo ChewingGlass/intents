@@ -1,0 +1,67 @@
+/* The primer's page: 16px side gutters on a phone, and the notches of the safe area. */
+.primer {
+  padding-inline: max(16px, env(safe-area-inset-left, 0px))
+    max(16px, env(safe-area-inset-right, 0px));
+}
+
+@media (min-width: 640px) {
+  .primer {
+    padding-inline: var(--layout-margin);
+  }
+}
+
+.primer-bytes {
+  mask-image: linear-gradient(to bottom, black 55%, transparent);
+}
+
+.primer-slip {
+  border-inline-start: 3px solid var(--border-brand);
+}
+
+/* Two prongs on top of each implementation: the plug that fits the interface above it. */
+.primer-plug {
+  position: relative;
+}
+
+.primer-plug::before,
+.primer-plug::after {
+  content: "";
+  position: absolute;
+  top: -12px;
+  width: 8px;
+  height: 12px;
+  border-radius: 2px 2px 0 0;
+  background: var(--border-brand);
+}
+
+.primer-plug::before {
+  left: calc(50% - 18px);
+}
+
+.primer-plug::after {
+  left: calc(50% + 10px);
+}
+
+/* The line that joins the numbered steps of an execute. */
+.primer-steps > li:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: var(--size-control-sm);
+  bottom: calc(-1 * var(--gap-lg));
+  left: calc(var(--size-control-sm) / 2 - 1px);
+  width: 2px;
+  background: var(--border-brand);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .primer-reveal {
+    animation: primer-reveal 700ms 250ms both cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+}
+
+@keyframes primer-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
