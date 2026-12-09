@@ -11,6 +11,7 @@ import {
 } from "#/test/service";
 import { VAULT } from "#/test/wallet";
 import { wordsOf } from "#/words";
+import { fitPlacement, routeBase, routeOptionPlacement } from "./fit";
 import { quotesOf } from "./quote-reads";
 import { routesOf } from "./routes";
 
@@ -58,11 +59,21 @@ beforeEach(() => resetService(IMPLEMENTATION_DOCUMENTS));
 describe("route selection", () => {
   it("writes the pool whose quote gives the most", async () => {
     quoting({ [DEV_USDC_POOL]: "900", [USDC_POOL]: "1000" });
-    expect(await route("swap 1 usdc for sol")).toEqual({
+    const fit = await route("swap 1 usdc for sol");
+    expect(fit).toMatchObject({
       kind: "route",
       values: { pool: "Orca SOL/USDC" },
-      routes: 2,
+      bound: "minOut",
+      rule: "Ranked by the guaranteed amount that you receive.",
     });
+    if (fit.kind !== "route") throw new Error("no route");
+    expect(fit.options.map((option) => [option.values, option.quote])).toEqual([
+      [{ pool: "Orca SOL/USDC" }, "0.001"],
+      [{ pool: "Orca SOL/devUSDC" }, "0.0009"],
+    ]);
+    expect(fit.options[0]?.quotedBy).toBe(
+      "quoted by orca whirlpools, pool Orca SOL/USDC (75cF…HwpE), 1% slippage"
+    );
 
     quoting({ [DEV_USDC_POOL]: "1100", [USDC_POOL]: "1000" });
     expect(await route("swap 1 usdc for sol")).toMatchObject({
@@ -73,20 +84,18 @@ describe("route selection", () => {
   it("skips a pool whose quote fails", async () => {
     quoting({ [USDC_POOL]: "1000" });
 
-    expect(await route("swap 1 usdc for sol")).toMatchObject({
-      values: { pool: "Orca SOL/USDC" },
-      routes: 1,
-    });
+    const fit = await route("swap 1 usdc for sol");
+    expect(fit).toMatchObject({ values: { pool: "Orca SOL/USDC" } });
+    expect(fit.kind === "route" && fit.options.length).toBe(1);
   });
 
   it("names the implementation with via when several apply", async () => {
     resetService([...IMPLEMENTATION_DOCUMENTS, poolless("cheap"), poolless("deep")]);
     quoting({ "test.cheap": "900", "test.deep": "1000" });
 
-    expect(await route("swap 1 usdc for sol")).toEqual({
+    expect(await route("swap 1 usdc for sol")).toMatchObject({
       kind: "route",
       values: { [VIA]: "test-deep" },
-      routes: 2,
     });
   });
 
@@ -123,5 +132,25 @@ describe("route selection", () => {
       message:
         "No implementation applies without a pool, and no listed pool fits these values. Enter a pool address.",
     });
+  });
+  it("writes another route of the list with its quote, and keeps the list for the routed command", async () => {
+    quoting({ [DEV_USDC_POOL]: "900", [USDC_POOL]: "1000" });
+    const context = testContext();
+    const typed = parse(wordsOf("swap 1 usdc for sol"), context);
+    const fit = await routesOf(typed, { context, service: testCommandService, feePayer: VAULT });
+    if (fit.kind !== "route") throw new Error("no route");
+
+    const best = fitPlacement(typed, fit, context)?.text ?? "";
+    const other = fit.options[1];
+    if (other === undefined) throw new Error("one route");
+    const routed = parse(wordsOf(best), context);
+    const switched = routeOptionPlacement(routed, fit, other, context)?.text ?? "";
+
+    expect(best).toBe("swap 1 usdc for sol pool orca sol/usdc ");
+    expect(switched).toBe("swap 1 usdc for sol pool orca sol/devusdc min out 0.0009");
+    expect(routeBase(parse(wordsOf(switched), context), fit)).toBe(routeBase(typed, fit));
+    expect(routeBase(parse(wordsOf("swap 2 usdc for sol"), context), fit)).not.toBe(
+      routeBase(typed, fit)
+    );
   });
 });

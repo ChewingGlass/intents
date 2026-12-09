@@ -6,14 +6,16 @@ import { choicesFor, resolvedValue } from "@sdp/intents-command/choices";
 import type { CommandContext } from "@sdp/intents-command/context";
 import { isAddress } from "@sdp/intents-command/model/addresses";
 import type { SlotStep } from "@sdp/intents-command/model/grammar";
-import type { Parsed, Role } from "@sdp/intents-command/parse";
+import type { Parsed, Placement, Role } from "@sdp/intents-command/parse";
 import { type PlanProblem, problemLines } from "@sdp/intents-command/problem-lines";
 import { checked } from "@sdp/intents-command/problems";
+import { quoteLines } from "@sdp/intents-command/quote-lines";
 import { Spinner } from "@solana/ui/spinner";
 
 import type { WalletState } from "@/data";
 import { nameText, shownName } from "@/names";
 import type { Flow } from "./Flow";
+import { type PlacedRoute, RouteList } from "./RouteList";
 import { ExplorerLinks } from "./TransactionFailure";
 
 interface Chip {
@@ -157,6 +159,8 @@ export function SlotChips(props: {
   context: CommandContext<WalletState>;
   flow: Flow;
   active: Role | null;
+  route: PlacedRoute | null;
+  onPlace: (placement: Placement) => void;
   onJump: (key: string) => void;
 }) {
   const { action } = props.parsed;
@@ -172,6 +176,7 @@ export function SlotChips(props: {
     : [];
   const activeKey = props.active?.kind === "slot" ? props.active.key : null;
   const jumps = draft && props.parsed.nested === null;
+  const quoted = draft ? quoteLines(props.parsed, props.context) : [];
 
   return (
     <div className="flex flex-col gap-2xs px-xs">
@@ -205,6 +210,21 @@ export function SlotChips(props: {
             <li key={line}>{line}</li>
           ))}
         </ul>
+      )}
+      {quoted.length > 0 && (
+        <ul className="flex flex-col type-body-xs text-subtle" aria-label="Quotes">
+          {quoted.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {draft && (
+        <RouteList
+          route={props.route}
+          parsed={props.parsed}
+          context={props.context}
+          onPlace={props.onPlace}
+        />
       )}
       {draft && props.flow.preview.kind === "failed" && (
         <ExplorerLinks links={props.flow.preview.links} />

@@ -7,7 +7,7 @@
 import { type Action, actionsIn } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, SlotStep, Step } from "#/model/grammar";
-import { type Choice, choicesFor, knownMints, type SlotContext } from "./choices";
+import { type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
@@ -115,9 +115,7 @@ export function typedKey(key: string, choices: Choice[]): string | null {
   return readsBack(typed, key, choices) ? typed : null;
 }
 
-/// The words a step names exactly from `at`, or null. Free text names no step exactly. A mint slot
-/// names every known mint, also one that the acting address does not hold, so a mint that the person
-/// sells and does not hold stays in its slot with its problem.
+/// The words a step names exactly from `at`, or null. Free text names no step exactly.
 export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
   const plain = { length: 1, value };
@@ -132,11 +130,8 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
     case "string":
     case "intent":
       return null;
-    case "mint":
-      return isAddress(value)
-        ? plain
-        : matchChoice(knownMints(slot, step.type.labelKind), words, at);
     case "address":
+    case "mint":
       return isAddress(value) ? plain : choices();
     case "bool":
     case "implementation":
@@ -157,18 +152,29 @@ interface Placed {
 }
 
 /// Where the word at `at` goes. In order: a later step it names exactly, an empty earlier slot it
-/// names exactly, a filler word typed again, and else the next slot as typed.
+/// names exactly, a filler word typed again, and else the next slot as typed. A word never passes an
+/// empty slot of its own kind, so "swap 1 usdc for sol" sells USDC even when no USDC is held.
 function place(walk: Walk, words: Word[], at: number, slot: SlotContext): Placed | null {
   const { steps } = slot.action.phrase;
   const here = { ...slot, values: walk.values };
+  const empty = (step: Step) => step.kind === "slot" && (walk.values[step.key] ?? "") === "";
+  const passesOwnKind = (step: Step, index: number) =>
+    step.kind === "slot" &&
+    steps
+      .slice(walk.next, index)
+      .some(
+        (earlier) =>
+          empty(earlier) && earlier.kind === "slot" && earlier.type.kind === step.type.kind
+      );
   const hits = (keep: (step: Step, index: number) => boolean) =>
     steps.flatMap((step, index) => {
-      const hit = keep(step, index) ? exactHit(step, words, at, here) : null;
+      const hit =
+        keep(step, index) && !passesOwnKind(step, index) ? exactHit(step, words, at, here) : null;
       return hit === null ? [] : [{ step, index, hit }];
     });
   const [exact] = [
     ...hits((_, index) => index >= walk.next),
-    ...hits((step) => step.kind === "slot" && (walk.values[step.key] ?? "") === ""),
+    ...hits(empty),
     ...hits((step) => step.kind === "word"),
   ];
   if (exact !== undefined) return exact;

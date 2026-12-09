@@ -19,15 +19,8 @@ describe("problems", () => {
   });
 
   it("finds a mint that the action sends but the acting address does not hold", () => {
-    expect(check("send 1 msol to bob").problems).toEqual({ mint: "you hold no mSOL" });
+    expect(check("send 1 msol to bob").problems).toEqual({ mint: "you hold no msol" });
     expect(check("send 1 usdc to bob").problems).toEqual({});
-  });
-
-  it("keeps a sold mint that the vault does not hold in the sell slot", () => {
-    const context = testContext();
-    const parsed = parse(wordsOf("swap 1 msol for sol"), context);
-    expect(parsed.values).toMatchObject({ sell: "mSOL", buy: "SOL" });
-    expect(checked(parsed, context).problems).toMatchObject({ sell: "you hold no mSOL" });
   });
 
   it("says that a token is no address", () => {
