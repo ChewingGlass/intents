@@ -11,6 +11,7 @@ import {
 } from "@remixicon/react";
 
 import { Section } from "./Section";
+import { Ticks } from "./Ticks";
 
 type Problem = { icon: RemixiconComponentType; title: string; today: string; fix: string };
 
@@ -38,13 +39,13 @@ const PROBLEMS: readonly Problem[] = [
     icon: RiTimerLine,
     title: "Simulation does not match what lands",
     today: "The simulation shows one state. The transaction can do something else when it lands.",
-    fix: "end_intent asserts the postconditions onchain, in the same transaction. A state change between plan and landing fails it.",
+    fix: "`end_intent` asserts the postconditions onchain, in the same transaction. A state change between plan and landing fails it.",
   },
   {
     icon: RiServerLine,
     title: "A compromised backend can return anything",
     today: "The client signs whatever the service builds.",
-    fix: "begin_intent rebuilds the instructions from the registry. A lying service gets nothing.",
+    fix: "`begin_intent` rebuilds the instructions from the registry. A lying service gets nothing.",
   },
   {
     icon: RiDoorClosedLine,
@@ -71,7 +72,9 @@ function ProblemRow({ problem }: { problem: Problem }) {
           className="mt-px size-icon-sm shrink-0 text-success"
           aria-label="With intents:"
         />
-        {problem.fix}
+        <span>
+          <Ticks text={problem.fix} />
+        </span>
       </p>
     </li>
   );

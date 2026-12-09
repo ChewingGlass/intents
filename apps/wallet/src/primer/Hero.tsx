@@ -98,9 +98,8 @@ export function Hero() {
         <h1 className="type-display-lg text-strong">Read what you sign</h1>
         <p className="type-body-xl text-subtle">
           An intent names an interface, an implementation and its inputs. The registry turns it into
-          instructions and one message that a person can read. The transaction then proves onchain
-          that its instructions are the ones the message describes. Bunker is a smart wallet whose
-          owner signs only that message.
+          instructions and one readable message, and the transaction proves onchain that the two
+          match. Bunker is a smart wallet whose owner signs only the message.
         </p>
       </div>
       <div className="grid grid-cols-1 items-center gap-md md:grid-cols-[1fr_auto_1fr] md:gap-lg">

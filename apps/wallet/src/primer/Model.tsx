@@ -67,7 +67,7 @@ function InterfaceCard() {
 
 function Implementations() {
   return (
-    <ul className="grid grid-cols-1 gap-md sm:grid-cols-2 lg:grid-cols-4">
+    <ul className="grid grid-cols-2 gap-x-sm gap-y-lg lg:grid-cols-4 lg:gap-md">
       {IMPLEMENTATIONS.map((implementation) => (
         <li
           key={implementation.id}
