@@ -42,19 +42,27 @@ fn payer_slots(instruction: &Instruction) -> Vec<usize> {
         {
             vec![0]
         }
-        BUNKER_PROGRAM if discriminator("execute") => match instruction.data.get(8) {
-            Some(1) => {
+        BUNKER_PROGRAM if discriminator("execute") => match paid_execute(instruction) {
+            true => {
                 vec![
                     bunker_execute::PAYMENT_RECIPIENT,
                     if system_fee { bunker_execute::SOL_FEE_CHECK } else { bunker_execute::TOKEN_FEE_CHECK },
                 ]
             }
-            _ => vec![bunker_execute::UNPAID_CHECK],
+            false => vec![bunker_execute::UNPAID_CHECK],
         },
         PRIVATE_EARN if discriminator("execute") => private_slots(EXECUTE_DECLARED, pool_accounts()),
         PRIVATE_EARN if discriminator("execute_private") => private_slots(EXECUTE_PRIVATE_DECLARED, pool_accounts()),
         _ => Vec::new(),
     }
+}
+
+/// Whether a bunker's execute pays a relay fee, as its args state after the vault's index.
+fn paid_execute(instruction: &Instruction) -> bool {
+    let accounts: Vec<Address> = instruction.accounts.iter().map(|meta| meta.address).collect();
+
+    crate::bunker::compact_payload(&instruction.data, &accounts)
+        .is_ok_and(|payload| payload.is_some_and(|payload| payload.relay_fee.is_some()))
 }
 
 /// The ring's payer, first among the pool's accounts, and the check's fee payer after them.
@@ -108,3 +116,37 @@ const EXECUTE_DECLARED: usize = 3;
 const EXECUTE_PRIVATE_DECLARED: usize = 6;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 const PRIVATE_EARN: Address = sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM;
+
+#[cfg(test)]
+mod tests {
+    use sdp_intents_planner::AccountMeta;
+    use sdp_intents_spec::AccountRole;
+
+    use super::*;
+
+    /// A paid execute of vault 0 takes the relayer as its payee and as the check's fee payer, and an
+    /// unpaid execute of vault 1 only as the check's fee payer. The fee's tag follows the index.
+    #[test]
+    fn a_paid_execute_takes_the_payer_as_its_payee() {
+        let payer = Address([9; 32]);
+        let account = |address| AccountMeta { address, role: AccountRole::Writable };
+        let fixed = [Address([1; 32]), Address([2; 32]), Address([3; 32]), BUNKER_PROGRAM, BUNKER_PROGRAM];
+        let paid_accounts = fixed.into_iter().chain([payer, SYSTEM_PROGRAM, payer]).map(account).collect();
+        let discriminator = instruction_discriminator("execute");
+        let paid = Instruction {
+            program: BUNKER_PROGRAM,
+            accounts: paid_accounts,
+            data: [&discriminator[..], &[0, 1], &5_000u64.to_le_bytes(), &[0; 4]].concat(),
+        };
+        let unpaid_accounts = fixed.into_iter().chain([payer]).map(account).collect();
+        let unpaid = Instruction {
+            program: BUNKER_PROGRAM,
+            accounts: unpaid_accounts,
+            data: [&discriminator[..], &[1, 0], &[0; 4]].concat(),
+        };
+
+        assert_eq!(misplaced_fee_payer(&paid, &payer), None);
+        assert_eq!(misplaced_fee_payer(&unpaid, &payer), None);
+        assert_eq!(payer_slots(&unpaid), [bunker_execute::UNPAID_CHECK]);
+    }
+}
