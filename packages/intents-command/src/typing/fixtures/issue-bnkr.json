@@ -27,7 +27,7 @@
         "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not an account that splToken.mint takes"
         },
         "inputs": null
       }

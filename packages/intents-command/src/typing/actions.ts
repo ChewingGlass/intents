@@ -46,7 +46,7 @@ const UNIT_WORD: OpenIssue = {
   kinds: ["notOffered", "deadEnd", "notPlanned"],
 };
 
-/// The registry walks whose plan names each implementation's refusal.
+/// The registry walks whose plan an implementation refuses, because the vault holds no buffer.
 const refused = ["set-idl", "upgrade-program"];
 
 // biome-ignore lint/security/noSecrets: the first devnet vote account that the fixture records.
@@ -82,7 +82,6 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("net payment of at least 0.001 "), pick("sol"), type(`${RECIPIENT} 0.002 `)],
     command: `net payment of at least 0.001 sol to ${RECIPIENT} 0.002`,
-    open: [REFUSAL_LIST],
     blocked: "only a Token-2022 implementation serves a net payment, and SOL is no Token-2022 mint",
   },
   {
@@ -340,9 +339,7 @@ export const WALKS: ActionWalk[] = [
       organizations: DEFAULT,
       keys: [type(`${command} `)],
       command,
-      ...(refused.includes(name)
-        ? { open: [REFUSAL_LIST], blocked: "the vault holds no program buffer" }
-        : {}),
+      ...(refused.includes(name) ? { blocked: "the vault holds no program buffer" } : {}),
     })
   ),
   {

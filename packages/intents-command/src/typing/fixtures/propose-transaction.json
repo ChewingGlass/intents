@@ -28,7 +28,7 @@
         "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not an account that splToken.transfer takes"
         },
         "inputs": null
       },
@@ -42,7 +42,7 @@
         "reason": "the check \"{inputs.memo} is present\" does not hold",
         "failed": {
           "input": "memo",
-          "message": null
+          "message": "splToken.transfer.memo needs the memo"
         },
         "inputs": null
       },
@@ -56,7 +56,7 @@
         "reason": "the check \"{inputs.memo} is present\" does not hold",
         "failed": {
           "input": "memo",
-          "message": null
+          "message": "system.token.transfer.memo needs the memo"
         },
         "inputs": null
       },
@@ -70,7 +70,7 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not an account that token2022.transfer takes"
         },
         "inputs": null
       },
@@ -84,7 +84,7 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not an account that token2022.transfer.withTransferFee takes"
         },
         "inputs": null
       }
