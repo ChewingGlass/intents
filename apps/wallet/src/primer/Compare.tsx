@@ -1,6 +1,4 @@
-import { RiArrowDownLine, RiArrowRightLine, RiCheckLine } from "@remixicon/react";
-
-import { SENTENCE, Slip } from "./Slip";
+import { RiAlertLine, RiArrowDownLine, RiArrowRightLine } from "@remixicon/react";
 
 // biome-ignore lint/security/noSecrets: the base58 alphabet.
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
@@ -22,11 +20,10 @@ const ACCOUNTS = Array.from({ length: 5 }, (_, index) =>
     .join("")
 );
 
-const POSTCONDITIONS = [
-  "At most 1 USDC leaves Vault 0",
-  "No other token leaves Vault 0",
-  "At least 1 USDC arrives at Bob",
-];
+/// An address outside the signer's book, which the sentence prints in full.
+const ATTACKER = noise(44, 66)
+  .map((value) => BASE58[value % BASE58.length])
+  .join("");
 
 const BYTES = noise(260, 2025)
   .map((value) => (value % 256).toString(16).padStart(2, "0"))
@@ -51,13 +48,13 @@ function TodayPanel() {
         <p className="mt-xs break-all">{BYTES}</p>
       </div>
       <p className="type-body-sm text-subtle">
-        Accounts and bytes. Nothing checked says what lands.
+        Accounts and bytes. Nothing says that this hands over the admin key.
       </p>
     </figure>
   );
 }
 
-/// The same transaction as an intent: one sentence, and what the chain checks about it.
+/// The same Squads vote as an intent: the sentence names who gets the admin key.
 function IntentPanel() {
   return (
     <figure className="flex min-w-0 flex-col gap-sm">
@@ -65,18 +62,17 @@ function IntentPanel() {
         What the signer reads with intents
       </figcaption>
       <div className="flex flex-col justify-center gap-md md:h-64">
-        <Slip text={SENTENCE} size="lg" />
-        <ul className="flex flex-col gap-2xs">
-          {POSTCONDITIONS.map((check) => (
-            <li key={check} className="flex items-center gap-xs type-body-sm text-strong">
-              <RiCheckLine className="size-icon-sm shrink-0 text-success" aria-hidden />
-              {check}
-            </li>
-          ))}
-        </ul>
+        <p className="signed-text rounded-item bg-emphasized px-lg py-md font-mono text-[clamp(1rem,1.8vw,1.25rem)] leading-[1.5] text-strong">
+          approve Squads transaction 4 of Ops: update Drift admin to{" "}
+          <span className="text-danger">{ATTACKER}</span>
+        </p>
+        <p className="flex items-start gap-xs type-body-sm text-strong">
+          <RiAlertLine className="mt-px size-icon-sm shrink-0 text-danger" aria-hidden />
+          The new admin is not in your book, so its address prints in full.
+        </p>
       </div>
       <p className="type-body-sm text-subtle">
-        One sentence, and its postconditions, proved onchain.
+        One sentence. The signer sees who gets the admin key.
       </p>
     </figure>
   );
