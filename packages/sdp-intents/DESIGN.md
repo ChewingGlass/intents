@@ -10,7 +10,7 @@ lists the gates for production.
 Intents fix a set of security and convenience problems, in SDP and across Solana.
 
 1. **A transaction proves its message.** A signer reads one message for each transaction, such as
-   `transfer 100 <mint> from A to B`. `verify_intent` and `assert_intent` in the same
+   `transfer 100 <mint> from A to B`. `begin_intent` and `end_intent` in the same
    transaction prove it (4.6).
 2. **A protocol ABI change does not break SDP.** The instruction logic is in a builder onchain,
    ideally in the target program (4.2).
@@ -151,7 +151,7 @@ does not read this way still signs correctly, but a wallet cannot offer it as a 
 cannot state more than its check covers. From spec 1.8 a postcondition holds no `message`, and the
 compiler refuses one. An earlier document holds one, which no reader prints. One renderer in
 `sdp-intents-render` writes each sentence for the planner, the service, the CLI, the bunker, and the
-WebAssembly verifier. A sentence states only what the registry's guards check (`assert_intent`):
+WebAssembly verifier. A sentence states only what the registry's guards check (`end_intent`):
 
 | Check | Sentence |
 | :-- | :-- |
@@ -419,7 +419,7 @@ content a plan.
 1. `message` is what the signer reads and the transaction proves. Blank lines separate sections.
    The first line names the implementation and exact version, without a field prefix.
    Each implementation belongs to one interface, so the text omits the interface.
-   `verify_intent` takes only the interface version that the implementation's range resolves to
+   `begin_intent` takes only the interface version that the implementation's range resolves to
    under the head, so the implementation line also fixes the interface version.
    The organization name comes from its registry account. The outcome follows the implementation line.
    Each intent retains its own implementation line when a transaction contains several intents.
@@ -439,7 +439,7 @@ content a plan.
    A flow adds its `Step:`, `Steps:`, or `Recovery after step:` position after the intent blocks.
    The `Flow:` field names its implementation. The outcome, approval count, and recovery instructions follow on separate lines.
    Template text and input values cannot contain line breaks. Only the canonical renderer adds them.
-2. Each `verify_intent` still enforces its transaction expiry.
+2. Each `begin_intent` still enforces its transaction expiry.
    The planner reads Clock and adds `validForSeconds`, which defaults to 60.
    Ordinary transaction messages omit a separate text authorization window.
    Bunker messages name their window, `Valid: <date> <from> to <to> UTC`, because the owner signs
@@ -457,7 +457,7 @@ content a plan.
    Long implementation IDs and outcome text share the same message limit.
 5. `instructions` is the `EarnVaultInstruction` shape: base58 addresses, numeric `AccountRole`
    values, and base64 data. `transaction.messageBytes` is Solana's wire form.
-6. `verify` is the position of the intent's `verify_intent`, and `span` the positions of its built
+6. `verify` is the position of the intent's `begin_intent`, and `span` the positions of its built
    instructions (4.6).
 7. `prepare` compiles a v1 transaction (SIMD-0385), with the compute unit limit and the loaded data
    size from the simulation. A provider's transaction keeps its own version.
@@ -480,7 +480,7 @@ then deprecates them (4.10).
 
 **Selection.** A UI picks the implementation for an intent with `applies`: at most 4 hints, which
 all must hold. An owner hint names an input or an account of the recipe, such as
-`{accounts.positionAccount}`, a PDA of the input. `prepare` and `verify_intent` enforce each hint.
+`{accounts.positionAccount}`, a PDA of the input. `prepare` and `begin_intent` enforce each hint.
 
 | Hint | Form |
 | :-- | :-- |
@@ -547,7 +547,7 @@ over pinocchio, writes the results. SDP builders use Anchor v2, which reads argu
 | Mode | When | Result |
 | :-- | :-- | :-- |
 | Staged | Stack height 1: only a simulation sends it | The full result in a scratch account, with a `ResultPointerV1` in return data |
-| Hashed | Under CPI from `verify_intent` or a wallet | A `HashedReadyV1` in return data: the SHA-256 of the instruction section with the rent payer's address, then the outputs |
+| Hashed | Under CPI from `begin_intent` or a wallet | A `HashedReadyV1` in return data: the SHA-256 of the instruction section with the rent payer's address, then the outputs |
 
 The simulation first creates the scratch account, 10,240 bytes that the builder owns, with no key
 and no rent.
@@ -584,7 +584,7 @@ pub fn build_transfer_v1(ctx: &mut Context<BuildTransferV1>, amount: u64, memo: 
    name the rent payer. A builder names it in another program's instruction with
    `Meta::rent_payer()`, in a slot that the implementation declares (4.5). `Build::instruction`
    fails with `PayerOutsideFunderSlot` for the placeholder in a meta that `Meta::rent_payer` did not
-   make, or in a role other than a writable signer. The planner and `verify_intent` refuse the
+   make, or in a role other than a writable signer. The planner and `begin_intent` refuse the
    payer outside a declared or built-in slot. A System create funds the rent-exempt minimum of its
    space, from the rent sysvar.
 6. `account::slot` and `token::token_slot` read an account as `Uninitialized`, `Initialized`, or
@@ -635,7 +635,7 @@ call is a new instruction, such as `build_deposit_v2`.
 
 The postconditions and the payer rules (4.5) bound the instructions of every recipe. Outputs and
 refusals trust the recipe, except an output that the implementation binds to an account. The
-planner and `verify_intent` refuse a build that returns another address for it. The message comes
+planner and `begin_intent` refuse a build that returns another address for it. The message comes
 from the implementation, and the display from the interface.
 
 **No pins.** Trust in an implementation includes its builder's upgrade authority, and a pin would
@@ -658,7 +658,7 @@ the landed transaction. The last simulation sets the budget.
 proof binds them, so it cannot run first in a simulation (4.17). The planner then starts each
 simulation from the state that the spend's public legs leave: each withdrawal adds its amount to the
 leg account's token account or lamports, and each deposit subtracts it. The planner derives nothing
-from the intents that follow. Only the service's simulator can set that state. `check_intent`
+from the intents that follow. Only the service's simulator can set that state. `begin_inner_intent`
 rebuilds each intent against the real state, so a wrong projection fails the transaction.
 
 **RPC.** Every read goes through the cache. Concurrent reads of one account share one fetch, which
@@ -745,7 +745,7 @@ every instruction of the program. A slot's `"prefund": { "maxLamports" }` bounds
 instruction puts above the rent-exempt minimums of the accounts that it creates. Whirlpool funds a
 position of 216 bytes as an account of 440 bytes, so its open declares 3,953,280 lamports, the rent of
 440 bytes at the highest rate that a cluster charges. The planner counts the prefund as rent, up to
-the bound, so the rent cap holds it. The planner and `verify_intent` read the slots from the approved
+the bound, so the rent cap holds it. The planner and `begin_intent` read the slots from the approved
 implementation that they verify, for each recipe that builds a span. A payer that is a signer input
 can stand anywhere. A builder places the rent payer with `Meta::rent_payer`, and the library refuses
 the placeholder in any other meta, such as one copied from a stored message.
@@ -767,7 +767,7 @@ such key of `account` names `to` after the span, and only its tag must stay.
 **Threats.** A malicious approved implementation can declare a slot in any program, so a payer can
 stand where a program takes its lamports. The rent cap still bounds what the rent payer loses, and
 rule 4 bounds the fee payer to the fee and the rent cap. So a slot spends at most rent. A missing or
-wrong kind loses only defense in depth. `verify_intent` still rebuilds the recipe, which is the
+wrong kind loses only defense in depth. `begin_intent` still rebuilds the recipe, which is the
 primary check, and the other postconditions still hold.
 
 **Bunker texts.** A bunker text holds no hash that its owner cannot review, so the text alone names
@@ -817,9 +817,9 @@ signer input other than the PDA is a new account:
 5. Onchain, a program that runs an intent as its PDA (`sdp-intents-inner-intent`) lets a key other
    than the PDA sign the span only when its account is new before the span: no lamports, no data,
    and owned by System (`FreshAccount`). A relayer's fee payer holds lamports, so its signature
-   never reaches the intent, and only the PDA or a new account pays the span's rent. `check_intent`
+   never reaches the intent, and only the PDA or a new account pays the span's rent. `begin_inner_intent`
    also refuses a builder's signer that is a payer, and lets a payer that is no signer input sit
-   only in a funder slot that funds only rent (F33), as `verify_intent` does.
+   only in a funder slot that funds only rent (F33), as `begin_intent` does.
 6. A relayer reads a relay with `Relay::parse`, which refuses the fee payer as a signer or a
    writable account outside the places where the relay program takes a payer: an `open` or
    `register_wallet` payer, a paid execute's payee, each check's fee payer, and the ring's payer
@@ -862,40 +862,42 @@ The rule reads the authority before and after the span, not during it. A new min
 input controls in the span and passes to another key before the span ends has no supply ceiling.
 
 **Assertions.** The registry checks the postconditions onchain. `sdp-intents-guards` builds the
-guards and evaluates them, so the planner, `verify_intent`, a program's `check_intent`, and
-`assert_intent` share one evaluator.
+guards and evaluates them, so the planner, `begin_intent`, a program's `begin_inner_intent`, and
+`end_intent` share one evaluator.
 
 1. The guarded accounts are those that a built instruction names writable, the fee payer, and
    those that the span names readonly and another instruction makes writable. A transaction makes
    an account writable in every instruction, so the span can write those too.
-2. Before the built instructions, `verify_intent` writes the guards to the fee payer's snapshot,
-   the registry PDA of `"snapshot"` and the payer. Each guard holds its value before the span:
+2. Before the built instructions, `begin_intent` writes the guards to the fee payer's intent
+   scratch account, the registry PDA of `"intent_scratch"` and the payer. Each guard holds its value before the span:
    a lamport floor of one account or of a key's SOL, a token amount floor, a supply ceiling, the
    rules of a new account, or the bytes of a field that must keep its value. The fields are a
    token account's owner, delegate, and close authority, the authority fields of a mint and its
    Token-2022 extensions, a stake account, a nonce account, a program's data account, a buffer, a
    lookup table, or a vote account whose authority is a signer input, and the tag and key of a
    declared authority that a signer input holds, at any offset (rule 3). A key that
-   `setsAuthority` names keeps only its tag, and its guard names the new key. `verify_intent`
-   accepts only the payer's PDA as the snapshot. A check also accepts a new account that signs:
-   no lamports, no data, and owned by System. A plain System create makes it, so a wallet that
-   signs the transaction can never be the snapshot that `assert_intent` closes to the payer.
-3. `assert_intent` comes right after the built instructions. It returns the snapshot's rent to
+   `setsAuthority` names keeps only its tag, and its guard names the new key. `begin_intent`
+   accepts only the payer's PDA as the scratch account. `begin_inner_intent` also accepts a new
+   account that signs: no lamports, no data, and owned by System. A plain System create makes it,
+   so a wallet that signs the transaction can never be the scratch account that `end_intent`
+   closes to the payer.
+3. `end_intent` comes right after the built instructions. It returns the scratch account's rent to
    the payer, then fails unless each value moved within its bound. A new ATA holds at least its
    inflow, its owner, and no delegate or close authority. A System account that exists and signs
    in the span keeps its owner and its data length, so the span cannot assign it to another
    program or allocate it with the key's signature. The payer's lamports are read before it funds
-   the snapshot and after the refund, so no bound counts that rent.
-4. No built instruction names the snapshot, so only the registry writes it. The snapshot exists
-   only between `verify_intent` and `assert_intent`, so a second segment of the payer creates it
-   again, and one that is still open stops the next one. The signer's verifier refuses a
-   `verify_intent` or an `assert_intent` that names another snapshot than the fee payer's PDA.
+   the scratch account and after the refund, so no bound counts that rent.
+4. No built instruction names the scratch account, so only the registry writes it. A begin call
+   refuses a scratch account that exists, so its bytes always come from that call. The account
+   exists only between the begin call and `end_intent`, so a second segment of the payer creates
+   it again, and one that is still open stops the next one. The signer's verifier refuses a
+   `begin_intent` or an `end_intent` that names another scratch account than the fee payer's PDA.
 5. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, with
    the prefund that a funder slot declares, and no more than the rent payer loses in the simulation,
    less its fee. Another signer, such as an
-   owner that a program charges, can fund a new account. The cap is in `verify_intent`'s data and
+   owner that a program charges, can fund a new account. The cap is in `begin_intent`'s data and
    in the message.
-6. The snapshot needs `verify_intent`, so an intent without it has no guards, and its
+6. The guards need `begin_intent`, so an intent without `verifyIntent` has no guards, and its
    postconditions hold only in the simulation.
 
 A guard bounds one account, so a token flow is bounded on one account of its owner.
@@ -911,7 +913,7 @@ balance that no input states.
 3. `noOtherOutflows` leaves the closed accounts to their `closes` guard.
 4. An inflow above zero to an owner and a mint that a `closes` names cannot hold, so the planner
    refuses the plan.
-5. `assert_intent` and the planner read any token account that the span closed (no lamports, or
+5. `end_intent` and the planner read any token account that the span closed (no lamports, or
    no data) as a zero balance, for every token guard. A closed account meets an outflow bound when
    ending at zero does, and never meets an inflow above zero. Its authority guards do not apply,
    because the account has no fields left.
@@ -919,8 +921,8 @@ balance that no input states.
    account. A step's `closes` counts as an outflow with no bound.
 
 A `read` segment, such as the balance at byte 64 that `token.close` burns, is read again by
-`verify_intent` when the transaction runs. A balance that changed after the plan builds other bytes,
-so `verify_intent` fails with `WrongInstruction`, and nothing moves. With `verifyIntent` off, the
+`begin_intent` when the transaction runs. A balance that changed after the plan builds other bytes,
+so `begin_intent` fails with `WrongInstruction`, and nothing moves. With `verifyIntent` off, the
 transaction carries the planned amount, so it burns or sends that amount or fails.
 
 **Rendering.** The message is restricted ASCII on one line (4.1, note 4). It names a token by mint
@@ -996,7 +998,7 @@ list's later edits never reach the book.
 
 A plan request names the signer's book in `labels`. The planner and a signer's verifier render with
 every entry of the book, and an entry whose address the text never prints changes nothing. Each entry
-whose label the text holds becomes a hint, the entry's index. `check_intent_digest` takes the book and
+whose label the text holds becomes a hint, the entry's index. `begin_inner_intent` takes the book and
 the hints and builds the same names, so it renders the same text. A label that appears by chance
 costs a hint and changes no text. The book costs its
 address twice, as an account and in the data, and each label 2 bytes. A label of 4 characters in
@@ -1007,22 +1009,22 @@ place of an address saves about 40 bytes of the text.
 Each intent is one segment:
 
 ```
-[verify_intent] [built × N] [assert_intent]
+[begin_intent] [built × N] [end_intent]
 ```
 
-`verify_intent` is an instruction of the registry program, top-level, before its span.
+`begin_intent` is an instruction of the registry program, top-level, before its span.
 
-- Accounts, readonly but the snapshot: the instructions sysvar, the payers, both indexes, both
-  version accounts, the fee payer's snapshot, the System program, the implementation's accounts, a
+- Accounts, readonly but the scratch account: the instructions sysvar, the payers, both indexes,
+  both version accounts, the fee payer's scratch account, the System program, the implementation's accounts, a
   builder's extra accounts, and the guarded accounts. A flow step adds the flow's implementation
   version as the last account.
 - Data: the intent, the builder's roles, the outputs, the implementation's bumps, and the builder's
   bumps, each a borsh `Vec<u8>`. Then the layout: the rent cap, the counts of guarded accounts and
-  built instructions, whether `assert_intent` follows them, and the expiry. Then a flow step's context, as a
+  built instructions, whether `end_intent` follows them as a borsh `bool`, and the expiry. Then a flow step's context, as a
   borsh `Vec<u8>`: its position and the flow's intent, with each input that the step does not
   show blanked (4.19).
 
-`verify_intent` refuses an output or a count that differs from what it derives, any call after the
+`begin_intent` refuses an output or a count that differs from what it derives, any call after the
 expiry, and a step that is not its flow's. It checks:
 
 1. The registry owns both indexes and both version accounts, and they name the intent's documents.
@@ -1035,15 +1037,15 @@ expiry, and a step that is not its flow's. It checks:
    that the implementation binds must be the address of its account.
 5. Remote recipe: it checks the assertions and each built program against `invokesOnly` (4.16).
 6. It builds the guards from the postconditions and the guarded accounts as they are at that
-   point, requires `assert_intent` with the fee payer's snapshot right after the span, and writes
-   the guards to the snapshot (4.5).
+   point, requires `end_intent` with the fee payer's scratch account right after the span, and
+   writes the guards to the scratch account (4.5). It writes no text there.
 7. Each account's signer flag in the sysvar is the one of the union of its roles in the span. A
    signature that another instruction raises fails, because the span could use the key's authority
    and no postcondition of the intent bounds it. A raised write makes the account guarded (rule 1
    of the assertions).
 8. Each intent output's witness builds the instructions that the output hashes (4.7).
 9. A step of a flow: the intent names the flow implementation, the outer intent's SHA-256, and the
-   step. `verify_intent` gets the outer intent and checks its hash. With `check_step_binding` in
+   step. `begin_intent` gets the outer intent and checks its hash. With `check_step_binding` in
    `spec`, it checks that the flow names this step's interface and implementation at that
    position, and that each step input equals what the flow binds from its own inputs, payers, or
    literals. The signer's verifier runs the same check. A value that a static recipe binds from an
@@ -1054,16 +1056,16 @@ A span that runs past the transaction fails, and so does a span that holds a reg
 that checks intents (4.10). A state change between `prepare` and landing fails the transaction.
 
 **Bumps.** Only the canonical bump is supported, and the plan states the bump of each PDA and ATA.
-`verify_intent` derives each address with one SHA-256, and checks that the hash is off the curve and
+`begin_intent` derives each address with one SHA-256, and checks that the hash is off the curve and
 that the hash of each higher bump is on it, about one extra pair. Any other bump fails the plan, and
 the signer's verifier refuses it (`NonCanonicalBump`). A search costs 1,500 compute units for each
 bump that it tries.
 
-**Cost.** `verify_intent` reads the registry's documents without the checks of `parse`, which
-`publish` already ran. It builds the implementation's instructions once, and the guards with the
-snapshot. In LiteSVM, an SPL Token transfer to a receiver without an ATA costs 52,500 to 60,700
-compute units and 1,017 bytes in all: `verify_intent` 37,000 to 39,200, the snapshot's creation
-included, and `assert_intent` 1,863. The range comes from the address searches of new keys.
+**Cost.** `begin_intent` reads the registry's documents without the checks of `parse`, which
+`publish` already ran. It builds the implementation's instructions once, and the guards with their
+values before the span. In LiteSVM, an SPL Token transfer to a receiver without an ATA costs 52,500 to 60,700
+compute units and 1,017 bytes in all: `begin_intent` 37,000 to 39,200, the scratch account's
+creation included, and `end_intent` 1,863. The range comes from the address searches of new keys.
 
 **Signer.** A signer renders the message, the flow part included, from the transaction and the
 registry, never from the service. The planner's `verify_transaction` does it with no IO,
@@ -1093,47 +1095,52 @@ flow with a private balance condition have no onchain form. A builder upgrade be
 execution changes what runs, within the postconditions. The wallet must not enable CPI Guard,
 because a PDA signs only by CPI.
 
-**`check_intent`.** `verify_intent` reads only top-level instructions. A program that signs an
-intent's instructions for a PDA, such as the ring program of 4.17, calls `check_intent` with the
-built instructions as data, each account an index into its own accounts, and the other arguments of
-`verify_intent`. It checks static and program recipes. When the intent keeps its assertions, the
-check returns the guards to the caller, before the check's own return data, as a `u16` length and
-the bytes. The caller runs the instructions, then passes the guards back to `assert_guards`. A caller
-that passes other bytes weakens only its own check. When the guards and the check's own data exceed
-the 1,024 bytes of return data, the client names the fee payer's snapshot and the System program
-after the six fixed accounts instead (`check-call`), the check writes the guards there as
-`verify_intent` does, and the caller calls `assert_intent`. No built instruction may name the
-snapshot. A built signer must be a payer, a signer input, or an account that the builder creates.
+**`begin_inner_intent`.** `begin_intent` reads only top-level instructions. A program that signs an
+intent's instructions for a PDA, such as the ring program of 4.17, calls `begin_inner_intent` by
+CPI with the built instructions as data, each account an index into its own accounts, and the other
+arguments of `begin_intent`. It is the only intent endpoint that a program calls by CPI, and it
+checks static and program recipes. Its eight fixed accounts are the fee payer, the rent payer, the
+two indexes, the two versions, the scratch account and the System program. The scratch account is
+the fee payer's PDA or a new account that signs. The call always writes the guards and the intent's
+part of the text to the scratch account, because return data holds at most 1,024 bytes and a text
+can be longer. The last argument is the output policy: it allows or refuses a witness of an output
+that nothing checks. The calling program picks it from its own state, never from the request. The
+caller runs the instructions, then calls `end_intent`, which evaluates the guards and closes the
+scratch account to its payer. No built instruction may name the scratch account. A built signer
+must be a payer, a signer input, or an account that the builder creates.
 
 **Bunker.** A bunker (`programs/bunker`) is the simplest such wallet. Its one owner signs text in
 place of transactions, and a browser wallet shows the text as it signs. The vault, a PDA
 with no data, holds the funds, and anyone sends and pays.
 
 ```
-[bunker.execute_compact { invocation, issued_at, signature }]
-[bunker.execute_compact_with_fee { amount, invocation, issued_at, signature }]
+[bunker.execute { relay_fee, invocation, issued_at, lane, nonce, envelope, signature }]
 ```
 
 1. The bunker expands the compact invocation. It reads the document IDs from the supplied registry version accounts.
-2. The registry's `authorize_intent` checks the recipe, approvals, outputs, witnesses, and instructions with the existing `check_intent` checks.
-   It renders the canonical intent text and verifies the owner's Ed25519 signature with `brine-ed25519`.
-   The bunker supplies the owner from its state and the reconstructed rent, relay fee, and bunker suffix.
-   The registry verifies the concatenated text directly. It returns no text and needs no return account.
-   A message can exceed the 1,024-byte CPI return-data limit.
-3. After a blank line, the suffix names the rent that the vault pays when it pays any, a relay's
+2. The bunker calls `begin_inner_intent`, which checks the recipe, approvals, outputs, witnesses,
+   and instructions. The registry renders the intent's part of the text into the scratch account
+   of the relayer, the check's fee payer, and verifies no signature.
+3. The bunker reads the part from the scratch account that it passed to `begin_inner_intent`. It
+   adds the suffix and the off-chain message header of the envelope, and verifies the owner's
+   signature over the full text. The scheme comes from `BunkerV2.owner_kind`, never from the
+   request. The signature is a kind and opaque bytes, and only the module of the kind in
+   `sdp-intents-owner-schemes` reads the bytes.
+4. After a blank line, the suffix names the rent that the vault pays when it pays any, a relay's
    fee, `Network: <cluster>`, `Nonce:`, and `Valid:`, one per line. The nonce derives from the
    bunker's address, so the text names the bunker without a line of its own.
    The rent line names the vault as the registry's part does: by the label of the hinted entry
    of the vault's own book that names the vault, or else by its address. The planner hints that entry.
-   The bunker reads the nonce from its state. The nonce increases after authorization, so the text runs once.
-4. Clock must be at or after the signed start and strictly before expiry. The duration must not exceed the wallet policy.
+   The bunker reads the nonce from its state. The nonce moves after the signature check, so the text runs once.
+5. Clock must be at or after the signed start and strictly before expiry. The duration must not exceed the wallet policy.
    The default maximum is 300 seconds. The owner can set another positive duration, including 86,400 seconds.
    The policy bounds the declared validity window. It cannot prove when the owner created the signature.
    Public bunker messages no longer require SlotHashes. A 24-hour message can execute after the old slot window ends.
-5. The bunker runs the supplied inner instructions as the vault, then calls `assert_intent`.
+6. The bunker runs the supplied inner instructions as the vault, then calls `end_intent`, which
+   evaluates the guards and closes the scratch account to the relayer.
    The registry still verifies these instructions. Builders need no new return format or return account.
    The vault can pay account rent within the signed cap. A signed fee can reimburse a relay.
-6. The text uses the vault's book or no book. A changed label changes the canonical text and invalidates the signature.
+7. The text uses the vault's book or no book. A changed label changes the canonical text and invalidates the signature.
    A change to the vault's book makes every unused text on a lane invalid. When a span changes the
    book's bytes, the bunker moves every lane. The epoch stays, because the texts that name it print
    no labels. A value that the owner does not see may make a text fail. It must never select between
@@ -1179,7 +1186,8 @@ The relay tests also execute a signing message longer than 1,024 bytes and check
 They reject changed text, input accounts, fee terms, rent caps, unsupported formats, and replays.
 An insufficient fee balance rolls back the action. Existing Squads tests cover stated intents, witness discovery, and changed labels.
 
-Compact execution is the only public bunker execution path. The duplicate `execute` and `execute_with_fee` instructions are removed.
+`execute` is the only public bunker execution path. Its optional relay fee replaces the separate
+paid and unpaid instructions.
 Private ring instructions retain their existing format and SlotHashes policy. They use the separate shared private wallet.
 
 `sdp-intents-inner-intent` holds rules 5 and 6 for every program that runs an intent as its PDA.
@@ -1188,12 +1196,13 @@ It refuses the PDA as a fee payer and any book that the policy does not allow.
 `ExternalOnly` also refuses the PDA as a rent payer. The private ring retains this policy.
 The bunker uses `SignedByOwner`. Its signed text binds ` | rent up to <amount> SOL from <vault>`.
 Vault-funded rent requires onchain guarantees. The bunker reconstructs the clause from the actual check arguments.
-`assert_intent` enforces that cap. The request defaults the rent payer to the vault unless another payer is explicit.
-Only a registry check makes a `CheckedIntent`, and only
-a `CheckedIntent` runs. The bunker allows the vault's book (`PdaBook`). The ring program of 4.17
+`end_intent` enforces that cap. The request defaults the rent payer to the vault unless another payer is explicit.
+Only `InnerIntent::begin` makes a `BegunIntent`, and only
+a `BegunIntent` runs. The bunker allows the vault's book (`PdaBook`). The ring program of 4.17
 allows no book (`NoLabels`), because anyone can write the buffer's book through `execute`.
 
-An SPL transfer costs about 121,500 compute units, of which rendering is about 37,000. The
+In LiteSVM a bunker's SOL transfer costs about 118,400 compute units in 832 bytes
+(`squads/measure.rs`). An SPL transfer costs about 121,500 compute units, of which rendering is about 37,000. The
 signature check adds about 33,600 for a 360-byte text, and grows with the text, because the
 program hashes SHA-512 itself: mainnet has no `sol_sha512` syscall yet. The text's cluster is a
 build feature, as the registry's is. Public inputs and execution-time chain state determine the canonical text.
@@ -1273,11 +1282,11 @@ Wallet execution uses `payers.fee` instead and returns a transaction for that pa
 Metadata includes `maxMessageAgeSeconds`. The playground wallet menu offers presets and a custom duration in seconds.
 The page reconstructs the settings text before signing and checks its vault, duration, and validity window.
 
-**Optional relay fee.** `execute_compact_with_fee` adds an exact payment from the vault to a relay.
+**Optional relay fee.** A `relay_fee` in `execute` adds an exact payment from the vault to a relay.
 Its signed text adds ` | paying transaction fee of <amount> SOL to relay <address>` before the bunker suffix.
 A token fee instead names `<amount> base units of token <mint>`. The full mint and recipient addresses are signed.
 The instruction runs the checked intent, then pays the fee. Either both succeed or neither changes state.
-`execute_compact` runs without a relay fee.
+An `execute` with no `relay_fee` pays no relay.
 
 SOL payments use a System transfer signed by the vault PDA. Token payments use `TransferChecked`.
 The source must belong to the vault; the destination must belong to the signed recipient.
@@ -1287,7 +1296,7 @@ The fee is separate from the intent's postconditions and rent allowance.
 The vault can pay account rent, but cannot pay the network fee.
 
 The local playground can use Kora through `--bunker-kora`, with a fixed fee amount and mint.
-Kora's built-in paid path checks SPL payments. This gateway instead admits one `execute_compact_with_fee` with its exact quote.
+Kora's built-in paid path checks SPL payments. This gateway instead admits one paid `execute` with its exact quote.
 It also permits an `open` for that same bunker. Kora uses free pricing and checks its own policies and simulation.
 The gateway verifies Kora's signature and unchanged message, then submits through the service's RPC.
 The owner signs only text. The quote defaults to 5,000 lamports for each signature.
@@ -1337,7 +1346,7 @@ The PoC does not change the private bunker path. Production use requires the Cri
 | Token program | The whole execution fails | Only the two known token programs may pay; the program checks the exact credit | No token fee payment |
 
 The service checks the owner's signature before it builds the transaction. The text's nonce and
-validity window come from chain state when the step plans. `check_intent` takes no flow context, so a step
+validity window come from chain state when the step plans. `begin_inner_intent` takes no flow context, so a step
 of a flow plan has no bunker call, and the call is refused before the owner reads any text. `progress` holds the bunker's call between the
 two steps, and a caller that changes it gets a transaction that the bunker refuses.
 
@@ -1355,7 +1364,7 @@ the stated payer as the rent payer, and the build's hash and outputs must equal 
 The stated payer is the account of the builder's call that the implementation marks `statedPayer`,
 here the multisig's vault 0. A static recipe's build must hold the outputs that the engine binds.
 The inner builder can be the registry itself, because the runtime lets a program call itself, and
-refuses a call back into the registry from the multisig's builder. `verify_intent` also checks that
+refuses a call back into the registry from the multisig's builder. `begin_intent` also checks that
 the inner implementation is approved. The message shows the inner implementation's message with the
 build's outputs, such as an upgrade's executable hash.
 
@@ -1367,7 +1376,7 @@ A build names each address of its instructions by one byte, an index into the st
 the stated payer, and the step implementation's addresses, which the registry expands before it
 compares the hash. The multisig's builder checks that each step is the flow's step with the inputs
 that the flow binds and the flow's options, and refuses a step with a `ready` condition.
-`verify_intent` checks that the flow's and each step's implementations are approved. The message
+`begin_intent` checks that the flow's and each step's implementations are approved. The message
 nests the flow's block, then each step's under it. The flow's block states the checks of a step that
 rebuilds its instructions. A step states its own `Checked:` line only when its checks differ, such as
 a step with a remote builder:
@@ -1397,7 +1406,7 @@ what checks them when they run (`sdp_intents_engine::intent_output`):
 says what checks the transaction when it runs. The registry derives it from the output: the
 witness's own checks when the output binds the witness, and `none` when it binds nothing.
 The transaction carries a witness: the intent that builds those instructions, and its accounts.
-`verify_intent` and `check_intent_message` build the witness as `check_intent` builds any intent,
+`begin_intent` and `begin_inner_intent` build the witness as `begin_inner_intent` builds any intent,
 and accept it only when the output binds its instructions and either nothing or the witness itself.
 A stated flow's witness holds each step as a part, and the parts' instructions and steps together
 must give the output. So a witness that builds the stored instructions but is not what the stored
@@ -1470,14 +1479,14 @@ change is Critical under SDLC §2, because it changes authorization and onchain 
 security review before production.
 
 A **stored check** is a `squads-builder.verify_intent_v1` instruction in the vault transaction. It is
-not the registry's `verify_intent`, which runs once in the transaction that proposes or votes. A
+not the registry's `begin_intent`, which runs once in the transaction that proposes or votes. A
 proposal stores a check before each intent's instructions, so Squads checks the intent whenever it
 executes the transaction, from any client:
 
 ```
 squads-builder.verify_intent_v1   the intent, its outputs, and the builder's roles
 [built × N]
-registry.assert_intent            when the intent keeps its assertions
+registry.end_intent            when the intent keeps its assertions
 ```
 
 **Execution.** Squads runs `verify_intent_v1` as a sibling of its segment. The check:
@@ -1488,12 +1497,12 @@ registry.assert_intent            when the intent keeps its assertions
    transaction's address and signs for it only while it executes that transaction. So a check that
    another transaction of the vault stores cannot read this one.
 3. Requires that every instruction of the message is a check at the position that its data names,
-   an instruction of the segment after a check, or the registry's `assert_intent` after a segment
-   whose check says so. That `assert_intent` names the vault and the binding signer. No
+   an instruction of the segment after a check, or the registry's `end_intent` after a segment
+   whose check says so. That `end_intent` names the vault and the binding signer. No
    instruction of a segment calls `squads-builder` or names the binding signer.
 4. Requires each role in the message to hold the builder's role. A raised signature fails, except
    the vault's, which pays as a fee payer does. A raised write holds, and the check passes each
-   account to `check_intent` writable as the message makes it, so the registry guards the raised
+   account to `begin_inner_intent` writable as the message makes it, so the registry guards the raised
    write. The propose builder guards an account that one segment writes in every segment that
    names it.
 5. Finds the intent that the check verifies with `BoundIntent::of` (`squads-builder-layout`), from
@@ -1501,9 +1510,11 @@ registry.assert_intent            when the intent keeps its assertions
    When the first check holds a witness, each check holds a step of that flow. The check then
    requires the flow's account to be the version account that the flow intent's implementation id
    derives, and that implementation to be a flow, so a witness alone never makes a check a step.
-6. Calls `registry.check_intent` with the segment's instructions as data, as the bunker does. When
-   the intent keeps its assertions, the registry writes the guards to the binding signer, which
-   the vault funds, and `assert_intent` after the segment evaluates them and refunds the vault.
+6. Calls `registry.begin_inner_intent` with the segment's instructions as data, as the bunker does,
+   and the output policy that allows unchecked outputs. The registry writes the guards and the
+   intent's part of the text to the binding signer as its scratch account, which the vault funds.
+   The check therefore names the text's accounts, such as the amount mints and the publisher.
+   `end_intent` after the segment evaluates the guards and refunds the vault.
 
 The registry stays the only verifier, and `squads-builder` holds no copy of its code. The registry
 trusts `squads-builder` to read the stored message faithfully. Bunker → Squads → `squads-builder` →
@@ -1515,7 +1526,7 @@ byte whose top 2 bits are its flags (asserted, and whether it holds a rent cap),
 form of
 `sdp-intents-bunker-wire`, which references the check's accounts (`StoredCheck`,
 `squads-builder-layout`). That library, which `squads-builder` owns, also writes Squads' compact
-message. `ResolvedKeys` (`sdp-intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `check_intent`.
+message. `ResolvedKeys` (`sdp-intents-message`) owns the two orders of a message's loaded keys. Each check holds the proposer's expiry, which it passes to `begin_inner_intent`.
 A stated flow verifies each step as its own
 segment. The first check holds the flow's intent, each check holds its step as the flow's build
 holds it, and the check derives the step's intent from the flow's implementation version. A vote
@@ -1528,7 +1539,7 @@ each intent when every segment is guarded. The text prints each in an optional s
 `, expiry <unix time>` and `, rent cap <lamports> lamports`. The vote's `transaction` output binds the segments' instructions and the intent that each
 check verifies, from `BoundIntents` (4.7). Each account takes its role in the message, so a write
 that the message raises shows, except the vault's: a check raises the vault to a writable signer to
-fund the snapshot, so the vault takes the roles that the checks state. The vote's witness is the
+fund the scratch account, so the vault takes the roles that the checks state. The vote's witness is the
 one check's intent, or the flow that the checks hold. `multisig.approve` and `multisig.execute`
 name it as the `intent` output of the `multisig.storedIntent` read (4.21), which
 `squads.v4.storedIntent` serves, so the service fills it and a caller names none. A transaction without checks, such as one from the Squads app, needs the
@@ -1544,7 +1555,7 @@ caller's witness, and its block states `Checked: none`.
   read the stored message. The builder refuses a table that loads no key, and a deactivated table,
   because its program closes it and the transaction then cannot run.
 - `rentCap`: the lamports that the vault may lose in each segment beyond what the intent states,
-  zero when it is absent. Each check passes it to `check_intent` as the rent cap of the guards,
+  zero when it is absent. Each check passes it to `begin_inner_intent` as the rent cap of the guards,
   which bound every lamport that the vault loses beyond the stated outflows, rent or not. The
   proposal states it in lamports, because an amount display names a mint or a decimals input, and
   the interface has neither. Each vote states it in SOL in those words when it is above zero.
@@ -1576,23 +1587,24 @@ account. The guards count that rent against the proposal's `rentCap`, so such a 
 rent cap that covers it, or its execution fails.
 
 **Stage 2: guarantees.** Stage 1 checks instructions and outputs. Stage 2 checks the
-postconditions too. The check's `check_intent` writes the guards to the binding signer, which the
-vault funds, as `verify_intent` writes the fee payer's snapshot (4.5). Squads signs for that account
+postconditions too. The check's `begin_inner_intent` writes the guards to the binding signer, which the
+vault funds, as `begin_intent` writes the fee payer's scratch account (4.5). Squads signs for that account
 only while it executes this transaction, so it needs no address search, and two transactions of the
-vault never share one. The stored `assert_intent` after the segment evaluates the guards and closes
+vault never share one. The stored `end_intent` after the segment evaluates the guards and closes
 the account to the vault. The check requires that instruction, so a stored intent's guarantees hold
 whenever Squads executes it, from any client. The stored message holds the System program and the
-`assert_intent` of each segment, so a two-step release proposal grew from 4,033 bytes to 4,047. The
-IDL step's `assert_intent` also reads the accounts that the upgrade step writes, which Squads runs
+`end_intent` of each segment, so a two-step release proposal grew from 4,033 bytes to 4,047. The
+IDL step's `end_intent` also reads the accounts that the upgrade step writes, which Squads runs
 writable in both steps, so the proposal is 4,051 bytes.
 
 In LiteSVM an execution of a stored 1 SOL transfer costs about 174,800 compute units against 164,500
 in stage 1, in 1,661 bytes against 1,718, and 22 accounts against 23. The stored check costs 19,000
-units against 10,600: the guards take about 6,500 and the snapshot's creation 1,600. The stored
-`assert_intent` takes 930, and Squads' own work grows by about 4,500 for that instruction and its
-accounts. The execute intent's `assert_intent` takes 1,350 in place of 13,100 of assertions.
+units against 10,600: the guards take about 6,500 and the scratch account's creation 1,600. The stored
+`end_intent` takes 930, and Squads' own work grows by about 4,500 for that instruction and its
+accounts. The execute intent's `end_intent` takes 1,350 in place of 13,100 of assertions.
 Binding the checked intents and guarding raised writes add about 1,700 units to that execution, and
-about 3,000 with a lookup table. They add about 18,000 to a release's execution, about 4%, because
+about 3,000 with a lookup table. The text that each check renders into the scratch account brings
+that execution to about 223,000 units in 1,591 bytes (`squads/measure.rs`). They add about 18,000 to a release's execution, about 4%, because
 its IDL step guards the two accounts that its upgrade step writes.
 
 **Not built.**
@@ -1611,7 +1623,7 @@ its IDL step guards the two accounts that its upgrade step writes.
 The tests (`squads/checked.rs`) execute directly through Squads, and refuse a stored instruction
 that the intent does not build, a check that reads another transaction of the vault, a check at
 another position, roles that differ from the builder's, a check after its expiry, and a stored
-intent whose instructions move more than its outflow, which `assert_intent` fails. `squads/attacks.rs` holds the shapes that an audit proved, each refused: a check that
+intent whose instructions move more than its outflow, which `end_intent` fails. `squads/attacks.rs` holds the shapes that an audit proved, each refused: a check that
 verifies a carried intent under another witness, a witness that builds the instructions but is not
 what the checks verify, a stored message that raises a write that no check states, and the relay
 shapes of 4.5. A stored message that loads keys from a table executes, and a table that loads no key is
@@ -1664,9 +1676,9 @@ bytes in a test.
    implements at that major version, and the implementation itself. The ids come from the version
    account, never from the request.
 3. A binary search over the entries finds a candidate, or the execute fails with `OutOfScope`.
-4. The bunker then calls `authorize_checked_intent` in place of `authorize_intent`. It refuses a
-   witness that matches its intent output only as instructions that nothing checks when they run
-   (`UncheckedOutput`), such as a Squads transaction from the Squads app. Nothing would then hold the
+4. The bunker then calls `begin_inner_intent` with the output policy that refuses unchecked
+   outputs. The registry refuses a witness that matches its intent output only as instructions that
+   nothing checks when they run (`UncheckedOutput`), such as a Squads transaction from the Squads app. Nothing would then hold the
    instructions to the intent that the witness names.
 
 The check over-approximates. A version account that an intent only names, such as the version that
@@ -1765,7 +1777,7 @@ transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which 
 | A request claims in-scope ids | The ids come only from registry-owned version accounts | `a_version_account_that_the_registry_does_not_own_never_passes` |
 | An extra in-scope account hides an out-of-scope one | The check reads every implementation account | the same test |
 | A nested step or a stored intent is out of scope | Stated intents, witnesses and flow steps pass the same check | `a_flow_with_one_out_of_scope_step_is_refused`, `a_scoped_member_refuses_an_out_of_scope_stored_intent` |
-| A raw Squads proposal runs without its intent's checks | `authorize_checked_intent` refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
+| A raw Squads proposal runs without its intent's checks | `begin_inner_intent` with the refusing output policy refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
 | A rejection is taken as an approval | A rejection has no intent output and authorizes nothing. An approval of the same proposal still checks the stored intents. | `a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve`, `a_rejection_names_its_proposal_and_refuses_a_closed_one` |
 | The paid relay path skips the check | Both executes share `Execution::run_compact` | `the_paid_execute_checks_the_scope` |
 | A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `every_stored_key_is_the_hash_of_its_name`, `a_name_other_than_the_signed_one_is_refused` |
@@ -1810,7 +1822,7 @@ integer is a string, an address is base58, and an absent value is `null`.
 
 An input whose display names a mint is an amount: base units as a string, such as `"1626367"`, or `{
 "decimal": "1.626367" }`. The service converts a decimal with the mint's decimals, and refuses more
-fractional digits than the mint has. The documents and `verify_intent` see only base units.
+fractional digits than the mint has. The documents and `begin_intent` see only base units.
 
 A display can name the mint by an output, such as a vault's share mint in `vault.withdraw`. Such an
 amount takes a decimal only when the implementation binds the output to an account. The service
@@ -2087,8 +2099,9 @@ pub struct VersionIndexV1 {
 | `publish` | Update authority | Checks the buffer's SHA-256, `parse`, the limits, the ids, and the cluster |
 | `set_head`, `remove` | Update authority | Moves the head, or removes a version that is not the head |
 | `approve_*`, `unapprove_*`, `set_approval_policy` | Interface's approve authority | Approves implementations and versions |
-| `verify_intent` | None | Checks the transaction, and its flow step (4.6) |
-| `check_intent`, `assert_intent` | None | Check an intent against instructions passed as data and write its guards, then evaluate the guards after the caller or the span runs (4.5, 4.7) |
+| `begin_intent` | None | Checks the instructions after it in the transaction, and its flow step, and writes the guards to the fee payer's scratch account (4.6) |
+| `begin_inner_intent` | None | Checks an intent against instructions passed as data, and writes its guards and its part of the text to the scratch account. A program calls it by CPI (4.7) |
+| `end_intent` | None | Evaluates the guards after the span or the caller runs, and closes the scratch account to its payer (4.5) |
 | `label_bunker_vault` | The bunker PDA of the owner, by CPI from its `open` | Writes the vault as `my vault` into the vault's book, unless the book names the vault already (4.5, 4.7) |
 
 **Administration as intents.** The `registry.*` interfaces of `chewing.glass` make each change that an
@@ -2100,14 +2113,14 @@ instructions build each change. They take each document as its id, such as
 the message is the document that the change touches. The outputs name what changes: the approved
 versions after the change, or the head or the authority that it replaces.
 
-1. `verify_intent` calls these builders by CPI into the registry itself. Under a Squads proposal,
+1. `begin_intent` calls these builders by CPI into the registry itself. Under a Squads proposal,
    the registry, not the Squads builder, calls them to check the stated build (4.7).
 2. Only `publish` is an intent of an upload. A writer fills the buffer with no authority check. The
    message names the document's id and SHA-256 from the buffer, so a buffer that changes after the
-   plan fails `verify_intent`. A missing index is created, with the organization authority as its
+   plan fails `begin_intent`. A missing index is created, with the organization authority as its
    authorities.
 3. A span can hold the registry's administration instructions, but no instruction that checks
-   intents, such as `verify_intent`.
+   intents, such as `begin_intent`.
 4. The config and the organizations are intents too, so a multisig can hold every registry
    authority. `registry.setOrganizationsGated` and `registry.setAdmin` are static recipes on the
    config. `registry.createOrganization`, `registry.addLabels`, and `registry.removeLabels` run
@@ -2123,7 +2136,7 @@ versions after the change, or the head or the authority that it replaces.
 | `token2022.transfer` | Builder | A Token-2022 mint without a transfer fee config |
 | `token2022.transfer.withTransferFee` | Builder | A Token-2022 mint with a transfer fee config. The message adds `less transfer fee that mint withholds`. |
 
-An extension hint picks the Token-2022 implementation, and `verify_intent` checks it again. A mint
+An extension hint picks the Token-2022 implementation, and `begin_intent` checks it again. A mint
 gets its extensions before it is initialized, so a mint without a transfer fee config never gets one.
 `token2022.transferAll` and `token2022.transferAll.withTransferFee` split the same way.
 
@@ -2281,7 +2294,7 @@ Registry-defined inputs remain JSON. Metrics include deserialization failures an
 **Playground.** `apps/intents-playground` explores the registry against a local surfnet, and is
 never deployed. It verifies each plan with `@sdp/intents-verifier` in the browser before it sends.
 Two switches show the checks: a malicious remote endpoint, which the assertions refuse, and a
-tampered plan, which `verify_intent` refuses onchain.
+tampered plan, which `begin_intent` refuses onchain.
 
 ### 4.15 Async settlement
 
@@ -2299,7 +2312,7 @@ cross-chain mint, or a redemption that an operator pays. An interface with
    message says who settles, by when, and how to cancel.
 2. `delegates { from, mint, to, max }` lets `to` take at most `max` from the owner's accounts of
    the mint, the one authority change that rule 3 of 4.5 allows. `noDelegate { from, mint }` states
-   that no delegate remains. `assert_intent` checks both.
+   that no delegate remains. `end_intent` checks both.
 3. An implementation pins where the money goes, such as WisdomTree's standing wallet for each fund
    and currency. A new wallet is a new version, which the approve authority approves.
 4. A `flow` implementation of `vault.deposit` can join a request and its claim step (4.19). A flow
@@ -2323,7 +2336,7 @@ interface, implementation, inputs, payers, priorityFeeLamports }`. The answer is
 An SDP adapter wraps a provider that does not implement the protocol, and holds the provider's
 credentials. The service and the signer check what it returns.
 
-**Instructions** get the registry's guards, and `verify_intent` checks each built program
+**Instructions** get the registry's guards, and `begin_intent` checks each built program
 against `invokesOnly`, which a remote implementation must state.
 
 **Unknown kinds.** The guards of a remote build check each kind that they read: token accounts,
@@ -2337,7 +2350,7 @@ guarantees of a remote build end with a sentence that states this (4.1).
 
 **Transaction** is for a provider that must sign, such as Plume. The plan keeps it as it is:
 
-1. It is the step's only intent, with no `verify_intent` and no assertions.
+1. It is the step's only intent, with no `begin_intent` and no assertions.
 2. It is legacy, v0, or v1. The verifier reads a v0 transaction's lookup tables.
 3. The provider signs only for an account that the implementation lists, or a new account, and
    never for a payer or a signer input.
@@ -2348,8 +2361,8 @@ guarantees of a remote build end with a sentence that states this (4.1).
 
 | Tier | Recipes | Proves |
 | :-- | :-- | :-- |
-| 1 | Static, program | `verify_intent` rebuilds the instructions, and `assert_intent` checks the postconditions |
-| 2 | Remote instructions, shielded | `assert_intent` checks the postconditions, and `verify_intent` limits the programs |
+| 1 | Static, program | `begin_intent` rebuilds the instructions, and `end_intent` checks the postconditions |
+| 2 | Remote instructions, shielded | `end_intent` checks the postconditions, and `begin_intent` limits the programs |
 | 3 | Remote transaction | Only a simulation, by the service and by the signer |
 
 `prepare` refuses a tier 3 implementation unless the intent turns both onchain checks off.
@@ -2492,8 +2505,8 @@ execute { spend, check }
 1. The spend's withdrawal pays the asset to the buffer, and its deposit pays `minShares` from the
    float into a new note of the owner. The pool settles both legs inside `ring_transact`, so the
    float pays first.
-2. The inner intent of `check`, such as a vault deposit, runs as the buffer. `check_intent` and
-   `assert_intent` check it (4.7). Its `minShares` postcondition refills what the note took.
+2. The inner intent of `check`, such as a vault deposit, runs as the buffer. `begin_inner_intent` and
+   `end_intent` check it (4.7). Its `minShares` postcondition refills what the note took.
    The buffer pays no fee and no rent.
 3. No balance of the buffer may end the call lower than it started. The balances are the buffer's
    lamports and each token account that the buffer owns at the start or at the end of the call. A
@@ -2633,13 +2646,13 @@ tests compile none of it.
    wallet creates the recipient's ATA idempotently, and the rent payer pays. The planner and the
    verifier accept only that instruction, once for each withdrawal, under Token or Token-2022.
 3. The planner resolves the statement and returns a `build` (5, "Keys"). It places the pool
-   instruction that comes back in `built` between `verify_intent` and the assertions, at tier 2.
+   instruction that comes back in `built` between `begin_intent` and the assertions, at tier 2.
    One `built` answers the plan, so a plan with a shielded intent holds no other remote or shielded
    intent.
 4. The wallet proves through its own prover or the service's, checks the circuit's key set and each
    key's SHA-256, and verifies the proof.
 5. A shielded intent's private inputs, which only its notes read, such as a private transfer's mint
-   and amount, never go onchain. `verify_intent` gets the intent with each one blanked, and the
+   and amount, never go onchain. `begin_intent` gets the intent with each one blanked, and the
    planner and the registry skip each guarantee and `applies` hint that reads one. A signer's
    verifier renders the message from the whole intent in the plan, whose blanking gives the onchain
    bytes.
@@ -2673,7 +2686,7 @@ Section 10 lists what of this section is built. The rest is design.
 A plan proves one atomic transaction. For an operation of several, such as a request and its claim,
 a deposit through a privacy ring, or a split swap, `prepare` returns a **flow**: ordered steps under
 one message. The planner plans each step as an ordinary intent, with its own message, checks, and
-tier. `verify_intent` refuses a `flow` recipe and checks each step's own intent.
+tier. `begin_intent` refuses a `flow` recipe and checks each step's own intent.
 
 ```json
 {
@@ -2768,11 +2781,11 @@ claim closes. The flow is done when its last step is done. Otherwise the next st
 | Remote | An endpoint that returns the next intent, or done |
 
 A static flow has the limits of a static recipe, and keeps tier 1's proofs: each step's
-`verify_intent` proves the step and its place in the flow (4.6), and a wallet can run the flow
+`begin_intent` proves the step and its place in the flow (4.6), and a wallet can run the flow
 onchain after one approval (4.7). A builder or an endpoint only picks the next step, which must
 name `recover`.
 
-**A step shows only its own inputs.** Each step's `verify_intent` carries the flow's intent with
+**A step shows only its own inputs.** Each step's `begin_intent` carries the flow's intent with
 every input blanked, except the inputs that the step binds to its own public inputs. So a value is
 not onchain before the step that uses it, and a value that the steps keep private is never onchain.
 A blanked input must be of fixed size or absent, so the planner refuses a step when a flow input
@@ -2781,7 +2794,7 @@ that the step does not show is present and of variable size.
 **Stopping.** `continue` with `stop: true` returns a `wait` until no planned step after the landed
 ones can still land, so a step and its recovery never both land. The service then plans the
 recovery that the last landed step names, as a `sign` with `then: "done"`, or a `build`. Its
-`verify_intent` marks the flow context as a recovery, which `verify_intent` and the verifier check
+`begin_intent` marks the flow context as a recovery, which `begin_intent` and the verifier check
 against the step's `recover`. A step that names no recovery leaves the funds where it put them.
 `privacyRings.token.transfer.shieldFirst` recovers its shield with an unshield to the sender.
 
@@ -2823,7 +2836,7 @@ will name its builder or endpoint instead, because its steps are not known at th
 order, with each segment whole. A step joins the steps before it when its bytes do not depend on
 their results, or when they land as a bundle. The service packs consecutive steps of a static flow
 while each later step has no `ready` condition, names no earlier step, and has a static or a
-program recipe. Each segment's `verify_intent` carries its own step's position. The message starts
+program recipe. Each segment's `begin_intent` carries its own step's position. The message starts
 `steps <i>-<j> of <n>`, with an outcome for each step. `progress` records one transaction under
 each packed step.
 
@@ -2976,8 +2989,8 @@ stated intent's check runs after the rounds, one read at a time, as in `POST /v1
 
 **Trust.** A read proves nothing onchain, and the reader checks only that each output is a value of
 its type. An endpoint's list is advisory. A write bounds what it moves with its own postconditions,
-so a wrong read can make a plan fail, and cannot make it move more. `prepare`, `verify_intent`, and
-`check_intent` refuse a read interface. For the approval rule of 4.10, a static or program read is
+so a wrong read can make a plan fail, and cannot make it move more. `prepare`, `begin_intent`, and
+`begin_inner_intent` refuse a read interface. For the approval rule of 4.10, a static or program read is
 tier 1, and an endpoint is tier 3.
 
 Landed outputs and event conditions (4.1, 4.19) are advisory in the same way. They read the RPC's
@@ -3097,7 +3110,7 @@ of its input.
 **Witness sources.** From spec 1.10 an `intent` output names where its witness comes from: an
 `intent` output of a read, and an address output of the same read that pays the witness's rent. The
 implementation binds the read as it binds any read. The service runs the read for an intent that
-holds no `witnesses`. The witness proves nothing until `verify_intent` builds it and compares it with
+holds no `witnesses`. The witness proves nothing until `begin_intent` builds it and compares it with
 the output, so a wrong read fails the plan.
 
 ```json
@@ -3124,7 +3137,7 @@ _SDLC §2 · §3.1 · §11_
 
 **Tier: Low** while no production file uses the service or its crates, nothing deploys beyond
 local surfpool, and no mainnet key or provider credential loads. Otherwise **Critical**, because
-builders and `verify_intent` decide fund movements. Section 9 lists the gates.
+builders and `begin_intent` decide fund movements. Section 9 lists the gates.
 
 **Touches.** Public addresses and chain state. In production: customer addresses, amounts, and
 counterparties.
@@ -3145,7 +3158,7 @@ flowchart TB
   end
   subgraph Chain["On-chain, in the same transaction"]
     REG[Registry: interfaces and implementations]
-    VI[verify_intent]
+    VI[begin_intent]
     BLD[Builders, under CPI]
   end
   CALLER[Caller] -->|intent| SVC
@@ -3162,7 +3175,7 @@ flowchart TB
   SIGN -->|signed transaction| VI
   VI -->|"rebuilds and compares the built instructions"| BLD
   VI -->|reads| REG
-  VI -->|"writes the guards, which assert_intent checks"| REG
+  VI -->|"writes the guards, which end_intent checks"| REG
 ```
 
 **Fail closed.** A dependency that fails, lies, or goes stale stops the transaction. The service
@@ -3171,12 +3184,12 @@ denial of service.
 
 | Dependency | Fails or disappears | Lies or goes stale | Recovery |
 | :-- | :-- | :-- | :-- |
-| Intent service | No plans | `verify_intent` or the assertions refuse a false plan | The Rust client plans over any RPC |
+| Intent service | No plans | `begin_intent` or the assertions refuse a false plan | The Rust client plans over any RPC |
 | The service's RPC | No plans | A false or stale account builds a transaction that fails onchain | Another RPC |
 | Remote endpoint | That implementation cannot plan | Tier 2: the assertions refuse anything outside the postconditions. It can change accounts of unknown kinds (4.16). Tier 3: only the simulation checks it. | Another implementation |
 | Builder | That implementation cannot plan | Instructions within the postconditions, and a false output | Another implementation |
 | Builder or target program upgrade | | A changed layout fails. A new meaning for the same bytes passes, within the postconditions. | The approve authority unapproves the implementation |
-| Registry program | No plans | A `verify_intent` or `assert_intent` bug can pass a transaction that breaks a guarantee | An audit, and a multisig upgrade authority |
+| Registry program | No plans | A `begin_intent` or `end_intent` bug can pass a transaction that breaks a guarantee | An audit, and a multisig upgrade authority |
 | Registry admin | No new organizations | A stolen admin can create organizations for free names, or open creation, and cannot change an existing one | A multisig admin, or a program upgrade |
 | Flow builder or endpoint (4.19) | The flow stops at a stopping point | It can pick steps that waste time. Each step still verifies. | `POST /v1/intents/recover` |
 | Jito block engine (4.19) | A bundle does not land, expires, and plans again | It can land part of a bundle. Each stopping point is recoverable. | `landing: inOrder` |
@@ -3190,7 +3203,7 @@ denial of service.
 
 1. The signer's RPC, for the message text.
 2. Each builder and its upgrade authority, within the postconditions. Loose postconditions bound less.
-3. The code of `verify_intent` and `assert_intent`, and their guards (`sdp-intents-guards`).
+3. The code of `begin_intent` and `end_intent`, and their guards (`sdp-intents-guards`).
 4. Outputs, which trust the recipe.
 5. Tier 3, and an intent with the onchain checks off, which only the simulation checks. The
    message says so.
@@ -3235,10 +3248,12 @@ The relay fee moves between associated token accounts. The suffix names the amou
 A Whirlpool deposit's text prints the plan price and `slippageBps`. The builder derives the deposit's price bounds from them alone.
 Changing a recipient, economic limit, or price quote invalidates the signature.
 The relay gateway compares the fee terms with its configured quote.
-The registry verifies the signed message before execution. An intent can state which onchain guarantees it requires.
-The compact bunker path constructs a runnable `CheckedIntent` only after registry authorization succeeds.
+The bunker verifies the signed message before execution. An intent can state which onchain guarantees it requires.
+The bunker runs a `BegunIntent` only after its signature check of the text that the registry rendered succeeds.
+The bunker reads the text only from the scratch account that it passed to `begin_inner_intent`.
+A begin call refuses a scratch account that exists, so no text that another instruction wrote passes.
 Malformed compression, stale approvals, changed labels, and incorrect signatures stop execution and roll back the relay payment.
-The added registry dependency uses the existing exact `brine-ed25519` version. It requires no external service or freshness source.
+The bunker's signature check uses the existing exact `brine-ed25519` version, through `sdp-intents-owner-schemes`. It requires no external service or freshness source.
 A verification failure stops execution. A verification defect can compromise authorization and requires security review before production.
 
 **Audit remediation.** The signing and account guard changes are Critical. They affect owner
@@ -3288,7 +3303,7 @@ starts with its implementation id. The registry takes the name and version from 
 that the intent's ids derive, and the organization name from the registry account at that
 document's publisher. A caller cannot supply either. The `Checked:` line of a witness comes from the
 intent output that the registry compares, not from a builder's text. The planner passes the stated
-intent's publishers to a check that renders a text, and `verify_intent` skips that text. A signature
+intent's publishers to a check that renders a text, and `begin_intent` skips that text. A signature
 for the old layout does not authorize the new one. The change adds no dependency.
 
 **New accounts that sign.** This Critical change adds a signer that is neither a payer nor the PDA
@@ -3335,7 +3350,7 @@ The wallet-policy size assertions cover 32-bit WebAssembly and 64-bit native tar
 | STRIDE | Where | Control |
 | :-- | :-- | :-- |
 | Spoofing | A false builder, version, or name, or a squatted organization name | Organizations created only by the admin at launch, approvals, and immutable versions |
-| Tampering | Builder, remote, or RPC output, and instructions outside every span | `verify_intent`, the assertions, and the signer's verifier |
+| Tampering | Builder, remote, or RPC output, and instructions outside every span | `begin_intent`, the assertions, and the signer's verifier |
 | Repudiation | Which code built a transaction | Exact versions and the builder in the plan |
 | Information disclosure | Inputs to a remote endpoint, private balances, and a spend that the service proves | Only inputs and payers go out. The service holds no viewing key and keeps no witness, and the caller can prove in its own host. |
 | Denial of service | Slow simulation, RPC, or endpoint, and a request that names many ids, accounts, or a busy history | Round and compute limits, an RPC budget for each request, a concurrency limit and a timeout, and caches of fixed capacity (4.4) |
@@ -3373,7 +3388,7 @@ on `verify` failures, payer rule failures, builder upgrades, refusal rates, and 
 | Toolchain (§3.2.3, §3.2.4) | `rust-toolchain.toml`, a `justfile`, and committed lockfiles in each workspace |
 | Rust (§3.2.8) | `rustfmt.toml`, Clippy with `-D warnings`, and workspace lints. No `unwrap`, `expect`, `panic!`, or `unsafe`. |
 | Programs (§3.2.1) | Checked arithmetic, and owner, PDA, and discriminator checks on every account read |
-| New dependencies (§3.2.2) | Anchor v2 (`otter-sec/anchor`, by git revision), the Squads v4 client, `wincode`, `bytemuck`, `spl-token-2022`, `spl-tlv-account-resolution`, `kvault-interface`, `klend-interface`, `brine-ed25519` (the bunker and registry verify signatures without the precompile's 5,000-lamport fee), `litesvm` (with `precompiles` in tests), `axum`, `vite`, and `react`. All pinned exactly. |
+| New dependencies (§3.2.2) | Anchor v2 (`otter-sec/anchor`, by git revision), the Squads v4 client, `wincode`, `bytemuck`, `spl-token-2022`, `spl-tlv-account-resolution`, `kvault-interface`, `klend-interface`, `brine-ed25519` (the bunker verifies signatures without the precompile's 5,000-lamport fee), `litesvm` (with `precompiles` in tests), `axum`, `vite`, and `react`. All pinned exactly. |
 | Deployment (§3.5) | Local surfpool only |
 
 ## 9. Gates before production
@@ -3381,13 +3396,13 @@ on `verify` failures, payer rule failures, builder upgrades, refusal rates, and 
 Production is a separate project with its own design document.
 
 1. Critical tier (§2), internal security review, and external audit (§3.4.3) of the service, the
-   registry with `verify_intent`, and every builder.
+   registry with `begin_intent`, and every builder.
 2. Builders and the registry deployed per §3.5.1: verified builds, IDLs, multisig upgrade
    authorities, and a multisig registry admin. With no pins, the multisig is the control on builder
    code.
 3. A threat model for the service and the registry (§3.1).
 4. Monitoring as in section 7 (§8.1).
-5. An audit of the guards and their evaluator (`sdp-intents-guards`, `assert_intent`).
+5. An audit of the guards and their evaluator (`sdp-intents-guards`, `end_intent`).
 6. An audited Anchor v2 release, or a builder audit that covers it.
 
 ## 10. Status
@@ -3395,25 +3410,25 @@ Production is a separate project with its own design document.
 | Built | Measured |
 | :-- | :-- |
 | The registry, the service, the CLI, the playground, and the builders of 4.14 | Every flow of 4.14 lands on a mainnet fork |
-| `verify_intent` with static, program, and remote recipes | About 32,600 compute units for an SPL transfer (4.6) |
+| `begin_intent` with static, program, and remote recipes | About 32,600 compute units for an SPL transfer (4.6) |
 | The warm cache and the first-fetch prefetch | One `getMultipleAccounts` for a cold SPL transfer |
 | Every transaction version | v0 with lookup tables and v1 land through the CLI, and legacy through the provider. A guarded SPL transfer is 1,018 bytes as v1. |
 | Flows: spec 1.1, static flows, the loop, `progress`, the in-flight rule, the worst step tier, the `exists` and `spent` conditions, the guarantee check, step binding, the flow part of the message, and stopping with a recovery | `privacyRings.token.transfer.shieldFirst` runs to done in the e2e and the playground |
 | The shielded statement, circuit documents, and proofs | Shield, transfer, and unshield of SOL and USDC land with both onchain checks on |
-| The implementation-first message, its expiry, decimal amounts, and deprecation | `verify_intent` refuses an expired intent |
-| SDP's ring program with share notes and a float, `check_intent`, `assert_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`programs/private-earn/src/buffer.rs`). |
-| The bunker and `check_intent_message` | A USDC and a SOL transfer land from a text signature. Other text, a replay, and another key fail (`e2e/bunker.mjs`). |
+| The implementation-first message, its expiry, decimal amounts, and deprecation | `begin_intent` refuses an expired intent |
+| SDP's ring program with share notes and a float, `begin_inner_intent`, `end_intent`, and projected state | Private Kamino and Jupiter Lend positions enter and exit on a mainnet fork (4.17). The float refuses a lower balance, a new buffer token account above its bound, a closed one, and a new delegate (`programs/private-earn/src/buffer.rs`). |
+| The bunker and `begin_inner_intent` | A USDC and a SOL transfer land from a text signature. Other text, a replay, and another key fail (`e2e/bunker.mjs`). |
 | Squads v4 propose, approve, and execute, for a keypair member and a bunker | Each lands in LiteSVM with the mainnet Squads v4 program. A witness, a stated intent, a stored transaction, or a bunker text that differs fails (`programs/registry/tests/registry/squads`). |
 | The stored check of 4.7.1 with its guards (stage 2), the proposer's expiry and rent cap, and lookup tables | A direct Squads execution runs it. A changed instruction, a check that reads another transaction, a moved check, changed roles, an expired check, and a stored intent that moves more than its outflow fail, and a remote recipe is refused (`squads/checked.rs`). A checked message that loads keys from a table executes (`squads/lookup.rs`). A Kamino Lend deposit and withdrawal execute after the reserve changes (`squads/kamino.rs`). A Token-2022 send executes after someone creates the recipient's account, and fails after its hook's meta list changes (`squads/token2022.rs`). |
 | Program upgrades and IDLs as intents | Both land in LiteSVM with their hashes in the message. The builder refuses an IDL buffer that another key controls (`programs/registry/tests/registry/upgrade.rs`). |
-| Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `assert_intent` refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
+| Funder slots and account kinds in the implementation (spec 1.9, 4.5) | In LiteSVM a declared slot funds a new label book, and an undeclared one fails with `PayerOutsideFunderSlot`. `end_intent` refuses a declared authority that changes, and checks the key that `setsAuthority` names (`verify_remote.rs`). On devnet a keypair member proposes through Squads while another key pays the rent from the declared slots. |
 | Witness sources, `intent` read outputs, and stated signers (spec 1.10, 4.21) | On devnet the wallet proposes, approves, and executes a vault send with an expiry and a member's addition and removal through the service, which fills each vote's witness from `multisig.storedIntent` and each new account from the stated signers. A stored transaction whose transfer changed after the proposal fails onchain with `WrongInstruction`, and the service refuses its vote. `apply --multisig` publishes a document and sets its head through a two-member multisig. LiteSVM: `squads/checked.rs`, `squads/lookup.rs`, and `squads-builder/tests/read.rs`. |
 | What a read's `intent` output builds (spec 1.11, 4.20) | On devnet `multisig.storedIntent` 2.0.0 answers `matches: false` for proposal 7 of the "team" multisig, whose stored transfer of 0.003 SOL states 0.002 SOL, and `matches: true` for proposal 6. The wallet names a proposal by its intent only on a match. LiteSVM: `squads/checked.rs` reads a stored transfer of 2 SOL under a stated 1 SOL. |
 | Every registry authority as an intent (4.10) | On devnet the two-member "team.test" multisig moved the registry admin from its vault back to the deploy key with `set-registry-admin --multisig`, and moved the update authority of `team.test/note.balance` with `apply --multisig`. LiteSVM: `configuration.rs` creates an organization, gates, moves the admin, and changes a labels list. `squads/administration.rs` moves the admin through Squads. |
 | The registry's administration as intents (4.10) | Each change lands in LiteSVM and on a mainnet fork, and on devnet through a multisig proposal. A buffer that changes after the plan fails (`programs/registry/tests/registry/administration.rs`). |
 | Reads (4.20) | On a mainnet fork, `token.balance` takes 2 RPC calls, and `kamino.vault.position` 6. On devnet the wallet reads its token names, positions, stake accounts, and multisigs only through `POST /v1/reads`. A cold load of the test vault sends 2 to 4 batches, which take 5 to 9 `getMultipleAccounts` in all. |
-| Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `verify_intent` for each step (`e2e/squads.mjs`) |
-| A stated flow and a witnessed flow in Squads v4, and `check_intent_digest` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
+| Packing a static flow's steps, `bpf.program.release` | One transaction upgrades a program and sets its IDL, with a `begin_intent` for each step (`e2e/squads.mjs`) |
+| A stated flow and a witnessed flow in Squads v4, and `begin_inner_intent` | A keypair member proposes, approves, and executes `bpf.program.release` in LiteSVM, and a bunker proposes it four programs deep (4.7) |
 | Bunker scope (4.7.2) | In LiteSVM, a scoped bunker sends, proposes and approves only in-scope intents. An out-of-scope send, stored intent or flow step fails with `OutOfScope`, a raw proposal with `UncheckedOutput`, and every forbidden mode change with `ScopeLocked` (`programs/bunker/tests/scope.rs`, `squads/scope.rs`). |
 | A bunker's private spends, with the playground's browser prover | On a mainnet fork, an owner registers, shields USDC, pays another owner, and enters Kamino. A proof of other text, or a text that names another amount, fails (`tests/bunker.rs`). In LiteSVM, a replayed registration, a private text with a book, and the buffer or the vault as a payer fail (`programs/private-earn/tests`, `programs/bunker/tests`). |
 | New accounts that sign (4.5, 4.7.1) | In LiteSVM, a bunker creates an account with a key that its caller generated, and a member proposes, approves, and executes one at ephemeral signer 1. A new account that existed, and an address other than the ephemeral signer, fail (`squads/new_account.rs`). |
@@ -3455,7 +3470,7 @@ Not built:
 10. Of the guarantees:
     - a check at `publish` that a remote recipe's endpoint is https at a host name. The service's
       transport checks it at each call.
-    - one evaluator of the postconditions. `verify_intent`, `check_intent`, and `assert_intent`
+    - one evaluator of the postconditions. `begin_intent`, `begin_inner_intent`, and `end_intent`
       share `sdp-intents-guards`, and the planner builds the same guards. Its simulation check
       evaluates rule 3's guards with the same evaluator, and sums a key's SOL with the same
       account kinds, but its amount checks are its own code.

@@ -47,6 +47,23 @@ RPC batching remains 100 addresses per request. The source organization adds no 
 The wallet-policy view has different native sizes on 32-bit and 64-bit targets.
 Both sizes are pinned. Its 48-byte account format remains the same.
 
+## Intent endpoints
+
+The registry has three intent endpoints. `begin_intent` checks the instructions that follow it in
+the transaction. `begin_inner_intent` checks instructions that a program passes as data and runs by
+CPI. `end_intent` evaluates the guards after the span and closes the scratch account to its payer.
+
+A begin call creates the intent scratch account at the registry PDA of `"intent_scratch"` and the
+fee payer, or at a new account that signs. It refuses an account that exists. The account holds the
+guards, and for `begin_inner_intent` also the intent's part of the text (`spec::scratch`).
+
+The registry verifies no signature. The bunker reads the text from the scratch account that it
+passed to `begin_inner_intent`, adds its suffix, and verifies the owner's signature by the owner kind
+in its state. Its one `execute` takes an optional relay fee.
+
+The planner and `check-call` write only these endpoints. History also reads the registry's earlier
+calls (`LEGACY_REGISTRY_CALLS` in the planner), because a landed transaction does not change.
+
 ## Checks
 
 Run the Rust checks from `intents/`:

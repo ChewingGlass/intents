@@ -67,7 +67,7 @@ them:
 
 - Intents integration: a `shielded` implementation whose program is the ring program (4.17), and
   the wallet driver's support for `ring_transact`.
-- The generic action envelope, `inner` actions, and `check_intent`.
+- The generic action envelope, `inner` actions, and `begin_inner_intent`.
 - The share buffer that returns shares directly into a note.
 - Anonymity. The `ConfidentialSigner` rail that the prototype uses makes the owner's signature
   visible. Hiding the owner needs the relayer rail.
@@ -113,10 +113,10 @@ Changes from step 2 that follow from these answers and from the build:
   note from the float, and the inner intent refills the float. No token account of the buffer may
   end a call lower.
 - The Kamino calls are not written in the program. It runs any registry implementation as the
-  buffer, through `check_intent` (DESIGN 4.7). The planner plans each inner intent from the
+  buffer, through `begin_inner_intent` (DESIGN 4.7). The planner plans each inner intent from the
   spend's projected state (DESIGN 4.4).
-- The registry's `check_intent` writes the postconditions' guards before the run, and
-  `assert_intent` evaluates them after it.
+- The registry's `begin_inner_intent` writes the postconditions' guards before the run, and
+  `end_intent` evaluates them after it.
 - The program checks `ring_data_hash` although this rail does not need it, because the anonymous
   rail does.
 
@@ -154,5 +154,5 @@ Limits of the result:
 - Token-2022 share mints are accepted by the program and the pool, but no Token-2022 vault is tested.
 - Each call's public legs still show the amounts and the time. Round amounts limit what they show.
 - The spend has one input. The spike did not measure larger spends.
-- `check_intent` checks program recipes only.
+- `begin_inner_intent` checks program recipes only.
 - The program has no LiteSVM tests. Only the surfnet tests run it.

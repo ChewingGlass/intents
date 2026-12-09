@@ -176,8 +176,8 @@ their commands directly when `just` is not installed.
    owner's balances show only the operation.
 4. Read the balances after each send, and compare them with the message.
 5. Show the refusals. A bad input fails at `prepare`, in the builder or the simulation. To see the
-   chain refuse, change state with a cheatcode between `prepare` and `send`. Then `verify_intent`
-   or `assert_intent` refuses it.
+   chain refuse, change state with a cheatcode between `prepare` and `send`. Then `begin_intent`
+   or `end_intent` refuses it.
 
 The surfnet reads each mainnet account on first use, and keeps that copy. Its clock can lag
 mainnet. A program that works in rounds or epochs can need state that you set with
@@ -189,7 +189,7 @@ shared surfnet. Start a private one with `-p 8898 -w 8897`, and stop it when you
 
 An onchain refusal is a custom error code. A registry code is 6000 plus the index of its variant in
 `programs/registry/src/error.rs`, such as 6026 for `WrongInstructionsHash`. The index in
-`InstructionError` names the instruction. `PostconditionFailed` (6045) from `assert_intent` is a
+`InstructionError` names the instruction. `PostconditionFailed` (6045) from `end_intent` is a
 guarantee that does not hold, and its log names the reason.
 
 ## 7. Report
