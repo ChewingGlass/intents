@@ -10,6 +10,7 @@ import {
   RiToolsLine,
 } from "@remixicon/react";
 
+import { Compare } from "./Compare";
 import { Section } from "./Section";
 import { Ticks } from "./Ticks";
 
@@ -19,39 +20,38 @@ const PROBLEMS: readonly Problem[] = [
   {
     icon: RiStackLine,
     title: "An SDK per protocol",
-    today: "Each app ships an SDK for every protocol, and a protocol upgrade breaks every app.",
-    fix: "The protocol owns its builder onchain and upgrades it with its program. One planner reads them all.",
+    today: "Every app ships one per protocol. An upgrade breaks them all.",
+    fix: "The protocol's builder lives onchain and upgrades with its program.",
   },
   {
     icon: RiToolsLine,
     title: "Instructions built and checked by hand",
-    today:
-      "Each client derives the accounts, ATAs, PDAs and transfer hook accounts, then checks them again.",
-    fix: "The implementation's recipe derives them. The client sends inputs and gets a transaction.",
+    today: "Each client derives ATAs, PDAs and hook accounts, then checks them.",
+    fix: "The recipe derives them. The client sends inputs.",
   },
   {
     icon: RiEyeOffLine,
     title: "Blind signing of byte blobs",
-    today: "An approver sees accounts and bytes. Nothing checked says what the transaction does.",
-    fix: "The signer reads one message, and the transaction proves it.",
+    today: "The approver sees accounts and bytes.",
+    fix: "The signer reads one sentence. The transaction proves it.",
   },
   {
     icon: RiTimerLine,
     title: "Simulation does not match what lands",
-    today: "The simulation shows one state. The transaction can do something else when it lands.",
-    fix: "`end_intent` asserts the postconditions onchain, in the same transaction. A state change between plan and landing fails it.",
+    today: "The state can change before it lands.",
+    fix: "`end_intent` asserts the postconditions in the same transaction.",
   },
   {
     icon: RiServerLine,
     title: "A compromised backend can return anything",
-    today: "The client signs whatever the service builds.",
-    fix: "`begin_intent` rebuilds the instructions from the registry. A lying service gets nothing.",
+    today: "The client signs whatever it gets.",
+    fix: "`begin_intent` rebuilds the instructions. A lie fails.",
   },
   {
     icon: RiDoorClosedLine,
     title: "One team gates every integration",
-    today: "A central team adds each protocol, and agents cannot discover what exists.",
-    fix: "Anyone publishes an implementation. The registry lists each one with typed inputs.",
+    today: "A central team adds each protocol. Agents cannot discover them.",
+    fix: "Anyone publishes. The registry lists all, with typed inputs.",
   },
 ];
 
@@ -87,6 +87,7 @@ export function Problems() {
       title="What is broken today, and the fix"
       lede="In the Drift exploit, signers approved admin transactions whose effect they could not read. Clear signing would have prevented it."
     >
+      <Compare />
       <div>
         <div
           aria-hidden

@@ -123,6 +123,15 @@ fn execute_slots(instruction: &Instruction) -> Vec<usize> {
     }
 }
 
+/// The depositor of a ring `shield_private`, or `None` for another instruction.
+pub fn shield_depositor(instruction: &Instruction) -> Option<Address> {
+    let shield = instruction.program == PRIVATE_EARN
+        && instruction.data.starts_with(&instruction_discriminator("shield_private"));
+    let at = instruction.accounts.len().checked_sub(SHIELD_DEPOSITOR_FROM_END)?;
+
+    shield.then(|| instruction.accounts.get(at)).flatten().filter(|meta| meta.role.signer()).map(|meta| meta.address)
+}
+
 /// Whether a bunker's execute pays a relay fee, as its args state after the vault's index.
 fn paid_execute(instruction: &Instruction) -> bool {
     let accounts: Vec<Address> = instruction.accounts.iter().map(|meta| meta.address).collect();
@@ -170,6 +179,9 @@ impl RelayShape {
 pub const EXECUTE_DECLARED: usize = 3;
 pub const EXECUTE_PRIVATE_DECLARED: usize = 6;
 pub const SHIELD_PRIVATE_DECLARED: usize = 4;
+/// `shield_private`'s depositor, which co-signs it, is this many accounts before the end: the
+/// authority of the deposit leg, as the ring program reads it (`ShieldDepositor::from_leg`).
+pub const SHIELD_DEPOSITOR_FROM_END: usize = 3;
 pub const TRANSFER_PRIVATE_DECLARED: usize = 5;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 pub const PRIVATE_EARN: Address = sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM;
@@ -255,5 +267,19 @@ mod tests {
         let instruction = ring_instruction("init_users", 0, 3, 0);
 
         assert_eq!(misplaced_fee_payer(&instruction, &Address([9; 32])), Some(0));
+    }
+
+    /// A shield's depositor is its third account from the end, and only when it signs.
+    #[test]
+    fn a_shield_names_its_depositor_third_from_the_end() {
+        let depositor = Address([9; 32]);
+        let shield = ring_instruction("shield_private", 0, SHIELD_PRIVATE_DECLARED + 5, SHIELD_PRIVATE_DECLARED + 2);
+        assert_eq!(shield_depositor(&shield), Some(depositor));
+
+        let unsigned = ring_instruction("shield_private", 0, SHIELD_PRIVATE_DECLARED + 5, 0);
+        assert_eq!(shield_depositor(&unsigned), None);
+        let transfer =
+            ring_instruction("transfer_private", 0, TRANSFER_PRIVATE_DECLARED + 5, TRANSFER_PRIVATE_DECLARED + 2);
+        assert_eq!(shield_depositor(&transfer), None);
     }
 }

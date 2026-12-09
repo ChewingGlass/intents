@@ -2,8 +2,10 @@
 //! signs. The answer holds the text that the owner's wallet shows, the padded bytes that it signs,
 //! the spend circuit's inputs with the owner's key in place of the signature, and the call.
 //!
-//! `action` is `{ "kind": "shield", "mint", "amount" }`, a deposit from the fee payer's account, or
-//! `{ "kind": "transfer", "mint", "amount", "recipient" }`, a note for another owner of the pool.
+//! `action` is `{ "kind": "shield", "mint", "amount", "depositor" }`, a deposit from the
+//! depositor's account, or `{ "kind": "transfer", "mint", "amount", "recipient" }`, a note for
+//! another owner of the pool. The depositor co-signs the shield, and the text names it. A relayer's
+//! key pays only the fee, so the relay checks refuse it as the depositor, and so does this request.
 
 use serde_json::{json, Value};
 
@@ -46,7 +48,7 @@ pub struct Request {
 }
 
 enum Action {
-    Shield { mint: solana_address::Address, amount: u64 },
+    Shield { mint: solana_address::Address, amount: u64, depositor: solana_address::Address },
     Transfer { mint: solana_address::Address, amount: u64, recipient: solana_address::Address },
 }
 
@@ -74,18 +76,24 @@ impl Request {
             return Err(invalid("action.amount"));
         }
 
+        let fee_payer = solana_address(&body.fee_payer, "feePayer")?;
         let action = match body.action {
-            RequestedAction::Shield(_) => Action::Shield { mint, amount },
+            RequestedAction::Shield { depositor, .. } => {
+                let depositor = solana_address(&depositor, "action.depositor")?;
+                if depositor == fee_payer {
+                    return Err(ServiceError::invalid_request(
+                        "`action.depositor` is the fee payer: a relayer's key pays only the fee, so another account deposits",
+                    ));
+                }
+
+                Action::Shield { mint, amount, depositor }
+            }
             RequestedAction::Transfer { recipient, .. } => {
                 Action::Transfer { mint, amount, recipient: solana_address(&recipient, "action.recipient")? }
             }
         };
 
-        Ok(Self {
-            owner: owner_of(&body.credentials)?,
-            fee_payer: solana_address(&body.fee_payer, "feePayer")?,
-            action,
-        })
+        Ok(Self { owner: owner_of(&body.credentials)?, fee_payer, action })
     }
 
     pub fn prepare(self, config: &PrivateBunker) -> Result<Value, String> {
@@ -142,13 +150,13 @@ impl Request {
         let target = SpendTarget { tree_id: tree_id(config)?, expiry: now().saturating_add(VALID_SECONDS) };
 
         match self.action {
-            Action::Shield { mint, amount } => {
+            Action::Shield { mint, amount, depositor } => {
                 let token = Token::read(rpc, &solana, mint)?;
                 let deposit = Deposit {
                     mint,
                     asset_id: token.mint.asset_id,
                     amount,
-                    authority: self.fee_payer,
+                    authority: depositor,
                     token_program: token.program,
                 };
                 let (deposits, outputs) = ([deposit], [(token.mint, amount)]);
@@ -158,7 +166,7 @@ impl Request {
                     amount,
                     decimals: token.decimals,
                     mint: &mint,
-                    depositor: &self.fee_payer,
+                    depositor: &depositor,
                     cluster: &config.cluster,
                     expiry: draft.expiry(),
                     recent: *recent,
@@ -277,6 +285,26 @@ fn now() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A shield whose depositor is the fee payer is refused before any read, because a relayer's
+    /// key pays only the fee.
+    #[test]
+    fn a_shield_from_the_fee_payer_is_refused() {
+        let payer = solana_address::Address::new_from_array([5; 32]).to_string();
+        let body = |depositor: &str| {
+            serde_json::from_value::<crate::requests::private_bunker::PrepareRequest>(serde_json::json!({
+                "owner": payer, "derivation": "", "feePayer": payer,
+                "action": { "kind": "shield", "mint": payer, "amount": "1", "depositor": depositor },
+            }))
+            .unwrap()
+        };
+
+        let refused = Request::read(body(&payer)).err().map(|error| error.message).unwrap_or_default();
+        assert!(refused.contains("`action.depositor` is the fee payer"), "{refused}");
+        let other = solana_address::Address::new_from_array([6; 32]).to_string();
+        let read = Request::read(body(&other)).err().map(|error| error.message).unwrap_or_default();
+        assert!(!read.contains("depositor"), "{read}");
+    }
 
     #[test]
     fn the_proof_offset_names_the_proof_of_a_spend_call() {

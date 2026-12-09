@@ -25,11 +25,14 @@ use crate::Service;
 /// registered. `query` may name the vault's index as `vault=<index>`, and the default vault is 0.
 /// Before `open` the bunker has no owner and no lanes, because `open` seeds the epoch with the
 /// newest slot hash.
+///
+/// A text that the service did not send can change the owner, the lanes, the scope or the lookup
+/// within the cache's `max_age`. So both reads are uncached.
 pub async fn of(service: &Service, bunker: &str, query: Option<&str>) -> Result<Value, ServiceError> {
     let bunker = address(Some(&json!(bunker)), "bunker")?;
     let addresses = bunker::BunkerAddresses::of(bunker, vault_index(query)?).map_err(refused)?;
     let lookup = bunker::wallet_lookup_address(&addresses.vault()).map_err(refused)?;
-    let found = service.chain.accounts(&[addresses.bunker(), lookup], Freshness::Live).await?;
+    let found = service.chain.accounts(&[addresses.bunker(), lookup], Freshness::Uncached).await?;
     let [account, lookup] = found.as_slice() else {
         return Err(refused("the RPC returned another account count"));
     };
@@ -86,7 +89,8 @@ fn vault_index(query: Option<&str>) -> Result<u8, ServiceError> {
 
 /// The bunkers that the key account of `owner` of `kind` lists, and that `owner` still owns. A
 /// bunker stays in the list of its old owner until `set_owner` moves it, so each bunker's owner is
-/// read again.
+/// read again. A `set_owner` that the service did not send changes both the list and the owner, so
+/// both reads are uncached.
 pub async fn of_owner(service: &Service, owner: &str, query: Option<&str>) -> Result<Value, ServiceError> {
     let owner = address(Some(&json!(owner)), "owner")?;
     let named = query.into_iter().flat_map(|query| query.split('&')).find_map(|pair| pair.strip_prefix("kind="));
@@ -96,14 +100,14 @@ pub async fn of_owner(service: &Service, owner: &str, query: Option<&str>) -> Re
         .and_then(|kind| bunker::OwnerKind::try_from(kind).ok())
         .ok_or_else(|| ServiceError::invalid_request("kind is 0 for Ed25519 or 1 for ML-DSA-44"))?;
     let key_account = bunker::key_account_address(kind, &owner).map_err(refused)?;
-    let found = service.chain.accounts(&[key_account], Freshness::Live).await?.into_iter().next().flatten();
+    let found = service.chain.accounts(&[key_account], Freshness::Uncached).await?.into_iter().next().flatten();
     let Some(key_account) = found.filter(|account| account.owner == bunker::BUNKER_PROGRAM) else {
         return Ok(json!({ "owner": base58(&owner), "bunkers": [] }));
     };
 
     let listed = bunker::owned_bunkers(&key_account.data, kind)
         .map_err(|error| refused(format!("the owner's key account does not list bunkers: {error:?}")))?;
-    let accounts = service.chain.accounts(listed, Freshness::Live).await?;
+    let accounts = service.chain.accounts(listed, Freshness::Uncached).await?;
     let owned = listed
         .iter()
         .zip(&accounts)
@@ -408,6 +412,8 @@ pub(crate) async fn now(service: &Service) -> Result<u64, ServiceError> {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use solana_keypair::Keypair;
     use solana_signer::Signer as _;
 
@@ -548,6 +554,35 @@ mod tests {
         assert_eq!(state["createKey"], json!(base58(&create_key)));
         assert_eq!(state["walletRegistered"], json!(false));
         assert!(vault_index(Some("vault=256")).is_err());
+    }
+
+    /// A text that another wallet sent changes the owner between two reads. The cache holds an
+    /// account for a minute, and the second read still names the new owner. The same holds for the
+    /// owner's listing.
+    #[tokio::test]
+    async fn the_owner_and_the_listing_come_from_the_chain_on_each_read() {
+        use solana_rpc_client_api::request::RpcRequest;
+
+        let (owner, other, create_key) = (Address([3; 32]), Address([8; 32]), Address([4; 32]));
+        let bunker_address = bunker::bunker_address(&create_key).unwrap();
+        let list = [&bunker::OwnerKeyHeaderV1::new(0).to_bytes()[..], &bunker_address.0].concat();
+        let mocks = [
+            (RpcRequest::GetMultipleAccounts, answer(&[Some(bunker_data(&owner, &create_key)), None])),
+            (RpcRequest::GetMultipleAccounts, answer(&[Some(bunker_data(&other, &create_key)), None])),
+            (RpcRequest::GetMultipleAccounts, answer(&[Some(list.clone())])),
+            (RpcRequest::GetMultipleAccounts, answer(&[Some(bunker_data(&owner, &create_key))])),
+            (RpcRequest::GetMultipleAccounts, answer(&[Some(list)])),
+            (RpcRequest::GetMultipleAccounts, answer(&[Some(bunker_data(&other, &create_key))])),
+        ];
+        let service = crate::tests::service_with_max_age(mocks.into_iter().collect(), Duration::from_secs(60));
+        let bunker_text = base58(&bunker_address);
+        let owner_text = base58(&owner);
+
+        assert_eq!(of(&service, &bunker_text, None).await.unwrap()["owner"], json!(owner_text));
+        assert_eq!(of(&service, &bunker_text, None).await.unwrap()["owner"], json!(base58(&other)));
+        assert_eq!(of_owner(&service, &owner_text, None).await.unwrap()["bunkers"].as_array().map(Vec::len), Some(1));
+        assert_eq!(of_owner(&service, &owner_text, None).await.unwrap()["bunkers"], json!([]));
+        assert_eq!(service.chain.calls().get_multiple_accounts, 6);
     }
 
     /// A call whose instructions need a key that it names as no new signer is refused.

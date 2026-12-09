@@ -1,7 +1,7 @@
 //! One landed transaction of a wallet's history, read from RPC's `getTransaction` answer with the
 //! transaction in base64: every registry call, top-level or inner, in the order that it ran. An
 //! inner call keeps the top-level instruction that made it, such as a bunker's `execute`, which
-//! holds the owner's signature.
+//! holds the owner's signature. [`program_calls`] reads the calls of another program the same way.
 
 use base64::Engine as _;
 use serde_json::Value;
@@ -17,12 +17,12 @@ pub struct RegistryCall {
     pub data: Vec<u8>,
     pub accounts: Vec<Address>,
     /// The top-level instruction that made an inner call.
-    pub parent: Option<ParentCall>,
+    pub parent: Option<ProgramCall>,
 }
 
-/// A top-level instruction: its program, its data, and its accounts in order.
+/// An instruction: its program, its data, and its accounts in order.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ParentCall {
+pub struct ProgramCall {
     pub program: Address,
     pub data: Vec<u8>,
     pub accounts: Vec<Address>,
@@ -38,6 +38,63 @@ pub struct LandedRead {
 
 impl LandedRead {
     pub fn read(answer: &Value, wallet: &Address) -> Result<Self, String> {
+        let decoded = Decoded::read(answer)?;
+        let registry_call = |call: &ProgramCall| {
+            (call.program == REGISTRY_PROGRAM).then(|| RegistryCall {
+                data: call.data.clone(),
+                accounts: call.accounts.clone(),
+                parent: None,
+            })
+        };
+
+        let calls = decoded
+            .top_level
+            .iter()
+            .zip(0u64..)
+            .flat_map(|(parent, position)| {
+                let made = decoded
+                    .inner
+                    .iter()
+                    .filter(move |inner| inner.parent == position)
+                    .filter_map(move |inner| registry_call(&inner.call))
+                    .map(move |call| RegistryCall { parent: Some(parent.clone()), ..call });
+
+                registry_call(parent).into_iter().chain(made)
+            })
+            .collect();
+
+        Ok(Self { calls, lamports_change: lamports_change(decoded.meta, &decoded.keys, wallet) })
+    }
+}
+
+/// Every call of `program` in a landed transaction, top-level or inner, in the order that it ran.
+pub fn program_calls(answer: &Value, program: &Address) -> Result<Vec<ProgramCall>, String> {
+    let decoded = Decoded::read(answer)?;
+
+    Ok(decoded
+        .top_level
+        .iter()
+        .zip(0u64..)
+        .flat_map(|(top_level, position)| {
+            let made = decoded.inner.iter().filter(move |inner| inner.parent == position).map(|inner| &inner.call);
+
+            std::iter::once(top_level).chain(made)
+        })
+        .filter(|call| call.program == *program)
+        .cloned()
+        .collect())
+}
+
+/// A transaction's instructions with their keys resolved, and its status meta.
+struct Decoded<'a> {
+    top_level: Vec<ProgramCall>,
+    inner: Vec<InnerCall>,
+    keys: Vec<Address>,
+    meta: &'a Value,
+}
+
+impl<'a> Decoded<'a> {
+    fn read(answer: &'a Value) -> Result<Self, String> {
         let encoded = answer.pointer("/transaction/0").and_then(Value::as_str).ok_or("the answer has no base64")?;
         let bytes = base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|error| error.to_string())?;
         let signed = read_transaction(&bytes).map_err(|error| error.to_string())?;
@@ -48,28 +105,22 @@ impl LandedRead {
         let keys: Vec<Address> =
             static_keys.chain(loaded(meta, "writable")?).chain(loaded(meta, "readonly")?).collect();
         let inner = inner_calls(meta, &keys)?;
+        let top_level = message
+            .instructions()
+            .iter()
+            .map(|instruction| {
+                program_call(&keys, instruction.program_id_index, &instruction.accounts, &instruction.data)
+            })
+            .collect::<Result<_, _>>()?;
 
-        let in_order = (0u64..).zip(message.instructions()).map(|(position, instruction)| {
-            let own =
-                registry_call(&keys, instruction.program_id_index, &instruction.accounts, instruction.data.clone())?;
-            let parent = parent_call(&keys, instruction.program_id_index, &instruction.accounts, &instruction.data)?;
-            let made = inner
-                .iter()
-                .filter(move |inner| inner.parent == position)
-                .map(move |inner| RegistryCall { parent: Some(parent.clone()), ..inner.call.clone() });
-
-            Ok(own.into_iter().chain(made))
-        });
-        let calls = in_order.collect::<Result<Vec<_>, String>>()?.into_iter().flatten().collect();
-
-        Ok(Self { calls, lamports_change: lamports_change(meta, &keys, wallet) })
+        Ok(Self { top_level, inner, keys, meta })
     }
 }
 
-/// An inner registry call, and the top-level instruction that made it.
+/// An inner call, and the top-level instruction that made it.
 struct InnerCall {
     parent: u64,
-    call: RegistryCall,
+    call: ProgramCall,
 }
 
 fn inner_calls(meta: &Value, keys: &[Address]) -> Result<Vec<InnerCall>, String> {
@@ -92,35 +143,17 @@ fn inner_calls(meta: &Value, keys: &[Address]) -> Result<Vec<InnerCall>, String>
             let data = bs58::decode(data).into_vec().map_err(|error| error.to_string())?;
             let program = u8::try_from(program).map_err(|_| "an inner program is not an index")?;
 
-            calls.extend(registry_call(keys, program, &accounts, data)?.map(|call| InnerCall { parent, call }));
+            calls.push(InnerCall { parent, call: program_call(keys, program, &accounts, &data)? });
         }
     }
 
     Ok(calls)
 }
 
-/// The call when `program` is the registry's index.
-fn registry_call(
-    keys: &[Address],
-    program: u8,
-    accounts: &[u8],
-    data: Vec<u8>,
-) -> Result<Option<RegistryCall>, String> {
+fn program_call(keys: &[Address], program: u8, accounts: &[u8], data: &[u8]) -> Result<ProgramCall, String> {
     let key = |index: &u8| keys.get(usize::from(*index)).copied().ok_or("an index has no key");
 
-    if key(&program)? != REGISTRY_PROGRAM {
-        return Ok(None);
-    }
-
-    let accounts = accounts.iter().map(key).collect::<Result<Vec<_>, _>>()?;
-
-    Ok(Some(RegistryCall { data, accounts, parent: None }))
-}
-
-fn parent_call(keys: &[Address], program: u8, accounts: &[u8], data: &[u8]) -> Result<ParentCall, String> {
-    let key = |index: &u8| keys.get(usize::from(*index)).copied().ok_or("an index has no key");
-
-    Ok(ParentCall {
+    Ok(ProgramCall {
         program: key(&program)?,
         data: data.to_vec(),
         accounts: accounts.iter().map(key).collect::<Result<Vec<_>, _>>()?,
