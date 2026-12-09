@@ -9,6 +9,7 @@ mod declarations;
 mod flow;
 mod landed;
 mod names;
+mod own_inputs;
 mod read;
 mod read_bindings;
 mod recipe;
@@ -28,6 +29,7 @@ use sdp_intents_spec::wire::{
     FunderSlotV1, InstructionV1, LandedV1, LiteralV1, NameV1, OutcomeOutputV1, OutcomeV1, OutputBindingV1, PoolRefV1,
     PostConditionV1, ReadBindingV1, ReadOutputV1, SegmentV1, SemverV1, StatedSignersDocV1, StepInputV1, StepV1,
 };
+use sdp_intents_spec::wire::{BindingInputV1, InputKindV1, InputSourceV1, InputV1};
 
 use sdp_intents_spec::RecipeKind;
 
@@ -52,6 +54,23 @@ pub struct CompiledImplementation {
     /// The interface, at the lowest version that the implementation implements.
     pub implements: DocumentIdV1,
     pub bytes: Vec<u8>,
+}
+
+impl CompiledImplementation {
+    /// The implementation's own inputs (spec 1.14), which an intent holds after the interface's.
+    pub(crate) fn own_inputs(&self) -> Result<Vec<crate::scope::Field>, sdp_intents_spec::SpecError> {
+        let view = sdp_intents_spec::Implementation::parse_published(&self.bytes)?;
+        let text = |name| view.text(name).map(|bytes| String::from_utf8_lossy(bytes).into_owned());
+
+        view.implementation_inputs()?
+            .iter()
+            .map(|input| {
+                let shape = crate::encoding::Shape { value_type: input.value_type()?, optional: input.optional() };
+
+                Ok(crate::scope::Field { name: text(input.name)?, shape })
+            })
+            .collect()
+    }
 }
 
 /// The tables of one implementation, as the compile adds to them. The steps are methods in the files of
@@ -82,7 +101,8 @@ struct Build<'c, 's> {
     /// The node of each computed output, in order.
     computed_outputs: Vec<u8>,
     literals: Vec<LiteralV1>,
-    literal_values: Vec<u128>,
+    /// The value of each `u128` literal, which a compute node reuses, by the literal's index.
+    literal_values: Vec<Option<u128>>,
     steps: Vec<StepV1>,
     step_inputs: Vec<StepInputV1>,
     conditions: Vec<ConditionV1>,
@@ -98,6 +118,12 @@ struct Build<'c, 's> {
     account_kinds: Vec<AccountKindV1>,
     authorities: Vec<AuthorityV1>,
     stated_signers: Option<StatedSignersDocV1>,
+    own_inputs: Vec<InputV1>,
+    own_input_kinds: Vec<InputKindV1>,
+    own_input_sources: Vec<InputSourceV1>,
+    binding_inputs: Vec<BindingInputV1>,
+    /// The outputs of each read binding's read interface, in the order of `read_bindings`.
+    bound_reads: Vec<own_inputs::BoundRead>,
 }
 
 /// Which later minor versions an implementation's fields need.
@@ -111,16 +137,21 @@ pub(crate) struct Later {
     pub(crate) spec_1_9: bool,
     pub(crate) spec_1_10: bool,
     pub(crate) spec_1_12: bool,
+    pub(crate) spec_1_14: bool,
 }
 
 impl Later {
-    /// An `and`, an `or`, an `ensure` or an `applies` extension check states spec 1.12. Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
+    /// Implementation inputs or read binding inputs state spec 1.14. An `and`, an `or`, an `ensure` or an `applies` extension check states spec 1.12. Stated signers state spec 1.10. Funder slots, account kinds, or a `setsAuthority` state spec 1.9. A postcondition with no
     /// message, an `applies` bound or `notEquals`, or an `applies` message states spec 1.8. Read
     /// bindings state spec 1.7, and computed outputs spec 1.6, which add them. An implementation with events, landed outputs, or outcomes states spec 1.3, which adds
     /// them. One with names or a stated payer states spec 1.2. A flow, a shielded recipe, and a static read
     /// state spec 1.1, which adds their extension, and every other implementation states 1.0.
     pub(crate) fn spec(self, recipe: RecipeKind) -> &'static str {
         let extended = matches!(recipe, RecipeKind::Flow | RecipeKind::Shielded | RecipeKind::Read);
+
+        if self.spec_1_14 {
+            return spec_of_minor(14);
+        }
 
         if self.spec_1_12 {
             return spec_of_minor(12);
@@ -196,6 +227,11 @@ impl<'c, 's> Build<'c, 's> {
             account_kinds: Vec::new(),
             authorities: Vec::new(),
             stated_signers: None,
+            own_inputs: Vec::new(),
+            own_input_kinds: Vec::new(),
+            own_input_sources: Vec::new(),
+            binding_inputs: Vec::new(),
+            bound_reads: Vec::new(),
         }
     }
 

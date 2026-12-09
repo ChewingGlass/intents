@@ -182,7 +182,7 @@ impl ConditionValues<'_, '_> {
         let index = value.index;
 
         match value.source {
-            ValueSource::Input => to_address(self.input(index)?.bytes),
+            ValueSource::Input | ValueSource::ImplementationInput => to_address(self.input(value)?.bytes),
             ValueSource::Output => to_address(self.output(index)?.bytes),
             ValueSource::Payer if index == 0 => Ok(*recipe.payers().fee),
             ValueSource::Payer => Ok(*recipe.payers().rent),
@@ -209,7 +209,7 @@ impl ConditionValues<'_, '_> {
     /// An unsigned integer input or output.
     fn integer(&self, value: ValueRef) -> Result<u128, EngineError> {
         let typed = match value.source {
-            ValueSource::Input => self.input(value.index)?,
+            ValueSource::Input | ValueSource::ImplementationInput => self.input(value)?,
             ValueSource::Output => self.output(value.index)?,
             ValueSource::None
             | ValueSource::Payer
@@ -232,17 +232,11 @@ impl ConditionValues<'_, '_> {
     }
 
     /// A present input without its option tag. `Recipe::bind` checked that it holds its type.
-    fn input(&self, index: u8) -> Result<TypedBytes<'_>, EngineError> {
-        let inputs = self.recipe.interface().inputs()?;
-        let input = inputs.get(usize::from(index)).ok_or(EngineError::BadCondition)?;
-        let bytes = self.recipe.intent().input(index)?;
-        let bytes = match (input.optional(), bytes.split_first()) {
-            (false, _) => bytes,
-            (true, Some((1, value))) => value,
-            (true, _) => return Err(EngineError::BadCondition),
-        };
+    fn input(&self, value: ValueRef) -> Result<TypedBytes<'_>, EngineError> {
+        let input = self.recipe.documents().input(value).map_err(|_| EngineError::BadCondition)?;
+        let bytes = input.present().ok_or(EngineError::BadCondition)?;
 
-        Ok(TypedBytes { value_type: input.value_type()?, bytes })
+        Ok(TypedBytes { value_type: input.declaration.value_type()?, bytes })
     }
 
     /// Output `index`, after the outputs before it.

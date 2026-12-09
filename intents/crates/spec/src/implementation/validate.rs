@@ -28,6 +28,7 @@ impl Implementation<'_> {
 
         let counts = Counts {
             inputs: None,
+            implementation_inputs: self.implementation_inputs()?.len(),
             outputs: None,
             accounts: self.accounts()?.len(),
             addresses: self.addresses()?.len(),
@@ -54,6 +55,7 @@ impl Implementation<'_> {
         self.validate_compute(counts)?;
         self.validate_declarations(counts)?;
         self.validate_stated_signers(counts)?;
+        self.validate_implementation_inputs(counts)?;
         self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
     }
 
@@ -127,7 +129,7 @@ impl Implementation<'_> {
     /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
     /// landed tables' from spec 1.3, the computed outputs' from spec 1.6, the read bindings' from spec
     /// 1.7, the `applies` messages' from spec 1.8, the declarations' from
-    /// spec 1.9, and the stated signers' from spec 1.10.
+    /// spec 1.9, the stated signers' from spec 1.10, and the implementation inputs' from spec 1.14.
     /// The extension holds nothing else.
     fn validate_extension(&self) -> Result<(), SpecError> {
         let recipe_len = self.recipe_extension_len()?;
@@ -143,6 +145,10 @@ impl Implementation<'_> {
         let declarations_len = from_minor(DECLARATIONS_MINOR, core::mem::size_of::<DeclarationsDocV1>());
         let stated_signers_len =
             from_minor(crate::NESTED_MINOR, core::mem::size_of::<super::stated_signers::StatedSignersDocV1>());
+        let inputs_len = from_minor(
+            crate::IMPLEMENTATION_INPUTS_MINOR,
+            core::mem::size_of::<super::inputs::ImplementationInputsDocV1>(),
+        );
         let expected_len = recipe_len
             .saturating_add(names_len)
             .saturating_add(landed_len)
@@ -150,7 +156,8 @@ impl Implementation<'_> {
             .saturating_add(bindings_len)
             .saturating_add(messages_len)
             .saturating_add(declarations_len)
-            .saturating_add(stated_signers_len);
+            .saturating_add(stated_signers_len)
+            .saturating_add(inputs_len);
 
         if self.extension().len() != expected_len || (recipe_len > 0 && self.spec_minor() < EXTENSION_MINOR) {
             return Err(SpecError::BadRecipe);
@@ -292,24 +299,36 @@ fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<
             check_index(applies.owner, counts.addresses)
         }
         AppliesKind::InputEquals | AppliesKind::InputNotEquals => {
-            check_input(value)?;
+            check_input(counts, value)?;
             check_index(applies.owner, counts.addresses)
         }
         AppliesKind::InputAtLeast | AppliesKind::InputAtMost if applies.discriminator_len != MAX_DISCRIMINATOR => {
             Err(SpecError::BadCode)
         }
         AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast | AppliesKind::InputAtMost => {
-            check_input(value)
+            check_input(counts, value)
         }
     }
 }
 
-fn check_input(value: ValueRef) -> Result<(), SpecError> {
-    if value.source != ValueSource::Input {
-        return Err(SpecError::BadIndex);
+/// An input hint reads an input of the interface or, from spec 1.14, of the implementation.
+fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
+    match value.source {
+        ValueSource::Input => Ok(()),
+        ValueSource::ImplementationInput => counts.check_value(value),
+        ValueSource::None
+        | ValueSource::Output
+        | ValueSource::Payer
+        | ValueSource::Account
+        | ValueSource::Address
+        | ValueSource::Literal
+        | ValueSource::Bumps
+        | ValueSource::StepOutput
+        | ValueSource::StepFact
+        | ValueSource::IntentInterface
+        | ValueSource::IntentImplementation
+        | ValueSource::StatedBuild => Err(SpecError::BadIndex),
     }
-
-    Ok(())
 }
 
 #[cfg(test)]

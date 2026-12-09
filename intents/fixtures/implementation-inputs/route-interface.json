@@ -1,0 +1,14 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "chewing.glass/test.route",
+  "version": "1.0.0",
+  "read": true,
+  "inputs": [
+    { "name": "mint", "type": "mint" },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
+  ],
+  "outputs": [{ "name": "pool", "type": "address", "labelKind": "pool" }],
+  "display": "Route {inputs.amount} of {inputs.mint}",
+  "postConditions": []
+}

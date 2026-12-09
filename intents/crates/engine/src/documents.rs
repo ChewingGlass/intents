@@ -1,6 +1,7 @@
-use sdp_intents_spec::wire::{AppliesV1, SegmentV1};
+use sdp_intents_spec::wire::{AppliesV1, InputV1, SegmentV1};
 use sdp_intents_spec::{
-    AddressSource, AppliesKind, Implementation, Intent, Interface, RecipeKind, Segment, ValueRef, ValueSource,
+    AddressSource, AppliesKind, Implementation, InputSchema, Intent, Interface, RecipeKind, Segment, ValueRef,
+    ValueSource,
 };
 
 use crate::borsh::{is_value, unsigned};
@@ -15,6 +16,25 @@ pub enum Checked {
     /// The amounts are placeholders, as when a client finds the mint of an amount before it knows
     /// its decimals, so no `atLeast` or `atMost` runs.
     Unbounded,
+}
+
+/// An input's declaration and the borsh bytes that the intent holds for it. `position` is its
+/// place in the intent.
+#[derive(Clone, Copy)]
+pub(crate) struct HeldInput<'a> {
+    pub(crate) declaration: &'a InputV1,
+    pub(crate) bytes: &'a [u8],
+    pub(crate) position: u8,
+}
+
+impl<'a> HeldInput<'a> {
+    /// The value without its option tag, or `None` when an optional input is absent.
+    pub(crate) fn present(&self) -> Option<&'a [u8]> {
+        match self.declaration.optional() {
+            true => self.bytes.strip_prefix(&[1]),
+            false => Some(self.bytes),
+        }
+    }
 }
 
 /// The documents of one intent, after the checks that need no account data.
@@ -62,6 +82,18 @@ impl<'a> Documents<'a> {
             .try_for_each(|(applies, index)| documents.check_applies(applies, index))?;
 
         Ok(documents)
+    }
+
+    pub(crate) fn schema(&self) -> InputSchema<'a> {
+        InputSchema::new(self.interface, self.implementation)
+    }
+
+    /// The input of the interface or of the implementation that `value` names.
+    pub(crate) fn input(&self, value: ValueRef) -> Result<HeldInput<'a>, EngineError> {
+        let field = self.schema().field(value).map_err(|_| EngineError::BadInput { input: value.index })?;
+        let bytes = self.intent.input(field.position)?;
+
+        Ok(HeldInput { declaration: field.declaration, bytes, position: field.position })
     }
 
     /// The accounts of the implementation that are program addresses, PDAs and ATAs, in implementation order.
@@ -149,26 +181,25 @@ impl<'a> Documents<'a> {
         })
     }
 
+    /// The intent holds one value of the declared type for each input of the interface and of the
+    /// implementation. An optional input that the intent states is one that the recipe reads.
     fn check_inputs(&self) -> Result<(), EngineError> {
-        let inputs = self.interface.inputs()?;
-
-        if self.intent.inputs()?.len() != inputs.len() {
-            return Err(EngineError::WrongDocument);
-        }
+        let schema = self.schema();
+        schema.check_intent(&self.intent).map_err(|_| EngineError::WrongDocument)?;
+        schema.check_names().map_err(|_| EngineError::WrongDocument)?;
 
         let used = self.used_inputs()?;
 
-        inputs.iter().zip(0u8..).try_for_each(|(input, index)| {
-            let bytes = self.intent.input(index)?;
+        schema.references()?.try_for_each(|value| {
+            let input = self.input(value)?;
+            let optional = input.declaration.optional();
 
-            if !is_value(input.value_type()?, input.optional(), bytes) {
-                return Err(EngineError::BadInput { input: index });
+            if !is_value(input.declaration.value_type()?, optional, input.bytes) {
+                return Err(EngineError::BadInput { input: input.position });
             }
 
-            let present = !input.optional() || bytes.first() == Some(&1);
-
-            if present && input.optional() && !used.contains(index) {
-                return Err(EngineError::UnusedInput { input: index });
+            if optional && input.bytes.first() == Some(&1) && !used.contains(value) {
+                return Err(EngineError::UnusedInput { input: input.position });
             }
 
             Ok(())
@@ -177,44 +208,35 @@ impl<'a> Documents<'a> {
 
     fn check_applies(&self, applies: &AppliesV1, index: u8) -> Result<(), EngineError> {
         let value = ValueRef::try_from(applies.value)?;
-        let optional = |input: u8| -> Result<bool, EngineError> {
-            let inputs = self.interface.inputs()?;
-
-            Ok(inputs.get(usize::from(input)).ok_or(EngineError::BadInput { input })?.optional())
-        };
-        let present_value = |input: u8| -> Result<Option<&[u8]>, EngineError> {
-            let bytes = self.intent.input(input)?;
-
-            Ok(if optional(input)? { bytes.strip_prefix(&[1]) } else { Some(bytes) })
-        };
         let expected = || self.implementation.addresses().map(|addresses| addresses.get(usize::from(applies.owner)));
-        let integer = |input: u8| -> Result<Option<u128>, EngineError> {
-            let inputs = self.interface.inputs()?;
-            let value_type = inputs.get(usize::from(input)).ok_or(EngineError::BadInput { input })?.value_type()?;
-            let value = present_value(input)?;
+        let integer = || -> Result<Option<u128>, EngineError> {
+            let input = self.input(value)?;
+            let value_type = input.declaration.value_type()?;
 
-            Ok(value.filter(|_| !value_type.array).and_then(|bytes| unsigned(value_type.base, bytes)))
+            Ok(input.present().filter(|_| !value_type.array).and_then(|bytes| unsigned(value_type.base, bytes)))
         };
 
         let holds = match AppliesKind::try_from(applies.kind)? {
             // An account hint needs account data, so `Recipe::resolve` checks it.
             AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => true,
-            AppliesKind::InputPresent => !optional(value.index)? || self.intent.input(value.index)?.first() == Some(&1),
-            AppliesKind::InputAbsent => optional(value.index)? && self.intent.input(value.index)? == [0],
-            AppliesKind::InputEquals => {
-                let value = present_value(value.index)?;
+            AppliesKind::InputPresent => self.input(value)?.present().is_some(),
+            AppliesKind::InputAbsent => {
+                let input = self.input(value)?;
 
-                expected()?.is_some_and(|expected| value == Some(&expected.0[..]))
+                input.declaration.optional() && input.bytes == [0]
+            }
+            AppliesKind::InputEquals => {
+                let present = self.input(value)?.present();
+
+                expected()?.is_some_and(|expected| present == Some(&expected.0[..]))
             }
             AppliesKind::InputNotEquals => {
-                let value = present_value(value.index)?;
+                let present = self.input(value)?.present();
 
-                expected()?.is_some_and(|expected| value != Some(&expected.0[..]))
+                expected()?.is_some_and(|expected| present != Some(&expected.0[..]))
             }
-            AppliesKind::InputAtLeast => {
-                integer(value.index)?.is_some_and(|value| value >= u128::from(applies.bound()))
-            }
-            AppliesKind::InputAtMost => integer(value.index)?.is_some_and(|value| value <= u128::from(applies.bound())),
+            AppliesKind::InputAtLeast => integer()?.is_some_and(|value| value >= u128::from(applies.bound())),
+            AppliesKind::InputAtMost => integer()?.is_some_and(|value| value <= u128::from(applies.bound())),
         };
 
         if !holds {
@@ -269,17 +291,40 @@ impl<'a> Documents<'a> {
     }
 }
 
-/// A set of input indexes. An interface has at most 16 inputs.
+/// The inputs of the interface and of the implementation that the recipe reads. The limits keep
+/// each table within 64 inputs.
 #[derive(Clone, Copy, Default)]
-struct InputSet(u16);
+struct InputSet {
+    interface: u64,
+    implementation: u64,
+}
 
 impl InputSet {
     /// A remote endpoint receives every input.
-    const ALL: Self = Self(u16::MAX);
+    const ALL: Self = Self { interface: u64::MAX, implementation: u64::MAX };
+
+    fn bit(index: u8) -> u64 {
+        1u64.checked_shl(u32::from(index)).unwrap_or(0)
+    }
 
     fn add(&mut self, value: ValueRef) {
-        if value.source == ValueSource::Input {
-            self.0 |= 1u16.checked_shl(u32::from(value.index)).unwrap_or(0);
+        let bit = Self::bit(value.index);
+
+        match value.source {
+            ValueSource::Input => self.interface |= bit,
+            ValueSource::ImplementationInput => self.implementation |= bit,
+            ValueSource::None
+            | ValueSource::Output
+            | ValueSource::Payer
+            | ValueSource::Account
+            | ValueSource::Address
+            | ValueSource::Literal
+            | ValueSource::Bumps
+            | ValueSource::StepOutput
+            | ValueSource::StepFact
+            | ValueSource::IntentInterface
+            | ValueSource::IntentImplementation
+            | ValueSource::StatedBuild => {}
         }
     }
 
@@ -291,8 +336,25 @@ impl InputSet {
         Ok(())
     }
 
-    fn contains(self, index: u8) -> bool {
-        self.0 & 1u16.checked_shl(u32::from(index)).unwrap_or(0) != 0
+    fn contains(self, value: ValueRef) -> bool {
+        let bits = match value.source {
+            ValueSource::Input => self.interface,
+            ValueSource::ImplementationInput => self.implementation,
+            ValueSource::None
+            | ValueSource::Output
+            | ValueSource::Payer
+            | ValueSource::Account
+            | ValueSource::Address
+            | ValueSource::Literal
+            | ValueSource::Bumps
+            | ValueSource::StepOutput
+            | ValueSource::StepFact
+            | ValueSource::IntentInterface
+            | ValueSource::IntentImplementation
+            | ValueSource::StatedBuild => 0,
+        };
+
+        bits & Self::bit(value.index) != 0
     }
 }
 
@@ -361,6 +423,58 @@ mod tests {
             Checked::All,
         );
 
+        assert_eq!(bound.err(), Some(EngineError::WrongDocument));
+    }
+
+    const POOL: &str = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
+
+    /// The intent holds the pool after the interface's inputs, and the recipe reads it as an
+    /// account.
+    #[test]
+    fn binds_an_own_input_after_the_interface_inputs() {
+        let compiled = Compiled::with_own_input(&own_input_fixture("intent"));
+        let recipe = compiled.recipe().unwrap();
+        let mut chain = MapChain::default();
+        assert_eq!(recipe.schema().len(), Ok(6));
+
+        let resolved = resolve_with_fetches(recipe, &mut chain, &MapChain::default());
+        let instructions: Vec<_> = resolved.recipe.instructions(&chain).unwrap().map(Result::unwrap).collect();
+        let accounts = accounts_of(instructions.first().unwrap());
+        assert_eq!(accounts.get(2).map(|account| *account.address), Some(address(POOL)));
+    }
+
+    #[test]
+    fn refuses_an_absent_own_input_that_the_recipe_requires() {
+        let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
+
+        assert_eq!(Compiled::with_own_input(&intent).recipe().err(), Some(EngineError::AppliesFailed { applies: 2 }));
+    }
+
+    /// An intent compiled against a version without the pool holds one value too few.
+    #[test]
+    fn refuses_an_intent_without_the_own_inputs() {
+        let compiled = Compiled::with_own_input(&own_input_fixture("intent"));
+        let transfer = own_input_fixture("transfer");
+        let start = transfer.find("  \"inputs\": [").unwrap();
+        let end = transfer.find("  \"applies\"").unwrap();
+        let without_pool = [transfer.get(..start).unwrap(), transfer.get(end..).unwrap()]
+            .concat()
+            .replace("sdp-intents@1.14", "sdp-intents@1.8")
+            .replace(",\n    { \"value\": \"{inputs.pool}\", \"present\": true }", "")
+            .replace(" through pool {inputs.pool}", "")
+            .replace(",\n      { \"name\": \"pool\", \"address\": \"{inputs.pool}\" }", "")
+            .replace(r#"["from", "to", "pool"]"#, r#"["from", "to"]"#);
+        let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
+        let short = Compiled::compile(&without_pool, &intent);
+
+        let bound = crate::Recipe::parse(
+            &compiled.interface,
+            &compiled.implementation,
+            &short.intent,
+            Payers { fee: &Address([1; 32]), rent: &Address([1; 32]) },
+        );
+
+        assert_eq!(Intent::parse(&short.intent).unwrap().inputs().unwrap().len(), 5);
         assert_eq!(bound.err(), Some(EngineError::WrongDocument));
     }
 }

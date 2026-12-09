@@ -2,7 +2,7 @@
 //! holds every account that the recipe reads, and `instructions` builds.
 
 use sdp_intents_spec::builder::PAYER_RENT_PLACEHOLDER;
-use sdp_intents_spec::{Address, Implementation, Intent, Interface, RecipeKind};
+use sdp_intents_spec::{Address, Implementation, InputSchema, Intent, Interface, RecipeKind};
 
 use crate::borsh::output_len;
 use crate::documents::{Checked, Documents};
@@ -340,6 +340,15 @@ impl<'a> Recipe<'a> {
 
     pub fn intent(&self) -> &Intent<'a> {
         &self.documents.intent
+    }
+
+    /// The inputs of the interface and of the implementation, in the order of the intent.
+    pub fn schema(&self) -> InputSchema<'a> {
+        self.documents.schema()
+    }
+
+    pub(crate) fn documents(&self) -> &Documents<'a> {
+        &self.documents
     }
 
     pub fn payers(&self) -> Payers<'a> {

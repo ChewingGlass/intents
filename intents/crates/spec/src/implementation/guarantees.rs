@@ -224,6 +224,7 @@ impl<'a> Doc<'a> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Symbol::Opaque,
         })
     }

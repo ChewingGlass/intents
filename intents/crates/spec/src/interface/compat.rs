@@ -3,14 +3,15 @@
 //! implements `^1.2` binds every later 1.x. So a later version keeps every input, output, landed
 //! output, and postcondition at its position. It adds only optional inputs, landed outputs, and
 //! postconditions, which tighten the guarantees. Input sources and `"affects": false` change no
-//! check, so a minor version can add or change them. No reader prints a postcondition's message, so
+//! check, so a minor version can add or change them. A minor version can add an input's rank
+//! (spec 1.14), but not change or drop one. No reader prints a postcondition's message, so
 //! a minor version can drop it (spec 1.8).
 //!
 //! The registry runs [`check_minor_successor`] when it publishes an interface, against the versions
 //! on each side of the new one, and the compiler runs it against the catalog.
 
 use super::view::Interface;
-use super::wire::{InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT};
+use super::wire::{InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_RANK_HIGHER, INPUT_RANK_LOWER};
 use crate::{PostConditionV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,10 +122,19 @@ impl Pair<'_, '_> {
         Ok(self.earlier.text(first)? == self.later.text(second)?)
     }
 
+    /// A minor version can add a rank, but it cannot change or drop one, because a client that
+    /// ranked by it would then pick other routes.
     fn same_input(self, first: &InputV1, second: &InputV1) -> Result<bool, SpecError> {
+        let fixed_flags = |input: &InputV1| input.flags & !(INPUT_NO_EFFECT | INPUT_RANK_HIGHER | INPUT_RANK_LOWER);
+        let rank_kept = match first.rank()? {
+            None => true,
+            Some(rank) => second.rank()? == Some(rank),
+        };
+
         Ok(self.same_text(first.name, second.name)?
             && first.value_type == second.value_type
-            && first.flags & !INPUT_NO_EFFECT == second.flags & !INPUT_NO_EFFECT
+            && fixed_flags(first) == fixed_flags(second)
+            && rank_kept
             && self.same_value(first.amount_mint, second.amount_mint)?)
     }
 
@@ -192,6 +202,7 @@ impl Pair<'_, '_> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Ok(first.index == second.index),
         }
     }
@@ -268,5 +279,29 @@ mod tests {
 
         assert_eq!(follows(&earlier, &at_minor(InterfaceFixture::token_transfer(), 0)), Err(CompatError::NotSuccessor));
         assert_eq!(follows(&earlier, &next_major.build()), Err(CompatError::NotSuccessor));
+    }
+
+    /// The rank flags need spec 1.14, which the fixture does not state, so the views skip the checks.
+    #[test]
+    fn a_minor_version_adds_a_rank_and_keeps_it() {
+        let ranked = |rank: Option<crate::Rank>, minor| {
+            let mut fixture = InterfaceFixture::token_transfer();
+            let amount = &mut fixture.inputs[3];
+            *amount = rank.map_or(*amount, |rank| amount.ranked(rank));
+
+            at_minor(fixture, minor)
+        };
+        let follows = |earlier: &[u8], later: &[u8]| {
+            check_minor_successor(
+                &Interface::parse_published(earlier).unwrap(),
+                &Interface::parse_published(later).unwrap(),
+            )
+        };
+        let (higher, lower) = (Some(crate::Rank::Higher), Some(crate::Rank::Lower));
+
+        assert_eq!(follows(&ranked(None, 0), &ranked(higher, 1)), Ok(()));
+        assert_eq!(follows(&ranked(higher, 0), &ranked(higher, 1)), Ok(()));
+        assert_eq!(follows(&ranked(higher, 0), &ranked(None, 1)), Err(CompatError::Inputs));
+        assert_eq!(follows(&ranked(higher, 0), &ranked(lower, 1)), Err(CompatError::Inputs));
     }
 }

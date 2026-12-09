@@ -1,5 +1,5 @@
 use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1, PoolRefV1, GUARANTEES_MINOR};
-use sdp_intents_spec::{AmountUnit, Interface, ValueSource};
+use sdp_intents_spec::{AmountUnit, Interface, Rank, ValueSource};
 use serde_json::Value;
 
 use super::json::{flag, object, sparse_object, value_type};
@@ -106,6 +106,7 @@ fn parts(interface: &Interface<'_>) -> Result<Parts, DecompileError> {
         || interface.inputs()?.iter().any(|input| !input.affects());
 
     Ok(Parts {
+        latest: interface.spec_minor() >= sdp_intents_spec::wire::INPUT_RANK_MINOR,
         optional_outputs: interface.outputs()?.iter().any(sdp_intents_spec::wire::OutputV1::optional),
         checked: !interface.intent_checks()?.is_empty(),
         nested: interface.spec_minor() >= sdp_intents_spec::wire::NESTED_MINOR,
@@ -143,6 +144,7 @@ fn input_entry(
         ("display", display),
         ("labelKind", described.kind.map(Value::from)),
         ("affects", (!input.affects()).then_some(Value::Bool(false))),
+        ("rank", input.rank()?.map(|rank| Value::from(rank_text(rank)))),
     ]);
 
     if let (Some(source), Value::Object(map)) = (source, &mut entry) {
@@ -201,5 +203,12 @@ fn amount_display(unit: AmountUnit, names: &Names<'_>) -> Result<Option<Value>, 
         AmountUnit::Decimals(decimals) => ("decimals", decimals),
     };
 
-    Ok(Some(object([("amount", object([(key, Value::from(names.reference(value)?))]))])))
+    Ok(Some(object([("amount", object([(key, Value::from(names.value(value)?))]))])))
+}
+
+fn rank_text(rank: Rank) -> &'static str {
+    match rank {
+        Rank::Higher => "higher",
+        Rank::Lower => "lower",
+    }
 }

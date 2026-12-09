@@ -1,0 +1,10 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "implementation",
+  "id": "chewing.glass/test.route.remote",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/test.route@^1",
+  "message": "pool {outputs.pool} for {inputs.amount} of {inputs.mint}",
+  "recipe": { "kind": "remote", "url": "http://127.0.0.1:8790/v1/endpoints/test/route", "returns": "outputs" }
+}

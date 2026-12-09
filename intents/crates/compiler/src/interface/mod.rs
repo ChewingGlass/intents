@@ -16,7 +16,7 @@ use sdp_intents_spec::{BaseType, ValueType};
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic, Report};
 use crate::envelope::{
-    parse_json, SPEC, SPEC_1_1, SPEC_1_10, SPEC_1_11, SPEC_1_13, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8,
+    parse_json, SPEC, SPEC_1_1, SPEC_1_10, SPEC_1_11, SPEC_1_13, SPEC_1_14, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8,
 };
 use crate::id::Id;
 use crate::reader::{Node, Sink};
@@ -53,6 +53,7 @@ struct InputDraft<'v> {
     source: Option<sources::SourceDraft<'v>>,
     /// `"affects": false`: the input changes nothing that the transaction moves or sets.
     no_effect: bool,
+    rank: Option<sdp_intents_spec::Rank>,
     /// The input's type has a finding. The draft keeps its place, so later inputs keep their
     /// indexes, and references to it add no second finding.
     failed: bool,
@@ -130,10 +131,14 @@ struct Document<'d> {
     nested: bool,
     intent_checks: &'d [IntentCheckV1],
     keywords: &'d [String],
+    /// The document holds a field of spec 1.14: a rank, or an amount display that names its mint by
+    /// address.
+    latest: bool,
 }
 
 #[derive(Clone, Copy)]
 pub(crate) struct Parts {
+    pub(crate) latest: bool,
     pub(crate) optional_outputs: bool,
     pub(crate) checked: bool,
     pub(crate) nested: bool,
@@ -145,7 +150,8 @@ pub(crate) struct Parts {
 }
 
 impl Parts {
-    /// An interface with an optional output states spec 1.13. A read whose `intent` output states
+    /// An interface with a rank, or with an amount display that names its mint by address, states
+    /// spec 1.14. An interface with an optional output states spec 1.13. A read whose `intent` output states
     /// what it builds states spec 1.11. An interface with a
     /// witness source or a read's `intent` output states spec 1.10. One with a
     /// postcondition and no message, or an output kind, states spec 1.8. One with
@@ -154,6 +160,7 @@ impl Parts {
     /// every other interface states 1.0.
     pub(crate) fn spec(self) -> &'static str {
         match self {
+            Parts { latest: true, .. } => SPEC_1_14,
             Parts { optional_outputs: true, .. } => SPEC_1_13,
             Parts { checked: true, .. } => SPEC_1_11,
             Parts { nested: true, .. } => SPEC_1_10,

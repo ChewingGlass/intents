@@ -272,12 +272,12 @@ impl Build<'_, '_> {
         };
 
         let bytes = value.to_le_bytes();
-        let held = self.literal_values.iter().position(|literal| *literal == value);
+        let held = self.literal_values.iter().position(|literal| *literal == Some(value));
         let index = match held {
             Some(index) => index,
             None => {
                 self.literals.push(LiteralV1 { value_type: U128.into(), bytes: self.pool.add(&bytes) });
-                self.literal_values.push(value);
+                self.literal_values.push(Some(value));
                 self.literals.len().saturating_sub(1)
             }
         };

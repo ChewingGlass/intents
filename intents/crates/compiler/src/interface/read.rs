@@ -1,7 +1,7 @@
 use sdp_intents_spec::wire::{
     InputV1, PoolRefV1, PostConditionV1, ValueRefV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
 };
-use sdp_intents_spec::{BaseType, ValueType};
+use sdp_intents_spec::{Address, BaseType, Rank, ValueSource, ValueType};
 use serde_json::Value;
 
 use crate::catalog::Catalog;
@@ -13,7 +13,7 @@ use crate::limits;
 use crate::post_condition::{read_post_condition, Allows, Output};
 use crate::reader::{Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
-use crate::scope::{Allowed, Field, Names, Schema};
+use crate::scope::{Allowed, Field, Names, Resolved, Schema};
 use crate::template::compile_template;
 use crate::value_type::read_value_type;
 use sdp_intents_spec::Placeholder;
@@ -51,7 +51,8 @@ impl Build {
         let landed: Vec<Field> = landed_drafts.iter().map(|draft| draft.field.clone()).collect();
         let suggestions = object.field("suggestions").and_then(|node| self.suggestions(&node, catalog));
         let reads = object.field("reads");
-        let schema = Schema { inputs: drafts.iter().map(|draft| draft.field.clone()).collect(), outputs, landed, read };
+        let inputs = drafts.iter().map(|draft| draft.field.clone()).collect();
+        let schema = Schema { inputs, own_inputs: Vec::new(), outputs, landed, read };
         let failed: Vec<String> =
             drafts.iter().filter(|draft| draft.failed).map(|draft| draft.field.name.clone()).collect();
         let names = Names {
@@ -80,7 +81,12 @@ impl Build {
         self.check_schema(&pointer, &schema, &inputs, &post_conditions);
 
         self.check_landed_kinds(&landed_drafts);
+        self.check_ranks(&drafts);
         let input_kinds = label_kinds(&drafts, &output_drafts);
+        let literal_mint = |mint: &ValueRefV1| mint.source == u8::from(ValueSource::Address);
+        let latest =
+            inputs.iter().any(|input| literal_mint(&input.amount_mint) || input.rank().ok().flatten().is_some())
+                || output_mints.iter().chain(&landed_mints).any(literal_mint);
 
         let guarantees = post_conditions.iter().any(|condition| condition.message == PoolRefV1::default())
             || input_kinds.iter().any(|(entry, _)| entry & OUTPUT_KIND != 0)
@@ -102,6 +108,7 @@ impl Build {
             nested,
             intent_checks: &intent_checks,
             keywords: &keywords,
+            latest,
         };
 
         let bytes = self.finish(envelope.as_ref(), display.as_deref(), &drafts, document, &pointer)?;
@@ -125,6 +132,7 @@ impl Build {
         pointer: &str,
     ) -> Option<Vec<u8>> {
         let parts = Parts {
+            latest: document.latest,
             optional_outputs: document.outputs.iter().any(|output| output.shape.optional),
             checked: !document.intent_checks.is_empty(),
             nested: document.nested,
@@ -202,8 +210,7 @@ impl Build {
             .map(|draft| {
                 let Some(display) = &draft.display else { return ValueRefV1::default() };
                 let value_type = draft.field.shape.value_type;
-                let resolved =
-                    resolve_amount_mint(value_type, &display.name_pointer, &display.unit, names, &mut self.sink);
+                let resolved = self.resolve_amount_mint(value_type, &display.name_pointer, &display.unit, names);
 
                 resolved.unwrap_or_default()
             })
@@ -351,10 +358,8 @@ impl Build {
     pub(super) fn encode_input(&mut self, draft: &InputDraft<'_>, names: &Names<'_>) -> InputV1 {
         let value_type = draft.field.shape.value_type;
         let pointer = &draft.name_node.pointer;
-        let amount_mint = draft
-            .amount_unit
-            .as_ref()
-            .and_then(|unit| resolve_amount_mint(value_type, pointer, unit, names, &mut self.sink));
+        let amount_mint =
+            draft.amount_unit.as_ref().and_then(|unit| self.resolve_amount_mint(value_type, pointer, unit, names));
 
         let input = InputV1::new(
             self.pool.add(draft.field.name.as_bytes()),
@@ -363,10 +368,44 @@ impl Build {
             draft.field.shape.optional,
             amount_mint.unwrap_or_default(),
         );
-
-        match draft.no_effect {
+        let input = match draft.no_effect {
             true => input.without_effect(),
             false => input,
+        };
+
+        match draft.rank {
+            Some(rank) => input.ranked(rank),
+            None => input,
+        }
+    }
+
+    /// A rank orders the routes of a client by a `u64` that each route's quote fills, so it needs a
+    /// `from`, and an interface ranks one input at most.
+    pub(super) fn check_ranks(&mut self, drafts: &[InputDraft<'_>]) {
+        let ranked: Vec<&InputDraft<'_>> = drafts.iter().filter(|draft| draft.rank.is_some()).collect();
+        let u64_type = ValueType { base: BaseType::U64, array: false };
+
+        for draft in &ranked {
+            let from = matches!(draft.source, Some(super::sources::SourceDraft::From(_)));
+
+            if draft.field.shape.value_type != u64_type || !from {
+                self.sink.push(
+                    Diagnostic::new(
+                        Code::InvalidValue,
+                        &draft.name_node.pointer,
+                        format!("`{}` states a rank, which only a `u64` that a read fills takes", draft.field.name),
+                    )
+                    .help("give the input `\"type\": \"u64\"` and a `from` such as `{reads.quote.outputs.minOut}`"),
+                );
+            }
+        }
+
+        if let [_, second, ..] = ranked.as_slice() {
+            self.sink.push(Diagnostic::new(
+                Code::InvalidValue,
+                &second.name_node.pointer,
+                "an interface ranks one input at most",
+            ));
         }
     }
 
@@ -408,6 +447,7 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     let source = super::sources::read_source(object.field("from"), object.field("default"), object.field("new"), sink);
     let no_effect = object.field("affects").and_then(|affects| affects.bool(sink)) == Some(false);
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
+    let rank = object.field("rank").and_then(|rank| read_rank(&rank, sink));
     object.finish(sink);
 
     Some(InputDraft {
@@ -418,8 +458,22 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
         label_kind,
         source,
         no_effect,
+        rank,
         failed: value_type.is_none(),
     })
+}
+
+/// `"rank": "higher"` or `"rank": "lower"`: the order in which a client ranks routes (spec 1.14).
+pub(crate) fn read_rank(node: &Node<'_>, sink: &mut Sink) -> Option<Rank> {
+    match node.str(sink)? {
+        "higher" => Some(Rank::Higher),
+        "lower" => Some(Rank::Lower),
+        other => {
+            let finding = format!("expected `higher` or `lower`, found `{other}`");
+            sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, finding));
+            None
+        }
+    }
 }
 
 fn read_label_kind(kind: &Node<'_>, sink: &mut Sink) -> Option<String> {
@@ -513,48 +567,65 @@ fn read_output_type(draft: OutputDraft<'_>, read: bool) -> OutputDraft<'_> {
     }
 }
 
-/// The display places the decimal point with the mint's decimals, or with a `u8` that holds them, so
-/// the input must be an unsigned integer.
-fn resolve_amount_mint(
-    value_type: ValueType,
-    name_pointer: &str,
-    unit: &UnitNode<'_>,
-    names: &Names<'_>,
-    sink: &mut Sink,
-) -> Option<ValueRefV1> {
-    let node = &unit.node;
-    let reference = match parse_value(node.str(sink)?) {
-        Ok(ValueText::Reference(reference)) => reference,
-        Ok(ValueText::Literal(_)) => {
-            sink.push(
-                Diagnostic::new(Code::InvalidValue, &node.pointer, "an amount display must name a reference")
-                    .help("name a mint input or output, such as `{inputs.mint}`, or a u8 such as `{inputs.decimals}`"),
-            );
+impl Build {
+    /// The display places the decimal point with the mint's decimals, or with a `u8` that holds them,
+    /// so the input must be an unsigned integer. From spec 1.14 a mint can be an address, such as
+    /// SOL's, which the addresses table holds.
+    fn resolve_amount_mint(
+        &mut self,
+        value_type: ValueType,
+        name_pointer: &str,
+        unit: &UnitNode<'_>,
+        names: &Names<'_>,
+    ) -> Option<ValueRefV1> {
+        let node = &unit.node;
+        let resolved = match parse_value(node.str(&mut self.sink)?) {
+            Ok(ValueText::Reference(reference)) => names.resolve(reference, &node.pointer, &mut self.sink)?,
+            Ok(ValueText::Literal(text)) if unit.kind == UnitKind::Mint => {
+                let mint = reported(crate::encoding::address(&text), node, &mut self.sink)?;
+                let index = self.addresses.index(Address(mint));
 
+                Resolved { value: ValueRefV1 { source: ValueSource::Address.into(), index }, shape: MINT }
+            }
+            Ok(ValueText::Literal(_)) => {
+                self.sink.push(
+                    Diagnostic::new(
+                        Code::InvalidValue,
+                        &node.pointer,
+                        "the decimals of an amount display name a reference",
+                    )
+                    .help("name a u8 input such as `{inputs.decimals}`, or name the mint"),
+                );
+
+                return None;
+            }
+            Err(reason) => {
+                self.sink.push(Diagnostic::new(Code::BadTemplate, &node.pointer, reason));
+                return None;
+            }
+        };
+
+        let (expected, message) = match unit.kind {
+            UnitKind::Mint => (BaseType::Mint, "the mint of an amount display must name a `mint`"),
+            UnitKind::Decimals => (BaseType::U8, "the decimals of an amount display must name a `u8`"),
+        };
+
+        if resolved.shape.value_type != (ValueType { base: expected, array: false }) {
+            self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, message));
             return None;
         }
 
-        Err(reason) => {
-            sink.push(Diagnostic::new(Code::BadTemplate, &node.pointer, reason));
+        if value_type.array || !value_type.base.is_unsigned() {
+            self.sink.push(Diagnostic::new(
+                Code::InvalidValue,
+                name_pointer,
+                "an amount display needs an unsigned integer",
+            ));
             return None;
         }
-    };
 
-    let resolved = names.resolve(reference, &node.pointer, sink)?;
-    let (expected, message) = match unit.kind {
-        UnitKind::Mint => (BaseType::Mint, "the mint of an amount display must name a `mint`"),
-        UnitKind::Decimals => (BaseType::U8, "the decimals of an amount display must name a `u8`"),
-    };
-
-    if resolved.shape.value_type != (ValueType { base: expected, array: false }) {
-        sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, message));
-        return None;
+        Some(resolved.value)
     }
-
-    if value_type.array || !value_type.base.is_unsigned() {
-        sink.push(Diagnostic::new(Code::InvalidValue, name_pointer, "an amount display needs an unsigned integer"));
-        return None;
-    }
-
-    Some(resolved.value)
 }
+
+const MINT: Shape = Shape { value_type: ValueType { base: BaseType::Mint, array: false }, optional: false };

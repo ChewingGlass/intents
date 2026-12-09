@@ -362,6 +362,7 @@ fn balance_address(values: &ConditionValues<'_, '_>, value: ValueRef) -> Result<
         | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
+        | ValueSource::ImplementationInput
         | ValueSource::StatedBuild => Err(EngineError::BadCondition),
     }
 }
