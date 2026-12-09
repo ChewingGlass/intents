@@ -1,9 +1,10 @@
 //! Checks the account hints of `applies`: the account that a hint names is owned by the program it
-//! names, and its data starts with the discriminator, or holds or lacks a Token-2022 extension. A
-//! hint selects the implementation, and an intent that breaks it is refused before any simulation.
+//! names, and its data starts with the discriminator, holds or lacks a Token-2022 extension, or
+//! holds a set `COption` address that equals an input. A hint selects the implementation, and an
+//! intent that breaks it is refused before any simulation.
 
 use sdp_intents_spec::wire::AppliesV1;
-use sdp_intents_spec::{Address, AppliesKind, ValueRef};
+use sdp_intents_spec::{Address, AppliesKind, ValueRef, COPTION_SOME};
 
 use crate::documents::Documents;
 use crate::resolve::Addresses;
@@ -11,6 +12,8 @@ use crate::value::Context;
 use crate::{Chain, EngineError};
 
 const MAX_HINTS: usize = sdp_intents_spec::limits::APPLIES;
+const KEY_LEN: usize = 32;
+const OPTION_LEN: usize = COPTION_SOME.len() + KEY_LEN;
 
 /// The hint accounts whose data the chain does not hold yet.
 #[derive(Default)]
@@ -69,6 +72,7 @@ enum AccountCheck {
     Discriminator,
     HasExtension,
     LacksExtension,
+    OptionEquals,
 }
 
 impl AccountCheck {
@@ -77,6 +81,7 @@ impl AccountCheck {
             AppliesKind::Owner => Some(Self::Discriminator),
             AppliesKind::HasExtension => Some(Self::HasExtension),
             AppliesKind::LacksExtension => Some(Self::LacksExtension),
+            AppliesKind::OptionEquals => Some(Self::OptionEquals),
             AppliesKind::InputPresent
             | AppliesKind::InputAbsent
             | AppliesKind::InputEquals
@@ -107,8 +112,24 @@ impl AccountCheck {
             }
             Self::HasExtension => extension() == Some(true),
             Self::LacksExtension => extension() == Some(false),
+            Self::OptionEquals => option_equals(context, applies, data)?,
         })
     }
+}
+
+/// The tag is 1 and the address equals the input. An unset `COption` holds 32 zero bytes, which
+/// are the System program's address, so the tag decides. An absent input equals no address.
+fn option_equals<C: Chain>(context: &Context<'_, C>, applies: &AppliesV1, data: &[u8]) -> Result<bool, EngineError> {
+    let check = applies.option_equals()?;
+    let expected = match context.address(check.input) {
+        Ok(address) => address,
+        Err(EngineError::BadEncoding) => return Ok(false),
+        Err(error) => return Err(error),
+    };
+    let start = usize::try_from(check.offset).map_err(|_| EngineError::BadEncoding)?;
+    let held = start.checked_add(OPTION_LEN).and_then(|end| data.get(start..end));
+
+    Ok(held.is_some_and(|held| held.split_at(COPTION_SOME.len()) == (&COPTION_SOME[..], &expected.0[..])))
 }
 
 #[cfg(test)]
@@ -144,5 +165,57 @@ mod tests {
         chain.insert(address(USDC), address(TOKEN_PROGRAM), mint_data(6));
         let failed = documents.recipe().unwrap().resolve(&chain).err();
         assert_eq!(failed, Some(EngineError::AppliesFailed { applies: 0 }));
+    }
+
+    /// The SPL transfer, with a hint that the mint's authority, a `COption` at byte 0, is `to`.
+    fn authority_documents(to: &str) -> Compiled {
+        let owner = format!("\"owner\": \"{TOKEN_PROGRAM}\"\n    }}");
+        let hinted =
+            format!("\"owner\": \"{TOKEN_PROGRAM}\", \"offset\": \"0\", \"optionEquals\": \"{{inputs.to}}\"\n    }}");
+        let implementation =
+            SPL_TOKEN_TRANSFER.replacen(&owner, &hinted, 1).replacen("sdp-intents@1.8", "sdp-intents@1.14", 1);
+        let intent = INTENT_SPL_TRANSFER.replacen(TO, to, 1);
+
+        Compiled::compile(&implementation, &intent)
+    }
+
+    fn mint_with_authority(tag: u8, authority: [u8; 32]) -> Vec<u8> {
+        let mut data = mint_data(6);
+        data[..4].copy_from_slice(&[tag, 0, 0, 0]);
+        data[4..36].copy_from_slice(&authority);
+
+        data
+    }
+
+    fn authority_holds(documents: &Compiled, owner: &str, data: Vec<u8>) -> bool {
+        let mut chain = MapChain::default();
+        chain.insert(address(USDC), address(owner), data);
+
+        match documents.recipe().unwrap().resolve(&chain) {
+            Ok(_) => true,
+            Err(error) => {
+                assert_eq!(error, EngineError::AppliesFailed { applies: 0 });
+                false
+            }
+        }
+    }
+
+    #[test]
+    fn an_option_hint_holds_only_for_a_set_option_of_the_input() {
+        let documents = authority_documents(TO);
+        assert!(authority_holds(&documents, TOKEN_PROGRAM, mint_with_authority(1, address(TO).0)));
+        assert!(!authority_holds(&documents, TOKEN_PROGRAM, mint_with_authority(1, address(FROM).0)));
+        assert!(!authority_holds(&documents, TOKEN_2022_PROGRAM, mint_with_authority(1, address(TO).0)));
+        assert!(!authority_holds(&documents, TOKEN_PROGRAM, mint_with_authority(1, address(TO).0)[..20].to_vec()));
+    }
+
+    /// An unset authority holds 32 zero bytes, which are the System program's address. The tag is 0,
+    /// so the hint does not hold for an input of that address.
+    #[test]
+    fn an_unset_option_never_equals_the_zero_address() {
+        let documents = authority_documents("11111111111111111111111111111111");
+
+        assert!(!authority_holds(&documents, TOKEN_PROGRAM, mint_with_authority(0, [0; 32])));
+        assert!(authority_holds(&documents, TOKEN_PROGRAM, mint_with_authority(1, [0; 32])));
     }
 }

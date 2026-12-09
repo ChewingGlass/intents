@@ -491,6 +491,7 @@ all must hold. An owner hint names an input or an account of the recipe, such as
 | Input equals | `{ "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" }` |
 | Input not equals, spec 1.8 | `{ "value": "{inputs.sell}", "notEquals": "11111111111111111111111111111111" }` |
 | Input bound, spec 1.8 | `{ "value": "{inputs.amount}", "atLeast": "1000000000" }`, or `atMost`, in base units |
+| `COption` address, spec 1.14 | `{ "account": "{inputs.mint}", "owner": "<program>", "offset": "0", "optionEquals": "{inputs.authority}" }`: the account holds a `COption` tag of 1 at `offset` and then the input's address. A tag of 0 never holds, though an unset address is 32 zero bytes, as the System program's address is |
 
 From spec 1.8 a hint can state a `message`, which a client shows on the input that the hint reads
 when the hint fails, such as `the stake program delegates at least 1 SOL`. Nobody signs it.
@@ -2036,7 +2037,9 @@ whose `read` indexes the read bindings. A `BindingInputV1` binds an input of the
 implementation that binding `binding` names. The value source `13` names an implementation input
 by its place in `inputs`. An intent holds the interface's inputs and then the implementation's, so
 a reader requires `n + m` values, and an intent with an implementation input states spec 1.14. An
-interface input can set the flag `8`, rank higher first, or `16`, rank lower first.
+interface input can set the flag `8`, rank higher first, or `16`, rank lower first. An `amount`
+display can name its mint as an address of the addresses table. The `applies` check `10`,
+`optionEquals`, holds a `u32` offset and a `ValueRefV1` in `discriminator`.
 
 A document states the lowest minor version that holds its fields, so a document with no extension
 stays at 1.0.

@@ -182,10 +182,12 @@ impl Build<'_, '_> {
         }
     }
 
-    /// Whether the implementation holds a field of spec 1.14: an own input, a binding input, or a
-    /// read of its own.
+    /// Whether the implementation holds a field of spec 1.14: an own input, a binding input, a read
+    /// of its own, or an `optionEquals` check.
     pub(super) fn has_own_inputs(&self) -> bool {
-        !self.own_inputs.is_empty() || !self.binding_inputs.is_empty() || self.bound_reads.iter().any(|read| read.own)
+        let own_reads = self.bound_reads.iter().any(|read| read.own);
+
+        !self.own_inputs.is_empty() || !self.binding_inputs.is_empty() || own_reads || self.checks_options()
     }
 }
 

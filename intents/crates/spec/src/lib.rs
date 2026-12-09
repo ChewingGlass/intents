@@ -74,9 +74,10 @@ pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, S
 pub use implementation::{
     check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, BindingInput, ComputeNode, ComputeOp,
     ConditionKind, DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType,
-    EventTypeKind, Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol,
-    StatedSigners, StepBinding, StepValue, StepVersions, Submitter, EXTENSION_BYTES, KEY_BYTES, MAX_EVENT_LAYOUT_NODES,
-    MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
+    EventTypeKind, Implementation, LandedKind, LandedSource, OptionEquals, RecipeKind, Segment, ShieldedEntry,
+    ShieldedProtocol, StatedSigners, StepBinding, StepValue, StepVersions, Submitter, COPTION_SOME, EXTENSION_BYTES,
+    KEY_BYTES, MAX_EVENT_LAYOUT_NODES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, OPTION_EQUALS_BYTES,
+    PATH_SEPARATOR, RECOVERY_BIT,
 };
 pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
@@ -99,8 +100,8 @@ pub mod wire {
     pub use crate::document::{
         DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, CHECKS_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
         ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, IMPLEMENTATION_INPUTS_MINOR, INPUT_RANK_MINOR, LANDED_MINOR,
-        LITERAL_MINTS_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR, OPTIONAL_OUTPUTS_MINOR, READ_BINDINGS_MINOR,
-        SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+        LITERAL_MINTS_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR, OPTIONAL_OUTPUTS_MINOR, OPTION_EQUALS_MINOR,
+        READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
     };
     pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1, StatedSignersDocV1};
     pub use crate::implementation::{
