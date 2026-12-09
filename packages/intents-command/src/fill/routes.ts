@@ -8,11 +8,13 @@ import { choicesFor } from "#/choices";
 import type { CommandContext } from "#/context";
 import { type Action, implementationName } from "#/model/actions";
 import { VIA } from "#/model/grammar";
+import { unitsText } from "#/model/holdings";
 import { roleOf } from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { boundOf, quotedOptions } from "#/quotes";
-import { type Fit, openOptions } from "./fit";
+import { type Fit, openOptions, type RouteOption } from "./fit";
 import { type Matches, quotedCommand } from "./prepare";
+import { quotedBy } from "./provenance";
 import type { CommandService } from "./service";
 
 /// A tier 2 route, such as a remote aggregator's, ranks first only when its quote beats the best
@@ -32,6 +34,10 @@ interface Route {
   values: Readonly<Record<string, string>>;
   units: bigint;
   unit: string;
+  /// The quote as the command takes it, and who quoted it.
+  text: string;
+  quotedBy: string;
+  implementation: string;
   tier: 1 | 2;
 }
 
@@ -112,23 +118,30 @@ async function routeOf(
   if (pending === undefined || chosen.recipe === "remote transaction") return null;
 
   const answer = await fill.service.read(pending.body).catch(() => null);
-  const quoted = unitsOf(answer?.outputs[bound.output]);
+  const quoted = unitsOf(answer?.outputs[bound.output], bound.amount);
   if (quoted === null) return null;
 
   const values = Object.fromEntries(
     Object.entries(command.values).filter(([key, value]) => parsed.values[key] !== value)
   );
-  return { values, ...quoted, tier: chosen.recipe === "remote" ? 2 : 1 };
+  return {
+    values,
+    ...quoted,
+    quotedBy: quotedBy(pending, action, fill.context.offered),
+    implementation: implementationName(chosen.id, action.id),
+    tier: chosen.recipe === "remote" ? 2 : 1,
+  };
 }
 
 /// The bound that ranks routes: the first that the person states, a read suggests, and a
 /// postcondition orders. Without one, the first such bound, which ranks nothing.
-function boundInput(action: Action): { name: string; read: string; output: string } | null {
+function boundInput(action: Action): BoundInput | null {
   const bounds = quotedOptions(action).flatMap((option) => {
     const input = action.definition.inputs.find((entry) => entry.name === option.slot.key);
     const role = input === undefined ? null : roleOf(input);
+    const amount = option.slot.type.kind === "amount";
     return role?.kind === "read"
-      ? [{ name: option.slot.key, read: role.read, output: role.output }]
+      ? [{ name: option.slot.key, read: role.read, output: role.output, amount }]
       : [];
   });
 
@@ -139,16 +152,29 @@ function boundInput(action: Action): { name: string; read: string; output: strin
   );
 }
 
-function unitsOf(value: unknown): Pick<Route, "units" | "unit"> | null {
-  if (isReadAmount(value)) return { units: BigInt(value.amount), unit: value.mint };
+/// `amount` says the command takes the bound as a decimal of its mint.
+interface BoundInput {
+  name: string;
+  read: string;
+  output: string;
+  amount: boolean;
+}
+
+function unitsOf(value: unknown, amount: boolean): Pick<Route, "units" | "unit" | "text"> | null {
+  if (isReadAmount(value)) {
+    const units = BigInt(value.amount);
+    const text = amount ? unitsText(units, value.decimals) : value.amount;
+    return { units, unit: value.mint, text };
+  }
+
   if (typeof value === "string" && /^\d+$/.test(value))
-    return { units: BigInt(value), unit: "units" };
+    return { units: BigInt(value), unit: "units", text: value };
 
   return null;
 }
 
-/// The best route by the bound's direction, as one fit. Routes in other units, or a bound without
-/// an order, rank nothing. `via` is written when several implementations apply.
+/// The routes as one fit: the best first, when the bound has an order and every quote is in one
+/// unit. Otherwise no route is written, and the person picks one from the list.
 function rankedFit(action: Action, routes: Route[], namesVia: boolean): Fit {
   const [first] = routes;
   if (first === undefined) return { kind: "none" };
@@ -157,13 +183,43 @@ function rankedFit(action: Action, routes: Route[], namesVia: boolean): Fit {
   const direction = bound === null ? "unordered" : boundOf(action.definition, bound.name);
   const comparable = routes.every((route) => route.unit === first.unit);
   const best = direction !== "unordered" && comparable ? bestRoute(routes, direction) : null;
-  if (best !== null)
-    return { kind: "route", values: writtenValues(best, namesVia), routes: routes.length };
+  const rest = routes.filter((route) => route !== best);
+  const ordered =
+    best === null || direction === "unordered" ? routes : [best, ...byQuote(rest, direction)];
+  const options = ordered.map((route) => optionOf(route, namesVia));
+  const rule = best === null || direction === "unordered" ? null : RANKING_RULES[direction];
 
-  const vias = [...new Set(routes.map((route) => route.values[VIA] ?? ""))];
-  return vias.length > 1
-    ? { kind: "several", key: VIA, values: vias }
-    : { kind: "route", values: writtenValues(first, namesVia), routes: routes.length };
+  return {
+    kind: "route",
+    values: best === null ? {} : writtenValues(best, namesVia),
+    bound: bound?.name ?? "",
+    options,
+    rule,
+  };
+}
+
+/// The routes in the bound's order: the most first for a minimum, the least first for a maximum.
+function byQuote(routes: Route[], direction: "minimum" | "maximum"): Route[] {
+  const sign = direction === "minimum" ? -1 : 1;
+  const compare = (left: Route, right: Route) =>
+    left.units === right.units ? 0 : left.units < right.units ? -sign : sign;
+
+  return [...routes].sort(compare);
+}
+
+const RANKING_RULES: Record<"minimum" | "maximum", string> = {
+  minimum: "Ranked by the guaranteed amount that you receive.",
+  maximum: "Ranked by the most that you pay.",
+};
+
+function optionOf(route: Route, namesVia: boolean): RouteOption {
+  return {
+    values: writtenValues(route, namesVia),
+    quote: route.text,
+    quotedBy: route.quotedBy,
+    implementation: route.implementation,
+    tier: route.tier,
+  };
 }
 
 /// `minimum` ranks the most first, as a swap's least output. `maximum` ranks the least first, as a

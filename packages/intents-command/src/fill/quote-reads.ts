@@ -5,7 +5,6 @@
 
 import { isReadAmount } from "@sdp/intents-client/service";
 import type { CommandContext } from "#/context";
-import { implementationName } from "#/model/actions";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
 import { type Input, referencedInput, roleOf } from "#/model/inputs";
@@ -21,7 +20,8 @@ import {
   quoteKey,
 } from "#/quotes";
 import { type Fit, fitProblem } from "./fit";
-import { type PendingRead, quotedCommand } from "./prepare";
+import { quotedCommand } from "./prepare";
+import { quotedBy } from "./provenance";
 import { type RouteFill, routable, routesOf } from "./routes";
 import type { CommandService } from "./service";
 
@@ -36,15 +36,6 @@ interface QuotedInput {
 type ReadOutcome =
   | { read: string; source: string; outputs: Record<string, unknown> }
   | { read: string; error: string };
-
-/// The words that name a read's source, from its bound implementation's name.
-function sourceOf(pending: PendingRead): string {
-  const [id = ""] = (pending.body.implementation ?? "").split("@");
-  const name = id === "" ? "" : implementationName(id, pending.read.interface);
-  return name === ""
-    ? `suggested from the ${pending.read.name}`
-    : `suggested from the ${name} ${pending.read.name}`;
-}
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -178,7 +169,7 @@ async function readQuotes(
         service.read(pending.body).then(
           (answer) => ({
             read: pending.read.name,
-            source: sourceOf(pending),
+            source: quotedBy(pending, action, context.offered),
             outputs: answer.outputs,
           }),
           (error: unknown) => ({ read: pending.read.name, error: errorText(error) })
