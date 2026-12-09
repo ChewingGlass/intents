@@ -33,7 +33,7 @@ mod verification;
 use sdp_intents_spec::Address;
 const SCRATCH: Address = Address([0x5c; 32]);
 const TOKEN_ACCOUNT_RENT: u64 = 2_039_280;
-const ORGANIZATIONS: [&str; 2] = ["chewing.glass", "ore.com"];
+const ORGANIZATIONS: [&str; 3] = ["chewing.glass", "ore.com", "bunker"];
 pub use documents::Documents;
 pub use fixtures::{
     fetch, fixture_program, load_fixture_accounts, spl_token_account, svm, wrapped_sol_account, WRAPPED_SOL,

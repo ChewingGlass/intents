@@ -16,3 +16,21 @@ pub const SQUADS_V4_PROPOSE: &str =
 pub const MULTISIG_EXECUTE: &str = include_str!("../../../definitions/chewing.glass/interfaces/multisig/execute.json");
 pub const SQUADS_V4_EXECUTE: &str =
     include_str!("../../../definitions/chewing.glass/implementations/squads/v4/execute.json");
+pub const BUNKER_OWNER_SET: &str = include_str!("../../../definitions/bunker/interfaces/owner/set.json");
+pub const BUNKER_OWNER_SET_ED25519: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json");
+pub const BUNKER_OWNER_SET_ML_DSA_44: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/owner/set/mlDsa44.json");
+pub const BUNKER_SETTINGS_CONFIGURE: &str =
+    include_str!("../../../definitions/bunker/interfaces/settings/configure.json");
+pub const BUNKER_BUNKER_SETTINGS_CONFIGURE: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/settings/configure.json");
+pub const BUNKER_SCOPE_WIDEN: &str = include_str!("../../../definitions/bunker/interfaces/scope/widen.json");
+pub const BUNKER_BUNKER_SCOPE_WIDEN: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/scope/widen.json");
+pub const BUNKER_SCOPE_NARROW: &str = include_str!("../../../definitions/bunker/interfaces/scope/narrow.json");
+pub const BUNKER_BUNKER_SCOPE_NARROW: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/scope/narrow.json");
+pub const BUNKER_VAULT_ADD: &str = include_str!("../../../definitions/bunker/interfaces/vault/add.json");
+pub const BUNKER_BUNKER_VAULT_ADD: &str =
+    include_str!("../../../definitions/bunker/implementations/bunker/vault/add.json");
