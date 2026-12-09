@@ -537,7 +537,7 @@ mod tests {
         assert_eq!(
             plan.message,
             format!(
-                "chewing.glass/splToken.transfer@1.0.3\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL from {FEE_PAYER}\n\nFee: 0.000015 SOL from \
+                "chewing.glass/splToken.transfer@1.0.4\n\ntransfer 100 {USDC} from {FROM} to {TO}\n\nChecked: none (simulation only)\nRent: up to 0.00203928 SOL from {FEE_PAYER}\n\nFee: 0.000015 SOL from \
                  {FEE_PAYER}\nNetwork: Mainnet"
             )
         );
@@ -837,7 +837,7 @@ mod tests {
         let Ok(Step::Done(plan)) = planner.next(&accounts) else { panic!("the plan is done") };
         let transfer = format!("transfer 0.25 SOL from {FROM} to {TO}");
 
-        let identity = "chewing.glass/system.token.transfer@1.0.2";
+        let identity = "chewing.glass/system.token.transfer@1.0.3";
         assert!(plan.message.starts_with(&format!("{identity}\n\n{transfer}")));
         assert!(plan.message.contains(&format!("\n\n{identity}\n\n{transfer}")));
         assert_eq!(plan.message.matches(identity).count(), 2);

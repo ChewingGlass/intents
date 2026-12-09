@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.3"]
+      "chewing.glass/hastra.wylds.vault.requestWithdrawal": ["1.0.4"]
     }
   },
   "settlement": "async",

@@ -32,7 +32,7 @@ fn first_interface(implementation: &str) -> String {
 
 fn implementation_document(organization: &Organization, version: &str) -> Result<Vec<u8>, Failure> {
     let text = first_interface(definitions::SYSTEM_TRANSFER)
-        .replace(r#""version": "1.0.2""#, &format!(r#""version": "{version}""#));
+        .replace(r#""version": "1.0.3""#, &format!(r#""version": "{version}""#));
     let mut catalog = catalog(organization);
     catalog.compile_interface(definitions::TOKEN_TRANSFER).map_err(report)?;
 

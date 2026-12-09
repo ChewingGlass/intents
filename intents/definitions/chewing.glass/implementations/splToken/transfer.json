@@ -2,15 +2,16 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splToken.transfer",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
   "applies": [
     {
       "account": "{inputs.mint}",
-      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "message": "the mint is not an SPL Token mint"
     },
-    { "value": "{inputs.memo}", "present": false }
+    { "value": "{inputs.memo}", "present": false, "message": "a transfer with a memo runs through splToken.transfer.memo" }
   ],
   "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}",
   "recipe": {

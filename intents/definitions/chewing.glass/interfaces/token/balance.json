@@ -6,8 +6,8 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splToken.balance": ["1.0.1"],
-      "chewing.glass/token2022.balance": ["1.0.1"]
+      "chewing.glass/splToken.balance": ["1.0.2"],
+      "chewing.glass/token2022.balance": ["1.0.2"]
     }
   },
   "read": true,

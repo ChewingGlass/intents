@@ -2,12 +2,12 @@
   "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transfer.withTransferFee",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
   "annotations": { "builder": "The address is the id of the token-2022-builder program. The program is not deployed yet." },
   "applies": [
-    { "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "extension": "transferFeeConfig" }
+    { "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "extension": "transferFeeConfig", "message": "the mint is not a Token-2022 mint with a transfer fee" }
   ],
   "message": "transfer {inputs.amount} {inputs.mint} from {inputs.from} to {inputs.to}, less transfer fee that mint withholds[; memo {inputs.memo}]",
   "recipe": {

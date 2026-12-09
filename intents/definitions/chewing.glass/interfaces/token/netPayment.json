@@ -7,7 +7,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/token2022.netPayment": ["1.0.1"]
+      "chewing.glass/token2022.netPayment": ["1.0.2"]
     }
   },
   "inputs": [

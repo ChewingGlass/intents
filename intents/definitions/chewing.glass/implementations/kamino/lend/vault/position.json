@@ -1,15 +1,15 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.position",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.position@^1.2",
   "annotations": {
     "assets": "kamino-builder prices the collateral as klend redeems it, as kamino.lend.vault.withdraw.quote does. The asset of a wrapped SOL reserve is the System program, for SOL."
   },
   "applies": [
-    { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f" }
+    { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f", "message": "the vault is not a Kamino Lend reserve" }
   ],
   "message": "{inputs.owner} holds {outputs.shares} collateral of Kamino Lend reserve {inputs.vault}, which redeems for about {outputs.assets} of {outputs.asset}",
   "recipe": {

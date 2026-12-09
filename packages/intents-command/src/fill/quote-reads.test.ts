@@ -85,7 +85,7 @@ describe("quotes of stated bounds", () => {
     expect(sent).toEqual([
       {
         interface: "chewing.glass/vault.deposit.quote@^1",
-        implementation: "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.1",
+        implementation: "chewing.glass/kamino.lend.vault.deposit.quote@^1.1.2",
         inputs: { vault: KAMINO_USDC, asset: USDC_MINT, amount: "1000000", slippageBps: 100 },
       },
     ]);

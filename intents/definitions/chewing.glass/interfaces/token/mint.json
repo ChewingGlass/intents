@@ -7,8 +7,8 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splToken.mint": ["1.0.3"],
-      "chewing.glass/token2022.mint": ["1.0.3"]
+      "chewing.glass/splToken.mint": ["1.0.4"],
+      "chewing.glass/token2022.mint": ["1.0.4"]
     }
   },
   "inputs": [

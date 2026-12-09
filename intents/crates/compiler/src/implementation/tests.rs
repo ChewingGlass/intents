@@ -60,11 +60,17 @@ fn an_instruction_that_does_not_fit_fails_the_compile() {
 #[test]
 fn a_writable_input_that_no_text_shows_is_refused() {
     let silent = edit(SYSTEM_TRANSFER, "SOL from {inputs.from} to {inputs.to}", "SOL from {inputs.from}");
+    // Spec 1.0 holds no postcondition and no applies message.
     let no_guarantee = |text: &str| {
-        let start = text.find(r#""postConditions""#).unwrap();
-        let unguarded = format!("{}}}", text.split_at(start).0.trim_end().trim_end_matches(','));
+        let mut document: serde_json::Value = serde_json::from_str(text).unwrap();
+        let object = document.as_object_mut().unwrap();
+        object.remove("postConditions");
+        object["spec"] = "sdp-intents@1.0".into();
+        object["applies"].as_array_mut().unwrap().iter_mut().for_each(|check| {
+            check.as_object_mut().unwrap().remove("message");
+        });
 
-        unguarded.replace("sdp-intents@1.8", "sdp-intents@1.0")
+        document.to_string()
     };
 
     assert_eq!(compile_implementation(&silent, &catalog()).unwrap_err().codes(), [Code::UnprintedInput]);
@@ -297,7 +303,7 @@ fn an_interface_that_failed_is_not_unknown() {
 
 #[test]
 fn a_syntax_error_keeps_its_line() {
-    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.2","#, r#""version": "1.0.2""#);
+    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.3","#, r#""version": "1.0.3""#);
     let report = compile_implementation(&text, &catalog()).unwrap_err();
 
     assert_eq!(report.syntax.as_ref().map(|syntax| syntax.line), Some(6));

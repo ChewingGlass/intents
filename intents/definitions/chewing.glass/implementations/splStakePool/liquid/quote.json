@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splStakePool.liquid.quote",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.liquid.quote@^1",
   "annotations": {
@@ -12,7 +12,8 @@
     {
       "account": "{inputs.pool}",
       "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
-      "discriminator": "01"
+      "discriminator": "01",
+      "message": "the pool is not an SPL stake pool"
     }
   ],
   "message": "quote {outputs.minOut} pool tokens for {inputs.amount} lamports in stake pool {inputs.pool}, less {inputs.slippageBps} bps",

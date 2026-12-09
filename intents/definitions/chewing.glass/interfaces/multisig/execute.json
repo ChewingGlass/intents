@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.execute": ["2.0.0"]
+      "chewing.glass/squads.v4.execute": ["2.0.1"]
     }
   },
   "reads": [
