@@ -32,6 +32,7 @@ mod catalog;
 mod circuit;
 mod decimal;
 mod decompile;
+mod defaults;
 pub mod diagnostic;
 mod encoding;
 mod envelope;
