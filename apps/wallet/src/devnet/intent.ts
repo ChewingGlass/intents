@@ -36,6 +36,7 @@ export interface Planned {
   };
   authorization: ReviewedAuthorization<"execute">;
   relayOwner: string;
+  relayVault: string;
   relayFeePayer: string;
   /// The unsigned relay message that the owner reviewed, in base64.
   relayMessage: string;
@@ -47,6 +48,8 @@ const WAIT_FALLBACK_MS = 2000;
 
 /// The bunker that acts, and the lane whose nonce its text names (`@/devnet/lanes`).
 export interface Acting {
+  bunker: string;
+  vaultIndex: number;
   vault: string;
   lane: number;
   owner: string;
@@ -94,6 +97,8 @@ export async function plan(
     {
       kind: "execute",
       owner: acting.owner,
+      bunker: acting.bunker,
+      vaultIndex: acting.vaultIndex,
       vault: acting.vault,
       cluster: CLUSTER,
       lane: acting.lane,
@@ -122,6 +127,7 @@ export async function plan(
     intent,
     authorization,
     relayOwner: acting.owner,
+    relayVault: acting.vault,
     relayFeePayer: acting.relay.feePayer,
     relayMessage: first.reviewMessage,
     text: {
@@ -171,7 +177,12 @@ async function relayed(
   if (execution === null) return fail({ kind: "wallet", reason: "No reviewed execution." });
 
   const { signature } = signed;
-  const approval = { owner: planned.relayOwner, signature, commitment: execution.commitment };
+  const approval = {
+    owner: planned.relayOwner,
+    vault: planned.relayVault,
+    signature,
+    commitment: execution.commitment,
+  };
   let answer = await sending(() =>
     service.resume({
       progress: planned.answer.progress,

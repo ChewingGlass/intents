@@ -6,20 +6,24 @@ import { Card } from "@solana/ui/card";
 import { useMutation } from "@tanstack/react-query";
 
 import { describeUnknown } from "@/devnet/errors";
-import type { VaultFailure } from "@/devnet/passkey-vault/failure";
-import { enrollOwnerKey, forgetOwnerKey, type OwnerKeyEnrolled } from "@/onboarding/owner-key";
+import {
+  enrollOwnerKey,
+  forgetOwnerKey,
+  type KeySlot,
+  type OwnerKeyEnrolled,
+} from "@/onboarding/owner-key";
 import { vaultFailureMessage } from "@/onboarding/vault-failure-message";
 
 /// Creates the passkey for the key of `mnemonic`. The parent drops the mnemonic once it hears
-/// `onEnrolled`. A rotation passes its own `enroll`, which keeps the key that signs today.
+/// `onEnrolled`. A rotation enrolls in the `next` slot, which keeps the key that signs today.
 export function PasskeyStep(props: {
   mnemonic: Mnemonic;
   onEnrolled: (enrolled: OwnerKeyEnrolled) => void;
-  enroll?: (mnemonic: Mnemonic) => Promise<OwnerKeyEnrolled | VaultFailure>;
+  slot?: KeySlot;
 }) {
   const enrolling = useMutation({
     mutationFn: async () => {
-      const result = await (props.enroll ?? enrollOwnerKey)(props.mnemonic);
+      const result = await enrollOwnerKey(props.mnemonic, props.slot);
       if (result.kind === "enrolled") props.onEnrolled(result);
 
       return result;
@@ -27,7 +31,7 @@ export function PasskeyStep(props: {
   });
   const failure = enrolling.data?.kind === "enrolled" ? null : enrolling.data;
   const forgetting = useMutation({
-    mutationFn: forgetOwnerKey,
+    mutationFn: () => forgetOwnerKey(props.slot),
     onSuccess: () => enrolling.reset(),
   });
 

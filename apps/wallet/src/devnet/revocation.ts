@@ -121,7 +121,7 @@ async function revocationSlot(receipt: SubmittedRevocation): Promise<number> {
 export async function confirmRevocation(receipt: SubmittedRevocation): Promise<string> {
   const slot = await revocationSlot(receipt);
   const expected = await nextEpoch(fromBase58(receipt.nonce), fromBase58(receipt.ownerSignature));
-  const state = await readBunkerState(receipt.owner, slot);
+  const state = await readBunkerState(receipt, receipt.owner, slot);
 
   if (!expected.every((byte, index) => state.epoch[index] === byte))
     return unconfirmed(receipt.signature, "The vault's epoch does not match the revocation.");

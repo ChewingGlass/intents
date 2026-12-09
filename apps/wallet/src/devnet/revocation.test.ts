@@ -69,7 +69,7 @@ describe("revocation evidence", () => {
     });
 
     expect(await confirmRevocation(receipt)).toBe(receipt.signature);
-    expect(readBunkerState).toHaveBeenCalledWith(receipt.owner, 44);
+    expect(readBunkerState).toHaveBeenCalledWith(receipt, receipt.owner, 44);
   });
 
   it("accepts a cancel whose owner signed an off-chain message", async () => {

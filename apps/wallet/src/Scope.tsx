@@ -50,14 +50,13 @@ type Change = (edit: Partial<ScopeChange>) => void;
 /// stricter here, each change by one signed text.
 export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   const session = useSession();
-  const owner = session.owner.address;
   const queryClient = useQueryClient();
-  const scope = useBunkerScope(owner);
+  const scope = useBunkerScope(session);
   const confirming = useMutation({
     mutationFn: confirmRevocation,
     onSuccess: (signature) => {
       props.onLanded(landedOnDevnet("Changed the vault's scope", signature));
-      void queryClient.invalidateQueries({ queryKey: bunkerKey(owner) });
+      void queryClient.invalidateQueries({ queryKey: bunkerKey(session.bunker.bunker) });
       void queryClient.invalidateQueries({ queryKey: ["plan"] });
     },
   });

@@ -34,9 +34,16 @@ export async function labelRow(
   if (prepared.kind === "problem") return fail({ kind: "wallet", reason: prepared.message });
 
   const { intent, newKeys } = prepared.prepared;
-  const acting = { vault: bunker.vault, lane, owner: owner.address, relay: bunker.relay };
+  const acting = {
+    bunker: bunker.bunker,
+    vaultIndex: bunker.vaultIndex,
+    vault: bunker.vault,
+    lane,
+    owner: owner.address,
+    relay: bunker.relay,
+  };
   const planned = await plan(intent, acting, newKeys);
-  const signature = await signOwnerText(owner, planned.authorization);
+  const signature = await signOwnerText(owner, planned.authorization, bunker.bunker);
   const ran = await run(planned, signature, newKeys);
 
   const display = planned.text.display.join("; ");

@@ -28,7 +28,7 @@ export interface OwnerSigner {
   kind: OwnerKind;
   /// The 32 bytes in `BunkerV1.owner`: the Ed25519 key, or the SHA-256 hash of an ML-DSA-44 key.
   identity: Uint8Array;
-  /// `identity` in base58, which names the owner to the service and seeds its bunker.
+  /// `identity` in base58, which names the owner on chain.
   address: string;
   /// The wallet's signature of `text` with the key of `kind`, and the bytes that it signed.
   sign: (text: string) => Promise<WalletSignature>;
@@ -41,20 +41,23 @@ export interface OwnerSigner {
 /// message of the text, and the request then carries its header.
 export async function signOwnerText(
   owner: OwnerSigner,
-  authorization: ReviewedAuthorization<OwnerReviewRequest["kind"]>
+  authorization: ReviewedAuthorization<OwnerReviewRequest["kind"]>,
+  bunker: string
 ): Promise<SignedText> {
-  const { signature, signedForm } = await signOwnerTextOfKind(owner, authorization);
+  const { signature, signedForm } = await signOwnerTextOfKind(owner, authorization, bunker);
 
   return { signature, signedForm };
 }
 
-/// `signOwnerText`, with the kind that the chain records for the owner, which an open names.
+/// `signOwnerText`, with the kind that the chain records for the owner, which an open names. An open
+/// passes `bunker` as `null`, because the bunker does not exist yet.
 export async function signOwnerTextOfKind(
   owner: OwnerSigner,
-  authorization: ReviewedAuthorization<OwnerReviewRequest["kind"]>
+  authorization: ReviewedAuthorization<OwnerReviewRequest["kind"]>,
+  bunker: string | null
 ): Promise<SignedOpen> {
   const text = authorization.consume(owner.address);
   const signed = await owner.sign(text);
 
-  return checkOwnerSignature(owner, text, signed);
+  return checkOwnerSignature(owner, text, signed, bunker);
 }

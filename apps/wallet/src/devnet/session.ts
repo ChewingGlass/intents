@@ -10,11 +10,13 @@ import {
   type RelayedBunker,
   servedBunker,
 } from "@/devnet/bunker";
+import { type CreateKey, newCreateKey } from "@/devnet/create-key";
 import { describeUnknown, fail } from "@/devnet/errors";
 import { forgetKeyPair } from "@/devnet/kept-keys";
 import { mlDsa44KeyRegistered } from "@/devnet/ml-dsa-44-key-account";
 import type { OwnerSigner } from "@/devnet/owner";
 import { lamports, sleep } from "@/devnet/rpc";
+import { bunkerAddresses, ownedBunkers } from "@/devnet/verifier";
 
 export interface Session {
   owner: OwnerSigner;
@@ -54,6 +56,20 @@ const FUNDS_POLL_MS = 3000;
 /// The key of the page's former fee payer. Kora pays every fee now.
 const FORMER_FEE_PAYER = "fee-payer";
 
+/// The first bunker that the owner's key account lists, or a bunker at the address of a new create
+/// key, which the session opens.
+async function bunkerToStart(
+  owner: OwnerSigner
+): Promise<{ served: RelayedBunker; createKey: CreateKey | null }> {
+  const [owned] = await ownedBunkers(owner.address, owner.kind);
+  if (owned !== undefined) return { served: await servedBunker(owned.bunker), createKey: null };
+
+  const createKey = await newCreateKey();
+  const { bunker } = await bunkerAddresses({ createKey: createKey.address });
+
+  return { served: await servedBunker(bunker), createKey };
+}
+
 /// The wallet plugin connects the owner before this runs, so the first step is already done. Only
 /// onboarding registers an ML-DSA-44 key. Without its key account, the verifier reads the owner as
 /// Ed25519 and refuses every signature.
@@ -68,16 +84,16 @@ export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promi
   }
 
   hooks.onStep(1);
-  const served = await servedBunker(owner.address);
+  const { served, createKey } = await bunkerToStart(owner);
   const funded =
     BigInt(await lamports(served.vault)) >= VAULT_MINIMUM_LAMPORTS
       ? served
-      : await fundVault(owner, served, hooks);
+      : await fundVault(owner, served, createKey, hooks);
 
   hooks.onStep(2);
-  const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner);
+  if (createKey === null || funded.opened) return { owner, bunker: funded };
 
-  return { owner, bunker };
+  return { owner, bunker: await openThroughRelay(owner, createKey) };
 }
 
 /// The owner's wallet opens and funds the vault in one approval when it can. Otherwise the person
@@ -85,9 +101,10 @@ export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promi
 async function fundVault(
   owner: OwnerSigner,
   bunker: RelayedBunker,
+  createKey: CreateKey | null,
   hooks: SetupHooks
 ): Promise<RelayedBunker> {
-  const fromWallet = await fundFromWallet(owner, bunker, hooks);
+  const fromWallet = await fundFromWallet(owner, bunker, createKey, hooks);
   if (fromWallet.kind === "funded") return fromWallet.bunker;
 
   hooks.onNeedsFunds({
@@ -110,6 +127,7 @@ type WalletFunding =
 async function fundFromWallet(
   owner: OwnerSigner,
   bunker: RelayedBunker,
+  createKey: CreateKey | null,
   hooks: SetupHooks
 ): Promise<WalletFunding> {
   if (owner.signOwnTransaction === null) return { kind: "skipped", failure: null };
@@ -121,7 +139,10 @@ async function fundFromWallet(
   hooks.onNeedsFunds({ kind: "wallet", lamports: VAULT_FLOAT_LAMPORTS });
 
   try {
-    return { kind: "funded", bunker: await openFromWallet(owner, bunker, VAULT_FLOAT_LAMPORTS) };
+    return {
+      kind: "funded",
+      bunker: await openFromWallet(owner, bunker, VAULT_FLOAT_LAMPORTS, createKey),
+    };
   } catch (error) {
     return { kind: "skipped", failure: describeUnknown(error) };
   }

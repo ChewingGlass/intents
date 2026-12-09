@@ -40,10 +40,9 @@ vi.mock("@/devnet/rpc", async (importOriginal) => ({
   accountInfo: async (address: string) => (address === KEY_ACCOUNT ? chain.keyAccount : null),
 }));
 
-vi.mock("@/devnet/bunker", () => ({ ownerKeyAccount: async () => KEY_ACCOUNT }));
-
-vi.mock("@/devnet/create-key-open", () => ({
-  openWithCreateKey: async (owner: { address: string }, createKey: { address: string }) => {
+vi.mock("@/devnet/bunker", () => ({
+  ownerKeyAccount: async () => KEY_ACCOUNT,
+  openThroughRelay: async (owner: { address: string }, createKey: { address: string }) => {
     chain.opens.push(owner.address);
     chain.createKeys.push(createKey.address);
     if (chain.openFailures > 0) {

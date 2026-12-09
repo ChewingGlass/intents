@@ -3,14 +3,15 @@
 // names the vault as its wallet. The service resolves the signing authority from chain state.
 
 import { type Connected, signMessage } from "@sdp/intents-client/browser-wallet";
-import { fromBase64 } from "@sdp/intents-client/encoding";
+import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
-import type { Bunker, SignedOpen, SignedText } from "@sdp/intents-client/service";
+import type { Bunker, SignedText } from "@sdp/intents-client/service";
 import { createStore } from "@sdp/intents-client/store";
 import { api } from "@/api";
 import {
   bunkerAddresses,
   checkOwnerSignature,
+  ownedBunkers,
   reviewOwnerAuthorization,
   reviewTransaction,
 } from "@/verifier";
@@ -44,79 +45,145 @@ export function spendsFrom(request: object, vault: string): boolean {
 }
 
 /// The wallet signs the text, or an off-chain message of it, and the page checks the signature
-/// before it continues, because a wallet that signs other bytes would only fail onchain.
-export async function signText(connected: Connected, text: string): Promise<SignedText> {
+/// before it continues, because a wallet that signs other bytes would only fail onchain. `bunker`
+/// is the bunker that the text runs, or `null` for an open.
+export async function signText(
+  connected: Connected,
+  text: string,
+  bunker: string | null
+): Promise<SignedText> {
   const signed = await signMessage(connected, new TextEncoder().encode(text));
 
-  return checkOwnerSignature(connected, text, signed);
+  return checkOwnerSignature(connected, text, signed, bunker);
 }
 
-/// The owner's bunker, with the addresses that the page derives itself. The service's answer must
-/// name the same ones, so a service cannot have the page label another address as the owner's. A
-/// bunker that is not open opens with the wallet's signature of its open text.
+/// The key that signs the `open` of one bunker, which its public key names. The private key cannot
+/// be exported.
+interface CreateKey {
+  address: string;
+  sign: (message: Uint8Array) => Promise<Uint8Array>;
+}
+
+async function newCreateKey(): Promise<CreateKey> {
+  const keys = await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"]);
+  const address = base58(new Uint8Array(await crypto.subtle.exportKey("raw", keys.publicKey)));
+
+  return {
+    address,
+    sign: async (message) =>
+      new Uint8Array(
+        await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(message))
+      ),
+  };
+}
+
+/// An owner's open that has not landed. A retry reuses its create key, so a lost answer opens no
+/// second bunker, and a concurrent call joins it.
+const opening = new Map<string, { createKey: CreateKey; running: Promise<Bunker> | null }>();
+
+/// The owner's first bunker, with the addresses that the page derives itself. The service's answer
+/// must name the same ones, so a service cannot have the page label another address as the owner's.
+/// An owner whose key account lists no bunker opens one with the wallet's signature of its open text.
 export async function bunkerOf(connected: Connected): Promise<Bunker> {
   const owner = connected.account.address;
-  const [served, derived] = await Promise.all([api.bunker(owner), bunkerAddresses(owner)]);
+  const [owned] = await ownedBunkers(owner, OWNER_ED25519);
+  if (owned !== undefined) {
+    opening.delete(owner);
 
+    return servedBunker(owned.bunker);
+  }
+
+  const pending = opening.get(owner) ?? { createKey: await newCreateKey(), running: null };
+  opening.set(owner, pending);
+  pending.running ??= openBunker(connected, pending.createKey).finally(() => {
+    pending.running = null;
+  });
+
+  return pending.running;
+}
+
+async function servedBunker(bunker: string): Promise<Bunker> {
+  const [served, derived] = await Promise.all([api.bunker(bunker), bunkerAddresses({ bunker })]);
   if (served.bunker !== derived.bunker || served.vault !== derived.vault) {
-    throw new Error("The service names another bunker than the owner's key derives.");
+    throw new Error("The service names another vault than the bunker derives.");
   }
 
-  if (!served.walletRegistered) {
-    const wallets = await api.wallets();
-    const payer =
-      wallets.find((wallet) => wallet.name === "alice")?.address ??
-      (served.relay ? null : undefined);
-    if (payer === undefined) throw new Error("No fee payer is available for wallet setup.");
+  return served;
+}
 
-    const asked = await api.createBunkerWallet(owner, payer);
-    const open =
-      asked.openText === null ? null : await signedOpen(connected, derived.vault, asked.openText);
-    const created = open === null ? asked : await api.createBunkerWallet(owner, payer, open);
-    if (created.wallet.address !== derived.vault) {
-      throw new Error("The wallet setup names another vault.");
-    }
+async function openBunker(connected: Connected, createKey: CreateKey): Promise<Bunker> {
+  const owner = connected.account.address;
+  const derived = await bunkerAddresses({ createKey: createKey.address });
+  const served = await servedBunker(derived.bunker);
+  const wallets = await api.wallets();
+  const payer =
+    wallets.find((wallet) => wallet.name === "alice")?.address ?? (served.relay ? null : undefined);
+  if (payer === undefined) throw new Error("No fee payer is available for wallet setup.");
 
-    if (created.transaction !== null) {
-      if (payer === null) throw new Error("Sponsored setup returned an unexpected transaction.");
+  const request = { createKey: createKey.address, owner, feePayer: payer };
+  const asked = await api.createBunkerWallet({ ...request, open: null });
+  if (asked.openText === null) throw new Error("The service names no open text.");
 
-      const reviewed = await reviewTransaction(fromBase64(created.transaction.messageBytes), {
-        kind: "registration",
-        owner,
-        vault: derived.vault,
-        cluster: "mainnet",
-        feePayer: payer,
-        ...open,
-      });
-      await api.send(reviewed);
-      await waitForRegistration(owner);
-    }
-
-    return { ...served, walletRegistered: true, bunker: derived.bunker, vault: derived.vault };
+  const open = {
+    ownerKind: OWNER_ED25519,
+    ...(await signedOpen(connected, createKey.address, derived.vault, asked.openText)),
+  };
+  const created = await api.createBunkerWallet({ ...request, open });
+  if (created.wallet.address !== derived.vault) {
+    throw new Error("The wallet setup names another vault.");
   }
 
-  return { ...served, bunker: derived.bunker, vault: derived.vault };
+  if (created.transaction === null) throw new Error("The service sent no open to sign.");
+
+  const message = fromBase64(created.transaction.messageBytes);
+  const feePayer = payer ?? served.relay?.feePayer;
+  if (feePayer === undefined) throw new Error("No fee payer is available for wallet setup.");
+
+  const reviewed = await reviewTransaction(message, {
+    kind: "open",
+    owner,
+    vault: derived.vault,
+    cluster: "mainnet",
+    feePayer,
+    createKey: createKey.address,
+    ...open,
+  });
+  const signature = base58(await createKey.sign(reviewed.message()));
+  if (payer === null) {
+    await api.createBunkerWallet({
+      ...request,
+      open,
+      createKeySigned: { messageBytes: created.transaction.messageBytes, signature },
+    });
+  } else {
+    await api.send(reviewed, [{ address: createKey.address, signature }]);
+  }
+
+  await waitForRegistration(derived.bunker);
+
+  return servedBunker(derived.bunker);
 }
 
 /// The wallet's signature of the open text that the page renders. The service's text must be the
 /// same, so a service cannot have the wallet sign another text as an open.
 async function signedOpen(
   connected: Connected,
+  createKey: string,
   vault: string,
   served: string
-): Promise<SignedOpen> {
+): Promise<SignedText> {
   const owner = connected.account.address;
   const review = await reviewOwnerAuthorization(
-    { kind: "open", owner, vault, cluster: "mainnet" },
+    { kind: "open", owner, vault, cluster: "mainnet", createKey },
     served
   );
 
-  return { ownerKind: OWNER_ED25519, ...(await signText(connected, review.consume(owner))) };
+  return signText(connected, review.consume(owner), null);
 }
 
-async function waitForRegistration(owner: string): Promise<void> {
+async function waitForRegistration(bunker: string): Promise<void> {
   for (let attempt = 0; attempt < 40; attempt++) {
-    if ((await api.bunker(owner)).walletRegistered) return;
+    if ((await api.bunker(bunker)).walletRegistered) return;
 
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
@@ -143,6 +210,8 @@ export async function saveBunkerPolicy(
   const terms = {
     kind: "settings",
     owner,
+    bunker: bunker.bunker,
+    vaultIndex: bunker.vaultIndex,
     vault: bunker.vault,
     cluster: "mainnet",
     maxMessageAgeSeconds: seconds,
@@ -158,7 +227,7 @@ export async function saveBunkerPolicy(
     execution: payer === null ? { type: "relay", relay: "local-kora" } : { type: "wallet" },
     ...(payer === null ? {} : { payers: { fee: payer } }),
   };
-  const signed = await signText(connected, review.consume(owner));
+  const signed = await signText(connected, review.consume(owner), bunker.bunker);
   const completed = await api.submitWalletSettings(bunker.vault, authorization, signed);
   if (completed.transaction === null) return;
   if (payer === null) throw new Error("Sponsored settings returned an unexpected transaction.");

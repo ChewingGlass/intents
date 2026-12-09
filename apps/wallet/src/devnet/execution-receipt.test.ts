@@ -16,7 +16,12 @@ const signature = base58(signatureBytes);
 const message = legacyMessage(feePayer, [], blockhash);
 const receipt: ExecutionReceipt = {
   signature,
-  approval: { owner: feePayer, signature: "owner-signature", commitment: "commitment" },
+  approval: {
+    owner: feePayer,
+    vault: feePayer,
+    signature: "owner-signature",
+    commitment: "commitment",
+  },
   feePayer,
   expectedMessage: message,
 };

@@ -41,6 +41,9 @@ const SESSION: Session = {
   bunker: {
     bunker: "bunker",
     owner: "owner",
+    ownerKind: 0,
+    createKey: "create-key",
+    vaultIndex: 0,
     vault: "vault",
     book: "book",
     opened: true,
@@ -73,7 +76,14 @@ describe("owner authorization", () => {
 
     await expect(submitCancelUnsentTexts(SESSION)).rejects.toThrow("text differs");
     expect(calls.reviewOwnerAuthorization).toHaveBeenCalledWith(
-      { kind: "cancel", owner: "owner", vault: "vault", cluster: "devnet" },
+      {
+        kind: "cancel",
+        owner: "owner",
+        bunker: "bunker",
+        vaultIndex: 0,
+        vault: "vault",
+        cluster: "devnet",
+      },
       "unrelated text"
     );
     expect(calls.signOwnerText).not.toHaveBeenCalled();
@@ -96,6 +106,8 @@ describe("owner authorization", () => {
         ...change,
         kind: "scope",
         owner: "owner",
+        bunker: "bunker",
+        vaultIndex: 0,
         vault: "vault",
         cluster: "devnet",
         issuedAt: 100,
@@ -115,7 +127,12 @@ describe("owner authorization", () => {
       presigned: [],
       lastValidBlockHeight: "1",
     };
-    const approval = { owner: "owner", signature: "signature", commitment: "commitment" };
+    const approval = {
+      owner: "owner",
+      vault: "vault",
+      signature: "signature",
+      commitment: "commitment",
+    };
     calls.approveBunkerRelay.mockResolvedValue(null);
 
     await expect(

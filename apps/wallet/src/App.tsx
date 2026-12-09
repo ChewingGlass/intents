@@ -200,7 +200,7 @@ function ConnectedApp(props: {
   };
   const shared = { developer, wallet, onLanded };
   const cancelling = useCancel(session, onLanded);
-  const scope = useBunkerScope(session.owner.address);
+  const scope = useBunkerScope(session);
 
   return (
     <div className="flex min-h-dvh max-md:flex-col">

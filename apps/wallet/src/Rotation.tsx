@@ -7,7 +7,7 @@ import { Steps } from "@solana/ui/steps";
 import { useMutation } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { describeUnknown } from "@/devnet/errors";
-import { enrollNewOwnerKey, signRotationTestMessage, submitSetOwner } from "@/devnet/rotation";
+import { signRotationTestMessage, submitSetOwner } from "@/devnet/rotation";
 import { useBunkerScope } from "@/devnet/scope";
 import { describeScopeWarning, scopeEntriesOf, scopeWarnings } from "@/devnet/scope-standing";
 import { useSession } from "@/devnet/session-context";
@@ -85,7 +85,7 @@ export function RotationPage(props: { onLanded: (landed: Landed) => void }) {
       {phase.kind === "passkey" && (
         <PasskeyStep
           mnemonic={phase.mnemonic}
-          enroll={enrollNewOwnerKey}
+          slot="next"
           onEnrolled={(enrolled) => setPhase({ kind: "test", enrolled })}
         />
       )}
@@ -152,7 +152,7 @@ function TestMessage(props: { enrolled: OwnerKeyEnrolled; onSigned: () => void }
 
 function MoveBunker(props: { enrolled: OwnerKeyEnrolled; onLanded: (landed: Landed) => void }) {
   const session = useSession();
-  const scope = useBunkerScope(session.owner.address);
+  const scope = useBunkerScope(session);
   const warnings = scope === null ? [] : scopeWarnings(scopeEntriesOf(scope));
   const moving = useMutation({
     mutationFn: () => submitSetOwner(session, props.enrolled),

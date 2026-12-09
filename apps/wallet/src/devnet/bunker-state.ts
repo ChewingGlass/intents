@@ -2,21 +2,23 @@ import { base58, fromBase64 } from "@sdp/intents-client/encoding";
 import { type BunkerScope, SCOPE_MODES } from "@sdp/intents-client/service";
 
 import { BUNKER_PROGRAM } from "@/data";
+import {
+  BUNKER_EPOCH_OFFSET,
+  BUNKER_HEADER_END,
+  BUNKER_MAXIMUM_AGE_OFFSET,
+  BUNKER_OWNER_KIND_OFFSET,
+  BUNKER_OWNER_OFFSET,
+  BUNKER_RESERVED_OFFSET,
+  BUNKER_SCOPE_ENTRIES_OFFSET,
+  BUNKER_SCOPE_MODE_OFFSET,
+  BUNKER_VERSION_OFFSET,
+  SCOPE_ENTRY_BYTES,
+} from "@/devnet/bunker-layout";
 import { dataView, hash, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
+import { ownerKind } from "@/devnet/owner";
 import { accountInfo } from "@/devnet/rpc";
-import { bunkerAddresses } from "@/devnet/verifier";
 
-/// Where `BunkerV1` (`programs/bunker`) holds each field, after its 8-byte discriminator.
-const VERSION_OFFSET = 40;
-const OWNER_KIND_OFFSET = 41;
-const EPOCH_OFFSET = 42;
-const SCOPE_MODE_OFFSET = 332;
-const MAXIMUM_AGE_OFFSET = 333;
-const RESERVED_OFFSET = 337;
-const HEADER_END = 408;
-const ENTRIES_OFFSET = 412;
-const ENTRY_BYTES = 128;
 const BUNKER_VERSION = 1;
 /// The bounds of `MessageAge` (`sdp-intents-bunker-text`), in seconds.
 const SHORTEST_MAXIMUM_AGE = 120;
@@ -47,21 +49,21 @@ function malformed(): never {
 }
 
 function parseScope(bytes: Uint8Array): BunkerScope {
-  const mode = SCOPE_MODES[bytes[SCOPE_MODE_OFFSET] ?? -1];
-  const maximumAge = dataView(bytes).getUint32(MAXIMUM_AGE_OFFSET, true);
+  const mode = SCOPE_MODES[bytes[BUNKER_SCOPE_MODE_OFFSET] ?? -1];
+  const maximumAge = dataView(bytes).getUint32(BUNKER_MAXIMUM_AGE_OFFSET, true);
   if (
     mode === undefined ||
     maximumAge < SHORTEST_MAXIMUM_AGE ||
     maximumAge > LONGEST_MAXIMUM_AGE ||
-    bytes.subarray(RESERVED_OFFSET, HEADER_END).some((byte) => byte !== 0)
+    bytes.subarray(BUNKER_RESERVED_OFFSET, BUNKER_HEADER_END).some((byte) => byte !== 0)
   )
     return malformed();
 
-  const count = dataView(bytes).getUint32(HEADER_END, true);
-  if (bytes.length !== ENTRIES_OFFSET + count * ENTRY_BYTES) return malformed();
+  const count = dataView(bytes).getUint32(BUNKER_HEADER_END, true);
+  if (bytes.length !== BUNKER_SCOPE_ENTRIES_OFFSET + count * SCOPE_ENTRY_BYTES) return malformed();
 
   const entries = Array.from({ length: count }, (_, index) => {
-    const start = ENTRIES_OFFSET + index * ENTRY_BYTES;
+    const start = BUNKER_SCOPE_ENTRIES_OFFSET + index * SCOPE_ENTRY_BYTES;
     const kind = bytes[start];
     const length = bytes[start + 33];
     if (
@@ -87,11 +89,12 @@ export async function hasBunkerDiscriminator(bytes: Uint8Array): Promise<boolean
   return discriminator.every((byte, index) => bytes[index] === byte);
 }
 
+/// The state of the bunker at `identity`, whose owner must be `owner`.
 export async function readBunkerState(
+  identity: { bunker: string; vault: string },
   owner: string,
   minContextSlot?: number
 ): Promise<BunkerState> {
-  const identity = await bunkerAddresses(owner);
   const context =
     minContextSlot === undefined
       ? undefined
@@ -101,14 +104,15 @@ export async function readBunkerState(
 
   const bytes = fromBase64(account.data[0]);
   if (
-    bytes.length < ENTRIES_OFFSET ||
+    bytes.length < BUNKER_SCOPE_ENTRIES_OFFSET ||
     !(await hasBunkerDiscriminator(bytes)) ||
-    base58(bytes.subarray(8, 40)) !== owner ||
-    bytes[VERSION_OFFSET] !== BUNKER_VERSION ||
-    bytes[OWNER_KIND_OFFSET] !== OWNER_ED25519
+    base58(bytes.subarray(BUNKER_OWNER_OFFSET, BUNKER_OWNER_OFFSET + 32)) !== owner ||
+    bytes[BUNKER_VERSION_OFFSET] !== BUNKER_VERSION ||
+    ownerKind(bytes[BUNKER_OWNER_KIND_OFFSET]) === null
   )
     return malformed();
 
-  const epoch = bytes.subarray(EPOCH_OFFSET, EPOCH_OFFSET + 32);
-  return { ...identity, epoch, scope: parseScope(bytes) };
+  const epoch = bytes.subarray(BUNKER_EPOCH_OFFSET, BUNKER_EPOCH_OFFSET + 32);
+
+  return { bunker: identity.bunker, vault: identity.vault, epoch, scope: parseScope(bytes) };
 }
