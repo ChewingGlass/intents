@@ -1,0 +1,52 @@
+{
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "creator": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "mint": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+          "name": "Glass",
+          "symbol": "GLS",
+          "uri": "https://example.com/glass.json",
+          "supply": "1000000000",
+          "mintRent": "0",
+          "maxCost": "0",
+          "freezeAuthority": null,
+          "decimals": 6,
+          "mintAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
+        }
+      },
+      {
+        "id": "chewing.glass/token2022.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "creator": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "mint": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9",
+          "name": "Glass",
+          "symbol": "GLS",
+          "uri": "https://example.com/glass.json",
+          "supply": "1000000000",
+          "mintRent": "0",
+          "maxCost": "0",
+          "freezeAuthority": null,
+          "decimals": 6,
+          "mintAuthority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"
+        }
+      }
+    ]
+  }
+}

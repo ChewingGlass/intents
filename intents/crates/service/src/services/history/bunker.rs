@@ -55,7 +55,7 @@ impl BunkerText {
 pub struct BunkerSigned {
     owner: Address,
     pub(super) owner_key: OwnerKey,
-    suffix: String,
+    pub(super) suffix: String,
     envelope: Vec<u8>,
     signature: OwnerSignatureBuf,
 }

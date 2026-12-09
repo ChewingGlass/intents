@@ -14,7 +14,10 @@ use sdp_intents_render::{intent_outputs, Column, MessagePart, Name, NameSource, 
 use sdp_intents_spec::builder::IndexedInstructions;
 
 use super::decode::{account, document};
-use super::{DecodedVerify, Part, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION, INTERFACE_VERSION};
+use super::{
+    DecodedVerify, Part, RecipeAccounts, Rendered, ShieldedPart, VerifyError, IMPLEMENTATION_VERSION,
+    INTERFACE_VERSION, TABLE,
+};
 /// The signer's book, and the accounts that sign the transaction, one of which must own it.
 #[derive(Clone, Copy)]
 pub(super) struct Labeled<'l> {
@@ -50,6 +53,20 @@ impl Labeled<'_> {
 
 /// The intent's part of the message, rendered from the documents in the version accounts and the
 /// whole intent.
+/// Takes the implementation's accounts from the instruction of a landed call. A derived recipe
+/// resolves them from the chain.
+pub(super) fn state_recipe_accounts(recipe: &mut Recipe<'_>, verify: &DecodedVerify<'_>) -> Result<(), VerifyError> {
+    match verify.recipe_accounts {
+        RecipeAccounts::Derived => Ok(()),
+        RecipeAccounts::Landed => {
+            let landed: Vec<Address> =
+                verify.instruction.accounts.iter().skip(TABLE).map(|meta| meta.address).collect();
+
+            recipe.state_landed_accounts(&landed, verify.bumps).map_err(|error| PlanError::from(error).into())
+        }
+    }
+}
+
 pub(super) fn part<C: Chain>(
     verify: &DecodedVerify<'_>,
     whole: Option<&[u8]>,
@@ -73,6 +90,7 @@ pub(super) fn part<C: Chain>(
         document(&implementation_version, &implementation, DocumentKind::Implementation, intent.implementation())?;
     let whole = whole.ok_or(VerifyError::BadBeginIntent(verify.position))?;
     let mut recipe = Recipe::parse(interface, implementation, whole, payers).map_err(PlanError::from)?;
+    state_recipe_accounts(&mut recipe, verify)?;
 
     if let Resolution::Missing(missing) = recipe.resolve(chain).map_err(PlanError::from)? {
         return Ok(Part::Missing(missing.addresses().copied().collect()));

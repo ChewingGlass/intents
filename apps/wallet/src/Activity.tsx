@@ -150,7 +150,7 @@ function SignedTextOf(props: { intent: HistoryIntent }) {
   );
 }
 
-/// The displays that the service rendered, such as "Send 1 SOL to bob". An intent that names one of
+/// The displays that the service rendered, such as "Send 1 SOL to Coinbase". An intent that names one of
 /// the person's multisigs starts with the multisig's name.
 function HistoryTitle(props: { entry: HistoryEntry; wallet: WalletState }) {
   const { entry } = props;

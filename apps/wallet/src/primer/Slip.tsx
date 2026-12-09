@@ -17,4 +17,4 @@ export function Slip(props: { text: string; size: keyof typeof SIZE; children?: 
   );
 }
 
-export const SENTENCE = "transfer 1 USDC from Vault 0 to Bob";
+export const SENTENCE = "transfer 1 USDC from Vault 0 to Coinbase";

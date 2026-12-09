@@ -132,6 +132,12 @@ e2e/run-all.sh                               # MAINNET_RPC_URL and RPC_KEY, else
 E2E_UPSTREAM=<mainnet rpc> e2e/run-all.sh    # another mainnet RPC, used as it is
 ```
 
+`e2e/bunker-private.mjs` also needs the WebAssembly prover and the bunker circuits' proving keys.
+`--build` makes neither. Install the `wasm32-unknown-unknown` target, the `wasm-bindgen` CLI at the
+version that `Cargo.lock` pins for `wasm-bindgen` (`cargo install --locked wasm-bindgen-cli
+--version 0.2.130`), and the `xark` CLI (`cargo install --locked xark-cli --version =0.4.0`). Then run
+`just build-prover` and `just bunker-keys`.
+
 Run the TypeScript checks from the repository root:
 
 ```sh

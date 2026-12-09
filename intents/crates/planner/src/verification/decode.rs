@@ -8,7 +8,10 @@ use crate::registry::{
 };
 use crate::{Instruction, PlanError, Transaction};
 
-use super::{DecodedVerify, VerifyError, END_SCRATCH, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, SCRATCH};
+use super::{
+    DecodedVerify, RecipeAccounts, VerifyError, END_SCRATCH, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION,
+    SCRATCH,
+};
 
 /// Every `begin_intent` of the transaction, in order. No segment may hold another `begin_intent`.
 pub(super) fn decode_all(transaction: &Transaction) -> Result<Vec<DecodedVerify<'_>>, VerifyError> {
@@ -74,6 +77,7 @@ fn decode<'t>(
         nested: args.nested,
         segment: position..end,
         built: built_start..built_end,
+        recipe_accounts: RecipeAccounts::Derived,
     })
 }
 

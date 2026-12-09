@@ -33,7 +33,7 @@ const Arrow = () => (
 
 const Bubble = () => (
   <span className="primer-bubble whitespace-nowrap rounded-md bg-brand px-sm py-xs type-body-md-strong text-on-brand">
-    Send 1 USDC to Bob
+    Send 1 USDC to Coinbase
   </span>
 );
 
@@ -48,7 +48,7 @@ export function Flow() {
   return (
     <ol
       aria-label="How a transaction runs with intents"
-      className="primer-flow grid grid-cols-1 gap-y-sm md:grid-cols-[1fr_auto_1.3fr_auto_1fr_auto_1fr_auto_1fr] md:gap-x-sm"
+      className="primer-flow grid grid-cols-1 gap-y-sm md:grid-cols-[1.25fr_auto_1.3fr_auto_1fr_auto_1fr_auto_1fr] md:gap-x-sm"
     >
       <Node picture={<Bubble />} label="What you want">
         <Term name="intent" meaning="what you want" />

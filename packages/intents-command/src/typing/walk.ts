@@ -1,0 +1,203 @@
+// A typing walk: a person writes one command key by key, as the wallet page takes the keys. Typed
+// text goes in character by character, and the person rests after each space. A pick clicks a row
+// of the list, and Tab takes what the page's Tab takes. Each step records what the person sees.
+
+import { acceptedRow, replacedText } from "#/accept";
+import type { CommandContext } from "#/context";
+import type { CommandService } from "#/fill/service";
+import { FIRST, tabInsert } from "#/highlight";
+import type { Placement } from "#/parse";
+import { type PlanProblem, problemLines } from "#/problem-lines";
+import { checked, isComplete } from "#/problems";
+import { type Hint, hintAt, type Suggestion } from "#/suggest";
+import { type Preview, type Rest, Session } from "./session";
+import { deadEnd, type Failure, notActionable, reached } from "./verdicts";
+
+export type Keystroke =
+  /** Typed character by character. The person rests after each space and at the end. */
+  | { type: string }
+  /** A click on the row whose word or label starts with the text. */
+  | { pick: string }
+  | { tab: true };
+
+export interface SeenProblem {
+  line: string;
+  /// "premature", "notActionable: <why>", or "shown".
+  verdict: string;
+}
+
+export interface Step {
+  key: string;
+  text: string;
+  rested: boolean;
+  header: string | null;
+  rows: string[];
+  ghost: string;
+  problems: SeenProblem[];
+  reads: Partial<Rest> | null;
+  preview: string;
+}
+
+export interface Walked {
+  steps: Step[];
+  failures: Failure[];
+  text: string;
+  preview: Preview;
+}
+
+/// The page shows at most this many rows of a step in a transcript.
+const ROWS = 8;
+
+function rowText(item: Suggestion): string {
+  return item.detail === "" ? item.label : `${item.label} (${item.detail})`;
+}
+
+function planProblemOf(preview: Preview): PlanProblem {
+  switch (preview.kind) {
+    case "problem":
+      return preview;
+    case "incomplete":
+    case "planning":
+    case "ready":
+      return { kind: "none" };
+  }
+}
+
+function previewText(preview: Preview): string {
+  return preview.kind === "problem" ? `problem ${preview.key}: ${preview.message}` : preview.kind;
+}
+
+/// One person's walk through one command.
+class Walker {
+  text = "";
+  caret = 0;
+  readonly steps: Step[] = [];
+  readonly failures: Failure[] = [];
+
+  constructor(private readonly session: Session) {}
+
+  get context(): CommandContext {
+    return this.session.context;
+  }
+
+  hint(): Hint {
+    return hintAt(this.text, this.caret, this.context);
+  }
+
+  async press(keystroke: Keystroke) {
+    if ("type" in keystroke) {
+      for (const character of keystroke.type) await this.typeCharacter(character);
+      return;
+    }
+
+    const hint = this.hint();
+    if ("tab" in keystroke) {
+      const listShown = hint.header !== null;
+      const insert = tabInsert({ hint, highlight: FIRST, listShown });
+      if (insert !== undefined) this.place(replacedText(this.text, hint, insert));
+      await this.observe("Tab", true);
+      return;
+    }
+
+    const wanted = keystroke.pick.toLowerCase();
+    const row = hint.items.find(
+      (item) =>
+        item.word.toLowerCase().startsWith(wanted) || item.label.toLowerCase().startsWith(wanted)
+    );
+    if (row === undefined) {
+      this.fail("notOffered", `no row starts with "${keystroke.pick}" here`);
+      for (const character of `${keystroke.pick} `) await this.typeCharacter(character);
+      return;
+    }
+
+    this.place(acceptedRow(this.text, hint, row.insert, this.context).placement);
+    await this.observe(`pick ${keystroke.pick}`, true);
+  }
+
+  private async typeCharacter(character: string) {
+    this.place({
+      text: this.text.slice(0, this.caret) + character + this.text.slice(this.caret),
+      caret: this.caret + 1,
+    });
+    await this.observe(character === " " ? "space" : character, character === " ");
+  }
+
+  place(placement: Placement) {
+    this.text = placement.text;
+    this.caret = placement.caret;
+  }
+
+  /// A failure counts once, at the first step that shows it.
+  fail(kind: Failure["kind"], detail: string) {
+    if (this.failures.some((known) => known.kind === kind && known.detail === detail)) return;
+
+    this.failures.push({ kind, step: this.steps.length, detail });
+  }
+
+  async observe(key: string, rest: boolean) {
+    this.session.typing(this.text);
+    const reads = rest ? await this.session.rest(this.text) : null;
+    if (reads?.placed != null) this.place(reads.placed);
+
+    const hint = this.hint();
+    const parsed = this.session.parsed(this.text);
+    const typing = hint.active?.kind === "slot" ? hint.active.key : null;
+    const lines = problemLines(parsed, this.context, planProblemOf(this.session.preview), typing);
+    const problems = lines.map((line): SeenProblem => {
+      const premature = line.key !== null && !reached(line.key, parsed, hint.active);
+      const why = notActionable(line.label, line.message);
+      const verdict = premature ? "premature" : why === null ? "shown" : `notActionable: ${why}`;
+      if (rest && premature) this.fail("premature", line.text);
+      if (rest && why !== null) this.fail("notActionable", `${line.text} (${why})`);
+      return { line: line.text, verdict };
+    });
+
+    const complete = parsed.action !== null && isComplete(checked(parsed, this.context));
+    const atEnd = this.caret === this.text.length;
+    const stuck = rest && atEnd && !complete ? deadEnd(hint, parsed) : null;
+    if (stuck !== null) this.fail("deadEnd", stuck);
+
+    this.steps.push({
+      key,
+      text: this.text,
+      rested: rest,
+      header: hint.header === null ? null : `${hint.header.label}: ${hint.header.hint}`,
+      rows: hint.items.slice(0, ROWS).map(rowText),
+      ghost: `${hint.completion}${hint.rest}`,
+      problems,
+      reads,
+      preview: previewText(this.session.preview),
+    });
+  }
+}
+
+export interface WalkRun {
+  keys: Keystroke[];
+  /// The command that the keys must write.
+  command: string;
+  context: CommandContext;
+  service: CommandService;
+  feePayer: string;
+}
+
+export async function walk(run: WalkRun): Promise<Walked> {
+  const session = new Session(run.context, run.service, run.feePayer);
+  const walker = new Walker(session);
+
+  try {
+    for (const keystroke of run.keys) await walker.press(keystroke);
+  } catch (error) {
+    walker.fail("crashed", error instanceof Error ? error.message : String(error));
+  }
+
+  if (walker.text.trim() !== run.command)
+    walker.fail("wrongCommand", `the keys wrote "${walker.text.trim()}"`);
+  if (session.preview.kind !== "ready") walker.fail("notPlanned", previewText(session.preview));
+
+  return {
+    steps: walker.steps,
+    failures: walker.failures,
+    text: walker.text,
+    preview: session.preview,
+  };
+}

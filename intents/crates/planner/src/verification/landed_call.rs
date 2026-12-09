@@ -3,8 +3,10 @@
 //! program that runs an intent by CPI calls `begin_inner_intent`, whose accounts start at the fee
 //! payer.
 //!
-//! The text renders from the accounts as the chain holds them now, not as the call read them. A
-//! transaction that landed before `begin_intent` holds the registry's earlier calls, which
+//! History takes the implementation's accounts from the call, because a seed or an address can read
+//! state that changed after the call ran. A review derives them from the chain, because the call
+//! has not run. The data that the text reads is the chain's data now.
+//! A transaction that landed before `begin_intent` holds the registry's earlier calls, which
 //! [`LEGACY_REGISTRY_CALLS`] names. Of those, `authorize_intent` holds the owner's signature over the text,
 //! so its caller can tell whether the two agree.
 
@@ -20,9 +22,11 @@ use crate::registry::{INSTRUCTIONS_SYSVAR, REGISTRY_PROGRAM};
 use crate::{AccountMeta, Instruction, PlanError};
 
 use super::decode::{account, document, full_intent, Reader};
-use super::message::{part, witness_messages, Labeled, Rendering, Witnessed};
+use super::message::{part, state_recipe_accounts, witness_messages, Labeled, Rendering, Witnessed};
 use super::movement::{movements, ReviewedMovement};
-use super::{DecodedVerify, Part, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER};
+use super::{
+    DecodedVerify, Part, RecipeAccounts, VerifyError, FEE_PAYER, IMPLEMENTATION_VERSION, INTERFACE_VERSION, RENT_PAYER,
+};
 use crate::stated::{stated_message, StatedMessage};
 use crate::witness::{decode_steps, decode_witnesses};
 
@@ -317,7 +321,7 @@ pub fn render_landed_call<C: Chain>(
     chain: &C,
     display_names: &[Name],
 ) -> Result<LandedCallStep, VerifyError> {
-    render_call(call, chain, Presentation::History(display_names), TextEra::Current)
+    render_call(call, chain, Presentation::History(display_names), TextEra::Current, RecipeAccounts::Landed)
 }
 
 /// [`render_landed_call`] with the rules of a bunker text from before `Commitment v1:`. Nothing in
@@ -328,7 +332,7 @@ pub fn render_legacy_landed_call<C: Chain>(
     chain: &C,
     display_names: &[Name],
 ) -> Result<LandedCallStep, VerifyError> {
-    render_call(call, chain, Presentation::History(display_names), TextEra::Legacy)
+    render_call(call, chain, Presentation::History(display_names), TextEra::Legacy, RecipeAccounts::Landed)
 }
 
 pub fn render_review_call<C: Chain>(
@@ -336,7 +340,7 @@ pub fn render_review_call<C: Chain>(
     chain: &C,
     actor: Address,
 ) -> Result<LandedCallStep, VerifyError> {
-    render_call(call, chain, Presentation::Owner(actor), TextEra::Current)
+    render_call(call, chain, Presentation::Owner(actor), TextEra::Current, RecipeAccounts::Derived)
 }
 
 /// The rules that a bunker text in history was signed under.
@@ -359,6 +363,7 @@ fn render_call<C: Chain>(
     chain: &C,
     presentation: Presentation<'_>,
     era: TextEra,
+    recipe_accounts: RecipeAccounts,
 ) -> Result<LandedCallStep, VerifyError> {
     let instruction = Instruction { program: REGISTRY_PROGRAM, accounts: call.accounts.clone(), data: Vec::new() };
     let verify = DecodedVerify {
@@ -373,6 +378,7 @@ fn render_call<C: Chain>(
         nested: call.nested,
         segment: 0..1,
         built: 1..1,
+        recipe_accounts,
     };
     let [fee, rent] = [FEE_PAYER, RENT_PAYER].map(|index| account(&verify, index));
     let (fee, rent) = (fee?, rent?);
@@ -441,6 +447,7 @@ fn display<C: Chain>(
     let interface = document_of(INTERFACE_VERSION, DocumentKind::Interface, intent.interface())?;
     let implementation = document_of(IMPLEMENTATION_VERSION, DocumentKind::Implementation, intent.implementation())?;
     let mut recipe = Recipe::parse(interface, implementation, whole, payers).map_err(PlanError::from)?;
+    state_recipe_accounts(&mut recipe, verify)?;
 
     if let Resolution::Missing(_) = recipe.resolve(chain).map_err(PlanError::from)? {
         return Err(bad());

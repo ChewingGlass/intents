@@ -958,12 +958,12 @@ relabel a worthless mint `USDC`. So the two uses stay apart:
 
 1. A user's book is the only source of labels in a message. Its labels apply to every message that
    the signer reads, nested ones included, ahead of the implementation's names. So a member's vote
-   reads `transfer 1 SOL from treasury to Bob`, where `treasury` replaces "multisig vault 0".
+   reads `transfer 1 SOL from treasury to Coinbase`, where `treasury` replaces "multisig vault 0".
 2. An organization's list only suggests values to UIs. An interface names one in `suggestions`, and
    an input names a kind of entry in `labelKind`, such as `"labelKind": "vault"`. No message prints a
    list's labels. A plan request's `displayLists`, and a history page's `lists`, name the lists of
    the organizations that the person chose. The service then prints their labels in each display,
-   after the signer's own, so a title reads `Send 1 USDC to bob`.
+   after the signer's own, so a title reads `Send 1 USDC to Coinbase`.
 
 A book and a list are the registry's `LabelsV1` account, at `"labels"`, the owner, and the SHA-256 of
 the name. A user's book has the empty name. A book holds each address once and each label once, in

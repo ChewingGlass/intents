@@ -1,0 +1,35 @@
+{
+  "matches {\"body\":{\"inputs\":{\"maxRent\":\"2000000\",\"owner\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/owner.set\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.owner.set.ed25519",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "owner": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+          "maxRent": "2000000"
+        }
+      },
+      {
+        "id": "bunker/bunker.owner.set.mlDsa44",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{accounts.ownerKey} is owned by BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3 and has its discriminator\" does not hold",
+        "failed": {
+          "input": null,
+          "message": "the new owner registers its ML-DSA-44 key first"
+        },
+        "inputs": null
+      }
+    ]
+  }
+}
