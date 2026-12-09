@@ -169,9 +169,10 @@ mod tests {
 
     /// The SPL transfer, with a hint that the mint's authority, a `COption` at byte 0, is `to`.
     fn authority_documents(to: &str) -> Compiled {
-        let owner = format!("\"owner\": \"{TOKEN_PROGRAM}\"\n    }}");
-        let hinted =
-            format!("\"owner\": \"{TOKEN_PROGRAM}\", \"offset\": \"0\", \"optionEquals\": \"{{inputs.to}}\"\n    }}");
+        let owner = format!("\"owner\": \"{TOKEN_PROGRAM}\",\n      \"message\"");
+        let hinted = format!(
+            "\"owner\": \"{TOKEN_PROGRAM}\", \"offset\": \"0\", \"optionEquals\": \"{{inputs.to}}\",\n      \"message\""
+        );
         let implementation =
             SPL_TOKEN_TRANSFER.replacen(&owner, &hinted, 1).replacen("sdp-intents@1.8", "sdp-intents@1.14", 1);
         let intent = INTENT_SPL_TRANSFER.replacen(TO, to, 1);
