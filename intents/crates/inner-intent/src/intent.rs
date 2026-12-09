@@ -15,6 +15,7 @@ use sdp_intents_spec::{Address as SpecAddress, END_INTENT};
 
 use crate::check_data::CheckData;
 use crate::fresh::FreshAccount;
+use crate::steps::{Step, Steps};
 use crate::{discriminator, InnerError, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
 /// The check's fee payer, which funds the scratch account, and the scratch account, which the
@@ -119,6 +120,11 @@ impl<'a> InnerIntent<'a> {
         Ok(labels.hinted_label(self.data.hints, &signer).map(ToOwned::to_owned))
     }
 
+    /// The program that runs the intent.
+    pub(crate) fn program(&self) -> &Address {
+        self.signer.program()
+    }
+
     /// The check's expiry, which a signed text names.
     pub fn expires_at(&self) -> u64 {
         self.data.expires_at
@@ -165,8 +171,9 @@ impl<'a> InnerIntent<'a> {
         Ok(())
     }
 
-    /// An instruction may not call the program that runs the intent, so an intent cannot act as it.
-    fn invoke(&self, instruction: &IndexedInstruction<'_>, indexed: &[AccountView]) -> ProgramResult {
+    /// Runs an instruction of another program as the PDA. [`crate::Steps`] hands a call of the
+    /// program that runs the intent back to that program.
+    pub(crate) fn invoke(&self, instruction: &IndexedInstruction<'_>, indexed: &[AccountView]) -> ProgramResult {
         let view = |index: u8| indexed.get(usize::from(index)).ok_or(InnerError::WrongAccount);
         let program = view(instruction.program)?.address();
 
@@ -218,27 +225,33 @@ impl<'a> BegunIntent<'a> {
     }
 
     /// Runs the checked instructions as the PDA, then `end_intent`, which evaluates the guards that
-    /// the begin call wrote and closes the scratch account.
+    /// the begin call wrote and closes the scratch account. It refuses every call of the program
+    /// that runs the intent.
     pub fn run(self) -> ProgramResult {
-        let intent = &self.intent;
-        let indexed = intent.accounts.get(INNER_FIXED_ACCOUNTS..).ok_or(InnerError::WrongAccount)?;
-        let instructions = IndexedInstructions::parse(intent.data.instructions).map_err(|_| InnerError::BadData)?;
-        intent.check_signers(instructions, indexed)?;
+        let mut steps = self.steps(&[])?;
 
-        for instruction in instructions {
-            let instruction = instruction.map_err(|_| InnerError::BadData)?;
-            intent.invoke(&instruction, indexed)?;
+        match steps.advance()? {
+            Step::Ended(_) => Ok(()),
+            Step::Own(_) => Err(InnerError::CallsCaller.into()),
         }
+    }
 
-        let guarded = indexed.get(intent.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
+    /// The checked instructions as steps. A call of the program that runs the intent is a step
+    /// only when its data starts with one of `own_calls`, so that program runs it itself.
+    pub fn steps(self, own_calls: &'a [[u8; 8]]) -> Result<Steps<'a>, ProgramError> {
+        let indexed = self.intent.accounts.get(INNER_FIXED_ACCOUNTS..).ok_or(InnerError::WrongAccount)?;
+        let instructions =
+            IndexedInstructions::parse(self.intent.data.instructions).map_err(|_| InnerError::BadData)?;
+        self.intent.check_signers(instructions, indexed)?;
 
-        intent.end(guarded)
+        Ok(Steps::new(self.intent, indexed, instructions, own_calls))
     }
 }
 
 impl InnerIntent<'_> {
     /// `end_intent` with the fee payer, the scratch account, and the other guarded accounts.
-    fn end(&self, guarded: &[AccountView]) -> ProgramResult {
+    pub(crate) fn end(&self, indexed: &[AccountView]) -> ProgramResult {
+        let guarded = indexed.get(self.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
         let payer = self.accounts.get(FEE_PAYER).ok_or(InnerError::WrongAccount)?;
         let scratch = self.accounts.get(SCRATCH).ok_or(InnerError::WrongAccount)?;
         let guarded = guarded.iter().filter(|view| view.address() != payer.address()).copied();

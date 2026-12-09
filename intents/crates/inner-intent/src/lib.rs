@@ -12,9 +12,10 @@
 //!
 //! A program gets an [`InnerIntent`] only from [`InnerIntent::as_pda`], which applies the payer
 //! rule and the program's [`SignedTextPolicy`]. It runs the instructions only from a
-//! [`BegunIntent`], which only [`InnerIntent::begin`] returns. A key other than the PDA signs the span
-//! only when it names a [`FreshAccount`], so a relayer's signature never reaches it. A rent payer
-//! funds an account only by signing, so only the PDA or a new account pays the span's rent.
+//! [`BegunIntent`], which only [`InnerIntent::begin`] returns. [`BegunIntent::steps`] hands back to
+//! the program each call of itself that it allows ([`Steps`]). A key other than the PDA signs the
+//! span only when it names a [`FreshAccount`], so a relayer's signature never reaches it. A rent
+//! payer funds an account only by signing, so only the PDA or a new account pays the span's rent.
 
 #![no_std]
 
@@ -26,6 +27,7 @@ mod fresh;
 mod intent;
 mod recent;
 mod signer;
+mod steps;
 
 use pinocchio::Address;
 
@@ -34,6 +36,7 @@ pub use fresh::FreshAccount;
 pub use intent::{BegunIntent, InnerIntent, OutputPolicy, PdaRentAllowance};
 pub use recent::{slot_hash, SLOT_HASHES};
 pub use signer::{PdaSigner, RentPolicy, SignedTextPolicy};
+pub use steps::{IntentEnded, OwnCall, OwnCallAccount, Step, Steps};
 
 pub const REGISTRY: Address = Address::new_from_array(sdp_intents_spec::REGISTRY_PROGRAM.0);
 
