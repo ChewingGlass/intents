@@ -219,7 +219,7 @@ impl Document<'_, '_> {
             AddressSource::Value(_)
             | AddressSource::Pda { .. }
             | AddressSource::Ata { .. }
-            | AddressSource::HasOne { .. } => {
+            | AddressSource::AccountBytes { .. } => {
                 Err(DecompileError::Unrepresentable("an instruction program that is not a static address"))
             }
         }

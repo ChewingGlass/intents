@@ -158,7 +158,7 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
       const acting = {
         vault: session.bunker.vault,
         lane,
-        owner: session.owner.account.address,
+        owner: session.owner.address,
         relay: session.bunker.relay,
       };
       const { newKeys, decimals, matched } = prepared.prepared;

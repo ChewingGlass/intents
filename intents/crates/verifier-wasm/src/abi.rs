@@ -4,6 +4,7 @@ use crate::address::program_address_json_answer;
 use crate::bunker::{bunker_json_answer, owner_messages_json_answer};
 use crate::landed::landed_json_answer;
 use crate::owner_review::owner_review_json;
+use crate::owner_signature::owner_signature_json;
 use crate::registry_interface::registry_interface_json;
 use crate::relay::relay_json_answer;
 use crate::signed_message::signed_message_json;
@@ -89,6 +90,14 @@ pub extern "C" fn owner_review() -> usize {
 #[no_mangle]
 pub extern "C" fn signed_message() -> usize {
     let answer = signed_message_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
+    write_output(answer)
+}
+
+/// Checks an owner's signature with the scheme of its kind. The input of this call is JSON.
+#[allow(unsafe_code, reason = "a WebAssembly export needs `#[no_mangle]`")]
+#[no_mangle]
+pub extern "C" fn owner_signature() -> usize {
+    let answer = owner_signature_json(&INPUT.lock().unwrap_or_else(PoisonError::into_inner)).to_string();
     write_output(answer)
 }
 

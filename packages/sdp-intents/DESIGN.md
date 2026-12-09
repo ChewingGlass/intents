@@ -515,7 +515,7 @@ absence adds nothing to what runs, such as a memo. An absent value outside a seg
 | Static | A base58 literal |
 | PDA | `{ "pda": { "program": "…", "seeds": [ segments ] } }` |
 | ATA | `{ "ata": { "owner": "…", "mint": "…", "tokenProgram": "…" } }` |
-| Has one | `{ "hasOne": { "account": "{accounts.vault}", "owner": "…", "offset": "8" } }`: 32 bytes of an earlier account that `owner` owns |
+| Account bytes | `{ "read": { "account": "{accounts.vault}", "owner": "…", "offset": "8" } }`: the 32 bytes at `offset` of an earlier account that `owner` owns |
 
 | Segment | Form |
 | :-- | :-- |
@@ -672,7 +672,7 @@ stores a failure, and it dates each account from when its read was sent.
    calls `getProgramAccounts`. `/health` answers `ok` once the first listing is read.
 2. The planner's first fetch asks for what the recipe needs, every account that it resolved, and
    the clock, which the service does not follow.
-3. Each further `hasOne` level, and each builder round, adds one call.
+3. Each further `read` address level, and each builder round, adds one call.
 
 | Flow | `getMultipleAccounts` | Simulations |
 | :-- | :-- | :-- |
@@ -1994,7 +1994,7 @@ count or offset does not fit its field, so no element of the JSON is dropped wit
 | Data prefix, discriminator, tag, kind name | 8, 8, 4, and 32 bytes |
 | Programs, accounts, seeds, instructions, segments | 16, 32, 32, 12, 48 |
 | Instruction accounts, names | 128, 32 |
-| `hasOne` depth, builder rounds | 4, 4 |
+| `read` address depth, builder rounds | 4, 4 |
 | Flow steps, step inputs, conditions | 8, 128, 16 |
 | Events, event fields, event types, event filters, outcomes, outcome outputs | 8, 64, 64, 16, 4, 32 |
 

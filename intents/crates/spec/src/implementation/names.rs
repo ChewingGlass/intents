@@ -43,7 +43,7 @@ impl NameV1 {
 
         match account.address()? {
             source @ (AddressSource::Value(_) | AddressSource::Pda { .. }) => Ok(source),
-            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::HasOne { .. } => {
+            AddressSource::Static { .. } | AddressSource::Ata { .. } | AddressSource::AccountBytes { .. } => {
                 Err(SpecError::BadCode)
             }
         }

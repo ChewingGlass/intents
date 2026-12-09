@@ -30,7 +30,7 @@ export async function submitScopeChange(
   session: Session,
   change: ScopeChange
 ): Promise<SubmittedRevocation> {
-  const owner = session.owner.account.address;
+  const owner = session.owner.address;
   const { bunker, vault, epoch, scope } = await readBunkerState(owner);
   const edit = { add: [...change.add], remove: [...change.remove], mode: change.mode };
   const prepared = await serviceCall(() => service.prepareScope(vault, edit, null));

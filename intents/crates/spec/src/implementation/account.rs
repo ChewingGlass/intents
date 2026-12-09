@@ -19,7 +19,7 @@ pub enum AddressSource {
         token_program: ValueRef,
     },
     /// The 32 bytes at `offset` in an earlier account, which `owner` must own.
-    HasOne {
+    AccountBytes {
         account: u8,
         owner: u8,
         offset: u16,
@@ -46,9 +46,9 @@ impl AccountV1 {
                 let [e, f] = token_program.to_bytes();
                 (AccountSourceKind::Ata, [a, b, c, d, e, f])
             }
-            AddressSource::HasOne { account, owner, offset } => {
+            AddressSource::AccountBytes { account, owner, offset } => {
                 let [c, d] = offset.to_le_bytes();
-                (AccountSourceKind::HasOne, [account, owner, c, d, 0, 0])
+                (AccountSourceKind::AccountBytes, [account, owner, c, d, 0, 0])
             }
         };
 
@@ -95,10 +95,10 @@ impl AccountV1 {
                 mint: ValueRef::from_bytes([c, d])?,
                 token_program: ValueRef::from_bytes([e, f])?,
             }),
-            AccountSourceKind::HasOne => {
+            AccountSourceKind::AccountBytes => {
                 require_zero(&[e, f])?;
 
-                Ok(AddressSource::HasOne { account: a, owner: b, offset: u16::from_le_bytes([c, d]) })
+                Ok(AddressSource::AccountBytes { account: a, owner: b, offset: u16::from_le_bytes([c, d]) })
             }
         }
     }
@@ -138,8 +138,8 @@ mod tests {
             })
         );
         assert_eq!(
-            decode(AccountSourceKind::HasOne, [1, 0, 8, 0, 0, 0]),
-            Ok(AddressSource::HasOne { account: 1, owner: 0, offset: 8 })
+            decode(AccountSourceKind::AccountBytes, [1, 0, 8, 0, 0, 0]),
+            Ok(AddressSource::AccountBytes { account: 1, owner: 0, offset: 8 })
         );
     }
 
@@ -158,7 +158,7 @@ mod tests {
             AddressSource::Static { address: 7 },
             AddressSource::Pda { program: input(1), seeds: RangeV1 { first: 2, count: 3 } },
             AddressSource::Ata { owner: input(0), mint: input(2), token_program: input(5) },
-            AddressSource::HasOne { account: 1, owner: 0, offset: 300 },
+            AddressSource::AccountBytes { account: 1, owner: 0, offset: 300 },
         ];
 
         sources.into_iter().for_each(|source| {

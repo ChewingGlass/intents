@@ -7,6 +7,7 @@ import {
   parseBunker,
   parseLanded,
   parseOwnerMessages,
+  parseOwnerSignatureCheck,
   parseRpcResponse,
   parseStep,
 } from "#/responses";
@@ -26,6 +27,7 @@ test("the rebuilt module preserves its exports and the public verifier API", asy
     "owner_review",
     "owner_messages",
     "signed_message",
+    "owner_signature",
     "program_address",
     "registry_interface",
     "output",
@@ -55,6 +57,11 @@ test("typed responses accept valid values and preserve verifier errors", () => {
     vault: "vault",
   });
   assert.deepEqual(parseOwnerMessages({ derivation: "bytes" }), { derivation: "bytes" });
+  assert.deepEqual(parseOwnerSignatureCheck({ verified: true }), { kind: "verified" });
+  assert.deepEqual(
+    parseOwnerSignatureCheck({ error: { code: "unknownOwnerKind", message: "kind 9" } }),
+    { kind: "unknownOwnerKind", message: "kind 9" }
+  );
   assert.throws(
     () => parseStep({ error: { code: "doesNotVerify", message: "refused" } }),
     (error: unknown) => error instanceof VerifyError && error.code === "doesNotVerify"
@@ -68,6 +75,7 @@ test("typed responses accept valid values and preserve verifier errors", () => {
   assert.throws(() => parseLanded({ intents: [{ outputs: [], absent: {} }] }), VerifyError);
   assert.throws(() => parseBunker({ bunker: "bunker", vault: 1 }), VerifyError);
   assert.throws(() => parseOwnerMessages({ derivation: "bytes", spend: false }), VerifyError);
+  assert.throws(() => parseOwnerSignatureCheck({ verified: 1 }), VerifyError);
 });
 
 test("RPC parsing refuses malformed account data", () => {

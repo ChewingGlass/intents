@@ -8,6 +8,7 @@ import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Offered } from "@sdp/intents-command/model/offered";
 import type { HeldPosition } from "@sdp/intents-command/model/wallet";
 
+import type { OwnerKind } from "@/devnet/owner";
 import type { StakePosition, Validator, ValuedPosition } from "./positions";
 
 export interface Contact {
@@ -67,6 +68,7 @@ export interface WalletState {
   vault: string;
   /// The owner's wallet, which signs only texts.
   owner: string;
+  ownerKind: OwnerKind;
   ownerWallet: string;
   holdings: Holding[];
   stakes: StakePosition[];

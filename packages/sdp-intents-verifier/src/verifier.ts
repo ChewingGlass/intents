@@ -6,6 +6,7 @@ import {
   parseBunker,
   parseLanded,
   parseOwnerMessages,
+  parseOwnerSignatureCheck,
   parseProgramAddress,
   parseRegistryInterface,
   parseSignedMessage,
@@ -19,8 +20,10 @@ import type {
   BunkerApproval,
   LandedIntentInput,
   LandedIntentOutputs,
+  OwnerKey,
   OwnerMessages,
   OwnerSignature,
+  OwnerSignatureCheck,
   VerifiedTransaction,
   VerifyStep,
 } from "#/types";
@@ -151,33 +154,50 @@ export class Verifier {
     return parseOwnerMessages(this.#module.call(input, "ownerMessages"));
   }
 
-  /// The owner's signature of `text`, from what a wallet's `solana:signMessage` returned. The
-  /// wallet signed the text itself, or a Solana off-chain message whose content is the text and
-  /// whose signers include the owner, as a wallet does for a Ledger. The signature must verify over
-  /// the bytes that the wallet signed. Any other answer throws `signedMessage`.
+  /// The owner's signature of `text`, from what the owner's wallet returned. The wallet signed the
+  /// text itself, or a Solana off-chain message whose content is the text and whose signers include
+  /// the owner, as a wallet does for a Ledger. The signature must verify over the bytes that the
+  /// wallet signed, with the scheme of `owner.kind`. Any other answer throws `signedMessage`, and a
+  /// kind that the module does not check throws `unknownOwnerKind`.
   async ownerSignature(
-    owner: { address: string; publicKey: Uint8Array },
+    owner: OwnerKey,
     text: string,
     signed: { signature: Uint8Array; signedMessage: Uint8Array }
   ): Promise<OwnerSignature> {
     const input = new TextEncoder().encode(
-      JSON.stringify({
-        owner: owner.address,
-        text,
-        signedMessage: btoa(
-          Array.from(signed.signedMessage, (byte) => String.fromCharCode(byte)).join("")
-        ),
-      })
+      JSON.stringify({ owner: owner.address, text, signedMessage: base64(signed.signedMessage) })
     );
     const form = parseSignedMessage(this.#module.call(input, "signedMessage"));
+    const check = this.checkOwnerSignature(owner, signed.signedMessage, signed.signature);
 
-    if (!(await verifiesOver(owner.publicKey, signed.signedMessage, signed.signature)))
-      throw new VerifyError(
-        "signedMessage",
-        "a signature that does not verify over the bytes it signed"
-      );
+    switch (check.kind) {
+      case "verified":
+        return Object.freeze({ ...form, signature: Uint8Array.from(signed.signature) });
+      case "wrongOwnerSignature":
+        throw new VerifyError("signedMessage", check.message);
+      case "unknownOwnerKind":
+        throw new VerifyError(check.kind, check.message);
+    }
+  }
 
-    return Object.freeze({ ...form, signature: Uint8Array.from(signed.signature) });
+  /// Checks `signature` over `message` with the module's code for the scheme of `owner.kind`, which
+  /// is the code that the bunker runs.
+  checkOwnerSignature(
+    owner: OwnerKey,
+    message: Uint8Array,
+    signature: Uint8Array
+  ): OwnerSignatureCheck {
+    const input = new TextEncoder().encode(
+      JSON.stringify({
+        kind: owner.kind,
+        identity: owner.address,
+        message: base64(message),
+        signature: base64(signature),
+        ...(owner.storedKey === null ? {} : { storedKey: base64(owner.storedKey.publicKey) }),
+      })
+    );
+
+    return parseOwnerSignatureCheck(this.#module.call(input, "ownerSignature"));
   }
 
   /// Runs each step, and answers its fetches with `getMultipleAccounts` on `rpc`.
@@ -207,16 +227,6 @@ export class Verifier {
   }
 }
 
-async function verifiesOver(
-  publicKey: Uint8Array,
-  message: Uint8Array,
-  signature: Uint8Array
-): Promise<boolean> {
-  if (signature.length !== 64) return false;
-
-  const key = await crypto.subtle.importKey("raw", Uint8Array.from(publicKey), "Ed25519", false, [
-    "verify",
-  ]);
-
-  return crypto.subtle.verify("Ed25519", key, Uint8Array.from(signature), Uint8Array.from(message));
+function base64(bytes: Uint8Array): string {
+  return btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(""));
 }

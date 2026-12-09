@@ -24,7 +24,7 @@ use crate::error::ServiceError;
 use crate::registry::{catalog, IntentReference, Registry};
 use crate::Service;
 
-/// A build takes at most 4 `hasOne` levels and 4 builder rounds for each part of a flow of 2.
+/// A build takes at most 4 `read` address levels and 4 builder rounds for each part of a flow of 2.
 const MAX_CHECK_ROUNDS: usize = 20;
 
 /// What the read says that its `intent` output builds.

@@ -6,6 +6,7 @@ import type {
   OwnerMessages,
   OwnerReviewStep,
   OwnerSignature,
+  OwnerSignatureCheck,
   Range,
   ReviewedFlowStep,
   ReviewedMovement,
@@ -320,6 +321,20 @@ export function parseSignedMessage(value: unknown): Omit<OwnerSignature, "signat
     return { signedForm: form, hardwareReadable: response.hardwareReadable };
 
   throw new VerifyError("badOutput", "the verifier returned an invalid signed form");
+}
+
+export function parseOwnerSignatureCheck(value: unknown): OwnerSignatureCheck {
+  const refusal = record(value) && record(value.error) ? value.error : null;
+  if (
+    refusal !== null &&
+    (refusal.code === "unknownOwnerKind" || refusal.code === "wrongOwnerSignature") &&
+    typeof refusal.message === "string"
+  )
+    return { kind: refusal.code, message: refusal.message };
+
+  if (answer(value).verified === true) return { kind: "verified" };
+
+  throw new VerifyError("badOutput", "the verifier returned an invalid owner signature check");
 }
 
 function signedForm(value: unknown): value is SignedForm {

@@ -213,6 +213,12 @@ jobs:
           pnpm --filter @sdp/intents-command lint
           pnpm --filter @sdp/intents-command test
 
+      - name: Owner keys package
+        run: |
+          pnpm --filter @sdp/owner-keys typecheck
+          pnpm --filter @sdp/owner-keys lint
+          pnpm --filter @sdp/owner-keys test
+
       - name: Bunker wallet
         run: |
           pnpm --filter bunker-wallet typecheck

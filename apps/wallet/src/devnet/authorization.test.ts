@@ -32,8 +32,10 @@ vi.mock("@/devnet/bunker-state", () => ({ readBunkerState: calls.readBunkerState
 const SESSION: Session = {
   owner: {
     wallet: { name: "Test wallet" },
-    account: { address: "owner", publicKey: new Uint8Array(32) },
-    signMessage: vi.fn(),
+    kind: 0,
+    identity: new Uint8Array(32),
+    address: "owner",
+    sign: vi.fn(),
     signOwnTransaction: null,
   },
   bunker: {

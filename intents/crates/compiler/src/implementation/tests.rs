@@ -186,6 +186,37 @@ fn names_the_input_that_a_typo_meant() {
     assert!(rendered.contains("did you mean `{inputs.amount}`?"), "{rendered}");
 }
 
+const SYSTEM_PROGRAM_OWNER: &str = r#""owner": "11111111111111111111111111111111""#;
+
+fn with_account_bytes_address(key: &str) -> String {
+    edit(
+        SYSTEM_TRANSFER,
+        r#""address": "{inputs.to}""#,
+        &format!(
+            r#""address": {{ "{key}": {{ "account": "{{accounts.from}}", {SYSTEM_PROGRAM_OWNER}, "offset": "8" }} }}"#
+        ),
+    )
+}
+
+#[test]
+fn reads_an_address_from_account_bytes() {
+    assert!(compile_implementation(&with_account_bytes_address("read"), &catalog()).is_ok());
+}
+
+#[test]
+fn names_the_new_key_of_an_old_account_bytes_address() {
+    let report = compile_implementation(&with_account_bytes_address("hasOne"), &catalog()).unwrap_err();
+    let [diagnostic] = report.diagnostics.as_slice() else { panic!("{:?}", report.diagnostics) };
+
+    assert_eq!(diagnostic.code, Code::UnknownKey);
+    assert_eq!(diagnostic.pointer, "/recipe/accounts/1/address/hasOne");
+    assert_eq!(diagnostic.message, "the address source `hasOne` is now `read`");
+    assert_eq!(
+        diagnostic.help.as_deref(),
+        Some("rename `hasOne` to `read`. The fields `account`, `owner`, and `offset` stay.")
+    );
+}
+
 #[test]
 fn names_the_encoding_that_fits() {
     let text = edit(SYSTEM_TRANSFER, r#""encoding": "u64le""#, r#""encoding": "u32le""#);

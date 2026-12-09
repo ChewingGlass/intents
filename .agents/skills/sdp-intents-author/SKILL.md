@@ -71,7 +71,7 @@ Show this table, and wait for the user to agree before you write files:
 
 | Recipe | When |
 | :-- | :-- |
-| `static` | One fixed sequence of instructions. Each account comes from the inputs, a constant, a PDA, an associated token account, a `hasOne` address in another account, or a PDA whose seed is a `read` of another account at a fixed offset |
+| `static` | One fixed sequence of instructions. Each account comes from the inputs, a constant, a PDA, an associated token account, a `read` address from the bytes of another account, or a PDA whose seed is a `read` of another account at a fixed offset |
 | `program` (a builder) | Any of: an instruction that runs only in some states, such as a checkpoint only when one is owed; a variable list of accounts; a resolver in the IDL; a value that needs arithmetic; or more than a few instructions |
 | `remote` | Offchain search, such as a swap route. It is tier 2 or 3, so prefer the others. |
 

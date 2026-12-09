@@ -28,7 +28,7 @@ use documents::{compile, load, Implementing, Loaded};
 
 const MAX_BATCH_READS: usize = 100;
 
-/// The `hasOne` levels of an `applies` check, then the rounds of one read (`read.rs`).
+/// The `read` address levels of an `applies` check, then the rounds of one read (`read.rs`).
 const MAX_BATCH_ROUNDS: usize = 16;
 
 /// A read has no payer, as in the reader.

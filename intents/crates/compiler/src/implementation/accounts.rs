@@ -19,6 +19,19 @@ pub(super) enum Table {
     Builder,
 }
 
+/// The former key of the account-bytes address source. The reader refuses it and names `read`.
+const RENAMED_READ_KEY: &str = "hasOne";
+
+fn renamed_read_key(address_pointer: &str) -> Diagnostic {
+    Diagnostic::new(
+        Code::UnknownKey,
+        &format!("{address_pointer}/{RENAMED_READ_KEY}"),
+        format!("the address source `{RENAMED_READ_KEY}` is now `read`"),
+    )
+    .at_key()
+    .help(format!("rename `{RENAMED_READ_KEY}` to `read`. The fields `account`, `owner`, and `offset` stay."))
+}
+
 impl Build<'_, '_> {
     pub(super) fn read_accounts(&mut self, node: &Node<'_>, table: Table) {
         let Some(nodes) = node.array(self.sink) else {
@@ -113,7 +126,7 @@ impl Build<'_, '_> {
         let Some(kind) = object.only_key_except("") else {
             self.sink.push(
                 Diagnostic::new(Code::InvalidValue, &node.pointer, "an address object names its source")
-                    .help("the sources are `pda`, `ata`, and `hasOne`"),
+                    .help("the sources are `pda`, `ata`, and `read`"),
             );
             return None;
         };
@@ -121,7 +134,14 @@ impl Build<'_, '_> {
         let source = match kind {
             "pda" => object.required("pda", self.sink).and_then(|pda| self.read_pda(&pda, visible, table)),
             "ata" => object.required("ata", self.sink).and_then(|ata| self.read_ata(&ata, visible, table)),
-            "hasOne" => object.required("hasOne", self.sink).and_then(|has_one| self.read_has_one(&has_one, visible)),
+            "read" => {
+                object.required("read", self.sink).and_then(|read| self.read_account_bytes_address(&read, visible))
+            }
+            RENAMED_READ_KEY => {
+                object.required(RENAMED_READ_KEY, self.sink);
+                self.sink.push(renamed_read_key(&node.pointer));
+                None
+            }
             _ => None,
         };
         object.finish(self.sink);
@@ -157,7 +177,7 @@ impl Build<'_, '_> {
     }
 
     /// `{ "account": "{accounts.vault}", "owner": "…", "offset": "8" }`.
-    fn read_has_one(&mut self, node: &Node<'_>, visible: usize) -> Option<AddressSource> {
+    fn read_account_bytes_address(&mut self, node: &Node<'_>, visible: usize) -> Option<AddressSource> {
         let mut object = node.object(self.sink)?;
         let account =
             object.required("account", self.sink).and_then(|account| self.read_account_index(&account, visible));
@@ -165,7 +185,7 @@ impl Build<'_, '_> {
         let offset = object.required("offset", self.sink).and_then(|offset| read_integer(&offset, self.sink));
         object.finish(self.sink);
 
-        Some(AddressSource::HasOne { account: account?, owner: owner?, offset: offset? })
+        Some(AddressSource::AccountBytes { account: account?, owner: owner?, offset: offset? })
     }
 
     /// A reference to an address, or a literal address, which goes in the addresses table.

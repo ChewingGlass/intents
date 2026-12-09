@@ -93,7 +93,7 @@
         "name": "stakeVault",
         "writable": true,
         "address": {
-          "hasOne": {
+          "read": {
             "account": "{accounts.stakeVaultConfig}",
             "owner": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
             "offset": "8"

@@ -25,7 +25,7 @@ use crate::Service;
 /// A borsh `Vec<u8>` starts with its `u32` length.
 const LENGTH_PREFIX: usize = 4;
 
-/// A read takes at most 4 `hasOne` levels and 4 builder rounds, and one fetch of the mints that its
+/// A read takes at most 4 `read` address levels and 4 builder rounds, and one fetch of the mints that its
 /// templates name.
 const MAX_READ_ROUNDS: usize = 10;
 

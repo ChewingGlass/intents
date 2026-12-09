@@ -7,6 +7,7 @@ import type { Placement } from "@sdp/intents-command/parse";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { recentInterfaces } from "@sdp/intents-command/rank";
 import { Address } from "@solana/ui/address";
+import { Badge } from "@solana/ui/badge";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
@@ -15,6 +16,7 @@ import { describeUnknown } from "@/devnet/errors";
 import { useFollowedMultisigs } from "@/devnet/followed-multisigs";
 import type { MultisigReading } from "@/devnet/multisig-reading";
 import { savedOrganizations, saveOrganizations } from "@/devnet/organizations";
+import { OWNER_KIND_NAMES } from "@/devnet/owner";
 import {
   bookKey,
   historyKey,
@@ -139,7 +141,8 @@ function useSessionWallet(
     book: book.data ?? [],
     offered: offered.data ?? null,
     vault: session.bunker.vault,
-    owner: session.owner.account.address,
+    owner: session.owner.address,
+    ownerKind: session.owner.kind,
     ownerWallet: session.owner.wallet.name,
   };
 
@@ -194,7 +197,7 @@ function ConnectedApp(props: {
   };
   const shared = { developer, wallet, onLanded };
   const cancelling = useCancel(session, onLanded);
-  const scope = useBunkerScope(session.owner.account.address);
+  const scope = useBunkerScope(session.owner.address);
 
   return (
     <div className="flex min-h-dvh max-md:flex-col">
@@ -394,6 +397,7 @@ function WalletPage(props: {
       description={
         <span className="flex flex-wrap items-center gap-xs">
           <Address value={props.wallet.vault} className="text-strong" />
+          <Badge>{OWNER_KIND_NAMES[props.wallet.ownerKind]} owner</Badge>
           {props.vaultUnlabeled && (
             <NamePrompt
               row={{ kind: "address", address: props.wallet.vault, name: null }}

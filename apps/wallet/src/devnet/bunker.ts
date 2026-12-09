@@ -11,7 +11,7 @@ import { utf8 } from "@/devnet/bytes";
 import { service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import type { Instruction } from "@/devnet/legacy-message";
-import type { Owner } from "@/devnet/owner";
+import type { OwnerSigner } from "@/devnet/owner";
 import { REGISTRY } from "@/devnet/registry-labels";
 import { sleep } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
@@ -60,11 +60,11 @@ export async function openThroughRelay(owner: string): Promise<RelayedBunker> {
 /// One transaction that the owner's wallet signs and pays for. It opens and registers the bunker
 /// where either is missing, and moves `lamports` into the vault.
 export async function openFromWallet(
-  owner: Owner,
+  owner: OwnerSigner,
   bunker: RelayedBunker,
   lamports: bigint
 ): Promise<RelayedBunker> {
-  const payer = owner.account.address;
+  const payer = owner.address;
   const opening = bunker.opened ? [] : [await openInstruction(payer, bunker)];
   const registering = bunker.walletRegistered ? [] : [await registerInstruction(payer, bunker)];
   await sendFromWallet(owner, [

@@ -17,7 +17,7 @@
     "program": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
     "accounts": [
       { "name": "reserve", "address": "{inputs.vault}" },
-      { "name": "shareMint", "address": { "hasOne": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "2560" } } },
+      { "name": "shareMint", "address": { "read": { "account": "{accounts.reserve}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "offset": "2560" } } },
       { "name": "ownerShareAccount", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{accounts.shareMint}", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } }
     ],
     "data": [

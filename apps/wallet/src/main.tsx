@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createRoot } from "react-dom/client";
 
 import { App } from "./App";
+import { SignatureConfirmation } from "./SignatureConfirmation";
 
 // The viewer sets `data-theme` on the root for an explicit choice, and nothing for "system". The
 // design system reads `data-mode`, so the page keeps the two in step.
@@ -31,6 +32,7 @@ if (container !== null) {
   createRoot(container).render(
     <QueryClientProvider client={queryClient}>
       <App />
+      <SignatureConfirmation />
     </QueryClientProvider>
   );
 }

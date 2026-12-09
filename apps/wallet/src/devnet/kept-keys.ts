@@ -117,8 +117,41 @@ export async function keepKeyPair(name: string): Promise<KeptKey> {
   }
 }
 
-/// Removes the old fee payer key when storage is available.
-export async function forgetKeyPair(name: string): Promise<void> {
+type KeptValue = { kind: "found"; value: unknown } | { kind: "missing" } | { kind: "unavailable" };
+type KeepOutcome = "kept" | "exists" | "unavailable";
+
+/// Reads the value stored under `name`. The caller parses it, because the store holds any kind.
+export async function keptValue(name: string): Promise<KeptValue> {
+  try {
+    const value: unknown = await usingDatabase((db) =>
+      request(db.transaction(STORE).objectStore(STORE).get(name))
+    );
+    return value === undefined ? { kind: "missing" } : { kind: "found", value };
+  } catch {
+    return { kind: "unavailable" };
+  }
+}
+
+/// Stores `value` under `name` and never replaces a value that exists.
+export async function keepValue(name: string, value: unknown): Promise<KeepOutcome> {
+  try {
+    await usingDatabase(async (db) => {
+      const transaction = db.transaction(STORE, "readwrite", { durability: "strict" });
+      await Promise.all([
+        request(transaction.objectStore(STORE).add(value, name)),
+        committed(transaction),
+      ]);
+    });
+    return "kept";
+  } catch (error) {
+    return error instanceof DOMException && error.name === "ConstraintError"
+      ? "exists"
+      : "unavailable";
+  }
+}
+
+/// Removes the value under `name`. Returns false when storage fails.
+export async function forgetValue(name: string): Promise<boolean> {
   try {
     await usingDatabase(async (db) => {
       const transaction = db.transaction(STORE, "readwrite", { durability: "strict" });
@@ -127,7 +160,13 @@ export async function forgetKeyPair(name: string): Promise<void> {
         committed(transaction),
       ]);
     });
+    return true;
   } catch {
-    // Cleanup can run again on the next session.
+    return false;
   }
+}
+
+/// Removes the old fee payer key when storage is available. Cleanup runs again on the next session.
+export async function forgetKeyPair(name: string): Promise<void> {
+  await forgetValue(name);
 }

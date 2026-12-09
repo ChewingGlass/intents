@@ -20,9 +20,9 @@
     "accounts": [
       { "name": "owner", "address": "{inputs.owner}" },
       { "name": "pool", "address": "{inputs.pool}" },
-      { "name": "validatorList", "address": { "hasOne": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "98" } } },
+      { "name": "validatorList", "address": { "read": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "98" } } },
       { "name": "systemProgram", "address": "11111111111111111111111111111111" },
-      { "name": "poolMint", "address": { "hasOne": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "162" } } }
+      { "name": "poolMint", "address": { "read": { "account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "162" } } }
     ],
     "data": [
       { "value": "0b2acf98f1932692", "encoding": "hex" },
