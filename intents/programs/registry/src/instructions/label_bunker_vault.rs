@@ -4,7 +4,7 @@ use pinocchio::sysvars::rent::Rent;
 use pinocchio::sysvars::Sysvar;
 use pinocchio_system::instructions::{CreateAccountAllowPrefund, Funding};
 use sdp_intents_bunker_text::{BUNKER_SEED, BUNKER_VAULT_SEED};
-use sdp_intents_spec::labels::{ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_SEED, OWN_BOOK_NAME_HASH};
+use sdp_intents_spec::labels::{VaultLabel, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_SEED, OWN_BOOK_NAME_HASH};
 
 use crate::state::labels;
 
@@ -15,8 +15,8 @@ const NEW_BOOK_LEN: usize = HEADER_LEN + KIND_LEN + ENTRY_LEN;
 /// The bunker program, whose bunker PDA is the only signer that this instruction accepts.
 pub const BUNKER_PROGRAM: Address = Address::new_from_array(sdp_intents_bunker_text::BUNKER_PROGRAM.0);
 
-/// Labels a bunker's vault [`sdp_intents_spec::labels::OWN_LABEL`] in the vault's own book, which it
-/// creates when it is missing. The bunker's `open` calls it after it verifies the owner's signature
+/// Labels a bunker's vault with its [`VaultLabel`], such as `Vault 0`, in the vault's own book, which
+/// it creates when it is missing. The bunker's `open` calls it after it verifies the owner's signature
 /// of the open text, so only the bunker PDA of the create key signs. The data holds only the create
 /// key and the vault's index, so no caller chooses the label or the address.
 #[derive(Accounts)]
@@ -43,7 +43,7 @@ pub struct LabelBunkerVaultArgs {
     pub vault_index: u8,
 }
 
-pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, _args: &LabelBunkerVaultArgs) -> Result<()> {
+pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, args: &LabelBunkerVaultArgs) -> Result<()> {
     let accounts = &ctx.accounts;
     let vault = accounts.vault.address();
 
@@ -65,5 +65,5 @@ pub fn label_bunker_vault(ctx: &mut Context<LabelBunkerVault>, _args: &LabelBunk
     let mut view = *accounts.book.as_ref();
     labels::initialize(&mut view, vault, OWN_BOOK_NAME_HASH)?;
 
-    labels::add_own_label(&mut view, accounts.payer.as_ref())
+    labels::add_own_label(&mut view, accounts.payer.as_ref(), VaultLabel::of(args.vault_index).as_str())
 }

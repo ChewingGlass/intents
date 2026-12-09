@@ -104,8 +104,8 @@ impl DateTime {
 
 /// What the bunker adds to the intents' text, after a blank line: the rent that the vault pays, a
 /// relay's fee, the vault's index, the network, the nonce, and the window. The nonce derives from
-/// the bunker's address, so it names the bunker, and the bunker and the index fix the vault. Vault 0
-/// is implied and has no line, so a text runs only from the vault that it was signed for.
+/// the bunker's address, so it names the bunker, and the bunker and the index fix the vault. So a
+/// text runs only from the vault that it was signed for.
 pub fn bunker_message_suffix(
     cluster: &str,
     vault_index: u8,
@@ -117,7 +117,7 @@ pub fn bunker_message_suffix(
     let lines = [
         rent.and_then(BunkerRent::line),
         fee.map(RelayFee::line),
-        (vault_index != crate::DEFAULT_VAULT_INDEX).then(|| format!("Vault: {vault_index}")),
+        Some(format!("Vault: {vault_index}")),
         Some(format!("Network: {}", network_name(cluster))),
         Some(format!("Nonce: {}", nonce.text())),
         Some(window.text()),
@@ -256,15 +256,15 @@ mod tests {
         assert!(MessageWindow::new(100, 86_500, 1000, day).is_ok());
     }
 
-    /// The suffix after the intents' text: rent only when the vault pays some, then the network,
-    /// the nonce, and one window line.
+    /// The suffix after the intents' text: rent only when the vault pays some, then the vault, the
+    /// network, the nonce, and one window line.
     #[test]
-    fn the_suffix_names_the_network_the_nonce_and_the_window() {
+    fn the_suffix_names_the_vault_the_network_the_nonce_and_the_window() {
         let nonce = BunkerNonces::opened(&Address([3; 32]), &[4; 32]).lane_nonce(Lane::try_from(0).unwrap());
         let window = MessageWindow::new(1_796_398_000, 1_796_398_300, 1_796_398_000, MessageAge::DEFAULT).unwrap();
         let vault = Address([5; 32]);
-        let nothing = BunkerRent { max_lamports: 0, vault: &vault, vault_label: Some("my vault") };
-        let some = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: Some("my vault") };
+        let nothing = BunkerRent { max_lamports: 0, vault: &vault, vault_label: Some("Vault 0") };
+        let some = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: Some("Vault 0") };
         let unlabeled = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: None };
 
         let plain = bunker_message_suffix("devnet", 0, &nonce, window, Some(&nothing), None);
@@ -273,21 +273,27 @@ mod tests {
 
         assert_eq!(
             plain,
-            format!("\n\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC", nonce.text())
+            format!(
+                "\n\nVault: 0\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC",
+                nonce.text()
+            )
         );
-        assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from \"my vault\"\nNetwork: Devnet\n"), "{rented}");
-        let from_address = format!("\n\nRent: up to 0.00203928 SOL from {}\nNetwork: Devnet\n", base58(&vault));
+        let from_label = "\n\nRent: up to 0.00203928 SOL from \"Vault 0\"\nVault: 0\nNetwork: Devnet\n";
+        assert!(rented.starts_with(from_label), "{rented}");
+        let from_address =
+            format!("\n\nRent: up to 0.00203928 SOL from {}\nVault: 0\nNetwork: Devnet\n", base58(&vault));
         assert!(addressed.starts_with(&from_address), "{addressed}");
     }
 
-    /// Vault 0 is implied, and each other vault names its index. So the text of each vault differs.
+    /// Each vault names its index, vault 0 too. So the text of each vault differs.
     #[test]
-    fn the_suffix_names_each_vault_but_vault_0() {
+    fn the_suffix_names_each_vault() {
         let nonce = BunkerNonces::opened(&Address([3; 32]), &[4; 32]).lane_nonce(Lane::try_from(0).unwrap());
         let window = MessageWindow::new(1_796_398_000, 1_796_398_300, 1_796_398_000, MessageAge::DEFAULT).unwrap();
         let suffix = |index| bunker_message_suffix("devnet", index, &nonce, window, None, None);
 
-        assert!(!suffix(0).contains("Vault:"));
+        assert!(suffix(0).starts_with("\n\nVault: 0\nNetwork: Devnet\n"), "{}", suffix(0));
+        assert_ne!(suffix(0), suffix(1));
         assert!(suffix(1).starts_with("\n\nVault: 1\nNetwork: Devnet\n"), "{}", suffix(1));
         assert!(suffix(255).starts_with("\n\nVault: 255\n"));
         assert_ne!(suffix(1), suffix(2));

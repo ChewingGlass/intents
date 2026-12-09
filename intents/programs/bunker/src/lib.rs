@@ -70,10 +70,6 @@ pub mod bunker {
         RegisterKey::handler(ctx, &args)
     }
 
-    pub fn register_wallet(ctx: &mut Context<RegisterWallet>, vault_index: u8) -> Result<()> {
-        RegisterWallet::handler(ctx, vault_index)
-    }
-
     pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
         Execute::handler(ctx, &args)
     }

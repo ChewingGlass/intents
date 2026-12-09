@@ -10,7 +10,7 @@ use bytemuck::bytes_of;
 use pinocchio::account::RefMut;
 use sdp_intents_spec::labels::{
     label_taken, KindV1, LabelV1, Labels, LabelsHeaderV1, ENTRY_LEN, HEADER_LEN, KIND_LEN, LABELS_DISCRIMINATOR,
-    MAX_KINDS, OWN_LABEL,
+    MAX_KINDS,
 };
 use sdp_intents_spec::wire::PodU32;
 use sdp_intents_spec::{account_fixed, Address as SpecAddress};
@@ -19,7 +19,7 @@ use crate::error::RegistryError;
 use crate::state::organization::OrganizationV1;
 use crate::state::{owned_data, owned_fixed_mut, write_fixed};
 
-/// The kind of the [`OWN_LABEL`] entry, the default kind of `labels.add`.
+/// The kind of a vault's own label, the default kind of `labels.add`.
 const OWN_LABEL_KIND: &str = "wallet";
 
 /// Whether `authority` may change the lists of `owner`: the owner itself, or the authority of the
@@ -90,10 +90,10 @@ pub fn add(view: &mut AccountView, payer: &AccountView, address: SpecAddress, la
     }
 }
 
-/// Labels the book's owner [`OWN_LABEL`], unless the book already names the owner, another address
-/// holds the label in a book from before the rule, or the book holds every kind. So a reopen never
-/// fails on a book that its owner changed.
-pub fn add_own_label(view: &mut AccountView, payer: &AccountView) -> Result<()> {
+/// Labels the book's owner `label`, an own label (`is_own_label`), unless the book already names the
+/// owner, another address holds the label in a book from before the rule, or the book holds every
+/// kind. So an open never fails on a book that its owner changed.
+pub fn add_own_label(view: &mut AccountView, payer: &AccountView, label: &str) -> Result<()> {
     let free_for = {
         let data = owned_data(view, &LABELS_DISCRIMINATOR)?;
         let labels = Labels::parse(&data).map_err(|_| RegistryError::WrongAccount)?;
@@ -101,13 +101,13 @@ pub fn add_own_label(view: &mut AccountView, payer: &AccountView) -> Result<()> 
         let holders = labels.entries.iter().filter_map(|entry| entry.label().ok().map(|held| (entry.address, held)));
         let kind_fits =
             labels.kind_index(OWN_LABEL_KIND).is_some() || usize::from(labels.header.kind_count) < MAX_KINDS;
-        let free = labels.find(&owner).is_none() && !label_taken(holders, &owner, OWN_LABEL) && kind_fits;
+        let free = labels.find(&owner).is_none() && !label_taken(holders, &owner, label) && kind_fits;
 
         free.then_some(owner)
     };
 
     match free_for {
-        Some(owner) => add(view, payer, owner, OWN_LABEL, OWN_LABEL_KIND),
+        Some(owner) => add(view, payer, owner, label, OWN_LABEL_KIND),
         None => Ok(()),
     }
 }

@@ -13,14 +13,16 @@ use sdp_intents_spec::Address as SpecAddress;
 use sdp_intents_spec::LABEL_BUNKER_VAULT;
 
 use crate::owner_signature::{self, OwnerSignatureArgs, SigningOwner};
-use crate::state::{Bunker, BunkerV1, BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_KEY_SEED, VAULT_SEED};
+use crate::state::{
+    Bunker, BunkerV1, WalletLookupV1, BUNKER_SEED, DEFAULT_VAULT_INDEX, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED,
+};
 use crate::{BunkerError, CLUSTER};
 
 /// Opens a bunker at the address of a fresh create key, which signs. The owner signs the open text
 /// (`bunker_open_text`), which names the bunker and vault 0. So no one opens a bunker for an owner,
 /// or lists one in the owner's key account, without the owner. The payer can be another account,
-/// such as a relayer that pays the rent. The book of vault 0 gains the vault as `my vault`, so the
-/// owner's first text can name it.
+/// such as a relayer that pays the rent. Vault 0 gains its label `Vault 0` in its own book, so the
+/// owner's first text can name it, and its wallet lookup.
 ///
 /// The bunker has no state yet, so the kind in the args selects the scheme. An Ed25519 owner signs
 /// with the key in `owner`. An ML-DSA-44 owner signs with the complete key account that `owner`
@@ -51,6 +53,8 @@ pub struct Open {
         constraint = owner_key.owned_by(&crate::ID) || owner_key.owned_by(&anchor_lang::system_program::ID)
             @ BunkerError::WrongKeyAccount)]
     pub owner_key: UncheckedAccount,
+    #[account(init, payer = payer, seeds = [WALLET_LOOKUP_SEED, vault.address().as_ref()], bump)]
+    pub lookup: Account<WalletLookupV1>,
 }
 
 /// `kind` is the owner's kind. `owner` is the Ed25519 key, or the SHA-256 of a stored key.
@@ -78,6 +82,7 @@ impl Open {
         let create_key = *ctx.accounts.create_key.address();
         *ctx.accounts.bunker = BunkerV1::opened(&owner, create_key, &address, &slot_hash, ctx.bumps.bunker);
 
+        *ctx.accounts.lookup = WalletLookupV1::of_vault(address, DEFAULT_VAULT_INDEX, ctx.bumps.lookup);
         ctx.accounts.list_bunker(&owner, ctx.bumps.owner_key)?;
         ctx.accounts.label_vault(&create_key, ctx.bumps.bunker)
     }

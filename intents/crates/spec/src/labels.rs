@@ -21,9 +21,52 @@ pub const OWN_BOOK_NAME_HASH: [u8; 32] = [
 ];
 /// The first 8 bytes of the SHA-256 of `account:LabelsV1`, as Anchor writes it.
 pub const LABELS_DISCRIMINATOR: [u8; 8] = [87, 209, 80, 56, 189, 153, 126, 248];
-/// The label that names only the owner of its book, so a signed text that prints it names the signer.
-/// A bunker's `open` writes it for the vault into the vault's book.
+/// The label that a bunker's `open` wrote for the vault before vaults had indexes. Like a
+/// [`VaultLabel`], it names only the owner of its book.
 pub const OWN_LABEL: &str = "my vault";
+/// The start of a [`VaultLabel`], before the vault's index.
+pub const VAULT_LABEL_PREFIX: &str = "Vault ";
+const VAULT_LABEL_CAPACITY: usize = 9;
+
+/// A vault's label in its own book: [`VAULT_LABEL_PREFIX`] and the vault's index, such as
+/// `Vault 0`. Such a label names only the owner of its book, so a signed text that prints it names
+/// the signer. A bunker writes it when it adds the vault.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VaultLabel {
+    bytes: [u8; VAULT_LABEL_CAPACITY],
+    len: usize,
+}
+
+impl VaultLabel {
+    pub fn of(vault_index: u8) -> Self {
+        let digit = |value: u8| b'0'.saturating_add(value.checked_rem(10).unwrap_or(0));
+        let tens = vault_index.checked_div(10).unwrap_or(0);
+        let hundreds = vault_index.checked_div(100).unwrap_or(0);
+        let [v, a, u, l, t, space] = *b"Vault ";
+        let (digits, len) = match vault_index {
+            0..=9 => ([digit(vault_index), 0, 0], 7),
+            10..=99 => ([digit(tens), digit(vault_index), 0], 8),
+            100.. => ([digit(hundreds), digit(tens), digit(vault_index)], 9),
+        };
+        let [first, second, third] = digits;
+
+        Self { bytes: [v, a, u, l, t, space, first, second, third], len }
+    }
+
+    pub fn as_str(&self) -> &str {
+        core::str::from_utf8(self.bytes.get(..self.len).unwrap_or_default()).unwrap_or_default()
+    }
+}
+
+/// Whether `label` names only the owner of its book: [`VAULT_LABEL_PREFIX`] and digits in any case,
+/// or [`OWN_LABEL`].
+pub fn is_own_label(label: &str) -> bool {
+    let (prefix, index) = label.split_at_checked(VAULT_LABEL_PREFIX.len()).unwrap_or_default();
+    let vault =
+        same_label(prefix, VAULT_LABEL_PREFIX) && !index.is_empty() && index.bytes().all(|b| b.is_ascii_digit());
+
+    vault || same_label(label, OWN_LABEL)
+}
 pub const MAX_LABEL_LEN: usize = 30;
 pub const MAX_KIND_LEN: usize = 31;
 pub const MAX_KINDS: usize = 255;
@@ -180,7 +223,7 @@ impl core::fmt::Display for LabelError {
                 "a label is printable ASCII without `|`, `{`, or `}`, and does not start or end with a space"
             }
             Self::ReservedLabel => "this label is reserved for use in intent messages",
-            Self::OwnLabel => "\"my vault\" names only the owner of its book",
+            Self::OwnLabel => "\"Vault <n>\" and \"my vault\" name only the owner of their book",
             Self::KindLength => "a kind holds 1 to 31 characters",
             Self::KindText => "a kind holds lowercase letters, digits, and `.`, such as `kamino.vault`",
         })
@@ -210,14 +253,14 @@ pub fn repeats_a_label<'n>(names: impl IntoIterator<Item = (Address, &'n str)> +
 /// A label is printable ASCII, so that no character looks like another, and holds no `|`, which
 /// separates the parts of a message. At 30 characters it is shorter than any address.
 /// `book_owner` owns the book or list that holds the label. A name from no book, such as an
-/// implementation's, has none, so it can never be [`OWN_LABEL`].
+/// implementation's, has none, so it can never be an own label ([`is_own_label`]).
 pub fn check_label_for_address(address: &Address, label: &str, book_owner: Option<&Address>) -> Result<(), LabelError> {
     check_label(label)?;
     if label.eq_ignore_ascii_case("SOL") && *address != crate::mint::NATIVE_MINT {
         return Err(LabelError::ReservedLabel);
     }
 
-    if same_label(label, OWN_LABEL) && book_owner != Some(address) {
+    if is_own_label(label) && book_owner != Some(address) {
         return Err(LabelError::OwnLabel);
     }
 
@@ -341,6 +384,27 @@ mod tests {
 
         assert!(LabelV1::new(&owner, owner, 0, OWN_LABEL).is_ok());
         assert_eq!(check_label_for_address(&other, "my vaults", Some(&owner)), Ok(()));
+    }
+
+    /// A vault's label names only the owner of its book, in any case and with any digits.
+    #[test]
+    fn a_vault_label_names_only_the_owner_of_its_book() {
+        let [owner, other] = [Address([1; 32]), Address([2; 32])];
+
+        for label in ["Vault 0", "vault 12", "VAULT 255", "Vault 007"] {
+            assert_eq!(check_label_for_address(&owner, label, Some(&owner)), Ok(()));
+            assert_eq!(check_label_for_address(&other, label, Some(&owner)), Err(LabelError::OwnLabel));
+            assert_eq!(check_label_for_address(&owner, label, None), Err(LabelError::OwnLabel));
+        }
+
+        for label in ["Vault", "Vault ", "Vault x", "Vaults 1", "Vault 1a"] {
+            assert!(!is_own_label(label), "{label}");
+        }
+
+        let labels = [0, 9, 10, 99, 100, 255].map(|index| VaultLabel::of(index));
+        let texts = labels.iter().map(VaultLabel::as_str).collect::<std::vec::Vec<_>>();
+        assert_eq!(texts, ["Vault 0", "Vault 9", "Vault 10", "Vault 99", "Vault 100", "Vault 255"]);
+        assert!(labels.iter().all(|label| is_own_label(label.as_str())));
     }
 
     #[test]

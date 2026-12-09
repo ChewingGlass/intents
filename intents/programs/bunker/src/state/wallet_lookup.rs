@@ -15,6 +15,12 @@ pub struct WalletLookupV1 {
     pub reserved: [u8; 5],
 }
 
+impl WalletLookupV1 {
+    pub fn of_vault(bunker: Address, vault_index: u8, bump: u8) -> Self {
+        Self { version: WALLET_LOOKUP_VERSION, bunker, vault_index, bump, reserved: [0; 5] }
+    }
+}
+
 const _: () = {
     assert!(core::mem::size_of::<WalletLookupV1>() == 40);
     assert!(core::mem::align_of::<WalletLookupV1>() == 1);
