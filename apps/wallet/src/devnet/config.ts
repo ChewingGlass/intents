@@ -4,8 +4,13 @@
 import { serviceClient } from "@sdp/intents-client/service";
 
 import type { FailedTransaction } from "@/devnet/errors";
+import type { SignerOriginOf } from "@/devnet/signer-origin";
 
 export const CLUSTER = "devnet";
+
+/// Before mainnet, signing moves to a separate signer origin. The type of a mainnet `CLUSTER`
+/// refuses this value.
+export const SIGNER_ORIGIN: SignerOriginOf<typeof CLUSTER> = { kind: "walletOrigin" };
 
 const EXPLORER = "https://explorer.solana.com";
 
