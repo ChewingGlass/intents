@@ -466,6 +466,7 @@ export function CommandLine(props: Props) {
           context={props.context}
           highlight={highlighted}
           acceptKey={enterOf(props, box).kind === "insert" ? "Enter" : "Tab"}
+          enterSigns={enterOf(props, box).kind === "sign"}
           onPick={(item) => box.pick(item.insert)}
           onHover={(index) =>
             box.setBox((current) => ({ ...current, highlight: { kind: "moved", index } }))
@@ -557,6 +558,8 @@ function SuggestionList(props: {
   highlight: number;
   /** The key that accepts the highlighted row, which the row names. */
   acceptKey: "Enter" | "Tab";
+  /** Whether Enter signs the command instead of writing a row, which the header then says. */
+  enterSigns: boolean;
   onPick: (item: Suggestion) => void;
   onHover: (index: number) => void;
 }) {
@@ -571,6 +574,7 @@ function SuggestionList(props: {
         <div id={headerId} className={GROUP_LABEL}>
           <span className="text-strong">{header.label}</span>
           {header.hint !== "" && <span> — {header.hint}</span>}
+          {props.enterSigns && <span className="text-brand"> · Enter signs, Tab writes a row</span>}
         </div>
       )}
       <div id={props.id} role="listbox" aria-labelledby={headerId} className="flex flex-col">
