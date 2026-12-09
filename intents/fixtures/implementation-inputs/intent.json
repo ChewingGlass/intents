@@ -1,0 +1,14 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "intent",
+  "interface": "chewing.glass/token.transfer@^1",
+  "implementation": "chewing.glass/test.pool.transfer@^1",
+  "inputs": {
+    "from": "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU",
+    "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+    "mint": "11111111111111111111111111111111",
+    "amount": "250000000",
+    "pool": "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE"
+  },
+  "options": { "assertions": false, "verifyIntent": false }
+}

@@ -59,6 +59,19 @@ impl Compiled {
         Self { interface, implementation, intent, payer: address(FEE_PAYER) }
     }
 
+    /// An implementation with an own input, which a read of its own fills (spec 1.14), and `intent`.
+    pub(crate) fn with_own_input(intent: &str) -> Self {
+        let fixture = own_input_fixture;
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+        let interface = catalog.compile_interface(TOKEN_TRANSFER).unwrap().bytes.clone();
+        catalog.compile_interface(&fixture("route-interface")).unwrap();
+        catalog.compile_implementation(&fixture("route")).unwrap();
+        let implementation = catalog.compile_implementation(&fixture("transfer")).unwrap().bytes.clone();
+        let intent = catalog.compile_intent(intent).unwrap().bytes;
+
+        Self { interface, implementation, intent, payer: address(FEE_PAYER) }
+    }
+
     /// `FEE_PAYER` pays both the fee and the rent.
     pub(crate) fn recipe(&self) -> Result<Recipe<'_>, crate::EngineError> {
         Recipe::parse(
@@ -68,6 +81,13 @@ impl Compiled {
             Payers { fee: &self.payer, rent: &self.payer },
         )
     }
+}
+
+/// A document of `fixtures/implementation-inputs`.
+pub(crate) fn own_input_fixture(name: &str) -> String {
+    let path = format!("{}/../../fixtures/implementation-inputs/{name}.json", env!("CARGO_MANIFEST_DIR"));
+
+    std::fs::read_to_string(path).unwrap()
 }
 
 /// Accounts by address, as the service's cache holds them.
