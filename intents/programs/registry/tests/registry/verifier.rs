@@ -100,7 +100,7 @@ fn the_implementation_line_uses_its_own_organization() {
     let documents = Documents::from_compiled(catalog.compile_intent(&text).unwrap(), &setup.fee_payer.pubkey());
     let plan = prepare_intents(&setup.svm, &[&documents]).unwrap();
 
-    assert!(plan.message.starts_with("publisher.example/transfer@1.0.2\n\n"));
+    assert!(plan.message.starts_with("publisher.example/transfer@1.0.3\n\n"));
     assert!(!plan.message.contains("Interface:"));
     assert_eq!(verify(&setup.svm, &plan.transaction).unwrap().message, plan.message);
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
