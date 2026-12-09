@@ -1,5 +1,5 @@
 // A call to the intents service. A refusal becomes a `service` failure with the compiler's findings
-// and the failing lines of the service's simulation.
+// and the failing lines of the service's simulation, and keeps the message that the simulation ran.
 
 import { ServiceError } from "@sdp/intents-client/service";
 import { z } from "zod";
@@ -13,6 +13,7 @@ const LOG_LINES_SHOWN = 6;
 const Details = z.object({
   findings: z.array(z.object({ message: z.string() })).optional(),
   logs: z.array(z.string()).optional(),
+  message: z.string().optional(),
 });
 
 export async function serviceCall<T>(call: () => Promise<T>): Promise<T> {
@@ -29,6 +30,11 @@ export async function serviceCall<T>(call: () => Promise<T>): Promise<T> {
       ? (details.data.logs ?? []).filter((line) => FAILURE_LINE.test(line)).slice(-LOG_LINES_SHOWN)
       : [];
 
-    return fail({ kind: "service", code: error.code, message: error.message, findings, logs });
+    const simulated = details.success ? (details.data.message ?? null) : null;
+
+    return fail(
+      { kind: "service", code: error.code, message: error.message, findings, logs },
+      simulated
+    );
   }
 }

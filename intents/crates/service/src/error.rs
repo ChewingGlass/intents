@@ -6,10 +6,11 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use serde_json::{json, Value};
 
+use base64::Engine;
 use sdp_intents_chain::ChainError;
 use sdp_intents_client::{ClientError, MessageError};
 use sdp_intents_compiler::diagnostic::Report;
-use sdp_intents_planner::{PlanError, VerifyError};
+use sdp_intents_planner::{PlanError, Simulation, VerifyError};
 
 #[derive(Debug)]
 pub struct ServiceError {
@@ -46,6 +47,21 @@ impl ServiceError {
                 format!("The transaction confirmed, but its account refresh failed: {error}"),
             )
         }
+    }
+
+    /// A plan error after `simulation` ran. A failed simulation also gives the base64 message that
+    /// ran, so a person can simulate it again, such as in the Explorer's inspector.
+    pub(crate) fn simulated(error: PlanError, simulation: &Simulation) -> Self {
+        let failed = matches!(error, PlanError::Simulation { .. });
+        let mut refusal = Self::from(error);
+        let message = sdp_intents_client::rpc::simulation_transaction(simulation)
+            .map(|transaction| base64::engine::general_purpose::STANDARD.encode(transaction.message.serialize()));
+
+        if let (true, Ok(message), Value::Object(details)) = (failed, message, &mut refusal.details) {
+            details.insert("message".to_owned(), Value::String(message));
+        }
+
+        refusal
     }
 
     /// A registry document that does not read, such as one of a kind that the service does not know.
@@ -194,5 +210,56 @@ impl IntoResponse for ServiceError {
         response.extensions_mut().insert(crate::http::ErrorCode(self.code));
 
         response
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use sdp_intents_planner::{AccountMeta, Budget, Instruction, Transaction};
+    use sdp_intents_spec::{AccountRole, Address};
+
+    use super::*;
+
+    fn transfer_simulation() -> Simulation {
+        let payer = Address([1; 32]);
+        let transfer = Instruction {
+            program: Address::default(),
+            accounts: vec![
+                AccountMeta { address: payer, role: AccountRole::WritableSigner },
+                AccountMeta { address: Address([2; 32]), role: AccountRole::Writable },
+            ],
+            data: [&2u32.to_le_bytes()[..], &1u64.to_le_bytes()].concat(),
+        };
+        let transaction = Transaction {
+            fee_payer: payer,
+            instructions: vec![transfer],
+            budget: Budget::MAXIMUM,
+            priority_fee_lamports: 0,
+        };
+
+        Simulation { transaction, observe: Vec::new(), fixed: None, state: Vec::new() }
+    }
+
+    /// The message is the one that the simulation ran, so the Explorer's inspector can run it again.
+    #[test]
+    fn a_failed_simulation_gives_the_message_that_ran() {
+        let simulation = transfer_simulation();
+        let failed =
+            PlanError::Simulation { error: "InstructionError(0, Custom(1))".to_owned(), logs: vec!["log".to_owned()] };
+
+        let refusal = ServiceError::simulated(failed, &simulation);
+
+        let ran = sdp_intents_client::rpc::simulation_transaction(&simulation).unwrap().message.serialize();
+        let message = refusal.details.get("message").and_then(Value::as_str).unwrap();
+        assert_eq!(base64::engine::general_purpose::STANDARD.decode(message).unwrap(), ran);
+        assert_eq!(refusal.details.get("logs"), Some(&json!(["log"])));
+        assert_eq!(refusal.code, "plan");
+    }
+
+    #[test]
+    fn a_plan_error_that_no_simulation_failed_gives_no_message() {
+        let refusal = ServiceError::simulated(PlanError::NoBuilderResult, &transfer_simulation());
+
+        assert_eq!(refusal.details, Value::Null);
     }
 }

@@ -7,7 +7,6 @@ import { Input } from "@solana/ui/input";
 import { List } from "@solana/ui/list";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { describeUnknown } from "@/devnet/errors";
 import { confirmRevocation } from "@/devnet/revocation";
 import {
   bunkerKey,
@@ -19,6 +18,7 @@ import {
 import { useSession } from "@/devnet/session-context";
 import { type Landed, landedOnDevnet } from "./data";
 import { Page } from "./Shell";
+import { TransactionFailure } from "./TransactionFailure";
 
 const MODE: Record<ScopeMode, { detail: string; tone: "info" | "success" | "warning" }> = {
   open: { detail: "Every intent runs.", tone: "info" },
@@ -106,9 +106,7 @@ export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
           </p>
         )}
         {error !== null && (
-          <p className="type-body-xs text-danger">
-            The scope change could not be confirmed: {describeUnknown(error)}
-          </p>
+          <TransactionFailure error={error} lead="The scope change could not be confirmed: " />
         )}
       </Card.Root>
     </Page>

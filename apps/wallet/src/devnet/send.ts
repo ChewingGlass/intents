@@ -7,7 +7,7 @@ import type { NewKey } from "@sdp/intents-command/fill/service";
 import type { BunkerApproval } from "@sdp/intents-verifier";
 
 import { service } from "@/devnet/config";
-import { DevnetError, fail } from "@/devnet/errors";
+import { DevnetError, fail, sendingMessage } from "@/devnet/errors";
 import { serviceCall } from "@/devnet/service-call";
 import { approveBunkerRelay } from "@/devnet/verifier";
 
@@ -23,7 +23,7 @@ export async function sending<T>(call: () => Promise<T>): Promise<T> {
     return await serviceCall(call);
   } catch (error) {
     if (error instanceof DevnetError && error.message.includes(STALE_NONCE))
-      fail({ kind: "staleNonce" });
+      fail({ kind: "staleNonce" }, error.transactionMessage);
 
     throw error;
   }
@@ -55,8 +55,8 @@ export async function relayCoSigned(
       signature: base58(await key.sign(approved)),
     }))
   );
-  const relayed = await sending(() =>
-    service.relayTransaction(transaction.messageBytes, signatures)
+  const relayed = await sendingMessage(transaction.messageBytes, () =>
+    sending(() => service.relayTransaction(transaction.messageBytes, signatures))
   );
 
   return { signature: relayed.signature, message: approved.message() };

@@ -45,6 +45,7 @@ import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { NamePrompt, type RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
+import { TransactionFailure } from "./TransactionFailure";
 
 /// The page opens on connect, as a first visit does. A page's hash opens a connected wallet there.
 function useRoute(): [Route | null, (route: Route | null) => void] {
@@ -212,7 +213,11 @@ function ConnectedApp(props: {
         onDisconnect={props.onDisconnect}
       />
       <main className="flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
-        <Notices vaultError={vaultError} cancel={cancelling.notice} />
+        <Notices
+          vaultError={vaultError}
+          cancel={cancelling.notice}
+          cancelError={cancelling.error}
+        />
         {isTemporaryTestKeyWallet(session.owner.wallet.name) && (
           <p className="type-body-xs text-subtle">
             Browser storage is unavailable. This test key is temporary and will disappear when the
@@ -291,13 +296,23 @@ function MultisigRoute(props: {
   );
 }
 
-function Notices(props: { vaultError: string | null; cancel: string | null }) {
+function Notices(props: {
+  vaultError: string | null;
+  cancel: string | null;
+  cancelError: unknown;
+}) {
   return (
     <>
       {props.vaultError !== null && (
         <p className="type-body-xs text-danger">Devnet did not answer: {props.vaultError}</p>
       )}
       {props.cancel !== null && <p className="type-body-xs text-subtle">{props.cancel}</p>}
+      {props.cancelError !== null && (
+        <TransactionFailure
+          error={props.cancelError}
+          lead="Cancellation could not be confirmed: "
+        />
+      )}
     </>
   );
 }
@@ -317,17 +332,15 @@ function useCancel(session: Session, onLanded: (landed: Landed) => void) {
     mutationFn: () => submitCancelUnsentTexts(session),
     onSuccess: (receipt) => confirming.mutate(receipt),
   });
-  const error = submitting.error ?? confirming.error;
   const notice = submitting.isPending
     ? "Submitting the cancellation…"
     : confirming.isPending
       ? "Cancellation submitted. Waiting for devnet confirmation…"
-      : error === null
-        ? null
-        : `Cancellation could not be confirmed: ${describeUnknown(error)}`;
+      : null;
 
   return {
     notice,
+    error: submitting.error ?? confirming.error,
     start: () => {
       if (submitting.isPending || confirming.isPending) return;
 

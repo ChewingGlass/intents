@@ -25,7 +25,10 @@ pub(super) async fn plan(
                 let fetched = chain.accounts(&addresses, Freshness::Live).await?;
                 accounts.insert_fetched(&addresses, fetched);
             }
-            Step::Simulate(simulation) => planner.simulated(chain.simulate(&simulation, &accounts).await?)?,
+            Step::Simulate(simulation) => {
+                let result = chain.simulate(&simulation, &accounts).await?;
+                planner.simulated(result).map_err(|error| ServiceError::simulated(error, &simulation))?
+            }
             Step::Call(call) => match &answer {
                 Some(answer) => planner.called(answer.clone())?,
                 None => planner.called(call_remote(service, &call).await?)?,

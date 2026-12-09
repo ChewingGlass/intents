@@ -19,6 +19,7 @@ import { nameText, shownName } from "@/names";
 import type { Landed, WalletState } from "./data";
 import type { RowCommands } from "./RowActions";
 import { Page } from "./Shell";
+import { TransactionFailure } from "./TransactionFailure";
 
 interface Props {
   wallet: WalletState;
@@ -183,9 +184,7 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
           The name is a label in your book, so the texts you sign print it.
         </Field.Description>
       </Field.Root>
-      {adding.isError && (
-        <p className="type-body-xs text-danger">{describeUnknown(adding.error)}</p>
-      )}
+      {adding.isError && <TransactionFailure error={adding.error} />}
       <Button
         className="self-start"
         disabled={added || name.trim() === "" || lane === null || adding.isPending}

@@ -6,14 +6,15 @@ import { Spinner } from "@solana/ui/spinner";
 import { useQuery } from "@tanstack/react-query";
 
 import type { WalletState } from "@/data";
-import { SERVICE_URL } from "@/devnet/config";
-import { describeUnknown } from "@/devnet/errors";
+import { explorerLinks, SERVICE_URL } from "@/devnet/config";
+import { describeUnknown, failedTransaction } from "@/devnet/errors";
 import {
   type InstructionRow,
   type PlainRequest,
   plainRequest,
   planPlain,
 } from "@/devnet/plain-plan";
+import { ExplorerLinks } from "@/TransactionFailure";
 import { Call, Code, Stage } from "@/XRayParts";
 
 function curl(request: PlainRequest): string {
@@ -55,9 +56,10 @@ export function AnyWallet(props: { bunkerRequest: Record<string, unknown>; walle
           </span>
         )}
         {plain.isError && (
-          <p role="alert" className="type-body-sm text-danger wrap-anywhere">
-            {describeUnknown(plain.error)}
-          </p>
+          <div role="alert" className="flex flex-col gap-2xs">
+            <p className="type-body-sm text-danger wrap-anywhere">{describeUnknown(plain.error)}</p>
+            <ExplorerLinks links={explorerLinks(failedTransaction(plain.error))} />
+          </div>
         )}
         {plain.data !== undefined && <Instructions rows={plain.data.rows} />}
       </Stage>

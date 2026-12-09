@@ -1,7 +1,10 @@
 // Transactions that the owner's wallet signs and pays for itself, with instructions that the page
 // builds: a System transfer, and the bunker's `open` and `register_wallet`.
 
+import { toBase64 } from "@sdp/intents-client/encoding";
+
 import { u32le, u64le } from "@/devnet/bytes";
+import { sendingMessage } from "@/devnet/errors";
 import { type Instruction, legacyMessage } from "@/devnet/legacy-message";
 import type { Owner } from "@/devnet/owner";
 import { confirm, latestBlockhash, sendTransaction } from "@/devnet/rpc";
@@ -29,8 +32,12 @@ export async function sendFromWallet(owner: Owner, instructions: Instruction[]):
 
   const message = legacyMessage(owner.account.address, instructions, await latestBlockhash());
   const unsigned = Uint8Array.from([1, ...new Uint8Array(64), ...message]);
-  const sent = await sendTransaction(await owner.signOwnTransaction(unsigned));
-  await confirm(sent);
+  const { signOwnTransaction } = owner;
 
-  return sent;
+  return sendingMessage(toBase64(message), async () => {
+    const sent = await sendTransaction(await signOwnTransaction(unsigned));
+    await confirm(sent);
+
+    return sent;
+  });
 }

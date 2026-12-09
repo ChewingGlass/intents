@@ -3,10 +3,48 @@
 
 import { serviceClient } from "@sdp/intents-client/service";
 
+import type { FailedTransaction } from "@/devnet/errors";
+
 export const CLUSTER = "devnet";
 
+const EXPLORER = "https://explorer.solana.com";
+
+function explorerUrl(path: string, query: Record<string, string> = {}): string {
+  return `${EXPLORER}${path}?${new URLSearchParams({ cluster: CLUSTER, ...query })}`;
+}
+
 export function explorerTransaction(signature: string): string {
-  return `https://explorer.solana.com/tx/${signature}?cluster=${CLUSTER}`;
+  return explorerUrl(`/tx/${signature}`);
+}
+
+/// Explorer's inspector, which decodes the base64 message and simulates it. It reads legacy, v0
+/// and v1 messages.
+export function explorerInspector(message: string): string {
+  return explorerUrl("/tx/inspector", { message });
+}
+
+export interface ExplorerLink {
+  label: string;
+  href: string;
+}
+
+/// The inspector of the message that failed, and the transaction once it landed.
+export function explorerLinks(failed: FailedTransaction | null): ExplorerLink[] {
+  const inspector =
+    failed?.message == null
+      ? []
+      : [{ label: "Simulate it in Explorer", href: explorerInspector(failed.message) }];
+  const landed =
+    failed?.signature == null
+      ? []
+      : [
+          {
+            label: "Open the transaction in Explorer",
+            href: explorerTransaction(failed.signature),
+          },
+        ];
+
+  return [...inspector, ...landed];
 }
 
 export const SERVICE_URL: string = import.meta.env.VITE_SERVICE_URL ?? "/api";
