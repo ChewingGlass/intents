@@ -63,6 +63,14 @@ in its state. Its one `execute` takes an optional relay fee. `open` verifies the
 of an open text that names the bunker, the vault and the network (`bunker_open_text`), by the kind
 in its args, so no one can open a bunker of another kind at an owner's address.
 
+An ML-DSA-44 signature is 2,420 bytes, so a large execute and its signature can exceed the 4,096
+bytes of a v1 transaction. `check-call` measures the signed transaction, and when it does not fit,
+the fee payer first writes the signature to its signature buffer for the bunker
+(`write_signature_buffer`). The execute then names the buffer in place of the signature, reads it,
+and closes it to the fee payer. Only the writer can use or close its buffer, so a buffer gives no
+other account any power. The buffer path is in `programs/bunker/src/signature_source.rs`,
+`instructions/signature_buffer.rs` and `check-call`'s `bunker/signature_buffer.rs`.
+
 The planner and `check-call` write only these endpoints. History also reads the registry's earlier
 calls (`LEGACY_REGISTRY_CALLS` in the planner), because a landed transaction does not change.
 
