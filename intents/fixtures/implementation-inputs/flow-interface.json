@@ -1,0 +1,15 @@
+{
+  "spec": "sdp-intents@1.0",
+  "kind": "interface",
+  "id": "chewing.glass/test.pool.send",
+  "version": "1.0.0",
+  "inputs": [
+    { "name": "from", "type": "address", "signer": true },
+    { "name": "to", "type": "address" },
+    { "name": "mint", "type": "mint" },
+    { "name": "amount", "type": "u64" }
+  ],
+  "outputs": [],
+  "display": "Send {inputs.amount} of {inputs.mint} to {inputs.to}",
+  "postConditions": []
+}

@@ -287,6 +287,29 @@ impl<'c> Build<'c, '_> {
             return None;
         }
 
+        let finding = match implementation.own_inputs() {
+            Ok(inputs) if inputs.is_empty() => None,
+            Ok(_) => Some(
+                Diagnostic::new(
+                    Code::InvalidValue,
+                    &node.pointer,
+                    format!(
+                        "`{}` declares inputs of its own, and a flow binds only its interface's inputs",
+                        implementation.id
+                    ),
+                )
+                .help("pin a version of the step's implementation that declares no `inputs`"),
+            ),
+            Err(error) => {
+                Some(Diagnostic::new(Code::Internal, &node.pointer, format!("`{}`: {error}", implementation.id)))
+            }
+        };
+
+        if let Some(finding) = finding {
+            self.sink.push(finding);
+            return None;
+        }
+
         // The catalog's version stands for the range. The service refuses a later version above the
         // flow's tier, so a step publisher cannot raise it. A step is not a flow, so its kind fixes
         // its tier.

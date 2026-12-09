@@ -32,6 +32,8 @@ pub enum PlanError {
     BadClock,
     /// The plan is not the flow's step at this position, with the inputs that the flow binds.
     NotTheFlowStep(u8),
+    /// The step's implementation declares inputs of its own (spec 1.14), which a flow cannot bind.
+    FlowStepOwnInputs(u8),
     /// The result holds no scratch account, so the staged result cannot be read.
     NoScratch,
     /// The builder asked for accounts in more than 4 rounds.
@@ -204,6 +206,7 @@ impl fmt::Display for PlanError {
             Self::Refused { code, message } => write!(f, "the builder refused: {code}: {message}"),
             Self::Simulation { error, .. } => write!(f, "the simulation failed: {error}"),
             Self::NotTheFlowStep(step) => write!(f, "the plan is not step {} of its flow, with the inputs that the flow binds", u16::from(*step) + 1),
+            Self::FlowStepOwnInputs(step) => write!(f, "step {} of the flow names an implementation with inputs of its own, which a flow cannot bind", u16::from(*step) + 1),
             Self::BadClock => f.write_str("the Clock sysvar holds no Unix time, or the validity window passes the last one"),
             Self::NoBuilderResult => f.write_str("the builder returned no result"),
             Self::NoScratch => f.write_str("the simulation returned no scratch account"),
