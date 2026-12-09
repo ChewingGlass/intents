@@ -132,6 +132,27 @@ mod tests {
     use squads_builder_layout::VERIFY_STORED_INTENT;
 
     use super::*;
+    use crate::message::StoredMessage;
+    use crate::squads::VaultTransaction;
+
+    /// Transaction 3 of the devnet multisig `FCr6FRnrhVRFoz35b8P4MUcry1mwBcJXHMMu5YgpEshD`, which
+    /// Squads stored at `BFGsNw4BLhTokBKYaHPnDKkc6j2U8krkbrKSp4cbHvxy` before the post-quantum
+    /// upgrade. It ends with the registry's earlier `assert_intent`, not with `end_intent`.
+    const STORED_BEFORE_THE_UPGRADE: &[u8] = include_bytes!("../fixtures/vault-transaction-before-pq.bin");
+    const STORED_BEFORE_THE_UPGRADE_AT: [u8; 32] = [
+        152, 60, 241, 121, 139, 146, 108, 199, 65, 144, 161, 60, 23, 72, 155, 4, 111, 22, 183, 45, 153, 140, 150, 30,
+        196, 48, 83, 154, 234, 150, 9, 226,
+    ];
+
+    #[test]
+    fn a_transaction_stored_before_the_upgrade_is_uncovered() {
+        let stored = VaultTransaction::read(STORED_BEFORE_THE_UPGRADE).unwrap();
+        let binding = stored.binding_signer(&Address(STORED_BEFORE_THE_UPGRADE_AT)).unwrap();
+        let message = StoredMessage::read(stored.message).unwrap().load(&[]).unwrap();
+        let instructions = message.instructions().unwrap();
+
+        assert!(matches!(coverage(&instructions, Some(&binding)), Err(Refusal::Uncovered)));
+    }
 
     #[test]
     fn coverage_requires_an_assertion_for_each_stored_segment() {
