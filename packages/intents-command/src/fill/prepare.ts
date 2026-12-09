@@ -27,6 +27,7 @@ import {
 } from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
+import { inflowInputs, sendsFromSigner } from "#/outflows";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import type { CommandService, NewKey } from "./service";
@@ -161,6 +162,7 @@ class Preparer {
   /// stated signers stand in for each new key, so the page makes none.
   async intentOf(parsed: Parsed, nested = false): Promise<IntentRequest> {
     const { action, chosen, inputs, reads } = await this.applied(parsed, nested);
+    if (!nested) await this.refuseOwnRecipient(parsed, chosen, inputs);
     const outputs = await Promise.all(
       reads.map(async (pending) => ({ read: pending.read, outputs: await this.answer(pending) }))
     );
@@ -170,6 +172,20 @@ class Preparer {
       implementation: `${chosen.id}@${chosen.version}`,
       inputs: { ...inputs, ...readFilled(action, outputs) },
     };
+  }
+
+  /// A send whose implementation lands an inflow at the acting address sends nothing anywhere, and
+  /// its plan fails a guarantee. The implementation states the inflow when its interface does not.
+  private async refuseOwnRecipient(parsed: Parsed, chosen: Candidate, inputs: Inputs) {
+    const { action } = parsed;
+    if (action === null || !sendsFromSigner(action)) return;
+
+    const document = await this.service.implementationDocument(chosen.id, chosen.version);
+    const own = inflowInputs(document.postConditions ?? []).find(
+      (key) => inputs[key] === parsed.acting.address
+    );
+    if (own !== undefined)
+      throw new Problem(own, `${parsed.values[own] ?? own} is this vault, which sends it`);
   }
 
   /// The implementation that applies to the command, its inputs, and the reads that fill the rest.
