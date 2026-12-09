@@ -30,6 +30,7 @@ import { slotTypeOf } from "#/model/slot-type";
 import { inflowInputs, sendsFromSigner } from "#/outflows";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
+import { refusalOf } from "./refusal";
 import type { CommandService, NewKey } from "./service";
 import { literalValue, placeholderValue, typedValue } from "./values";
 
@@ -197,7 +198,7 @@ class Preparer {
     const stated = await this.statedInputs(parsed, slot, nested, BOUND_FILLS[readSet]);
     const given = { ...stated, ...this.defaults(action, stated) };
     const inputs = { ...given, ...(await this.lookups(action, given, slot)) };
-    const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
+    const chosen = await this.implementation(action, inputs, parsed);
     const reads = readsIn(action, readSet);
     const bindings = await this.bindings(chosen, reads);
     const probe = nested || readSet === "filling" ? null : chosen;
@@ -438,10 +439,11 @@ class Preparer {
   }
 
   /// Asks the service which implementations apply, and keeps the call with the one chosen.
-  private async implementation(action: Action, inputs: Inputs, via: string): Promise<Candidate> {
+  private async implementation(action: Action, inputs: Inputs, parsed: Parsed): Promise<Candidate> {
     const body = { inputs, payers: { fee: this.feePayer } };
     const candidates = await this.service.matches(action.id, action.version, body);
-    const chosen = this.chosen(action, candidates, via);
+    const typedLast = Object.keys(parsed.values).at(-1) ?? null;
+    const chosen = this.chosen(action, candidates, parsed.values[VIA] ?? "", typedLast);
     this.calls.set(action.id, {
       interfaceId: action.id,
       version: action.version,
@@ -454,7 +456,12 @@ class Preparer {
   }
 
   /// The implementation that `via` names, or the one that applies.
-  private chosen(action: Action, candidates: Candidate[], via: string): Candidate {
+  private chosen(
+    action: Action,
+    candidates: Candidate[],
+    via: string,
+    typedLast: string | null
+  ): Candidate {
     const applied = candidates.filter(isApplied);
     this.matches.set(
       action.id,
@@ -470,12 +477,8 @@ class Preparer {
     if (named !== undefined) return named;
 
     const [only, second] = applied;
-    const stated = candidates.find(
-      (candidate) =>
-        candidate.approved && candidate.failed?.input != null && candidate.failed.message != null
-    )?.failed;
-    if (only === undefined && stated?.input != null && stated.message != null)
-      throw new Problem(stated.input, stated.message);
+    const refusal = only === undefined ? refusalOf(action, candidates, typedLast) : null;
+    if (refusal !== null) throw new Problem(refusal.input, refusal.message);
     if (only === undefined) {
       const reasons = candidates.map(
         (candidate) =>
