@@ -13,6 +13,7 @@ pub mod offchain;
 mod owner_key;
 mod policy;
 mod scope;
+mod signature_buffer;
 pub use execution::{has_execution_commitment, RelayTokenAccounts};
 pub use nonce::{
     BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
@@ -29,6 +30,10 @@ pub use scope::{
     organization_name_hash, permits, ExactVersion, ScopeEdit, ScopeEffect, ScopeEntry, ScopeError, ScopeKind,
     ScopeMode, ScopeRent, ScopeRule, StoredScope, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET,
     SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
+};
+pub use signature_buffer::{
+    signature_buffer_len, SignatureBuffer, SignatureBufferError, SignatureBufferHeaderV1,
+    SIGNATURE_BUFFER_DISCRIMINATOR, SIGNATURE_BUFFER_SEED, SIGNATURE_BUFFER_VERSION,
 };
 
 use alloc::format;

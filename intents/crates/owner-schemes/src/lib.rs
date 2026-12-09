@@ -71,6 +71,13 @@ impl OwnerKind {
             Self::MlDsa44 => MlDsa44::KIND,
         }
     }
+
+    pub const fn signature_len(self) -> usize {
+        match self {
+            Self::Ed25519 => Ed25519::SIGNATURE_LEN,
+            Self::MlDsa44 => MlDsa44::SIGNATURE_LEN,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
