@@ -17,7 +17,7 @@ use sdp_intents_spec::Address;
 
 use crate::error::ServiceError;
 use crate::intents::progress::TextStep;
-use crate::owner_signature::SignedText;
+use crate::owner_signature::{OwnerKey, SignedText};
 use crate::wallets::Execution;
 use crate::Service;
 
@@ -221,7 +221,7 @@ pub(crate) async fn signed_step(
     let fee_payer = address(Some(&json!(fee_payer)), "payers.fee")?;
     let call = call_of(&text.call)?;
     let signature = signed
-        .verified(owner, &call.text, "the signature is not the owner's signature of the text")
+        .verified(&OwnerKey::Ed25519(owner), &call.text, "the signature is not the owner's signature of the text")
         .map_err(refused)?;
     let transaction = bunker::signed_transaction(&call, &signature, &fee_payer).map_err(refused)?;
     let recent = execution.recent_blockhash(&service.chain).await?;

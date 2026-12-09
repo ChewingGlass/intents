@@ -3,21 +3,26 @@
 //!
 //! The input is JSON: `{ "kind": u8, "identity": base58, "message": base64, "signature": base64 }`.
 //! `identity` is the 32 bytes in `BunkerV2.owner`. A stored-key scheme records a hash of its key
-//! there, so its key comes in `storedKey`. Ed25519 has no stored key and refuses one. The output is
-//! `{ "verified": true }`, or `{ "error": { code, message } }`.
+//! there, so its key comes in `storedKey`, the base64 public key that the key account holds. The
+//! module prepares that key in memory as the bunker prepares it, and checks that its SHA-256 is the
+//! identity. Ed25519 has no stored key and refuses one. The output is `{ "verified": true }`, or
+//! `{ "error": { code, message } }`.
 
 use std::fmt;
 
 use base64::Engine as _;
-use sdp_intents_owner_schemes::{Ed25519, OwnerKind, OwnerSignature, UnknownKind};
+use sdp_intents_owner_schemes::ml_dsa_44::PreparedKeyBuf;
+use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerSignature, UnknownKind};
 use sdp_intents_planner::json::from_base58;
 use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
     BadInput(String),
     UnknownKind(u8),
     WrongSignature,
+    WrongStoredKey,
 }
 
 impl Refusal {
@@ -25,7 +30,7 @@ impl Refusal {
         match self {
             Self::BadInput(_) => "badInput",
             Self::UnknownKind(_) => "unknownOwnerKind",
-            Self::WrongSignature => "wrongOwnerSignature",
+            Self::WrongSignature | Self::WrongStoredKey => "wrongOwnerSignature",
         }
     }
 }
@@ -38,6 +43,7 @@ impl fmt::Display for Refusal {
                 write!(formatter, "a signature of owner kind {kind}, which the verifier does not check")
             }
             Self::WrongSignature => formatter.write_str("a signature that does not verify over the bytes it signed"),
+            Self::WrongStoredKey => formatter.write_str("a stored key that is not the key of the identity"),
         }
     }
 }
@@ -69,14 +75,22 @@ fn verify(input: &[u8]) -> Result<(), Refusal> {
         .ok_or_else(|| Refusal::BadInput("the identity is not a base58 address".into()))?;
     let message = base64("message")?;
     let signature = base64("signature")?;
-    let stored_key = request.get("storedKey");
+    let stored_key = request.get("storedKey").is_some().then(|| base64("storedKey")).transpose()?;
     let signed = OwnerSignature::new(kind, &signature);
 
-    let checked = match OwnerKind::try_from(kind).map_err(|UnknownKind| Refusal::UnknownKind(kind))? {
-        OwnerKind::Ed25519 if stored_key.is_some() => {
-            return Err(Refusal::BadInput("an Ed25519 owner has no stored key".into()));
+    let checked = match (OwnerKind::try_from(kind).map_err(|UnknownKind| Refusal::UnknownKind(kind))?, stored_key) {
+        (OwnerKind::Ed25519, Some(_)) => return Err(Refusal::BadInput("an Ed25519 owner has no stored key".into())),
+        (OwnerKind::Ed25519, None) => signed.verify::<Ed25519>(&identity.0, &[&message]),
+        (OwnerKind::MlDsa44, None) => return Err(Refusal::BadInput("an ML-DSA-44 owner needs its stored key".into())),
+        (OwnerKind::MlDsa44, Some(public_key)) => {
+            if <[u8; 32]>::from(Sha256::digest(&public_key)) != identity.0 {
+                return Err(Refusal::WrongStoredKey);
+            }
+
+            let prepared = PreparedKeyBuf::prepare(&public_key).map_err(|_| Refusal::WrongStoredKey)?;
+            let identity = prepared.identity().map_err(|_| Refusal::WrongStoredKey)?;
+            signed.verify::<MlDsa44>(identity, &[&message])
         }
-        OwnerKind::Ed25519 => signed.verify::<Ed25519>(&identity.0, &[&message]),
     };
 
     checked.map_err(|_| Refusal::WrongSignature)
@@ -123,12 +137,79 @@ mod tests {
     #[test]
     fn a_kind_that_no_scheme_checks_is_refused() {
         assert_eq!(
-            answer(1, &[0x72], &SIGNATURE)["error"],
+            answer(2, &[0x72], &SIGNATURE)["error"],
             json!({
                 "code": "unknownOwnerKind",
-                "message": "a signature of owner kind 1, which the verifier does not check",
+                "message": "a signature of owner kind 2, which the verifier does not check",
             })
         );
+    }
+
+    /// An ML-DSA-44 owner from a fixed seed, as the bunker records it: the SHA-256 of its key.
+    struct KeyOwner {
+        public_key: [u8; 1_312],
+        signing_key: fips204::ml_dsa_44::PrivateKey,
+    }
+
+    impl KeyOwner {
+        fn new(seed: u8) -> Self {
+            use fips204::traits::{KeyGen as _, SerDes as _};
+            let (public_key, signing_key) = fips204::ml_dsa_44::KG::keygen_from_seed(&[seed; 32]);
+
+            Self { public_key: public_key.into_bytes(), signing_key }
+        }
+
+        fn sign(&self, message: &[u8]) -> [u8; 2_420] {
+            use fips204::traits::Signer as _;
+
+            self.signing_key.try_sign_with_seed(&[7; 32], message, &[]).unwrap()
+        }
+
+        fn answer(&self, stored_key: &[u8], message: &[u8], signature: &[u8]) -> Value {
+            let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
+            let input = json!({
+                "kind": MlDsa44::KIND,
+                "identity": base58(&Address(Sha256::digest(self.public_key).into())),
+                "message": base64(message),
+                "signature": base64(signature),
+                "storedKey": base64(stored_key),
+            });
+
+            owner_signature_json(input.to_string().as_bytes())
+        }
+    }
+
+    #[test]
+    fn an_ml_dsa_44_signature_verifies_with_the_key_that_the_identity_names() {
+        let (owner, other) = (KeyOwner::new(42), KeyOwner::new(43));
+        let signature = owner.sign(b"send 1 SOL");
+
+        assert_eq!(owner.answer(&owner.public_key, b"send 1 SOL", &signature), json!({ "verified": true }));
+        assert_eq!(owner.answer(&owner.public_key, b"send 2 SOL", &signature)["error"]["code"], "wrongOwnerSignature");
+        assert_eq!(
+            owner.answer(&owner.public_key, b"send 1 SOL", &other.sign(b"send 1 SOL"))["error"]["code"],
+            "wrongOwnerSignature"
+        );
+        assert_eq!(
+            owner.answer(&other.public_key, b"send 1 SOL", &signature)["error"],
+            json!({
+                "code": "wrongOwnerSignature",
+                "message": "a stored key that is not the key of the identity",
+            })
+        );
+    }
+
+    #[test]
+    fn an_ml_dsa_44_owner_without_its_stored_key_is_refused() {
+        let owner = KeyOwner::new(42);
+        let input = json!({
+            "kind": MlDsa44::KIND,
+            "identity": base58(&Address(Sha256::digest(owner.public_key).into())),
+            "message": "",
+            "signature": "",
+        });
+
+        assert_eq!(owner_signature_json(input.to_string().as_bytes())["error"]["code"], "badInput");
     }
 
     #[test]
