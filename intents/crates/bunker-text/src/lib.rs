@@ -16,14 +16,16 @@ mod policy;
 mod scope;
 mod signature_buffer;
 pub use account::{
-    BunkerAccount, BunkerAccountError, BunkerHeaderV1, BUNKER_BUMP_OFFSET, BUNKER_DISCRIMINATOR, BUNKER_EPOCH_OFFSET,
-    BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN,
-    BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VAULT_BUMP_OFFSET, BUNKER_VERSION, BUNKER_VERSION_OFFSET,
+    BunkerAccount, BunkerAccountError, BunkerHeaderV1, BUNKER_BUMP_OFFSET, BUNKER_CREATE_KEY_OFFSET,
+    BUNKER_DISCRIMINATOR, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET,
+    BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN, BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VERSION,
+    BUNKER_VERSION_OFFSET,
 };
 pub use execution::{has_execution_commitment, RelayTokenAccounts};
 pub use nonce::{BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, LANES};
 pub use owner_key::{
-    stored_key_owner, OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNER_KEY_SEED, OWNER_KEY_VERSION,
+    owned_bunkers, owner_key_fixed_len, owner_key_len, stored_key_owner, OwnerKey, OwnerKeyError, OwnerKeyHeaderV1,
+    OwnerKeyLayout, OWNED_BUNKER_LEN, OWNER_KEY_SEED, OWNER_KEY_VERSION,
 };
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_open_text, bunker_settings_text, CancelScope, MessageAge,
@@ -59,11 +61,25 @@ pub const PRIVATE_EARN_PROGRAM: Address = Address([
     91, 233, 221, 3, 15, 4, 180, 30, 60, 209, 35, 7, 56, 203, 215, 245, 35, 181, 198, 228, 254, 85, 78, 177, 19, 10,
     90, 144, 138, 134, 162, 219,
 ]);
-/// The seed of a bunker's account, before the owner.
+/// The seed of a bunker's account, before the create key: the key of a fresh keypair that signs
+/// `open` and then goes away.
 pub const BUNKER_SEED: &[u8] = b"bunker";
-/// The seed of a bunker's vault, before the owner.
+/// The seed of a bunker's vault, before the bunker's address and the vault's index.
 pub const BUNKER_VAULT_SEED: &[u8] = b"vault";
 pub const BUNKER_WALLET_LOOKUP_SEED: &[u8] = b"wallet";
+/// The vault that `open` names and labels. A vault has no account to create, so each index of a
+/// bunker is a vault.
+pub const DEFAULT_VAULT_INDEX: u8 = 0;
+
+/// The seeds of the bunker that `create_key` opened.
+pub fn bunker_seeds(create_key: &Address) -> [&[u8]; 2] {
+    [BUNKER_SEED, &create_key.0]
+}
+
+/// The seeds of the vault of `bunker` at `index`.
+pub fn vault_seeds<'a>(bunker: &'a Address, index: &'a u8) -> [&'a [u8]; 3] {
+    [BUNKER_VAULT_SEED, &bunker.0, core::slice::from_ref(index)]
+}
 
 /// SHA-256 of `TSPP/derive/v1`, the application domain of the Privacy Rings derivation message.
 const DERIVATION_DOMAIN: [u8; 32] = [

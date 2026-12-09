@@ -1,6 +1,9 @@
 //! A bunker's account (`programs/bunker`): an 8-byte discriminator, the `BunkerV1` header, a `u32`
 //! count, then the scope's entries. The program asserts each offset here at compile time, and every
 //! off-chain reader of a bunker's bytes parses them with [`BunkerAccount::parse`].
+//!
+//! The account is at the PDA of [`crate::BUNKER_SEED`] and the create key. No address derives from
+//! the owner, so `owner` can change.
 
 use alloc::vec::Vec;
 
@@ -10,7 +13,7 @@ use sdp_intents_spec::Address;
 
 use crate::nonce::{BunkerNonces, LANES};
 use crate::policy::MessageAge;
-use crate::scope::{ScopeEntry, ScopeMode, StoredScope};
+use crate::scope::{ScopeEntry, ScopeMode, StoredScope, SCOPE_ENTRY_LEN};
 
 /// The first 8 bytes of the SHA-256 of `account:BunkerV1`, which Anchor writes before the header.
 pub const BUNKER_DISCRIMINATOR: [u8; 8] = [43, 55, 130, 109, 230, 79, 47, 63];
@@ -22,13 +25,15 @@ pub const BUNKER_OWNER_KIND_OFFSET: usize = 33;
 pub const BUNKER_EPOCH_OFFSET: usize = 34;
 pub const BUNKER_LANES_OFFSET: usize = 66;
 pub const BUNKER_BUMP_OFFSET: usize = 322;
-pub const BUNKER_VAULT_BUMP_OFFSET: usize = 323;
-pub const BUNKER_SCOPE_MODE_OFFSET: usize = 324;
-pub const BUNKER_MAXIMUM_AGE_OFFSET: usize = 325;
-pub const BUNKER_RESERVED_OFFSET: usize = 329;
+pub const BUNKER_SCOPE_MODE_OFFSET: usize = 323;
+pub const BUNKER_MAXIMUM_AGE_OFFSET: usize = 324;
+pub const BUNKER_CREATE_KEY_OFFSET: usize = 328;
+pub const BUNKER_RESERVED_OFFSET: usize = 360;
 /// Room for two more 32-byte keys and seven more bytes. The parser requires each byte to be zero.
 pub const BUNKER_RESERVED_LEN: usize = 71;
-pub const BUNKER_HEADER_LEN: usize = 400;
+pub const BUNKER_HEADER_LEN: usize = 431;
+/// The header before `create_key`, whose accounts have the same discriminator.
+const OLD_BUNKER_HEADER_LEN: usize = 400;
 
 /// The header of a bunker's account as its bytes hold it. Only [`BunkerAccount::parse`] says that
 /// the values are ones that version 1 defines.
@@ -41,10 +46,11 @@ pub struct BunkerHeaderV1 {
     pub epoch: [u8; 32],
     pub lanes: [[u8; 32]; LANES],
     pub bump: u8,
-    pub vault_bump: u8,
     pub scope_mode: u8,
     /// The seconds of a [`MessageAge`], little-endian.
     pub max_message_age: [u8; 4],
+    /// The key that signed `open`. The account's seeds name it, and it never changes.
+    pub create_key: [u8; 32],
     pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
@@ -57,24 +63,28 @@ const _: () = {
     assert!(core::mem::offset_of!(BunkerHeaderV1, epoch) == BUNKER_EPOCH_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, lanes) == BUNKER_LANES_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, bump) == BUNKER_BUMP_OFFSET);
-    assert!(core::mem::offset_of!(BunkerHeaderV1, vault_bump) == BUNKER_VAULT_BUMP_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, create_key) == BUNKER_CREATE_KEY_OFFSET);
     assert!(core::mem::offset_of!(BunkerHeaderV1, reserved) == BUNKER_RESERVED_OFFSET);
     assert!(BUNKER_RESERVED_OFFSET + BUNKER_RESERVED_LEN == BUNKER_HEADER_LEN);
     assert!(BUNKER_RESERVED_LEN >= 64);
+    // An account of the old header then never holds a whole count of entries, so the parser
+    // refuses it and never reads it with fewer entries.
+    assert!(!(BUNKER_HEADER_LEN - OLD_BUNKER_HEADER_LEN).is_multiple_of(SCOPE_ENTRY_LEN));
 };
 
 impl BunkerHeaderV1 {
-    /// A version 1 header of `owner` with zero nonces and bumps, an open scope and the default
+    /// A version 1 header of `owner` with zero nonces and bump, an open scope and the default
     /// message age.
-    pub fn new(owner: &Address, owner_kind: OwnerKind) -> Self {
+    pub fn new(owner: &Address, owner_kind: OwnerKind, create_key: &Address) -> Self {
         Self {
             owner: owner.0,
             version: BUNKER_VERSION,
             owner_kind: owner_kind.get(),
             scope_mode: ScopeMode::Open.get(),
             max_message_age: MessageAge::DEFAULT.to_le_bytes(),
+            create_key: create_key.0,
             ..Zeroable::zeroed()
         }
     }
@@ -91,7 +101,7 @@ impl BunkerHeaderV1 {
 /// Why bytes are not a bunker's account.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BunkerAccountError {
-    /// Another discriminator, such as that of `BunkerV2`, or too few bytes for the header.
+    /// Another discriminator, or too few bytes for the header.
     NotABunker,
     /// A version, owner kind, scope mode or message age that version 1 does not define, or a
     /// reserved byte that is not zero.
@@ -155,6 +165,10 @@ impl<'a> BunkerAccount<'a> {
         self.owner_kind
     }
 
+    pub fn create_key(&self) -> Address {
+        Address(self.header.create_key)
+    }
+
     pub fn nonces(&self) -> BunkerNonces {
         BunkerNonces { epoch: self.header.epoch, lanes: self.header.lanes }
     }
@@ -186,9 +200,9 @@ mod tests {
             epoch: [4; 32],
             lanes: [[5; 32]; LANES],
             bump: 254,
-            vault_bump: 253,
             scope_mode: 2,
             max_message_age: 86_400u32.to_le_bytes(),
+            create_key: [6; 32],
             reserved: [0; BUNKER_RESERVED_LEN],
         }
     }
@@ -202,14 +216,16 @@ mod tests {
         assert_eq!(data.get(8 + BUNKER_OWNER_KIND_OFFSET), Some(&1));
         assert_eq!(account.owner(), Address([3; 32]));
         assert_eq!(account.owner_kind(), OwnerKind::MlDsa44);
+        assert_eq!(account.create_key(), Address([6; 32]));
+        assert_eq!(data.get(8 + BUNKER_CREATE_KEY_OFFSET), Some(&6));
         assert_eq!(account.nonces(), BunkerNonces { epoch: [4; 32], lanes: [[5; 32]; LANES] });
         assert_eq!(account.maximum().seconds(), 86_400);
         assert_eq!(account.scope().mode, ScopeMode::NarrowOnly);
     }
 
-    /// Each header value that version 1 does not define refuses, and so does a `BunkerV2` account.
+    /// Each header value that version 1 does not define refuses, and so does another discriminator.
     #[test]
-    fn a_value_outside_version_3_refuses() {
+    fn a_value_outside_version_1_refuses() {
         let refused = |change: fn(&mut BunkerHeaderV1)| {
             let mut changed = header();
             change(&mut changed);
@@ -241,19 +257,19 @@ mod tests {
             proptest::array::uniform32(any::<u8>()),
             proptest::array::uniform8(proptest::array::uniform32(any::<u8>())),
         );
-        let fields = (any::<[u8; 32]>(), 0u8..2, nonces, any::<(u8, u8)>(), 0u8..4);
+        let fields = (any::<[u8; 32]>(), 0u8..2, nonces, any::<u8>(), 0u8..4, any::<[u8; 32]>());
 
         (fields, SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS).prop_map(
-            |((owner, owner_kind, (epoch, lanes), (bump, vault_bump), scope_mode), seconds)| BunkerHeaderV1 {
+            |((owner, owner_kind, (epoch, lanes), bump, scope_mode, create_key), seconds)| BunkerHeaderV1 {
                 owner,
                 version: BUNKER_VERSION,
                 owner_kind,
                 epoch,
                 lanes,
                 bump,
-                vault_bump,
                 scope_mode,
                 max_message_age: seconds.to_le_bytes(),
+                create_key,
                 reserved: [0; BUNKER_RESERVED_LEN],
             },
         )

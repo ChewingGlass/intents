@@ -103,10 +103,12 @@ impl DateTime {
 }
 
 /// What the bunker adds to the intents' text, after a blank line: the rent that the vault pays, a
-/// relay's fee, the network, the nonce, and the window. The nonce derives from the bunker's address,
-/// so it names the bunker.
+/// relay's fee, the vault, the network, the nonce, and the window. The nonce derives from the
+/// bunker's address, so it names the bunker. The vault line names the vault's address, so the text
+/// runs only from that vault of the bunker.
 pub fn bunker_message_suffix(
     cluster: &str,
+    vault: &Address,
     nonce: &LaneNonce,
     window: MessageWindow,
     rent: Option<&BunkerRent<'_>>,
@@ -115,6 +117,7 @@ pub fn bunker_message_suffix(
     let lines = [
         rent.and_then(BunkerRent::line),
         fee.map(RelayFee::line),
+        Some(format!("Vault: {}", base58(vault))),
         Some(format!("Network: {}", network_name(cluster))),
         Some(format!("Nonce: {}", nonce.text())),
         Some(window.text()),
@@ -192,34 +195,44 @@ pub fn bunker_open_text(cluster: &str, bunker: &Address, vault: &Address) -> Str
     format!("open bunker {} with vault {}\n\nNetwork: {}", base58(bunker), base58(vault), network_name(cluster))
 }
 
-/// A vault's wallet lookup (`programs/bunker`, `WalletLookupV1`): the owner of the bunker whose
-/// vault derives it. The service reads it to find a vault's owner.
+/// A vault's wallet lookup (`programs/bunker`, `WalletLookupV1`): the bunker whose vault derives it,
+/// and the vault's index. Neither changes, so a reader of the owner reads it from the bunker.
 pub struct WalletLookup<'a> {
-    owner: &'a [u8; 32],
+    bunker: &'a [u8; 32],
+    vault_index: u8,
 }
 
 impl<'a> WalletLookup<'a> {
-    /// The discriminator, version 1, the owner, the bump, then six reserved bytes that must be zero.
+    /// The discriminator, version 1, the bunker, the vault's index, the bump, then five reserved
+    /// bytes that must be zero.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         if bytes.len() != WALLET_LOOKUP_LEN
             || bytes.get(..8) != Some(&WALLET_LOOKUP_DISCRIMINATOR)
             || bytes.get(8) != Some(&1)
-            || bytes.get(42..) != Some(&[0; 6])
+            || bytes.get(43..) != Some(&[0; 5])
         {
             return Err(SpecError::UnsupportedVersion);
         }
 
-        let owner = bytes.get(9..41).and_then(|bytes| bytes.first_chunk::<32>()).ok_or(SpecError::Truncated)?;
+        let bunker = bytes.get(9..41).and_then(|bytes| bytes.first_chunk::<32>()).ok_or(SpecError::Truncated)?;
+        let vault_index = *bytes.get(41).ok_or(SpecError::Truncated)?;
 
-        Ok(Self { owner })
+        Ok(Self { bunker, vault_index })
     }
 
-    pub fn owner(&self) -> Address {
-        Address(*self.owner)
+    pub fn bunker(&self) -> Address {
+        Address(*self.bunker)
+    }
+
+    pub fn vault_index(&self) -> u8 {
+        self.vault_index
     }
 }
 
-const _: () = assert!(core::mem::size_of::<WalletLookup<'_>>() == core::mem::size_of::<usize>());
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(core::mem::size_of::<WalletLookup<'_>>() == 16);
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<WalletLookup<'_>>() == 8);
 const _: () = assert!(core::mem::align_of::<WalletLookup<'_>>() == core::mem::align_of::<usize>());
 
 #[cfg(test)]
@@ -254,17 +267,33 @@ mod tests {
         let some = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: Some("my vault") };
         let unlabeled = BunkerRent { max_lamports: 2_039_280, vault: &vault, vault_label: None };
 
-        let plain = bunker_message_suffix("devnet", &nonce, window, Some(&nothing), None);
-        let rented = bunker_message_suffix("devnet", &nonce, window, Some(&some), None);
-        let addressed = bunker_message_suffix("devnet", &nonce, window, Some(&unlabeled), None);
+        let plain = bunker_message_suffix("devnet", &vault, &nonce, window, Some(&nothing), None);
+        let rented = bunker_message_suffix("devnet", &vault, &nonce, window, Some(&some), None);
+        let addressed = bunker_message_suffix("devnet", &vault, &nonce, window, Some(&unlabeled), None);
+        let vault_line = format!("Vault: {}", base58(&vault));
 
         assert_eq!(
             plain,
-            format!("\n\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC", nonce.text())
+            format!(
+                "\n\n{vault_line}\nNetwork: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC",
+                nonce.text()
+            )
         );
-        assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from \"my vault\"\nNetwork: Devnet\n"), "{rented}");
-        let from_address = format!("\n\nRent: up to 0.00203928 SOL from {}\nNetwork: Devnet\n", base58(&vault));
+        let from_label = format!("\n\nRent: up to 0.00203928 SOL from \"my vault\"\n{vault_line}\nNetwork: Devnet\n");
+        assert!(rented.starts_with(&from_label), "{rented}");
+        let from_address =
+            format!("\n\nRent: up to 0.00203928 SOL from {}\n{vault_line}\nNetwork: Devnet\n", base58(&vault));
         assert!(addressed.starts_with(&from_address), "{addressed}");
+    }
+
+    /// The same text for another vault of the bunker differs, so a signature runs from one vault only.
+    #[test]
+    fn the_suffix_of_each_vault_differs() {
+        let nonce = BunkerNonces::opened(&Address([3; 32]), &[4; 32]).lane_nonce(Lane::try_from(0).unwrap());
+        let window = MessageWindow::new(1_796_398_000, 1_796_398_300, 1_796_398_000, MessageAge::DEFAULT).unwrap();
+        let suffix = |vault| bunker_message_suffix("devnet", &Address(vault), &nonce, window, None, None);
+
+        assert_ne!(suffix([5; 32]), suffix([6; 32]));
     }
 
     /// The open text names the bunker, its vault and the network, so a signature opens no other
@@ -287,14 +316,17 @@ mod tests {
     }
 
     #[test]
-    fn the_lookup_names_its_owner_and_requires_zero_reserved_bytes() {
-        let mut bytes = [WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &[7; 32], &[255], &[0; 6]].concat();
-        assert_eq!(WalletLookup::parse(&bytes).unwrap().owner(), Address([7; 32]));
-        bytes[42..46].copy_from_slice(&86_400u32.to_le_bytes());
+    fn the_lookup_names_its_bunker_and_index_and_requires_zero_reserved_bytes() {
+        let mut bytes = [WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &[7; 32], &[3], &[255], &[0; 5]].concat();
+        let lookup = WalletLookup::parse(&bytes).unwrap();
+        assert_eq!((lookup.bunker(), lookup.vault_index()), (Address([7; 32]), 3));
+        bytes[43] = 1;
         assert!(WalletLookup::parse(&bytes).is_err());
-        bytes[42..46].copy_from_slice(&[0; 4]);
+        bytes[43] = 0;
         bytes[47] = 1;
         assert!(WalletLookup::parse(&bytes).is_err());
+        bytes[47] = 0;
+        assert!(WalletLookup::parse(&bytes[..47]).is_err());
     }
 
     #[test]

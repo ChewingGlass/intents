@@ -172,7 +172,7 @@ fn the_rent_change_has_a_direction() {
     assert_eq!(ScopeRent::between(10, 10), ScopeRent::Unchanged);
     assert_eq!(ScopeRent::between(10, 15), ScopeRent::Charge(5));
     assert_eq!(ScopeRent::between(15, 10), ScopeRent::Refund(5));
-    assert_eq!(bunker_account_len(0), Some(412));
+    assert_eq!(bunker_account_len(0), Some(443));
 }
 
 #[test]
@@ -180,7 +180,11 @@ fn a_stored_scope_reads_the_mode_and_the_entries() {
     let entry = ScopeEntry::new(&ScopeRule::parse("org:ore.com").unwrap(), &PUBLISHER).unwrap();
     let header = crate::BunkerHeaderV1 {
         scope_mode: 2,
-        ..crate::BunkerHeaderV1::new(&Address([0; 32]), sdp_intents_owner_schemes::OwnerKind::Ed25519)
+        ..crate::BunkerHeaderV1::new(
+            &Address([0; 32]),
+            sdp_intents_owner_schemes::OwnerKind::Ed25519,
+            &Address([1; 32]),
+        )
     };
     let mut data = header.account_data(&[entry]).unwrap();
 
