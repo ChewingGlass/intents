@@ -107,10 +107,12 @@ export function readsBack(text: string, key: string, choices: Choice[]): boolean
   return hit?.value === key && hit.length === words.length && other < hit.length;
 }
 
-/// The whole name of the choice `key`, lowercase as a person types it. An address keeps its case.
+/// The whole name of the choice `key`, lowercase as a person types it. An address, and a key whose
+/// case matters, keep their case.
 /// Null when the parse does not read the name back as this choice, so the name needs quotes.
 export function typedKey(key: string, choices: Choice[]): string | null {
-  if (isAddress(key)) return key;
+  const exact = choices.some((choice) => choice.key === key && choice.exact === true);
+  if (isAddress(key) || exact) return key;
 
   const typed = key.toLowerCase();
   return readsBack(typed, key, choices) ? typed : null;

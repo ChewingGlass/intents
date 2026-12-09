@@ -7,10 +7,12 @@ import type { CommandContext } from "#/context";
 import type { CommandService } from "#/fill/service";
 import { foldedFiller } from "#/fold";
 import { FIRST, tabInsert } from "#/highlight";
+import { isAddress } from "#/model/addresses";
 import type { Placement } from "#/parse";
 import { type PlanProblem, problemLines } from "#/problem-lines";
 import { checked, isComplete } from "#/problems";
 import { type Hint, hintAt, type Suggestion } from "#/suggest";
+import { wordsOf } from "#/words";
 import { type Preview, type Rest, Session } from "./session";
 import {
   deadEnd,
@@ -124,7 +126,12 @@ class Walker {
       return;
     }
 
-    this.place(acceptedRow(this.text, hint, row.insert, this.context).placement);
+    const written = acceptedRow(this.text, hint, row.insert, this.context).placement;
+    const added = wordsOf(written.text).filter((word) => !this.text.includes(word.value));
+    const address = added.find((word) => isAddress(word.value));
+    if (address !== undefined)
+      this.fail("longAddress", `the ${row.label} row writes ${address.value}`);
+    this.place(written);
     await this.observe(`pick ${keystroke.pick}`, true);
   }
 

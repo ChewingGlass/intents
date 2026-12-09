@@ -50,8 +50,6 @@ const UNIT_WORD: OpenIssue = {
 /// The registry walks whose plan names each implementation's refusal.
 const refused = ["set-idl", "upgrade-program"];
 
-// biome-ignore lint/security/noSecrets: the first devnet vote account that the fixture records.
-const VALIDATOR = "2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv";
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const RECIPIENT = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
 
@@ -197,7 +195,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/stake.delegate",
     organizations: DEFAULT,
     keys: [type("stake 1 "), pick("validator")],
-    command: `stake 1 with ${VALIDATOR}`,
+    command: "stake 1 with 2f9C…gRVv",
   },
   {
     name: "stake-sol-with-unit",

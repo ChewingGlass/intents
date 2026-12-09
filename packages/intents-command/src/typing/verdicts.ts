@@ -26,6 +26,7 @@ export type FailureKind =
   | "wrongKind"
   | "hiddenBound"
   | "silentMissing"
+  | "longAddress"
   | "crashed";
 
 export interface Failure {
