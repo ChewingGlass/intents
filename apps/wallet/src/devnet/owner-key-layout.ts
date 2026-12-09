@@ -1,8 +1,8 @@
 // Where the bunker program stores what discovery reads: the list of bunkers after the fixed part of
 // an owner key account, and the owner fields of a bunker. Discovery reads no other offset.
 //
-// PLACEHOLDER: the values below are the layout onchain today, or `null` where the new layout is not
-// known. Replace them with the constants that the core milestone publishes.
+// The values come from `bunker-text` (core commit a3afc26). Phase 2 swaps them for the typed API of
+// the off-chain milestone.
 
 import { base58 } from "@sdp/intents-client/encoding";
 import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
@@ -12,15 +12,16 @@ import type { OwnerKind } from "@/devnet/owner";
 
 const ADDRESS_BYTES = 32;
 
-/// The length of an owner key account before its bunker list, by owner kind. `null` while an
-/// Ed25519 owner's header-only key account has no published layout.
+/// The length of an owner key account before its bunker list, by owner kind. An Ed25519 owner's key
+/// account holds only its 8-byte header.
 export const KEY_ACCOUNT_FIXED_LENGTH: Record<OwnerKind, number | null> = {
-  [OWNER_ED25519]: null,
+  [OWNER_ED25519]: 8,
   [OWNER_ML_DSA_44]: 21_864,
 };
 
-const BUNKER_OWNER_OFFSET = 8;
-const BUNKER_OWNER_KIND_OFFSET = 41;
+const DISCRIMINATOR_BYTES = 8;
+const BUNKER_OWNER_OFFSET = DISCRIMINATOR_BYTES;
+const BUNKER_OWNER_KIND_OFFSET = DISCRIMINATOR_BYTES + 33;
 
 /// A bunker's owner fields: the 32 bytes in `owner` and the `owner_kind` byte.
 export interface BunkerOwnerFields {

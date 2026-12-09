@@ -96,9 +96,12 @@ describe("discoverBunkers", () => {
     ).rejects.toThrow("bunker list is invalid");
   });
 
-  it("refuses an owner kind whose layout is unknown", async () => {
-    await expect(
-      discoverBunkers(readerOf({}), keyAccountAddress, { ...key, kind: 0 })
-    ).rejects.toThrow("layout of this owner kind is unknown");
+  it("reads the list of an Ed25519 key account after its 8-byte header", async () => {
+    const data = Uint8Array.from([...filled(8, 0), ...filled(32, 1)]);
+    const reader = readerOf({ KeyAccount: data, [address(1)]: bunkerOf(7, 0) });
+
+    expect(await discoverBunkers(reader, keyAccountAddress, { ...key, kind: 0 })).toEqual([
+      address(1),
+    ]);
   });
 });
