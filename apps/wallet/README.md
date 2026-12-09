@@ -20,6 +20,24 @@ defaults to a registry explorer on port 5181. See `apps/intents-playground/READM
 Public devnet closed its RPC faucet. On first connect, the page shows its fee payer's address. Fund
 it at faucet.solana.com, and the page moves the spare SOL into the vault.
 
+## Post-quantum owner
+
+The connect page offers a post-quantum bunker (`src/onboarding`). The create flow makes a 24-word
+mnemonic and shows it once. The page derives an ML-DSA-44 key from it with `@sdp/owner-keys` and
+stores only the key's seed, encrypted with a passkey's PRF secret. It never stores the mnemonic.
+The restore flow takes the words again. The relay then registers the key account
+(`POST /v1/owner-keys`) and opens the bunker, and the owner approves the open text with one passkey
+prompt. A retry continues from the step that failed. Each signature unlocks the seed for one call
+and zeroes the secret key after it signs.
+
+A send that does not fit one transaction with its 2,420-byte signature goes in two: the relay first
+writes the signature to its signature buffer, then sends the execute that reads it.
+
+On devnet the passkey signs in the wallet's origin. A mainnet build must name another signer
+origin: `SIGNER_ORIGIN` has the type `SignerOriginOf<typeof CLUSTER>`, so a mainnet build with the
+wallet's own origin does not type-check, and the page refuses a relying party that is the wallet's
+host or a parent domain of it.
+
 ## Smoke suite
 
 `pnpm -C apps/wallet smoke` drives the wallet in headless Chromium against devnet. It opens a copy

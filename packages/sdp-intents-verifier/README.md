@@ -31,6 +31,10 @@ In Node, pass the bytes of `verifier.wasm` to `Verifier.load`, because `fetch` d
 The verifier takes a message of any version: legacy, v0, or v1. A provider's signed transaction has
 no `begin_intent`, so the verifier proves none of its instructions.
 
+`Verifier.ownerSignature(owner, text, signed, rpc)` checks the owner's signature of a bunker text.
+It takes no owner kind. It reads the kind from the bunker account, or before `open` from the owner's
+key account, and an ML-DSA-44 key from that account. The result names the kind.
+
 ## Build
 
 The module is not committed. Build it from the Rust crate, with the toolchain that

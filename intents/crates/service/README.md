@@ -57,6 +57,15 @@ The service reserves the current rent and network fee before asking Kora to sign
 Each grant permits one attempt. A failed send keeps its reservation because it may settle later.
 Restarting the process reloads the configured grants and budget.
 
+A sponsored ML-DSA-44 owner also gets one key registration (`POST /v1/owner-keys`) from the same
+budget. Its key account costs about 0.153 SOL of rent, which does not come back. The service reads
+the key account first. It continues a partial account with the same key, answers a complete one
+with a `null` signature, and refuses an account with another key with a 409.
+
+`POST /v1/bunker/relay` takes an optional `signatureBuffer`, the message that writes an execute's
+signature to Kora's signature buffer for the bunker. The gateway admits only Kora's canonical write
+for the executed bunker, and Kora lands it before the execute.
+
 Run checks from `intents/`:
 
 ```sh

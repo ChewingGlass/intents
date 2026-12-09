@@ -1183,6 +1183,36 @@ service checks the signature before it builds the open, and with relay execution
 rent. A page renders the open text itself (the owner review of kind `open`) and signs only when
 the service's text is the same.
 
+**Key account.** An ML-DSA-44 owner's key is too large for `BunkerV2.owner`, which holds its
+SHA-256. `register_key` writes the key and its prepared form to the bunker PDA
+`["owner-key", kind, sha256(key)]`. One instruction can grow an account by 10,240 bytes, so the
+21,864-byte account takes three calls in one transaction. The account's length records the
+progress, and each call continues from the progress that it finds. A sender who begins the
+registration first therefore does not stop the owner's calls. A call on a complete account changes
+nothing, and a key that differs from the stored one fails. Verification refuses an account that is
+not complete. A key account does not close.
+
+`POST /v1/owner-keys` registers the key through Kora with the one canonical transaction of three
+calls. It reads the account first, as `register_key` does. It continues a partial account with the
+same key, answers a complete one with a `null` signature and no transaction, and refuses an account
+with another key with a 409 `ownerKeyDiffers`. A sponsorship gives each owner one key registration
+beside its one open. The rent of the key account, about 0.153 SOL, does not come back.
+
+**Signature buffer.** An ML-DSA-44 signature is 2,420 bytes, so a large execute with its signature
+can exceed the 4,096 bytes of a v1 transaction. `check-call` measures the signed transaction. When
+it does not fit, the fee payer first sends `write_signature_buffer`, which writes the signature to
+its buffer for the bunker at `["signature-buffer", bunker, writer]`. The execute then takes
+`OwnerSignatureSource::Buffer` and names the buffer as its sixth account. It reads the signature
+only from a buffer that the signing writer wrote for this bunker, and closes the buffer to the
+writer. `close_signature_buffer` returns the rent of a buffer that no execute read. Only the writer
+can use or close its buffer, so a buffer gives no other account any power. The relay lands the
+write first and quotes the signature of both transactions.
+
+**Owner kind on the page.** The verifier's `ownerSignature` takes the owner's address, the text and
+what the wallet returned, and no kind. It reads the kind from the bunker account, or before `open`
+from the owner's key account, and the key from that account. The page therefore checks each
+signature with the scheme that the chain records, and an open names that kind.
+
 **Compact invocation.** The transaction omits the full signing text and the two 70-byte document IDs.
 It also omits the portable intent header. Expansion restores the canonical version 1.0 header with no extensions.
 The approval indexes remain readonly accounts. The interface index approves the implementation, and the implementation index approves its version.
@@ -1307,6 +1337,9 @@ The final response has `kind: "done"`, `signature`, and `transaction`.
 Relay execution submits through local Kora. Kora sponsors this small wallet maintenance transaction, as it sponsors setup.
 A cancel (`POST /v1/wallets/{vault}/cancel`) takes the same `execution`, and Kora sponsors it the same way.
 The gateway admits only the canonical signed configuration. The onchain program still verifies the owner's signature.
+The gateway and a relayer's wallet admit only the shapes of `RELAY_SHAPES` in `check-call::relay_payer`, and the fee payer signs or pays only where a shape's program takes a payer.
+The registry test `squads::relay_outflow` runs each bunker shape at 6,960 lamports a byte and pins Kora's `max_allowed_lamports` at the smallest step that holds the largest count, 154,000,000 lamports.
+The registration of an ML-DSA-44 key counts the most, because its rent does not come back. The next are an ML-DSA-44 buffer write, about 0.0183 SOL, which the execute returns, and an open with an execute, about 0.0099 SOL.
 Wallet execution uses `payers.fee` instead and returns a transaction for that payer to submit.
 Metadata includes `maxMessageAgeSeconds`. The playground wallet menu offers presets and a custom duration in seconds.
 The page reconstructs the settings text before signing and checks its vault, duration, and validity window.
