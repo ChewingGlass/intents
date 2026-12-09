@@ -222,7 +222,7 @@ impl BunkerCall {
             state.nonces.ok_or("the bunker is not open: send its open transaction first")?.lane_nonce(state.lane);
         let suffix = sdp_intents_bunker_text::bunker_message_suffix(
             state.cluster,
-            &addresses.vault,
+            addresses.vault_index,
             &nonce,
             window,
             rent.as_ref(),
