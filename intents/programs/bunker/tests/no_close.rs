@@ -8,15 +8,36 @@ use std::path::{Path, PathBuf};
 
 /// Each instruction of the program. A new one must not close or shrink a bunker account to zero.
 /// If it does, the open text needs a nonce first.
-const INSTRUCTIONS: [&str; 7] = ["configure", "scope", "cancel", "open", "register_key", "register_wallet", "execute"];
+const INSTRUCTIONS: [&str; 9] = [
+    "configure",
+    "scope",
+    "cancel",
+    "open",
+    "register_key",
+    "register_wallet",
+    "execute",
+    "write_signature_buffer",
+    "close_signature_buffer",
+];
 
 /// The calls that change an account's length or move it to another owner.
 const ACCOUNT_CHANGES: [&str; 6] = ["close", "realloc", "resize", "assign", "set_lamports", "truncate"];
 
 /// Each call of [`ACCOUNT_CHANGES`] in the program, by file. `scope` sets the bunker to its
-/// capacity, which holds the fixed part. `register_key` grows the key account.
-const KNOWN_CHANGES: [(&str, &str); 2] =
-    [("instructions/register_key.rs", "realloc_account"), ("instructions/scope.rs", "resize_to_capacity")];
+/// capacity, which holds the fixed part. `register_key` grows the key account. `execute` and
+/// `close_signature_buffer` close only a signature buffer, through `signature_source::close`. The
+/// buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a buffer is never a bunker.
+const KNOWN_CHANGES: [(&str, &str); 9] = [
+    ("instructions/execute.rs", "close"),
+    ("instructions/register_key.rs", "realloc_account"),
+    ("instructions/scope.rs", "resize_to_capacity"),
+    ("instructions/signature_buffer.rs", "close"),
+    ("lib.rs", "close_signature_buffer"),
+    ("signature_source.rs", "close"),
+    ("signature_source.rs", "set_lamports"),
+    ("signature_source.rs", "set_lamports"),
+    ("signature_source.rs", "close"),
+];
 
 fn source() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("src")
