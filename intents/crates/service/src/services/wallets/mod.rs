@@ -2,8 +2,6 @@ mod bunker;
 pub use bunker::BunkerVaults;
 pub(crate) mod cancel;
 pub(crate) mod owner_key;
-pub(crate) mod scope;
-pub(crate) mod settings;
 mod signed;
 
 use serde::{Deserialize, Serialize};

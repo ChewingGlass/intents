@@ -24,25 +24,10 @@ export interface BunkerOpening {
   createKey: string;
 }
 
-export interface SettingsTerms {
-  maxMessageAgeSeconds: number;
-  issuedAt: number;
-  expiresAt: number;
-}
-
 export type OwnerReviewRequest = OwnerContext &
   (
     | ({ kind: "open" } & BunkerOpening)
     | ({ kind: "cancel" } & BunkerVault)
-    | ({ kind: "settings" } & BunkerVault & SettingsTerms)
-    | (BunkerVault & {
-        kind: "scope";
-        add: string[];
-        remove: string[];
-        mode: string;
-        issuedAt: number;
-        expiresAt: number;
-      })
     | (BunkerVault & {
         kind: "execute";
         lane: number;

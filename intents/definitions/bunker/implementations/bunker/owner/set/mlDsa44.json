@@ -4,7 +4,7 @@
   "id": "bunker/bunker.owner.set.mlDsa44",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "bunker/owner.set@^1.0",
+  "implements": "bunker/owner.set@^1",
   "applies": [
     { "account": "{accounts.ownerKey}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "discriminator": "0101000000000000",
       "message": "the new owner registers its ML-DSA-44 key first" }

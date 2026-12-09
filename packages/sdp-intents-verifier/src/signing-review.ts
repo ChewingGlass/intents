@@ -1,6 +1,6 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
-import type { BunkerOpening, BunkerVault, OwnerContext, SettingsTerms } from "#/owner-review";
+import type { BunkerOpening, OwnerContext } from "#/owner-review";
 import { parseSigningReview } from "#/responses";
 import { getMultipleAccounts } from "#/rpc";
 import type {
@@ -28,10 +28,7 @@ export type FlowCursor =
 
 export type SigningReviewRequest =
   | { kind: "registry"; request: object; flow: FlowCursor }
-  | (Administration & BunkerOpening & OwnerOpen & { kind: "open" })
-  | (Administration &
-      BunkerVault &
-      SettingsTerms & { kind: "settings"; signature: string; signedForm: SignedForm });
+  | (Administration & BunkerOpening & OwnerOpen & { kind: "open" });
 
 const MAX_ROUNDS = 12;
 

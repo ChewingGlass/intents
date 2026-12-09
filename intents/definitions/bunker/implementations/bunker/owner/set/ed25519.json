@@ -4,7 +4,7 @@
   "id": "bunker/bunker.owner.set.ed25519",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "bunker/owner.set@^1.0",
+  "implements": "bunker/owner.set@^1",
   "message": "set owner of bunker of {inputs.vault} to Ed25519 key {inputs.owner}, pay at most {inputs.maxRent} SOL of rent, and cancel every unexecuted text",
   "recipe": {
     "kind": "static",

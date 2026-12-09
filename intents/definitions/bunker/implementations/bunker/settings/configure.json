@@ -4,7 +4,7 @@
   "id": "bunker/bunker.settings.configure",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "bunker/settings.configure@^1.0",
+  "implements": "bunker/settings.configure@^1",
   "message": "set maximum message lifetime of bunker of {inputs.vault} to {inputs.maxMessageAgeSeconds} seconds, and cancel every unexecuted text",
   "recipe": {
     "kind": "static",

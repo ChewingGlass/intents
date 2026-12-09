@@ -22,8 +22,6 @@ pub(super) struct Identity {
     pub owner_key: OwnerKey,
     pub nonces: bunker::BunkerNonces,
     pub maximum: bunker::MessageAge,
-    /// The bunker account's data, which holds its scope.
-    pub state: Vec<u8>,
 }
 
 /// The bunker and the index of each vault that the service has seen. A vault's lookup never
@@ -76,7 +74,7 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
         bunker::bunker_owner_kind(&control.data).ok_or_else(|| refused("the bunker names an unknown owner kind"))?;
     let owner_key = owner_key(service, owner, kind).await?;
 
-    Ok(Identity { owner, addresses, owner_key, nonces, maximum, state: control.data.clone() })
+    Ok(Identity { owner, addresses, owner_key, nonces, maximum })
 }
 
 /// The bunker and the index of `vault`, from its wallet lookup. The bunker program writes the lookup

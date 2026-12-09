@@ -11,7 +11,6 @@
 mod admin;
 mod change;
 mod legacy;
-mod signed_text;
 
 use alloc::string::ToString;
 use core::fmt;
@@ -26,7 +25,6 @@ pub use admin::{
 };
 pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
 pub use legacy::{LegacyScopeMode, MigratedScope};
-pub use signed_text::{bunker_scope_text, ScopeEdit, ScopeEffect, ScopeRent};
 
 use crate::account::{BunkerAccount, BUNKER_HEADER_LEN};
 

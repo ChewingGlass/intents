@@ -12,7 +12,7 @@
   },
   "inputs": [
     { "name": "vault", "type": "address", "signer": true },
-    { "name": "maxRent", "type": "u64", "default": "2000000", "display": { "amount": { "mint": "{outputs.sol}" } } },
+    { "name": "maxRent", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "default": "2000000" },
     { "name": "owner", "type": "address" }
   ],
   "outputs": [{ "name": "sol", "type": "mint" }],
