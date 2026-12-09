@@ -349,6 +349,9 @@ export interface SignStep extends Omit<Plan, "request" | "rpcCalls"> {
   /// so no segment is there for a verifier to check. The service sets it, so the page reads it as
   /// a label only. The wallet reads a relay's shape from the transaction itself.
   checkedBy?: "bunker";
+  /// The transaction that writes the owner's signature to the fee payer's buffer, when the bunker's
+  /// execute does not fit one transaction with it. It lands before `transaction`, which reads it.
+  signatureBuffer?: Plan["transaction"] | null;
 }
 
 /// A bunker's text (`programs/bunker`): the owner's wallet signs it in place of a transaction, and
@@ -809,9 +812,18 @@ function walletRoutes({ get, send }: ServiceTransport) {
         transaction: NonNullable<Plan["transaction"]> | null;
       }>(`/v1/wallets/${vault}/cancel`, { kind: "submit", authorization, ...signed }),
     /// Has the relay sign `messageBytes` as its fee payer and send it, with `signatures` from the keys
-    /// beside it. Answers the transaction's signature once it lands.
-    relayTransaction: (messageBytes: string, signatures: CoSignature[]) =>
-      send<{ signature: string }>("/v1/bunker/relay", { messageBytes, signatures }),
+    /// beside it. Answers the transaction's signature once it lands. `signatureBuffer` is the message
+    /// that writes the execute's signature buffer, which the relay lands first.
+    relayTransaction: (
+      messageBytes: string,
+      signatures: CoSignature[],
+      signatureBuffer: string | null = null
+    ) =>
+      send<{ signature: string }>("/v1/bunker/relay", {
+        messageBytes,
+        signatures,
+        ...(signatureBuffer === null ? {} : { signatureBuffer }),
+      }),
     /// Opens and registers the owner's bunker. A bunker that is not open answers its `openText`
     /// first. The owner signs it, and the caller sends the request again with `open`.
     createBunkerWallet: (owner: string, feePayer: string | null, open: SignedOpen | null = null) =>

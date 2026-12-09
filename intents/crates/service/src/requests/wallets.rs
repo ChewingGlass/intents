@@ -136,6 +136,10 @@ pub(crate) struct RelayRequest {
     pub message_bytes: String,
     #[serde(default)]
     pub signatures: Vec<RelaySignature>,
+    /// The message that writes the owner's signature to the relay's buffer, when the execute in
+    /// `message_bytes` reads it from there. The relay lands it first.
+    #[serde(default)]
+    pub signature_buffer: Option<String>,
 }
 
 #[derive(Deserialize)]

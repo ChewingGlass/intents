@@ -34,7 +34,9 @@ pub struct BunkerExecute {
     issued_at: u64,
     nonce: LaneNonce,
     envelope: Vec<u8>,
-    signature: OwnerSignatureBuf,
+    /// `None` for an execute that read the signature from a buffer, which its transaction does not
+    /// hold.
+    signature: Option<OwnerSignatureBuf>,
 }
 
 /// The owner's signature of a landed bunker text, and the suffix that the bunker added.
@@ -74,14 +76,15 @@ impl BunkerExecute {
             issued_at: signed.issued_at,
             nonce: LaneNonce { lane: Lane::try_from(signed.lane).ok()?, value: signed.nonce },
             envelope: signed.envelope.to_vec(),
-            signature: signed.signature.to_buf(),
+            signature: signed.signature.in_args().map(|signature| signature.to_buf()),
         })
     }
 
     /// The suffix that the bunker added to the text of `call`, and the owner that the vault's wallet
     /// lookup in `accounts` names. `None` until the wallet lookup and the owner's key account are
-    /// read, or when either is not the bunker's.
+    /// read, when either is not the bunker's, or when the execute read its signature from a buffer.
     pub fn signed(&self, call: &LandedCall<'_>, accounts: &AccountMap, cluster: &str) -> Option<BunkerSigned> {
+        let signature = self.signature.clone()?;
         let lookup = accounts.account(&self.wallet_lookup).filter(|lookup| *lookup.owner == BUNKER_PROGRAM)?;
         let owner = wallet_lookup_owner(lookup.data)?;
         let owner_key = self.owner(owner, accounts)?;
@@ -97,13 +100,7 @@ impl BunkerExecute {
         });
         let suffix = bunker_message_suffix(cluster, &self.nonce, window, rent.as_ref(), self.relay_fee.as_ref());
 
-        Some(BunkerSigned {
-            owner,
-            owner_key,
-            suffix,
-            envelope: self.envelope.clone(),
-            signature: self.signature.clone(),
-        })
+        Some(BunkerSigned { owner, owner_key, suffix, envelope: self.envelope.clone(), signature })
     }
 
     /// The owner by the account that the execute named in the place of the key account. The bunker
@@ -166,10 +163,10 @@ mod tests {
     }
 
     /// A SOL-paid execute of `vault` that the relayer pays, with `owner_key` in the place of the
-    /// owner's key account and the signature of `kind` after an empty envelope.
+    /// owner's key account and the signature of `kind` in the args after an empty envelope.
     fn execute(fee: u64, owner_key: Address, kind: u8, signature: &[u8]) -> ParentCall {
         let check_accounts = [Address([9; 32]), Address([9; 32])];
-        let accounts = [Address([1; 32]), Address([2; 32]), Address([3; 32]), LOOKUP, owner_key]
+        let accounts = [Address([1; 32]), Address([2; 32]), Address([3; 32]), LOOKUP, owner_key, BUNKER_PROGRAM]
             .into_iter()
             .chain([Address([5; 32]), Address([0; 32])])
             .chain(check_accounts)
@@ -181,7 +178,7 @@ mod tests {
             &fee.to_le_bytes(),
             &stated,
             &borsh(&[]),
-            &[kind],
+            &[0, kind],
             &borsh(signature),
         ]
         .concat();
@@ -191,6 +188,17 @@ mod tests {
 
     fn ed25519_execute(fee: u64, signature: &[u8]) -> ParentCall {
         execute(fee, BUNKER_PROGRAM, 0, signature)
+    }
+
+    /// An execute that read the owner's signature from a buffer parses with no signature, so
+    /// history checks none.
+    #[test]
+    fn a_buffered_execute_carries_no_signature() {
+        let mut parent = ed25519_execute(FEE, &[7; 64]);
+        parent.data.truncate(parent.data.len().saturating_sub(2 + 4 + 64));
+        parent.data.push(1);
+
+        assert_eq!(BunkerExecute::parse(&parent).map(|execute| execute.signature), Some(None));
     }
 
     fn lookup(owner: &Address) -> AccountMap {

@@ -1,6 +1,8 @@
 # Kora for the devnet bunker wallet. Only the intents service on the same machine, or in the same
 # Cloud Run instance, calls it. The intents service's gateway admits one paid bunker execute, a
-# bunker open with its registration, a settings change or a cancel.
+# bunker open with its registration, a settings change or a cancel. An execute that does not fit
+# one transaction with its signature comes with the write of its signature buffer, which lands
+# first.
 # Kora checks its own policies below and simulates before it signs.
 [kora]
 rate_limit = 100
@@ -24,7 +26,8 @@ get_payer_signer = true
 # the rent of the bunker and its wallet lookup, and the rent of the intent scratch account. The
 # fee payer funds the scratch account, and `end_intent` closes it to the fee payer in the same
 # transaction. Kora does not count that return, so the limit holds a scratch account of about
-# 6.3 KB. 0.05 SOL.
+# 6.3 KB. A signature buffer write takes the buffer's rent, 0.0183 SOL for an ML-DSA-44 signature,
+# and the execute that reads the buffer returns it. 0.05 SOL.
 max_allowed_lamports = 50000000
 max_priority_fee_lamports = 0
 # The fee payer and one new account, such as the mint of a new token.

@@ -108,7 +108,8 @@ pub(super) async fn signed_text(
                 .pointer("/transaction/messageBytes")
                 .and_then(Value::as_str)
                 .ok_or_else(|| ServiceError::invalid_request("the signed step holds no transaction"))?;
-            vec![crate::kora::submit(service, message, &[]).await?]
+            let buffer = step.pointer("/signatureBuffer/messageBytes").and_then(Value::as_str);
+            vec![crate::kora::submit(service, message, buffer, &[]).await?]
         }
     };
     let planned = PlannedStep {

@@ -51,7 +51,8 @@ async fn scope(State(service): Shared, Path(address): Path<String>, Body(body): 
 
 async fn relay(State(service): Shared, Body(body): Body<RelayRequest>) -> Answer {
     let co_signatures = body.signatures.iter().map(co_signature).collect::<Result<Vec<_>, _>>()?;
-    let signature = kora::submit(&service, &body.message_bytes, &co_signatures).await?;
+    let signature =
+        kora::submit(&service, &body.message_bytes, body.signature_buffer.as_deref(), &co_signatures).await?;
 
     Ok(Json(json!({ "signature": signature })))
 }

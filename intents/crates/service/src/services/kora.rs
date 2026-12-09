@@ -53,10 +53,26 @@ struct AdmittedRelay<'a> {
 }
 
 impl<'a> AdmittedRelay<'a> {
-    fn parse(message: &'a WireMessage, relay: &KoraRelay, co_signatures: &[CoSignature]) -> Result<Self, ServiceError> {
+    /// `buffer_write` is the message that writes the execute's signature buffer, when the execute
+    /// reads its signature from there.
+    fn parse(
+        message: &'a WireMessage,
+        relay: &KoraRelay,
+        co_signatures: &[CoSignature],
+        buffer_write: Option<&WireMessage>,
+    ) -> Result<Self, ServiceError> {
         message.check_size()?;
         let transaction = message.decode(&[])?;
-        review(&transaction, message.signers().len(), relay.payer, &relay.fee)?;
+        let signatures = message.signers().len().saturating_add(usize::from(buffer_write.is_some()));
+        let call = review(&transaction, signatures, relay.payer, &relay.fee)?;
+        match (&call.signature, buffer_write) {
+            (bunker::RelayedSignature::Args(_), None) => {}
+            (bunker::RelayedSignature::Buffer { buffer }, Some(write)) => {
+                review_buffer_write(write, &call, buffer, relay.payer)?
+            }
+            _ => return Err(refused("a signature buffer write comes only with the execute that reads it")),
+        }
+
         let signatures = signatures_beside(message, relay.payer, co_signatures)?;
         let written: std::collections::HashSet<Address> = transaction
             .instructions
@@ -199,14 +215,20 @@ impl KoraRelay {
 
 /// Reads the wire transaction, never a caller's `checkedBy` label. Only one paid execute, with an
 /// optional matching open, is admitted (`RelayedCall::parse`), and the relayer pays nowhere else
-/// (`Relay::parse`). The network charges each signature of the message's header, so the quote
-/// counts `signatures`, the header's signers. The bunker verifies the signature and the exact
-/// payment. Kora simulates it and checks its own fee-payer policies before signing.
+/// (`Relay::parse`). The network charges each signature of the message's header and of a signature
+/// buffer's write, so the quote counts `signatures`, the signers of both. The bunker verifies the
+/// signature and the exact payment. Kora simulates it and checks its own fee-payer policies before
+/// signing.
 ///
 /// The paid execute pays the quote, which does not cover the open's rent: the fee can be a token,
 /// which has no rate to SOL here. So Kora pays the rent of one bunker and its vault's book for each
 /// paid execute.
-fn review(transaction: &Transaction, signatures: usize, payer: Address, fee: &RelayFee) -> Result<(), ServiceError> {
+fn review(
+    transaction: &Transaction,
+    signatures: usize,
+    payer: Address,
+    fee: &RelayFee,
+) -> Result<bunker::RelayedCall, ServiceError> {
     if transaction.fee_payer != payer || transaction.priority_fee_lamports != 0 {
         return Err(refused("the transaction needs Kora's fee payer and zero priority fee"));
     }
@@ -236,21 +258,64 @@ fn review(transaction: &Transaction, signatures: usize, payer: Address, fee: &Re
         return Err(refused("the open must be paid by the relay's fee payer"));
     }
 
+    Ok(call)
+}
+
+/// The buffer write must be Kora's canonical write, to its own buffer for the executed bunker, which
+/// the execute names. The execute's quote pays for its signature, and the execute returns the
+/// buffer's rent to Kora. A write that no execute reads holds its rent until Kora's next write to
+/// that buffer, which replaces it.
+fn review_buffer_write(
+    write: &WireMessage,
+    call: &bunker::RelayedCall,
+    named: &Address,
+    payer: Address,
+) -> Result<(), ServiceError> {
+    write.check_size()?;
+    let transaction = write.decode(&[])?;
+    let [instruction] = transaction.instructions.as_slice() else {
+        return Err(refused("the buffer write holds one instruction"));
+    };
+    let signature = bunker::written_signature(&instruction.data).map_err(refused)?;
+    let expected = bunker::signature_buffer_transaction(&payer, &call.bunker, signature).map_err(failed)?;
+    let expected = WireMessage::compile(&expected, *write.solana().recent_blockhash(), write.version(), &[])?;
+    let buffer = bunker::signature_buffer_address(&call.bunker, &payer).map_err(failed)?;
+
+    if write.signers() != [payer] || write.bytes() != expected.bytes() || *named != buffer {
+        return Err(refused("the buffer write differs from the relay's write for the execute"));
+    }
+
     Ok(())
 }
 
+/// `buffer_write` is the message that writes the execute's signature buffer. It lands first, and
+/// the answer is the execute's signature.
 pub(crate) async fn submit(
     service: &crate::Service,
     bytes: &str,
+    buffer_write: Option<&str>,
     co_signatures: &[CoSignature],
 ) -> Result<String, ServiceError> {
     let relay = service
         .bunker_relay
         .as_ref()
         .ok_or_else(|| ServiceError::not_found("relayDisabled", "no local Kora is configured"))?;
-    let bytes = from_base64(bytes).map_err(failed)?;
-    let message = WireMessage::parse(&bytes)?;
-    let admitted = AdmittedRelay::parse(&message, relay, co_signatures)?;
+    let read = |bytes: &str| WireMessage::parse(&from_base64(bytes).map_err(failed)?).map_err(ServiceError::from);
+    let message = read(bytes)?;
+    let buffer_write = buffer_write.map(read).transpose()?;
+    let admitted = AdmittedRelay::parse(&message, relay, co_signatures, buffer_write.as_ref())?;
+
+    if let Some(write) = &buffer_write {
+        let written = write
+            .decode(&[])?
+            .instructions
+            .iter()
+            .flat_map(|instruction| &instruction.accounts)
+            .filter(|account| account.role.writable())
+            .map(|account| account.address)
+            .collect();
+        send(service, relay, &AdmittedRelay::sponsored(write, relay, written)?).await?;
+    }
 
     send(service, relay, &admitted).await
 }
@@ -399,7 +464,7 @@ mod tests {
 
     /// `review` with the signers of the message's header, as the gateway calls it.
     fn reviewed(transaction: &Transaction, fee: &RelayFee) -> Result<(), ServiceError> {
-        review(transaction, transaction.signers().len(), PAYER, fee)
+        review(transaction, transaction.signers().len(), PAYER, fee).map(drop)
     }
 
     fn fee() -> RelayFee {
@@ -407,12 +472,14 @@ mod tests {
     }
 
     /// A paid execute's data: the payment, an empty invocation, the start, the lane and the nonce,
-    /// then the owner's empty envelope, the owner kind and the signature that end it.
+    /// then the owner's empty envelope, the signature's source in the args, the owner kind and the
+    /// signature that end it.
     fn paid(amount: u64) -> Vec<u8> {
         let stated = [&[0; 4][..], &[0; 8], &[0], &[0; 32]].concat();
         let discriminator = instruction_discriminator("execute");
+        let signed = [&[0; 4][..], &[0], &[0], &[64, 0, 0, 0], &[7; 64]].concat();
 
-        [&discriminator[..], &[1], &amount.to_le_bytes(), &stated, &[0; 4], &[0], &[64, 0, 0, 0], &[7; 64]].concat()
+        [&discriminator[..], &[1], &amount.to_le_bytes(), &stated, &signed].concat()
     }
 
     fn transaction() -> Transaction {
@@ -422,6 +489,7 @@ mod tests {
             Address([3; 32]),
             Address([4; 32]),
             Address([5; 32]),
+            BUNKER_PROGRAM,
             BUNKER_PROGRAM,
             PAYER,
             Address([0; 32]),
@@ -436,6 +504,45 @@ mod tests {
             budget: Budget::MAXIMUM,
             priority_fee_lamports: 0,
         }
+    }
+
+    /// A paid execute's data that reads the owner's signature from the buffer.
+    fn paid_from_buffer(amount: u64) -> Vec<u8> {
+        let mut data = paid(amount);
+        data.truncate(data.len().saturating_sub(1 + 1 + 4 + 64));
+        data.push(1);
+
+        data
+    }
+
+    fn message(transaction: &Transaction) -> WireMessage {
+        WireMessage::compile(transaction, Default::default(), sdp_intents_client::MessageVersion::V1, &[]).unwrap()
+    }
+
+    /// A buffered execute names Kora's buffer for its bunker, and its quote counts the signature of
+    /// the buffer's write. Only Kora's canonical write of that buffer comes beside it.
+    #[test]
+    fn a_buffered_execute_comes_with_the_write_of_its_buffer() {
+        let bunker = Address([2; 32]);
+        let buffer = bunker::signature_buffer_address(&bunker, &PAYER).unwrap();
+        let doubled = fee().amount.checked_mul(NonZeroU64::new(2).unwrap()).unwrap();
+        let mut buffered = transaction();
+        buffered.instructions[0].data = paid_from_buffer(doubled.get());
+        buffered.instructions[0].accounts[5] = AccountMeta { address: buffer, role: AccountRole::Writable };
+
+        assert!(review(&buffered, 1, PAYER, &fee()).is_err());
+        let call = review(&buffered, 2, PAYER, &fee()).unwrap();
+        assert_eq!(call.signature, bunker::RelayedSignature::Buffer { buffer });
+
+        let signature = bunker::OwnerSignature::new(1, &[7; 2_420]);
+        let write = |writer: &Address, written: &Address| {
+            message(&bunker::signature_buffer_transaction(writer, written, signature).unwrap())
+        };
+        assert!(review_buffer_write(&write(&PAYER, &bunker), &call, &buffer, PAYER).is_ok());
+        assert!(review_buffer_write(&write(&PAYER, &Address([8; 32])), &call, &buffer, PAYER).is_err());
+        assert!(review_buffer_write(&write(&Address([8; 32]), &bunker), &call, &buffer, PAYER).is_err());
+        let other_buffer = bunker::signature_buffer_address(&bunker, &Address([8; 32])).unwrap();
+        assert!(review_buffer_write(&write(&PAYER, &bunker), &call, &other_buffer, PAYER).is_err());
     }
 
     #[test]
@@ -455,11 +562,11 @@ mod tests {
         compact.instructions[0].data = paid(fee().amount.get());
         assert!(reviewed(&compact, &fee()).is_ok());
 
-        compact.instructions[0].accounts[5].address = Address([8; 32]);
+        compact.instructions[0].accounts[6].address = Address([8; 32]);
         assert!(reviewed(&compact, &fee()).is_err());
 
-        compact.instructions[0].accounts[5].address = PAYER;
-        compact.instructions[0].accounts[6].address = Address([8; 32]);
+        compact.instructions[0].accounts[6].address = PAYER;
+        compact.instructions[0].accounts[7].address = Address([8; 32]);
         assert!(reviewed(&compact, &fee()).is_err());
     }
 
@@ -490,7 +597,7 @@ mod tests {
     /// The relayer as the check's rent payer or as the source of a transfer in the intent.
     #[test]
     fn refuses_the_relayer_where_the_bunker_takes_no_payer() {
-        for at in [8, 9] {
+        for at in [9, 10] {
             let mut relayed = transaction();
             relayed.instructions[0].accounts.extend([
                 AccountMeta { address: Address([6; 32]), role: AccountRole::WritableSigner },

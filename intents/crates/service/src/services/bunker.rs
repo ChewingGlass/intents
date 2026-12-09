@@ -165,14 +165,8 @@ pub(crate) async fn text_step(
     };
     let call = BunkerCall::from_plan_with_fee(plan, &state, fee.as_ref(), tokens.as_ref()).map_err(refused)?;
     let call = match relay {
-        Some(relay) if !call.new_signers.is_empty() => {
-            let signatures = u64::try_from(call.new_signers.len()).ok().and_then(|count| count.checked_add(1));
-            let signatures = signatures.and_then(NonZeroU64::new).ok_or_else(|| refused("too many new signers"))?;
-            let fee = relay.fee_for(signatures)?;
-
-            BunkerCall::from_plan_with_fee(plan, &state, Some(&fee), tokens.as_ref()).map_err(refused)?
-        }
-        _ => call,
+        Some(relay) => relay_priced(plan, &state, relay, call, tokens.as_ref())?,
+        None => call,
     };
 
     let review = review_message(&call, &plan.transaction.fee_payer)?;
@@ -196,6 +190,34 @@ pub(crate) async fn text_step(
     })
 }
 
+/// The call at the relay's fee for each signature of its transactions: the fee payer's, each new
+/// signer's, and the signature buffer write's when the execute does not fit one transaction. The
+/// fee's amount does not change the size of the execute, so the placement holds at the new fee.
+fn relay_priced(
+    plan: &Plan,
+    state: &BunkerState<'_>,
+    relay: &crate::kora::KoraRelay,
+    call: BunkerCall,
+    tokens: Option<&bunker::RelayTokenAccounts>,
+) -> Result<BunkerCall, ServiceError> {
+    let buffer_writes: u64 =
+        match bunker::signature_placement(&call, state.owner_kind, &relay.payer()).map_err(refused)? {
+            bunker::SignaturePlacement::Args => 0,
+            bunker::SignaturePlacement::Buffer => 1,
+        };
+    let new_signers = u64::try_from(call.new_signers.len()).ok();
+    let signatures =
+        new_signers.and_then(|count| count.checked_add(1)).and_then(|count| count.checked_add(buffer_writes));
+    let signatures = signatures.and_then(NonZeroU64::new).ok_or_else(|| refused("too many new signers"))?;
+    if signatures.get() == 1 {
+        return Ok(call);
+    }
+
+    let fee = relay.fee_for(signatures)?;
+
+    BunkerCall::from_plan_with_fee(plan, state, Some(&fee), tokens).map_err(refused)
+}
+
 fn review_message(call: &BunkerCall, fee_payer: &Address) -> Result<String, ServiceError> {
     let transaction = bunker::signed_transaction(call, &TextSignature::unsigned(), fee_payer).map_err(refused)?;
     let message = WireMessage::compile(&transaction, Default::default(), MessageVersion::V1, &[])
@@ -211,7 +233,8 @@ pub(crate) struct SignedStep {
 }
 
 /// The bunker verifies the text signature over the text that the registry renders from the compact
-/// invocation. The payer signs only the outer transaction.
+/// invocation. The payer signs only the outer transaction. An execute that does not fit one
+/// transaction with its signature reads it from a buffer, which `signatureBuffer` writes first.
 pub(crate) async fn signed_step(
     service: &Service,
     text: &TextStep,
@@ -225,10 +248,22 @@ pub(crate) async fn signed_step(
     let signature = signed
         .verified(owner, &call.text, "the signature is not the owner's signature of the text")
         .map_err(refused)?;
-    let transaction = bunker::signed_transaction(&call, &signature, &fee_payer).map_err(refused)?;
+    let transactions = bunker::signed_transactions(&call, &signature, &fee_payer).map_err(refused)?;
     let recent = execution.recent_blockhash(&service.chain).await?;
-    let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[])
-        .map_err(|error| refused(error.to_string()))?;
+    let compile = |transaction: &sdp_intents_planner::Transaction| {
+        WireMessage::compile(transaction, recent.blockhash, MessageVersion::V1, &[])
+            .map_err(|error| refused(error.to_string()))
+    };
+    let message = compile(&transactions.execute)?;
+    let buffer = transactions.signature_buffer.as_ref().map(compile).transpose()?;
+    let wire = |message: &WireMessage| {
+        json!({
+            "version": message.version().json(),
+            "messageBytes": base64(message.bytes()),
+            "lastValidBlockHeight": recent.last_valid_block_height.to_string(),
+            "presigned": [],
+        })
+    };
     let fee_payer_signer = json!({ "address": base58(&fee_payer), "role": "payer:fee" });
     let new_signers = call
         .new_signers
@@ -239,12 +274,8 @@ pub(crate) async fn signed_step(
     Ok(SignedStep {
         json: json!({
             "message": call.text,
-            "transaction": {
-                "version": message.version().json(),
-                "messageBytes": base64(message.bytes()),
-                "lastValidBlockHeight": recent.last_valid_block_height.to_string(),
-                "presigned": [],
-            },
+            "transaction": wire(&message),
+            "signatureBuffer": buffer.as_ref().map(wire),
             "signers": signers,
             "checkedBy": "bunker",
         }),

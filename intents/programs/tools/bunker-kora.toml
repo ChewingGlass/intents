@@ -19,7 +19,8 @@ get_payer_signer = true
 
 [validation]
 # The rent of the intent scratch account counts, although `end_intent` returns it in the same
-# transaction.
+# transaction. A signature buffer write takes the buffer's rent, 0.0183 SOL for an ML-DSA-44
+# signature, which the execute returns.
 max_allowed_lamports = 55000000
 max_priority_fee_lamports = 0
 # The fee payer and one new account, such as a new mint. The vault pays the quote per signature.
