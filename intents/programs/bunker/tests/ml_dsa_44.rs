@@ -1,6 +1,6 @@
 //! An ML-DSA-44 owner. Its key registers in three calls of one v1 transaction, its bunker opens
-//! over the full key account, and the bunker verifies its cancel, settings and scope texts with the
-//! prepared key in that account. The registry's tests run its execute
+//! over the full key account, and the bunker verifies its cancel text with the prepared key in that
+//! account. The registry's tests run its execute
 //! (`programs/registry/tests/registry/squads/ml_dsa_44.rs`). The measuring test prints the compute
 //! and the sizes.
 
@@ -13,10 +13,7 @@ use bunker::{OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44};
 use fips204::ml_dsa_44;
 use fips204::traits::{KeyGen, SerDes, Signer as _};
 use sdp_intents_bunker_text::offchain::v1_wire;
-use sdp_intents_bunker_text::{
-    bunker_account_len, bunker_cancel_text, bunker_scope_text, bunker_settings_text, owned_bunkers, BunkerNonces,
-    CancelScope, MessageAge, MessageWindow, ScopeEdit, ScopeEffect, ScopeMode, ScopeRent, ScopeRule, StoredScope,
-};
+use sdp_intents_bunker_text::{bunker_cancel_text, owned_bunkers, BunkerNonces, CancelScope};
 use sdp_intents_owner_schemes::OwnerKind;
 use solana_message::v1::{Message as V1Message, TransactionConfig};
 
@@ -29,7 +26,6 @@ const LOADED_DATA_LIMIT: u32 = 4 * 1_048_576;
 const KEY_LEN: usize = 1_312;
 const KEY_ACCOUNT_LEN: usize = 21_864;
 const SIGNATURE_LEN: usize = 2_420;
-const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 
 const WRONG_SIGNATURE: u32 = 6002;
 const BAD_ENVELOPE: u32 = 6013;
@@ -208,64 +204,6 @@ impl Bunker {
         Ok(self.cancel(&self.owner.sign(self.cancel_text()?.as_bytes())?))
     }
 
-    fn window(&self) -> Tested<MessageWindow> {
-        let now = u64::try_from(self.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp).map_err(debug)?;
-
-        MessageWindow::new(now, now.saturating_add(60), now, MessageAge::DEFAULT).map_err(debug)
-    }
-
-    /// The owner's signed change of the wallet's maximum message lifetime to a day.
-    fn configure(&self) -> Tested<Instruction> {
-        let window = self.window()?;
-        let maximum = MessageAge::try_from(86_400).map_err(debug)?;
-        let text = bunker_settings_text("mainnet", &self.vault(), &self.nonces()?.epoch_nonce(), maximum, window);
-        let signature = self.owner.sign(text.as_bytes())?;
-        let args = bunker::ConfigureArgs {
-            vault_index: 0,
-            max_message_age_seconds: maximum.seconds(),
-            issued_at: window.issued_at(),
-            expires_at: window.expires_at(),
-            envelope: Vec::new(),
-            signature: bunker::OwnerSignatureArgs { kind: OWNER_ML_DSA_44, bytes: &signature },
-        };
-        let accounts = vec![
-            AccountMeta::new(self.bunker_address(), false),
-            AccountMeta::new_readonly(self.vault_address(), false),
-            self.key_meta(),
-        ];
-
-        Ok(Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Configure { args }.data() })
-    }
-
-    /// The owner's signed scope that adds the transfer interface and moves to the scoped mode.
-    fn scope(&self) -> Tested<Instruction> {
-        let window = self.window()?;
-        let add = [ScopeRule::parse(TRANSFER).map_err(debug)?];
-        let edit = ScopeEdit { add: &add, remove: &[], mode: ScopeMode::Scoped };
-        let rent = |entries| self.svm.minimum_balance_for_rent_exemption(bunker_account_len(entries).unwrap_or(0));
-        let effect = ScopeEffect { entries_after: 1, rent: ScopeRent::between(rent(0), rent(1)) };
-        let text = bunker_scope_text("mainnet", &self.vault(), &edit, effect, &self.nonces()?.epoch_nonce(), window);
-        let signature = self.owner.sign(text.as_bytes())?;
-        let args = bunker::ScopeArgs {
-            vault_index: 0,
-            add: vec![TRANSFER.to_owned()],
-            remove: Vec::new(),
-            mode: ScopeMode::Scoped.get(),
-            issued_at: window.issued_at(),
-            expires_at: window.expires_at(),
-            envelope: Vec::new(),
-            signature: bunker::OwnerSignatureArgs { kind: OWNER_ML_DSA_44, bytes: &signature },
-        };
-        let accounts = vec![
-            AccountMeta::new(self.bunker_address(), false),
-            AccountMeta::new(self.vault_address(), false),
-            AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
-            self.key_meta(),
-        ];
-
-        Ok(Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Scope { args }.data() })
-    }
-
     /// Sends `instructions` in one v1 transaction that the relayer pays and signs. A failure is the
     /// bunker's error code, or `None` for an error of another kind.
     fn send(&mut self, instructions: &[Instruction]) -> Result<Landed, Option<u32>> {
@@ -357,37 +295,6 @@ fn a_registered_key_signs_a_cancel() -> Tested {
         "MEASURE Ed25519 open: {:?} CU in the bunker, {} CU in all, {} B as v1",
         ed25519_opened.bunker_compute_units, ed25519_opened.compute_units, ed25519_opened.v1_size
     );
-
-    Ok(())
-}
-
-#[test]
-fn a_signed_configuration_changes_the_lifetime() -> Tested {
-    let mut bunker = Bunker::opened(42)?;
-    let before = bunker.nonces()?;
-    let configure = bunker.configure()?;
-    bunker.send(std::slice::from_ref(&configure)).map_err(debug)?;
-
-    let account = bunker.svm.get_account(&bunker.bunker_address()).ok_or("no bunker")?;
-    let stored = sdp_intents_bunker_text::BunkerAccount::parse(&account.data).map_err(debug)?;
-    assert_eq!(stored.maximum().seconds(), 86_400);
-    assert_ne!(bunker.nonces()?.epoch, before.epoch);
-    assert_eq!(bunker.send(&[configure]).err(), Some(Some(WRONG_SIGNATURE)));
-
-    Ok(())
-}
-
-#[test]
-fn a_signed_scope_adds_its_entry() -> Tested {
-    let mut bunker = Bunker::opened(42)?;
-    let scope = bunker.scope()?;
-    bunker.send(std::slice::from_ref(&scope)).map_err(debug)?;
-
-    let data = bunker.svm.get_account(&bunker.bunker_address()).ok_or("no bunker")?.data;
-    let stored = StoredScope::parse(&data).ok_or("the scope does not parse")?;
-    assert_eq!(stored.mode, ScopeMode::Scoped);
-    assert_eq!(stored.entries.iter().map(|entry| entry.name()).collect::<Vec<_>>(), [Some(TRANSFER)]);
-    assert_eq!(bunker.send(&[scope]).err(), Some(Some(WRONG_SIGNATURE)));
 
     Ok(())
 }

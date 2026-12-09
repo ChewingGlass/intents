@@ -1,9 +1,15 @@
+mod add_vault;
 mod cancel;
 mod configure;
-mod scope;
+mod narrow_scope;
+mod set_owner;
+mod widen_scope;
+pub use add_vault::*;
 pub use cancel::*;
 pub use configure::*;
-pub use scope::*;
+pub use narrow_scope::*;
+pub use set_owner::*;
+pub use widen_scope::*;
 pub mod execute;
 pub mod open;
 pub mod register_key;

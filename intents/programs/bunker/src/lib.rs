@@ -5,6 +5,7 @@
 //! Texts on different lanes land in any order. A signed cancel stops one lane's texts or all of them.
 //! A text that changes the vault's own book moves every lane, because a text prints the book's labels.
 //! The vault executes the checked instructions. The registry checks the postconditions.
+//! The owner changes the bunker itself through admin intents that a vault signs (`admin.rs`).
 
 #![cfg_attr(not(feature = "idl-build"), no_std)]
 
@@ -12,17 +13,20 @@ extern crate alloc;
 
 use anchor_lang::prelude::*;
 
+mod admin;
 mod compact;
 mod error;
 mod execution;
 mod fee;
 mod instructions;
 mod own_book;
+mod own_call;
 mod owner_signature;
 mod policy;
 #[cfg(kani)]
 mod proofs;
 mod scope_check;
+mod scope_entries;
 mod signature_source;
 mod state;
 
@@ -50,12 +54,24 @@ pub const CLUSTER: &str = "mainnet";
 pub mod bunker {
     use super::*;
 
-    pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs<'_>) -> Result<()> {
+    pub fn set_owner(ctx: &mut Context<SetOwner>, args: SetOwnerArgs) -> Result<()> {
+        SetOwner::handler(ctx, &args)
+    }
+
+    pub fn configure(ctx: &mut Context<Configure>, args: ConfigureArgs) -> Result<()> {
         Configure::handler(ctx, &args)
     }
 
-    pub fn scope(ctx: &mut Context<Scope>, args: ScopeArgs<'_>) -> Result<()> {
-        Scope::handler(ctx, &args)
+    pub fn widen_scope(ctx: &mut Context<WidenScope>, args: WidenScopeArgs) -> Result<()> {
+        WidenScope::handler(ctx, &args)
+    }
+
+    pub fn narrow_scope(ctx: &mut Context<NarrowScope>, args: NarrowScopeArgs) -> Result<()> {
+        NarrowScope::handler(ctx, &args)
+    }
+
+    pub fn add_vault(ctx: &mut Context<AddVault>, args: AddVaultArgs) -> Result<()> {
+        AddVault::handler(ctx, &args)
     }
 
     pub fn cancel(ctx: &mut Context<Cancel>, args: CancelArgs<'_>) -> Result<()> {

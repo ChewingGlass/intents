@@ -8,9 +8,12 @@ use std::path::{Path, PathBuf};
 
 /// Each instruction of the program. A new one must not close or shrink a bunker account to zero.
 /// If it does, the open text needs a nonce first.
-const INSTRUCTIONS: [&str; 8] = [
+const INSTRUCTIONS: [&str; 11] = [
+    "set_owner",
     "configure",
-    "scope",
+    "widen_scope",
+    "narrow_scope",
+    "add_vault",
     "cancel",
     "open",
     "register_key",
@@ -22,17 +25,22 @@ const INSTRUCTIONS: [&str; 8] = [
 /// The calls that change an account's length or move it to another owner.
 const ACCOUNT_CHANGES: [&str; 6] = ["close", "realloc", "resize", "assign", "set_lamports", "truncate"];
 
-/// Each call of [`ACCOUNT_CHANGES`] in the program, by file. `scope` sets the bunker to its
-/// capacity, which holds the fixed part. `register_key` and `open` grow the key account. `execute` and
+/// Each call of [`ACCOUNT_CHANGES`] in the program, by file. `widen_scope` and `narrow_scope` set the
+/// bunker to the capacity of its entries, which holds the fixed part. `register_key` and `open` grow
+/// the key account, and `set_owner` grows the new owner's key account and shrinks the old one's by
+/// one list entry, never below its fixed part. `execute` and
 /// `close_signature_buffer` close only a signature buffer, through `signature_source::close`. The
 /// buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a buffer is never a bunker.
-const KNOWN_CHANGES: [(&str, &str); 10] = [
+const KNOWN_CHANGES: [(&str, &str); 13] = [
     ("instructions/execute.rs", "close"),
     ("instructions/open.rs", "realloc_account"),
     ("instructions/register_key.rs", "realloc_account"),
-    ("instructions/scope.rs", "resize_to_capacity"),
+    ("instructions/set_owner.rs", "realloc_account"),
+    ("instructions/set_owner.rs", "realloc_account"),
     ("instructions/signature_buffer.rs", "close"),
     ("lib.rs", "close_signature_buffer"),
+    ("scope_entries.rs", "resize_to_capacity"),
+    ("scope_entries.rs", "resize_to_capacity"),
     ("signature_source.rs", "close"),
     ("signature_source.rs", "set_lamports"),
     ("signature_source.rs", "set_lamports"),

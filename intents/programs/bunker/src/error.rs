@@ -18,15 +18,15 @@ pub enum BunkerError {
     WrongVersion,
     #[msg("The intent runs an implementation that no entry of the vault's scope permits")]
     OutOfScope,
-    #[msg("The scope's mode does not allow this change")]
-    ScopeLocked,
+    #[msg("A widening names a mode that runs fewer intents, or a narrowing one that runs more")]
+    WrongScopeDirection,
     #[msg("A scope name is not a canonical org:, interface: or impl: rule")]
     BadScopeName,
     #[msg("A scope name is longer than the 94 bytes that an entry holds")]
     ScopeNameTooLong,
-    #[msg("The text adds an entry that the scope holds, removes one that it does not hold, or names one twice")]
+    #[msg("The change adds an entry that the scope holds, removes one that it does not hold, or names one twice")]
     ScopeEntryConflict,
-    #[msg("The scope text changes nothing")]
+    #[msg("The scope change adds or removes no entry and keeps the mode")]
     NoScopeChange,
     #[msg("The off-chain message header is not one that the spec defines, does not name the owner, or does not fit the text")]
     BadEnvelope,
@@ -38,4 +38,10 @@ pub enum BunkerError {
     UnknownOwnerKind,
     #[msg("The signature buffer is missing, is not the writer's buffer for this bunker, or is named beside a signature in the args")]
     WrongSignatureBuffer,
+    #[msg("The new owner is the bunker's owner")]
+    NoOwnerChange,
+    #[msg("The new maximum message lifetime is the bunker's maximum")]
+    NoSettingsChange,
+    #[msg("The vault's wallet lookup exists")]
+    VaultExists,
 }

@@ -1,8 +1,9 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, Lane, LaneNonce};
-use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy};
+use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy, Step, Steps};
 use sdp_intents_spec::Address as SpecAddress;
 
+use crate::admin::ADMIN_CALLS;
 use crate::fee::RelayPayment;
 use crate::own_book::BookBeforeSpan;
 use crate::owner_signature::{self, signed_form, OwnerSignatureArgs};
@@ -60,13 +61,25 @@ impl Execution<'_> {
 
         let signature_hash = signature.hash();
         self.bunker.set_lane(nonce.lane, nonce.next(&signature_hash));
-        begun.run()?;
+        self.run_steps(begun.steps(&ADMIN_CALLS)?)?;
 
         if book.changed()? {
             self.bunker.move_every_lane(&signature_hash);
         }
 
         Ok(())
+    }
+
+    /// Runs the intent's instructions. Each admin call goes back to the bunker, which invokes it as
+    /// the vault. No reference into the bunker's account lives across a call, because a call can
+    /// resize the account.
+    fn run_steps(&mut self, mut steps: Steps<'_>) -> Result<()> {
+        loop {
+            match steps.advance()? {
+                Step::Own(call) => crate::own_call::invoke(self.bunker, self.vault, call)?,
+                Step::Ended(_) => return Ok(()),
+            }
+        }
     }
 
     /// The nonce of the text's lane, when it is the one that the text names. A text whose lane

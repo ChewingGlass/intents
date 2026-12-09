@@ -83,7 +83,7 @@ pub const RELAY_SHAPES: [RelayShape; 5] = [
     RelayShape { program: BUNKER_PROGRAM, steps: &[&["open"], &["execute"]] },
     RelayShape {
         program: BUNKER_PROGRAM,
-        steps: &[&["configure", "cancel", "scope", "execute", "write_signature_buffer", "close_signature_buffer"]],
+        steps: &[&["cancel", "execute", "write_signature_buffer", "close_signature_buffer"]],
     },
     RelayShape { program: BUNKER_PROGRAM, steps: &[&["register_key"], &["register_key"], &["register_key"]] },
     RelayShape {
