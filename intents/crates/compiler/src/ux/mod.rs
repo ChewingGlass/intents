@@ -2,15 +2,16 @@
 //! that writes its own definitions cannot publish a command that a person cannot type or read.
 //!
 //! The rules read the source JSON, not the compiled bytes, because a finding names the field to fix
-//! and one rule reads a field that is not on the wire: `unranked`. Each rule reads
-//! one document and the read interfaces and organization that it names:
+//! and some rules read fields that are not on the wire: `examples` and `unranked`. Each rule reads
+//! one document, the read interfaces that it names, and the other actions of the tree:
 //!
 //! - text: every `applies` check has a `message`, and no display or message holds a raw address, an
 //!   input key, or doubled punctuation;
 //! - units: every amount takes its unit from a mint that the wallet knows before it plans;
 //! - bounds: a bound that a quote fills has a unit, and the interface ranks one, or says why not;
-//! - grammar: no two approved actions of one organization read one command, and no filler word of a
-//!   display starts the words of an option.
+//! - grammar: no two approved actions read one command, and no filler word of a display starts the
+//!   words of an option;
+//! - examples: each approved action has examples, and each example renders its sentence.
 //!
 //! The compiler checks the rest of what a command needs: a display names every required input, and
 //! an implementation's message prints every input that it declares. The caller sets the level of
@@ -18,6 +19,7 @@
 //! published document.
 
 mod bounds;
+mod examples;
 mod grammar;
 mod model;
 mod text;
@@ -74,6 +76,7 @@ impl<'v> Tree<'v> {
             bounds::findings(interface),
             ambiguous.findings(interface.id),
             phrase.as_ref().map(grammar::filler_findings).unwrap_or_default(),
+            examples::findings(interface),
         ]
         .into_iter()
         .flatten()

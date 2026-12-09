@@ -41,5 +41,8 @@
         "from": "{inputs.member}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "3", "seconds": "3600"}, "sentence": "Propose time lock of 3600 seconds for Team"}
   ]
 }

@@ -39,5 +39,8 @@
         "from": "{inputs.member}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "2"}, "outputs": {"change": "set threshold to 2"}, "sentence": "Execute change 2 of Team: set threshold to 2"}
   ]
 }

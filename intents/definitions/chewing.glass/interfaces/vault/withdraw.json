@@ -40,5 +40,8 @@
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.shareMint}", "max": "{inputs.shares}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.asset}", "min": "{inputs.minAmount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"vault": "Kamino Lend USDC", "asset": "USDC", "shares": "5", "minAmount": "5.1"}, "outputs": {"shareMint": "Kamino USDC shares"}, "sentence": "Withdraw 5 shares from Kamino Lend USDC for at least 5.1 USDC"}
   ]
 }

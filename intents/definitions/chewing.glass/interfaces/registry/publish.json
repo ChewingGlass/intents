@@ -45,5 +45,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"buffer": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"}, "outputs": {"document": "chewing.glass/token.transfer@1.2.0"}, "sentence": "Publish chewing.glass/token.transfer@1.2.0 from CSif…hTC9"}
   ]
 }

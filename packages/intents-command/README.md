@@ -93,3 +93,13 @@ shows fails the walk too.
 
 The live mode reads the service at `TYPING_SERVICE` (default `http://127.0.0.1:8790`), the RPC at
 `TYPING_RPC`, and the vault at `TYPING_VAULT`. It sends no transaction and asks for no plan.
+
+### Generated walks
+
+`examples.test.ts` walks each example of an interface in `intents/definitions` (its `examples`).
+The command comes from the display: the verb, the fillers, each value in its slot, then each bound
+and each optional input by its words. The walk types each word and pastes each address, and rests
+after each word. `stub.ts` answers as the service would, from the example, over the saved world, so
+the walks need no network, and `--live` does not change them. A walk holds the command to every
+verdict. The command must also read as its own action, each value must land in its slot, and each
+amount must reach the intent. `KNOWN` lists the failures that a known issue explains.

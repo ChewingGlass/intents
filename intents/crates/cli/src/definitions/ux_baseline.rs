@@ -71,15 +71,23 @@ pub fn ux_reports<'t>(tree: &'t Tree, failed: &[PathBuf], level: UxLevel) -> UxR
     let held_codes = baseline.as_ref().ok();
 
     let mut reports = Vec::new();
-    let mut found: BTreeMap<String, Vec<&'static str>> = BTreeMap::new();
+    let mut found: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     let mut held = 0usize;
 
     for (definition, findings) in tree.definitions.iter().zip(ux_findings(&texts)) {
-        if failed.contains(&definition.path) || findings.is_empty() {
+        let key = document_key(&definition.text).unwrap_or_default();
+
+        // A document that does not compile shows no UX finding, so its entry is not stale yet.
+        if failed.contains(&definition.path) {
+            let codes = held_codes.and_then(|baseline| baseline.get(&key)).into_iter().flatten();
+            found.entry(key).or_default().extend(codes.map(String::as_str));
             continue;
         }
 
-        let key = document_key(&definition.text).unwrap_or_default();
+        if findings.is_empty() {
+            continue;
+        }
+
         let allowed = held_codes.and_then(|baseline| baseline.get(&key));
         let (kept, blocking): (Vec<Diagnostic>, Vec<Diagnostic>) = findings
             .into_iter()
@@ -95,9 +103,9 @@ pub fn ux_reports<'t>(tree: &'t Tree, failed: &[PathBuf], level: UxLevel) -> UxR
     }
 
     if let Some(file) = &tree.ux_baseline {
-        let report = match baseline {
-            Ok(baseline) => Report { diagnostics: stale_entries(&baseline, &found), syntax: None },
-            Err(report) => report,
+        let report = match &baseline {
+            Ok(baseline) => Report { diagnostics: stale_entries(baseline, &found), syntax: None },
+            Err(report) => report.clone(),
         };
 
         if !report.is_empty() && level == UxLevel::Baseline {

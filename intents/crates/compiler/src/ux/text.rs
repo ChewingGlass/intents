@@ -35,7 +35,7 @@ fn literal(template: &str) -> String {
 }
 
 /// Whether `word` is base58 that decodes to 32 bytes.
-fn is_address(word: &str) -> bool {
+pub(super) fn is_address(word: &str) -> bool {
     (32..=44).contains(&word.len()) && bs58::decode(word).into_vec().is_ok_and(|bytes| bytes.len() == 32)
 }
 

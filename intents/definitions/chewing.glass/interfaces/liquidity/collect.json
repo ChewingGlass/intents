@@ -29,5 +29,8 @@
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenB}", "min": "{inputs.minB}" } },
     { "noOutflow": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8", "tokenA": "SOL", "tokenB": "devUSDC", "minA": "0.001", "minB": "0.02"}, "sentence": "Collect fees and rewards of E9Ns…x9G8, at least 0.001 SOL and 0.02 devUSDC in fees"}
   ]
 }

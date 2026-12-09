@@ -29,7 +29,8 @@ const ASSETS = import.meta.glob("../../../../intents/devnet/labels/assets.json",
 
 const ArrayType = z.object({ array: z.string() });
 const Bound = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
-const Definition = z.object({
+/// An interface file of `intents/definitions`, with the fields that the registry serves.
+export const InterfaceFile = z.object({
   id: z.string(),
   version: z.string(),
   read: z.literal(true).exactOptional(),
@@ -49,6 +50,7 @@ const Definition = z.object({
       from: z.string().exactOptional(),
       default: Bound.exactOptional(),
       new: z.literal(true).exactOptional(),
+      rank: z.enum(["higher", "lower"]).exactOptional(),
       display: z
         .object({
           amount: z
@@ -95,7 +97,7 @@ const List = z.object({
 
 export const DEFINITIONS: ReadonlyMap<string, InterfaceDefinition> = new Map(
   Object.values(INTERFACES).map((file) => {
-    const definition = Definition.parse(file);
+    const definition = InterfaceFile.parse(file);
     return [definition.id, definition];
   })
 );

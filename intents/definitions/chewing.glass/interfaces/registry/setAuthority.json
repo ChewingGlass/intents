@@ -50,5 +50,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"document": "chewing.glass/token.transfer", "role": "approval", "newAuthority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Set the authority approval of chewing.glass/token.transfer"}
   ]
 }

@@ -32,6 +32,8 @@ import {
 export type Keystroke =
   /** Typed character by character. The person rests after each space and at the end. */
   | { type: string }
+  /** Pasted at once, as a person pastes an address. */
+  | { paste: string }
   /** A click on the row whose word or label starts with the text. */
   | { pick: string }
   | { tab: true };
@@ -103,6 +105,15 @@ class Walker {
   async press(keystroke: Keystroke) {
     if ("type" in keystroke) {
       for (const character of keystroke.type) await this.typeCharacter(character);
+      return;
+    }
+
+    if ("paste" in keystroke) {
+      this.place({
+        text: this.text.slice(0, this.caret) + keystroke.paste + this.text.slice(this.caret),
+        caret: this.caret + keystroke.paste.length,
+      });
+      await this.observe("paste", false);
       return;
     }
 

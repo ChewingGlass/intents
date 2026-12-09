@@ -22,5 +22,8 @@
   "postConditions": [
     { "noDelegate": { "from": "{inputs.owner}", "mint": "{outputs.escrowMint}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"vault": "Kamino Lend USDC"}, "outputs": {"request": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"}, "sentence": "Cancel withdrawal request CSif…hTC9 of Kamino Lend USDC"}
   ]
 }

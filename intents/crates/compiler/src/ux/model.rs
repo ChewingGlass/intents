@@ -115,15 +115,18 @@ impl<'v> Interface<'v> {
         })
     }
 
-    pub fn organization(&self) -> &'v str {
-        self.id.split('/').next().unwrap_or_default()
-    }
-
     /// Whether the registry offers the interface: its `index` approves an implementation.
     pub fn approved(&self) -> bool {
         self.value.pointer("/index/approvals").and_then(Value::as_object).is_some_and(|approvals| {
             approvals.values().any(|versions| versions.as_array().is_some_and(|versions| !versions.is_empty()))
         })
+    }
+
+    /// The ids of the implementations that the `index` approves.
+    pub fn approvals(&self) -> Vec<&'v str> {
+        let approvals = self.value.pointer("/index/approvals").and_then(Value::as_object);
+
+        approvals.into_iter().flatten().map(|(id, _)| id.as_str()).collect()
     }
 
     /// An action that the person types: it writes, and the registry offers it.

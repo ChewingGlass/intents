@@ -114,14 +114,12 @@ impl Phrase {
         Some(Self { verb, steps: steps(rest), options: options(interface, tree, &named) })
     }
 
-    /// The command without its values: the verb, the fillers, and a `_` for each slot.
-    fn skeleton(&self) -> String {
-        let steps = self.steps.iter().map(|step| match step {
-            Step::Word(word) => word.as_str(),
-            Step::Slot { .. } => "_",
-        });
+    /// The verb and the number of slots. The parse skips a filler that the person leaves out, so two
+    /// actions with one verb and as many slots can read one command.
+    fn shape(&self) -> (String, usize) {
+        let slots = self.steps.iter().filter(|step| matches!(step, Step::Slot { .. })).count();
 
-        self.verb.iter().map(String::as_str).chain(steps).collect::<Vec<_>>().join(" ")
+        (self.verb.join(" "), slots)
     }
 }
 
@@ -203,16 +201,16 @@ fn options(interface: &Interface<'_>, tree: &Tree<'_>, named: &[&str]) -> Vec<Ve
     inputs.chain(read_inputs).map(name_words).chain([vec![VIA.to_owned()]]).collect()
 }
 
-/// The actions of each organization and scope whose commands read alike, by id.
+/// The actions of each scope whose commands read alike, by id. A wallet can offer the actions of
+/// several organizations at once, so the check spans every organization.
 pub(super) struct Ambiguous<'v>(HashMap<&'v str, Vec<&'v str>>);
 
 pub(super) fn ambiguous_verbs<'v>(tree: &Tree<'v>) -> Ambiguous<'v> {
-    let mut groups: HashMap<(&str, bool, String), Vec<&str>> = HashMap::new();
+    let mut groups: HashMap<(bool, (String, usize)), Vec<&str>> = HashMap::new();
 
     for interface in tree.interfaces.values().filter(|interface| interface.is_action()) {
         if let Some(phrase) = Phrase::of(interface, tree) {
-            let key = (interface.organization(), interface.in_multisig_scope(), phrase.skeleton());
-            groups.entry(key).or_default().push(interface.id);
+            groups.entry((interface.in_multisig_scope(), phrase.shape())).or_default().push(interface.id);
         }
     }
 
@@ -229,9 +227,12 @@ impl Ambiguous<'_> {
         let mut others = others.clone();
         others.sort_unstable();
 
-        let message = format!("a command of this display also reads as {}", others.join(", "));
+        let message = format!(
+            "a command of this display also reads as {}, which has the same verb and as many values",
+            others.join(", ")
+        );
         vec![Diagnostic::new(Code::AmbiguousVerb, "/display", message).help(
-            "start the display with other words, or place the words that differ before the last input: \
+            "start the display with other words: the parse skips a filler word that the person leaves out, and \
              the words after the last input are not part of the command",
         )]
     }

@@ -36,5 +36,8 @@
         "from": "{inputs.member}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "1"}, "sentence": "Reject transaction 1 of Team"}
   ]
 }

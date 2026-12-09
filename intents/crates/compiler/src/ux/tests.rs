@@ -147,7 +147,7 @@ fn a_quoted_bound_has_a_unit_and_a_rank() {
 }
 
 #[test]
-fn two_actions_of_one_organization_do_not_read_one_command() {
+fn two_actions_do_not_read_one_command() {
     let claim = |id: &str, display: &str| {
         json!({
             "kind": "interface",
@@ -169,7 +169,11 @@ fn two_actions_of_one_organization_do_not_read_one_command() {
     assert_eq!(codes(mining.clone(), &[apart]), []);
 
     let elsewhere = claim("other/stake.claim", "Claim {inputs.mint} of staking yield");
-    assert_eq!(codes(mining, &[elsewhere]), []);
+    assert_eq!(codes(mining.clone(), &[elsewhere]), [Code::AmbiguousVerb]);
+
+    let mut more = claim("acme/stake.claim", "Claim {inputs.mint} for {inputs.to}");
+    more["inputs"].as_array_mut().unwrap().push(json!({ "name": "to", "type": "address" }));
+    assert_eq!(codes(mining, &[more]), []);
 }
 
 #[test]
@@ -177,4 +181,26 @@ fn a_filler_word_does_not_start_an_option() {
     let interface = set(swap(), "/inputs/5/name", json!("forPool"));
 
     assert_eq!(codes(interface, &[quote()]), [Code::FillerCollision]);
+}
+
+#[test]
+fn an_action_has_examples_that_render_its_sentence() {
+    assert_eq!(codes(without(swap(), "", "examples"), &[quote()]), [Code::MissingExamples]);
+    assert_eq!(codes(set(swap(), "/examples", json!([])), &[quote()]), [Code::MissingExamples]);
+
+    let wrong_sentence = set(swap(), "/examples/0/sentence", json!("Swap 1 SOL for USDC"));
+    assert_eq!(codes(wrong_sentence, &[quote()]), [Code::WrongExample]);
+
+    let no_bound = without(swap(), "/examples/0/inputs", "minOut");
+    assert!(codes(no_bound, &[quote()]).contains(&Code::WrongExample));
+
+    let mut unknown = swap();
+    unknown.pointer_mut("/examples/0/inputs").unwrap().as_object_mut().unwrap().insert("price".into(), json!("1"));
+    assert!(codes(unknown, &[quote()]).contains(&Code::WrongExample));
+
+    let address = set(swap(), "/examples/0/inputs/buy", json!("9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"));
+    let address = set(address, "/examples/0/sentence", json!("Swap 1 SOL for 9WzD…AWWM, receiving at least 9.5"));
+    assert_eq!(codes(address, &[quote()]), []);
+
+    assert_eq!(codes(with(quote(), "examples", json!([])), &[swap()]), [Code::WrongExample]);
 }

@@ -35,5 +35,8 @@
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenB}", "max": "{inputs.maxB}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.position}", "min": "{inputs.minPositionTokens}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"pool": "Orca SOL/devUSDC", "tokenA": "SOL", "tokenB": "devUSDC", "maxA": "0.1", "maxB": "2", "lowerPrice": "10", "upperPrice": "30", "minPositionTokens": "1000"}, "sentence": "Open liquidity position in Orca SOL/devUSDC with at most 0.1 SOL and 2 devUSDC, priced from 10 to 30"}
   ]
 }

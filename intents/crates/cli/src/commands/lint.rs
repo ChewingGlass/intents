@@ -380,14 +380,30 @@ mod tests {
     const SYSTEM_TRANSFER: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/system/token/transfer.json");
 
+    /// A baseline that holds every UX finding of `definitions`, so that a test sees only the others.
+    fn held(definitions: &[Definition]) -> crate::tree::UxBaselineFile {
+        let texts: Vec<&str> = definitions.iter().map(|definition| definition.text.as_str()).collect();
+        let entries =
+            definitions.iter().zip(sdp_intents_compiler::ux_findings(&texts)).filter_map(|(definition, found)| {
+                let value: Value = serde_json::from_str(&definition.text).ok()?;
+                let key = format!("{}@{}", value.get("id")?.as_str()?, value.get("version")?.as_str()?);
+                let codes: Vec<&str> = found.iter().map(|finding| finding.code.as_str()).collect();
+
+                (!codes.is_empty()).then(|| (key, serde_json::json!(codes)))
+            });
+        let text = Value::Object(entries.collect()).to_string();
+
+        crate::tree::UxBaselineFile { path: PathBuf::from("ux-baseline.json"), text }
+    }
+
     fn tree(definitions: Vec<Definition>) -> Tree {
         Tree {
+            ux_baseline: Some(held(&definitions)),
             definitions,
             indexes: Vec::new(),
             organizations: Vec::new(),
             labels: Vec::new(),
             strays: Vec::new(),
-            ux_baseline: None,
             index_problems: Vec::new(),
         }
     }

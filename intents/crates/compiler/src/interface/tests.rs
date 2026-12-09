@@ -363,8 +363,12 @@ fn an_amount_display_names_a_mint_by_address() {
 }
 
 #[test]
-fn unranked_is_not_part_of_the_document() {
-    let annotated = edit(TOKEN_TRANSFER, r#""display": "Send"#, r#""unranked": "one route", "display": "Send"#);
+fn examples_and_unranked_are_not_part_of_the_document() {
+    let annotated = edit(
+        TOKEN_TRANSFER,
+        r#""display": "Send"#,
+        r#""examples": [{ "inputs": { "amount": "1" }, "sentence": "Send 1" }], "unranked": "one route", "display": "Send"#,
+    );
     let plain = compile_interface(TOKEN_TRANSFER, &publishers()).unwrap().bytes;
 
     assert_eq!(compile_interface(&annotated, &publishers()).unwrap().bytes, plain);

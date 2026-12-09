@@ -27,5 +27,8 @@
   "display": "Propose transaction {inputs.transaction} as number {inputs.transactionIndex} of {inputs.multisig}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.member}" } }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "3", "transaction": "send 0.001 SOL to vault 0"}, "sentence": "Propose transaction send 0.001 SOL to vault 0 as number 3 of Team"}
   ]
 }

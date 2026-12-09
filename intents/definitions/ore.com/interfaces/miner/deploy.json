@@ -22,5 +22,8 @@
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxSpend}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "0.01", "squares": ["3", "7"], "maxSpend": "0.02"}, "outputs": {"sol": "SOL"}, "sentence": "Deploy 0.01 SOL on each of ORE squares 3, 7, spending at most 0.02 SOL"}
   ]
 }

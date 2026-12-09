@@ -41,5 +41,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"interface": "chewing.glass/token.transfer", "implementation": "chewing.glass/system.token.transfer@1.0.2"}, "sentence": "Approve implementation chewing.glass/system.token.transfer@1.0.2 for chewing.glass/token.transfer"}
   ]
 }

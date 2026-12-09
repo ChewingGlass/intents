@@ -30,5 +30,8 @@
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.tokenB}", "min": "{inputs.minB}" } },
     { "noOutflow": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8", "shareBps": "5000", "tokenA": "SOL", "tokenB": "devUSDC", "minA": "0.05", "minB": "1"}, "sentence": "Reduce liquidity of E9Ns…x9G8 by 5000 bps for at least 0.05 SOL and 1 devUSDC"}
   ]
 }

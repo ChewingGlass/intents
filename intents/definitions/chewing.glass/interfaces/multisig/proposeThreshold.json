@@ -41,5 +41,8 @@
         "from": "{inputs.member}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "3", "threshold": "2"}, "sentence": "Propose threshold 2 for Team"}
   ]
 }
