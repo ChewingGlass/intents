@@ -26,11 +26,11 @@ const ORCA_ROUTE = "chewing.glass/orca.whirlpools.swap.route";
 const SECOND_ROUTE = "chewing.glass/test.second.route";
 const TO_SOL = "swap 1 usdc for sol";
 
-const POOL = {
+/// The second protocol's pool has no label kind, so only its route read fills it.
+const UNLISTED_POOL = {
   name: "pool",
   type: "address",
   optional: true,
-  labelKind: "pool",
   from: "{reads.route.outputs.pool}",
 } as const;
 
@@ -41,7 +41,7 @@ const SECOND: TestImplementation = {
   version: "1.0.0",
   implements: `${SWAP}@^2`,
   applies: [{ value: "{inputs.pool}", present: true }],
-  inputs: [POOL],
+  inputs: [UNLISTED_POOL],
   reads: {
     route: {
       implementation: `${SECOND_ROUTE}@^1`,
@@ -59,7 +59,7 @@ const WITH_SECOND: Offered = {
   ...OFFERED,
   implementations: new Map([
     ...OFFERED.implementations,
-    [SWAP, [...(OFFERED.implementations.get(SWAP) ?? []), { ...SECOND, inputs: [POOL] }]],
+    [SWAP, [...(OFFERED.implementations.get(SWAP) ?? []), { ...SECOND, inputs: [UNLISTED_POOL] }]],
     [
       ROUTE,
       [...(OFFERED.implementations.get(ROUTE) ?? []), { id: SECOND_ROUTE, version: "1.0.0" }],
@@ -159,5 +159,17 @@ describe("implementation inputs of token.swap 2.0.0", () => {
       ["test second", "0.0012"],
       ["orca whirlpools to sol", "0.0009"],
     ]);
+  });
+
+  it("takes the tier of the swap's build, so an Orca program build with a remote quote ranks with no margin", async () => {
+    serving(
+      { [ORCA_ROUTE]: USDC_POOL, [SECOND_ROUTE]: SECOND_POOL },
+      { [USDC_POOL]: "100001", [SECOND_POOL]: "100000" }
+    );
+    const fit = await routed(TO_SOL, WITH_SECOND);
+    if (fit.kind !== "route") throw new Error("no route");
+
+    expect(fit.values).toEqual({ "@via": "orca-whirlpools-to-sol", pool: "Orca SOL/USDC" });
+    expect(fit.options[0]?.tier).toBe(1);
   });
 });
