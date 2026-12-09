@@ -1,12 +1,15 @@
 //! `open` labels the vault `my vault` in the vault's own book, through the registry. Each book that
 //! the owner can make still lets a later open succeed, and only the missing entry is written.
 
+use anchor_lang::solana_program::instruction::AccountMeta;
 use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
-use bunker::{OpenArgs, OwnerSignatureArgs, BUNKER_SEED, OWNER_ED25519, VAULT_SEED};
+use bunker::{OpenArgs, OwnerSignatureArgs, OWNER_ED25519};
 use sdp_intents_bunker_text::offchain::{v1_wire, SignedForm};
+use sdp_intents_bunker_text::{owned_bunkers, owner_key_len, BunkerAccount};
+use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::labels::{
     KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_KINDS, OWN_BOOK_NAME_HASH, OWN_LABEL,
 };
@@ -14,7 +17,7 @@ use sdp_intents_spec::wire::PodU32;
 
 mod support;
 
-use support::{book, pda, REGISTRY};
+use support::{book, REGISTRY};
 
 const SOL: u64 = 1_000_000_000;
 const WRONG_SIGNATURE: u32 = 6002;
@@ -37,7 +40,11 @@ impl Opening {
     }
 
     fn vault(&self) -> Address {
-        pda(VAULT_SEED, &self.owner.pubkey())
+        support::vault_of(&self.owner.pubkey())
+    }
+
+    fn owner_key(&self) -> AccountMeta {
+        AccountMeta::new(support::owner_key(OWNER_ED25519, &self.owner.pubkey()), false)
     }
 
     fn open(&mut self) -> Tested {
@@ -53,14 +60,21 @@ impl Opening {
             signature: OwnerSignatureArgs { kind: OWNER_ED25519, bytes: signature },
         };
 
-        support::open_with(&self.payer.pubkey(), args, support::no_owner_key())
+        support::open_with(&self.payer.pubkey(), args, self.owner_key())
     }
 
     fn send(&mut self, instruction: Instruction) -> Tested {
+        let create_keys = support::create_keys(core::slice::from_ref(&instruction));
+
+        self.send_signed(instruction, &create_keys.iter().collect::<Vec<_>>())
+    }
+
+    /// Sends `instruction` signed by the payer and `signers`.
+    fn send_signed(&mut self, instruction: Instruction, signers: &[&Keypair]) -> Tested {
         let blockhash = self.svm.latest_blockhash();
         let message = Message::new_with_blockhash(&[instruction], Some(&self.payer.pubkey()), &blockhash);
-        let transaction =
-            VersionedTransaction::try_new(VersionedMessage::Legacy(message), &[&self.payer]).map_err(debug)?;
+        let signers: Vec<&Keypair> = core::iter::once(&self.payer).chain(signers.iter().copied()).collect();
+        let transaction = VersionedTransaction::try_new(VersionedMessage::Legacy(message), &signers).map_err(debug)?;
         self.svm.send_transaction(transaction).map_err(|failed| format!("{:?}", failed.err))?;
         self.svm.expire_blockhash();
 
@@ -162,7 +176,7 @@ fn a_reopen_leaves_the_book_as_it_is() -> Tested {
 
     opening
         .svm
-        .set_account(pda(BUNKER_SEED, &opening.owner.pubkey()), solana_account::Account::default())
+        .set_account(support::bunker_of(&opening.owner.pubkey()), solana_account::Account::default())
         .map_err(debug)?;
     opening.open()?;
 
@@ -280,6 +294,63 @@ fn an_ed25519_owner_opens_with_an_offchain_message() -> Tested {
 
     opening.send(opening.signed_open(signature.as_ref(), envelope))?;
     assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+
+    Ok(())
+}
+
+/// One owner key opens two bunkers, each at the address of its own create key. Each bunker records
+/// its create key, and the owner's key account lists both bunkers in the order that they opened.
+#[test]
+fn one_owner_opens_two_bunkers() -> Tested {
+    let mut opening = Opening::new()?;
+    let owner = opening.owner.pubkey();
+    let second_key = Keypair::new();
+    opening.open()?;
+    let second = support::open_at(&opening.payer.pubkey(), &second_key.pubkey(), &opening.owner);
+    opening.send_signed(second, &[&second_key])?;
+
+    let first_bunker = support::bunker_of(&owner);
+    let second_bunker = support::bunker_at(&second_key.pubkey());
+    let create_keys = [support::create_key(&owner).pubkey(), second_key.pubkey()];
+    for (bunker, create_key) in [first_bunker, second_bunker].iter().zip(create_keys) {
+        let data = opening.svm.get_account(bunker).ok_or("no bunker")?.data;
+        let account = BunkerAccount::parse(&data).map_err(debug)?;
+        assert_eq!(account.owner().0, owner.to_bytes());
+        assert_eq!(account.create_key().0, create_key.to_bytes());
+    }
+
+    let key_account = opening.svm.get_account(&support::owner_key(OWNER_ED25519, &owner)).ok_or("no key account")?;
+    assert_eq!(key_account.owner, bunker::ID);
+    let listed = owned_bunkers(&key_account.data, OwnerKind::Ed25519).map_err(debug)?;
+    assert_eq!(listed, [spec(&first_bunker), spec(&second_bunker)]);
+    assert_eq!(key_account.data.len(), owner_key_len(OwnerKind::Ed25519, 2).ok_or("no length")?);
+    assert_eq!(key_account.lamports, opening.svm.minimum_balance_for_rent_exemption(key_account.data.len()));
+    let second_vault = support::vault_at(&second_bunker, 0);
+    assert_ne!(second_vault, opening.vault());
+    let second_book = opening.svm.get_account(&support::book_at(&second_vault)).ok_or("no second book")?;
+    let labels = Labels::parse(&second_book.data).map_err(debug)?;
+    assert_eq!(labels.header.owner, spec(&second_vault));
+
+    Ok(())
+}
+
+/// The create key must sign, so no one opens a bunker at the address of another's create key.
+#[test]
+fn an_open_needs_the_create_key_to_sign() -> Tested {
+    let mut opening = Opening::new()?;
+    let mut unsigned = support::open(&opening.payer.pubkey(), &opening.owner);
+    unsigned.accounts.get_mut(1).ok_or("no create key")?.is_signer = false;
+
+    let refused = opening.send_signed(unsigned, &[]).err().unwrap_or_default();
+    assert!(refused.contains("MissingRequiredSignature") || refused.contains("Custom("), "{refused}");
+    assert!(opening.svm.get_account(&support::bunker_of(&opening.owner.pubkey())).is_none());
+
+    let other_key = Keypair::new();
+    let mut elsewhere = support::open(&opening.payer.pubkey(), &opening.owner);
+    elsewhere.accounts.get_mut(1).ok_or("no create key")?.pubkey = other_key.pubkey();
+    assert!(opening.send_signed(elsewhere, &[&other_key]).is_err());
+
+    opening.open()?;
 
     Ok(())
 }

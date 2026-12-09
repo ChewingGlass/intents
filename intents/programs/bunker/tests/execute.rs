@@ -4,7 +4,6 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{Address, Id};
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
-use bunker::{BUNKER_SEED, VAULT_SEED};
 use sdp_intents_bunker_text::{bunker_cancel_text, BunkerNonces, CancelScope, Lane};
 
 mod owner_form;
@@ -28,13 +27,15 @@ impl Bunker {
         let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
         let accounts = vec![
             AccountMeta::new(self.relayer.pubkey(), true),
-            AccountMeta::new_readonly(self.pda(BUNKER_SEED), false),
+            AccountMeta::new_readonly(self.bunker_address(), false),
             AccountMeta::new_readonly(vault, false),
             AccountMeta::new(lookup, false),
             AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
         ];
 
-        self.send(Instruction { program_id: bunker::ID, accounts, data: discriminator("register_wallet").to_vec() })
+        let data = [&discriminator("register_wallet")[..], &[0]].concat();
+
+        self.send(Instruction { program_id: bunker::ID, accounts, data })
     }
 
     fn open() -> Tested<Self> {
@@ -55,15 +56,21 @@ impl Bunker {
         Ok(bunker)
     }
 
-    fn pda(&self, seed: &[u8]) -> Address {
-        support::pda(seed, &self.owner.pubkey())
+    fn bunker_address(&self) -> Address {
+        support::bunker_of(&self.owner.pubkey())
+    }
+
+    fn vault_address(&self) -> Address {
+        support::vault_of(&self.owner.pubkey())
     }
 
     fn send(&mut self, instruction: Instruction) -> Result<(), Option<u32>> {
         let blockhash = self.svm.latest_blockhash();
+        let create_keys = support::create_keys(core::slice::from_ref(&instruction));
+        let signers: Vec<&Keypair> = core::iter::once(&self.relayer).chain(&create_keys).collect();
         let message = Message::new_with_blockhash(&[instruction], Some(&self.relayer.pubkey()), &blockhash);
         let transaction =
-            VersionedTransaction::try_new(VersionedMessage::Legacy(message), &[&self.relayer]).map_err(|_| None)?;
+            VersionedTransaction::try_new(VersionedMessage::Legacy(message), &signers).map_err(|_| None)?;
         let sent = self.svm.send_transaction(transaction);
         self.svm.expire_blockhash();
 
@@ -72,19 +79,20 @@ impl Bunker {
 }
 
 #[test]
-fn the_lookup_records_only_the_canonical_vault_owner() -> Tested {
+fn the_lookup_records_the_bunker_of_the_canonical_vault() -> Tested {
     let mut bunker = Bunker::open()?;
     let wrong_vault = Address::new_unique();
     assert!(bunker.register_wallet(wrong_vault).is_err());
-    let vault = bunker.pda(VAULT_SEED);
+    let vault = bunker.vault_address();
     bunker.register_wallet(vault).map_err(debug)?;
     let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
     let account = bunker.svm.get_account(&lookup).ok_or("the lookup is absent")?;
     assert_eq!(account.owner, bunker::ID);
     assert_eq!(account.data.len(), 48);
     assert_eq!(account.data.get(8), Some(&1));
-    assert_eq!(account.data.get(9..41), Some(bunker.owner.pubkey().as_ref()));
-    assert_eq!(account.data.get(42..), Some([0; 6].as_slice()));
+    assert_eq!(account.data.get(9..41), Some(bunker.bunker_address().as_ref()));
+    assert_eq!(account.data.get(41), Some(&0));
+    assert_eq!(account.data.get(43..), Some([0; 5].as_slice()));
     assert!(bunker.register_wallet(vault).is_err());
 
     Ok(())
@@ -96,7 +104,7 @@ const LANES: core::ops::Range<usize> = 74..330;
 
 impl Bunker {
     fn nonces(&self) -> Tested<BunkerNonces> {
-        let account = self.svm.get_account(&self.pda(BUNKER_SEED)).ok_or("no bunker")?;
+        let account = self.svm.get_account(&self.bunker_address()).ok_or("no bunker")?;
         let epoch = *account.data.get(EPOCH).and_then(|bytes| bytes.first_chunk::<32>()).ok_or("no epoch")?;
         let lanes = account.data.get(LANES).ok_or("no lanes")?;
         let (chunks, _) = lanes.as_chunks::<32>();
@@ -116,16 +124,21 @@ impl Bunker {
             None => CancelScope::All(nonces.epoch_nonce()),
             Some(lane) => CancelScope::Lane(nonces.lane_nonce(Lane::try_from(lane).map_err(debug)?)),
         };
-        let vault = self.pda(VAULT_SEED);
+        let vault = self.vault_address();
         let text = bunker_cancel_text("mainnet", &sdp_intents_spec::Address(vault.to_bytes()), &scope);
         let signed = form.sign(signer, &text);
-        let args = bunker::CancelArgs { lane, envelope: signed.envelope, signature: ed25519(&signed.signature) };
+        let args = bunker::CancelArgs {
+            vault_index: 0,
+            lane,
+            envelope: signed.envelope,
+            signature: ed25519(&signed.signature),
+        };
 
         Ok(Instruction {
             program_id: bunker::ID,
             data: bunker::instruction::Cancel { args }.data(),
             accounts: vec![
-                AccountMeta::new(self.pda(BUNKER_SEED), false),
+                AccountMeta::new(self.bunker_address(), false),
                 AccountMeta::new_readonly(vault, false),
                 support::no_owner_key(),
             ],
@@ -160,7 +173,7 @@ fn a_lane_cancel_moves_only_that_lane() -> Tested {
     assert_ne!(after.lanes[3], before.lanes[3]);
     assert!((0..8).filter(|lane| *lane != 3).all(|lane| after.lanes[lane] == before.lanes[lane]));
     let mut past_the_lanes = bunker.cancel(Some(3), &bunker.owner)?;
-    let lane_byte = past_the_lanes.data.get_mut(9).ok_or("no lane")?;
+    let lane_byte = past_the_lanes.data.get_mut(10).ok_or("no lane")?;
     *lane_byte = 8;
     assert_eq!(bunker.send(past_the_lanes), Err(Some(6005)));
 
@@ -195,7 +208,7 @@ fn only_the_owner_can_cancel() -> Tested {
 fn a_signature_of_another_kind_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
     let mut other_kind = bunker.cancel(None, &bunker.owner)?;
-    let kind = other_kind.data.get_mut(13).ok_or("no kind")?;
+    let kind = other_kind.data.get_mut(14).ok_or("no kind")?;
     *kind = 1;
 
     assert_eq!(bunker.send(other_kind), Err(Some(6014)));
@@ -216,7 +229,7 @@ fn a_malleated_signature_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
     let signed = bunker.cancel(None, &bunker.owner)?;
     let mut malleated = signed.clone();
-    let s = malleated.data.get_mut(50..82).ok_or("no signature")?;
+    let s = malleated.data.get_mut(51..83).ok_or("no signature")?;
     let carry = s.iter_mut().zip(GROUP_ORDER).fold(0u16, |carry, (byte, order)| {
         let sum = u16::from(*byte) + u16::from(order) + carry;
         *byte = sum.to_le_bytes()[0];
@@ -247,7 +260,7 @@ fn open_seeds_the_epoch_with_the_newest_slot_hash() -> Tested {
         svm.set_account(SLOT_HASHES, account).map_err(debug)
     })?;
 
-    let address = sdp_intents_spec::Address(bunker.pda(BUNKER_SEED).to_bytes());
+    let address = sdp_intents_spec::Address(bunker.bunker_address().to_bytes());
     assert_eq!(bunker.nonces()?, BunkerNonces::opened(&address, &newest));
     assert_ne!(bunker.nonces()?, BunkerNonces::opened(&address, &[8; 32]));
 
@@ -278,12 +291,13 @@ impl Bunker {
         let nonce = self.nonces()?.epoch_nonce();
         let window = MessageWindow::new(now, now.checked_add(60).ok_or("time overflow")?, now, MessageAge::DEFAULT)
             .map_err(debug)?;
-        let vault = self.pda(VAULT_SEED);
+        let vault = self.vault_address();
         let maximum_age = MessageAge::try_from(maximum).map_err(debug)?;
         let text =
             bunker_settings_text("mainnet", &sdp_intents_spec::Address(vault.to_bytes()), &nonce, maximum_age, window);
         let signed = form.sign(signer, &text);
         let args = bunker::ConfigureArgs {
+            vault_index: 0,
             max_message_age_seconds: maximum,
             issued_at: now,
             expires_at: window.expires_at(),
@@ -295,7 +309,7 @@ impl Bunker {
             program_id: bunker::ID,
             data: bunker::instruction::Configure { args }.data(),
             accounts: vec![
-                AccountMeta::new(self.pda(BUNKER_SEED), false),
+                AccountMeta::new(self.bunker_address(), false),
                 AccountMeta::new_readonly(vault, false),
                 support::no_owner_key(),
             ],
@@ -329,7 +343,7 @@ fn only_the_owner_can_change_the_lifetime() -> Tested {
 fn the_signature_binds_the_new_lifetime() -> Tested {
     let mut bunker = Bunker::open()?;
     let mut instruction = bunker.configuration(86400, &bunker.owner)?;
-    instruction.data.get_mut(8..12).ok_or("no lifetime")?.copy_from_slice(&300u32.to_le_bytes());
+    instruction.data.get_mut(9..13).ok_or("no lifetime")?.copy_from_slice(&300u32.to_le_bytes());
     assert_eq!(bunker.send(instruction), Err(Some(6002)));
 
     Ok(())
@@ -341,7 +355,7 @@ fn the_signature_binds_the_new_lifetime() -> Tested {
 fn a_lifetime_under_the_floor_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
     let mut instruction = bunker.configuration(86400, &bunker.owner)?;
-    instruction.data.get_mut(8..12).ok_or("no lifetime")?.copy_from_slice(&60u32.to_le_bytes());
+    instruction.data.get_mut(9..13).ok_or("no lifetime")?.copy_from_slice(&60u32.to_le_bytes());
     assert_eq!(bunker.send(instruction), Err(Some(6003)));
 
     Ok(())
@@ -353,13 +367,52 @@ fn a_configuration_updates_the_bunker_and_cannot_replay() -> Tested {
     let mut bunker = Bunker::open()?;
     let instruction = bunker.configuration(86400, &bunker.owner)?;
     bunker.send(instruction.clone()).map_err(debug)?;
-    let account = bunker.svm.get_account(&bunker.pda(BUNKER_SEED)).ok_or("no bunker")?;
+    let account = bunker.svm.get_account(&bunker.bunker_address()).ok_or("no bunker")?;
     let stored = sdp_intents_bunker_text::BunkerAccount::parse(&account.data).map_err(debug)?;
     assert_eq!(stored.maximum().seconds(), 86400);
     let lookup =
-        Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, bunker.pda(VAULT_SEED).as_ref()], &bunker::ID).0;
+        Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, bunker.vault_address().as_ref()], &bunker::ID).0;
     assert!(bunker.svm.get_account(&lookup).is_none_or(|account| account.data.is_empty()));
     assert_eq!(bunker.send(instruction), Err(Some(6002)));
+
+    Ok(())
+}
+
+impl Bunker {
+    /// A cancel of every text, sent with the vault at `index`, over the text that names `signed_for`.
+    fn cancel_from(&self, index: u8, signed_for: &Address) -> Tested<Instruction> {
+        use anchor_lang::InstructionData;
+        let scope = CancelScope::All(self.nonces()?.epoch_nonce());
+        let text = bunker_cancel_text("mainnet", &sdp_intents_spec::Address(signed_for.to_bytes()), &scope);
+        let signature: [u8; 64] = self.owner.sign_message(text.as_bytes()).into();
+        let args =
+            bunker::CancelArgs { vault_index: index, lane: None, envelope: Vec::new(), signature: ed25519(&signature) };
+        let vault = support::vault_at(&self.bunker_address(), index);
+
+        Ok(Instruction {
+            program_id: bunker::ID,
+            data: bunker::instruction::Cancel { args }.data(),
+            accounts: vec![
+                AccountMeta::new(self.bunker_address(), false),
+                AccountMeta::new_readonly(vault, false),
+                support::no_owner_key(),
+            ],
+        })
+    }
+}
+
+/// A text names the address of one vault, so a text signed for vault 0 does not run from vault 1.
+/// The vault account must be the one that the index derives.
+#[test]
+fn a_text_signed_for_vault_0_is_refused_from_vault_1() -> Tested {
+    let mut bunker = Bunker::open()?;
+    let vault_1 = support::vault_at(&bunker.bunker_address(), 1);
+
+    assert_eq!(bunker.send(bunker.cancel_from(1, &bunker.vault_address())?), Err(Some(6002)));
+    let mut wrong_vault = bunker.cancel_from(1, &vault_1)?;
+    wrong_vault.accounts.get_mut(1).ok_or("no vault")?.pubkey = bunker.vault_address();
+    assert!(bunker.send(wrong_vault).is_err());
+    bunker.send(bunker.cancel_from(1, &vault_1)?).map_err(debug)?;
 
     Ok(())
 }

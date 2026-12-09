@@ -6,7 +6,6 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::{Address, Id, InstructionData};
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
-use bunker::{BUNKER_SEED, VAULT_SEED};
 use sdp_intents_bunker_text::{
     bunker_account_len, bunker_cancel_text, bunker_scope_text, organization_name_hash, BunkerNonces, CancelScope,
     MessageAge, MessageWindow, ScopeEdit, ScopeEffect, ScopeMode, ScopeRent, ScopeRule, StoredScope,
@@ -59,7 +58,7 @@ impl Bunker {
         let relayer = Keypair::new();
         svm.airdrop(&relayer.pubkey(), 10 * SOL).map_err(debug)?;
         let mut bunker = Self { svm, relayer, owner: Keypair::new() };
-        bunker.svm.airdrop(&bunker.pda(VAULT_SEED), 5 * SOL).map_err(debug)?;
+        bunker.svm.airdrop(&bunker.vault_address(), 5 * SOL).map_err(debug)?;
 
         let open = support::open(&bunker.relayer.pubkey(), &bunker.owner);
         bunker.send(open).map_err(debug)?;
@@ -67,16 +66,22 @@ impl Bunker {
         Ok(bunker)
     }
 
-    fn pda(&self, seed: &[u8]) -> Address {
-        support::pda(seed, &self.owner.pubkey())
+    fn bunker_address(&self) -> Address {
+        support::bunker_of(&self.owner.pubkey())
+    }
+
+    fn vault_address(&self) -> Address {
+        support::vault_of(&self.owner.pubkey())
     }
 
     fn send(&mut self, instruction: Instruction) -> Result<(), Option<u32>> {
         let budget = compute_budget(1_400_000);
         let blockhash = self.svm.latest_blockhash();
+        let create_keys = support::create_keys(core::slice::from_ref(&instruction));
+        let signers: Vec<&Keypair> = core::iter::once(&self.relayer).chain(&create_keys).collect();
         let message = Message::new_with_blockhash(&[budget, instruction], Some(&self.relayer.pubkey()), &blockhash);
         let transaction =
-            VersionedTransaction::try_new(VersionedMessage::Legacy(message), &[&self.relayer]).map_err(|_| None)?;
+            VersionedTransaction::try_new(VersionedMessage::Legacy(message), &signers).map_err(|_| None)?;
         let sent = self.svm.send_transaction(transaction);
         self.svm.expire_blockhash();
 
@@ -84,7 +89,7 @@ impl Bunker {
     }
 
     fn data(&self) -> Tested<Vec<u8>> {
-        Ok(self.svm.get_account(&self.pda(BUNKER_SEED)).ok_or("no bunker")?.data)
+        Ok(self.svm.get_account(&self.bunker_address()).ok_or("no bunker")?.data)
     }
 
     fn nonces(&self) -> Tested<BunkerNonces> {
@@ -119,6 +124,7 @@ impl Bunker {
         let text = self.text(change, window)?;
         let signed = form.sign(signer, &text);
         let args = bunker::ScopeArgs {
+            vault_index: 0,
             add: change.add.iter().map(|name| (*name).to_owned()).collect(),
             remove: change.remove.iter().map(|name| (*name).to_owned()).collect(),
             mode: change.mode.get(),
@@ -132,13 +138,13 @@ impl Bunker {
     }
 
     fn scope_instruction(&self, args: bunker::ScopeArgs<'_>) -> Instruction {
-        let vault = self.pda(VAULT_SEED);
+        let vault = self.vault_address();
 
         Instruction {
             program_id: bunker::ID,
             data: bunker::instruction::Scope { args }.data(),
             accounts: vec![
-                AccountMeta::new(self.pda(BUNKER_SEED), false),
+                AccountMeta::new(self.bunker_address(), false),
                 AccountMeta::new(vault, false),
                 AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
                 support::no_owner_key(),
@@ -151,7 +157,7 @@ impl Bunker {
         let (add, remove) = (rules(change.add)?, rules(change.remove)?);
         let before = self.entries()?.len();
         let after = before.saturating_add(add.len()).saturating_sub(remove.len());
-        let vault = sdp_intents_spec::Address(self.pda(VAULT_SEED).to_bytes());
+        let vault = sdp_intents_spec::Address(self.vault_address().to_bytes());
         let edit = ScopeEdit { add: &add, remove: &remove, mode: change.mode };
         let rent = ScopeRent::between(self.rent(before), self.rent(after));
 
@@ -317,16 +323,16 @@ fn frozen_refuses_everything_but_cancel() -> Tested {
     }
 
     let before = bunker.nonces()?;
-    let vault = sdp_intents_spec::Address(bunker.pda(VAULT_SEED).to_bytes());
+    let vault = sdp_intents_spec::Address(bunker.vault_address().to_bytes());
     let text = bunker_cancel_text("mainnet", &vault, &CancelScope::All(before.epoch_nonce()));
     let signature: [u8; 64] = bunker.owner.sign_message(text.as_bytes()).into();
-    let args = bunker::CancelArgs { lane: None, envelope: Vec::new(), signature: ed25519(&signature) };
+    let args = bunker::CancelArgs { vault_index: 0, lane: None, envelope: Vec::new(), signature: ed25519(&signature) };
     let cancel = Instruction {
         program_id: bunker::ID,
         data: bunker::instruction::Cancel { args }.data(),
         accounts: vec![
-            AccountMeta::new(bunker.pda(BUNKER_SEED), false),
-            AccountMeta::new_readonly(bunker.pda(VAULT_SEED), false),
+            AccountMeta::new(bunker.bunker_address(), false),
+            AccountMeta::new_readonly(bunker.vault_address(), false),
             support::no_owner_key(),
         ],
     };
@@ -349,6 +355,7 @@ fn a_bad_name_or_a_conflict_is_refused() -> Tested {
 
     let long = format!("org:{}", "a".repeat(91));
     let too_long = bunker.scope_instruction(bunker::ScopeArgs {
+        vault_index: 0,
         add: vec![long],
         remove: vec![],
         mode: ScopeMode::Scoped.get(),
@@ -394,7 +401,7 @@ fn an_expired_scope_text_is_refused() -> Tested {
 fn the_vault_pays_and_gets_back_the_rent_of_500_entries() -> Tested {
     let mut bunker = Bunker::open()?;
     let names: Vec<String> = (0..500).map(|index| format!("impl:chewing.glass/scope.test{index}@1.0.0")).collect();
-    let vault = bunker.pda(VAULT_SEED);
+    let vault = bunker.vault_address();
 
     for chunk in names.chunks(10) {
         let add: Vec<&str> = chunk.iter().map(String::as_str).collect();
@@ -424,7 +431,7 @@ impl Bunker {
     }
 
     fn rent_exempt_exactly(&self) -> Tested {
-        let account = self.svm.get_account(&self.pda(BUNKER_SEED)).ok_or("no bunker")?;
+        let account = self.svm.get_account(&self.bunker_address()).ok_or("no bunker")?;
         assert_eq!(account.lamports, self.svm.minimum_balance_for_rent_exemption(account.data.len()));
         assert_eq!(Some(account.data.len()), bunker_account_len(self.entries()?.len()));
 
@@ -436,7 +443,7 @@ impl Bunker {
 #[test]
 fn a_vault_that_cannot_pay_the_rent_changes_nothing() -> Tested {
     let mut bunker = Bunker::open()?;
-    let vault = bunker.pda(VAULT_SEED);
+    let vault = bunker.vault_address();
     let mut account = bunker.svm.get_account(&vault).ok_or("no vault")?;
     account.lamports = 1_000_000;
     bunker.svm.set_account(vault, account).map_err(debug)?;

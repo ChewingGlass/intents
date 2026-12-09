@@ -24,11 +24,12 @@ const INSTRUCTIONS: [&str; 9] = [
 const ACCOUNT_CHANGES: [&str; 6] = ["close", "realloc", "resize", "assign", "set_lamports", "truncate"];
 
 /// Each call of [`ACCOUNT_CHANGES`] in the program, by file. `scope` sets the bunker to its
-/// capacity, which holds the fixed part. `register_key` grows the key account. `execute` and
+/// capacity, which holds the fixed part. `register_key` and `open` grow the key account. `execute` and
 /// `close_signature_buffer` close only a signature buffer, through `signature_source::close`. The
 /// buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a buffer is never a bunker.
-const KNOWN_CHANGES: [(&str, &str); 9] = [
+const KNOWN_CHANGES: [(&str, &str); 10] = [
     ("instructions/execute.rs", "close"),
+    ("instructions/open.rs", "realloc_account"),
     ("instructions/register_key.rs", "realloc_account"),
     ("instructions/scope.rs", "resize_to_capacity"),
     ("instructions/signature_buffer.rs", "close"),
