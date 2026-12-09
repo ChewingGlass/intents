@@ -5,6 +5,7 @@
 //
 // The RPC comes from `scripts/rpc.mjs`.
 //
+// The UX baseline keeps the entries of the documents that the tree keeps.
 // An organization's `organization.json` takes the keys of `devnet/organizations/<name>.json`, such
 // as the pinned authority of `bunker`.
 //
@@ -164,8 +165,24 @@ const organizationFiles = ORGANIZATIONS.flatMap((organization) => {
   return source || devnet ? [{ path, json: { ...source, ...devnet } }] : [];
 });
 
+/// The UX baseline's entries of the documents that the tree keeps. `lint` refuses an entry of a
+/// document that the tree does not hold (`crates/cli/src/definitions/ux_baseline.rs`).
+const UX_BASELINE = join(DEFINITIONS, "ux-baseline.json");
+const keptKeys = new Set([...keptInterfaces, ...keptImplementations].map(({ json }) => `${json.id}@${json.version}`));
+const uxBaseline = statSync(UX_BASELINE, { throwIfNoEntry: false })
+  ? [
+      {
+        path: UX_BASELINE,
+        json: Object.fromEntries(
+          Object.entries(JSON.parse(readFileSync(UX_BASELINE, "utf8"))).filter(([key]) => keptKeys.has(key)),
+        ),
+      },
+    ]
+  : [];
+
 const written = [
   ...organizationFiles,
+  ...uxBaseline,
   ...keptInterfaces.map((document) => ({ ...document, json: withKeptApprovals(document.json) })),
   ...keptImplementations.map((document) => ({ ...document, json: { ...withKeptApprovals(document.json), cluster: "devnet" } })),
   ...documents

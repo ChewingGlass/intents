@@ -4,8 +4,9 @@
 //! `{ "<id>@<version>": ["<code>", ...] }`.
 //!
 //! The registry refuses another document at a published version, so a new document and a new
-//! version always meet every rule. An entry that no longer matches a finding is a finding too, so
-//! the baseline only gets smaller. A tree without the file holds nothing, so every rule blocks it.
+//! version always meet every rule. An entry of a document that the tree no longer holds is a
+//! finding too, so the baseline only gets smaller. A tree without the file holds nothing, so every
+//! rule blocks it. `devnet/definitions.mjs` copies the entries of the documents that it keeps.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -69,32 +70,23 @@ pub fn ux_reports<'t>(tree: &'t Tree, failed: &[PathBuf], level: UxLevel) -> UxR
         (Some(_) | None, UxLevel::Baseline | UxLevel::All) => Ok(BTreeMap::new()),
     };
     let held_codes = baseline.as_ref().ok();
+    let keys: Vec<String> = tree.definitions.iter().filter_map(|definition| document_key(&definition.text)).collect();
 
     let mut reports = Vec::new();
-    let mut found: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     let mut held = 0usize;
 
     for (definition, findings) in tree.definitions.iter().zip(ux_findings(&texts)) {
+        if failed.contains(&definition.path) || findings.is_empty() {
+            continue;
+        }
+
         let key = document_key(&definition.text).unwrap_or_default();
-
-        // A document that does not compile shows no UX finding, so its entry is not stale yet.
-        if failed.contains(&definition.path) {
-            let codes = held_codes.and_then(|baseline| baseline.get(&key)).into_iter().flatten();
-            found.entry(key).or_default().extend(codes.map(String::as_str));
-            continue;
-        }
-
-        if findings.is_empty() {
-            continue;
-        }
-
         let allowed = held_codes.and_then(|baseline| baseline.get(&key));
         let (kept, blocking): (Vec<Diagnostic>, Vec<Diagnostic>) = findings
             .into_iter()
             .partition(|finding| allowed.is_some_and(|codes| codes.iter().any(|code| code == finding.code.as_str())));
 
         held = held.saturating_add(kept.len());
-        found.entry(key).or_default().extend(kept.iter().map(|finding| finding.code.as_str()));
 
         if !blocking.is_empty() {
             let report = Report { diagnostics: blocking, syntax: None };
@@ -102,13 +94,13 @@ pub fn ux_reports<'t>(tree: &'t Tree, failed: &[PathBuf], level: UxLevel) -> UxR
         }
     }
 
-    if let Some(file) = &tree.ux_baseline {
+    if let (Some(file), UxLevel::Baseline) = (&tree.ux_baseline, level) {
         let report = match &baseline {
-            Ok(baseline) => Report { diagnostics: stale_entries(baseline, &found), syntax: None },
+            Ok(baseline) => Report { diagnostics: stale_entries(baseline, &keys), syntax: None },
             Err(report) => report.clone(),
         };
 
-        if !report.is_empty() && level == UxLevel::Baseline {
+        if !report.is_empty() {
             reports.push(FileReport { path: &file.path, text: &file.text, report });
         }
     }
@@ -116,23 +108,21 @@ pub fn ux_reports<'t>(tree: &'t Tree, failed: &[PathBuf], level: UxLevel) -> UxR
     UxReports { reports, held }
 }
 
-/// A finding for each code of the baseline that no document of the tree shows.
-fn stale_entries(baseline: &BTreeMap<String, Vec<String>>, found: &BTreeMap<String, Vec<&str>>) -> Vec<Diagnostic> {
+/// A finding for each entry of the baseline whose document the tree no longer holds, such as the
+/// version before a new one. A tree that a generator derives, such as the devnet tree, can drop an
+/// approval and so a finding, so an entry of a document that the tree holds is never stale.
+fn stale_entries(baseline: &BTreeMap<String, Vec<String>>, keys: &[String]) -> Vec<Diagnostic> {
     baseline
-        .iter()
-        .flat_map(|(key, codes)| {
-            let shown = found.get(key);
-
-            codes
-                .iter()
-                .enumerate()
-                .filter(move |(_, code)| !shown.is_some_and(|shown| shown.contains(&code.as_str())))
-                .map(move |(index, code)| {
-                    let pointer = format!("/{}/{index}", pointer_part(key));
-
-                    Diagnostic::new(Code::StaleUxBaseline, &pointer, format!("`{key}` shows no `{code}` finding"))
-                        .help("remove the entry: the document meets the rule, or the tree holds another version")
-                })
+        .keys()
+        .filter(|key| !keys.contains(key))
+        .map(|key| {
+            Diagnostic::new(
+                Code::StaleUxBaseline,
+                &format!("/{}", pointer_part(key)),
+                format!("the tree holds no `{key}`"),
+            )
+            .at_key()
+            .help("remove the entry: the tree holds another version of the document, or none")
         })
         .collect()
 }
@@ -175,12 +165,12 @@ mod tests {
     }
 
     #[test]
-    fn a_new_version_and_a_fixed_finding_leave_a_stale_entry() {
+    fn an_entry_of_another_version_is_stale() {
         let other_version = r#"{ "chewing.glass/test.pay@0.9.0": ["rawText"] }"#;
         let fixed = r#"{ "chewing.glass/test.pay@1.0.0": ["rawText", "unresolvedUnit"] }"#;
 
         assert_eq!(codes(&tree(Some(other_version)), UxLevel::Baseline), [Code::RawText, Code::StaleUxBaseline]);
-        assert_eq!(codes(&tree(Some(fixed)), UxLevel::Baseline), [Code::StaleUxBaseline]);
+        assert_eq!(codes(&tree(Some(fixed)), UxLevel::Baseline), []);
     }
 
     #[test]
