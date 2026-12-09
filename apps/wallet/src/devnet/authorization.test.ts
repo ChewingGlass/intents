@@ -118,7 +118,7 @@ describe("owner authorization", () => {
     const approval = { owner: "owner", signature: "signature", commitment: "commitment" };
     calls.approveBunkerRelay.mockResolvedValue(null);
 
-    await expect(relayCoSigned(transaction, approval, [{ address: "new", sign }])).rejects.toThrow(
+    await expect(relayCoSigned(transaction, null, approval, [{ address: "new", sign }])).rejects.toThrow(
       "The relay requires different keys"
     );
     expect(sign).not.toHaveBeenCalled();

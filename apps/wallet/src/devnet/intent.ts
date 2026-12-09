@@ -222,7 +222,12 @@ async function relayed(
     if (step.transaction === undefined)
       return fail({ kind: "wallet", reason: `step ${step.name} holds no transaction` });
 
-    const sent = await relayCoSigned(step.transaction, approval, newKeys);
+    const sent = await relayCoSigned(
+      step.transaction,
+      step.signatureBuffer ?? null,
+      approval,
+      newKeys
+    );
     coSigned = sent;
     if (next.then === "done") return landed();
 
