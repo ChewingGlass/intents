@@ -8,6 +8,7 @@ import { type OptionStep, type SlotStep, type Step, VIA } from "#/model/grammar"
 import { formatAmount } from "#/model/holdings";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
+import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
 import { type Quote, quoteFor, quoteKey } from "./quotes";
 import { rankedActions } from "./rank";
@@ -91,15 +92,20 @@ const closed = (raw: string, caret: CaretWord) =>
   raw.includes('"') ? quoted(caret.word.value) : raw;
 
 /// An amount's header names what the acting address holds of its mint.
+/// Only an amount that the action sends takes `all`.
 function headerOf(step: SlotStep, slot: SlotContext): Header {
-  const holding = step.type.kind === "amount" ? amountHolding(step, slot) : undefined;
-  if (holding === undefined) return { label: step.label, hint: step.hint };
+  const amount = step.type.kind === "amount";
+  const hint = amount && !spendsAmount(slot.action, step.key) ? SENT_NOWHERE_HINT : step.hint;
+  const holding = amount ? amountHolding(step, slot) : undefined;
+  if (holding === undefined) return { label: step.label, hint };
 
   return {
     label: step.label,
-    hint: `${step.hint}. ${formatAmount(holding.amount)} ${holding.symbol} held`,
+    hint: `${hint}. ${formatAmount(holding.amount)} ${holding.symbol} held`,
   };
 }
+
+const SENT_NOWHERE_HINT = "a number";
 
 /// The slot the caret fills: the next one, or else the first earlier one left empty, with the
 /// filler words before it that the command does not hold yet and the ones after it.
