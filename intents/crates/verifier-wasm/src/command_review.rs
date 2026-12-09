@@ -2,7 +2,7 @@ use base64::Engine as _;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerNonces, BunkerRent, Lane, LaneNonce, RelayFee};
 use sdp_intents_bunker_wire::{Invocation, VersionIds};
 use sdp_intents_check_call::bunker::{
-    compact_payload, owner_key_account, wallet_lookup_address, RelayedCall, TextSignature,
+    compact_payload, owner_key_account, wallet_lookup_address, RelayedCall, RelayedSignature, TextSignature,
 };
 use sdp_intents_compiler::Catalog;
 use sdp_intents_engine::{Payers, Recipe};
@@ -30,7 +30,7 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
     if relay.bunker != state.addresses.bunker
         || relay.vault != state.addresses.vault
         || relay.open.is_some()
-        || relay.signature.as_signature() != TextSignature::unsigned().signature
+        || relay.signature != RelayedSignature::Args(TextSignature::unsigned().signature.to_buf())
         || transaction.fee_payer != address(request, "feePayer")?
     {
         return Err("the unsigned relay has another vault, fee payer, or instruction shape".to_owned());
@@ -167,7 +167,7 @@ impl Draft {
         let (nonce, owner_signed) = rest.split_first_chunk::<32>().ok_or("the execute has no nonce")?;
         let lane = Lane::try_from(*lane).map_err(|_| "the execute names a lane outside 0 to 7")?;
         let current = nonces.lane_nonce(lane);
-        let unsigned = TextSignature::unsigned().tail()?;
+        let unsigned = TextSignature::unsigned().execute_tail()?;
         if u64::from(lane.get()) != number(request, "lane")? || *nonce != current.value || owner_signed != unsigned {
             return Err("the execute names a different or stale lane".to_owned());
         }

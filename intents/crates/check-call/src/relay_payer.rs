@@ -23,7 +23,7 @@ pub fn misplaced_fee_payer(instruction: &Instruction, fee_payer: &Address) -> Op
 }
 
 /// The accounts where a relay program takes the transaction's payer: a bunker's `open` and
-/// `register_wallet` payer, the payee of a paid execute, and the fee payer of each
+/// `register_wallet` payer, the writer of a signature buffer, the payee of a paid execute, and the fee payer of each
 /// `begin_inner_intent`, which funds the intent scratch account. A private execute also takes the ring's payer, the first of the
 /// pool's accounts.
 fn payer_slots(instruction: &Instruction) -> Vec<usize> {
@@ -33,7 +33,14 @@ fn payer_slots(instruction: &Instruction) -> Vec<usize> {
         instruction.accounts.get(bunker_execute::PAYMENT_MINT).is_some_and(|meta| meta.address == SYSTEM_PROGRAM);
 
     match instruction.program {
-        BUNKER_PROGRAM if discriminator("open") || discriminator("register_wallet") => vec![0],
+        BUNKER_PROGRAM
+            if discriminator("open")
+                || discriminator("register_wallet")
+                || discriminator("write_signature_buffer")
+                || discriminator("close_signature_buffer") =>
+        {
+            vec![0]
+        }
         BUNKER_PROGRAM if discriminator("execute") => match instruction.data.get(8) {
             Some(1) => {
                 vec![

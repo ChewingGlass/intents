@@ -14,7 +14,7 @@ use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 
-use crate::bunker::{OwnerSignatureBuf, BUNKER_PROGRAM};
+use crate::bunker::{OwnerSignatureBuf, RelayedSignature, BUNKER_PROGRAM};
 use crate::ClientError;
 
 /// The programs whose instructions check their owner's signed text onchain.
@@ -96,13 +96,14 @@ pub struct ApprovedText {
 /// Fails unless the transaction runs the owner's bunker alone: its `open`, and the compact execute
 /// of the approved signature. A key that the caller generated then signs only a transaction that
 /// runs the owner's intent. In any other transaction, such as one with another bunker's execute, the
-/// key could act for someone else.
+/// key could act for someone else. An execute that reads its signature from a buffer fails, because
+/// its transaction does not hold the signature to compare.
 pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedText) -> Result<(), ClientError> {
     let addresses = crate::bunker::addresses(&approved.owner).map_err(ClientError::Relay)?;
     let call = crate::bunker::RelayedCall::parse(transaction).map_err(ClientError::Relay)?;
     let owned = call.bunker == addresses.bunker
         && call.vault == addresses.vault
-        && call.signature == approved.signature
+        && call.signature == RelayedSignature::Args(approved.signature.clone())
         && call.open.is_none_or(|open| open.owner == approved.owner);
 
     match owned {
@@ -129,8 +130,17 @@ fn supported_operation(transaction: &Transaction) -> bool {
                 && operations.next().is_none()
         }
         BUNKER_PROGRAM => {
-            operation(first, &["register_wallet", "configure", "cancel", "scope", "execute"])
-                && operations.next().is_none()
+            let names = [
+                "register_wallet",
+                "configure",
+                "cancel",
+                "scope",
+                "execute",
+                "write_signature_buffer",
+                "close_signature_buffer",
+            ];
+
+            operation(first, &names) && operations.next().is_none()
         }
         sdp_intents_bunker_text::PRIVATE_EARN_PROGRAM => {
             operation(first, &["register", "shield_private", "transfer_private", "execute", "execute_private"])
@@ -172,9 +182,10 @@ mod tests {
     }
 
     /// A bunker execute with no relay fee, whose check names `check` from its fee payer on, after
-    /// the five fixed accounts.
+    /// the six fixed accounts.
     fn execute(check: &[AccountMeta]) -> Instruction {
-        let fixed = [BUNKER, OTHER, OTHER, OTHER, BUNKER_PROGRAM].map(|address| meta(address, AccountRole::Readonly));
+        let fixed = [BUNKER, OTHER, OTHER, OTHER, BUNKER_PROGRAM, BUNKER_PROGRAM]
+            .map(|address| meta(address, AccountRole::Readonly));
 
         Instruction {
             program: BUNKER_PROGRAM,

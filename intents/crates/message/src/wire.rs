@@ -212,16 +212,26 @@ impl WireMessage {
         wincode::serialize(&transaction).map_err(decode)
     }
 
+    /// The length of the signed transaction in wire form.
+    pub fn signed_len(&self) -> usize {
+        let signatures = usize::from(self.required_signatures());
+        let signature_bytes = signatures.saturating_mul(SIGNATURE_SIZE);
+
+        match self.version() {
+            MessageVersion::V1 => self.bytes.len().saturating_add(signature_bytes),
+            MessageVersion::Legacy | MessageVersion::V0 => {
+                compact_len(signatures).saturating_add(signature_bytes).saturating_add(self.bytes.len())
+            }
+        }
+    }
+
     /// Fails with `DoesNotFit` when the signed transaction is over its version's limit: 4,096 bytes
     /// for v1, and one packet for legacy and v0.
     pub fn check_size(&self) -> Result<(), MessageError> {
-        let signatures = usize::from(self.required_signatures());
-        let signature_bytes = signatures.saturating_mul(SIGNATURE_SIZE);
-        let (size, max) = match self.version() {
-            MessageVersion::V1 => (self.bytes.len().saturating_add(signature_bytes), v1::MAX_TRANSACTION_SIZE),
-            MessageVersion::Legacy | MessageVersion::V0 => {
-                (compact_len(signatures).saturating_add(signature_bytes).saturating_add(self.bytes.len()), PACKET_SIZE)
-            }
+        let size = self.signed_len();
+        let max = match self.version() {
+            MessageVersion::V1 => v1::MAX_TRANSACTION_SIZE,
+            MessageVersion::Legacy | MessageVersion::V0 => PACKET_SIZE,
         };
 
         if size > max {

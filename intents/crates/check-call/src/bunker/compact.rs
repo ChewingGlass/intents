@@ -6,24 +6,26 @@ use sdp_intents_owner_schemes::OwnerSignature;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
-/// The positions of an execute's accounts: the bunker, the vault, the registry, the wallet lookup
-/// and the owner's key account. A paid execute then names the payee and the mint, and a token fee
-/// also its source, destination and token program. The check's accounts follow.
+/// The positions of an execute's accounts: the bunker, the vault, the registry, the wallet lookup,
+/// the owner's key account and the signature buffer. A paid execute then names the payee and the
+/// mint, and a token fee also its source, destination and token program. The check's accounts
+/// follow.
 pub mod execute_accounts {
     pub const BUNKER: usize = 0;
     pub const VAULT: usize = 1;
     pub const REGISTRY: usize = 2;
     pub const WALLET_LOOKUP: usize = 3;
     pub const OWNER_KEY: usize = 4;
-    pub const PAYMENT_RECIPIENT: usize = 5;
-    pub const PAYMENT_MINT: usize = 6;
-    pub const TOKEN_SOURCE: usize = 7;
-    pub const TOKEN_DESTINATION: usize = 8;
-    pub const TOKEN_PROGRAM: usize = 9;
+    pub const SIGNATURE_BUFFER: usize = 5;
+    pub const PAYMENT_RECIPIENT: usize = 6;
+    pub const PAYMENT_MINT: usize = 7;
+    pub const TOKEN_SOURCE: usize = 8;
+    pub const TOKEN_DESTINATION: usize = 9;
+    pub const TOKEN_PROGRAM: usize = 10;
     /// Where the check's accounts start without a fee, with a SOL fee, and with a token fee.
-    pub const UNPAID_CHECK: usize = 5;
-    pub const SOL_FEE_CHECK: usize = 7;
-    pub const TOKEN_FEE_CHECK: usize = 10;
+    pub const UNPAID_CHECK: usize = 6;
+    pub const SOL_FEE_CHECK: usize = 8;
+    pub const TOKEN_FEE_CHECK: usize = 11;
 }
 
 use execute_accounts::{PAYMENT_MINT, SOL_FEE_CHECK, TOKEN_FEE_CHECK, UNPAID_CHECK};
@@ -47,7 +49,46 @@ pub struct SignedArguments<'a> {
     pub lane: u8,
     pub nonce: [u8; 32],
     pub envelope: &'a [u8],
-    pub signature: OwnerSignature<'a>,
+    pub signature: SignatureSource<'a>,
+}
+
+/// Where an execute takes the owner's signature: from its data, or from the signature buffer at
+/// [`execute_accounts::SIGNATURE_BUFFER`] (`super::signature_buffer`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignatureSource<'a> {
+    Args(OwnerSignature<'a>),
+    Buffer,
+}
+
+/// The bytes of the args of the bunker's `OwnerSignatureSource` that start each variant.
+pub(crate) const SIGNATURE_IN_ARGS: u8 = 0;
+pub(crate) const SIGNATURE_IN_BUFFER: u8 = 1;
+
+impl<'a> SignatureSource<'a> {
+    /// The source that ends an execute's data, after the owner's envelope.
+    pub(crate) fn parse(tail: &'a [u8]) -> Result<Self, String> {
+        match tail.split_first() {
+            Some((&SIGNATURE_IN_ARGS, rest)) => {
+                let ([kind], rest) = rest.split_first_chunk::<1>().ok_or("the execute has no owner kind")?;
+                let (signature, rest) = length_prefixed(rest).ok_or("the owner's signature is truncated")?;
+
+                match rest.is_empty() {
+                    true => Ok(Self::Args(OwnerSignature::new(*kind, signature))),
+                    false => Err("the owner's signature does not end the execute".to_owned()),
+                }
+            }
+            Some((&SIGNATURE_IN_BUFFER, [])) => Ok(Self::Buffer),
+            _ => Err("the execute has no owner signature or buffer".to_owned()),
+        }
+    }
+
+    /// The signature in the execute's data, or `None` when the execute reads it from a buffer.
+    pub fn in_args(&self) -> Option<OwnerSignature<'a>> {
+        match self {
+            Self::Args(signature) => Some(*signature),
+            Self::Buffer => None,
+        }
+    }
 }
 
 impl<'a> CompactPayload<'a> {
@@ -56,24 +97,19 @@ impl<'a> CompactPayload<'a> {
         let ([lane], rest) = rest.split_first_chunk::<1>().ok_or("the execute has no lane")?;
         let (nonce, rest) = rest.split_first_chunk::<32>().ok_or("the execute has no nonce")?;
         let (envelope, rest) = length_prefixed(rest).ok_or("the execute's envelope is truncated")?;
-        let ([kind], rest) = rest.split_first_chunk::<1>().ok_or("the execute has no owner kind")?;
-        let (signature, rest) = length_prefixed(rest).ok_or("the owner's signature is truncated")?;
 
-        match rest.is_empty() {
-            true => Ok(SignedArguments {
-                issued_at: u64::from_le_bytes(*issued_at),
-                lane: *lane,
-                nonce: *nonce,
-                envelope,
-                signature: OwnerSignature::new(*kind, signature),
-            }),
-            false => Err("the owner's signature does not end the execute".to_owned()),
-        }
+        Ok(SignedArguments {
+            issued_at: u64::from_le_bytes(*issued_at),
+            lane: *lane,
+            nonce: *nonce,
+            envelope,
+            signature: SignatureSource::parse(rest)?,
+        })
     }
 }
 
 /// A slice after its `u32` length, and the bytes after it.
-fn length_prefixed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
+pub(crate) fn length_prefixed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     let (length, rest) = bytes.split_first_chunk::<4>()?;
 
     rest.split_at_checked(usize::try_from(u32::from_le_bytes(*length)).ok()?)

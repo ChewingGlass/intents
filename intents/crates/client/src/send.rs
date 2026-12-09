@@ -206,15 +206,27 @@ mod tests {
             readonly(Address([6; 32])),
             readonly(Address([7; 32])),
             readonly(crate::bunker::BUNKER_PROGRAM),
+            readonly(crate::bunker::BUNKER_PROGRAM),
             meta(address(fee_payer), sdp_intents_spec::AccountRole::WritableSigner),
             meta(address(mint), sdp_intents_spec::AccountRole::WritableSigner),
         ];
         let discriminator = sdp_intents_registry_client::instruction_discriminator("execute");
         let (no_fee, invocation, start, lane, nonce, envelope) = ([0], [1, 0, 0, 0, 1], [0; 8], [0], [0; 32], [0; 4]);
-        let (kind, length) = ([0], [64, 0, 0, 0]);
-        let data =
-            [&discriminator[..], &no_fee, &invocation, &start, &lane, &nonce, &envelope, &kind, &length, &APPROVED]
-                .concat();
+        let (in_args, kind, length) = ([0], [0], [64, 0, 0, 0]);
+        let data = [
+            &discriminator[..],
+            &no_fee,
+            &invocation,
+            &start,
+            &lane,
+            &nonce,
+            &envelope,
+            &in_args,
+            &kind,
+            &length,
+            &APPROVED,
+        ]
+        .concat();
 
         Instruction { program, accounts, data }
     }

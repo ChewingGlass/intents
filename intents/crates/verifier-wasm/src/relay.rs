@@ -1,4 +1,5 @@
-use sdp_intents_check_call::bunker::{RelayedCall, TextSignature, BUNKER_PROGRAM};
+use sdp_intents_check_call::bunker::execute_accounts::SIGNATURE_BUFFER;
+use sdp_intents_check_call::bunker::{RelayedCall, RelayedSignature, TextSignature, BUNKER_PROGRAM};
 use sdp_intents_check_call::relay_payer::misplaced_fee_payer;
 use sdp_intents_message::{MessageVersion, WireMessage};
 use sdp_intents_planner::{json::base58, Transaction};
@@ -33,6 +34,10 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
     let call = bunker_call(transaction)?;
     let co_signers = transaction.signers().into_iter().filter(|address| *address != transaction.fee_payer);
     let bytes = |value: &[u8]| bs58::encode(value).into_string();
+    let (signature, buffer) = match &call.signature {
+        RelayedSignature::Args(signature) => (Some(bytes(signature.as_signature().bytes())), None),
+        RelayedSignature::Buffer { buffer } => (None, Some(base58(buffer))),
+    };
 
     Ok(json!({ "relay": {
         "bunker": base58(&call.bunker),
@@ -40,7 +45,8 @@ fn inspect(bytes: &[u8]) -> Result<Value, String> {
         "openOwner": call.open.map(|open| base58(&open.owner)),
         "feePayer": base58(&transaction.fee_payer),
         "coSigners": co_signers.collect::<Vec<Address>>().iter().map(base58).collect::<Vec<_>>(),
-        "signature": bytes(call.signature.as_signature().bytes()),
+        "signature": signature,
+        "signatureBuffer": buffer,
         "commitment": commitment(transaction)?,
     } }))
 }
@@ -73,8 +79,9 @@ pub(crate) fn check_wire(wire: &WireMessage, transaction: &Transaction) -> Resul
     Ok(())
 }
 
-/// The transaction as the owner reviewed it: [`TextSignature::unsigned`] in place of what the owner
-/// signed.
+/// The transaction as the owner reviewed it: [`TextSignature::unsigned`] in the execute's args in place
+/// of what the owner signed, and of a signature buffer. An execute that reads a buffer then has the
+/// commitment of the same execute with the signature in its args.
 pub(crate) fn commitment(transaction: &Transaction) -> Result<String, String> {
     use base64::Engine as _;
 
@@ -87,7 +94,11 @@ pub(crate) fn commitment(transaction: &Transaction) -> Result<String, String> {
         .find(|instruction| !instruction.is_budget())
         .ok_or("the relay has no execute")?;
     execute.data.truncate(call.unsigned_len);
-    execute.data.extend_from_slice(&TextSignature::unsigned().tail()?);
+    execute.data.extend_from_slice(&TextSignature::unsigned().execute_tail()?);
+    if let Some(buffer) = execute.accounts.get_mut(SIGNATURE_BUFFER) {
+        *buffer =
+            sdp_intents_planner::AccountMeta { address: BUNKER_PROGRAM, role: sdp_intents_spec::AccountRole::Readonly };
+    }
     let message = WireMessage::compile(&unsigned, Default::default(), MessageVersion::V1, &[])
         .map_err(|error| error.to_string())?;
 

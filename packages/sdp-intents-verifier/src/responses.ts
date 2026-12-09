@@ -210,7 +210,9 @@ export function parseBunkerRelay(value: unknown): BunkerRelayStep {
     typeof relay.vault === "string" &&
     (relay.openOwner === null || typeof relay.openOwner === "string") &&
     typeof relay.feePayer === "string" &&
-    typeof relay.signature === "string" &&
+    (relay.signature === null || typeof relay.signature === "string") &&
+    (relay.signatureBuffer === null || typeof relay.signatureBuffer === "string") &&
+    (relay.signature === null) !== (relay.signatureBuffer === null) &&
     typeof relay.commitment === "string" &&
     strings(relay.coSigners)
   ) {
@@ -222,6 +224,7 @@ export function parseBunkerRelay(value: unknown): BunkerRelayStep {
         feePayer: relay.feePayer,
         coSigners: relay.coSigners,
         signature: relay.signature,
+        signatureBuffer: relay.signatureBuffer,
         commitment: relay.commitment,
       },
     };

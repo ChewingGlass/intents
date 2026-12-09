@@ -4220,6 +4220,7 @@ dependencies = [
  "sdp-intents-bunker-wire",
  "sdp-intents-compiler",
  "sdp-intents-engine",
+ "sdp-intents-message",
  "sdp-intents-owner-schemes",
  "sdp-intents-planner",
  "sdp-intents-registry-client",

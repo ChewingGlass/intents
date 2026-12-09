@@ -158,7 +158,7 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Self {
-        Self::signed(&bunker::TextSignature::unsigned().tail().unwrap())
+        Self::signed(&bunker::TextSignature::unsigned().execute_tail().unwrap())
     }
 
     /// The fixture whose execute ends with `owner_signed`: the owner's envelope, the owner kind,
@@ -232,6 +232,7 @@ fn execute_accounts(addresses: bunker::BunkerAddresses, lookup: Address, keys: [
         (REGISTRY_PROGRAM, AccountRole::Readonly),
         (lookup, AccountRole::Readonly),
         (BUNKER_PROGRAM, AccountRole::Readonly),
+        (BUNKER_PROGRAM, AccountRole::Readonly),
     ];
     let roles = [
         AccountRole::WritableSigner,
@@ -290,11 +291,35 @@ fn review_renders_and_binds_an_execution_to_the_requested_inputs() {
 fn the_relay_commitment_leaves_out_the_owners_envelope() {
     let review = owner_review_json(&encoded(Fixture::new().request.to_string().as_bytes(), &Fixture::new().chain));
     let wire = sdp_intents_bunker_text::offchain::v1_wire(&[OWNER.0]);
-    let owner_signed = [&borsh(&wire)[..], &[0], &borsh(&[5; 64])].concat();
+    let owner_signed = [&borsh(&wire)[..], &[0], &[0], &borsh(&[5; 64])].concat();
     let relay = relay_json_answer(&encoded(Fixture::signed(&owner_signed).wire.bytes(), &[]));
 
     assert_eq!(review["reviewed"]["commitment"], relay["relay"]["commitment"]);
     assert_eq!(relay["relay"]["signature"], bs58::encode([5; 64]).into_string());
+}
+
+/// An execute that reads the owner's signature from the fee payer's buffer commits to the same
+/// review as the execute with the signature in its args, and names the buffer in place of it.
+#[test]
+fn a_buffered_execute_keeps_the_commitment_of_the_reviewed_execute() {
+    let fixture = Fixture::new();
+    let review = owner_review_json(&encoded(fixture.request.to_string().as_bytes(), &fixture.chain));
+    let mut transaction = fixture.wire.decode(&[]).unwrap();
+    let execute = &mut transaction.instructions[0];
+    let unsigned_len =
+        execute.data.len().saturating_sub(bunker::TextSignature::unsigned().execute_tail().unwrap().len());
+    execute.data.truncate(unsigned_len);
+    execute.data.extend_from_slice(&[&borsh(&[])[..], &[1]].concat());
+    let bunker_address = bunker::addresses(&OWNER).unwrap().bunker;
+    let buffer = bunker::signature_buffer_address(&bunker_address, &FEE_PAYER).unwrap();
+    execute.accounts[bunker::execute_accounts::SIGNATURE_BUFFER] =
+        AccountMeta { address: buffer, role: AccountRole::Writable };
+    let wire = WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
+    let relay = relay_json_answer(&encoded(wire.bytes(), &[]));
+
+    assert_eq!(review["reviewed"]["commitment"], relay["relay"]["commitment"]);
+    assert_eq!(relay["relay"]["signature"], Value::Null);
+    assert_eq!(relay["relay"]["signatureBuffer"], base58(&buffer));
 }
 
 #[test]

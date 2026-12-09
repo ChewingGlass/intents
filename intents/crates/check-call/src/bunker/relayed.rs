@@ -7,8 +7,9 @@ use sdp_intents_planner::{Instruction, Transaction};
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
+use super::compact::{length_prefixed, SignatureSource};
 use super::execute_accounts::{
-    BUNKER, PAYMENT_MINT, PAYMENT_RECIPIENT, TOKEN_DESTINATION, TOKEN_PROGRAM, TOKEN_SOURCE, VAULT,
+    BUNKER, PAYMENT_MINT, PAYMENT_RECIPIENT, SIGNATURE_BUFFER, TOKEN_DESTINATION, TOKEN_PROGRAM, TOKEN_SOURCE, VAULT,
 };
 use super::{addresses, OwnerSignatureBuf, RelayTokenAccounts, BUNKER_PROGRAM, SYSTEM_PROGRAM};
 
@@ -20,8 +21,16 @@ pub struct RelayedCall {
     pub bunker: Address,
     pub vault: Address,
     pub payment: Option<RelayedPayment>,
-    pub signature: OwnerSignatureBuf,
+    pub signature: RelayedSignature,
     pub unsigned_len: usize,
+}
+
+/// The owner's signature of a relayed execute: in its data, or in the signature buffer that it
+/// names. A transaction before the execute writes the buffer (`super::signature_buffer`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RelayedSignature {
+    Args(OwnerSignatureBuf),
+    Buffer { buffer: Address },
 }
 
 /// An `open` of the executed bunker, by the account that pays for it.
@@ -105,7 +114,14 @@ impl RelayedCall {
 
         let fixed = if payment.is_some() { 17 } else { 9 };
         let unsigned_len = signed_tail_start(&execute.data, fixed)?;
-        let signature = owner_signature(execute.data.get(unsigned_len..).unwrap_or_default())?;
+        let (_, source) =
+            execute.data.get(unsigned_len..).and_then(length_prefixed).ok_or("the execute's envelope is truncated")?;
+        let signature = match SignatureSource::parse(source)? {
+            SignatureSource::Args(signature) => RelayedSignature::Args(signature.to_buf()),
+            SignatureSource::Buffer => RelayedSignature::Buffer {
+                buffer: account(SIGNATURE_BUFFER).ok_or("the execute names no signature buffer")?,
+            },
+        };
 
         Ok(Self { open, bunker, vault, payment, signature, unsigned_len })
     }
@@ -126,7 +142,7 @@ fn signed_tail_start(data: &[u8], fixed: usize) -> Result<usize, String> {
         .ok_or_else(|| "the execute is shorter than its arguments".to_owned())
 }
 
-/// The owner kind and the signature after the owner's envelope, which end the execute's data.
+/// The owner kind and the signature after the owner's envelope, which end the open's data.
 fn owner_signature(tail: &[u8]) -> Result<OwnerSignatureBuf, String> {
     let (_, rest) = length_prefixed(tail).ok_or("the execute's envelope is truncated")?;
     let ([kind], rest) = rest.split_first_chunk::<1>().ok_or("the execute has no owner kind")?;
@@ -136,13 +152,6 @@ fn owner_signature(tail: &[u8]) -> Result<OwnerSignatureBuf, String> {
         true => Ok(OwnerSignatureBuf::new(*kind, signature.to_vec())),
         false => Err("the owner's signature does not end the execute".to_owned()),
     }
-}
-
-/// A slice after its `u32` length, and the bytes after it.
-fn length_prefixed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
-    let (length, rest) = bytes.split_first_chunk::<4>()?;
-
-    rest.split_at_checked(usize::try_from(u32::from_le_bytes(*length)).ok()?)
 }
 
 /// `open` with the owner, its kind, then the owner's envelope and signature as its data, paid by its

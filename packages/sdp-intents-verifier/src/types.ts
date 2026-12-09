@@ -108,7 +108,9 @@ export interface BunkerRelay extends BunkerAddresses {
   openOwner: string | null;
   feePayer: string;
   coSigners: string[];
-  signature: string;
+  /// `null` for an execute that reads the owner's signature from `signatureBuffer`.
+  signature: string | null;
+  signatureBuffer: string | null;
   commitment: string;
 }
 

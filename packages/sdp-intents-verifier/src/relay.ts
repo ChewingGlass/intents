@@ -37,8 +37,10 @@ export class ApprovedRelayTransaction {
     const relay = await inspect(module, bytes, rpc);
     if (relay === null) return null;
 
+    // An execute that reads a buffer holds no signature. Its commitment binds every other byte,
+    // and the bunker refuses every signature but the owner's of the committed text.
     const approval = approvals.find((approved) => {
-      if (approved.signature !== relay.signature) return false;
+      if (relay.signature !== null && approved.signature !== relay.signature) return false;
       if (approved.commitment !== relay.commitment) return false;
       if (relay.openOwner !== null && relay.openOwner !== approved.owner) return false;
 

@@ -8,6 +8,7 @@ mod owner_key;
 mod relayed;
 mod scope;
 mod settings;
+mod signature_buffer;
 mod signed_form;
 pub use cancel::cancel_call;
 pub use scope::{rent_exempt, scope_call, ScopeChange};
@@ -22,10 +23,17 @@ pub use settings::{settings_call, Settings};
 pub use signed_form::{envelope_from_json, signed_form_json};
 mod wallet;
 
-pub use compact::{compact_invocation, compact_payload, execute_accounts, CompactPayload, SignedArguments};
+pub use compact::{
+    compact_invocation, compact_payload, execute_accounts, CompactPayload, SignatureSource, SignedArguments,
+};
 pub use owner_key::{owner_key_address, stored_public_key};
-pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment};
+pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment, RelayedSignature};
 pub use sdp_intents_bunker_text::{OwnerKeyError, OwnerKeyHeaderV1};
+pub use signature_buffer::{
+    buffered_transactions, close_signature_buffer, signature_buffer_address, signature_buffer_transaction,
+    signature_placement, signed_transactions, write_signature_buffer, written_signature, SignaturePlacement,
+    SignedTransactions,
+};
 pub use wallet::{
     bunker_owner, bunker_owner_kind, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration,
     wallet_registration_transaction, WALLET_LOOKUP_SEED,
@@ -277,6 +285,7 @@ fn execute_instruction(
         meta(REGISTRY_PROGRAM, AccountRole::Readonly),
         meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Readonly),
         owner_key,
+        signature_buffer::no_signature_buffer(),
     ];
     let payment = fee.map(|fee| payment_accounts(fee, &addresses.vault, tokens)).transpose()?.unwrap_or_default();
     let account_keys = check.accounts.iter().map(|account| account.address).collect::<Vec<_>>();
@@ -362,10 +371,19 @@ impl<'a> TextSignature<'a> {
     pub fn tail(&self) -> Result<Vec<u8>, String> {
         Ok([vec_bytes(self.form.wire())?, vec![self.signature.kind()], vec_bytes(self.signature.bytes())?].concat())
     }
+
+    /// The bytes that end an execute's data with the signature in its args: the envelope, the
+    /// variant of the signature's source, the owner kind, then the signature.
+    pub fn execute_tail(&self) -> Result<Vec<u8>, String> {
+        let signature = [vec![self.signature.kind()], vec_bytes(self.signature.bytes())?].concat();
+
+        Ok([vec_bytes(self.form.wire())?, vec![compact::SIGNATURE_IN_ARGS], signature].concat())
+    }
 }
 
 /// The transaction carries the signature, its envelope, and the compact invocation.
-/// Each key that signs is the fee payer or one of the call's new signers.
+/// Each key that signs is the fee payer or one of the call's new signers. It can exceed the size of
+/// one transaction, and [`signed_transactions`] then puts the signature in a buffer.
 pub fn signed_transaction(
     call: &BunkerCall,
     owner: &TextSignature<'_>,
@@ -382,7 +400,11 @@ pub fn signed_transaction(
         return Err("the call's signers are not the fee payer and its new signers".to_owned());
     }
 
-    let data = [&execute.data[..], &owner.tail()?].concat();
+    let tail = match is_execute(execute) {
+        true => owner.execute_tail()?,
+        false => owner.tail()?,
+    };
+    let data = [&execute.data[..], &tail].concat();
     let execute = Instruction { data, ..execute.clone() };
 
     Ok(Transaction {
@@ -395,6 +417,12 @@ pub fn signed_transaction(
         },
         priority_fee_lamports: 0,
     })
+}
+
+/// Whether `instruction` is the bunker's `execute`, whose args name the source of the owner's
+/// signature. The other owner calls carry the signature itself.
+pub(crate) fn is_execute(instruction: &Instruction) -> bool {
+    instruction.program == BUNKER_PROGRAM && instruction.data.starts_with(&instruction_discriminator("execute"))
 }
 
 /// The bunker prints labels only from the vault's own book (`SignedTextPolicy::PdaBook` of
