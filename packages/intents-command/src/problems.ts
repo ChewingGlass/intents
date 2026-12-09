@@ -108,9 +108,9 @@ function mintProblem(step: SlotStep, typed: string, slot: SlotContext): string |
 
 /// A token's name where an address goes is most often the unit of the amount before it, which the
 /// command does not take.
-function addressProblem(step: SlotStep, typed: string, slot: SlotContext): string {
+function addressProblem(typed: string, slot: SlotContext): string {
   return namesAddress(knownMints(slot, "mint"), typed)
-    ? `${typed} is a token. The ${step.label.toLowerCase()} takes a contact or an address`
+    ? `${typed} is a token, and this slot takes a contact or an address`
     : `${typed} is no contact or address`;
 }
 
@@ -146,7 +146,7 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
     case "mint":
       return mintProblem(step, typed, slot);
     case "address":
-      if (!namesAddress(choices, typed)) return addressProblem(step, typed, slot);
+      if (!namesAddress(choices, typed)) return addressProblem(typed, slot);
       return receivesAt(slot.action, step.key) &&
         resolvedValue(choices, typed) === slot.acting.address
         ? `${typed} is this vault, which sends it`

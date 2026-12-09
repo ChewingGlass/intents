@@ -44,11 +44,10 @@ describe("problems", () => {
   });
 
   it("says that a token is no address", () => {
-    expect(check("liquid stake 0.01 sol in jito").problems).toEqual({
-      pool: "sol is a token. The pool takes a contact or an address",
-      "@extra": "jito fills no slot. Start an option with its words, as the list shows",
+    expect(check("send 1 sol to usdc").problems).toEqual({
+      to: "usdc is a token, and this slot takes a contact or an address",
     });
-    expect(check("liquid stake 0.01 in jito").problems).toEqual({});
+    expect(check("liquid stake 0.01 sol in jito").problems).toEqual({});
   });
 
   it("names the value of a list that fails its type", () => {

@@ -7,7 +7,7 @@
 import { type Action, actionsIn } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, SlotStep, Step } from "#/model/grammar";
-import { type Choice, choicesFor, knownMints, namesAddress, type SlotContext } from "./choices";
+import { type Choice, choicesFor, knownMints, resolvedValue, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
@@ -272,12 +272,17 @@ function literalUnitBefore(walk: Walk, slot: SlotContext): { key: string; mint: 
     : null;
 }
 
-/// A token's name after an amount whose interface names its mint is the amount's unit, as in
-/// "liquid stake 0.00001 sol in jito". `checked` compares it with the mint.
+/// A token's name, or the mint's own address, after an amount whose interface names its mint is the
+/// amount's unit, as in "liquid stake 0.00001 sol in jito". `checked` compares it with the mint.
 function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): Role | null {
   const unit = literalUnitBefore(walk, slot);
+  if (unit === null) return null;
+
   const word = words[at]?.value ?? "";
-  if (unit === null || !namesAddress(knownMints(slot, "mint"), word)) return null;
+  const known = knownMints(slot, "mint");
+  const value = resolvedValue(known, word);
+  const named = !isAddress(word) && known.some((choice) => choice.value === value);
+  if (value !== unit.mint && !named) return null;
 
   return { kind: "unit", key: unit.key, word };
 }

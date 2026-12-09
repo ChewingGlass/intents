@@ -23,7 +23,7 @@ describe("grammar", () => {
     expect(template("token.transfer")).toBe("send <amount> <mint> to <to>");
     expect(template("token.transferAll")).toBe("send all <mint> to <to>");
     expect(template("token.close")).toBe("close <mint>");
-    expect(template("stake.delegate")).toBe("stake <amount> with <validator>");
+    expect(template("stake.delegate")).toBe("stake <amount> sol with <validator>");
   });
 
   it("keeps required quote bounds in the named options", () => {
