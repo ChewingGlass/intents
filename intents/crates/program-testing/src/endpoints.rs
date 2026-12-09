@@ -127,8 +127,9 @@ fn begin_inner_intent(instruction: &Instruction) -> Option<Instruction> {
 }
 
 /// The bunker's `execute`: the optional relay fee first, and the invocation's check with the
-/// scratch account. A paid execute names the payment's accounts before the check's: the
-/// recipient and the mint, then three token accounts for a token fee.
+/// scratch account. The owner's key account follows the fixed accounts, and an Ed25519 owner passes
+/// the bunker program in its place. A paid execute names the payment's accounts before the check's:
+/// the recipient and the mint, then three token accounts for a token fee.
 fn execute(instruction: &Instruction, paid: bool) -> Option<Instruction> {
     let (fee, rest) = match paid {
         true => {
@@ -159,6 +160,9 @@ fn execute(instruction: &Instruction, paid: bool) -> Option<Instruction> {
     let invocation = reference_accounts(&raw, &addresses).ok()?;
     let invocation_len = u32::try_from(invocation.len()).ok()?.to_le_bytes();
     let data = [&instruction_discriminator("execute")[..], &fee, &invocation_len, &invocation, after].concat();
+    let (fixed, payment) = head.split_at_checked(EXECUTE_FIXED)?;
+    let no_owner_key = AccountMeta { address: BUNKER_PROGRAM, role: AccountRole::Readonly };
+    let accounts = fixed.iter().copied().chain([no_owner_key]).chain(payment.iter().copied()).chain(check).collect();
 
-    Some(Instruction { program: BUNKER_PROGRAM, accounts: head.iter().copied().chain(check).collect(), data })
+    Some(Instruction { program: BUNKER_PROGRAM, accounts, data })
 }

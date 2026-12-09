@@ -3,6 +3,7 @@
 
 mod cancel;
 mod compact;
+mod owner_key;
 mod relayed;
 mod scope;
 mod settings;
@@ -21,7 +22,9 @@ pub use signed_form::{envelope_from_json, signed_form_json};
 mod wallet;
 
 pub use compact::{compact_invocation, compact_payload, CompactPayload};
+pub use owner_key::{owner_key_address, stored_public_key};
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment};
+pub use sdp_intents_bunker_text::OwnerKeyError;
 pub use wallet::{
     bunker_owner, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration,
     wallet_registration_transaction, WALLET_LOOKUP_SEED,
@@ -35,7 +38,7 @@ use crate::text;
 pub use sdp_intents_bunker_text::offchain;
 pub use sdp_intents_bunker_text::offchain::{EnvelopeError, SignedForm};
 pub use sdp_intents_bunker_text::RelayFee;
-pub use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature, OwnerSignatureBuf};
+pub use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerScheme, OwnerSignature, OwnerSignatureBuf};
 use sdp_intents_registry_client::{account_discriminator, borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -207,8 +210,9 @@ fn open_instruction(payer: &Address, owner: &Address, addresses: &BunkerAddresse
             meta(addresses.vault, AccountRole::Readonly),
             meta(book, AccountRole::Writable),
             meta(REGISTRY_PROGRAM, AccountRole::Readonly),
+            no_owner_key(),
         ],
-        data: [&instruction_discriminator("open")[..], &owner.0].concat(),
+        data: [&instruction_discriminator("open")[..], &owner.0, &[Ed25519::KIND]].concat(),
     })
 }
 
@@ -372,6 +376,11 @@ fn refuse_foreign_book(labels: Option<&PlannedLabels>, vault: &Address) -> Resul
 
 pub(crate) fn meta(address: Address, role: AccountRole) -> AccountMeta {
     AccountMeta { address, role }
+}
+
+/// The account in the place of the owner's key account, for an Ed25519 owner, which stores no key.
+pub(crate) fn no_owner_key() -> AccountMeta {
+    meta(BUNKER_PROGRAM, AccountRole::Readonly)
 }
 
 pub(crate) fn vec_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {

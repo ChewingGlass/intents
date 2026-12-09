@@ -29,7 +29,7 @@ sdp-intents-render = { path = "../../crates/render" }
 sdp-intents-spec.workspace = true
 sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
 # The owner's signature is checked in the program, so the transaction pays for no Ed25519
-# precompile signature.
+# precompile signature. An ML-DSA-44 owner's key is prepared in the bunker's key account.
 sdp-intents-owner-schemes = { path = "../../crates/owner-schemes" }
 solana-sha256-hasher.workspace = true
 
@@ -42,6 +42,10 @@ bytemuck.workspace = true
 solana-clock = { version = "=4.0.0", features = ["wincode"] }
 anchor-v2-testing.workspace = true
 solana-account = "=4.7.0"
+# Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context.
+fips204 = "=0.4.6"
+# Sends the key registration as one v1 transaction, which holds the three calls.
+solana-message = "=4.6.0"
 
 [lints]
 workspace = true

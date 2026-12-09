@@ -13,7 +13,7 @@ use sdp_intents_spec::registry::ORGANIZATION_SEED;
 
 use crate::owner_signature::{self, OwnerSignatureArgs};
 use crate::scope_check::position;
-use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 use crate::{policy, BunkerError, CLUSTER};
 
 /// The owner's signed change of the vault's scope. The vault pays the rent of the entries that the
@@ -30,6 +30,11 @@ pub struct Scope {
     #[account(seeds = [WALLET_LOOKUP_SEED, vault.address().as_ref()], bump)]
     pub wallet_lookup: UncheckedAccount,
     pub system_program: Program<System>,
+    /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
+    /// program in its place.
+    #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
+        owner = crate::ID @ BunkerError::WrongKeyAccount)]
+    pub owner_key: Option<UncheckedAccount>,
 }
 
 /// Each name is a rule in its canonical form, such as `interface:chewing.glass/token.transfer@^1`.
@@ -92,7 +97,7 @@ impl Scope {
         let vault = sdp_intents_spec::Address(self.vault.address().to_bytes());
         let effect = ScopeEffect { entries_after: after, rent };
         let text = bunker_scope_text(CLUSTER, &vault, edit, effect, &nonce, window);
-        owner_signature::verify(&self.bunker, form, &args.signature, &[text.as_bytes()])?;
+        owner_signature::verify(&self.bunker, self.owner_key.as_ref(), form, &args.signature, &[text.as_bytes()])?;
         self.bunker.epoch = nonce.next(&args.signature.hash());
 
         Ok(())

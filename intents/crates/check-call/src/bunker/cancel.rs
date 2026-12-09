@@ -2,7 +2,7 @@ use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
 
-use super::{addresses, meta, BunkerCall, CancelScope, BUNKER_PROGRAM};
+use super::{addresses, meta, no_owner_key, BunkerCall, CancelScope, BUNKER_PROGRAM};
 
 /// The owner's cancel: every text that has not run, or one lane's. A cancel has no expiry, so the
 /// call's `expires_at` is zero.
@@ -15,7 +15,11 @@ pub fn cancel_call(owner: &Address, cluster: &str, scope: &CancelScope) -> Resul
     };
     let instruction = Instruction {
         program: BUNKER_PROGRAM,
-        accounts: vec![meta(addresses.bunker, AccountRole::Writable), meta(addresses.vault, AccountRole::Readonly)],
+        accounts: vec![
+            meta(addresses.bunker, AccountRole::Writable),
+            meta(addresses.vault, AccountRole::Readonly),
+            no_owner_key(),
+        ],
         data: [&instruction_discriminator("cancel")[..], &lane].concat(),
     };
 

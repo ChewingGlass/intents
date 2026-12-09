@@ -5,7 +5,7 @@ use sdp_intents_bunker_text::{bunker_cancel_text, CancelScope};
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::owner_signature::{self, OwnerSignatureArgs};
-use crate::state::{Bunker, BUNKER_SEED, VAULT_SEED};
+use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
 use crate::{BunkerError, CLUSTER};
 
 /// Anyone can send the owner's signed cancel. It stops the texts that name the nonce it moves:
@@ -18,6 +18,11 @@ pub struct Cancel {
     pub bunker: Bunker,
     #[account(seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,
+    /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
+    /// program in its place.
+    #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
+        owner = crate::ID @ BunkerError::WrongKeyAccount)]
+    pub owner_key: Option<UncheckedAccount>,
 }
 
 /// `lane` is `None` for every text, or the lane whose texts stop.
@@ -36,7 +41,13 @@ impl Cancel {
         let scope = CancelScope::of(&accounts.bunker.nonces(), args.lane).map_err(|_| BunkerError::BadLane)?;
         let vault = SpecAddress(accounts.vault.address().to_bytes());
         let text = bunker_cancel_text(CLUSTER, &vault, &scope);
-        owner_signature::verify(&accounts.bunker, &form, &args.signature, &[text.as_bytes()])?;
+        owner_signature::verify(
+            &accounts.bunker,
+            accounts.owner_key.as_ref(),
+            &form,
+            &args.signature,
+            &[text.as_bytes()],
+        )?;
         let signed = args.signature.hash();
 
         match scope {

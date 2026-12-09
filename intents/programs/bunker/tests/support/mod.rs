@@ -31,7 +31,17 @@ pub fn book(owner: &Address) -> Address {
     Address::find_program_address(&[LABELS_SEED, vault.as_ref(), &OWN_BOOK_NAME_HASH], &REGISTRY).0
 }
 
+/// The account in the place of the owner's key account, for an owner kind that stores no key.
+pub fn no_owner_key() -> AccountMeta {
+    AccountMeta::new_readonly(bunker::ID, false)
+}
+
+/// `open` of an Ed25519 owner.
 pub fn open(payer: &Address, owner: &Address) -> Instruction {
+    open_of_kind(payer, owner, bunker::OWNER_ED25519, no_owner_key())
+}
+
+pub fn open_of_kind(payer: &Address, owner: &Address, kind: u8, owner_key: AccountMeta) -> Instruction {
     let accounts = vec![
         AccountMeta::new(*payer, true),
         AccountMeta::new(pda(BUNKER_SEED, owner), false),
@@ -40,8 +50,9 @@ pub fn open(payer: &Address, owner: &Address) -> Instruction {
         AccountMeta::new_readonly(pda(VAULT_SEED, owner), false),
         AccountMeta::new(book(owner), false),
         AccountMeta::new_readonly(REGISTRY, false),
+        owner_key,
     ];
-    let data = [&discriminator("open")[..], owner.as_ref()].concat();
+    let data = [&discriminator("open")[..], owner.as_ref(), &[kind]].concat();
 
     Instruction { program_id: bunker::ID, accounts, data }
 }
