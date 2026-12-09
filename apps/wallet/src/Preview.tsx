@@ -8,15 +8,24 @@ import { implementationName } from "@sdp/intents-command/model/actions";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import { withoutVersion } from "@sdp/intents-command/model/offered";
 import type { Parsed } from "@sdp/intents-command/parse";
+import { sentUnits, vaultCommand } from "@sdp/intents-command/sends";
 import { Button } from "@solana/ui/button";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { useState } from "react";
 
 import type { WalletState } from "@/data";
+import { useRentExemption } from "@/devnet/queries";
 import type { Movement } from "@/model/movements";
 import { relayFee, rentCap, validMinutes } from "@/model/text-lines";
+import {
+  GUARD_ACCOUNT_MIN_BYTES,
+  proposeWarning,
+  solUnits,
+  vaultShortfall,
+} from "@/model/vault-funding";
 import { namedText, type ShownName, shownName } from "@/names";
+import { SOL_MINT } from "@/tokens";
 import type { Flow, Preview } from "./Flow";
 import { TextBox } from "./SignedText";
 import { Named, type ShownToken, shownToken, TokenMark, unitsQuantity } from "./TokenMark";
@@ -115,6 +124,21 @@ function metaLine(ready: Ready): string {
     .join(" · ");
 }
 
+/// A proposal whose multisig vault holds too little SOL to execute it. The proposal still lands,
+/// because the vault can receive SOL before the execution.
+function proposalWarning(
+  parsed: Parsed,
+  context: CommandContext<WalletState>,
+  guardRent: bigint | undefined
+): string | null {
+  const command = vaultCommand(parsed);
+  if (command === null || guardRent === undefined) return null;
+
+  const sent = sentUnits(command, context, SOL_MINT);
+  const shortfall = vaultShortfall(solUnits(command.acting.holdings), guardRent, sent);
+  return shortfall === null ? null : proposeWarning(shortfall);
+}
+
 export function CommandPreview(props: {
   parsed: Parsed;
   flow: Flow;
@@ -124,10 +148,12 @@ export function CommandPreview(props: {
   onXRay: () => void;
 }) {
   const [textShown, setTextShown] = useState(false);
+  const guardRent = useRentExemption(GUARD_ACCOUNT_MIN_BYTES).data;
   const { preview, phase } = props.flow;
   if (preview.kind !== "ready") return null;
 
   const rows = rowsOf(preview, props.parsed, props.context);
+  const warning = proposalWarning(props.parsed, props.context, guardRent);
   const { wallet } = props.context;
   const named = (text: string) => namedText(text, wallet, props.parsed.acting.holdings);
 
@@ -144,6 +170,8 @@ export function CommandPreview(props: {
         {rows.length > 0 && <GiveGet rows={rows} />}
         <Enforced guarantees={preview.guarantees} named={named} />
       </div>
+
+      {warning !== null && <p className="type-body-xs text-danger">{warning}</p>}
 
       {!preview.planned.authorization.hardwareReadable && (
         <p className="type-body-xs text-subtle">

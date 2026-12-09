@@ -14,6 +14,14 @@ import { useState } from "react";
 
 import { ActivityList } from "@/Activity";
 import { followedRow } from "@/devnet/followed-multisigs";
+import { useRentExemption } from "@/devnet/queries";
+import {
+  fundedVotes,
+  GUARD_ACCOUNT_MIN_BYTES,
+  solUnits,
+  vaultShortfall,
+} from "@/model/vault-funding";
+import { proposalVotes } from "@/model/votes";
 import { NamedText } from "@/NamedText";
 import { type NamedPart, namedParts, nameText, shownName } from "@/names";
 import type { Landed, MultisigAccount, Proposal, WalletState } from "./data";
@@ -150,7 +158,13 @@ function Proposals(props: ProposalProps) {
 /// The description names each address as the vault's book does, and wraps at any width.
 function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
   const { proposal, multisig, context } = props;
-  const buttons = useProposalButtons(proposal, multisig, context);
+  const offered = useProposalButtons(proposal, multisig, context);
+  const guardRent = useRentExemption(GUARD_ACCOUNT_MIN_BYTES).data;
+
+  const shortfall =
+    guardRent === undefined ? null : vaultShortfall(solUnits(multisig.holdings), guardRent, 0n);
+  const votes = proposalVotes(proposal, multisig, context.wallet.vault);
+  const { buttons, refusal } = fundedVotes(offered, votes, shortfall);
 
   return (
     <Timeline.Item status="current">
@@ -163,6 +177,7 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
           <Address value={proposal.transaction} />
         </Timeline.Description>
         <VoteButtonRow buttons={buttons} onStart={props.onStart} />
+        {refusal !== null && <p className="type-body-xs text-danger">{refusal}</p>}
       </Timeline.Content>
       <div className="flex shrink-0 flex-col items-end gap-2xs">
         <ProposalStatus proposal={proposal} threshold={multisig.threshold} />
