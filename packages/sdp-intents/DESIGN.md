@@ -2019,6 +2019,8 @@ versions add these parts:
 #[repr(C)] pub struct WitnessSourceV1 { pub output: u8, pub read: u8, pub intent: PoolRefV1, pub rent_payer: PoolRefV1 }
 #[repr(C)] pub struct InterfaceIntentChecksV1 { pub intent_checks: TableRefV1 }
 #[repr(C)] pub struct IntentCheckV1 { pub output: u8, pub builds: u8, pub rent_payer: u8 }
+#[repr(C)] pub struct ImplementationInputsDocV1 { pub inputs: TableRefV1, pub kinds: TableRefV1, pub sources: TableRefV1, pub binding_inputs: TableRefV1 }
+#[repr(C)] pub struct BindingInputV1 { pub binding: u8, pub name: PoolRefV1, pub value: ValueRefV1 }
 ```
 
 Spec 1.10 adds `StatedSignersDocV1` after an implementation's declarations, and
@@ -2028,12 +2030,20 @@ adds the compute nodes `13` to `15`, and the `applies` hints `8` has extension a
 extension, which hold a Token-2022 extension type as a `u16` in `discriminator`. It adds no part. An
 implementation that uses one writes every earlier part, empty when it has none.
 
+Spec 1.14 adds `ImplementationInputsDocV1` after an implementation's stated signers (4.21). Its
+`inputs` and `kinds` reuse `InputV1` and `InputKindV1`, and its `sources` reuse `InputSourceV1`,
+whose `read` indexes the read bindings. A `BindingInputV1` binds an input of the read
+implementation that binding `binding` names. The value source `13` names an implementation input
+by its place in `inputs`. An intent holds the interface's inputs and then the implementation's, so
+a reader requires `n + m` values, and an intent with an implementation input states spec 1.14. An
+interface input can set the flag `8`, rank higher first, or `16`, rank lower first.
+
 A document states the lowest minor version that holds its fields, so a document with no extension
 stays at 1.0.
 
 | Code | Values |
 | :-- | :-- |
-| `ValueRefV1` source | `0` none, `1` input, `2` output, `3` payer (`0` fee, `1` rent), `4` account, `5` address, `6` literal, `7` builder bumps |
+| `ValueRefV1` source | `0` none, `1` input, `2` output, `3` payer (`0` fee, `1` rent), `4` account, `5` address, `6` literal, `7` builder bumps, `13` implementation input (spec 1.14) |
 | Account flag | `1` writable, `2` signer, `4` stated payer |
 | Account source | `1` value, `2` static, `3` PDA, `4` ATA, `5` has one |
 | Segment source | `1` literal, `2` reference, `3` account bytes |
@@ -2043,7 +2053,7 @@ stays at 1.0.
 | Landed binding | `1` field, `2` sum, `3` count (event, paths joined by `+`), `4` increase, `5` decrease (owner, mint) |
 | Recipe | `1` static, `2` program, `3` remote instructions, `4` remote transaction, `5` shielded, `6` flow, `7` read, `8` remote outputs |
 | Interface flag | `1` settles later, `2` read |
-| Input flag | `1` signer, `2` optional, `4` no effect (spec 1.5) |
+| Input flag | `1` signer, `2` optional, `4` no effect (spec 1.5), `8` rank higher, `16` rank lower (spec 1.14) |
 | Input source | `1` from, `2` default, `3` new |
 | Compute node | `1` value, `2` field, `3` length, `4` rent, `5` add, `6` sub, `7` mul, `8` div, `9` mulDiv, `10` min, `11` equals, `12` select, `13` and, `14` or, `15` ensure (spec 1.12) |
 | Value type | `1` to `10` integers, `11` bool, `12` address, `13` mint, `14` string, `15` bytes, `0x80` plus a code for an array |
@@ -3191,6 +3201,38 @@ refuses another address. The builder checks the same addresses, so the declarati
   { "value": "multisig", "encoding": "utf8" }, { "value": "{accounts.transaction}", "encoding": "address" },
   { "value": "ephemeral_signer", "encoding": "utf8" }] }, "first": "1" }
 ```
+
+**Implementation inputs.** From spec 1.14 an implementation declares inputs of its own, which
+only it reads, such as the pool of an Orca swap. Each one is optional, and the implementation's
+message prints it, so the signed text names the value. `Implementation::parse` checks the message,
+so the registry refuses at `publish` an implementation that hides one. A read binding can be an
+object that binds inputs of the read implementation, and an implementation can bind a read that
+the interface does not declare, such as `route`. A read implementation declares inputs, but binds
+no read, so reads stay one level deep.
+
+```json
+"inputs": [{ "name": "pool", "type": "address", "optional": true, "labelKind": "pool",
+             "from": "{reads.route.outputs.pool}" }],
+"reads": {
+  "route": { "implementation": "chewing.glass/orca.whirlpools.swap.route@^1",
+             "inputs": { "sell": "{inputs.sell}", "buy": "{inputs.buy}", "amount": "{inputs.amount}" } },
+  "quote": { "implementation": "chewing.glass/orca.whirlpools.swap.quote@^2", "inputs": { "pool": "{inputs.pool}" } }
+}
+```
+
+1. An implementation input is not a signer, has no `new`, and has no `amount` display. Its name is
+   not the name of an interface input. `{inputs.<name>}` finds the interface's input first.
+2. `from` names a read that the implementation binds. The output is of the input's type. A typed
+   value overrides it.
+3. A binding of an interface read binds only the read implementation's own inputs. A binding of
+   the implementation's own read binds every required input of the read interface too. Each bound
+   value is an input or a literal of the same type.
+
+**Rank.** From spec 1.14 an interface input that a read fills can state `"rank": "higher"` or
+`"rank": "lower"`, such as `minOut` of `token.swap` and `maxCost` of `token.create`. A client that
+quotes several implementations ranks them by the value that each quote gives this input. The input
+is a `u64`, and an interface ranks one input at most. A minor version can add a rank, and only a
+major version can change or drop one.
 
 ## 5. Security
 

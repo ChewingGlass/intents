@@ -300,9 +300,11 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
 
     match *node {
         ComputeNode::Value(value) => match value.source {
-            ValueSource::Input | ValueSource::Literal | ValueSource::Address | ValueSource::Account => {
-                counts.check_value(value)
-            }
+            ValueSource::Input
+            | ValueSource::ImplementationInput
+            | ValueSource::Literal
+            | ValueSource::Address
+            | ValueSource::Account => counts.check_value(value),
             ValueSource::None
             | ValueSource::Output
             | ValueSource::Payer
@@ -366,7 +368,15 @@ mod tests {
 
     #[test]
     fn a_node_names_only_earlier_nodes() {
-        let counts = Counts { inputs: None, outputs: None, accounts: 1, addresses: 1, literals: 0, bumps: false };
+        let counts = Counts {
+            inputs: None,
+            implementation_inputs: 0,
+            outputs: None,
+            accounts: 1,
+            addresses: 1,
+            literals: 0,
+            bumps: false,
+        };
         let node = ComputeNode::Binary { op: BinaryOp::Add, left: 0, right: 2 };
 
         assert_eq!(check_node(counts, 2, &node), Err(SpecError::BadIndex));

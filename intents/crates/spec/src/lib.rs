@@ -39,6 +39,7 @@ mod counts;
 mod document;
 mod error;
 mod implementation;
+mod input_schema;
 mod intent;
 mod interface;
 pub mod labels;
@@ -71,16 +72,17 @@ pub use error::SpecError;
 #[cfg(not(target_os = "solana"))]
 pub use implementation::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use implementation::{
-    check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, ComputeNode, ComputeOp, ConditionKind,
-    DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType, EventTypeKind,
-    Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol, StatedSigners,
-    StepBinding, StepValue, StepVersions, Submitter, EXTENSION_BYTES, KEY_BYTES, MAX_EVENT_LAYOUT_NODES,
+    check_step_binding, AddressSource, AppliesKind, BinaryOp, BindingError, BindingInput, ComputeNode, ComputeOp,
+    ConditionKind, DeclaredFlowTier, DerivedStepIntent, Encoding, EventCondition, EventLayout, EventType,
+    EventTypeKind, Implementation, LandedKind, LandedSource, RecipeKind, Segment, ShieldedEntry, ShieldedProtocol,
+    StatedSigners, StepBinding, StepValue, StepVersions, Submitter, EXTENSION_BYTES, KEY_BYTES, MAX_EVENT_LAYOUT_NODES,
     MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES, PATH_SEPARATOR, RECOVERY_BIT,
 };
+pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
 pub use interface::{
     check_keywords, check_minor_successor, display_verb, AmountUnit, CompatError, InputSource, InputSourceKind,
-    Interface, KeywordError, MAX_KEYWORDS, MAX_KEYWORD_LEN,
+    Interface, KeywordError, Rank, MAX_KEYWORDS, MAX_KEYWORD_LEN,
 };
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::CheckKind;
@@ -96,8 +98,9 @@ pub mod wire {
     pub use crate::circuit::CircuitDocV1;
     pub use crate::document::{
         DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, CHECKS_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
-        ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR,
-        OPTIONAL_OUTPUTS_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
+        ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, IMPLEMENTATION_INPUTS_MINOR, INPUT_RANK_MINOR, LANDED_MINOR,
+        MAGIC, NAMES_MINOR, NESTED_MINOR, OPTIONAL_OUTPUTS_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR,
+        SPEC_MINOR, SUGGESTIONS_MINOR,
     };
     pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1, StatedSignersDocV1};
     pub use crate::implementation::{
@@ -106,6 +109,7 @@ pub mod wire {
         STEP_FACT_NULLIFIERS,
     };
     pub use crate::implementation::{AppliesMessagesDocV1, ReadBindingV1, ReadBindingsDocV1};
+    pub use crate::implementation::{BindingInputV1, ImplementationInputsDocV1};
     pub use crate::implementation::{ComputeDocV1, ComputeNodeV1, NameV1, NamesDocV1};
     pub use crate::implementation::{
         EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedDocV1, LandedV1, OutcomeOutputV1, OutcomeV1,

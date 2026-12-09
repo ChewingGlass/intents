@@ -8,6 +8,8 @@ use crate::{SpecError, ValueRef, ValueSource};
 #[derive(Clone, Copy)]
 pub(crate) struct Counts {
     pub(crate) inputs: Option<usize>,
+    /// An implementation's own inputs (spec 1.14). An interface has none.
+    pub(crate) implementation_inputs: usize,
     pub(crate) outputs: Option<usize>,
     pub(crate) accounts: usize,
     pub(crate) addresses: usize,
@@ -24,6 +26,7 @@ impl Counts {
         let exists = match value.source {
             ValueSource::None => index == 0,
             ValueSource::Input | ValueSource::IntentInterface | ValueSource::IntentImplementation => below(self.inputs),
+            ValueSource::ImplementationInput => index < self.implementation_inputs,
             ValueSource::Output => below(self.outputs),
             ValueSource::Payer => index <= 1,
             ValueSource::Account => index < self.accounts,
@@ -54,7 +57,15 @@ mod tests {
     use super::*;
 
     fn counts() -> Counts {
-        Counts { inputs: Some(2), outputs: None, accounts: 1, addresses: 0, literals: 0, bumps: false }
+        Counts {
+            inputs: Some(2),
+            implementation_inputs: 1,
+            outputs: None,
+            accounts: 1,
+            addresses: 0,
+            literals: 0,
+            bumps: false,
+        }
     }
 
     #[test]
@@ -66,5 +77,7 @@ mod tests {
         assert_eq!(counts().check_value(value(ValueSource::Output, 9)), Ok(()));
         assert_eq!(counts().check_value(value(ValueSource::Payer, 2)), Err(SpecError::BadIndex));
         assert_eq!(counts().check_value(value(ValueSource::Address, 0)), Err(SpecError::BadIndex));
+        assert_eq!(counts().check_value(value(ValueSource::ImplementationInput, 0)), Ok(()));
+        assert_eq!(counts().check_value(value(ValueSource::ImplementationInput, 1)), Err(SpecError::BadIndex));
     }
 }
