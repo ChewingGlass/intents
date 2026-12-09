@@ -10,8 +10,7 @@
 // authority from the chain, so the keypair cannot name another one. `check-bunkers.mjs` fails when
 // the two keys differ. The RPC comes from `scripts/rpc.mjs`.
 
-import { createHash, createPrivateKey, sign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { parseArgs } from "node:util";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC client.
@@ -28,6 +27,7 @@ import {
   REGISTRY_PROGRAM,
   upgradeAuthority,
 } from "./bunker-accounts.mjs";
+import { keypairFile, meta, send } from "./transactions.mjs";
 
 const { values: args } = parseArgs({
   options: {
@@ -42,14 +42,6 @@ const CREATE_ORGANIZATION = discriminator("global:create_organization");
 const url = await resolveRpc("devnet");
 const redact = redactor(url);
 const rpc = rpcClient(url);
-
-function shortVec(length) {
-  const bytes = [];
-  for (let rest = length; ; rest >>= 7) {
-    if (rest < 0x80) return Buffer.from([...bytes, rest]);
-    bytes.push((rest & 0x7f) | 0x80);
-  }
-}
 
 /// The `create_organization` args: the name's SHA-256, the name with a `u32` length, then the
 /// authority.
@@ -67,66 +59,18 @@ function createData(name, authority) {
   ]);
 }
 
-/// A legacy message of one `create_organization` that `payer` pays and creates. Its keys are the
-/// payer, the writable organization, then the config, the system program and the registry.
-function message(payer, authority, blockhash) {
+/// One `create_organization` that `payer` pays and creates.
+function createOrganization(payer, authority) {
   const config = base58(findProgramAddress([Buffer.from("config")], fromBase58(REGISTRY_PROGRAM)));
-  const organization = organizationAddress(BUNKER_ORGANIZATION);
-  const readonly = [config, SYSTEM_PROGRAM, REGISTRY_PROGRAM];
-  const keys = [payer, organization, ...readonly];
-  const metas = [payer, payer, config, organization, SYSTEM_PROGRAM];
-  const accounts = metas.map((key) => keys.indexOf(key));
-  const data = createData(BUNKER_ORGANIZATION, authority);
-  const instruction = Buffer.concat([
-    Buffer.from([keys.indexOf(REGISTRY_PROGRAM)]),
-    shortVec(accounts.length),
-    Buffer.from(accounts),
-    shortVec(data.length),
-    data,
-  ]);
+  const accounts = [
+    meta(payer, { signer: true, writable: true }),
+    meta(payer, { signer: true }),
+    meta(config),
+    meta(organizationAddress(BUNKER_ORGANIZATION), { writable: true }),
+    meta(SYSTEM_PROGRAM),
+  ];
 
-  return Buffer.concat([
-    Buffer.from([1, 0, readonly.length]),
-    shortVec(keys.length),
-    ...keys.map(fromBase58),
-    fromBase58(blockhash),
-    shortVec(1),
-    instruction,
-  ]);
-}
-
-/// The key from a Solana CLI keypair file: the 32-byte seed, then the public key.
-function keypair(path) {
-  const bytes = Buffer.from(JSON.parse(readFileSync(path, "utf8")));
-  const pkcs8 = Buffer.concat([
-    Buffer.from("302e020100300506032b657004220420", "hex"),
-    bytes.subarray(0, 32),
-  ]);
-
-  return {
-    address: base58(bytes.subarray(32, 64)),
-    key: createPrivateKey({ key: pkcs8, format: "der", type: "pkcs8" }),
-  };
-}
-
-async function send(signer, authority) {
-  const { value } = await rpc("getLatestBlockhash", [{ commitment: "confirmed" }]);
-  const unsigned = message(signer.address, authority, value.blockhash);
-  const transaction = Buffer.concat([shortVec(1), sign(null, unsigned, signer.key), unsigned]);
-  const sent = await rpc("sendTransaction", [
-    transaction.toString("base64"),
-    { encoding: "base64", preflightCommitment: "confirmed" },
-  ]);
-
-  for (let attempt = 0; attempt < 60; attempt += 1) {
-    const [status] = (await rpc("getSignatureStatuses", [[sent]])).value;
-    if (status?.err) throw new Error(`${sent} failed: ${JSON.stringify(status.err)}`);
-    if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized")
-      return sent;
-    await new Promise((resolve) => setTimeout(resolve, 1000));
-  }
-
-  throw new Error(`${sent} did not confirm within a minute`);
+  return { program: REGISTRY_PROGRAM, accounts, data: createData(BUNKER_ORGANIZATION, authority) };
 }
 
 try {
@@ -147,7 +91,8 @@ try {
     process.exit(0);
   }
 
-  const sent = await send(keypair(args.keypair), authority);
+  const signer = keypairFile(args.keypair);
+  const sent = await send(rpc, [signer], [createOrganization(signer.address, authority)]);
   if ((await organizationAuthority(rpc, BUNKER_ORGANIZATION)) !== authority)
     throw new Error(`${sent} confirmed, but the organization does not hold the upgrade authority`);
   console.log(`created: ${sent}`);

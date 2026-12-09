@@ -2,266 +2,200 @@
 // temporary `migrate_bunker`, `migrate_vault_tokens` and `close_migrated_bunker`:
 //
 //     node devnet/migrate-bunkers.mjs --dry-run [--doppler]
+//     node devnet/migrate-bunkers.mjs --keypair <payer> [--doppler]
 //
-// `--dry-run` sends nothing. It lists each old bunker, its owner kind, its scope, and what its
-// vault holds: SOL, each SPL and Token-2022 account with the reasons that it cannot move, each stake
-// account, each authority that the vault holds, and each Squads multisig that has the vault as a
-// member. The migration moves only SOL and tokens. The script refuses to run without `--dry-run`
-// until the migration instructions deploy.
+// The script first lists each old bunker and what its vault holds (`bunker-inventory.mjs`), and
+// what the migration leaves with the old vault. `--dry-run` stops there and sends nothing.
+//
+// Otherwise the payer pays every new account. For each old bunker, the script migrates it with a
+// new create key, which it then discards, and sweeps each token account that can move. It closes
+// the old bunker only when the old vault holds no token account, because the close strands
+// whatever stays. Each step reads the old header's step first, so the script can run again after a
+// failure. It ends with the inventory again, and fails while an old bunker remains.
 //
 // The RPC comes from `scripts/rpc.mjs`.
 
 import { parseArgs } from "node:util";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC client.
-import { base58, rpcClient, TOKEN_PROGRAM } from "../e2e/surfnet.mjs";
+import { base58, fromBase58, rpcClient, TOKEN_PROGRAM } from "../e2e/surfnet.mjs";
+// biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the PDA helper.
+import { findProgramAddress } from "../programs/tools/anchor-idl.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC resolver.
 import { redactor, resolveRpc } from "../scripts/rpc.mjs";
 import {
-  accountsWith,
   BUNKER_PROGRAM,
-  BUNKER_V1,
+  bunkerAddress,
   discriminator,
   OWNER_KINDS,
-  oldBunker,
-  oldLookup,
-  oldVault,
+  walletLookup,
   ownerKeyAddress,
   REGISTRY_PROGRAM,
-  WALLET_LOOKUP,
 } from "./bunker-accounts.mjs";
+import { movable, readInventory, TOKEN_2022 } from "./bunker-inventory.mjs";
+import { computeUnitLimit, keypairFile, meta, newSigner, send } from "./transactions.mjs";
 
 const { values: args } = parseArgs({
   options: {
     doppler: { type: "boolean" },
     "dry-run": { type: "boolean" },
+    keypair: { type: "string" },
   },
 });
 
-// biome-ignore lint/security/noSecrets: The value is the Token-2022 program's public address.
-const TOKEN_2022 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
-// biome-ignore lint/security/noSecrets: The value is the Squads v4 program's public address.
-const SQUADS_V4 = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
-const STAKE_PROGRAM = "Stake11111111111111111111111111111111111111";
-// biome-ignore lint/security/noSecrets: The value is the upgradeable loader's public address.
-const UPGRADEABLE_LOADER = "BPFLoaderUpgradeab1e11111111111111111111111";
-/// Where a stake account holds its staker and its withdrawer.
-const STAKER_AT = 12;
-const WITHDRAWER_AT = 44;
-/// A Squads v4 multisig: the config authority, the threshold, then an optional rent collector,
-/// the bump, and the members, each a key and a permission mask.
-const SQUADS = { configAuthority: 40, threshold: 72, rentCollector: 94 };
-const VOTE = 2;
+const SYSTEM_PROGRAM = "11111111111111111111111111111111";
+// biome-ignore lint/security/noSecrets: The value is the associated token program's public address.
+const ASSOCIATED_TOKEN = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+// biome-ignore lint/security/noSecrets: The value is the slot hashes sysvar's public address.
+const SLOT_HASHES = "SysvarS1otHashes111111111111111111111111111";
+/// The SHA-256 of the empty name, which names a vault's own book.
+const OWN_BOOK_NAME_HASH = Buffer.from(
+  "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "hex"
+);
+/// A sweep's fixed accounts and three for each token account fit a legacy transaction.
+const SWEEPS_PER_TRANSACTION = 4;
+/// `migrate_bunker` of a scoped bunker measured about 55,000 units in the program tests.
+const COMPUTE_UNITS = 200_000;
 const LAMPORTS_PER_SOL = 1_000_000_000;
 
-if (!args["dry-run"])
-  throw new Error("only --dry-run runs: the migration instructions are not deployed yet");
+if (!args["dry-run"] && !args.keypair)
+  throw new Error("--keypair <payer> is required without --dry-run");
 
 const url = await resolveRpc("devnet");
 const redact = redactor(url);
 const rpc = rpcClient(url);
 
-/// The reasons that a token account's full balance cannot move to the new vault and close.
-function tokenBlockers(account, mint) {
-  const extension = (list, name) => list?.find((each) => each.extension === name)?.state;
-  const own = account.extensions;
-  const mints = mint?.extensions;
-  const fee = extension(mints, "transferFeeConfig");
-  const feePoints = [fee?.newerTransferFee, fee?.olderTransferFee].map(
-    (each) => each?.transferFeeBasisPoints ?? 0
+const vaultOf = (bunker) => bunkerAddress([Buffer.from("vault"), fromBase58(bunker), Buffer.from([0])]);
+const associated = (owner, mint, program) =>
+  base58(
+    findProgramAddress(
+      [fromBase58(owner), fromBase58(program), fromBase58(mint)],
+      fromBase58(ASSOCIATED_TOKEN)
+    )
   );
-  const hook = extension(mints, "transferHook");
 
-  return [
-    account.state === "frozen" && "frozen",
-    extension(mints, "nonTransferable") !== undefined && "non-transferable",
-    feePoints.some((points) => points > 0) && `transfer fee ${Math.max(...feePoints)} bps`,
-    Number(extension(own, "transferFeeAmount")?.withheldAmount ?? 0) > 0 && "withheld fee",
-    hook?.programId && `transfer hook ${hook.programId}`,
-    extension(mints, "pausableConfig")?.paused && "paused",
-    extension(mints, "defaultAccountState")?.accountState === "frozen" && "new accounts frozen",
-    extension(own, "cpiGuard")?.lockCpi && "CPI guard",
-  ].filter(Boolean);
+function migrateBunker(payer, createKey, entry) {
+  const bunker = bunkerAddress([Buffer.from("bunker"), fromBase58(createKey)]);
+  const vault = vaultOf(bunker);
+  const book = findProgramAddress(
+    [Buffer.from("labels"), fromBase58(vault), OWN_BOOK_NAME_HASH],
+    fromBase58(REGISTRY_PROGRAM)
+  );
+  const accounts = [
+    meta(payer, { signer: true, writable: true }),
+    meta(createKey, { signer: true }),
+    meta(bunker, { writable: true }),
+    meta(SYSTEM_PROGRAM),
+    meta(SLOT_HASHES),
+    meta(vault),
+    meta(base58(book), { writable: true }),
+    meta(REGISTRY_PROGRAM),
+    meta(ownerKeyAddress(entry.kind, entry.owner), { writable: true }),
+    meta(walletLookup(vault), { writable: true }),
+    meta(entry.address, { writable: true }),
+  ];
+  const data = Buffer.concat([
+    discriminator("global:migrate_bunker"),
+    entry.owner,
+    Buffer.from([entry.kind]),
+  ]);
+
+  return { program: BUNKER_PROGRAM, accounts, data };
 }
 
-async function mintsOf(addresses) {
-  const unique = [...new Set(addresses)];
-  const chunks = Array.from({ length: Math.ceil(unique.length / 100) }, (_, index) =>
-    unique.slice(index * 100, index * 100 + 100)
-  );
-  const found = await Promise.all(
-    chunks.map((chunk) => rpc("getMultipleAccounts", [chunk, { encoding: "jsonParsed" }]))
-  );
-  const values = found.flatMap(({ value }) => value);
+function sweep(payer, entry, bunker, program, tokens) {
+  const vault = vaultOf(bunker);
+  const fixed = [
+    meta(payer, { signer: true, writable: true }),
+    meta(entry.address, { writable: true }),
+    meta(entry.vault),
+    meta(bunker),
+    meta(vault, { writable: true }),
+    meta(program),
+    meta(ASSOCIATED_TOKEN),
+    meta(SYSTEM_PROGRAM),
+  ];
+  const triples = tokens.flatMap((token) => [
+    meta(token.mint),
+    meta(token.address, { writable: true }),
+    meta(associated(vault, token.mint, program), { writable: true }),
+  ]);
+  const data = Buffer.concat([discriminator("global:migrate_vault_tokens"), entry.owner]);
 
-  return new Map(unique.map((mint, index) => [mint, values[index]?.data?.parsed?.info]));
+  return { program: BUNKER_PROGRAM, accounts: [...fixed, ...triples], data };
 }
 
-async function tokenAccounts(vault) {
+function closeBunker(entry, bunker) {
+  const accounts = [
+    meta(entry.address, { writable: true }),
+    meta(entry.vault, { writable: true }),
+    meta(walletLookup(entry.vault), { writable: true }),
+    meta(bunker),
+    meta(vaultOf(bunker), { writable: true }),
+    meta(SYSTEM_PROGRAM),
+  ];
+  const data = Buffer.concat([discriminator("global:close_migrated_bunker"), entry.owner]);
+
+  return { program: BUNKER_PROGRAM, accounts, data };
+}
+
+/// The token accounts that the old vault holds now.
+async function heldTokenAccounts(vault) {
   const lists = await Promise.all(
-    [TOKEN_PROGRAM, TOKEN_2022].map(async (programId) => {
-      const { value } = await rpc("getTokenAccountsByOwner", [
-        vault,
-        { programId },
-        { encoding: "jsonParsed" },
-      ]);
-      return value.map(({ pubkey, account }) => ({
-        address: pubkey,
-        programId,
-        ...account.data.parsed.info,
-      }));
-    })
+    [TOKEN_PROGRAM, TOKEN_2022].map((programId) =>
+      rpc("getTokenAccountsByOwner", [vault, { programId }, { encoding: "base64" }])
+    )
   );
 
-  return lists.flat();
+  return lists.flatMap(({ value }) => value.map(({ pubkey }) => pubkey));
 }
 
-/// The stake accounts whose staker or withdrawer is `vault`. The public RPC limits
-/// `getProgramAccounts`, so the two reads run one after the other.
-async function stakeAccounts(vault) {
-  const read = (offset) =>
-    rpc("getProgramAccounts", [
-      STAKE_PROGRAM,
-      {
-        encoding: "base64",
-        dataSlice: { offset: 0, length: 0 },
-        filters: [{ memcmp: { offset, bytes: vault } }],
-      },
-    ]);
-  const staker = await read(STAKER_AT);
-  const withdrawer = await read(WITHDRAWER_AT);
-  const found = new Map([...staker, ...withdrawer].map((each) => [each.pubkey, each.account]));
-  const has = (list, address) => list.some((each) => each.pubkey === address);
-
-  return [...found].map(([address, account]) => ({
-    address,
-    lamports: account.lamports,
-    roles: [has(staker, address) && "staker", has(withdrawer, address) && "withdrawer"].filter(
-      Boolean
-    ),
-  }));
-}
-
-/// The programs whose accounts can name `vault` as an authority that no token move carries to the
-/// new vault, and the offset of that authority. The RPC refuses such a read of the token programs,
-/// so the mint authorities come from the mints that the vault holds.
-const AUTHORITIES = [
-  { role: "upgrade authority", program: UPGRADEABLE_LOADER, offset: 13, prefix: [3, 0, 0, 0] },
-  {
-    role: "registry organization authority",
-    program: REGISTRY_PROGRAM,
-    offset: 8,
-    prefix: discriminator("account:OrganizationV1"),
-  },
-];
-
-/// The authorities that `vault` holds over each mint of `mints`.
-function mintAuthorities(vault, mints) {
-  const extension = (mint, name) => mint?.extensions?.find((each) => each.extension === name)?.state;
-
-  return [...mints].flatMap(([address, mint]) =>
-    [
-      mint?.mintAuthority === vault && "mint authority",
-      mint?.freezeAuthority === vault && "freeze authority",
-      extension(mint, "tokenMetadata")?.updateAuthority === vault && "metadata update authority",
-      extension(mint, "metadataPointer")?.authority === vault && "metadata pointer authority",
-    ]
-      .filter(Boolean)
-      .map((role) => ({ role, address }))
-  );
-}
-
-/// The authorities that `vault` holds. A read that the RPC refuses is a finding, not a failure.
-async function authorities(vault, mints) {
-  const held = mintAuthorities(vault, mints);
-  for (const { role, program, offset, prefix } of AUTHORITIES) {
-    const filters = [
-      { memcmp: { offset: 0, bytes: base58(Buffer.from(prefix)) } },
-      { memcmp: { offset, bytes: vault } },
-    ];
-    try {
-      const found = await rpc("getProgramAccounts", [
-        program,
-        { encoding: "base64", dataSlice: { offset: 0, length: 0 }, filters },
-      ]);
-      held.push(...found.map((each) => ({ role, address: each.pubkey })));
-    } catch (error) {
-      held.push({ role: `${role} not checked`, address: `${program}: ${error.message}` });
-    }
-  }
-
-  return held;
-}
-
-/// Each Squads v4 multisig: its config authority, its threshold, and its members.
-function multisig(address, data) {
-  const collector = data[SQUADS.rentCollector] === 1 ? 32 : 0;
-  const lengthAt = SQUADS.rentCollector + 1 + collector + 1;
-  const count = data.readUInt32LE(lengthAt);
-  const members = Array.from({ length: count }, (_, index) => {
-    const at = lengthAt + 4 + index * 33;
-    return { key: base58(data.subarray(at, at + 32)), permissions: data[at + 32] };
+/// Each sweep transaction of the entry's token accounts that can move. A vault without one still
+/// sends one empty sweep, which records the step that the close needs.
+function sweeps(payer, entry, bunker) {
+  const batches = [TOKEN_PROGRAM, TOKEN_2022].flatMap((program) => {
+    const tokens = entry.tokens.filter((token) => token.programId === program && movable(token));
+    const batches = Math.ceil(tokens.length / SWEEPS_PER_TRANSACTION);
+    return Array.from({ length: batches }, (_, at) => {
+      const batch = tokens.slice(at * SWEEPS_PER_TRANSACTION, (at + 1) * SWEEPS_PER_TRANSACTION);
+      return sweep(payer, entry, bunker, program, batch);
+    });
   });
 
-  return {
-    address,
-    configAuthority: base58(data.subarray(SQUADS.configAuthority, SQUADS.configAuthority + 32)),
-    threshold: data.readUInt16LE(SQUADS.threshold),
-    members,
-  };
+  return batches.length > 0 || entry.swept ? batches : [sweep(payer, entry, bunker, TOKEN_PROGRAM, [])];
 }
 
-/// The multisigs in which `vault` is a member or the config authority. A member's vote is needed
-/// when the other voters cannot reach the threshold.
-function memberships(multisigs, vault) {
-  return multisigs
-    .map((each) => ({ each, member: each.members.find((member) => member.key === vault) }))
-    .filter(({ each, member }) => member !== undefined || each.configAuthority === vault)
-    .map(({ each, member }) => {
-      const voters = each.members.filter((other) => (other.permissions & VOTE) !== 0).length;
-      const votes = member !== undefined && (member.permissions & VOTE) !== 0;
-      return {
-        address: each.address,
-        threshold: each.threshold,
-        voters,
-        permissions: member?.permissions ?? 0,
-        configAuthority: each.configAuthority === vault,
-        voteNeeded: votes && voters - 1 < each.threshold,
-      };
-    });
-}
+async function migrate(payer, entry) {
+  let bunker = entry.migratedTo;
+  if (bunker === undefined) {
+    const createKey = newSigner();
+    const instruction = migrateBunker(payer.address, createKey.address, entry);
+    const sent = await send(rpc, [payer, createKey], [computeUnitLimit(COMPUTE_UNITS), instruction]);
+    bunker = bunkerAddress([Buffer.from("bunker"), fromBase58(createKey.address)]);
+    console.log(`  ${entry.address} migrated to ${bunker}: ${sent}`);
+  }
 
-async function inventory(bunker, context) {
-  const vault = oldVault(bunker.owner);
-  const balance = await rpc("getBalance", [vault]);
-  const tokens = await tokenAccounts(vault);
-  const stakes = await stakeAccounts(vault);
-  const mints = await mintsOf(tokens.map((token) => token.mint));
-  const held = await authorities(vault, mints);
+  for (const instruction of sweeps(payer.address, entry, bunker)) {
+    const sent = await send(rpc, [payer], [computeUnitLimit(COMPUTE_UNITS), instruction]);
+    console.log(`  ${entry.address} swept ${(instruction.accounts.length - 8) / 3} token accounts: ${sent}`);
+  }
 
-  return {
-    ...bunker,
-    vault,
-    lamports: balance.value,
-    lookup: context.lookups.has(oldLookup(vault)) ? oldLookup(vault) : undefined,
-    ownerKey: context.accounts.has(ownerKeyAddress(bunker.kind, bunker.owner))
-      ? ownerKeyAddress(bunker.kind, bunker.owner)
-      : undefined,
-    tokens: tokens.map((token) => ({
-      ...token,
-      blockers: tokenBlockers(token, mints.get(token.mint)),
-    })),
-    stakes,
-    authorities: held,
-    multisigs: memberships(context.multisigs, vault),
-  };
+  const held = await heldTokenAccounts(entry.vault);
+  if (held.length > 0) {
+    console.log(`  ${entry.address} not closed: its old vault holds ${held.join(", ")}`);
+    return;
+  }
+
+  const sent = await send(rpc, [payer], [closeBunker(entry, bunker)]);
+  console.log(`  ${entry.address} closed: ${sent}`);
 }
 
 function print(entry) {
   const sol = (lamports) => `${lamports / LAMPORTS_PER_SOL} SOL`;
-  const migrated = entry.migratedTo ? ` migrated to ${entry.migratedTo}` : "";
+  const step = entry.migratedTo ? ` migrated to ${entry.migratedTo}${entry.swept ? ", swept" : ""}` : "";
   console.log(
-    `  ${entry.address} ${OWNER_KINDS[entry.kind] ?? `kind ${entry.kind}`} owner ${base58(entry.owner)}${migrated}`
+    `  ${entry.address} ${OWNER_KINDS[entry.kind] ?? `kind ${entry.kind}`} owner ${base58(entry.owner)}${step}`
   );
   console.log(
     `    scope ${entry.mode}, ${entry.entries.length} entries, age ${entry.age} s, lookup ${entry.lookup ?? "none"}, key account ${entry.ownerKey ?? "none"}`
@@ -270,71 +204,88 @@ function print(entry) {
   console.log(`    vault ${entry.vault} ${sol(entry.lamports)}`);
   for (const token of entry.tokens) {
     const program = token.programId === TOKEN_2022 ? "Token-2022" : "SPL";
-    const blockers =
-      token.blockers.length === 0 ? "moves" : `cannot move: ${token.blockers.join(", ")}`;
+    const blockers = movable(token) ? "moves" : `cannot move: ${token.blockers.join(", ")}`;
     console.log(
       `      ${program} ${token.address} mint ${token.mint} ${token.tokenAmount.uiAmountString}, ${blockers}`
     );
   }
-  for (const stake of entry.stakes)
-    console.log(
-      `      stake ${stake.address} ${sol(stake.lamports)} as ${stake.roles.join(" and ")}`
-    );
-  for (const each of entry.authorities) console.log(`      ${each.role} of ${each.address}`);
-  for (const each of entry.multisigs) {
-    const role = each.configAuthority ? "config authority" : `member ${each.permissions}`;
-    const vote = each.voteNeeded ? "its vote is needed" : "its vote is not needed";
-    console.log(
-      `      squads ${each.address} ${role}, threshold ${each.threshold} of ${each.voters} voters, ${vote}`
-    );
+}
+
+/// What the migration leaves with each old vault: token accounts that cannot move, stake accounts,
+/// authorities, and Squads memberships.
+function stranded(entry) {
+  const sol = (lamports) => `${lamports / LAMPORTS_PER_SOL} SOL`;
+
+  return [
+    ...entry.tokens
+      .filter((token) => !movable(token))
+      .map((token) => `token account ${token.address}: ${token.blockers.join(", ")}`),
+    ...entry.stakes.map(
+      (stake) => `stake ${stake.address} ${sol(stake.lamports)} as ${stake.roles.join(" and ")}`
+    ),
+    ...entry.authorities.map((each) => `${each.role} of ${each.address}`),
+    ...entry.multisigs.map((each) => {
+      const role = each.configAuthority ? "config authority" : `member ${each.permissions}`;
+      const vote = each.voteNeeded ? "its vote is needed" : "its vote is not needed";
+      return `squads ${each.address} ${role}, threshold ${each.threshold} of ${each.voters} voters, ${vote}`;
+    }),
+  ];
+}
+
+function printStranded(entries) {
+  const left = entries.map((entry) => ({ entry, items: stranded(entry) }));
+  const count = left.reduce((sum, { items }) => sum + items.length, 0);
+  console.log(`stranded with the old vaults: ${count}`);
+  for (const { entry, items } of left.filter(({ items }) => items.length > 0)) {
+    console.log(`  old vault ${entry.vault} of ${entry.address}`);
+    for (const item of items) console.log(`    ${item}`);
   }
 }
 
 function summary(entries) {
   const count = (test) => entries.filter(test).length;
   const tokens = entries.flatMap((entry) => entry.tokens);
-  const blocked = tokens.filter((token) => token.blockers.length > 0);
   const multisigs = entries.flatMap((entry) => entry.multisigs);
-  const needed = multisigs.filter((each) => each.voteNeeded);
-  const held = entries.flatMap((entry) => entry.authorities);
   const kinds = OWNER_KINDS.map((name, kind) => `${count((entry) => entry.kind === kind)} ${name}`);
   const scoped = count((entry) => entry.entries.length > 0);
   const closed = count((entry) => entry.mode !== "open");
+  const needed = multisigs.filter((each) => each.voteNeeded).length;
 
   console.log(
     [
       `${entries.length} old bunkers (${kinds.join(", ")}), ${count((entry) => entry.migratedTo)} migrated`,
       `${scoped} with scope entries, ${closed} not open`,
-      `${tokens.length} token accounts, ${blocked.length} that cannot move`,
+      `${tokens.length} token accounts, ${tokens.filter((token) => !movable(token)).length} that cannot move`,
       `${entries.flatMap((entry) => entry.stakes).length} stake accounts`,
-      `${held.length} authorities that the vault holds`,
-      `${multisigs.length} multisig memberships, ${needed.length} that need the vault's vote`,
+      `${entries.flatMap((entry) => entry.authorities).length} authorities that the vault holds`,
+      `${multisigs.length} multisig memberships, ${needed} that need the vault's vote`,
     ].join("\n")
   );
 }
 
-try {
-  const bunkers = await accountsWith(rpc, BUNKER_PROGRAM, BUNKER_V1);
-  const lookups = await accountsWith(rpc, BUNKER_PROGRAM, WALLET_LOOKUP);
-  const accounts = await rpc("getProgramAccounts", [
-    BUNKER_PROGRAM,
-    { encoding: "base64", dataSlice: { offset: 0, length: 0 } },
-  ]);
-  const squads = await accountsWith(rpc, SQUADS_V4, discriminator("account:Multisig"));
-  const old = bunkers.map((bunker) => oldBunker(bunker.address, bunker.data)).filter(Boolean);
-  const context = {
-    lookups: new Set(lookups.map((lookup) => lookup.address)),
-    accounts: new Set(accounts.map((account) => account.pubkey)),
-    multisigs: squads.map((each) => multisig(each.address, each.data)),
-  };
-  const entries = [];
-  for (const bunker of old) entries.push(await inventory(bunker, context));
-
+function report(inventory) {
   console.log(
-    `${bunkers.length} BunkerV1 accounts, ${old.length} in the old layout, ${context.multisigs.length} Squads multisigs read`
+    `${inventory.bunkerAccounts} BunkerV1 accounts, ${inventory.entries.length} in the old layout, ${inventory.multisigs} Squads multisigs read`
   );
-  for (const entry of entries) print(entry);
-  summary(entries);
+  for (const entry of inventory.entries) print(entry);
+  summary(inventory.entries);
+}
+
+try {
+  const before = await readInventory(rpc);
+  report(before);
+  printStranded(before.entries);
+  if (args["dry-run"]) process.exit(0);
+
+  const payer = keypairFile(args.keypair);
+  console.log(`migrating ${before.entries.length} old bunkers, paid by ${payer.address}`);
+  for (const entry of before.entries) await migrate(payer, entry);
+
+  console.log("after the migration:");
+  const after = await readInventory(rpc);
+  report(after);
+  printStranded(before.entries);
+  if (after.entries.length > 0) throw new Error(`${after.entries.length} old bunkers remain`);
 } catch (error) {
   console.error(redact(error.stack ?? `${error}`));
   process.exit(1);

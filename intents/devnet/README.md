@@ -84,7 +84,18 @@ node devnet/migrate-bunkers.mjs --doppler --dry-run
 The dry run sends nothing. It lists each old bunker, its owner kind and scope, and its vault's SOL,
 token accounts, stake accounts, authorities and Squads memberships. A token account that is frozen,
 non-transferable, paused, or under a transfer fee or a transfer hook cannot move. The migration moves
-only SOL and tokens.
+only SOL and tokens, so the script lists the rest as stranded before it sends anything, and again at
+the end.
+
+After the deploy that adds the migration instructions, migrate every old bunker:
+
+```sh
+node devnet/migrate-bunkers.mjs --doppler --keypair <payer>
+```
+
+The payer pays every new account. Each old bunker gets a new create key, which the script discards.
+The script closes an old bunker only when its old vault holds no token account. A second run
+continues from each old header's step.
 
 The admin intents publish under the registry organization `bunker`, whose authority is the bunker
 program's upgrade authority. Without `--keypair`, the script below only reports:

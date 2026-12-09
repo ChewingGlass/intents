@@ -18,40 +18,23 @@ import {
   BUNKER_PROGRAM,
   BUNKER_V1,
   discriminator,
+  isCurrentBunker,
   oldBunker,
   organizationFinding,
   widenedAdminIntents,
 } from "./bunker-accounts.mjs";
 
 const BUNKER_V2 = discriminator("account:BunkerV2");
-/// The bytes of a `BunkerV1` account without entries, and where its version and message age sit.
-const BUNKER_V1_LEN = 412;
-const VERSION_AT = 8 + 32;
-const MAXIMUM_AGE_AT = 8 + 325;
-const COUNT_AT = 8 + 400;
-const ENTRY_LEN = 128;
 
 const url = await resolveRpc("devnet");
 const redact = redactor(url);
 const rpc = rpcClient(url);
 
-/// Whether `data` is a `BunkerV1` whose length holds exactly its entries.
-function isBunkerV1(data) {
-  if (data.length < BUNKER_V1_LEN || data[VERSION_AT] !== 1) return false;
-
-  const age = data.readUInt32LE(MAXIMUM_AGE_AT);
-  return (
-    age >= 120 &&
-    age <= 30 * 24 * 60 * 60 &&
-    data.length === BUNKER_V1_LEN + data.readUInt32LE(COUNT_AT) * ENTRY_LEN
-  );
-}
-
 function bunkerFindings(current) {
   const old = current.map((bunker) => oldBunker(bunker.address, bunker.data)).filter(Boolean);
   const oldAddresses = new Set(old.map((bunker) => bunker.address));
   const invalid = current.filter(
-    (bunker) => !oldAddresses.has(bunker.address) && !isBunkerV1(bunker.data)
+    (bunker) => !oldAddresses.has(bunker.address) && !isCurrentBunker(bunker.address, bunker.data)
   );
   const widened = old
     .map((bunker) => ({ bunker, intents: widenedAdminIntents(bunker) }))

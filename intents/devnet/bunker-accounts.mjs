@@ -28,28 +28,43 @@ const OLD_HEADER_LEN = 400;
 const OLD_ENTRIES_AT = 8 + OLD_HEADER_LEN + 4;
 const OLD = { version: 8 + 32, kind: 8 + 33, bump: 8 + 322, mode: 8 + 324, age: 8 + 325 };
 const MIGRATED_TO_AT = 8 + 329;
+const SWEPT_AT = 8 + 361;
+/// The layout at create-key addresses: a 431-byte header with the create key at 328.
+const HEADER_LEN = 431;
+const ENTRIES_AT = 8 + HEADER_LEN + 4;
+const CURRENT = { kind: 8 + 33, mode: 8 + 323, age: 8 + 324, createKey: 8 + 328, reserved: 8 + 360 };
+const LONGEST_AGE = 30 * 24 * 60 * 60;
 const ENTRY_LEN = 128;
 const ENTRY_NAME_AT = 34;
 
 export const OWNER_KINDS = ["Ed25519", "ML-DSA-44"];
 export const SCOPE_MODES = ["open", "scoped", "narrow only", "frozen"];
 
-/// The admin intents and the scope rules that name each one. These are stubs until the admin
-/// intents publish in the `bunker` organization.
-export const ADMIN_INTENTS = ["widen_scope", "narrow_scope", "set_owner", "configure"].map(
-  (instruction) => ({
-    instruction,
-    interface: `${BUNKER_ORGANIZATION}/${instruction}`,
-    implementation: `${BUNKER_ORGANIZATION}/${instruction}`,
-  })
-);
+/// The admin intents of the `bunker` organization (`crates/bunker-text/src/scope/admin.rs`): each
+/// interface, and the implementations that a wallet offers as `impl:` rules.
+export const ADMIN_INTENTS = [
+  { intent: "widen_scope", interface: "scope.widen", implementations: ["bunker.scope.widen"] },
+  { intent: "narrow_scope", interface: "scope.narrow", implementations: ["bunker.scope.narrow"] },
+  {
+    intent: "set_owner",
+    interface: "owner.set",
+    implementations: ["bunker.owner.set.ed25519", "bunker.owner.set.mlDsa44"],
+  },
+  {
+    intent: "configure",
+    interface: "settings.configure",
+    implementations: ["bunker.settings.configure"],
+  },
+  { intent: "add_vault", interface: "vault.add", implementations: ["bunker.vault.add"] },
+];
 
-/// The admin intents that each old mode allows, as the migration maps them.
+/// The admin intents that each old mode allowed, as `LegacyScopeMode::migrated` maps them. No old
+/// mode limited the owner, the message age or the vaults.
 const ALLOWED_BY_MODE = {
-  open: ["widen_scope", "narrow_scope", "set_owner", "configure"],
-  scoped: ["widen_scope", "narrow_scope", "set_owner", "configure"],
-  "narrow only": ["narrow_scope", "set_owner", "configure"],
-  frozen: ["set_owner", "configure"],
+  open: ["widen_scope", "narrow_scope", "set_owner", "configure", "add_vault"],
+  scoped: ["widen_scope", "narrow_scope", "set_owner", "configure", "add_vault"],
+  "narrow only": ["narrow_scope", "set_owner", "configure", "add_vault"],
+  frozen: ["set_owner", "configure", "add_vault"],
 };
 
 const bunkerProgram = fromBase58(BUNKER_PROGRAM);
@@ -59,7 +74,7 @@ export function oldVault(owner) {
   return bunkerAddress([Buffer.from("vault"), owner]);
 }
 
-export function oldLookup(vault) {
+export function walletLookup(vault) {
   return bunkerAddress([Buffer.from("wallet"), fromBase58(vault)]);
 }
 
@@ -87,6 +102,7 @@ export function oldBunker(address, data) {
   if (bunkerAddress([Buffer.from("bunker"), owner]) !== address) return undefined;
 
   const migratedTo = data.subarray(MIGRATED_TO_AT, MIGRATED_TO_AT + 32);
+  const migrated = !migratedTo.every((byte) => byte === 0);
   return {
     address,
     owner,
@@ -94,17 +110,39 @@ export function oldBunker(address, data) {
     mode: SCOPE_MODES[data[OLD.mode]] ?? `unknown mode ${data[OLD.mode]}`,
     age: data.readUInt32LE(OLD.age),
     entries: entryNames(data, count),
-    migratedTo: migratedTo.every((byte) => byte === 0) ? undefined : base58(migratedTo),
+    migratedTo: migrated ? base58(migratedTo) : undefined,
+    swept: data[SWEPT_AT] === 1,
   };
+}
+
+/// Whether `data` at `address` is a bunker in the layout at create-key addresses: a known kind and
+/// mode, an age in its bounds, zero reserved bytes, the length of its entries, and the address of
+/// its create key.
+export function isCurrentBunker(address, data) {
+  if (data.length < ENTRIES_AT || !data.subarray(0, 8).equals(BUNKER_V1)) return false;
+
+  const age = data.readUInt32LE(CURRENT.age);
+  const createKey = data.subarray(CURRENT.createKey, CURRENT.createKey + 32);
+  return (
+    data[8 + 32] === 1 &&
+    data[CURRENT.kind] <= 1 &&
+    data[CURRENT.mode] <= 1 &&
+    age >= 120 &&
+    age <= LONGEST_AGE &&
+    data.subarray(CURRENT.reserved, 8 + HEADER_LEN).every((byte) => byte === 0) &&
+    data.length === ENTRIES_AT + data.readUInt32LE(ENTRIES_AT - 4) * ENTRY_LEN &&
+    bunkerAddress([Buffer.from("bunker"), createKey]) === address
+  );
 }
 
 /// Whether the scope rule `name` permits the admin intent `intent`.
 function permits(name, intent) {
   const [kind, rest = ""] = name.split(/:(.*)/s);
   const [id] = rest.split("@");
+  const qualified = (name) => `${BUNKER_ORGANIZATION}/${name}`;
   if (kind === "org") return rest === BUNKER_ORGANIZATION;
-  if (kind === "interface") return id === intent.interface;
-  if (kind === "impl") return id === intent.implementation;
+  if (kind === "interface") return id === qualified(intent.interface);
+  if (kind === "impl") return intent.implementations.map(qualified).includes(id);
 
   return false;
 }
@@ -115,9 +153,8 @@ export function widenedAdminIntents(bunker) {
   const allowed = ALLOWED_BY_MODE[bunker.mode] ?? [];
   return ADMIN_INTENTS.filter(
     (intent) =>
-      !allowed.includes(intent.instruction) &&
-      bunker.entries.some((name) => permits(name, intent))
-  ).map((intent) => intent.instruction);
+      !allowed.includes(intent.intent) && bunker.entries.some((name) => permits(name, intent))
+  ).map((intent) => intent.intent);
 }
 
 /// The program's accounts whose data starts with `prefix`.
