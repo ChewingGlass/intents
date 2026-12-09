@@ -116,8 +116,8 @@ function SignedTexts(props: { intents: HistoryIntent[] }) {
       <Collapsible.Trigger>Signed text</Collapsible.Trigger>
       <Collapsible.Panel>
         <div className="flex flex-col gap-xs pt-xs">
-          {props.intents.map((intent) => (
-            <SignedTextOf key={textKey(intent)} intent={intent} />
+          {props.intents.map((intent, index) => (
+            <SignedTextOf key={intentKey(intent, index)} intent={intent} />
           ))}
         </div>
       </Collapsible.Panel>
@@ -125,8 +125,9 @@ function SignedTexts(props: { intents: HistoryIntent[] }) {
   );
 }
 
-const textKey = (intent: HistoryIntent) =>
-  `${intent.implementation}-${intent.message ?? intent.error ?? intent.decodeError}`;
+/// Two intents of one transaction can fail to decode alike, so the key holds the intent's position.
+export const intentKey = (intent: HistoryIntent, index: number) =>
+  `${index}-${intent.implementation}-${intent.message ?? intent.error ?? intent.decodeError}`;
 
 function SignedTextOf(props: { intent: HistoryIntent }) {
   const { intent } = props;
@@ -156,7 +157,7 @@ function HistoryTitle(props: { entry: HistoryEntry; wallet: WalletState }) {
   if (entry.kind === "other") return otherTitle(entry.lamportsChange);
 
   return entry.intents.map((intent, index) => (
-    <Fragment key={textKey(intent)}>
+    <Fragment key={intentKey(intent, index)}>
       {index > 0 && ", then "}
       <ServedDisplay intent={intent} wallet={props.wallet} />
     </Fragment>
