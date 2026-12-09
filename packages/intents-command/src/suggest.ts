@@ -490,6 +490,31 @@ function keywordRows(typed: string, actions: Action[]): Suggestion[] {
   });
 }
 
+/// A whole command that starts with a keyword instead of the verb, such as "transfer 1 sol to bob".
+/// The row writes the verb in the keyword's place and keeps the rest of the command.
+function keywordCommands(typed: string, actions: Action[]): Suggestion[] {
+  const [first = "", ...rest] = typed.trim().split(/\s+/);
+  if (rest.length === 0) return [];
+
+  return actions.flatMap((action) => {
+    const keyword = (action.definition.keywords ?? []).find(
+      (word) => word.toLowerCase() === first.toLowerCase()
+    );
+    if (keyword === undefined) return [];
+
+    const insert = joined(action.phrase.verb, ...rest);
+    return [
+      {
+        id: `command-${action.id}`,
+        insert,
+        word: insert.trim(),
+        label: insert.trim(),
+        detail: keyword,
+      },
+    ];
+  });
+}
+
 /// An action that an approved implementation serves, by the implementation's name, such as
 /// "kamino lend" for deposit. The row writes the verb and picks the implementation with `via`.
 function implementationRows(
@@ -527,7 +552,7 @@ function verbHint(typed: string, context: CommandContext, acting: Acting): Hinte
     typed.trim() === ""
       ? []
       : [...keywordRows(typed.trim(), others), ...implementationRows(typed.trim(), all, context)];
-  const items = [...actions.map(verbRow), ...searched];
+  const items = [...actions.map(verbRow), ...searched, ...keywordCommands(typed, others)];
   const shared = sharedStart(items.map((item) => item.word));
   const tab =
     items.length === 1 ? (items[0]?.insert ?? null) : shared.length > typed.length ? shared : null;
