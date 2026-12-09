@@ -427,9 +427,14 @@ function WalletPage(props: {
         </span>
       }
     >
-      <BalanceCards wallet={props.wallet} />
-      <IntentPanel {...props} scope={{ kind: "wallet" }} />
-      <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) lg:grid-cols-2">
+      {/* On a phone the command bar comes before the balances, so it and its list fit the screen. */}
+      <div className="max-sm:order-2">
+        <BalanceCards wallet={props.wallet} />
+      </div>
+      <div className="max-sm:order-1">
+        <IntentPanel {...props} scope={{ kind: "wallet" }} />
+      </div>
+      <div className="grid grid-cols-1 gap-xl pt-(--gap-lg) max-sm:order-3 lg:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={props.wallet.holdings} before={props.before} commands={commands} />
           <Positions wallet={props.wallet} commands={commands} />
