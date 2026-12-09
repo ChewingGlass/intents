@@ -50,6 +50,15 @@ fn fixture(text: &str) -> Fetched {
 }
 
 fn usdc_for_sol(text: &str, pool_address: &str, amount: u64) -> Option<super::pricing::PoolQuote> {
+    usdc_for_sol_at(text, pool_address, amount, 100)
+}
+
+fn usdc_for_sol_at(
+    text: &str,
+    pool_address: &str,
+    amount: u64,
+    slippage_bps: u16,
+) -> Option<super::pricing::PoolQuote> {
     let fetched = fixture(text);
     let pool_address = address(pool_address);
     let pool = Pool::parse(pool_address, fetched[&pool_address].as_ref().unwrap()).unwrap();
@@ -59,7 +68,7 @@ fn usdc_for_sol(text: &str, pool_address: &str, amount: u64) -> Option<super::pr
         window.accounts().filter(|account| !fetched.contains_key(account)).map(|account| (account, None)).collect();
     let fetched: Fetched = fetched.into_iter().chain(missing).collect();
 
-    window.price(Trade { amount: NonZeroU64::new(amount).unwrap(), unix_timestamp }, &fetched)
+    window.price(Trade { amount: NonZeroU64::new(amount).unwrap(), slippage_bps, unix_timestamp }, &fetched)
 }
 
 #[test]
@@ -84,6 +93,40 @@ fn the_price_is_the_output_that_the_builder_pins() {
 
     assert_eq!(deep.out, USDC_FOR_SOL_IN_75CF);
     assert_eq!(deep.min_out, 101_216_292, "1% less, rounded down");
+}
+
+#[test]
+fn the_quote_of_the_chosen_pool_is_the_routes_minimum() {
+    let deep = usdc_for_sol(DEEP, DEEP_POOL, USDC).unwrap();
+    let shallow = usdc_for_sol(SHALLOW, SHALLOW_POOL, USDC).unwrap();
+    let route = answer(&ranked(vec![shallow, deep])).unwrap();
+
+    let quote = super::quote::answer(&deep);
+
+    assert_eq!(quote["outputs"]["minOut"], route["minOut"]);
+    assert_eq!(quote, json!({ "kind": "outputs", "outputs": { "minOut": "101216292" }, "out": "102238679" }));
+}
+
+#[test]
+fn the_quote_takes_the_slippage_of_the_request() {
+    let quote = usdc_for_sol_at(DEEP, DEEP_POOL, USDC, 50).unwrap();
+
+    assert_eq!(quote.out, USDC_FOR_SOL_IN_75CF);
+    assert_eq!(quote.min_out, 101_727_485, "0.5% less, rounded down");
+}
+
+#[tokio::test]
+async fn a_quote_of_a_slippage_past_the_amount_is_refused() {
+    let service = service_with(MocksMap::default());
+    let body = json!({
+        "inputs": { "sell": DEVNET_USDC, "buy": "11111111111111111111111111111111", "amount": "1",
+                    "pool": DEEP_POOL, "slippageBps": "10001" },
+    });
+
+    let (status, answer) = post_json(&service, "/v1/endpoints/orca/whirlpools/quote", body).await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(answer["error"], "`slippageBps` is not a u16 of at most 10000");
 }
 
 #[test]

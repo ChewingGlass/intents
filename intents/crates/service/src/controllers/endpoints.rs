@@ -6,11 +6,14 @@ use axum::{extract::State, routing::post, Json};
 use serde_json::{json, Value};
 
 use crate::http::{middleware::Endpoint, Body, ErrorCode};
-use crate::requests::endpoints::OrcaRouteRequest;
+use crate::requests::endpoints::{OrcaQuoteRequest, OrcaRouteRequest};
 use crate::{orca_route, ServiceError, Shared};
 
 pub(super) fn routes() -> Vec<Endpoint> {
-    vec![Endpoint::read("/v1/endpoints/orca/whirlpools/route", "orcaRoute", post(orca_whirlpools_route))]
+    vec![
+        Endpoint::read("/v1/endpoints/orca/whirlpools/route", "orcaRoute", post(orca_whirlpools_route)),
+        Endpoint::read("/v1/endpoints/orca/whirlpools/quote", "orcaQuote", post(orca_whirlpools_quote)),
+    ]
 }
 
 async fn orca_whirlpools_route(
@@ -18,6 +21,13 @@ async fn orca_whirlpools_route(
     Body(body): Body<OrcaRouteRequest>,
 ) -> Result<Json<Value>, EndpointRefusal> {
     orca_route::route(&service, &body.inputs).await.map(Json).map_err(EndpointRefusal)
+}
+
+async fn orca_whirlpools_quote(
+    State(service): Shared,
+    Body(body): Body<OrcaQuoteRequest>,
+) -> Result<Json<Value>, EndpointRefusal> {
+    orca_route::quote(&service, &body.inputs).await.map(Json).map_err(EndpointRefusal)
 }
 
 struct EndpointRefusal(ServiceError);

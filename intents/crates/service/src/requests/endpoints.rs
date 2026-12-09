@@ -14,3 +14,19 @@ pub(crate) struct OrcaRouteInputs {
     pub buy: String,
     pub amount: String,
 }
+
+#[derive(Deserialize)]
+pub(crate) struct OrcaQuoteRequest {
+    pub inputs: OrcaQuoteInputs,
+}
+
+/// The inputs of `token.swap.quote` 2.0.0 and the Orca quote's own `pool`.
+#[derive(Deserialize)]
+pub(crate) struct OrcaQuoteInputs {
+    pub sell: String,
+    pub buy: String,
+    pub amount: String,
+    pub pool: String,
+    #[serde(rename = "slippageBps")]
+    pub slippage_bps: String,
+}

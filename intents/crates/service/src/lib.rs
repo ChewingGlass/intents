@@ -30,6 +30,7 @@
 //! | `POST /v1/wallets` | `{ type: "bunker", createKey, owner, execution?, payers?, signature?, messageBytes?, createKeySignature? }` | The open text, the open's transaction, or the relay's signature of the open |
 //! | `POST /v1/owner-keys` | `{ ownerKind: 1, owner, publicKey }` | `{ owner, keyAccount, signature }` of the key account that Kora registered or continued. `signature` is `null` when the account was complete, and a 409 `ownerKeyDiffers` refuses an account with another key |
 //! | `POST /v1/endpoints/orca/whirlpools/route` | A remote read's request with `inputs: { sell, buy, amount }` | The Whirlpool that pays the most for the amount, as `orca.whirlpools.swap.route` reads it |
+//! | `POST /v1/endpoints/orca/whirlpools/quote` | A remote read's request with `inputs: { sell, buy, amount, pool, slippageBps }` | The minimum that the pool pays for the amount, as `orca.whirlpools.swap.quote` reads it |
 //! | `/v1/bunker/private/*` | A bunker owner's private spends, with the `private-bunker` feature | See `private_bunker` |
 //!
 //! The service holds no signing key. Relay execution asks the configured relay to sign and submits the transaction.

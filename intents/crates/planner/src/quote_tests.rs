@@ -125,14 +125,6 @@ fn swap(sell: &str, buy: &str) -> serde_json::Value {
     try_swap(sell, buy).unwrap()
 }
 
-/// The quote of `token.swap.quote` 2.0.0, whose `pool` is an input of the Orca quote.
-fn try_swap_2(sell: &str, buy: &str) -> Result<serde_json::Value, PlanError> {
-    let inputs = json!({ "sell": sell, "buy": buy, "amount": "1000000", "pool": POOL, "slippageBps": 100 });
-    let interface = definition("interfaces/token/swap/quote");
-
-    attempt(&interface, &definition("implementations/orca/whirlpools/swap/quote"), inputs, &swap_held())
-}
-
 fn ensure_failed(result: Result<serde_json::Value, PlanError>) -> bool {
     matches!(result, Err(PlanError::Engine(EngineError::EnsureFailed { .. })))
 }
@@ -142,15 +134,6 @@ fn an_orca_quote_trades_at_the_pool_price_less_the_fee_and_the_slippage() {
     // 1,000,000 less 0.3% is 997,000. At 4 B for each A, A buys 3,988,000 and B buys 249,250.
     assert_eq!(swap(WRAPPED_SOL, USDC), json!({ "minOut": "3948120" }));
     assert_eq!(swap(USDC, WRAPPED_SOL), json!({ "minOut": "246757" }));
-}
-
-#[test]
-fn the_orca_quote_of_version_2_prices_its_own_pool_as_version_1_does() {
-    for (sell, buy) in [(WRAPPED_SOL, USDC), (USDC, WRAPPED_SOL), (SOL, USDC), (USDC, SOL)] {
-        assert_eq!(try_swap_2(sell, buy).unwrap(), swap(sell, buy), "{sell} for {buy}");
-    }
-
-    assert!(ensure_failed(try_swap_2(SOL, JITO_SOL)));
 }
 
 #[test]
