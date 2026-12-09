@@ -4,7 +4,7 @@
 import type { InterfaceDefinition } from "@sdp/intents-client/service";
 import type { Offered, OfferedImplementation } from "@sdp/intents-command/model/offered";
 
-import { interfaceDocuments, registryListing } from "@/devnet/documents";
+import { implementationDocument, interfaceDocuments, registryListing } from "@/devnet/documents";
 import { organizationOf } from "@/devnet/organizations";
 import { readLabelList } from "@/devnet/registry-labels";
 
@@ -26,6 +26,16 @@ async function listsOf(definitions: InterfaceDefinition[]) {
   return new Map(read);
 }
 
+/// The implementation with its own inputs (spec 1.14), which the command offers as options. A
+/// document that does not load leaves the implementation without them.
+async function withInputs(implementation: OfferedImplementation): Promise<OfferedImplementation> {
+  const document = await implementationDocument(implementation.id, implementation.version).catch(
+    () => null
+  );
+  const inputs = document?.inputs ?? [];
+  return inputs.length === 0 ? implementation : { ...implementation, inputs };
+}
+
 export async function discover(organizations: readonly string[]): Promise<Offered> {
   const registry = await registryListing();
   const chosen = (id: string) => organizations.includes(organizationOf(id));
@@ -39,7 +49,14 @@ export async function discover(organizations: readonly string[]): Promise<Offere
       ? [{ interface: listed.interface, implementation: { id: listed.id, version: listed.shown } }]
       : []
   );
-  const implementations = grouped(approved);
+  const implementations = grouped(
+    await Promise.all(
+      approved.map(async (entry) => ({
+        ...entry,
+        implementation: await withInputs(entry.implementation),
+      }))
+    )
+  );
   const references = registry.interfaces.flatMap((entry) =>
     implementations.has(entry.id) && entry.shown !== null ? [`${entry.id}@${entry.shown}`] : []
   );

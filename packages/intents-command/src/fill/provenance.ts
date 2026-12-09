@@ -22,24 +22,29 @@ export function quotedBy(pending: PendingRead, action: Action, offered: Offered)
   return [`quoted by ${name}`, ...venues(pending, action, offered), ...slipped].join(", ");
 }
 
-/// Each address that a read input takes from an input of the action that a person picks from a
-/// list, other than a mint, such as a swap's pool.
+/// Each address that the read takes from an input that a person picks from a list, other than a
+/// mint: an input of the action that the read binds, such as a swap's pool, or an implementation's
+/// own input that its binding passes (spec 1.14).
 function venues(pending: PendingRead, action: Action, offered: Offered): string[] {
-  return Object.entries(pending.read.inputs).flatMap(([readInput, bound]) => {
-    const name = typeof bound === "string" ? referencedInput(bound) : null;
+  const bound = Object.entries(pending.read.inputs).flatMap(([readInput, value]) => {
+    const name = typeof value === "string" ? referencedInput(value) : null;
     const input = action.definition.inputs.find((entry) => entry.name === name);
+    return input === undefined ? [] : [{ readInput, name: input.name, kind: input.labelKind }];
+  });
+  const own = action.phrase.options
+    .filter((option) => option.implementation === true && option.slot.key in pending.body.inputs)
+    .map((option) => ({
+      readInput: option.slot.key,
+      name: option.slot.key,
+      kind: option.slot.type.labelKind ?? undefined,
+    }));
+
+  return [...bound, ...own].flatMap(({ readInput, name, kind }) => {
     const value = pending.body.inputs[readInput];
-    const kind = input?.labelKind;
-    if (
-      input === undefined ||
-      kind === undefined ||
-      kind === MINT_KIND ||
-      typeof value !== "string" ||
-      !isAddress(value)
-    )
+    if (kind === undefined || kind === MINT_KIND || typeof value !== "string" || !isAddress(value))
       return [];
 
     const label = labelsOfKind(offered, kind).get(value);
-    return [`${words(input.name)} ${label === undefined ? value : `${label} (${short(value)})`}`];
+    return [`${words(name)} ${label === undefined ? value : `${label} (${short(value)})`}`];
   });
 }

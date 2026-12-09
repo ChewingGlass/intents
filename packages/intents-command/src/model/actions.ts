@@ -4,7 +4,7 @@
 import type { InterfaceDefinition } from "@sdp/intents-client/service";
 
 import { type Phrase, phraseOf, type ScopeKind, scopeFills } from "./grammar";
-import type { Offered } from "./offered";
+import type { Offered, OfferedImplementation } from "./offered";
 
 export interface Action {
   id: string;
@@ -13,12 +13,21 @@ export interface Action {
   phrase: Phrase;
 }
 
-const phrases = new WeakMap<InterfaceDefinition, Map<ScopeKind, Phrase | null>>();
+type PhrasesByScope = Map<ScopeKind, Phrase | null>;
+
+/// A phrase depends on the definition and on its implementations' own inputs, so each list of
+/// implementations keeps its own phrases.
+const phrases = new WeakMap<InterfaceDefinition, WeakMap<object, PhrasesByScope>>();
+const NO_IMPLEMENTATIONS: readonly OfferedImplementation[] = [];
 
 function cachedPhrase(definition: InterfaceDefinition, offered: Offered, scope: ScopeKind) {
-  const known = phrases.get(definition) ?? new Map<ScopeKind, Phrase | null>();
-  phrases.set(definition, known);
-  if (!known.has(scope)) known.set(scope, phraseOf(definition, offered.definitions, scope));
+  const implementations = offered.implementations.get(definition.id) ?? NO_IMPLEMENTATIONS;
+  const byList = phrases.get(definition) ?? new WeakMap<object, PhrasesByScope>();
+  phrases.set(definition, byList);
+  const known = byList.get(implementations) ?? new Map<ScopeKind, Phrase | null>();
+  byList.set(implementations, known);
+  if (!known.has(scope))
+    known.set(scope, phraseOf(definition, offered.definitions, scope, implementations));
 
   return known.get(scope) ?? null;
 }

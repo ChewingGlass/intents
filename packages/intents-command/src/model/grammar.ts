@@ -15,7 +15,7 @@ import {
   words,
 } from "./inputs";
 import { SCOPE_LABEL_KIND } from "./live";
-import { withoutVersion } from "./offered";
+import { type OfferedImplementation, withoutVersion } from "./offered";
 import { hintOf, IMPLEMENTATION_TYPE, type SlotType, slotTypeOf } from "./slot-type";
 
 /// Where the person acts: their own vault, or one multisig they belong to.
@@ -34,11 +34,13 @@ export type Step = { kind: "word"; words: string[] } | SlotStep;
 
 /// An input that a command may set after its template, by the words of its name, as in "memo hi".
 /// `fallback` names what the wallet sends when the command leaves it out.
+/// `implementation` marks an implementation's own input (spec 1.14), which the interface lacks.
 export interface OptionStep {
   words: string[];
   slot: SlotStep;
   fallback: string;
   required?: true;
+  implementation?: true;
 }
 
 export interface Phrase {
@@ -209,6 +211,29 @@ function readOptions(
     });
 }
 
+/// Each own input of an implementation (spec 1.14), once by name. The implementation's read fills
+/// it, and a typed value overrides the read.
+function implementationOptions(
+  definition: InterfaceDefinition,
+  implementations: readonly OfferedImplementation[]
+): OptionStep[] {
+  const own = implementations.flatMap((implementation) => implementation.inputs ?? []);
+  const named = new Set(definition.inputs.map((input) => input.name));
+  const unique = own.filter(
+    (input, index) =>
+      !named.has(input.name) && own.findIndex((other) => other.name === input.name) === index
+  );
+
+  return unique.flatMap((input): OptionStep[] => {
+    const type = slotTypeOf(input);
+    if (type === null) return [];
+
+    const slot = slotStep(input.name, input.name, type);
+    const fallback = input.from === undefined ? "none" : "the implementation's read";
+    return [{ words: nameWords(input.name), slot, fallback, implementation: true }];
+  });
+}
+
 const VIA_OPTION: OptionStep = {
   words: ["via"],
   slot: { ...slotStep(VIA, "implementation", IMPLEMENTATION_TYPE), label: "Implementation" },
@@ -220,7 +245,8 @@ const VIA_OPTION: OptionStep = {
 export function phraseOf(
   definition: InterfaceDefinition,
   definitions: ReadonlyMap<string, InterfaceDefinition>,
-  scope: ScopeKind
+  scope: ScopeKind,
+  implementations: readonly OfferedImplementation[] = []
 ): Phrase | null {
   const untyped = definition.inputs.some(
     (input) => roleOf(input).kind === "stated" && slotTypeOf(input) === null
@@ -251,6 +277,7 @@ export function phraseOf(
       ...statedReadOptions(definition),
       ...lookupOptions(definition),
       ...readOptions(definition, definitions),
+      ...implementationOptions(definition, implementations),
       VIA_OPTION,
     ],
   };

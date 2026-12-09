@@ -30,8 +30,11 @@ export interface RouteFill {
 
 /// `values` are what the route writes into the command. `units` is the bound's quote in base
 /// units of `unit`: a mint, or `units` for a count without a mint.
+/// `venue` says where an own input of the route came from: a listed choice, or the read of the
+/// implementation (spec 1.14). A route of an implementation without own inputs has none.
 interface Route {
   values: Readonly<Record<string, string>>;
+  venue: "listed" | "discovered" | "none";
   units: bigint;
   unit: string;
   /// The quote as the command takes it, and who quoted it.
@@ -63,7 +66,7 @@ export async function routesOf(parsed: Parsed, fill: RouteFill): Promise<Fit> {
   const quoted = await Promise.all(
     commands.map((command) => routeOf(action, parsed, command, fill))
   );
-  const routes = quoted.filter((route) => route !== null);
+  const routes = listedFirst(quoted.filter((route) => route !== null));
   const implementations = new Set(commands.map((command) => command.values[VIA]));
 
   return rankedFit(action, routes, implementations.size > 1);
@@ -79,7 +82,8 @@ const viaKey = (id: string, action: Action) =>
   implementationName(id, action.id).replaceAll(" ", "-");
 
 /// The command, and the command with each listed choice of its first open option, each with `via`
-/// naming an implementation that applies to it.
+/// naming an implementation that applies to it. Then each implementation with each listed choice
+/// of its own inputs that the command leaves out (spec 1.14).
 async function routeCommands(action: Action, parsed: Parsed, fill: RouteFill): Promise<Parsed[]> {
   const [option] = openOptions(parsed);
   const slot = { context: fill.context, action, values: parsed.values, acting: parsed.acting };
@@ -98,7 +102,37 @@ async function routeCommands(action: Action, parsed: Parsed, fill: RouteFill): P
     })
   );
 
-  return applied.flat();
+  return [...applied.flat(), ...ownChoiceCommands(action, parsed, fill.context)];
+}
+
+/// Each offered implementation, with each listed choice of an own input of a label kind that the
+/// command leaves out, such as each pool of the person's book for Orca.
+function ownChoiceCommands(action: Action, parsed: Parsed, context: CommandContext): Parsed[] {
+  const slot = { context, action, values: parsed.values, acting: parsed.acting };
+  const implementations = context.offered.implementations.get(action.id) ?? [];
+
+  return implementations.flatMap((implementation) =>
+    (implementation.inputs ?? []).flatMap((input) => {
+      const option = action.phrase.options.find((entry) => entry.slot.key === input.name);
+      if (option === undefined || input.labelKind === undefined || parsed.values[input.name])
+        return [];
+
+      const routed = withValue(parsed, VIA, viaKey(implementation.id, action));
+      return choicesFor(option.slot, slot).map((choice) =>
+        withValue(routed, input.name, choice.key)
+      );
+    })
+  );
+}
+
+/// A person's listed choice of an implementation's own input wins over the value that the
+/// implementation's read discovers, so each implementation keeps only its listed routes when one
+/// quotes.
+function listedFirst(routes: Route[]): Route[] {
+  const listed = new Set(
+    routes.filter((route) => route.venue === "listed").map((route) => route.values[VIA])
+  );
+  return routes.filter((route) => route.venue !== "discovered" || !listed.has(route.values[VIA]));
 }
 
 /// The quoted bound of the command in base units, or `null` when its route does not apply or its
@@ -124,8 +158,14 @@ async function routeOf(
   const values = Object.fromEntries(
     Object.entries(command.values).filter(([key, value]) => parsed.values[key] !== value)
   );
+  const own = (fill.context.offered.implementations.get(action.id) ?? [])
+    .filter((entry) => entry.id === chosen.id)
+    .flatMap((entry) => entry.inputs ?? []);
+  const typedOwn = own.some((input) => (command.values[input.name] ?? "") !== "");
+  const venue = own.length === 0 ? "none" : typedOwn ? "listed" : "discovered";
   return {
     values,
+    venue,
     ...quoted,
     quotedBy: quotedBy(pending, action, fill.context.offered),
     implementation: implementationName(chosen.id, action.id),

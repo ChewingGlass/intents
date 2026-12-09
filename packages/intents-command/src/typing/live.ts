@@ -82,8 +82,21 @@ export async function liveOffered(source: LiveSource): Promise<Offered> {
       ? [{ id: listed.interface, implementation: { id: listed.id, version: listed.shown } }]
       : []
   );
+  const withInputs = await Promise.all(
+    approved.map(async ({ id, implementation }) => {
+      const published = await client.implementationVersion(
+        implementation.id,
+        implementation.version
+      );
+      const inputs = published.document.inputs ?? [];
+      return {
+        id,
+        implementation: inputs.length === 0 ? implementation : { ...implementation, inputs },
+      };
+    })
+  );
   const implementations = new Map<string, OfferedImplementation[]>();
-  for (const { id, implementation } of approved)
+  for (const { id, implementation } of withInputs)
     implementations.set(id, [...(implementations.get(id) ?? []), implementation]);
 
   const definitions: InterfaceDefinition[] = await Promise.all(

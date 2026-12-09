@@ -23,11 +23,12 @@ export interface CommandService {
   /// One read of `POST /v1/reads`. The reads that a caller starts in one task must go in one
   /// batch, as `ReadBatch` sends them.
   read: (read: BatchedRead) => Promise<AnsweredRead>;
-  /// The published document of an implementation version. Only its read bindings are read.
+  /// The published document of an implementation version. Only its read bindings and its own
+  /// inputs are read.
   implementationDocument: (
     id: string,
     version: string
-  ) => Promise<Pick<ImplementationDefinition, "reads">>;
+  ) => Promise<Pick<ImplementationDefinition, "reads" | "inputs">>;
   newKey: () => Promise<NewKey>;
   mintDecimals: (mint: string) => Promise<number>;
 }

@@ -6,11 +6,11 @@
 import {
   type AmountDisplay,
   type BatchedRead,
-  boundImplementation,
   type Candidate,
   type InterfaceDefinition,
   type InterfaceRead,
   isReadAmount,
+  type ReadBinding,
 } from "@sdp/intents-client/service";
 import type { SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
@@ -29,6 +29,12 @@ import { withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
+import {
+  bindingImplementation,
+  boundInputs,
+  hasOwnInputs,
+  ownInputsOf,
+} from "./implementation-inputs";
 import type { CommandService, NewKey } from "./service";
 import { literalValue, placeholderValue, typedValue } from "./values";
 
@@ -93,7 +99,7 @@ interface Lookup {
   outputs: Inputs;
 }
 
-type Bindings = Readonly<Record<string, string>>;
+type Bindings = Readonly<Record<string, string | ReadBinding>>;
 
 /// A command whose implementation applies: its inputs, and the reads that fill the rest.
 export interface Applied {
@@ -181,17 +187,25 @@ class Preparer {
     const stated = await this.statedInputs(parsed, slot, nested, BOUND_FILLS[readSet]);
     const given = { ...stated, ...this.defaults(action, stated) };
     const inputs = { ...given, ...(await this.lookups(action, given, slot)) };
-    const chosen = await this.implementation(action, inputs, parsed.values[VIA] ?? "");
+    const { chosen, own } = await this.implementation(
+      action,
+      inputs,
+      parsed.values[VIA] ?? "",
+      slot
+    );
     const reads = readsIn(action, readSet);
     const bindings = await this.bindings(chosen, reads);
     const probe = nested || readSet === "filling" ? null : chosen;
     const converted =
       nested || reads.length > 0 ? await this.baseUnitInputs(action, inputs, probe) : inputs;
     const pending = await Promise.all(
-      reads.map((read) => this.pendingRead(read, bindings[read.name], converted, slot))
+      reads.map((read) =>
+        this.pendingRead(read, bindings[read.name], { ...converted, ...own }, slot)
+      )
     );
+    const intentInputs = nested ? converted : inputs;
 
-    return { action, chosen, inputs: nested ? converted : inputs, reads: pending };
+    return { action, chosen, inputs: { ...intentInputs, ...own }, reads: pending };
   }
 
   /// What every lookup read of the command finds, whatever the command states. Each bound that the
@@ -255,13 +269,10 @@ class Preparer {
   private async bindings(chosen: Candidate, reads: InterfaceRead[]): Promise<Bindings> {
     if (reads.length === 0 && this.lookedUp.size === 0) return {};
 
-    const bound =
+    const bindings: Bindings =
       (await this.service.implementationDocument(chosen.id, chosen.version)).reads ?? {};
-    const bindings = Object.fromEntries(
-      Object.entries(bound).map(([read, binding]) => [read, boundImplementation(binding)])
-    );
     const unlike = [...this.lookedUp].find(([read, lookup]) => {
-      const bound = bindings[read];
+      const bound = bindingImplementation(bindings[read]);
       return bound !== undefined && withoutVersion(bound) !== withoutVersion(lookup.implementation);
     });
 
@@ -421,20 +432,58 @@ class Preparer {
     return Object.fromEntries(entries);
   }
 
-  /// Asks the service which implementations apply, and keeps the call with the one chosen.
-  private async implementation(action: Action, inputs: Inputs, via: string): Promise<Candidate> {
-    const body = { inputs, payers: { fee: this.feePayer } };
-    const candidates = await this.service.matches(action.id, action.version, body);
+  /// Asks the service which implementations apply, and keeps the call with the one chosen. An
+  /// implementation with own inputs is asked again with them, because its `applies` may test them.
+  private async implementation(
+    action: Action,
+    inputs: Inputs,
+    via: string,
+    slot: SlotContext
+  ): Promise<{ chosen: Candidate; own: Inputs }> {
+    const payers = { fee: this.feePayer };
+    const first = await this.service.matches(action.id, action.version, { inputs, payers });
+    const owned = await this.withOwnInputs(action, first, inputs, slot);
+    const candidates = owned.map((entry) => entry.candidate);
     const chosen = this.chosen(action, candidates, via);
+    const own = owned.find((entry) => entry.candidate === chosen)?.own ?? {};
     this.calls.set(action.id, {
       interfaceId: action.id,
       version: action.version,
-      body,
+      body: { inputs: { ...inputs, ...own }, payers },
       candidates,
       chosen,
     });
 
-    return chosen;
+    return { chosen, own };
+  }
+
+  /// Each candidate with the own inputs that it fills, as `matches` finds it with them.
+  private async withOwnInputs(
+    action: Action,
+    candidates: Candidate[],
+    inputs: Inputs,
+    slot: SlotContext
+  ): Promise<{ candidate: Candidate; own: Inputs }[]> {
+    const owning = candidates.filter(
+      (candidate) =>
+        candidate.approved && hasOwnInputs(this.context.offered, action.id, candidate.id)
+    );
+    if (owning.length === 0) return candidates.map((candidate) => ({ candidate, own: {} }));
+
+    const converted = await this.baseUnitInputs(action, inputs, null).catch(() => inputs);
+    return Promise.all(
+      candidates.map(async (candidate) => {
+        if (!owning.includes(candidate)) return { candidate, own: {} };
+
+        const document = await this.service.implementationDocument(candidate.id, candidate.version);
+        const own = await ownInputsOf(document, converted, slot, this.service);
+        if (Object.keys(own).length === 0) return { candidate, own };
+
+        const body = { inputs: { ...inputs, ...own }, payers: { fee: this.feePayer } };
+        const again = await this.service.matches(action.id, action.version, body);
+        return { candidate: again.find((entry) => entry.id === candidate.id) ?? candidate, own };
+      })
+    );
   }
 
   /// The implementation that `via` names, or the one that applies.
@@ -473,9 +522,10 @@ class Preparer {
     return only;
   }
 
+  /// A binding object also binds the read implementation's own inputs, such as an Orca quote's pool.
   private async pendingRead(
     read: InterfaceRead,
-    bound: string | undefined,
+    binding: string | ReadBinding | undefined,
     inputs: Inputs,
     slot: SlotContext
   ): Promise<PendingRead> {
@@ -483,7 +533,11 @@ class Preparer {
     if (definition === undefined)
       throw new Problem(`read:${read.name}`, `the registry offers no ${read.interface}`);
 
-    const readInputs = readInputsOf(read, definition, inputs, slot);
+    const readInputs = {
+      ...readInputsOf(read, definition, inputs, slot),
+      ...boundInputs(binding, inputs),
+    };
+    const bound = bindingImplementation(binding);
     try {
       const implementation = bound ?? (await this.readImplementation(read, definition, readInputs));
       return { read, body: { interface: read.interface, implementation, inputs: readInputs } };

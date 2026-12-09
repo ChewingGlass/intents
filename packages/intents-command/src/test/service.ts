@@ -3,7 +3,14 @@
 // answers each read that `answers` accepts, with the `minOut` that `minOut` gives. Each route counts
 // its calls.
 
-import type { BatchedAnswer, BatchedRead, Candidate, Recipe } from "@sdp/intents-client/service";
+import type {
+  BatchedAnswer,
+  BatchedRead,
+  Candidate,
+  ImplementationInput,
+  ReadBinding,
+  Recipe,
+} from "@sdp/intents-client/service";
 
 import { ReadBatch } from "#/fill/read-batch";
 import type { CommandService } from "#/fill/service";
@@ -13,7 +20,8 @@ export interface TestImplementation {
   version: string;
   implements: string;
   applies?: Record<string, unknown>[];
-  reads?: Record<string, string>;
+  reads?: Record<string, string | ReadBinding>;
+  inputs?: ImplementationInput[];
   recipe?: Recipe;
 }
 
@@ -21,6 +29,8 @@ export const serviceState = {
   implementations: [] as TestImplementation[],
   answers: (_read: BatchedRead): boolean => false,
   minOut: (_read: BatchedRead): string => "1000",
+  /// Outputs that a read gives besides `minOut`, such as a route read's pool.
+  outputs: (_read: BatchedRead): Record<string, unknown> => ({}),
   calls: { matches: 0, reads: 0 },
 };
 
@@ -28,6 +38,7 @@ export function resetService(implementations: TestImplementation[]) {
   serviceState.implementations = implementations;
   serviceState.answers = () => false;
   serviceState.minOut = () => "1000";
+  serviceState.outputs = () => ({});
   serviceState.calls = { matches: 0, reads: 0 };
 }
 
@@ -75,7 +86,7 @@ function answer(read: BatchedRead): BatchedAnswer {
     interface: read.interface,
     implementation: read.implementation ?? "",
     recipe: "read",
-    outputs: { minOut },
+    outputs: { minOut, ...serviceState.outputs(read) },
     rawOutputs: "",
     message: "",
     display: "",
