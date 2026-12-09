@@ -136,6 +136,10 @@ pub enum RegistryError {
     UncheckedOutput,
     #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
     InterfaceNotResolved,
-    #[msg("The intent scratch account exists already: only a begin call of this transaction creates it")]
+    #[msg(
+        "A begin call of this slot wrote the intent scratch account: only a begin call of this transaction creates it"
+    )]
     ScratchExists,
+    #[msg("begin_inner_intent runs only by CPI, from the program that runs its instructions")]
+    InnerIntentAtTopLevel,
 }

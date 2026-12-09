@@ -30,14 +30,14 @@ use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress, Recip
 use crate::error::RegistryError;
 use crate::instructions::{BeginInnerIntent, BeginInnerIntentArgs};
 use crate::state::organization::OrganizationV1;
-use crate::state::scratch::{scratch_address, NewScratch, ScratchContents};
+use crate::state::scratch::{scratch_address, NewScratch, PdaScratch, ScratchContents};
 use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
 use crate::verify::nested::Witnesses;
 use crate::verify::stated::StatedText;
 use crate::verify::{
-    check_options, check_unexpired, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
+    check_options, check_unexpired, position, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
     StatedBumps,
 };
 
@@ -56,6 +56,8 @@ pub fn begin_inner_intent(
     passed: &[AccountView],
     args: BeginInnerIntentArgs<'_>,
 ) -> Result<()> {
+    position::check_inner()?;
+
     let fee_payer = accounts.fee_payer.account();
     require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
 
@@ -76,7 +78,7 @@ fn new_scratch<'v>(scratch: &'v AccountView, fee_payer: &AccountView) -> Result<
     let (address, bump) = scratch_address(fee_payer.address());
     require!(*scratch.address() == address, RegistryError::WrongAccount);
 
-    Ok(NewScratch::Pda { account: scratch, bump })
+    Ok(NewScratch::Pda(PdaScratch::new(scratch, bump)))
 }
 
 /// The intent's part of the text, and the guards that the check writes.
@@ -518,6 +520,13 @@ fn parts<'v>(passed: &'v [AccountView], args: &BeginInnerIntentArgs<'v>) -> Resu
         .collect::<core::result::Result<Vec<_>, _>>()
         .map_err(|_| RegistryError::WrongInstruction)?;
     require!(built.len() == usize::from(layout.built), RegistryError::WrongSegmentLayout);
+
+    let registry_inside = built.iter().any(|instruction| {
+        passed
+            .get(usize::from(instruction.program))
+            .is_some_and(|program| position::checks_intents(program.address(), instruction.data))
+    });
+    require!(!registry_inside, RegistryError::RegistryInstructionInSpan);
 
     Ok(Parts {
         chain: passed.get(..chain_len).ok_or(RegistryError::WrongRecipeAccount)?,

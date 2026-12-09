@@ -78,6 +78,14 @@ pub fn check_top_level(sysvar: &SysvarInstructions) -> Result<()> {
     Ok(())
 }
 
+/// Fails when `begin_inner_intent` runs as a top-level instruction. Only a program that runs the
+/// instructions by CPI calls it, and that program calls `end_intent` after them.
+pub fn check_inner() -> Result<()> {
+    require!(get_stack_height() > TRANSACTION_LEVEL_STACK_HEIGHT, RegistryError::InnerIntentAtTopLevel);
+
+    Ok(())
+}
+
 /// The position after `begin_intent`.
 pub fn first_after(sysvar: &SysvarInstructions) -> Result<usize> {
     current(sysvar).checked_add(1).ok_or(ProgramError::ArithmeticOverflow)
@@ -89,8 +97,11 @@ pub fn span(sysvar: &SysvarInstructions, first: usize, len: usize) -> Result<Ran
     let end = first.checked_add(len).ok_or(ProgramError::ArithmeticOverflow)?;
     require!(end <= sysvar.num_instructions(), RegistryError::SpanPastEnd);
 
-    let registry_inside = (first..end)
-        .any(|position| sysvar.load_instruction_at(position).is_ok_and(|instruction| checks_intents(&instruction)));
+    let registry_inside = (first..end).any(|position| {
+        sysvar
+            .load_instruction_at(position)
+            .is_ok_and(|instruction| checks_intents(instruction.get_program_id(), instruction.get_instruction_data()))
+    });
 
     require!(!registry_inside, RegistryError::RegistryInstructionInSpan);
 
@@ -126,7 +137,8 @@ fn current(sysvar: &SysvarInstructions) -> usize {
 
 /// A registry instruction other than an administration instruction or a change to a labels list.
 /// Those can be an intent's instructions, such as an approval that the registry builder builds.
-fn checks_intents(instruction: &IntrospectedInstruction<'_>) -> bool {
+/// `begin_intent` and `begin_inner_intent` both classify their built instructions here.
+pub fn checks_intents(program: &Address, data: &[u8]) -> bool {
     use crate::instruction as registry;
 
     const ADMINISTRATION: [&[u8]; 20] = [
@@ -152,6 +164,29 @@ fn checks_intents(instruction: &IntrospectedInstruction<'_>) -> bool {
         registry::SetOrganizationsGated::DISCRIMINATOR,
     ];
 
-    *instruction.get_program_id() == crate::ID
-        && !ADMINISTRATION.iter().any(|discriminator| instruction.get_instruction_data().starts_with(discriminator))
+    *program == crate::ID && !ADMINISTRATION.iter().any(|discriminator| data.starts_with(discriminator))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::instruction as registry;
+
+    #[test]
+    fn an_intent_endpoint_checks_intents_and_an_administration_call_does_not() {
+        let intent_calls: [&[u8]; 4] = [
+            registry::BeginIntent::DISCRIMINATOR,
+            registry::BeginInnerIntent::DISCRIMINATOR,
+            registry::EndIntent::DISCRIMINATOR,
+            registry::LabelBunkerVault::DISCRIMINATOR,
+        ];
+
+        for data in intent_calls {
+            assert!(checks_intents(&crate::ID, data));
+            assert!(!checks_intents(&Address::new_from_array([1; 32]), data));
+        }
+
+        assert!(!checks_intents(&crate::ID, registry::ApproveImplementation::DISCRIMINATOR));
+        assert!(!checks_intents(&crate::ID, registry::AddLabels::DISCRIMINATOR));
+    }
 }

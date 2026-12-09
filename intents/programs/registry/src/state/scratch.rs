@@ -1,7 +1,13 @@
 //! The intent scratch account of one payer, in the layout of `sdp_intents_spec::scratch`. A begin
-//! call creates it at the PDA of `"intent_scratch"` and the payer, or at a new account that signs,
-//! and refuses an account that exists. So its bytes always come from a begin call of this
-//! transaction. `end_intent` evaluates the guards and closes it to the payer after the span.
+//! call creates it at the PDA of `"intent_scratch"` and the payer, or at a new account that signs.
+//! It refuses a scratch account that a begin call of the same slot wrote, so its bytes always come
+//! from a begin call of this transaction. `end_intent` evaluates the guards and closes it to the
+//! payer after the span.
+//!
+//! A scratch account from an earlier slot belongs to a transaction that ended, so no `end_intent`
+//! can close it any more. The next begin call at that PDA closes it to its payer with no guard
+//! evaluation ([`ScratchSlot`]). So a scratch account that no `end_intent` closed stops the PDA for
+//! at most the rest of its slot.
 
 use anchor_lang::prelude::*;
 use pinocchio::account::Ref;
@@ -10,21 +16,30 @@ use sdp_intents_spec::scratch::{IntentScratch, IntentScratchHeaderV1, INTENT_SCR
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::error::RegistryError;
+use crate::state::close;
 use crate::state::validated::{Layout, Validated};
-use crate::state::wire::PodU32;
+use crate::state::wire::{PodU32, PodU64};
 
 #[account]
 pub struct IntentScratchV1 {
     pub version: u8,
     pub reserved: [u8; 3],
     pub payer: Address,
+    pub slot: PodU64,
     pub guards_len: PodU32,
     pub text_len: PodU32,
 }
 
 const _: () = {
     assert!(core::mem::size_of::<IntentScratchV1>() == core::mem::size_of::<IntentScratchHeaderV1>());
+    assert!(core::mem::align_of::<IntentScratchV1>() == 1);
+    assert!(core::mem::offset_of!(IntentScratchV1, version) == core::mem::offset_of!(IntentScratchHeaderV1, version));
+    assert!(core::mem::offset_of!(IntentScratchV1, reserved) == core::mem::offset_of!(IntentScratchHeaderV1, reserved));
     assert!(core::mem::offset_of!(IntentScratchV1, payer) == core::mem::offset_of!(IntentScratchHeaderV1, payer));
+    assert!(core::mem::offset_of!(IntentScratchV1, slot) == core::mem::offset_of!(IntentScratchHeaderV1, slot));
+    assert!(
+        core::mem::offset_of!(IntentScratchV1, guards_len) == core::mem::offset_of!(IntentScratchHeaderV1, guards_len)
+    );
     assert!(core::mem::offset_of!(IntentScratchV1, text_len) == core::mem::offset_of!(IntentScratchHeaderV1, text_len));
 };
 
@@ -67,28 +82,70 @@ pub struct ScratchContents<'b> {
 /// Where a scratch account is created: the payer's PDA, or a new account that signs, such as a
 /// Squads transaction's binding signer, which costs no address search.
 pub enum NewScratch<'v> {
-    /// The PDA of `"intent_scratch"` and the payer, with its canonical bump. The System program
-    /// refuses any other account, because the registry signs for it with the payer's seeds.
-    Pda { account: &'v AccountView, bump: u8 },
+    Pda(PdaScratch<'v>),
     /// A wallet that signs the transaction holds lamports, so it can never stand here and be closed
     /// to the payer.
     Fresh(FreshAccount<'v>),
 }
 
+/// The PDA of `"intent_scratch"` and the payer, with its canonical bump. The System program refuses
+/// any other account, because the registry signs for it with the payer's seeds.
+pub struct PdaScratch<'v> {
+    account: &'v AccountView,
+    bump: u8,
+}
+
+impl<'v> PdaScratch<'v> {
+    pub fn new(account: &'v AccountView, bump: u8) -> Self {
+        Self { account, bump }
+    }
+}
+
+/// What a begin call finds at the payer's scratch PDA. [`ScratchSlot::read`] is its one
+/// constructor, and [`PdaScratch`] reads it in the call that creates the account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ScratchSlot {
+    /// No account, or one that someone only funded.
+    Empty,
+    /// A scratch account that a begin call of an earlier slot wrote for `payer`.
+    Stale { payer: Address },
+    /// A scratch account that a begin call of this slot wrote.
+    Live,
+}
+
+impl ScratchSlot {
+    /// Any other account at the PDA is refused. Only a begin call creates an account there.
+    pub fn read(account: &AccountView, current_slot: u64) -> Result<Self> {
+        if account.owned_by(&SYSTEM_PROGRAM) && account.data_len() == 0 {
+            return Ok(Self::Empty);
+        }
+
+        require!(account.owned_by(&crate::ID), RegistryError::ScratchExists);
+
+        let data = account.try_borrow()?;
+        let header = IntentScratch::parse(&data).map_err(|_| RegistryError::ScratchExists)?.header;
+
+        match header.slot.get() < current_slot {
+            true => Ok(Self::Stale { payer: Address::new_from_array(header.payer.0) }),
+            false => Ok(Self::Live),
+        }
+    }
+}
+
 impl NewScratch<'_> {
-    /// Creates the scratch account of `payer`, which `payer` funds, and writes `contents`. An
-    /// account that holds data or that another program owns exists, and the call fails, so a
-    /// scratch account that no `end_intent` closed stops the next begin call. A PDA that someone
-    /// only funded is created with those lamports, which return to the payer at `end_intent`.
+    /// Creates the scratch account of `payer`, which `payer` funds, and writes `contents`. A PDA
+    /// that someone only funded is created with those lamports, which return to the payer at
+    /// `end_intent`.
     pub fn write(&self, payer: &AccountView, contents: &ScratchContents<'_>) -> Result<()> {
         let header = IntentScratchHeaderV1::new(
             SpecAddress(payer.address().to_bytes()),
+            Clock::get()?.slot,
             contents.guards.len(),
             contents.text.len(),
         )
         .ok_or(ProgramError::ArithmeticOverflow)?;
         let space = header.account_len().ok_or(ProgramError::ArithmeticOverflow)?;
-        let account = self.create(payer, space)?;
+        let account = self.create(payer, space, header.slot.get())?;
 
         let mut view = *account;
         let mut data = view.try_borrow_mut()?;
@@ -103,15 +160,15 @@ impl NewScratch<'_> {
         Ok(())
     }
 
-    fn create(&self, payer: &AccountView, space: usize) -> Result<&AccountView> {
+    fn create(&self, payer: &AccountView, space: usize, current_slot: u64) -> Result<&AccountView> {
         match self {
-            Self::Pda { account, bump } => {
-                require!(account.owned_by(&SYSTEM_PROGRAM) && account.data_len() == 0, RegistryError::ScratchExists);
+            Self::Pda(pda) => {
+                pda.reclaim(payer, current_slot)?;
 
-                let seeds: [&[u8]; 3] = [INTENT_SCRATCH_SEED, payer.address().as_ref(), &[*bump]];
-                anchor_lang::create_account_signed(payer, account, space, &crate::ID, &seeds)?;
+                let seeds: [&[u8]; 3] = [INTENT_SCRATCH_SEED, payer.address().as_ref(), &[pda.bump]];
+                anchor_lang::create_account_signed(payer, pda.account, space, &crate::ID, &seeds)?;
 
-                Ok(*account)
+                Ok(pda.account)
             }
             Self::Fresh(fresh) => {
                 let account = fresh.view();
@@ -128,6 +185,24 @@ impl NewScratch<'_> {
 
                 Ok(account)
             }
+        }
+    }
+}
+
+impl PdaScratch<'_> {
+    /// Leaves the PDA empty for a new scratch account. A stale one goes to the payer that its
+    /// header records, which is `payer`, because the PDA derives from the payer that a begin call
+    /// records.
+    fn reclaim(&self, payer: &AccountView, current_slot: u64) -> Result<()> {
+        match ScratchSlot::read(self.account, current_slot)? {
+            ScratchSlot::Empty => Ok(()),
+            ScratchSlot::Stale { payer: recorded } => {
+                require!(recorded == *payer.address(), RegistryError::WrongAccount);
+
+                let (mut stale, mut recipient) = (*self.account, *payer);
+                close(&mut stale, &mut recipient)
+            }
+            ScratchSlot::Live => Err(RegistryError::ScratchExists.into()),
         }
     }
 }

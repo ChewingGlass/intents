@@ -888,9 +888,12 @@ guards and evaluates them, so the planner, `begin_intent`, a program's `begin_in
    program or allocate it with the key's signature. The payer's lamports are read before it funds
    the scratch account and after the refund, so no bound counts that rent.
 4. No built instruction names the scratch account, so only the registry writes it. A begin call
-   refuses a scratch account that exists, so its bytes always come from that call. The account
-   exists only between the begin call and `end_intent`, so a second segment of the payer creates
-   it again, and one that is still open stops the next one. The signer's verifier refuses a
+   refuses a scratch account that a begin call of the same slot wrote, so its bytes always come
+   from that call. The header records that slot. A scratch account from an earlier slot belongs to
+   a transaction that ended, so the next begin call at the PDA closes it to the payer that its
+   header records, with no guard evaluation, and creates a new one. The account exists only
+   between the begin call and `end_intent`, so a second segment of the payer creates it again, and
+   one that is still open stops the next one for the rest of its slot. The signer's verifier refuses a
    `begin_intent` or an `end_intent` that names another scratch account than the fee payer's PDA.
 5. The rent cap is the rent-exempt minimum of each account that the simulation shows as new, with
    the prefund that a funder slot declares, and no more than the rent payer loses in the simulation,
@@ -1099,7 +1102,9 @@ because a PDA signs only by CPI.
 intent's instructions for a PDA, such as the ring program of 4.17, calls `begin_inner_intent` by
 CPI with the built instructions as data, each account an index into its own accounts, and the other
 arguments of `begin_intent`. It is the only intent endpoint that a program calls by CPI, and it
-checks static and program recipes. Its eight fixed accounts are the fee payer, the rent payer, the
+checks static and program recipes. It fails at the top level of a transaction, and it refuses a
+registry intent instruction among the built instructions, as `begin_intent` refuses one in its
+span. Its eight fixed accounts are the fee payer, the rent payer, the
 two indexes, the two versions, the scratch account and the System program. The scratch account is
 the fee payer's PDA or a new account that signs. The call always writes the guards and the intent's
 part of the text to the scratch account, because return data holds at most 1,024 bytes and a text
@@ -3275,7 +3280,7 @@ The relay gateway compares the fee terms with its configured quote.
 The bunker verifies the signed message before execution. An intent can state which onchain guarantees it requires.
 The bunker runs a `BegunIntent` only after its signature check of the text that the registry rendered succeeds.
 The bunker reads the text only from the scratch account that it passed to `begin_inner_intent`.
-A begin call refuses a scratch account that exists, so no text that another instruction wrote passes.
+A begin call refuses a scratch account that a begin call of the same slot wrote, and closes an older one before it writes. So no text that another instruction wrote passes.
 Malformed compression, stale approvals, changed labels, and incorrect signatures stop execution and roll back the relay payment.
 The bunker's signature check uses the existing exact `brine-ed25519` version, through `sdp-intents-owner-schemes`. It requires no external service or freshness source.
 A verification failure stops execution. A verification defect can compromise authorization and requires security review before production.

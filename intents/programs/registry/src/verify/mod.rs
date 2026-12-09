@@ -45,7 +45,7 @@ use sdp_intents_spec::{AccountRole, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
 use crate::instructions::{BeginIntent, BeginIntentArgs};
-use crate::state::scratch::{NewScratch, ScratchContents};
+use crate::state::scratch::{NewScratch, PdaScratch, ScratchContents};
 use crate::state::{spec_address, version};
 use chain::PassedAccounts;
 use guards::SegmentGuards;
@@ -133,7 +133,7 @@ pub fn begin_intent(
 
     // The System program writes the fee payer, which the implementation's table can hold.
     drop(chain);
-    let scratch = NewScratch::Pda { account: accounts.scratch.account(), bump: scratch_bump };
+    let scratch = NewScratch::Pda(PdaScratch::new(accounts.scratch.account(), scratch_bump));
 
     guards.map_or(Ok(()), |guards| {
         scratch.write(accounts.fee_payer.account(), &ScratchContents { guards: &guards, text: &[] })

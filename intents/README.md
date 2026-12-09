@@ -54,7 +54,8 @@ the transaction. `begin_inner_intent` checks instructions that a program passes 
 CPI. `end_intent` evaluates the guards after the span and closes the scratch account to its payer.
 
 A begin call creates the intent scratch account at the registry PDA of `"intent_scratch"` and the
-fee payer, or at a new account that signs. It refuses an account that exists. The account holds the
+fee payer, or at a new account that signs. It refuses a scratch account that a begin call of the
+same slot wrote, and closes one from an earlier slot to its recorded payer. The account holds the
 guards, and for `begin_inner_intent` also the intent's part of the text (`spec::scratch`).
 
 The registry verifies no signature. The bunker reads the text from the scratch account that it
