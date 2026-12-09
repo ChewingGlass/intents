@@ -7,7 +7,7 @@ import {
   parseBunker,
   parseLanded,
   parseOwnerMessages,
-  parseOwnerSignatureCheck,
+  parseOwnerSignatureStep,
   parseRpcResponse,
   parseStep,
 } from "#/responses";
@@ -57,10 +57,13 @@ test("typed responses accept valid values and preserve verifier errors", () => {
     vault: "vault",
   });
   assert.deepEqual(parseOwnerMessages({ derivation: "bytes" }), { derivation: "bytes" });
-  assert.deepEqual(parseOwnerSignatureCheck({ verified: true }), { kind: "verified" });
+  assert.deepEqual(parseOwnerSignatureStep({ verified: { ownerKind: 1 } }), {
+    check: { kind: "verified", ownerKind: 1 },
+  });
+  assert.deepEqual(parseOwnerSignatureStep({ fetch: ["bunker"] }), { fetch: ["bunker"] });
   assert.deepEqual(
-    parseOwnerSignatureCheck({ error: { code: "unknownOwnerKind", message: "kind 9" } }),
-    { kind: "unknownOwnerKind", message: "kind 9" }
+    parseOwnerSignatureStep({ error: { code: "unknownOwnerKind", message: "kind 9" } }),
+    { check: { kind: "unknownOwnerKind", message: "kind 9" } }
   );
   assert.throws(
     () => parseStep({ error: { code: "doesNotVerify", message: "refused" } }),
@@ -75,7 +78,8 @@ test("typed responses accept valid values and preserve verifier errors", () => {
   assert.throws(() => parseLanded({ intents: [{ outputs: [], absent: {} }] }), VerifyError);
   assert.throws(() => parseBunker({ bunker: "bunker", vault: 1 }), VerifyError);
   assert.throws(() => parseOwnerMessages({ derivation: "bytes", spend: false }), VerifyError);
-  assert.throws(() => parseOwnerSignatureCheck({ verified: 1 }), VerifyError);
+  assert.throws(() => parseOwnerSignatureStep({ verified: true }), VerifyError);
+  assert.throws(() => parseOwnerSignatureStep({ verified: { ownerKind: 256 } }), VerifyError);
 });
 
 test("RPC parsing refuses malformed account data", () => {

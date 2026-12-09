@@ -1,26 +1,39 @@
-//! An owner's signature checked by its kind, for `@sdp/intents-verifier`'s `ownerSignature`. The
-//! module links `owner-schemes`, so a page checks each scheme with the code that the bunker runs.
+//! An owner's signature checked by the kind that the chain records, for `@sdp/intents-verifier`'s
+//! `ownerSignature`. The module links `owner-schemes`, so a page checks each scheme with the code
+//! that the bunker runs.
 //!
-//! The input is JSON: `{ "kind": u8, "identity": base58, "message": base64, "signature": base64 }`.
-//! `identity` is the 32 bytes in `BunkerV2.owner`. A stored-key scheme records a hash of its key
-//! there, so its key comes in `storedKey`, the base64 public key that the key account holds. The
-//! module prepares that key in memory as the bunker prepares it, and checks that its SHA-256 is the
-//! identity. Ed25519 has no stored key and refuses one. The output is `{ "verified": true }`, or
+//! allow-verbose: the request is a wire format that `@sdp/intents-verifier` builds.
+//! The input has the layout of the crate doc. Its message is JSON: `{ "identity": base58,
+//! "message": base64, "signature": base64 }`, where `identity` is the 32 bytes in `BunkerV2.owner`.
+//! The kind is the byte that the bunker account records. Before `open` no bunker account exists,
+//! and the kind is that of the owner's key account, or Ed25519 when the bunker holds none. A
+//! stored-key owner's key comes from that key account, which `OwnerKey::parse` reads as the bunker
+//! reads it, and its SHA-256 must be the identity. The caller names no kind and no key.
+//!
+//! The output is `{ "fetch": [address] }`, `{ "verified": { "ownerKind": u8 } }`, or
 //! `{ "error": { code, message } }`.
 
 use std::fmt;
 
 use base64::Engine as _;
+use sdp_intents_check_call::bunker::{
+    addresses, bunker_owner, bunker_owner_kind, owner_key_address, stored_public_key, BUNKER_PROGRAM,
+};
 use sdp_intents_owner_schemes::ml_dsa_44::PreparedKeyBuf;
-use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerSignature, UnknownKind};
-use sdp_intents_planner::json::from_base58;
+use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerSignature};
+use sdp_intents_planner::json::{base58, from_base58};
+use sdp_intents_spec::Address;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+
+use crate::Input;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Refusal {
     BadInput(String),
-    UnknownKind(u8),
+    UnknownKind,
+    /// The bunker account or the key account is not the one that the bunker program writes.
+    WrongAccount(&'static str),
     WrongSignature,
     WrongStoredKey,
 }
@@ -29,7 +42,8 @@ impl Refusal {
     fn code(&self) -> &'static str {
         match self {
             Self::BadInput(_) => "badInput",
-            Self::UnknownKind(_) => "unknownOwnerKind",
+            Self::UnknownKind => "unknownOwnerKind",
+            Self::WrongAccount(_) => "ownerAccount",
             Self::WrongSignature | Self::WrongStoredKey => "wrongOwnerSignature",
         }
     }
@@ -39,69 +53,136 @@ impl fmt::Display for Refusal {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::BadInput(message) => formatter.write_str(message),
-            Self::UnknownKind(kind) => {
-                write!(formatter, "a signature of owner kind {kind}, which the verifier does not check")
-            }
+            Self::UnknownKind => formatter.write_str("the bunker names an owner kind that the verifier does not check"),
+            Self::WrongAccount(message) => formatter.write_str(message),
             Self::WrongSignature => formatter.write_str("a signature that does not verify over the bytes it signed"),
             Self::WrongStoredKey => formatter.write_str("a stored key that is not the key of the identity"),
         }
     }
 }
 
+enum Step {
+    Fetch(Vec<Address>),
+    Verified(OwnerKind),
+}
+
 pub(crate) fn owner_signature_json(input: &[u8]) -> Value {
     match verify(input) {
-        Ok(()) => json!({ "verified": true }),
+        Ok(Step::Fetch(addresses)) => json!({ "fetch": addresses.iter().map(base58).collect::<Vec<_>>() }),
+        Ok(Step::Verified(kind)) => json!({ "verified": { "ownerKind": kind.get() } }),
         Err(refusal) => json!({ "error": { "code": refusal.code(), "message": refusal.to_string() } }),
     }
 }
 
-fn verify(input: &[u8]) -> Result<(), Refusal> {
-    let request: Value = serde_json::from_slice(input).map_err(|error| Refusal::BadInput(error.to_string()))?;
-    let field = |name: &str| {
-        request.get(name).and_then(Value::as_str).ok_or_else(|| Refusal::BadInput(format!("the input has no {name}")))
-    };
-    let base64 = |name: &str| {
-        base64::engine::general_purpose::STANDARD
-            .decode(field(name)?)
-            .map_err(|error| Refusal::BadInput(format!("{name}: {error}")))
-    };
+fn verify(input: &[u8]) -> Result<Step, Refusal> {
+    let input = Input::parse(input).map_err(|error| Refusal::BadInput(error.to_string()))?;
+    let request = Request::parse(&input.message)?;
+    let places = OwnerAccounts::of(&request.identity)?;
 
-    let kind = request
-        .get("kind")
-        .and_then(Value::as_u64)
-        .and_then(|kind| u8::try_from(kind).ok())
-        .ok_or_else(|| Refusal::BadInput("the input has no kind byte".into()))?;
-    let identity = from_base58(field("identity")?)
-        .ok_or_else(|| Refusal::BadInput("the identity is not a base58 address".into()))?;
-    let message = base64("message")?;
-    let signature = base64("signature")?;
-    let stored_key = request.get("storedKey").is_some().then(|| base64("storedKey")).transpose()?;
-    let signed = OwnerSignature::new(kind, &signature);
+    let missing = input.missing([places.bunker, places.ml_dsa_44_key]);
+    if !missing.is_empty() {
+        return Ok(Step::Fetch(missing));
+    }
 
-    let checked = match (OwnerKind::try_from(kind).map_err(|UnknownKind| Refusal::UnknownKind(kind))?, stored_key) {
-        (OwnerKind::Ed25519, Some(_)) => return Err(Refusal::BadInput("an Ed25519 owner has no stored key".into())),
-        (OwnerKind::Ed25519, None) => signed.verify::<Ed25519>(&identity.0, &[&message]),
-        (OwnerKind::MlDsa44, None) => return Err(Refusal::BadInput("an ML-DSA-44 owner needs its stored key".into())),
-        (OwnerKind::MlDsa44, Some(public_key)) => {
-            if <[u8; 32]>::from(Sha256::digest(&public_key)) != identity.0 {
-                return Err(Refusal::WrongStoredKey);
-            }
-
-            let prepared = PreparedKeyBuf::prepare(&public_key).map_err(|_| Refusal::WrongStoredKey)?;
+    let kind = places.recorded_kind(&input, &request.identity)?;
+    let signed = OwnerSignature::new(kind.get(), &request.signature);
+    let checked = match kind {
+        OwnerKind::Ed25519 => signed.verify::<Ed25519>(&request.identity.0, &[&request.message]),
+        OwnerKind::MlDsa44 => {
+            let public_key = places.stored_key(&input, &request.identity)?;
+            let prepared = PreparedKeyBuf::prepare(public_key).map_err(|_| Refusal::WrongStoredKey)?;
             let identity = prepared.identity().map_err(|_| Refusal::WrongStoredKey)?;
-            signed.verify::<MlDsa44>(identity, &[&message])
+
+            signed.verify::<MlDsa44>(identity, &[&request.message])
         }
     };
 
-    checked.map_err(|_| Refusal::WrongSignature)
+    checked.map(|()| Step::Verified(kind)).map_err(|_| Refusal::WrongSignature)
+}
+
+struct Request {
+    identity: Address,
+    message: Vec<u8>,
+    signature: Vec<u8>,
+}
+
+impl Request {
+    fn parse(bytes: &[u8]) -> Result<Self, Refusal> {
+        let request: Value = serde_json::from_slice(bytes).map_err(|error| Refusal::BadInput(error.to_string()))?;
+        let field = |name: &str| {
+            request
+                .get(name)
+                .and_then(Value::as_str)
+                .ok_or_else(|| Refusal::BadInput(format!("the input has no {name}")))
+        };
+        let base64 = |name: &str| {
+            base64::engine::general_purpose::STANDARD
+                .decode(field(name)?)
+                .map_err(|error| Refusal::BadInput(format!("{name}: {error}")))
+        };
+        let identity = from_base58(field("identity")?)
+            .ok_or_else(|| Refusal::BadInput("the identity is not a base58 address".into()))?;
+
+        Ok(Self { identity, message: base64("message")?, signature: base64("signature")? })
+    }
+}
+
+/// The bunker account of an identity, and its key account for each kind that stores its key.
+struct OwnerAccounts {
+    bunker: Address,
+    ml_dsa_44_key: Address,
+}
+
+impl OwnerAccounts {
+    fn of(identity: &Address) -> Result<Self, Refusal> {
+        let derived = |error: String| Refusal::BadInput(error);
+
+        Ok(Self {
+            bunker: addresses(identity).map_err(derived)?.bunker,
+            ml_dsa_44_key: owner_key_address::<MlDsa44>(identity).map_err(derived)?,
+        })
+    }
+
+    /// No key account at an Ed25519 owner's seeds can exist, because `register_key` needs a key
+    /// whose SHA-256 is the identity.
+    fn recorded_kind(&self, input: &Input, identity: &Address) -> Result<OwnerKind, Refusal> {
+        let Some(bunker) = input.account(&self.bunker).flatten() else {
+            return Ok(match input.account(&self.ml_dsa_44_key).flatten() {
+                Some(_) => OwnerKind::MlDsa44,
+                None => OwnerKind::Ed25519,
+            });
+        };
+
+        if bunker.owner != BUNKER_PROGRAM || bunker_owner(&bunker.data) != Some(*identity) {
+            return Err(Refusal::WrongAccount("the bunker account is not the identity's bunker"));
+        }
+
+        bunker_owner_kind(&bunker.data).ok_or(Refusal::UnknownKind)
+    }
+
+    fn stored_key<'i>(&self, input: &'i Input, identity: &Address) -> Result<&'i [u8], Refusal> {
+        let account = input
+            .account(&self.ml_dsa_44_key)
+            .flatten()
+            .filter(|account| account.owner == BUNKER_PROGRAM)
+            .ok_or(Refusal::WrongAccount("the bunker holds no key account for the owner"))?;
+        let public_key = stored_public_key::<MlDsa44>(&account.data)
+            .map_err(|_| Refusal::WrongAccount("the owner's key account is not a complete key account"))?;
+
+        match <[u8; 32]>::from(Sha256::digest(public_key)) == identity.0 {
+            true => Ok(public_key),
+            false => Err(Refusal::WrongStoredKey),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sdp_intents_check_call::bunker::{OwnerKeyHeaderV1, BUNKER_ACCOUNT};
     use sdp_intents_owner_schemes::OwnerScheme as _;
-    use sdp_intents_planner::json::base58;
-    use sdp_intents_spec::Address;
+    use sdp_intents_planner::Account;
+    use sdp_intents_registry_client::account_discriminator;
 
     /// RFC 8032, section 7.1, test 2: the one-byte message `0x72`.
     const KEY: [u8; 32] = [
@@ -114,35 +195,111 @@ mod tests {
         0x3e, 0x15, 0x99, 0x6e, 0x45, 0x8f, 0x36, 0x13, 0xd0, 0xf1, 0x1d, 0x8c, 0x38, 0x7b, 0x2e, 0xae, 0xb4, 0x30,
         0x2a, 0xee, 0xb0, 0x0d, 0x29, 0x16, 0x12, 0xbb, 0x0c, 0x00,
     ];
+    const KEY_ACCOUNT_LEN: usize = 21_864;
 
-    fn answer(kind: u8, message: &[u8], signature: &[u8]) -> Value {
-        let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
-        let input = json!({
-            "kind": kind,
-            "identity": base58(&Address(KEY)),
-            "message": base64(message),
-            "signature": base64(signature),
-        });
+    fn base64(bytes: &[u8]) -> String {
+        base64::engine::general_purpose::STANDARD.encode(bytes)
+    }
 
-        owner_signature_json(input.to_string().as_bytes())
+    /// The module's input: the request, then each account that the caller fetched.
+    fn input(identity: &Address, message: &[u8], signature: &[u8], accounts: &[(Address, Option<Account>)]) -> Vec<u8> {
+        let request =
+            json!({ "identity": base58(identity), "message": base64(message), "signature": base64(signature) })
+                .to_string();
+        let mut bytes = [u32::try_from(request.len()).unwrap().to_le_bytes().as_slice(), request.as_bytes()].concat();
+        bytes.extend(u32::try_from(accounts.len()).unwrap().to_le_bytes());
+
+        for (address, account) in accounts {
+            let address = base58(address);
+            bytes.extend([u8::try_from(address.len()).unwrap()]);
+            bytes.extend(address.as_bytes());
+            let Some(account) = account else {
+                bytes.push(0);
+                continue;
+            };
+
+            let owner = base58(&account.owner);
+            bytes.extend([1, u8::try_from(owner.len()).unwrap()]);
+            bytes.extend(owner.as_bytes());
+            bytes.extend(account.lamports.to_le_bytes());
+            bytes.extend(u32::try_from(account.data.len()).unwrap().to_le_bytes());
+            bytes.extend(&account.data);
+        }
+
+        bytes
+    }
+
+    fn bunker_account(identity: &Address, kind: u8) -> Account {
+        let mut data = vec![0; sdp_intents_bunker_text::bunker_account_len(0).unwrap()];
+        data[..8].copy_from_slice(&account_discriminator(BUNKER_ACCOUNT));
+        data[8..40].copy_from_slice(&identity.0);
+        data[8 + 33] = kind;
+
+        Account { owner: BUNKER_PROGRAM, lamports: 1, data }
+    }
+
+    /// The accounts of `identity` as the chain holds them: the bunker when it is open, and the
+    /// ML-DSA-44 key account.
+    fn chain(identity: &Address, bunker: Option<Account>, key: Option<Account>) -> Vec<(Address, Option<Account>)> {
+        let places = OwnerAccounts::of(identity).unwrap();
+
+        vec![(places.bunker, bunker), (places.ml_dsa_44_key, key)]
+    }
+
+    fn answer(identity: &Address, message: &[u8], signature: &[u8], accounts: &[(Address, Option<Account>)]) -> Value {
+        owner_signature_json(&input(identity, message, signature, accounts))
     }
 
     #[test]
-    fn an_ed25519_signature_verifies_over_the_bytes_it_signed() {
-        assert_eq!(answer(Ed25519::KIND, &[0x72], &SIGNATURE), json!({ "verified": true }));
-        assert_eq!(answer(Ed25519::KIND, &[0x73], &SIGNATURE)["error"]["code"], "wrongOwnerSignature");
-        assert_eq!(answer(Ed25519::KIND, &[0x72], &SIGNATURE[..63])["error"]["code"], "wrongOwnerSignature");
-    }
+    fn the_module_asks_for_the_bunker_and_the_key_account_first() {
+        let identity = Address(KEY);
+        let places = OwnerAccounts::of(&identity).unwrap();
 
-    #[test]
-    fn a_kind_that_no_scheme_checks_is_refused() {
         assert_eq!(
-            answer(2, &[0x72], &SIGNATURE)["error"],
+            answer(&identity, &[0x72], &SIGNATURE, &[]),
+            json!({ "fetch": [base58(&places.bunker), base58(&places.ml_dsa_44_key)] })
+        );
+    }
+
+    #[test]
+    fn an_ed25519_owner_verifies_before_and_after_its_bunker_opens() {
+        let identity = Address(KEY);
+        let verified = json!({ "verified": { "ownerKind": Ed25519::KIND } });
+
+        assert_eq!(answer(&identity, &[0x72], &SIGNATURE, &chain(&identity, None, None)), verified);
+        let opened = chain(&identity, Some(bunker_account(&identity, Ed25519::KIND)), None);
+        assert_eq!(answer(&identity, &[0x72], &SIGNATURE, &opened), verified);
+        assert_eq!(answer(&identity, &[0x73], &SIGNATURE, &opened)["error"]["code"], "wrongOwnerSignature");
+        assert_eq!(answer(&identity, &[0x72], &SIGNATURE[..63], &opened)["error"]["code"], "wrongOwnerSignature");
+    }
+
+    /// The kind is the bunker's byte. A bunker that names a stored-key kind needs its key account.
+    #[test]
+    fn the_kind_comes_from_the_bunker_account() {
+        let identity = Address(KEY);
+        let ml_dsa = chain(&identity, Some(bunker_account(&identity, MlDsa44::KIND)), None);
+        let unknown = chain(&identity, Some(bunker_account(&identity, 2)), None);
+
+        assert_eq!(answer(&identity, &[0x72], &SIGNATURE, &ml_dsa)["error"]["code"], "ownerAccount");
+        assert_eq!(
+            answer(&identity, &[0x72], &SIGNATURE, &unknown)["error"],
             json!({
                 "code": "unknownOwnerKind",
-                "message": "a signature of owner kind 2, which the verifier does not check",
+                "message": "the bunker names an owner kind that the verifier does not check",
             })
         );
+    }
+
+    #[test]
+    fn a_bunker_of_another_owner_or_program_is_refused() {
+        let identity = Address(KEY);
+        let other = chain(&identity, Some(bunker_account(&Address([9; 32]), Ed25519::KIND)), None);
+        let mut foreign = bunker_account(&identity, Ed25519::KIND);
+        foreign.owner = Address([5; 32]);
+
+        assert_eq!(answer(&identity, &[0x72], &SIGNATURE, &other)["error"]["code"], "ownerAccount");
+        let foreign = chain(&identity, Some(foreign), None);
+        assert_eq!(answer(&identity, &[0x72], &SIGNATURE, &foreign)["error"]["code"], "ownerAccount");
     }
 
     /// An ML-DSA-44 owner from a fixed seed, as the bunker records it: the SHA-256 of its key.
@@ -159,69 +316,83 @@ mod tests {
             Self { public_key: public_key.into_bytes(), signing_key }
         }
 
+        fn identity(&self) -> Address {
+            Address(Sha256::digest(self.public_key).into())
+        }
+
         fn sign(&self, message: &[u8]) -> [u8; 2_420] {
             use fips204::traits::Signer as _;
 
             self.signing_key.try_sign_with_seed(&[7; 32], message, &[]).unwrap()
         }
 
-        fn answer(&self, stored_key: &[u8], message: &[u8], signature: &[u8]) -> Value {
-            let base64 = |bytes: &[u8]| base64::engine::general_purpose::STANDARD.encode(bytes);
-            let input = json!({
-                "kind": MlDsa44::KIND,
-                "identity": base58(&Address(Sha256::digest(self.public_key).into())),
-                "message": base64(message),
-                "signature": base64(signature),
-                "storedKey": base64(stored_key),
-            });
+        /// The key account as `register_key` leaves it, with `public_key` in place of the key.
+        fn key_account(&self, public_key: &[u8]) -> Account {
+            let mut data = vec![0; KEY_ACCOUNT_LEN];
+            data[..8].copy_from_slice(&OwnerKeyHeaderV1::new(MlDsa44::KIND).to_bytes());
+            data[8..1_320].copy_from_slice(public_key);
 
-            owner_signature_json(input.to_string().as_bytes())
+            Account { owner: BUNKER_PROGRAM, lamports: 1, data }
         }
     }
 
     #[test]
-    fn an_ml_dsa_44_signature_verifies_with_the_key_that_the_identity_names() {
+    fn an_ml_dsa_44_owner_verifies_with_the_key_that_its_key_account_holds() {
         let (owner, other) = (KeyOwner::new(42), KeyOwner::new(43));
+        let identity = owner.identity();
         let signature = owner.sign(b"send 1 SOL");
-
-        assert_eq!(owner.answer(&owner.public_key, b"send 1 SOL", &signature), json!({ "verified": true }));
-        assert_eq!(owner.answer(&owner.public_key, b"send 2 SOL", &signature)["error"]["code"], "wrongOwnerSignature");
-        assert_eq!(
-            owner.answer(&owner.public_key, b"send 1 SOL", &other.sign(b"send 1 SOL"))["error"]["code"],
-            "wrongOwnerSignature"
+        let verified = json!({ "verified": { "ownerKind": MlDsa44::KIND } });
+        let before_open = chain(&identity, None, Some(owner.key_account(&owner.public_key)));
+        let opened = chain(
+            &identity,
+            Some(bunker_account(&identity, MlDsa44::KIND)),
+            Some(owner.key_account(&owner.public_key)),
         );
+
+        assert_eq!(answer(&identity, b"send 1 SOL", &signature, &before_open), verified);
+        assert_eq!(answer(&identity, b"send 1 SOL", &signature, &opened), verified);
+        assert_eq!(answer(&identity, b"send 2 SOL", &signature, &opened)["error"]["code"], "wrongOwnerSignature");
+        let others = other.sign(b"send 1 SOL");
+        assert_eq!(answer(&identity, b"send 1 SOL", &others, &opened)["error"]["code"], "wrongOwnerSignature");
+
+        let swapped = chain(&identity, None, Some(owner.key_account(&other.public_key)));
         assert_eq!(
-            owner.answer(&other.public_key, b"send 1 SOL", &signature)["error"],
-            json!({
-                "code": "wrongOwnerSignature",
-                "message": "a stored key that is not the key of the identity",
-            })
+            answer(&identity, b"send 1 SOL", &signature, &swapped)["error"],
+            json!({ "code": "wrongOwnerSignature", "message": "a stored key that is not the key of the identity" })
         );
     }
 
+    /// The key account parses as the bunker parses it: the full length, the header and the kind.
     #[test]
-    fn an_ml_dsa_44_owner_without_its_stored_key_is_refused() {
+    fn a_partial_or_foreign_key_account_is_refused() {
         let owner = KeyOwner::new(42);
-        let input = json!({
-            "kind": MlDsa44::KIND,
-            "identity": base58(&Address(Sha256::digest(owner.public_key).into())),
-            "message": "",
-            "signature": "",
-        });
+        let identity = owner.identity();
+        let signature = owner.sign(b"send 1 SOL");
+        let mut partial = owner.key_account(&owner.public_key);
+        partial.data.truncate(10_240);
+        let mut reserved = owner.key_account(&owner.public_key);
+        reserved.data[7] = 1;
+        let mut foreign = owner.key_account(&owner.public_key);
+        foreign.owner = Address([5; 32]);
 
-        assert_eq!(owner_signature_json(input.to_string().as_bytes())["error"]["code"], "badInput");
+        for key in [partial, reserved, foreign] {
+            let accounts = chain(&identity, Some(bunker_account(&identity, MlDsa44::KIND)), Some(key));
+            assert_eq!(answer(&identity, b"send 1 SOL", &signature, &accounts)["error"]["code"], "ownerAccount");
+        }
     }
 
     #[test]
     fn a_malformed_input_is_refused() {
-        let no_kind = json!({ "identity": base58(&Address(KEY)), "message": "", "signature": "" });
-        let wide_kind = json!({ "kind": 256, "identity": base58(&Address(KEY)), "message": "", "signature": "" });
-        let no_identity = json!({ "kind": 0, "message": "", "signature": "" });
-        let stored_key =
-            json!({ "kind": 0, "identity": base58(&Address(KEY)), "message": "", "signature": "", "storedKey": "" });
+        let identity = Address(KEY);
+        let no_identity = json!({ "message": "", "signature": "" }).to_string();
+        let no_message = json!({ "identity": base58(&identity), "signature": "" }).to_string();
 
-        for input in [no_kind, wide_kind, no_identity, stored_key] {
-            assert_eq!(owner_signature_json(input.to_string().as_bytes())["error"]["code"], "badInput");
+        for request in [no_identity, no_message] {
+            let bytes =
+                [u32::try_from(request.len()).unwrap().to_le_bytes().as_slice(), request.as_bytes(), &[0; 4]].concat();
+            assert_eq!(owner_signature_json(&bytes)["error"]["code"], "badInput");
         }
+
+        assert_eq!(owner_signature_json(b"not an input")["error"]["code"], "badInput");
     }
 }

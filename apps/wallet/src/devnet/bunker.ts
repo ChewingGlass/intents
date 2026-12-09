@@ -12,7 +12,7 @@ import { utf8 } from "@/devnet/bytes";
 import { CLUSTER, service } from "@/devnet/config";
 import { fail } from "@/devnet/errors";
 import type { Instruction } from "@/devnet/legacy-message";
-import { type OwnerSigner, signOwnerText } from "@/devnet/owner";
+import { type OwnerSigner, signOwnerTextOfKind } from "@/devnet/owner";
 import { REGISTRY } from "@/devnet/registry-labels";
 import { sleep } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
@@ -66,14 +66,15 @@ export async function openThroughRelay(owner: OwnerSigner): Promise<RelayedBunke
 }
 
 /// The owner's signature of the open text that the page renders. The service's text must be the
-/// same, so a service cannot have the owner sign another text as an open.
+/// same, so a service cannot have the owner sign another text as an open. The open names the kind
+/// that the verifier read from the owner's key account, not the wallet's.
 async function signedOpen(owner: OwnerSigner, vault: string, served: string): Promise<SignedOpen> {
   const review = await reviewOwnerAuthorization(
     { kind: "open", owner: owner.address, vault, cluster: CLUSTER },
     served
   );
 
-  return { ownerKind: owner.kind, ...(await signOwnerText(owner, review)) };
+  return signOwnerTextOfKind(owner, review);
 }
 
 /// One transaction that the owner's wallet signs and pays for. It opens and registers the bunker

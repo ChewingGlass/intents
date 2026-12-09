@@ -3,7 +3,7 @@
 // wallet that signs other bytes would only fail onchain.
 
 import { OWNER_ED25519, type WalletSignature } from "@sdp/intents-client/owner-signature";
-import type { SignedText } from "@sdp/intents-client/service";
+import type { SignedOpen, SignedText } from "@sdp/intents-client/service";
 import type { OwnerReviewRequest, ReviewedAuthorization } from "@sdp/intents-verifier";
 import { OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 
@@ -43,6 +43,16 @@ export async function signOwnerText(
   owner: OwnerSigner,
   authorization: ReviewedAuthorization<OwnerReviewRequest["kind"]>
 ): Promise<SignedText> {
+  const { signature, signedForm } = await signOwnerTextOfKind(owner, authorization);
+
+  return { signature, signedForm };
+}
+
+/// `signOwnerText`, with the kind that the chain records for the owner, which an open names.
+export async function signOwnerTextOfKind(
+  owner: OwnerSigner,
+  authorization: ReviewedAuthorization<OwnerReviewRequest["kind"]>
+): Promise<SignedOpen> {
   const text = authorization.consume(owner.address);
   const signed = await owner.sign(text);
 

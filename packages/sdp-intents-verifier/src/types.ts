@@ -66,34 +66,26 @@ export type SignedForm =
 
 /// The owner's signature of a text, checked over the bytes that the wallet signed.
 /// `hardwareReadable` is `false` for a text that a hardware wallet shows only as its hash.
+/// `ownerKind` is the kind that the chain records for the owner, which the module read.
 export interface OwnerSignature {
   readonly signature: Uint8Array;
   readonly signedForm: SignedForm;
   readonly hardwareReadable: boolean;
-}
-
-/// The owner as a bunker records it: the `owner_kind` byte, and `address`, the base58 of the 32
-/// bytes in `BunkerV2.owner`. A stored-key scheme records a hash of its key there, so `storedKey`
-/// then holds the key from the bunker's key account. It is `null` for a scheme whose identity is
-/// its key, such as Ed25519.
-export interface OwnerKey {
-  readonly kind: number;
-  readonly address: string;
-  readonly storedKey: StoredOwnerKey | null;
-}
-
-/// The public key of a stored-key scheme, as the bunker's key account holds it.
-export interface StoredOwnerKey {
-  readonly publicKey: Uint8Array;
+  readonly ownerKind: number;
 }
 
 /// Why the module refused an owner's signature. `unknownOwnerKind` names a kind that no scheme in
 /// the module checks.
 export type OwnerSignatureRefusal = "unknownOwnerKind" | "wrongOwnerSignature";
 
+/// The module reads the owner's kind from its bunker account, or before `open` from its key
+/// account, and a stored key from that key account. The caller names neither.
 export type OwnerSignatureCheck =
-  | { readonly kind: "verified" }
+  | { readonly kind: "verified"; readonly ownerKind: number }
   | { readonly kind: OwnerSignatureRefusal; readonly message: string };
+
+/// One step of an owner's signature check with no IO: the accounts to fetch next, or the check.
+export type OwnerSignatureStep = { fetch: string[] } | { check: OwnerSignatureCheck };
 
 export interface BunkerText {
   owner: string;

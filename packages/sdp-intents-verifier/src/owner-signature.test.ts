@@ -56,13 +56,51 @@ async function owner() {
     new Uint8Array(await crypto.subtle.sign("Ed25519", keys.privateKey, Uint8Array.from(message)));
 
   return {
-    account: { kind: OWNER_ED25519, address: base58(publicKey), storedKey: null },
+    address: base58(publicKey),
     publicKey,
     sign,
   };
 }
 
 const verifier = Verifier.load(await readFile(new URL("../wasm/verifier.wasm", import.meta.url)));
+const RPC = "http://rpc.invalid";
+// biome-ignore lint/security/noSecrets: the bunker program's address.
+const BUNKER_PROGRAM = "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3";
+
+/// The accounts that the stub RPC holds. Every other address holds no account.
+const chain = new Map<string, { owner: string; data: Uint8Array }>();
+
+globalThis.fetch = async (_input, init) => {
+  const body: unknown = JSON.parse(String(init?.body));
+  const params: unknown = typeof body === "object" && body !== null && Reflect.get(body, "params");
+  const addresses: unknown = Array.isArray(params) ? params[0] : [];
+  const value = (Array.isArray(addresses) ? addresses : []).map((address: unknown) => {
+    const account = chain.get(String(address));
+
+    return account === undefined
+      ? null
+      : {
+          owner: account.owner,
+          lamports: 1,
+          data: [Buffer.from(account.data).toString("base64"), "base64"],
+        };
+  });
+
+  return Response.json({ result: { value } });
+};
+
+async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(bytes)));
+}
+
+/// An open bunker of `owner` whose account records `kind`, as `BunkerV2` lays it out.
+async function openBunker(owner: Uint8Array, kind: number) {
+  const data = new Uint8Array(340);
+  data.set((await sha256(utf8("account:BunkerV2"))).subarray(0, 8));
+  data.set(owner, 8);
+  data[41] = kind;
+  chain.set((await verifier).bunker(base58(owner)).bunker, { owner: BUNKER_PROGRAM, data });
+}
 
 /// What the wallet returns when it signs `signedMessage` with `signer`'s key.
 async function signedBy(signer: Awaited<ReturnType<typeof owner>>, signedMessage: Uint8Array) {
@@ -77,7 +115,7 @@ function refusal(message: string) {
 test("a signature of the raw text reads back as the text", async () => {
   const signer = await owner();
   const signed = await signedBy(signer, utf8(TEXT));
-  const result = await (await verifier).ownerSignature(signer.account, TEXT, signed);
+  const result = await (await verifier).ownerSignature(signer.address, TEXT, signed, RPC);
 
   assert.deepEqual(result.signedForm, { kind: "text" });
   assert.equal(result.hardwareReadable, true);
@@ -91,21 +129,21 @@ test("a v0 or v1 envelope of the text reads back its header", async () => {
 
   const v0Signed = await signedBy(signer, v0([other, signer.publicKey], TEXT));
   assert.deepEqual(
-    (await (await verifier).ownerSignature(signer.account, TEXT, v0Signed)).signedForm,
+    (await (await verifier).ownerSignature(signer.address, TEXT, v0Signed, RPC)).signedForm,
     {
       kind: "offchainV0",
       applicationDomain: base58(DOMAIN),
       format: 1,
-      signers: [base58(other), signer.account.address],
+      signers: [base58(other), signer.address],
     }
   );
 
   const v1Signed = await signedBy(signer, v1([first, second], TEXT));
   assert.deepEqual(
-    (await (await verifier).ownerSignature(signer.account, TEXT, v1Signed)).signedForm,
+    (await (await verifier).ownerSignature(signer.address, TEXT, v1Signed, RPC)).signedForm,
     {
       kind: "offchainV1",
-      signers: [signer.account.address, base58(other)],
+      signers: [signer.address, base58(other)],
     }
   );
 });
@@ -114,15 +152,16 @@ test("v0 format 0 holds ASCII and line feeds, as the Ledger app checks it", asyn
   const signer = await owner();
   const module = await verifier;
   const signed = await signedBy(signer, v0([signer.publicKey], TEXT, 0));
-  const read = await module.ownerSignature(signer.account, TEXT, signed);
+  const read = await module.ownerSignature(signer.address, TEXT, signed, RPC);
   assert.equal(read.signedForm.kind === "offchainV0" && read.signedForm.format, 0);
 
   for (const text of ["tab\there", "carriage\rreturn", "caf\u00e9"]) {
     await assert.rejects(
       module.ownerSignature(
-        signer.account,
+        signer.address,
         text,
-        await signedBy(signer, v0([signer.publicKey], text, 0))
+        await signedBy(signer, v0([signer.publicKey], text, 0)),
+        RPC
       ),
       refusal("an off-chain message v0 in format 0 (restricted ASCII) that its text does not fit")
     );
@@ -135,7 +174,7 @@ test("a text beyond ASCII and line feeds is not hardware readable", async () => 
   const signed = await signedBy(signer, v0([signer.publicKey], text));
 
   assert.equal(
-    (await (await verifier).ownerSignature(signer.account, text, signed)).hardwareReadable,
+    (await (await verifier).ownerSignature(signer.address, text, signed, RPC)).hardwareReadable,
     false
   );
 });
@@ -147,14 +186,15 @@ test("an envelope of another text, or one that does not name the owner, is refus
 
   await assert.rejects(
     module.ownerSignature(
-      signer.account,
+      signer.address,
       TEXT,
-      await signedBy(signer, v0([signer.publicKey], "send 2"))
+      await signedBy(signer, v0([signer.publicKey], "send 2")),
+      RPC
     ),
     refusal("an off-chain message of another text")
   );
   await assert.rejects(
-    module.ownerSignature(signer.account, TEXT, await signedBy(signer, v1([other], TEXT))),
+    module.ownerSignature(signer.address, TEXT, await signedBy(signer, v1([other], TEXT)), RPC),
     refusal("an off-chain message that does not name the owner")
   );
 });
@@ -169,19 +209,19 @@ test("a version, format or layout that the spec does not define is refused", asy
   const sign = (message: Uint8Array) => signedBy(signer, message);
 
   await assert.rejects(
-    module.ownerSignature(signer.account, TEXT, await sign(version2)),
+    module.ownerSignature(signer.address, TEXT, await sign(version2), RPC),
     refusal("an off-chain message of version 2")
   );
   await assert.rejects(
-    module.ownerSignature(signer.account, TEXT, await sign(v0([signer.publicKey], TEXT, 3))),
+    module.ownerSignature(signer.address, TEXT, await sign(v0([signer.publicKey], TEXT, 3)), RPC),
     refusal("an off-chain message v0 in format 3")
   );
   await assert.rejects(
-    module.ownerSignature(signer.account, TEXT, await sign(badLength)),
+    module.ownerSignature(signer.address, TEXT, await sign(badLength), RPC),
     refusal("an off-chain message whose length is not its text's")
   );
   await assert.rejects(
-    module.ownerSignature(signer.account, TEXT, await sign(utf8("other bytes"))),
+    module.ownerSignature(signer.address, TEXT, await sign(utf8("other bytes")), RPC),
     refusal("bytes that are neither the text nor an off-chain message")
   );
 });
@@ -192,7 +232,7 @@ test("a signature that does not verify over the signed bytes is refused", async 
   const swapped = { ...signed, signedMessage: v0([signer.publicKey], TEXT) };
 
   await assert.rejects(
-    (await verifier).ownerSignature(signer.account, TEXT, swapped),
+    (await verifier).ownerSignature(signer.address, TEXT, swapped, RPC),
     refusal("a signature that does not verify over the bytes it signed")
   );
 });
@@ -202,45 +242,42 @@ test("the module checks an Ed25519 signature with the scheme of its kind", async
   const module = await verifier;
   const message = utf8(TEXT);
   const signature = await signer.sign(message);
+  const check = (bytes: Uint8Array, signed: Uint8Array) =>
+    module.checkOwnerSignature(signer.address, bytes, signed, RPC);
 
-  assert.deepEqual(module.checkOwnerSignature(signer.account, message, signature), {
-    kind: "verified",
-  });
-  assert.deepEqual(module.checkOwnerSignature(signer.account, utf8("send 2"), signature), {
+  assert.deepEqual(await check(message, signature), { kind: "verified", ownerKind: OWNER_ED25519 });
+  assert.deepEqual(await check(utf8("send 2"), signature), {
     kind: "wrongOwnerSignature",
     message: "a signature that does not verify over the bytes it signed",
   });
-  assert.equal(
-    module.checkOwnerSignature(signer.account, message, signature.subarray(0, 63)).kind,
-    "wrongOwnerSignature"
-  );
+  assert.equal((await check(message, signature.subarray(0, 63))).kind, "wrongOwnerSignature");
+
+  await openBunker(signer.publicKey, OWNER_ED25519);
+  assert.deepEqual(await check(message, signature), { kind: "verified", ownerKind: OWNER_ED25519 });
 });
 
-test("a kind that the module does not check is refused with its own code", async () => {
+test("the kind comes from the bunker account, and one the module does not check is refused", async () => {
   const signer = await owner();
   const module = await verifier;
-  const unknown = { ...signer.account, kind: 2 };
   const signed = await signedBy(signer, utf8(TEXT));
+  await openBunker(signer.publicKey, 2);
 
-  assert.deepEqual(module.checkOwnerSignature(unknown, signed.signedMessage, signed.signature), {
-    kind: "unknownOwnerKind",
-    message: "a signature of owner kind 2, which the verifier does not check",
-  });
+  assert.deepEqual(
+    await module.checkOwnerSignature(signer.address, signed.signedMessage, signed.signature, RPC),
+    {
+      kind: "unknownOwnerKind",
+      message: "the bunker names an owner kind that the verifier does not check",
+    }
+  );
   await assert.rejects(
-    module.ownerSignature(unknown, TEXT, signed),
+    module.ownerSignature(signer.address, TEXT, signed, RPC),
     (error: unknown) => error instanceof VerifyError && error.code === "unknownOwnerKind"
   );
-});
 
-test("an Ed25519 owner with a stored key is refused", async () => {
-  const signer = await owner();
-  const module = await verifier;
-  const stored = { ...signer.account, storedKey: { publicKey: new Uint8Array(1312) } };
-  const signed = await signedBy(signer, utf8(TEXT));
-
-  assert.throws(
-    () => module.checkOwnerSignature(stored, signed.signedMessage, signed.signature),
-    (error: unknown) => error instanceof VerifyError && error.code === "badInput"
+  await openBunker(signer.publicKey, OWNER_ML_DSA_44);
+  await assert.rejects(
+    module.checkOwnerSignature(signer.address, signed.signedMessage, signed.signature, RPC),
+    (error: unknown) => error instanceof VerifyError && error.code === "ownerAccount"
   );
 });
 
@@ -254,40 +291,68 @@ async function mlDsa44Owner() {
     await readFile(new URL("./fixtures/ml-dsa-44-owner.json", import.meta.url), "utf8")
   ) as { text: string; owner: string; publicKey: string; signature: string };
   const publicKey = hex(vector.publicKey);
+  const identity = await sha256(publicKey);
+  const keyAccount = (await verifier).programAddress(BUNKER_PROGRAM, [
+    utf8("owner-key"),
+    Uint8Array.of(OWNER_ML_DSA_44),
+    identity,
+  ]);
 
   return {
-    account: { kind: OWNER_ML_DSA_44, address: vector.owner, storedKey: { publicKey } },
+    address: vector.owner,
+    identity,
+    keyAccount,
+    publicKey,
     text: vector.text,
     signature: hex(vector.signature),
   };
 }
 
-test("the module checks an ML-DSA-44 signature with the key that the owner's hash names", async () => {
+/// The key account as `register_key` leaves it: the header, the key, then its prepared form, which
+/// the module prepares again in memory.
+function storeKey(
+  signer: Awaited<ReturnType<typeof mlDsa44Owner>>,
+  publicKey: Uint8Array,
+  length = 21_864
+) {
+  const data = new Uint8Array(21_864);
+  data.set([1, OWNER_ML_DSA_44]);
+  data.set(publicKey, 8);
+  chain.set(signer.keyAccount, { owner: BUNKER_PROGRAM, data: data.subarray(0, length) });
+}
+
+test("the module checks an ML-DSA-44 signature with the key that its key account holds", async () => {
   const signer = await mlDsa44Owner();
   const module = await verifier;
+  const check = (bytes: Uint8Array) =>
+    module.checkOwnerSignature(signer.address, bytes, signer.signature, RPC);
+  storeKey(signer, signer.publicKey);
 
-  assert.deepEqual(
-    module.checkOwnerSignature(signer.account, utf8(signer.text), signer.signature),
-    {
-      kind: "verified",
-    }
-  );
-  assert.deepEqual(module.checkOwnerSignature(signer.account, utf8("send 2"), signer.signature), {
+  assert.deepEqual(await check(utf8(signer.text)), {
+    kind: "verified",
+    ownerKind: OWNER_ML_DSA_44,
+  });
+  assert.deepEqual(await check(utf8("send 2")), {
     kind: "wrongOwnerSignature",
     message: "a signature that does not verify over the bytes it signed",
   });
-  const otherKey = { ...signer.account, storedKey: { publicKey: new Uint8Array(1312) } };
-  assert.deepEqual(module.checkOwnerSignature(otherKey, utf8(signer.text), signer.signature), {
+
+  storeKey(signer, new Uint8Array(1312));
+  assert.deepEqual(await check(utf8(signer.text)), {
     kind: "wrongOwnerSignature",
     message: "a stored key that is not the key of the identity",
   });
-  assert.throws(
-    () =>
-      module.checkOwnerSignature(
-        { ...signer.account, storedKey: null },
-        utf8(signer.text),
-        signer.signature
-      ),
-    (error: unknown) => error instanceof VerifyError && error.code === "badInput"
+
+  await openBunker(signer.identity, OWNER_ML_DSA_44);
+  storeKey(signer, signer.publicKey, 10_240);
+  await assert.rejects(
+    check(utf8(signer.text)),
+    (error: unknown) => error instanceof VerifyError && error.code === "ownerAccount"
   );
+
+  storeKey(signer, signer.publicKey);
+  assert.deepEqual(await check(utf8(signer.text)), {
+    kind: "verified",
+    ownerKind: OWNER_ML_DSA_44,
+  });
 });

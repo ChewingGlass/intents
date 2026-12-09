@@ -1,9 +1,9 @@
 // The owner's signature of a bunker's text, from what a wallet's `solana:signMessage` returned.
 
-import { type OwnerKey, type SignedForm, type Verifier, VerifyError } from "@sdp/intents-verifier";
+import { type SignedForm, type Verifier, VerifyError } from "@sdp/intents-verifier";
 
 import { base58, fromBase58 } from "#/encoding";
-import type { SignedText } from "#/service";
+import type { SignedOpen } from "#/service";
 
 /// The `owner_kind` byte of an Ed25519 owner, whose identity is its key.
 export const OWNER_ED25519 = 0;
@@ -29,11 +29,6 @@ export function signedFormWire(form: SignedForm): Uint8Array {
         ...form.signers.flatMap((signer) => [...fromBase58(signer)]),
       ]);
   }
-}
-
-/// The Ed25519 owner whose key is `address`.
-export function ed25519Owner(address: string): OwnerKey {
-  return { kind: OWNER_ED25519, address, storedKey: null };
 }
 
 /// What `solana:signMessage` returns: the signature, and the bytes that the wallet signed. A wallet
@@ -63,18 +58,24 @@ export function readWalletSignature(
 
 /// The owner's signature of `text`, read from what the wallet signed. The wallet signed the text, or
 /// an off-chain message of it that names the owner, and the signature verifies over those bytes
-/// with the scheme of `owner.kind`. The error of any other answer names what the wallet signed.
+/// with the scheme of the kind that the chain records for `owner`, which the verifier reads on `rpc`.
+/// The error of any other answer names what the wallet signed.
 export async function ownerSignature(
   verifier: Verifier,
   wallet: string,
-  owner: OwnerKey,
+  owner: string,
   text: string,
-  signed: WalletSignature
-): Promise<SignedText> {
+  signed: WalletSignature,
+  rpc: string
+): Promise<SignedOpen> {
   try {
-    const checked = await verifier.ownerSignature(owner, text, signed);
+    const checked = await verifier.ownerSignature(owner, text, signed, rpc);
 
-    return { signature: base58(checked.signature), signedForm: checked.signedForm };
+    return {
+      signature: base58(checked.signature),
+      signedForm: checked.signedForm,
+      ownerKind: checked.ownerKind,
+    };
   } catch (error) {
     if (
       !(error instanceof VerifyError) ||

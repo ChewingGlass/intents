@@ -6,7 +6,7 @@ import {
   parseBunker,
   parseLanded,
   parseOwnerMessages,
-  parseOwnerSignatureCheck,
+  parseOwnerSignatureStep,
   parseProgramAddress,
   parseRegistryInterface,
   parseSignedMessage,
@@ -20,16 +20,18 @@ import type {
   BunkerApproval,
   LandedIntentInput,
   LandedIntentOutputs,
-  OwnerKey,
   OwnerMessages,
   OwnerSignature,
   OwnerSignatureCheck,
+  OwnerSignatureStep,
   VerifiedTransaction,
   VerifyStep,
 } from "#/types";
 import { WasmModule } from "#/wasm";
 
 const MAX_ROUNDS = 9;
+/// The bunker and the key account come in one round.
+const OWNER_SIGNATURE_ROUNDS = 2;
 
 export class Verifier {
   readonly #module: WasmModule;
@@ -157,22 +159,33 @@ export class Verifier {
   /// The owner's signature of `text`, from what the owner's wallet returned. The wallet signed the
   /// text itself, or a Solana off-chain message whose content is the text and whose signers include
   /// the owner, as a wallet does for a Ledger. The signature must verify over the bytes that the
-  /// wallet signed, with the scheme of `owner.kind`. Any other answer throws `signedMessage`, and a
-  /// kind that the module does not check throws `unknownOwnerKind`.
+  /// wallet signed, with the scheme of the kind that the chain records for `owner`
+  /// (`checkOwnerSignature`). Any other answer throws `signedMessage`, and a kind that the module
+  /// does not check throws `unknownOwnerKind`.
   async ownerSignature(
-    owner: OwnerKey,
+    owner: string,
     text: string,
-    signed: { signature: Uint8Array; signedMessage: Uint8Array }
+    signed: { signature: Uint8Array; signedMessage: Uint8Array },
+    rpc: string
   ): Promise<OwnerSignature> {
     const input = new TextEncoder().encode(
-      JSON.stringify({ owner: owner.address, text, signedMessage: base64(signed.signedMessage) })
+      JSON.stringify({ owner, text, signedMessage: base64(signed.signedMessage) })
     );
     const form = parseSignedMessage(this.#module.call(input, "signedMessage"));
-    const check = this.checkOwnerSignature(owner, signed.signedMessage, signed.signature);
+    const check = await this.checkOwnerSignature(
+      owner,
+      signed.signedMessage,
+      signed.signature,
+      rpc
+    );
 
     switch (check.kind) {
       case "verified":
-        return Object.freeze({ ...form, signature: Uint8Array.from(signed.signature) });
+        return Object.freeze({
+          ...form,
+          signature: Uint8Array.from(signed.signature),
+          ownerKind: check.ownerKind,
+        });
       case "wrongOwnerSignature":
         throw new VerifyError("signedMessage", check.message);
       case "unknownOwnerKind":
@@ -180,24 +193,45 @@ export class Verifier {
     }
   }
 
-  /// Checks `signature` over `message` with the module's code for the scheme of `owner.kind`, which
-  /// is the code that the bunker runs.
-  checkOwnerSignature(
-    owner: OwnerKey,
+  /// Checks `signature` over `message` with the module's code for the scheme of the owner's kind,
+  /// which is the code that the bunker runs. The module reads the kind and any stored key from the
+  /// accounts that it asks `rpc` for.
+  async checkOwnerSignature(
+    owner: string,
     message: Uint8Array,
-    signature: Uint8Array
-  ): OwnerSignatureCheck {
-    const input = new TextEncoder().encode(
-      JSON.stringify({
-        kind: owner.kind,
-        identity: owner.address,
-        message: base64(message),
-        signature: base64(signature),
-        ...(owner.storedKey === null ? {} : { storedKey: base64(owner.storedKey.publicKey) }),
-      })
+    signature: Uint8Array,
+    rpc: string
+  ): Promise<OwnerSignatureCheck> {
+    const accounts = new Map<string, Account | null>();
+
+    for (let round = 0; round < OWNER_SIGNATURE_ROUNDS; round += 1) {
+      const step = this.ownerSignatureStep(owner, message, signature, accounts);
+      if ("check" in step) return step.check;
+
+      const fetched = await getMultipleAccounts(rpc, step.fetch);
+      for (const [index, address] of step.fetch.entries()) {
+        accounts.set(address, fetched[index] ?? null);
+      }
+    }
+
+    throw new VerifyError("ownerAccount", "the owner signature check needs more account reads");
+  }
+
+  /// One step of `checkOwnerSignature` with no IO. `accounts` holds every account that the earlier
+  /// steps asked for.
+  ownerSignatureStep(
+    owner: string,
+    message: Uint8Array,
+    signature: Uint8Array,
+    accounts: ReadonlyMap<string, Account | null>
+  ): OwnerSignatureStep {
+    const request = new TextEncoder().encode(
+      JSON.stringify({ identity: owner, message: base64(message), signature: base64(signature) })
     );
 
-    return parseOwnerSignatureCheck(this.#module.call(input, "ownerSignature"));
+    return parseOwnerSignatureStep(
+      this.#module.call(encodeInput(request, accounts, []), "ownerSignature")
+    );
   }
 
   /// Runs each step, and answers its fetches with `getMultipleAccounts` on `rpc`.

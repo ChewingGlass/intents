@@ -6,7 +6,7 @@ import type {
   OwnerMessages,
   OwnerReviewStep,
   OwnerSignature,
-  OwnerSignatureCheck,
+  OwnerSignatureStep,
   Range,
   ReviewedFlowStep,
   ReviewedMovement,
@@ -316,7 +316,9 @@ export function parseRegistryInterface(value: unknown): Record<string, unknown> 
 }
 
 /// The form of a wallet's signed message, and whether a hardware wallet shows its text.
-export function parseSignedMessage(value: unknown): Omit<OwnerSignature, "signature"> {
+export function parseSignedMessage(
+  value: unknown
+): Omit<OwnerSignature, "signature" | "ownerKind"> {
   const response = answer(value);
   const form = response.signedForm;
 
@@ -326,18 +328,27 @@ export function parseSignedMessage(value: unknown): Omit<OwnerSignature, "signat
   throw new VerifyError("badOutput", "the verifier returned an invalid signed form");
 }
 
-export function parseOwnerSignatureCheck(value: unknown): OwnerSignatureCheck {
+export function parseOwnerSignatureStep(value: unknown): OwnerSignatureStep {
   const refusal = record(value) && record(value.error) ? value.error : null;
   if (
     refusal !== null &&
     (refusal.code === "unknownOwnerKind" || refusal.code === "wrongOwnerSignature") &&
     typeof refusal.message === "string"
   )
-    return { kind: refusal.code, message: refusal.message };
+    return { check: { kind: refusal.code, message: refusal.message } };
 
-  if (answer(value).verified === true) return { kind: "verified" };
+  const response = answer(value);
+  if (strings(response.fetch)) return { fetch: response.fetch };
+
+  const verified = response.verified;
+  if (record(verified) && byte(verified.ownerKind))
+    return { check: { kind: "verified", ownerKind: verified.ownerKind } };
 
   throw new VerifyError("badOutput", "the verifier returned an invalid owner signature check");
+}
+
+function byte(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255;
 }
 
 function signedForm(value: unknown): value is SignedForm {

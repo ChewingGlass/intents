@@ -1,11 +1,7 @@
 // Verifies a plan's transaction in the browser with `@sdp/intents-verifier`. It reads the chain
 // through the page's RPC (`@/rpc`), so the service that planned the transaction takes no part.
 
-import {
-  ed25519Owner,
-  ownerSignature,
-  type WalletSignature,
-} from "@sdp/intents-client/owner-signature";
+import { ownerSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
 import type { SignedText } from "@sdp/intents-client/service";
 import {
   type BunkerApproval,
@@ -37,15 +33,24 @@ function verifier(): Promise<Verifier> {
   return loading;
 }
 
-/// The owner's signature of `text`, checked against the bytes that the wallet signed.
+/// The owner's signature of `text`, checked against the bytes that the wallet signed with the
+/// scheme of the kind that the chain records for the owner.
 export async function checkOwnerSignature(
   connected: { wallet: { name: string }; account: { address: string } },
   text: string,
   signed: WalletSignature
 ): Promise<SignedText> {
-  const owner = ed25519Owner(connected.account.address);
+  const owner = connected.account.address;
+  const checked = await ownerSignature(
+    await verifier(),
+    connected.wallet.name,
+    owner,
+    text,
+    signed,
+    PAGE_RPC
+  );
 
-  return ownerSignature(await verifier(), connected.wallet.name, owner, text, signed);
+  return { signature: checked.signature, signedForm: checked.signedForm };
 }
 
 /// The bunker and the vault of `owner`, as the bunker program derives them.
