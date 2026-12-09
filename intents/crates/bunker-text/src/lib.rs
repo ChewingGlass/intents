@@ -10,6 +10,7 @@ extern crate alloc;
 mod execution;
 mod nonce;
 pub mod offchain;
+mod owner_key;
 mod policy;
 mod scope;
 pub use execution::{has_execution_commitment, RelayTokenAccounts};
@@ -17,6 +18,7 @@ pub use nonce::{
     BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
     BUNKER_LANES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES,
 };
+pub use owner_key::{OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNER_KEY_SEED, OWNER_KEY_VERSION};
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,
     WalletPolicy, CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,

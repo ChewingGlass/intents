@@ -3,8 +3,8 @@
 //! ([`OwnerSignature`]), and only the module of the kind reads the bytes.
 //!
 //! A scheme with a small key, such as Ed25519, uses the key in `BunkerV2.owner` as its identity. A
-//! stored-key scheme uses a prepared key that a key account holds. Such a scheme also states the
-//! size of its prepared key and a prepare step.
+//! stored-key scheme ([`StoredKeyScheme`]) uses a prepared key that a key account holds. Such a
+//! scheme also states the size of its key and of its prepared key, and a prepare step.
 
 #![no_std]
 #![deny(clippy::integer_division, clippy::print_stdout, clippy::print_stderr)]
@@ -12,10 +12,12 @@
 extern crate alloc;
 
 pub mod ed25519;
+pub mod ml_dsa_44;
 
 use alloc::vec::Vec;
 
 pub use ed25519::Ed25519;
+pub use ml_dsa_44::MlDsa44;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SchemeError {
@@ -23,6 +25,8 @@ pub enum SchemeError {
     WrongKind,
     /// The bytes are not a signature of the scheme, or they do not sign the message for the identity.
     WrongSignature,
+    /// The bytes are not a key of the scheme, or not a complete prepared key.
+    WrongKey,
 }
 
 pub trait OwnerScheme {
@@ -34,18 +38,37 @@ pub trait OwnerScheme {
     fn verify(identity: &Self::Identity, message: &[&[u8]], signature: &[u8]) -> Result<(), SchemeError>;
 }
 
+/// A scheme whose key does not fit in `BunkerV2.owner`. A key account holds the key and then its
+/// prepared form, and the identity is the prepared form read in place. One instruction can grow an
+/// account by 10,240 bytes, so the scheme prepares its key in parts as the account grows.
+pub trait StoredKeyScheme: OwnerScheme {
+    const PUBLIC_KEY_LEN: usize;
+    const PREPARED_LEN: usize;
+    /// The prepared form must start at a multiple of this in memory.
+    const PREPARED_ALIGN: usize;
+
+    /// Prepares the part of the prepared form that fits in `prepared` and did not fit in its first
+    /// `previous_len` bytes. The call where `prepared` holds `PREPARED_LEN` bytes completes the form.
+    fn prepare(public_key: &[u8], prepared: &mut [u8], previous_len: usize) -> Result<(), SchemeError>;
+
+    /// The identity in a complete prepared form. A partial form fails.
+    fn identity(prepared: &[u8]) -> Result<&Self::Identity, SchemeError>;
+}
+
 /// The kinds of owner that a bunker can record in `BunkerV2.owner_kind`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnerKind {
     Ed25519,
+    MlDsa44,
 }
 
 impl OwnerKind {
-    pub const ALL: [Self; 1] = [Self::Ed25519];
+    pub const ALL: [Self; 2] = [Self::Ed25519, Self::MlDsa44];
 
     pub const fn get(self) -> u8 {
         match self {
             Self::Ed25519 => Ed25519::KIND,
+            Self::MlDsa44 => MlDsa44::KIND,
         }
     }
 }
@@ -122,7 +145,7 @@ mod tests {
     #[test]
     fn each_kind_reads_back_from_its_byte() {
         assert!(OwnerKind::ALL.into_iter().all(|kind| OwnerKind::try_from(kind.get()) == Ok(kind)));
-        assert_eq!(OwnerKind::try_from(1), Err(UnknownKind));
+        assert_eq!(OwnerKind::try_from(2), Err(UnknownKind));
     }
 
     #[test]
