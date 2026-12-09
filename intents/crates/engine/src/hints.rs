@@ -151,8 +151,8 @@ mod tests {
     fn a_discriminator_must_start_the_data() {
         let hint = format!(r#"{{ "account": "{{inputs.mint}}", "owner": "{TOKEN_PROGRAM}" }}"#);
         let implementation = SPL_TOKEN_TRANSFER.replacen(
-            &format!("\"owner\": \"{TOKEN_PROGRAM}\"\n    }}"),
-            &format!("\"owner\": \"{TOKEN_PROGRAM}\", \"discriminator\": \"0a0b\"\n    }}"),
+            &format!("\"owner\": \"{TOKEN_PROGRAM}\","),
+            &format!("\"owner\": \"{TOKEN_PROGRAM}\", \"discriminator\": \"0a0b\","),
             1,
         );
         assert_ne!(implementation, SPL_TOKEN_TRANSFER, "the hint {hint} is in the implementation");
