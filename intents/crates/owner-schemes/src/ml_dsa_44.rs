@@ -1,5 +1,5 @@
 //! ML-DSA-44 owners: FIPS 204 with SHAKE and an empty context. The 1,312-byte key does not fit in
-//! `BunkerV2.owner`, so a key account holds the key and its prepared form, and `BunkerV2.owner`
+//! `BunkerV1.owner`, so a key account holds the key and its prepared form, and `BunkerV1.owner`
 //! holds the SHA-256 of the key. The identity is the prepared key, read in place.
 //!
 //! `solana-ml-dsa` checks only the layout of a prepared key. A prepared key is valid only when the

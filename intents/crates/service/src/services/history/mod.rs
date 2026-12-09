@@ -17,6 +17,8 @@
 //! owners. A landed transaction never changes, so the service keeps each entry that rendered whole
 //! with known owners, and reads it once.
 
+#[cfg(test)]
+mod admin_tests;
 mod bunker;
 mod landed;
 mod owners;

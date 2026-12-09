@@ -59,6 +59,8 @@ pub enum EngineError {
     BadStatedSigner,
     /// The caller stated another count of bumps than the implementation has program addresses.
     WrongBumps,
+    /// A landed call holds fewer accounts than the implementation's table.
+    ShortLandedAccounts,
     /// `instructions` runs only after `resolve` returns `Complete`.
     NotResolved,
     /// The address of the account is not resolved yet.
@@ -127,6 +129,7 @@ impl fmt::Display for EngineError {
             Self::MissingData { account } => write!(f, "the data of account {account} is not loaded"),
             Self::BadSeeds { account } => write!(f, "the seeds of account {account} give no address"),
             Self::WrongBumps => f.write_str("the bumps are not one for each program address of the implementation"),
+            Self::ShortLandedAccounts => f.write_str("the landed call holds fewer accounts than the implementation"),
             Self::NotResolved => f.write_str("the recipe is not resolved"),
             Self::BadName => f.write_str("a name's address does not derive"),
             Self::BadStatedSigner => f.write_str("the stated intent's signer has no declared address"),

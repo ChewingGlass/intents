@@ -167,6 +167,6 @@ console.log("the vault's history checks each text against the owner of its time"
 const history = await call(SERVICE, `/v1/wallets/${bunker.vault}/history?limit=25`);
 const intents = history.transactions.flatMap((entry) => entry.intents ?? []);
 for (const intent of intents) console.log(`  ${intent.message?.split("\n")[0] ?? intent.error}: signed ${intent.signed}`);
-const verdicts = intents.map((intent) => intent.signed);
-expect(!verdicts.includes(false), "no landed text fails the signature of the owner of its time");
-expect(verdicts.filter((signed) => signed === true).length >= 5, "the transfers of A, B and the ML-DSA-44 owner and the rotation by A verify");
+const admin = intents.filter((intent) => intent.interface?.startsWith("bunker/"));
+expect(admin.length === 3 && admin.every((intent) => intent.signed === true), "each rotation renders and verifies with the owner that signed it");
+expect(intents.length === 7 && intents.every((intent) => intent.signed === true), "each text verifies with the owner of its time");

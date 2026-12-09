@@ -220,6 +220,20 @@ impl<'a> Recipe<'a> {
         self.addresses.state_builder_bumps(bumps).ok_or(EngineError::WrongBumps)
     }
 
+    /// Takes the address of each account of the implementation from `landed`, the accounts that a
+    /// landed call holds from the start of the implementation's table, and states `bumps`. History
+    /// renders a landed call so, because the state that a seed or an address reads can change after
+    /// the call ran. The registry checked these accounts against the recipe when the call ran.
+    pub fn state_landed_accounts(&mut self, landed: &[Address], bumps: &[u8]) -> Result<(), EngineError> {
+        let table_len = self.documents.implementation.accounts()?.len();
+        let table = landed.get(..table_len).ok_or(EngineError::ShortLandedAccounts)?;
+        self.state_bumps(bumps)?;
+
+        table.iter().zip(0u8..).for_each(|(address, account)| self.addresses.set_address(account, *address));
+
+        Ok(())
+    }
+
     /// The bump of each program address of the implementation, in implementation order, once `resolve` completes.
     pub fn bumps(&self) -> Result<Bumps, EngineError> {
         let accounts = self.documents.program_addresses()?;
