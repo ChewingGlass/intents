@@ -1,4 +1,4 @@
-use crate::{kora, listing::RegistryListing, prover, BunkerVaults, LandedHistory, Metrics};
+use crate::{kora, listing::RegistryListing, prover, BunkerVaults, LandedHistory, Metrics, OrcaPools};
 use sdp_intents_chain::CachedRpc;
 use sdp_intents_client::remote::RemoteTransport;
 
@@ -19,6 +19,8 @@ pub struct Service {
     pub bunker_vaults: BunkerVaults,
     /// The registry's organizations and indexes, which the start-up read lists.
     pub registry: RegistryListing,
+    /// The Whirlpools of each mint pair that the Orca route listed.
+    pub orca_pools: OrcaPools,
     /// Every remote recipe's call goes through it.
     pub remote: RemoteTransport,
     /// The cluster that the bunker program's and the ring program's texts name, as their builds name it.

@@ -1,3 +1,4 @@
+mod endpoints;
 mod intents;
 mod labels;
 mod planning;
@@ -14,7 +15,8 @@ pub(crate) fn routes() -> Vec<Endpoint> {
         .chain(intents::routes())
         .chain(planning::routes())
         .chain(wallets::routes())
-        .chain(labels::routes());
+        .chain(labels::routes())
+        .chain(endpoints::routes());
     #[cfg(feature = "private-bunker")]
     let routes = routes.chain(private_bunker::routes());
 

@@ -235,6 +235,7 @@ async fn run(args: Args) -> Result<(), String> {
         history: sdp_intents_service::LandedHistory::default(),
         bunker_vaults: BunkerVaults::default(),
         registry: RegistryListing::default(),
+        orca_pools: sdp_intents_service::OrcaPools::default(),
         remote: RemoteTransport::new(endpoints).map_err(|error| error.to_string())?,
         cluster: args.cluster.clone(),
     };
