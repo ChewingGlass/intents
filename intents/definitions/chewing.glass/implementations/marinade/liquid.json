@@ -2,15 +2,15 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/marinade.liquid",
-  "version": "1.0.4",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.liquid@^1.3",
-  "reads": { "quote": "chewing.glass/marinade.liquid.quote@^1.0.1" },
+  "implements": "chewing.glass/stake.liquid@^2",
+  "reads": { "quote": "chewing.glass/marinade.liquid.quote@^2" },
   "annotations": {
     "release": "Marinade liquid staking program MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD, instruction `deposit`. The same program and state serve mainnet and devnet."
   },
   "applies": [
-    { "value": "{inputs.pool}", "equals": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC" }
+    { "value": "{inputs.pool}", "equals": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC", "message": "the pool is not the Marinade stake pool" }
   ],
   "message": "deposit {inputs.amount} SOL from {inputs.owner} into Marinade for at least {inputs.minOut} mSOL of mint {outputs.liquidMint}",
   "recipe": {

@@ -2,17 +2,19 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/system.token.payment",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.payment@^1",
   "applies": [
     {
       "value": "{inputs.mint}",
-      "equals": "11111111111111111111111111111111"
+      "equals": "11111111111111111111111111111111",
+      "message": "the mint is not SOL"
     },
     {
       "value": "{inputs.amount}",
-      "atLeast": "1"
+      "atLeast": "1",
+      "message": "the amount is zero"
     }
   ],
   "message": "pay {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",

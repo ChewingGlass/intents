@@ -1,11 +1,11 @@
 {
-  "spec": "sdp-intents@1.1",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.transfer.shieldFirst",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transfer@^1.1",
-  "applies": [{ "value": "{inputs.memo}", "present": false }],
+  "applies": [{ "value": "{inputs.memo}", "present": false, "message": "a private transfer takes no memo" }],
   "message": "privately send {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}, after shielding same amount of public funds",
   "recipe": {
     "kind": "flow",
@@ -36,7 +36,7 @@
         "name": "transfer",
         "intent": {
           "interface": "chewing.glass/token.transfer@^1",
-          "implementation": "chewing.glass/privacyRings.token.transfer@^1.1.1",
+          "implementation": "chewing.glass/privacyRings.token.transfer@^1.1.2",
           "inputs": {
             "from": "{inputs.from}",
             "to": "{inputs.to}",

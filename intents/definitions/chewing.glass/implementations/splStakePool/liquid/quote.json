@@ -1,10 +1,10 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splStakePool.liquid.quote",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.liquid.quote@^1",
+  "implements": "chewing.glass/stake.liquid.quote@^2",
   "annotations": {
     "layout": "SPL stake pool: total_lamports u64 at 258, pool_token_supply u64 at 266. The SOL deposit fee is left to the slippage."
   },
@@ -12,10 +12,11 @@
     {
       "account": "{inputs.pool}",
       "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
-      "discriminator": "01"
+      "discriminator": "01",
+      "message": "the pool is not an SPL stake pool"
     }
   ],
-  "message": "quote {outputs.minOut} pool tokens for {inputs.amount} lamports in stake pool {inputs.pool}, less {inputs.slippageBps} bps",
+  "message": "quote {outputs.minOut} of pool token {outputs.liquidMint} for {inputs.amount} SOL in stake pool {inputs.pool}, less {inputs.slippageBps} bps",
   "recipe": {
     "kind": "read",
     "accounts": [
@@ -54,7 +55,8 @@
           },
           "10000"
         ]
-      }
+      },
+      "liquidMint": {"address": {"account": "{accounts.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "offset": "162"}}
     }
   }
 }

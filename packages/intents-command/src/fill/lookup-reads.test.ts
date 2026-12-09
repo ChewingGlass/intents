@@ -129,7 +129,7 @@ describe("lookups of a withdrawal", () => {
 
     expect(sent.at(-1)).toEqual({
       interface: "chewing.glass/vault.withdraw.quote@^1",
-      implementation: "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.1",
+      implementation: "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2",
       inputs: { vault: KAMINO_USDC, asset: USDC_MINT, shares: "5000000", slippageBps: 100 },
     });
     expect(context.quotes.inputs.get("minAmount")).toMatchObject({ kind: "quoted", text: "5.1" });
@@ -146,7 +146,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.3.2",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw@1.3.3",
           inputs: { asset: USDC_MINT, shares: "5000000", minAmount: { decimal: "5.1" } },
         },
       },
@@ -163,7 +163,7 @@ describe("lookups of a withdrawal", () => {
       kind: "ready",
       prepared: {
         intent: {
-          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.2",
+          implementation: "chewing.glass/kamino.lend.vault.withdraw.sol@1.4.3",
           inputs: { asset: SOL },
         },
       },

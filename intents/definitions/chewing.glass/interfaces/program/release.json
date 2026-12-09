@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/bpf.program.release": ["2.0.0"]
+      "chewing.glass/bpf.program.release": ["2.0.1"]
     }
   },
   "inputs": [

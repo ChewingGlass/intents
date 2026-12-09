@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "ore.com/ore.stake.claim",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "ore.com/stake.claim@^1.1",
   "annotations": {
     "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
   },
   "applies": [
-    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp" }
+    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "message": "ORE staking pays only ORE" }
   ],
   "message": "claim all of the ORE staking yield of {inputs.owner}, for at least {inputs.minAmount} ORE",
   "recipe": {

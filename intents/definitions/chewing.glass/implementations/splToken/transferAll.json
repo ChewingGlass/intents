@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splToken.transferAll",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transferAll@^1.1",
   "annotations": {
@@ -12,7 +12,8 @@
   "applies": [
     {
       "account": "{inputs.mint}",
-      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "message": "the mint is not an SPL Token mint"
     }
   ],
   "message": "send whole balance of SPL Token mint {inputs.mint} from {inputs.from} to {inputs.to}, then close account of {inputs.from} and return rent to {inputs.from}",

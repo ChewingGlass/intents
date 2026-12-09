@@ -2,19 +2,21 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.approveConfig",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.approveConfig@^1.2",
   "applies": [
     {
       "account": "{inputs.multisig}",
       "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-      "discriminator": "e07479ba44a14fec"
+      "discriminator": "e07479ba44a14fec",
+      "message": "the multisig is not a Squads v4 multisig"
     },
     {
       "account": "{accounts.transaction}",
       "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
-      "discriminator": "5e080423718b8b70"
+      "discriminator": "5e080423718b8b70",
+      "message": "the change is not a Squads v4 config change"
     }
   ],
   "message": "approve config tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}: {outputs.change}",

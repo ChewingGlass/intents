@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.proposals",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.proposals@^2",
   "annotations": {
@@ -11,7 +11,7 @@
     "executable": "The proposal is approved and its time lock has passed."
   },
   "applies": [
-    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" }
+    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec", "message": "the multisig is not a Squads v4 multisig" }
   ],
   "message": "open proposals among the last 20 txs of multisig {inputs.multisig}",
   "recipe": {

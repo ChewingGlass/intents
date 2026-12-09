@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "ore.com/ore.stake.withdraw",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "ore.com/stake.withdraw@^1.1",
   "annotations": {
     "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program."
   },
   "applies": [
-    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp" }
+    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "message": "ORE staking pays only ORE" }
   ],
   "message": "withdraw {inputs.amount} ORE of {inputs.owner} from ORE staking. The unclaimed yield stays in its stake account.",
   "recipe": {

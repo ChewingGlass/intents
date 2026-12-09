@@ -2,13 +2,14 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/pmp.program.setIdl",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/program.setIdl@^1.2",
   "applies": [
     {
       "account": "{inputs.buffer}",
-      "owner": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S"
+      "owner": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+      "message": "the buffer is not a Program Metadata buffer"
     }
   ],
   "message": "set IDL of program {inputs.program} to {outputs.format} bytes with SHA-256 {outputs.idlHash} from buffer {inputs.buffer} as {inputs.authority}",

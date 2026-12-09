@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.12",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transferAll",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.transferAll@^1.1",
   "annotations": {
@@ -13,7 +13,8 @@
     {
       "account": "{inputs.mint}",
       "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-      "withoutExtension": "transferFeeConfig"
+      "withoutExtension": "transferFeeConfig",
+      "message": "the mint is not a Token-2022 mint without a transfer fee"
     }
   ],
   "message": "send whole balance of Token-2022 mint {inputs.mint} from {inputs.from} to {inputs.to}, then close account of {inputs.from} and return rent to {inputs.from}",

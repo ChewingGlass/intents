@@ -337,7 +337,7 @@ fn one_transaction_runs_both_steps_of_a_release() {
     assert!(plan.message.contains(&setup.release.upgrade_text()), "{}", plan.message);
     assert!(plan.message.contains(&setup.release.idl_text(&setup.authority.pubkey().to_string())), "{}", plan.message);
     assert!(
-        plan.message.contains("Steps: 1-2 of 2\nFlow: chewing.glass/bpf.program.release@2.0.0\nrelease\nApprovals: "),
+        plan.message.contains("Steps: 1-2 of 2\nFlow: chewing.glass/bpf.program.release@2.0.1\nrelease\nApprovals: "),
         "{}",
         plan.message
     );

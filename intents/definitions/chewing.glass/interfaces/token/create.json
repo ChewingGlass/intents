@@ -1,14 +1,14 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.14",
   "kind": "interface",
   "id": "chewing.glass/token.create",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/splToken.create": ["3.1.5"],
-      "chewing.glass/token2022.create": ["3.1.5"]
+      "chewing.glass/splToken.create": ["3.1.6"],
+      "chewing.glass/token2022.create": ["3.1.6"]
     }
   },
   "reads": [
@@ -23,7 +23,7 @@
     { "name": "decimals", "type": "u8", "default": "6" },
     { "name": "supply", "type": "u64", "display": { "amount": { "decimals": "{inputs.decimals}" } } },
     { "name": "mintRent", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "from": "{reads.quote.outputs.mintRent}" },
-    { "name": "maxCost", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "from": "{reads.quote.outputs.maxCost}" },
+    { "name": "maxCost", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "rank": "lower", "from": "{reads.quote.outputs.maxCost}" },
     { "name": "mintAuthority", "type": "address", "optional": true, "default": "{inputs.creator}" },
     { "name": "freezeAuthority", "type": "address", "optional": true }
   ],

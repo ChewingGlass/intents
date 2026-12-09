@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/hastra.prime.vault.withdraw",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.4",
   "annotations": {
@@ -12,11 +12,13 @@
   "applies": [
     {
       "value": "{inputs.vault}",
-      "equals": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7"
+      "equals": "3b8X44fLF9ooXaUm3hhSgjpmVs6rZZ3pPoGnGahc3Uu7",
+      "message": "the vault is not Hastra PRIME"
     },
     {
       "value": "{inputs.asset}",
-      "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih"
+      "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+      "message": "Hastra PRIME pays only wYLDS"
     }
   ],
   "message": "unstake {inputs.shares} of {outputs.shareMint} from Hastra to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
