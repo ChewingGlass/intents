@@ -63,7 +63,7 @@ export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promi
       : await fundVault(owner, served, hooks);
 
   hooks.onStep(2);
-  const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner.address);
+  const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner);
 
   return { owner, bunker };
 }

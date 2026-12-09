@@ -14,13 +14,20 @@ import type { WasmModule } from "#/wasm";
 
 type Administration = OwnerContext & { feePayer: string };
 
+/// The owner's signature of the open text, which a registration carries when the bunker is not open.
+interface OwnerOpen {
+  ownerKind: number;
+  signature: string;
+  signedForm: SignedForm;
+}
+
 export type FlowCursor =
   | { kind: "forward" | "recovery"; next: number; key: string | null }
   | { kind: "complete" };
 
 export type SigningReviewRequest =
   | { kind: "registry"; request: object; flow: FlowCursor }
-  | (Administration & { kind: "registration" })
+  | (Administration & { kind: "registration" } & Partial<OwnerOpen>)
   | (Administration &
       SettingsTerms & { kind: "settings"; signature: string; signedForm: SignedForm });
 

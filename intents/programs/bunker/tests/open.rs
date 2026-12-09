@@ -1,10 +1,12 @@
 //! `open` labels the vault `my vault` in the vault's own book, through the registry. Each book that
 //! the owner can make still lets a later open succeed, and only the missing entry is written.
 
+use anchor_lang::solana_program::instruction::Instruction;
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Message, Signer, VersionedMessage, VersionedTransaction};
-use bunker::{BUNKER_SEED, VAULT_SEED};
+use bunker::{OpenArgs, OwnerSignatureArgs, BUNKER_SEED, OWNER_ED25519, VAULT_SEED};
+use sdp_intents_bunker_text::offchain::{v1_wire, SignedForm};
 use sdp_intents_spec::labels::{
     KindV1, LabelV1, Labels, LabelsHeaderV1, LABELS_DISCRIMINATOR, MAX_KINDS, OWN_BOOK_NAME_HASH, OWN_LABEL,
 };
@@ -15,13 +17,14 @@ mod support;
 use support::{book, pda, REGISTRY};
 
 const SOL: u64 = 1_000_000_000;
+const WRONG_SIGNATURE: u32 = 6002;
 
 type Tested<T = ()> = Result<T, String>;
 
 struct Opening {
     svm: LiteSVM,
     payer: Keypair,
-    owner: Address,
+    owner: Keypair,
 }
 
 impl Opening {
@@ -30,15 +33,30 @@ impl Opening {
         let payer = Keypair::new();
         svm.airdrop(&payer.pubkey(), 10 * SOL).map_err(debug)?;
 
-        Ok(Self { svm, payer, owner: Address::new_unique() })
+        Ok(Self { svm, payer, owner: Keypair::new() })
     }
 
     fn vault(&self) -> Address {
-        pda(VAULT_SEED, &self.owner)
+        pda(VAULT_SEED, &self.owner.pubkey())
     }
 
     fn open(&mut self) -> Tested {
-        let instruction = support::open(&self.payer.pubkey(), &self.owner);
+        self.send(support::open(&self.payer.pubkey(), &self.owner))
+    }
+
+    /// `open` with the owner's Ed25519 `signature` in the form that `envelope` heads.
+    fn signed_open(&self, signature: &[u8], envelope: Vec<u8>) -> Instruction {
+        let args = OpenArgs {
+            owner: self.owner.pubkey(),
+            kind: OWNER_ED25519,
+            envelope,
+            signature: OwnerSignatureArgs { kind: OWNER_ED25519, bytes: signature },
+        };
+
+        support::open_with(&self.payer.pubkey(), args, support::no_owner_key())
+    }
+
+    fn send(&mut self, instruction: Instruction) -> Tested {
         let blockhash = self.svm.latest_blockhash();
         let message = Message::new_with_blockhash(&[instruction], Some(&self.payer.pubkey()), &blockhash);
         let transaction =
@@ -50,7 +68,7 @@ impl Opening {
     }
 
     fn book_data(&self) -> Tested<Vec<u8>> {
-        Ok(self.svm.get_account(&book(&self.owner)).ok_or("no book")?.data)
+        Ok(self.svm.get_account(&book(&self.owner.pubkey())).ok_or("no book")?.data)
     }
 
     /// The labels of the book, by address.
@@ -101,7 +119,7 @@ impl Opening {
             rent_epoch: 0,
         };
 
-        self.svm.set_account(book(&self.owner), account).map_err(debug)
+        self.svm.set_account(book(&self.owner.pubkey()), account).map_err(debug)
     }
 }
 
@@ -118,7 +136,7 @@ fn open_creates_the_book_with_the_vault_as_my_vault() -> Tested {
     assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
     let entry = labels.entries.first().ok_or("no entry")?;
     assert_eq!(labels.kind(entry), Ok("wallet"));
-    assert_eq!(opening.svm.get_account(&book(&opening.owner)).ok_or("no book")?.owner, REGISTRY);
+    assert_eq!(opening.svm.get_account(&book(&opening.owner.pubkey())).ok_or("no book")?.owner, REGISTRY);
 
     Ok(())
 }
@@ -142,7 +160,10 @@ fn a_reopen_leaves_the_book_as_it_is() -> Tested {
     opening.open()?;
     let before = opening.book_data()?;
 
-    opening.svm.set_account(pda(BUNKER_SEED, &opening.owner), solana_account::Account::default()).map_err(debug)?;
+    opening
+        .svm
+        .set_account(pda(BUNKER_SEED, &opening.owner.pubkey()), solana_account::Account::default())
+        .map_err(debug)?;
     opening.open()?;
 
     assert_eq!(opening.book_data()?, before);
@@ -198,7 +219,7 @@ fn open_succeeds_on_every_book_that_the_owner_can_make() -> Tested {
 #[test]
 fn open_creates_a_book_whose_address_holds_lamports() -> Tested {
     let mut opening = Opening::new()?;
-    opening.svm.airdrop(&book(&opening.owner), SOL).map_err(|failed| format!("{:?}", failed.err))?;
+    opening.svm.airdrop(&book(&opening.owner.pubkey()), SOL).map_err(|failed| format!("{:?}", failed.err))?;
     opening.open()?;
 
     assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
@@ -219,4 +240,46 @@ fn label_bytes(label: &str) -> [u8; 30] {
 
 fn debug(error: impl std::fmt::Debug) -> String {
     format!("{error:?}")
+}
+
+/// Only the owner's signature of its own open text opens its bunker. A signature of another key,
+/// of another bunker's open text, or of another network's open text fails.
+#[test]
+fn an_open_needs_the_owners_signature_of_its_open_text() -> Tested {
+    let mut opening = Opening::new()?;
+    let owner = opening.owner.pubkey();
+    let other = Keypair::new();
+    let signatures = [
+        other.sign_message(support::open_text(&owner).as_bytes()),
+        opening.owner.sign_message(support::open_text(&other.pubkey()).as_bytes()),
+        opening.owner.sign_message(support::open_text_on("devnet", &owner).as_bytes()),
+    ];
+
+    for signature in signatures {
+        let refused = opening.send(opening.signed_open(signature.as_ref(), Vec::new())).err().unwrap_or_default();
+        assert!(refused.contains(&format!("Custom({WRONG_SIGNATURE})")), "{refused}");
+    }
+
+    opening.open()?;
+    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+
+    Ok(())
+}
+
+/// An Ed25519 owner can sign the open text in an off-chain message, as a Ledger does.
+#[test]
+fn an_ed25519_owner_opens_with_an_offchain_message() -> Tested {
+    let mut opening = Opening::new()?;
+    let owner = opening.owner.pubkey().to_bytes();
+    let envelope = v1_wire(&[owner]);
+    let form = SignedForm::parse(&envelope).map_err(debug)?;
+    let text = support::open_text(&opening.owner.pubkey());
+    let content = [text.as_bytes()];
+    let message = form.preamble(&owner, &content).map_err(debug)?.message(&content);
+    let signature = opening.owner.sign_message(&message);
+
+    opening.send(opening.signed_open(signature.as_ref(), envelope))?;
+    assert_eq!(opening.entries()?, [(opening.vault(), OWN_LABEL.to_owned())]);
+
+    Ok(())
 }

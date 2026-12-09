@@ -145,18 +145,18 @@ fn length_prefixed(bytes: &[u8]) -> Option<(&[u8], &[u8])> {
     rest.split_at_checked(usize::try_from(u32::from_le_bytes(*length)).ok()?)
 }
 
-/// `open` with the owner and its kind as its data, paid by its first account.
+/// `open` with the owner, its kind, then the owner's envelope and signature as its data, paid by its
+/// first account.
 fn read_open(open: &Instruction) -> Result<RelayedOpen, String> {
-    let owner = open
-        .data
-        .strip_prefix(&instruction_discriminator("open")[..])
-        .and_then(|args| args.split_first_chunk::<32>())
-        .filter(|(_, kind)| kind.len() == 1)
-        .map(|(owner, _)| *owner);
+    let refused = || "only a bunker open may precede the execute".to_owned();
+    let args = open.data.strip_prefix(&instruction_discriminator("open")[..]).ok_or_else(refused)?;
+    let (owner, rest) = args.split_first_chunk::<32>().ok_or_else(refused)?;
+    let (_kind, signed) = rest.split_first().ok_or_else(refused)?;
+    owner_signature(signed).map_err(|_| refused())?;
     let payer = open.accounts.first().map(|meta| meta.address);
 
-    match (open.program == BUNKER_PROGRAM, owner, payer) {
-        (true, Some(owner), Some(payer)) => Ok(RelayedOpen { payer, owner: Address(owner) }),
-        _ => Err("only a bunker open may precede the execute".to_owned()),
+    match (open.program == BUNKER_PROGRAM, payer) {
+        (true, Some(payer)) => Ok(RelayedOpen { payer, owner: Address(*owner) }),
+        _ => Err(refused()),
     }
 }

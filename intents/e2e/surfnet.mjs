@@ -151,13 +151,28 @@ export function intentsOf(plan) {
   return plan.flowIntent ? [...intents, plan.flowIntent] : intents;
 }
 
-export async function registerBunkerWithLocalPayer(service, owner) {
+/// The service's setup of `signer`'s bunker with `body`, such as its payer. A bunker that is not open
+/// answers its open text, and the signer signs it.
+export async function setupBunker(service, signer, body) {
+  const request = { type: "bunker", owner: signer.address, ...body };
+  const asked = await call(service, "/v1/wallets", request);
+  if (asked.openText === null) return asked;
+
+  const opening = /^open bunker \w+ with vault \w+\n\nNetwork: \w+$/;
+  if (!opening.test(asked.openText)) throw new Error(`the service asked to sign ${JSON.stringify(asked.openText)}`);
+
+  const signature = await signer.signText(asked.openText);
+  return call(service, "/v1/wallets", { ...request, signature, signedForm: { kind: "text" } });
+}
+
+export async function registerBunkerWithLocalPayer(service, signer) {
   const wallet = "http://127.0.0.1:8794";
   const { wallets } = await call(wallet, "/wallets");
   const payer = wallets.find((entry) => entry.name === "treasury")?.address;
   if (payer === undefined) throw new Error("The playground wallet has no treasury key.");
 
-  const setup = await call(service, "/v1/wallets", { type: "bunker", owner, payers: { fee: payer } });
+  const owner = signer.address;
+  const setup = await setupBunker(service, signer, { payers: { fee: payer } });
   if (setup.transaction !== null) {
     await call(wallet, "/send", { message: setup.transaction.messageBytes });
   }

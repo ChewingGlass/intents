@@ -500,8 +500,14 @@ fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Fa
     let relayer = funded(&mut setup.svm, SOL)?;
     setup.svm.airdrop(&solana(&bunker.vault), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
-    let opening =
-        bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner_address, false).map_err(failure)?;
+    let text = bunker_call::open_text(&owner_address, "mainnet").map_err(failure)?;
+    let signature: [u8; 64] = owner.sign_message(text.as_bytes()).into();
+    let open = bunker_call::SignedOpen {
+        kind: bunker_call::OwnerKind::Ed25519,
+        signature: bunker_call::TextSignature::ed25519_text(&signature),
+    };
+    let opening = bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner_address, Some(&open))
+        .map_err(failure)?;
     send(&mut setup.svm, &relayer, &opening, &[&relayer])?;
 
     Ok((setup, relayer))

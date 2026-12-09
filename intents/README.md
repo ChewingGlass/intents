@@ -59,7 +59,9 @@ guards, and for `begin_inner_intent` also the intent's part of the text (`spec::
 
 The registry verifies no signature. The bunker reads the text from the scratch account that it
 passed to `begin_inner_intent`, adds its suffix, and verifies the owner's signature by the owner kind
-in its state. Its one `execute` takes an optional relay fee.
+in its state. Its one `execute` takes an optional relay fee. `open` verifies the owner's signature
+of an open text that names the bunker, the vault and the network (`bunker_open_text`), by the kind
+in its args, so no one can open a bunker of another kind at an owner's address.
 
 The planner and `check-call` write only these endpoints. History also reads the registry's earlier
 calls (`LEGACY_REGISTRY_CALLS` in the planner), because a landed transaction does not change.

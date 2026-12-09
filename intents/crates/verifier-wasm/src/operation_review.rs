@@ -33,7 +33,7 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     }
 
     let expected = match text(request, "kind")? {
-        "registration" => registration(&state, lookup, fee_payer)?,
+        "registration" => registration(&state, request, lookup, fee_payer)?,
         "settings" => signed_settings(&state, request, &fee_payer)?,
         _ => return Err("the administrative operation is unknown".to_owned()),
     };
@@ -43,8 +43,11 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
     Ok(Review::Done(json!({ "signers": [text(request, "feePayer")?] })))
 }
 
+/// The registration, after the `open` that the owner signed when the bunker is not open. The
+/// request then carries the owner's `ownerKind`, `signature` and `signedForm`.
 fn registration(
     state: &ReviewState<'_>,
+    request: &Value,
     lookup: sdp_intents_spec::Address,
     fee_payer: sdp_intents_spec::Address,
 ) -> Result<Transaction, String> {
@@ -59,7 +62,18 @@ fn registration(
         return Err("the existing bunker account is invalid".to_owned());
     }
 
-    bunker::wallet_registration_transaction(fee_payer, &state.owner, control.is_some())
+    if control.is_some() {
+        return bunker::wallet_registration_transaction(fee_payer, &state.owner, None);
+    }
+
+    let kind = u8::try_from(number(request, "ownerKind")?).ok().and_then(|kind| bunker::OwnerKind::try_from(kind).ok());
+    let kind = kind.ok_or("the owner kind is unknown")?;
+    let signature = bs58::decode(text(request, "signature")?).into_vec().map_err(error)?;
+    let envelope = bunker::envelope_from_json(request.get("signedForm"))?;
+    let form = bunker::SignedForm::parse(&envelope).map_err(error)?;
+    let signature = bunker::TextSignature { signature: bunker::OwnerSignature::new(kind.get(), &signature), form };
+
+    bunker::wallet_registration_transaction(fee_payer, &state.owner, Some(&bunker::SignedOpen { kind, signature }))
 }
 
 fn signed_settings(

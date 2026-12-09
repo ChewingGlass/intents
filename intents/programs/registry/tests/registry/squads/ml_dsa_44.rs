@@ -76,7 +76,8 @@ impl KeyOwner {
 }
 
 /// The multisig of [`setup`] with the vault of the ML-DSA-44 owner's bunker as its voter. The
-/// relayer registers the key, opens the bunker over it and registers its wallet.
+/// relayer registers the key, opens the bunker with the owner's signature of the open text, and
+/// registers its wallet.
 fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setup, Keypair), Failure> {
     let addresses = bunker_call::addresses(&owner.owner()).map_err(failure)?;
     let mut setup = setup(&solana(&addresses.vault), permissions)?;
@@ -85,12 +86,13 @@ fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setup, Keypair)
     setup.svm.airdrop(&solana(&addresses.vault), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
     send(&mut setup.svm, &relayer, &owner.register_calls(&relayer.pubkey())?, &[&relayer])?;
 
-    let mut opening =
-        bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner.owner(), false).map_err(failure)?;
-    let open = opening.first_mut().ok_or_else(|| failure("no open".to_owned()))?;
-    *open.data.last_mut().ok_or_else(|| failure("no kind".to_owned()))? = bunker::OWNER_ML_DSA_44;
-    *open.accounts.last_mut().ok_or_else(|| failure("no key account".to_owned()))? =
-        AccountMeta { address: owner.key_account()?, role: AccountRole::Readonly };
+    let signature = owner.sign(&bunker_call::open_text(&owner.owner(), "mainnet").map_err(failure)?)?;
+    let open = bunker_call::SignedOpen {
+        kind: bunker_call::OwnerKind::MlDsa44,
+        signature: TextSignature::of_text(OwnerSignature::new(bunker::OWNER_ML_DSA_44, &signature)),
+    };
+    let opening = bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner.owner(), Some(&open))
+        .map_err(failure)?;
     send(&mut setup.svm, &relayer, &opening, &[&relayer])?;
 
     Ok((setup, relayer))

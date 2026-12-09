@@ -4,8 +4,8 @@
 
 import { createStore } from "@sdp/intents-client/store";
 import { useSyncExternalStore } from "react";
-import { bunkerOf } from "@/bunker";
 import { pageRpc } from "@/rpc";
+import { bunkerAddresses } from "@/verifier";
 
 const FUNDED_LAMPORTS = 10_000_000_000;
 const FUNDED_TOKEN_UNITS = 1_000_000_000;
@@ -29,9 +29,9 @@ export interface FundedMint {
 /// Funds the connected wallet's own account and its bunker's vault, so that it can spend in either
 /// mode. Each address is funded once in a page.
 export async function fundWallet(owner: string, mints: FundedMint[]): Promise<void> {
-  const bunker = await bunkerOf(owner);
+  const { vault } = await bunkerAddresses(owner);
 
-  for (const address of [owner, bunker.vault].filter((address) => !funded.get().has(address))) {
+  for (const address of [owner, vault].filter((address) => !funded.get().has(address))) {
     await fundOnSurfnet(address, mints);
   }
 }

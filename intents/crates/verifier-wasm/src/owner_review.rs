@@ -48,7 +48,7 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     let state = ReviewState { input: &input, owner, addresses, cluster: text(&request, "cluster")? };
     let mut required = vec![state.addresses.bunker];
     match operation {
-        "cancel" => {}
+        "cancel" | "open" => {}
         "scope" => required.extend([state.lookup()?, sysvar(CLOCK)?, sysvar(RENT)?]),
         "settings" => required.extend([state.lookup()?, sysvar(CLOCK)?]),
         "execute" => required.extend([state.lookup()?, sysvar(CLOCK)?]),
@@ -58,6 +58,10 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     let missing = state.missing(required);
     if !missing.is_empty() {
         return Ok(Review::Fetch(missing));
+    }
+
+    if operation == "open" {
+        return open_review(&state);
     }
 
     let account = state.bunker()?;
@@ -79,6 +83,15 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
         "execute" => command_review::review(&state, &request, &nonces),
         _ => Err("the owner authorization kind is unknown".to_owned()),
     }
+}
+
+/// The open text of a bunker that is not open yet. An open names no nonce.
+fn open_review(state: &ReviewState<'_>) -> Result<Review, String> {
+    if state.input.account(&state.addresses.bunker).flatten().is_some() {
+        return Err("the bunker is already open".to_owned());
+    }
+
+    Ok(Review::Done(json!({ "text": bunker::open_text(&state.owner, state.cluster)?, "nonce": "" })))
 }
 
 pub(crate) struct ReviewState<'a> {

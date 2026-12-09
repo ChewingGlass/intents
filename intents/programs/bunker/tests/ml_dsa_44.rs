@@ -86,6 +86,18 @@ impl KeyOwner {
     }
 }
 
+/// `open` of `owner` as `kind`, with a signature of the same kind and no envelope.
+fn open_of(owner: &Address, kind: u8, signature: &[u8], owner_key: AccountMeta) -> Instruction {
+    let args = bunker::OpenArgs {
+        owner: *owner,
+        kind,
+        envelope: Vec::new(),
+        signature: bunker::OwnerSignatureArgs { kind, bytes: signature },
+    };
+
+    support::open_with(&payer(), args, owner_key)
+}
+
 fn key_account(kind: u8, owner: &Address) -> Address {
     Address::find_program_address(&[OWNER_KEY_SEED, &[kind], owner.as_ref()], &bunker::ID).0
 }
@@ -130,7 +142,7 @@ impl Bunker {
         let mut bunker = Self::new(seed)?;
         let calls = bunker.owner.register_calls();
         bunker.send(&calls).map_err(debug)?;
-        bunker.send(&[bunker.open()]).map_err(debug)?;
+        bunker.send(&[bunker.open()?]).map_err(debug)?;
         bunker.svm.airdrop(&bunker.pda(VAULT_SEED), SOL).map_err(debug)?;
 
         Ok(bunker)
@@ -144,8 +156,11 @@ impl Bunker {
         AccountMeta::new_readonly(self.owner.key_account(), false)
     }
 
-    fn open(&self) -> Instruction {
-        support::open_of_kind(&payer(), &self.owner.owner(), OWNER_ML_DSA_44, self.key_meta())
+    /// `open` with the owner's signature of its open text.
+    fn open(&self) -> Tested<Instruction> {
+        let signature = self.owner.sign(support::open_text(&self.owner.owner()).as_bytes())?;
+
+        Ok(open_of(&self.owner.owner(), OWNER_ML_DSA_44, &signature, self.key_meta()))
     }
 
     fn nonces(&self) -> Tested<BunkerNonces> {
@@ -315,7 +330,8 @@ fn a_registered_key_signs_a_cancel() -> Tested {
     let mut bunker = Bunker::new(42)?;
     let calls = bunker.owner.register_calls();
     let registered = bunker.send(&calls).map_err(debug)?;
-    bunker.send(&[bunker.open()]).map_err(debug)?;
+    let opened = bunker.send(&[bunker.open()?]).map_err(debug)?;
+    let ed25519_opened = bunker.send(&[support::open(&payer(), &Keypair::new())]).map_err(debug)?;
     let key_account = bunker.svm.get_account(&bunker.owner.key_account()).ok_or("no key account")?;
     assert_eq!(key_account.owner, bunker::ID);
     assert_eq!(key_account.data.len(), KEY_ACCOUNT_LEN);
@@ -335,6 +351,14 @@ fn a_registered_key_signs_a_cancel() -> Tested {
     println!(
         "MEASURE ML-DSA-44 cancel: {:?} CU in the bunker, {} CU in all, {} B as v1",
         cancelled.bunker_compute_units, cancelled.compute_units, cancelled.v1_size
+    );
+    println!(
+        "MEASURE ML-DSA-44 open: {:?} CU in the bunker, {} CU in all, {} B as v1",
+        opened.bunker_compute_units, opened.compute_units, opened.v1_size
+    );
+    println!(
+        "MEASURE Ed25519 open: {:?} CU in the bunker, {} CU in all, {} B as v1",
+        ed25519_opened.bunker_compute_units, ed25519_opened.compute_units, ed25519_opened.v1_size
     );
 
     Ok(())
@@ -391,6 +415,65 @@ fn a_signature_of_another_key_or_text_is_refused() -> Tested {
     Ok(())
 }
 
+/// Only the owner's signature of its own open text opens its bunker. A signature of another key,
+/// of another bunker's open text, of another network's open text, or of another kind fails.
+#[test]
+fn an_open_needs_the_owners_signature_of_its_open_text() -> Tested {
+    let mut bunker = Bunker::new(42)?;
+    let calls = bunker.owner.register_calls();
+    bunker.send(&calls).map_err(debug)?;
+    let owner = bunker.owner.owner();
+    let other = KeyOwner::new(43);
+    let signatures = [
+        other.sign(support::open_text(&owner).as_bytes())?,
+        bunker.owner.sign(support::open_text(&other.owner()).as_bytes())?,
+        bunker.owner.sign(support::open_text_on("devnet", &owner).as_bytes())?,
+    ];
+
+    for signature in signatures {
+        let open = open_of(&owner, OWNER_ML_DSA_44, &signature, bunker.key_meta());
+        assert_eq!(bunker.send(&[open]).err(), Some(Some(WRONG_SIGNATURE)));
+    }
+
+    let signature = bunker.owner.sign(support::open_text(&owner).as_bytes())?;
+    let args = bunker::OpenArgs {
+        owner,
+        kind: OWNER_ML_DSA_44,
+        envelope: Vec::new(),
+        signature: bunker::OwnerSignatureArgs { kind: OWNER_ED25519, bytes: &signature },
+    };
+    let as_ed25519 = support::open_with(&payer(), args, bunker.key_meta());
+    assert_eq!(bunker.send(&[as_ed25519]).err(), Some(Some(WRONG_OWNER_KIND)));
+
+    bunker.send(&[bunker.open()?]).map_err(debug)?;
+    let account = bunker.svm.get_account(&bunker.pda(BUNKER_SEED)).ok_or("no bunker")?;
+    assert_eq!(account.data.get(8 + 33), Some(&OWNER_ML_DSA_44));
+
+    Ok(())
+}
+
+/// The bunker of an ML-DSA-44 owner sits at the seed of the key's SHA-256. An Ed25519 open there
+/// needs an Ed25519 signature by that hash as a key, which no one can make, so the address stays
+/// the key owner's.
+#[test]
+fn an_ed25519_open_cannot_take_an_ml_dsa_44_owners_bunker() -> Tested {
+    let mut bunker = Bunker::new(42)?;
+    let calls = bunker.owner.register_calls();
+    bunker.send(&calls).map_err(debug)?;
+    let owner = bunker.owner.owner();
+    let squatter = Keypair::new();
+    let signature = squatter.sign_message(support::open_text(&owner).as_bytes());
+
+    let squat = open_of(&owner, OWNER_ED25519, signature.as_ref(), support::no_owner_key());
+    assert_eq!(bunker.send(&[squat]).err(), Some(Some(WRONG_SIGNATURE)));
+    assert!(bunker.svm.get_account(&bunker.pda(BUNKER_SEED)).is_none());
+
+    bunker.send(&[bunker.open()?]).map_err(debug)?;
+    bunker.send(&[bunker.signed_cancel()?]).map_err(debug)?;
+
+    Ok(())
+}
+
 /// A bunker opens only over a full key account, a full account does not grow again, and a key
 /// account that is not full refuses every verification.
 #[test]
@@ -398,11 +481,11 @@ fn a_partial_key_account_opens_no_bunker_and_verifies_nothing() -> Tested {
     let mut bunker = Bunker::new(42)?;
     let [first, second, third] = bunker.owner.register_calls();
     bunker.send(&[first, second]).map_err(debug)?;
-    assert_eq!(bunker.send(&[bunker.open()]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    assert_eq!(bunker.send(&[bunker.open()?]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
 
     bunker.send(std::slice::from_ref(&third)).map_err(debug)?;
     assert_eq!(bunker.send(&[third]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
-    bunker.send(&[bunker.open()]).map_err(debug)?;
+    bunker.send(&[bunker.open()?]).map_err(debug)?;
 
     let cancel = bunker.signed_cancel()?;
     bunker.edit_key_account(|account| account.data.truncate(KEY_ACCOUNT_LEN - 64))?;
@@ -419,10 +502,10 @@ fn a_key_account_that_another_program_owns_is_refused() -> Tested {
     let calls = bunker.owner.register_calls();
     bunker.send(&calls).map_err(debug)?;
     bunker.edit_key_account(|account| account.owner = support::REGISTRY)?;
-    assert_eq!(bunker.send(&[bunker.open()]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    assert_eq!(bunker.send(&[bunker.open()?]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
 
     bunker.edit_key_account(|account| account.owner = bunker::ID)?;
-    bunker.send(&[bunker.open()]).map_err(debug)?;
+    bunker.send(&[bunker.open()?]).map_err(debug)?;
     let cancel = bunker.signed_cancel()?;
     bunker.edit_key_account(|account| account.owner = support::REGISTRY)?;
     assert_eq!(bunker.send(std::slice::from_ref(&cancel)).err(), Some(Some(WRONG_KEY_ACCOUNT)));
@@ -447,12 +530,10 @@ fn a_key_account_at_another_seed_or_none_is_refused() -> Tested {
     let without_key = bunker.cancel_with(&signature, OWNER_ML_DSA_44, Vec::new(), support::no_owner_key());
     assert_eq!(bunker.send(&[without_key]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
 
-    let other_open = support::open_of_kind(
-        &payer(),
-        &KeyOwner::new(44).owner(),
-        OWNER_ML_DSA_44,
-        AccountMeta::new_readonly(other.key_account(), false),
-    );
+    let third = KeyOwner::new(44);
+    let third_signature = third.sign(support::open_text(&third.owner()).as_bytes())?;
+    let other_key = AccountMeta::new_readonly(other.key_account(), false);
+    let other_open = open_of(&third.owner(), OWNER_ML_DSA_44, &third_signature, other_key);
     assert!(bunker.send_or_refusal(&[other_open]).err().is_some_and(|refusal| refusal.contains("InvalidSeeds")));
     bunker.send(&[bunker.cancel(&signature)]).map_err(debug)?;
 
@@ -469,7 +550,7 @@ fn a_request_that_names_another_kind_is_refused() -> Tested {
     assert_eq!(bunker.send(&[as_ed25519]).err(), Some(Some(WRONG_OWNER_KIND)));
 
     let ed25519_owner = Keypair::new();
-    let ed25519_open = support::open(&payer(), &ed25519_owner.pubkey());
+    let ed25519_open = support::open(&payer(), &ed25519_owner);
     bunker.send(&[ed25519_open]).map_err(debug)?;
     let ed25519_bunker = pda(BUNKER_SEED, &ed25519_owner.pubkey());
     let vault = sdp_intents_spec::Address(pda(VAULT_SEED, &ed25519_owner.pubkey()).to_bytes());
@@ -491,9 +572,10 @@ fn a_request_that_names_another_kind_is_refused() -> Tested {
     assert_eq!(bunker.send(&[cancel]).err(), Some(Some(WRONG_OWNER_KIND)));
 
     let unregistered = KeyOwner::new(44);
-    let without_key = support::open_of_kind(&payer(), &unregistered.owner(), OWNER_ML_DSA_44, support::no_owner_key());
+    let signature = unregistered.sign(support::open_text(&unregistered.owner()).as_bytes())?;
+    let without_key = open_of(&unregistered.owner(), OWNER_ML_DSA_44, &signature, support::no_owner_key());
     assert_eq!(bunker.send(&[without_key]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
-    let unknown = support::open_of_kind(&payer(), &unregistered.owner(), 2, support::no_owner_key());
+    let unknown = open_of(&unregistered.owner(), 2, &signature, support::no_owner_key());
     assert_eq!(bunker.send(&[unknown]).err(), Some(Some(UNKNOWN_OWNER_KIND)));
 
     Ok(())

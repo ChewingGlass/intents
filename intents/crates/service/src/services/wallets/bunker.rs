@@ -11,7 +11,7 @@ use sdp_intents_planner::Account;
 use sdp_intents_spec::Address;
 
 use super::{Execution, Relay};
-use crate::owner_signature::OwnerKey;
+use crate::owner_signature::{OwnerKey, SignedText};
 use crate::requests::wallets::{CreateWallet, WalletPayers};
 use crate::{Service, ServiceError};
 
@@ -92,16 +92,15 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
     let maximum = sdp_intents_client::bunker::wallet_maximum(&lookup.data)
         .ok_or_else(|| refused("the wallet policy is invalid"))?;
 
-    let owner_key = owner_key(service, owner, &control.data).await?;
+    let kind =
+        bunker::bunker_owner_kind(&control.data).ok_or_else(|| refused("the bunker names an unknown owner kind"))?;
+    let owner_key = owner_key(service, owner, kind).await?;
 
     Ok(Identity { owner, owner_key, nonces, maximum, state: control.data.clone() })
 }
 
-/// The owner by the kind that the bunker records. Only an ML-DSA-44 owner costs a read: its key
-/// account.
-async fn owner_key(service: &Service, owner: Address, bunker_data: &[u8]) -> Result<OwnerKey, ServiceError> {
-    let kind =
-        bunker::bunker_owner_kind(bunker_data).ok_or_else(|| refused("the bunker names an unknown owner kind"))?;
+/// The owner of `kind`. Only an ML-DSA-44 owner costs a read: its key account.
+async fn owner_key(service: &Service, owner: Address, kind: OwnerKind) -> Result<OwnerKey, ServiceError> {
     let key_account = match kind {
         OwnerKind::Ed25519 => None,
         OwnerKind::MlDsa44 => {
@@ -115,22 +114,39 @@ async fn owner_key(service: &Service, owner: Address, bunker_data: &[u8]) -> Res
 }
 
 pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Value, ServiceError> {
-    let CreateWallet::Bunker { owner, execution, payers } = body;
+    let CreateWallet::Bunker { owner, owner_kind, execution, payers, signature, signed_form } = body;
     let payer = setup_payer(service, execution, payers.as_ref())?;
 
     let owner = from_base58(&owner).ok_or_else(|| ServiceError::invalid_request("owner is not a base58 address"))?;
     let addresses = bunker::addresses(&owner).map_err(refused)?;
+    let wallet = json!({ "address": base58(&addresses.vault), "type": "bunker" });
     let lookup_address = bunker::wallet_lookup_address(&addresses.vault).map_err(refused)?;
     let found = service.chain.accounts(&[lookup_address, addresses.bunker], Freshness::Live).await?;
     let state = registration(&owner, &found)?;
     if state == Registration::Ready {
-        return Ok(
-            json!({ "wallet": { "address": base58(&addresses.vault), "type": "bunker" }, "signature": null, "transaction": null }),
-        );
+        return Ok(json!({ "wallet": wallet, "signature": null, "transaction": null, "openText": null }));
     }
 
-    let opened = state == Registration::LookupMissing;
-    let setup = setup_transaction(service, payer, &owner, opened, execution).await?;
+    let open_text = bunker::open_text(&owner, &service.cluster).map_err(refused)?;
+    let signed = signature.map(|signature| SignedText::read(&signature, signed_form.as_ref())).transpose()?;
+    let open = match (state, &signed) {
+        (Registration::BunkerMissing, None) => {
+            return Ok(json!({ "wallet": wallet, "signature": null, "transaction": null, "openText": open_text }));
+        }
+        (Registration::BunkerMissing, Some(signed)) => {
+            let kind =
+                OwnerKind::try_from(owner_kind).map_err(|_| ServiceError::invalid_request("ownerKind is 0 or 1"))?;
+            let key = owner_key(service, owner, kind).await?;
+            let signature = signed
+                .verified(&key, &open_text, "the signature is not the owner's signature of the open text")
+                .map_err(refused)?;
+
+            Some(bunker::SignedOpen { kind, signature })
+        }
+        (Registration::LookupMissing | Registration::Ready, _) => None,
+    };
+
+    let setup = setup_transaction(service, payer, &owner, open.as_ref(), execution).await?;
     let result = match execution {
         Execution::Wallet => SetupResult {
             signature: None,
@@ -142,7 +158,7 @@ pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Valu
             })),
         },
         Execution::Relay { .. } => SetupResult {
-            signature: Some(crate::kora::register_wallet(service, &setup.message, &owner, opened).await?),
+            signature: Some(crate::kora::register_wallet(service, &setup.message, &owner, open.as_ref()).await?),
             transaction: None,
         },
     };
@@ -158,9 +174,7 @@ pub(crate) async fn create(service: &Service, body: CreateWallet) -> Result<Valu
         }
     }
 
-    Ok(
-        json!({ "wallet": { "address": base58(&addresses.vault), "type": "bunker" }, "signature": result.signature, "transaction": result.transaction }),
-    )
+    Ok(json!({ "wallet": wallet, "signature": result.signature, "transaction": result.transaction, "openText": null }))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -207,10 +221,10 @@ async fn setup_transaction(
     service: &Service,
     payer: Address,
     owner: &Address,
-    opened: bool,
+    open: Option<&bunker::SignedOpen<'_>>,
     execution: Execution,
 ) -> Result<WalletSetup, ServiceError> {
-    let transaction = bunker::wallet_registration_transaction(payer, owner, opened).map_err(refused)?;
+    let transaction = bunker::wallet_registration_transaction(payer, owner, open).map_err(refused)?;
     let recent = execution.recent_blockhash(&service.chain).await?;
     let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[]).map_err(refused)?;
 
@@ -303,5 +317,45 @@ mod tests {
         assert_eq!(first.nonces.lanes[0], before);
         assert_eq!(second.nonces.lanes[0], after);
         assert_eq!(service.chain.calls().get_multiple_accounts, 3);
+    }
+
+    fn missing() -> Value {
+        json!({ "context": { "slot": 5 }, "value": [null, null] })
+    }
+
+    fn setup(owner: &Address, signature: Option<String>) -> CreateWallet {
+        CreateWallet::Bunker {
+            owner: base58(owner),
+            owner_kind: 0,
+            execution: Execution::Wallet,
+            payers: Some(WalletPayers { fee: base58(&Address([9; 32])) }),
+            signature,
+            signed_form: None,
+        }
+    }
+
+    /// A bunker that is not open answers its open text first. Only the owner's signature of that
+    /// text builds the open.
+    #[tokio::test]
+    async fn an_open_needs_the_owners_signature_of_the_open_text() {
+        use solana_keypair::Keypair;
+        use solana_signer::Signer as _;
+
+        let owner = Keypair::new();
+        let address = Address(owner.pubkey().to_bytes());
+        let mocks = [missing(), missing(), missing()].map(|answer| (RpcRequest::GetMultipleAccounts, answer));
+        let service = crate::tests::service_with(mocks.into_iter().collect());
+
+        let asked = create(&service, setup(&address, None)).await.unwrap();
+        let text = bunker::open_text(&address, "mainnet").unwrap();
+        assert_eq!(asked["openText"], json!(text));
+        assert_eq!(asked["transaction"], Value::Null);
+
+        let other = bs58::encode(Keypair::new().sign_message(text.as_bytes()).as_ref()).into_string();
+        assert!(create(&service, setup(&address, Some(other))).await.is_err());
+
+        let signed = bs58::encode(owner.sign_message(text.as_bytes()).as_ref()).into_string();
+        let built = create(&service, setup(&address, Some(signed))).await.unwrap();
+        assert!(built["transaction"]["messageBytes"].is_string(), "{built}");
     }
 }

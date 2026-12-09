@@ -19,7 +19,7 @@ import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, readFileSync } from "node:fs";
 
 import { currentFlow, inFlow, positional, timed } from "./profile.mjs";
-import { SYSTEM, call, cli, expect, fromBase58, intentsOf, keypair, pause, poll, publishDefinitions, rpcClient, textSigner } from "./surfnet.mjs";
+import { SYSTEM, call, cli, expect, fromBase58, intentsOf, keypair, pause, poll, publishDefinitions, rpcClient, setupBunker, textSigner } from "./surfnet.mjs";
 
 const RPC = positional()[0] ?? "http://127.0.0.1:8899";
 const SERVICE_PORT = process.env.SERVICE_PORT ?? "8787";
@@ -86,11 +86,10 @@ await timed("start a service", async () => {
   await waitFor(`${WALLET}/wallets`);
 });
 
-const { address: owner, signText } = await textSigner();
+const ownerSigner = await textSigner();
+const { address: owner, signText } = ownerSigner;
 const bunker = await call(SERVICE, `/v1/bunker/${owner}`);
-const setup = await call(SERVICE, "/v1/wallets", {
-  type: "bunker", owner, payers: { fee: treasury.address },
-});
+const setup = await setupBunker(SERVICE, ownerSigner, { payers: { fee: treasury.address } });
 if (setup.transaction) {
   await call(WALLET, "/send", { message: setup.transaction.messageBytes, presigned: [] });
 }

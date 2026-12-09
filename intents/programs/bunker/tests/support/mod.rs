@@ -1,9 +1,11 @@
 //! The bunker and the registry in LiteSVM, and the `open` that labels the vault in its book.
 
 use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
-use anchor_lang::{Address, Id};
+use anchor_lang::{Address, Id, InstructionData};
 use anchor_v2_testing::litesvm::LiteSVM;
-use bunker::{BUNKER_SEED, VAULT_SEED};
+use anchor_v2_testing::{Keypair, Signer};
+use bunker::{OpenArgs, OwnerSignatureArgs, BUNKER_SEED, OWNER_ED25519, VAULT_SEED};
+use sdp_intents_bunker_text::bunker_open_text;
 use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
 
 const BUNKER: &[u8] = include_bytes!("../../../target/deploy/bunker.so");
@@ -36,12 +38,34 @@ pub fn no_owner_key() -> AccountMeta {
     AccountMeta::new_readonly(bunker::ID, false)
 }
 
-/// `open` of an Ed25519 owner.
-pub fn open(payer: &Address, owner: &Address) -> Instruction {
-    open_of_kind(payer, owner, bunker::OWNER_ED25519, no_owner_key())
+/// The text that the owner signs to open its bunker on `cluster`.
+pub fn open_text_on(cluster: &str, owner: &Address) -> String {
+    let spec = |seed| sdp_intents_spec::Address(pda(seed, owner).to_bytes());
+
+    bunker_open_text(cluster, &spec(BUNKER_SEED), &spec(VAULT_SEED))
 }
 
-pub fn open_of_kind(payer: &Address, owner: &Address, kind: u8, owner_key: AccountMeta) -> Instruction {
+/// The open text on the cluster of the tested build.
+pub fn open_text(owner: &Address) -> String {
+    open_text_on(bunker::CLUSTER, owner)
+}
+
+/// `open` of an Ed25519 owner, which signs the raw open text.
+pub fn open(payer: &Address, owner: &Keypair) -> Instruction {
+    let signature = owner.sign_message(open_text(&owner.pubkey()).as_bytes());
+    let args = OpenArgs {
+        owner: owner.pubkey(),
+        kind: OWNER_ED25519,
+        envelope: Vec::new(),
+        signature: OwnerSignatureArgs { kind: OWNER_ED25519, bytes: signature.as_ref() },
+    };
+
+    open_with(payer, args, no_owner_key())
+}
+
+/// `open` with `args`. `owner_key` is the owner's key account or [`no_owner_key`].
+pub fn open_with(payer: &Address, args: OpenArgs<'_>, owner_key: AccountMeta) -> Instruction {
+    let owner = &args.owner;
     let accounts = vec![
         AccountMeta::new(*payer, true),
         AccountMeta::new(pda(BUNKER_SEED, owner), false),
@@ -52,11 +76,10 @@ pub fn open_of_kind(payer: &Address, owner: &Address, kind: u8, owner_key: Accou
         AccountMeta::new_readonly(REGISTRY, false),
         owner_key,
     ];
-    let data = [&discriminator("open")[..], owner.as_ref(), &[kind]].concat();
-
-    Instruction { program_id: bunker::ID, accounts, data }
+    Instruction { program_id: bunker::ID, accounts, data: bunker::instruction::Open { args }.data() }
 }
 
+#[allow(dead_code, reason = "the open and scope tests send no instruction by its name")]
 pub fn discriminator(name: &str) -> [u8; 8] {
     let digest = anchor_lang::sha256(format!("global:{name}").as_bytes());
     let [discriminator, ..] = digest.as_chunks::<8>().0 else { return [0; 8] };

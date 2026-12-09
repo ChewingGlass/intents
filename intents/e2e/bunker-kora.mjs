@@ -53,7 +53,7 @@ if (fee.mint !== SYSTEM) {
   ]);
 }
 
-await registerBunkerWithLocalPayer(SERVICE, owner.address);
+await registerBunkerWithLocalPayer(SERVICE, owner);
 const reopened = await call(SERVICE, "/v1/wallets", {
   type: "bunker",
   owner: owner.address,

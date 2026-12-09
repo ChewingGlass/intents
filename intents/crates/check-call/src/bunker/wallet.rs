@@ -2,7 +2,7 @@ use sdp_intents_planner::{Budget, Instruction, Transaction};
 use sdp_intents_registry_client::{account_discriminator, instruction_discriminator};
 use sdp_intents_spec::{AccountRole, Address};
 
-use super::{addresses, meta, open_instruction, OwnerKind, BUNKER_PROGRAM, SYSTEM_PROGRAM};
+use super::{addresses, meta, open_instruction, verify_units, OwnerKind, SignedOpen, BUNKER_PROGRAM, SYSTEM_PROGRAM};
 
 pub const WALLET_LOOKUP_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_WALLET_LOOKUP_SEED;
 
@@ -27,20 +27,32 @@ pub fn wallet_lookup_owner(data: &[u8]) -> Option<Address> {
 /// holds about 0.8 MB, and `open` also calls the registry, which holds about 1.2 MB.
 const REGISTRATION_LOADED_DATA: u32 = 4 * 1024 * 1024;
 
-pub fn wallet_registration_transaction(payer: Address, owner: &Address, opened: bool) -> Result<Transaction, String> {
+/// The registration of `owner`'s wallet, after the `open` that `open` signs when the bunker is not
+/// open yet.
+pub fn wallet_registration_transaction(
+    payer: Address,
+    owner: &Address,
+    open: Option<&SignedOpen<'_>>,
+) -> Result<Transaction, String> {
+    let verification = open.map_or(0, |open| verify_units(open.kind));
+
     Ok(Transaction {
         fee_payer: payer,
         priority_fee_lamports: 0,
         budget: Budget {
-            compute_unit_limit: 200_000,
+            compute_unit_limit: verification.saturating_add(200_000),
             heap_size: 32 * 1024,
             loaded_accounts_data_size_limit: REGISTRATION_LOADED_DATA,
         },
-        instructions: wallet_registration(&payer, owner, opened)?,
+        instructions: wallet_registration(&payer, owner, open)?,
     })
 }
 
-pub fn wallet_registration(payer: &Address, owner: &Address, opened: bool) -> Result<Vec<Instruction>, String> {
+pub fn wallet_registration(
+    payer: &Address,
+    owner: &Address,
+    open: Option<&SignedOpen<'_>>,
+) -> Result<Vec<Instruction>, String> {
     let addresses = addresses(owner)?;
     let register = Instruction {
         program: BUNKER_PROGRAM,
@@ -54,9 +66,9 @@ pub fn wallet_registration(payer: &Address, owner: &Address, opened: bool) -> Re
         data: instruction_discriminator("register_wallet").to_vec(),
     };
 
-    Ok(match opened {
-        true => vec![register],
-        false => vec![open_instruction(payer, owner, &addresses)?, register],
+    Ok(match open {
+        None => vec![register],
+        Some(open) => vec![open_instruction(payer, owner, &addresses, open)?, register],
     })
 }
 
@@ -117,5 +129,30 @@ mod tests {
         data[8 + 33] = 2;
         assert_eq!(bunker_owner_kind(&data), None);
         assert_eq!(bunker_owner_kind(&data[..40]), None);
+    }
+
+    /// The open names the owner's kind and key account, and ends with the owner's envelope and
+    /// signature. Its budget covers the verification of its kind.
+    #[test]
+    fn the_open_carries_the_owners_kind_key_account_and_signature() {
+        use super::super::{owner_key_address, MlDsa44, TextSignature};
+        use sdp_intents_owner_schemes::OwnerSignature;
+
+        let (payer, owner) = (Address([2; 32]), Address([3; 32]));
+        let signature = [7; 2_420];
+        let signed = TextSignature::of_text(OwnerSignature::new(1, &signature));
+        let open = SignedOpen { kind: OwnerKind::MlDsa44, signature: signed };
+        let transaction = wallet_registration_transaction(payer, &owner, Some(&open)).unwrap();
+        let (opening, register) = (&transaction.instructions[0], &transaction.instructions[1]);
+
+        let expected = [&instruction_discriminator("open")[..], &owner.0, &[1], &signed.tail().unwrap()].concat();
+        assert_eq!(opening.data, expected);
+        assert_eq!(opening.accounts[7].address, owner_key_address::<MlDsa44>(&owner).unwrap());
+        assert_eq!(register.data, instruction_discriminator("register_wallet"));
+        assert_eq!(transaction.budget.compute_unit_limit, 500_000);
+
+        let registered = wallet_registration_transaction(payer, &owner, None).unwrap();
+        assert_eq!(registered.instructions.len(), 1);
+        assert_eq!(registered.budget.compute_unit_limit, 200_000);
     }
 }

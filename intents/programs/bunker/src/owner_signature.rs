@@ -18,10 +18,10 @@ pub struct OwnerSignatureArgs<'a> {
 }
 
 impl<'a> OwnerSignatureArgs<'a> {
-    /// The signature, when its kind is the one that `bunker` records. The kind in the request never
-    /// selects the scheme.
-    fn of_owner(&self, bunker: &BunkerV2) -> Result<OwnerSignature<'a>> {
-        require!(self.kind == bunker.owner_kind()?.get(), BunkerError::WrongOwnerKind);
+    /// The signature, when its kind is the owner's. The signature's own kind never selects the
+    /// scheme.
+    fn of_kind(&self, kind: OwnerKind) -> Result<OwnerSignature<'a>> {
+        require!(self.kind == kind.get(), BunkerError::WrongOwnerKind);
 
         Ok(OwnerSignature::new(self.kind, self.bytes))
     }
@@ -42,6 +42,20 @@ pub(crate) enum OwnerIdentity<'a> {
     MlDsa44(&'a PreparedKey),
 }
 
+/// The owner whose signature an instruction verifies: the 32 bytes of `BunkerV2.owner`, and the kind
+/// whose scheme verifies it.
+pub(crate) struct SigningOwner<'a> {
+    pub address: &'a Address,
+    pub kind: OwnerKind,
+}
+
+impl<'a> SigningOwner<'a> {
+    /// The owner that `bunker` records.
+    pub fn of(bunker: &'a BunkerV2) -> Result<Self> {
+        Ok(Self { address: &bunker.owner, kind: bunker.owner_kind()? })
+    }
+}
+
 /// Verifies the owner's signature of the text, given in parts, in `form` with the scheme of the
 /// bunker's owner kind. `owner_key` is the key account that the instruction's `Accounts` struct
 /// derives from the bunker and checks the owner of. An Ed25519 owner has none.
@@ -52,11 +66,22 @@ pub(crate) fn verify(
     signature: &OwnerSignatureArgs<'_>,
     text: &[&[u8]],
 ) -> Result<()> {
-    let signature = signature.of_owner(bunker)?;
-    let owner = bunker.owner.to_bytes();
+    verify_as(&SigningOwner::of(bunker)?, owner_key, form, signature, text)
+}
 
-    match (bunker.owner_kind()?, owner_key) {
-        (OwnerKind::Ed25519, None) => verify_owner(OwnerIdentity::Ed25519(&owner), form, signature, text)?,
+/// [`verify`] for `owner`, which `open` takes from its args before the bunker records it.
+pub(crate) fn verify_as(
+    owner: &SigningOwner<'_>,
+    owner_key: Option<&UncheckedAccount>,
+    form: &SignedForm<'_>,
+    signature: &OwnerSignatureArgs<'_>,
+    text: &[&[u8]],
+) -> Result<()> {
+    let signature = signature.of_kind(owner.kind)?;
+    let owner_bytes = owner.address.to_bytes();
+
+    match (owner.kind, owner_key) {
+        (OwnerKind::Ed25519, None) => verify_owner(OwnerIdentity::Ed25519(&owner_bytes), form, signature, text)?,
         (OwnerKind::MlDsa44, Some(key_account)) => {
             let data = key_account.account().try_borrow()?;
             let key = OwnerKey::<MlDsa44>::parse(&data).map_err(|_| BunkerError::WrongKeyAccount)?;

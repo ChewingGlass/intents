@@ -114,6 +114,7 @@ export interface BunkerRelay extends BunkerAddresses {
 
 export interface ReviewedText {
   text: string;
+  /// Empty for an open, which names no nonce.
   nonce: string;
   /// `false` for a text that a hardware wallet shows only as its hash.
   hardwareReadable: boolean;

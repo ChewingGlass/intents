@@ -1,19 +1,27 @@
+use alloc::vec::Vec;
+
 use anchor_lang::prelude::*;
 use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer as PdaSigner};
 use pinocchio::instruction::{InstructionAccount, InstructionView};
-use sdp_intents_bunker_text::{OwnerKey, RecentSlot};
+use sdp_intents_bunker_text::{bunker_open_text, RecentSlot};
 use sdp_intents_inner_intent::{REGISTRY, SLOT_HASHES};
-use sdp_intents_owner_schemes::{MlDsa44, OwnerKind};
+use sdp_intents_owner_schemes::OwnerKind;
 use sdp_intents_spec::labels::{LABELS_SEED, OWN_BOOK_NAME_HASH};
+use sdp_intents_spec::Address as SpecAddress;
 use sdp_intents_spec::LABEL_BUNKER_VAULT;
 
+use crate::owner_signature::{self, OwnerSignatureArgs, SigningOwner};
 use crate::state::{Bunker, BunkerV2, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
-use crate::BunkerError;
+use crate::{BunkerError, CLUSTER};
 
-/// Anyone can open a bunker for an owner, because only the owner's signed text moves its funds.
-/// The vault's book gains the vault as `my vault`, so the owner's first text can name it. An owner
-/// of a stored-key kind opens only over the complete key account that `owner` names, and an
-/// Ed25519 owner passes no key account.
+/// Opens the bunker of an owner that signed the open text (`bunker_open_text`). Each kind shares the
+/// seed of `owner`, so without the signature anyone could open a bunker of the wrong kind at an
+/// owner's address. The payer can be another account, such as a relayer that pays the rent. The
+/// vault's book gains the vault as `my vault`, so the owner's first text can name it.
+///
+/// The bunker has no state yet, so the kind in the args selects the scheme. An Ed25519 owner signs
+/// with the key in `owner`. An ML-DSA-44 owner signs with the complete key account that `owner`
+/// names, which holds the key whose SHA-256 is `owner`.
 #[derive(Accounts)]
 // Anchor's exit hook binds the arguments and does not read them. The underscores keep that from a
 // warning.
@@ -40,15 +48,18 @@ pub struct Open {
 
 /// `kind` is the owner's kind. `owner` is the Ed25519 key, or the SHA-256 of a stored key.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct OpenArgs {
+pub struct OpenArgs<'a> {
     pub owner: Address,
     pub kind: u8,
+    /// The off-chain message header around the open text, or empty for the raw text.
+    pub envelope: Vec<u8>,
+    pub signature: OwnerSignatureArgs<'a>,
 }
 
 impl Open {
-    pub fn handler(ctx: &mut Context<Self>, args: &OpenArgs) -> Result<()> {
+    pub fn handler(ctx: &mut Context<Self>, args: &OpenArgs<'_>) -> Result<()> {
         let kind = OwnerKind::try_from(args.kind).map_err(|_| BunkerError::UnknownOwnerKind)?;
-        ctx.accounts.check_key(kind)?;
+        ctx.accounts.verify_owner(&SigningOwner { address: &args.owner, kind }, args)?;
 
         let slot_hash = {
             let data = ctx.accounts.slot_hashes.account().try_borrow()?;
@@ -62,18 +73,14 @@ impl Open {
         ctx.accounts.label_vault(&args.owner, ctx.bumps.bunker)
     }
 
-    /// The seeds of the key account bind the kind and `owner`, which is the hash of the key.
-    fn check_key(&self, kind: OwnerKind) -> Result<()> {
-        match (kind, &self.owner_key) {
-            (OwnerKind::Ed25519, None) => Ok(()),
-            (OwnerKind::MlDsa44, Some(key_account)) => {
-                let data = key_account.account().try_borrow()?;
-                OwnerKey::<MlDsa44>::parse(&data).map_err(|_| BunkerError::WrongKeyAccount)?;
+    /// The owner's signature of the open text. The seeds of the key account bind the kind and `owner`.
+    fn verify_owner(&self, owner: &SigningOwner<'_>, args: &OpenArgs<'_>) -> Result<()> {
+        let form = owner_signature::signed_form(&args.envelope)?;
+        let bunker = SpecAddress(self.bunker.address().to_bytes());
+        let vault = SpecAddress(self.vault.address().to_bytes());
+        let text = bunker_open_text(CLUSTER, &bunker, &vault);
 
-                Ok(())
-            }
-            (OwnerKind::Ed25519, Some(_)) | (OwnerKind::MlDsa44, None) => Err(BunkerError::WrongKeyAccount.into()),
-        }
+        owner_signature::verify_as(owner, self.owner_key.as_ref(), &form, &args.signature, &[text.as_bytes()])
     }
 
     /// The registry's `label_bunker_vault`, signed by the bunker. The registry derives every account

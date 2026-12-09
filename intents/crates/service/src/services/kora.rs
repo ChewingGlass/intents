@@ -259,14 +259,14 @@ pub(crate) async fn register_wallet(
     service: &crate::Service,
     message: &WireMessage,
     owner: &Address,
-    opened: bool,
+    open: Option<&bunker::SignedOpen<'_>>,
 ) -> Result<String, ServiceError> {
     let relay = service
         .bunker_relay
         .as_ref()
         .ok_or_else(|| ServiceError::not_found("relayDisabled", "no local Kora is configured"))?;
     let transaction = message.decode(&[])?;
-    let expected = bunker::wallet_registration_transaction(relay.payer, owner, opened).map_err(failed)?;
+    let expected = bunker::wallet_registration_transaction(relay.payer, owner, open).map_err(failed)?;
     let expected = WireMessage::compile(&expected, *message.solana().recent_blockhash(), message.version(), &[])
         .map_err(failed)?;
 
@@ -280,7 +280,7 @@ pub(crate) async fn register_wallet(
 
     message.check_size()?;
     let admitted = AdmittedRelay::sponsored(message, relay, Vec::new())?;
-    relay.registrations.admit(service, &Setup { message, owner, opened }).await?;
+    relay.registrations.admit(service, &Setup { message, owner, opened: open.is_none() }).await?;
     let signed = relay.sign(&admitted).await?;
 
     Ok(service.chain.send(&signed).await?.to_string())
@@ -508,13 +508,15 @@ mod tests {
         extra.instructions.push(extra.instructions[0].clone());
         assert!(reviewed(&extra, &fee()).is_err());
 
-        let open = Instruction {
-            program: BUNKER_PROGRAM,
-            accounts: Vec::new(),
-            data: [&instruction_discriminator("open")[..], &[8; 32]].concat(),
+        let signature = [7; 64];
+        let signed = bunker::SignedOpen {
+            kind: bunker::OwnerKind::Ed25519,
+            signature: bunker::TextSignature::ed25519_text(&signature),
         };
+        let unrelated = bunker::wallet_registration(&PAYER, &Address([8; 32]), Some(&signed)).unwrap();
         let mut extra = transaction();
-        extra.instructions.insert(0, open);
-        assert!(reviewed(&extra, &fee()).is_err());
+        extra.instructions.insert(0, unrelated[0].clone());
+        let refused = reviewed(&extra, &fee()).err().map(|error| format!("{error:?}")).unwrap_or_default();
+        assert!(refused.contains("the open must belong to the executed bunker"), "{refused}");
     }
 }

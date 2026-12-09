@@ -27,22 +27,35 @@ fn review(request: &Value, message: &WireMessage, accounts: &[(Address, Option<A
 fn setup_accepts_the_requested_registration_only() {
     let addresses = bunker::addresses(&OWNER).unwrap();
     let lookup = bunker::wallet_lookup_address(&addresses.vault).unwrap();
+    let signature = [7; 64];
     let request = json!({
         "kind": "registration",
         "owner": base58(&OWNER),
         "vault": base58(&addresses.vault),
         "cluster": "mainnet",
         "feePayer": base58(&FEE_PAYER),
+        "ownerKind": 0,
+        "signature": bs58::encode(signature).into_string(),
     });
     let missing = [(addresses.bunker, None), (lookup, None)];
-    let setup = bunker::wallet_registration_transaction(FEE_PAYER, &OWNER, false).unwrap();
+    let open = bunker::SignedOpen {
+        kind: bunker::OwnerKind::Ed25519,
+        signature: bunker::TextSignature::ed25519_text(&signature),
+    };
+    let setup = bunker::wallet_registration_transaction(FEE_PAYER, &OWNER, Some(&open)).unwrap();
     let valid = WireMessage::compile(&setup, Hash::default(), MessageVersion::V1, &[]).unwrap();
 
     assert_eq!(review(&request, &valid, &missing)["reviewed"]["signers"], json!([base58(&FEE_PAYER)]));
 
-    let substituted = bunker::wallet_registration_transaction(FEE_PAYER, &RECIPIENT, false).unwrap();
+    let substituted = bunker::wallet_registration_transaction(FEE_PAYER, &RECIPIENT, Some(&open)).unwrap();
     let substituted = WireMessage::compile(&substituted, Hash::default(), MessageVersion::V1, &[]).unwrap();
     assert_eq!(review(&request, &substituted, &missing)["error"]["code"], "signingReview");
+
+    let other_signature = bunker::TextSignature::ed25519_text(&[8; 64]);
+    let resigned = bunker::SignedOpen { signature: other_signature, ..open };
+    let resigned = bunker::wallet_registration_transaction(FEE_PAYER, &OWNER, Some(&resigned)).unwrap();
+    let resigned = WireMessage::compile(&resigned, Hash::default(), MessageVersion::V1, &[]).unwrap();
+    assert_eq!(review(&request, &resigned, &missing)["error"]["code"], "signingReview");
 }
 
 #[test]

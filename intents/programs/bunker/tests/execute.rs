@@ -49,7 +49,7 @@ impl Bunker {
         svm.airdrop(&relayer.pubkey(), 10 * SOL).map_err(debug)?;
         let mut bunker = Self { svm, relayer, owner: Keypair::new() };
 
-        let open = support::open(&bunker.relayer.pubkey(), &bunker.owner.pubkey());
+        let open = support::open(&bunker.relayer.pubkey(), &bunker.owner);
         bunker.send(open).map_err(|code| format!("{code:?}"))?;
 
         Ok(bunker)

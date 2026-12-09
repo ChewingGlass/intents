@@ -6,7 +6,7 @@
 //
 // It sends 1 USDC from the vault to bob, then shows the bunker refuse other text and a replay.
 
-import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, poll, rpcClient, textSigner, tokenAmount } from "./surfnet.mjs";
+import { SYSTEM, TOKEN_PROGRAM, USDC, bookOf, call, expect, poll, rpcClient, setupBunker, textSigner, tokenAmount } from "./surfnet.mjs";
 
 const RPC = process.argv[2] ?? "http://127.0.0.1:8899";
 const SERVICE = "http://127.0.0.1:8787";
@@ -20,9 +20,7 @@ const wallets = (await call(WALLET, "/wallets")).wallets;
 const payer = wallets.find((wallet) => wallet.name === "treasury").address;
 const bob = wallets.find((wallet) => wallet.name === "bob").address;
 const bunker = await call(SERVICE, `/v1/bunker/${owner}`);
-const setup = await call(SERVICE, "/v1/wallets", {
-  type: "bunker", owner, payers: { fee: payer },
-});
+const setup = await setupBunker(SERVICE, ownerKey, { payers: { fee: payer } });
 if (setup.transaction) {
   await call(WALLET, "/send", { message: setup.transaction.messageBytes, presigned: [] });
 }

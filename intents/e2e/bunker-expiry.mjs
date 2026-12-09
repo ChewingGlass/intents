@@ -13,7 +13,7 @@ const metadata = () => call(SERVICE, `/v1/bunker/${owner.address}`);
 const bunker = await metadata();
 await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setAccount", [recipient.address, { lamports: 1_000_000 }]);
-await registerBunkerWithLocalPayer(SERVICE, owner.address);
+await registerBunkerWithLocalPayer(SERVICE, owner);
 expect((await metadata()).maxMessageAgeSeconds === 300, "the default lifetime is five minutes");
 
 const request = {

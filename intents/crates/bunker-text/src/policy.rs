@@ -181,6 +181,12 @@ pub fn bunker_cancel_text(cluster: &str, vault: &Address, scope: &CancelScope) -
     )
 }
 
+/// The text that an owner signs to open its bunker. A bunker opens once, because `open` creates its
+/// account, so the text names no nonce.
+pub fn bunker_open_text(cluster: &str, bunker: &Address, vault: &Address) -> String {
+    format!("open bunker {} with vault {}\n\nNetwork: {}", base58(bunker), base58(vault), network_name(cluster))
+}
+
 pub struct WalletPolicy<'a> {
     owner: &'a [u8; 32],
     maximum: MessageAge,
@@ -260,6 +266,18 @@ mod tests {
         assert!(rented.starts_with("\n\nRent: up to 0.00203928 SOL from \"my vault\"\nNetwork: Devnet\n"), "{rented}");
         let from_address = format!("\n\nRent: up to 0.00203928 SOL from {}\nNetwork: Devnet\n", base58(&vault));
         assert!(addressed.starts_with(&from_address), "{addressed}");
+    }
+
+    /// The open text names the bunker, its vault and the network, so a signature opens no other
+    /// bunker and no other cluster's.
+    #[test]
+    fn the_open_text_names_the_bunker_the_vault_and_the_network() {
+        let (bunker, vault) = (Address([6; 32]), Address([5; 32]));
+        let text = bunker_open_text("devnet", &bunker, &vault);
+
+        assert_eq!(text, format!("open bunker {} with vault {}\n\nNetwork: Devnet", base58(&bunker), base58(&vault)));
+        assert_ne!(text, bunker_open_text("mainnet", &bunker, &vault));
+        assert!(crate::offchain::hardware_wallet_shows(&text));
     }
 
     #[test]

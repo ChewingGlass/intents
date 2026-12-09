@@ -54,11 +54,14 @@ export function useBunkerMode(): boolean {
 export function useBunker() {
   const connected = useConnectedWallet();
   const owner = connected?.account.address ?? null;
-  const enabled = useBunkerMode() && owner !== null;
+  const enabled = useBunkerMode() && connected !== null;
 
   return useQuery({
     queryKey: ["bunker", owner],
-    queryFn: () => bunkerOf(owner ?? ""),
+    queryFn: () =>
+      connected === null
+        ? Promise.reject(new Error("No wallet is connected."))
+        : bunkerOf(connected),
     enabled,
     staleTime: 5000,
     refetchInterval: enabled ? 5000 : false,

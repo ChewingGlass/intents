@@ -9,6 +9,11 @@ export interface SignedText {
   signedForm: SignedForm;
 }
 
+/// The owner's signature of its open text, and the `owner_kind` that verifies it.
+export interface SignedOpen extends SignedText {
+  ownerKind: number;
+}
+
 export type Recipe =
   | "static"
   | "program"
@@ -807,12 +812,15 @@ function walletRoutes({ get, send }: ServiceTransport) {
     /// beside it. Answers the transaction's signature once it lands.
     relayTransaction: (messageBytes: string, signatures: CoSignature[]) =>
       send<{ signature: string }>("/v1/bunker/relay", { messageBytes, signatures }),
-    createBunkerWallet: (owner: string, feePayer: string | null) =>
+    /// Opens and registers the owner's bunker. A bunker that is not open answers its `openText`
+    /// first. The owner signs it, and the caller sends the request again with `open`.
+    createBunkerWallet: (owner: string, feePayer: string | null, open: SignedOpen | null = null) =>
       send<{
         wallet: { address: string; type: "bunker" };
         signature: string | null;
         transaction: NonNullable<Plan["transaction"]> | null;
-      }>("/v1/wallets", { type: "bunker", owner, ...relayOrFeePayer(feePayer) }),
+        openText: string | null;
+      }>("/v1/wallets", { type: "bunker", owner, ...relayOrFeePayer(feePayer), ...open }),
   };
 }
 

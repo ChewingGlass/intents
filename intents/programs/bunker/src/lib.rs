@@ -60,7 +60,7 @@ pub mod bunker {
         Cancel::handler(ctx, &args)
     }
 
-    pub fn open(ctx: &mut Context<Open>, args: OpenArgs) -> Result<()> {
+    pub fn open(ctx: &mut Context<Open>, args: OpenArgs<'_>) -> Result<()> {
         Open::handler(ctx, &args)
     }
 

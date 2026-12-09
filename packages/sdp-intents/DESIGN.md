@@ -1146,13 +1146,37 @@ with no data, holds the funds, and anyone sends and pays.
    no labels. A value that the owner does not see may make a text fail. It must never select between
    operations.
 
-**Open.** `open` also calls the registry's `label_bunker_vault`, signed by the bunker PDA, which
+**Open.** The owner signs an open text, and anyone can send and pay for the `open`:
+
+```
+open bunker <bunker> with vault <vault>
+
+Network: <cluster>
+```
+
+The text names the bunker, its vault and the network, so a signature opens no other bunker and no
+bunker on another cluster. It names no nonce, because `open` creates the bunker's account and so
+runs once. `OpenArgs` is `{ owner, kind, envelope, signature }`. Every owner kind shares the seed
+`["bunker", owner]`, and the bunker has no state before `open`, so the kind in the args selects the
+scheme. `open` verifies through the same function as the other owner texts: an Ed25519 owner signs
+with the key in `owner`, raw or in an off-chain message, and an ML-DSA-44 owner signs the raw text
+with the complete key account that `owner` names. Without the signature, anyone could open an
+Ed25519 bunker at the SHA-256 of a registered ML-DSA-44 key, and take that owner's bunker and vault
+addresses. Such an open needs an Ed25519 signature by that hash as a key, which no one can make.
+
+`open` also calls the registry's `label_bunker_vault`, signed by the bunker PDA, which
 writes the vault as `my vault` into the vault's book and creates the book when it is missing. The
 registry derives the bunker, the vault and the book from the owner, so no caller chooses the label or
 the address. A book that names the vault already, holds every kind, or holds `my vault` for another
-address stays as it is, so a reopen never fails. Anyone can open a bunker for any owner, so anyone
-can create that owner's book with this one true entry, and with nothing else: no other entry, and
-no state that stops a later write by the owner.
+address stays as it is, so a reopen never fails. Anyone can create an owner's book with this one
+true entry, and with nothing else: no other entry, and no state that stops a later write by the
+owner.
+
+The service's wallet setup (`POST /v1/wallets`) answers `openText` for a bunker that is not open.
+The caller signs it and sends the request again with `ownerKind`, `signature` and `signedForm`. The
+service checks the signature before it builds the open, and with relay execution Kora pays the
+rent. A page renders the open text itself (the owner review of kind `open`) and signs only when
+the service's text is the same.
 
 **Compact invocation.** The transaction omits the full signing text and the two 70-byte document IDs.
 It also omits the portable intent header. Expansion restores the canonical version 1.0 header with no extensions.

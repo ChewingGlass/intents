@@ -20,9 +20,9 @@ pub use nonce::{
 };
 pub use owner_key::{OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNER_KEY_SEED, OWNER_KEY_VERSION};
 pub use policy::{
-    bunker_cancel_text, bunker_message_suffix, bunker_settings_text, CancelScope, MessageAge, MessageWindow,
-    WalletPolicy, CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS, WALLET_LOOKUP_DISCRIMINATOR,
-    WALLET_LOOKUP_LEN,
+    bunker_cancel_text, bunker_message_suffix, bunker_open_text, bunker_settings_text, CancelScope, MessageAge,
+    MessageWindow, WalletPolicy, CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS,
+    WALLET_LOOKUP_DISCRIMINATOR, WALLET_LOOKUP_LEN,
 };
 pub use scope::{
     bunker_account_len, bunker_scope_text, candidate_keys, implementation_key, interface_key, organization_key,

@@ -91,6 +91,38 @@ fn cancel_text_uses_the_configured_network_and_the_owners_chain_nonce() {
     );
 }
 
+/// The page renders the open text itself. A bunker that is open has no open text.
+#[test]
+fn open_text_names_the_bunker_the_vault_and_the_network() {
+    let addresses = bunker::addresses(&OWNER).unwrap();
+    let request = json!({
+        "kind": "open",
+        "owner": base58(&OWNER),
+        "vault": base58(&addresses.vault),
+        "cluster": "devnet",
+    });
+    let text = request.to_string();
+    let absent = [(addresses.bunker, None)];
+    let opened = [(addresses.bunker, Some(control()))];
+
+    assert_eq!(owner_review_json(&encoded(text.as_bytes(), &[])), json!({ "fetch": [base58(&addresses.bunker)] }));
+    assert_eq!(
+        owner_review_json(&encoded(text.as_bytes(), &absent)),
+        json!({
+            "reviewed": {
+                "text": format!(
+                    "open bunker {} with vault {}\n\nNetwork: Devnet",
+                    base58(&addresses.bunker),
+                    base58(&addresses.vault)
+                ),
+                "nonce": "",
+                "hardwareReadable": true,
+            }
+        })
+    );
+    assert_eq!(owner_review_json(&encoded(text.as_bytes(), &opened))["error"]["code"], "ownerAuthorization");
+}
+
 fn catalog() -> Catalog {
     let mut catalog = Catalog::default().with_publisher(ORGANIZATION, organization_address(ORGANIZATION).unwrap());
     catalog

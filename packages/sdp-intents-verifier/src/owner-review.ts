@@ -19,6 +19,7 @@ export interface SettingsTerms {
 
 export type OwnerReviewRequest = OwnerContext &
   (
+    | { kind: "open" }
     | { kind: "cancel" }
     | ({ kind: "settings" } & SettingsTerms)
     | {

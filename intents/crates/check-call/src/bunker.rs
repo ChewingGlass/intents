@@ -212,8 +212,28 @@ impl BunkerCall {
     }
 }
 
+/// The text that `owner` signs to open its bunker on `cluster`.
+pub fn open_text(owner: &Address, cluster: &str) -> Result<String, String> {
+    let addresses = addresses(owner)?;
+
+    Ok(sdp_intents_bunker_text::bunker_open_text(cluster, &addresses.bunker, &addresses.vault))
+}
+
+/// The owner's signature of its open text ([`open_text`]), and the kind that verifies it. The bunker
+/// has no state before `open`, so the open names the kind.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignedOpen<'a> {
+    pub kind: OwnerKind,
+    pub signature: TextSignature<'a>,
+}
+
 /// `open` also labels the vault `my vault` in the vault's own book, through the registry.
-fn open_instruction(payer: &Address, owner: &Address, addresses: &BunkerAddresses) -> Result<Instruction, String> {
+fn open_instruction(
+    payer: &Address,
+    owner: &Address,
+    addresses: &BunkerAddresses,
+    open: &SignedOpen<'_>,
+) -> Result<Instruction, String> {
     let book = labels_address(&addresses.vault, "").map_err(text)?;
 
     Ok(Instruction {
@@ -226,9 +246,9 @@ fn open_instruction(payer: &Address, owner: &Address, addresses: &BunkerAddresse
             meta(addresses.vault, AccountRole::Readonly),
             meta(book, AccountRole::Writable),
             meta(REGISTRY_PROGRAM, AccountRole::Readonly),
-            no_owner_key(),
+            owner_key_account(open.kind, owner)?,
         ],
-        data: [&instruction_discriminator("open")[..], &owner.0, &[Ed25519::KIND]].concat(),
+        data: [&instruction_discriminator("open")[..], &owner.0, &[open.kind.get()], &open.signature.tail()?].concat(),
     })
 }
 
