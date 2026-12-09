@@ -27,8 +27,8 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
     let transaction = wire.decode(&[]).map_err(error)?;
     check_wire(&wire, &transaction)?;
     let relay = bunker_call(&transaction)?;
-    if relay.bunker != state.addresses.bunker
-        || relay.vault != state.addresses.vault
+    if relay.bunker != state.addresses.bunker()
+        || relay.vault != state.addresses.vault()
         || relay.open.is_some()
         || relay.signature != RelayedSignature::Args(TextSignature::unsigned().signature.to_buf())
         || transaction.fee_payer != address(request, "feePayer")?
@@ -64,7 +64,8 @@ pub(crate) fn review(state: &ReviewState<'_>, request: &Value, nonces: &BunkerNo
         }
         None => catalog,
     };
-    let payers = Payers { fee: &transaction.fee_payer, rent: &state.addresses.vault };
+    let vault = state.addresses.vault();
+    let payers = Payers { fee: &transaction.fee_payer, rent: &vault };
     let expected = match base_unit_request(state.input, &catalog, expected, payers)? {
         AmountReview::Fetch(addresses) => return Ok(Review::Fetch(addresses)),
         AmountReview::Request(expected) => expected,
@@ -157,7 +158,7 @@ impl Draft {
             return Err("the execute has too few registry check accounts".to_owned());
         };
 
-        if *rent != state.addresses.vault {
+        if *rent != state.addresses.vault() {
             return Err("the execute names another rent payer".to_owned());
         }
 
@@ -192,7 +193,7 @@ impl Draft {
 
     fn review(&self, state: &ReviewState<'_>, request: &Value, execution: &Execution<'_>) -> Result<Review, String> {
         let Execution { call, transaction, relay, co_signers } = execution;
-        let book = labels_address(&state.addresses.vault, "").map_err(error)?;
+        let book = labels_address(&state.addresses.vault(), "").map_err(error)?;
         if call.book().is_some_and(|used| used != book) {
             return Err("the execute uses another vault's label book".to_owned());
         }
@@ -204,7 +205,7 @@ impl Draft {
             accounts.insert_fetched(&[*address], vec![account.clone()]);
         }
 
-        let vault = state.addresses.vault;
+        let vault = state.addresses.vault();
         match render_review_call(call, &accounts, vault).map_err(error)? {
             LandedCallStep::Fetch(addresses) => Ok(Review::Fetch(state.missing(addresses))),
             LandedCallStep::Done(rendered) => {
@@ -214,7 +215,14 @@ impl Draft {
                     vault: &vault,
                     vault_label: vault_label.as_deref(),
                 };
-                let suffix = bunker_message_suffix(state.cluster, &self.nonce, window, Some(&rent), fee.as_ref());
+                let suffix = bunker_message_suffix(
+                    state.cluster,
+                    state.addresses.vault_index(),
+                    &self.nonce,
+                    window,
+                    Some(&rent),
+                    fee.as_ref(),
+                );
 
                 Ok(Review::Done(json!({
                     "text": format!("{}{suffix}", rendered.text),

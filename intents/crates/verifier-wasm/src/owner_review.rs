@@ -40,13 +40,10 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     let request: Value = serde_json::from_slice(&input.message).map_err(|error| error.to_string())?;
     let operation = text(&request, "kind")?;
     let owner = address(&request, "owner")?;
-    let addresses = bunker::addresses(&owner)?;
-    if addresses.vault != address(&request, "vault")? {
-        return Err("the request names another vault than the owner's key derives".to_owned());
-    }
+    let addresses = request_addresses(&request, operation == "open")?;
 
     let state = ReviewState { input: &input, owner, addresses, cluster: text(&request, "cluster")? };
-    let mut required = vec![state.addresses.bunker];
+    let mut required = vec![state.addresses.bunker()];
     match operation {
         "cancel" | "open" => {}
         "scope" => required.extend([sysvar(CLOCK)?, sysvar(RENT)?]),
@@ -68,7 +65,7 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     match operation {
         "cancel" => {
             let scope = CancelScope::All(nonces.epoch_nonce());
-            let rendered = bunker::cancel_call(&owner, state.owner_kind()?, state.cluster, &scope)?;
+            let rendered = bunker::cancel_call(&owner, state.owner_kind()?, &state.addresses, state.cluster, &scope)?;
 
             Ok(Review::Done(json!({ "text": rendered.text, "nonce": scope.nonce_text() })))
         }
@@ -84,13 +81,35 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     }
 }
 
+/// The bunker and the vault that the request names, which the page derives here: from `createKey`
+/// for an open, and else from `bunker` and `vaultIndex`. The request's `vault` must be that vault.
+pub(crate) fn request_addresses(request: &Value, open: bool) -> Result<BunkerAddresses, String> {
+    let addresses = match open {
+        true => BunkerAddresses::opened_by(&address(request, "createKey")?)?,
+        false => {
+            let index = u8::try_from(number(request, "vaultIndex")?).map_err(|_| "the vault index is 0 to 255")?;
+
+            BunkerAddresses::of(address(request, "bunker")?, index)?
+        }
+    };
+
+    if addresses.vault() != address(request, "vault")? {
+        return Err("the request names another vault than the bunker and the index derive".to_owned());
+    }
+
+    Ok(addresses)
+}
+
 /// The open text of a bunker that is not open yet. An open names no nonce.
 fn open_review(state: &ReviewState<'_>) -> Result<Review, String> {
-    if state.input.account(&state.addresses.bunker).flatten().is_some() {
+    if state.input.account(&state.addresses.bunker()).flatten().is_some() {
         return Err("the bunker is already open".to_owned());
     }
 
-    Ok(Review::Done(json!({ "text": bunker::open_text(&state.owner, state.cluster)?, "nonce": "" })))
+    let text =
+        sdp_intents_bunker_text::bunker_open_text(state.cluster, &state.addresses.bunker(), &state.addresses.vault());
+
+    Ok(Review::Done(json!({ "text": text, "nonce": "" })))
 }
 
 pub(crate) struct ReviewState<'a> {
@@ -106,7 +125,7 @@ impl ReviewState<'_> {
     }
 
     fn bunker(&self) -> Result<&[u8], String> {
-        let control = self.owned(&self.addresses.bunker, &BUNKER_PROGRAM)?;
+        let control = self.owned(&self.addresses.bunker(), &BUNKER_PROGRAM)?;
 
         match bunker::bunker_owner(&control.data) == Some(self.owner) {
             true => Ok(&control.data),
@@ -156,6 +175,7 @@ fn scope_review(
     let window = state.window(number(request, "issuedAt")?, number(request, "expiresAt")?)?;
     let change = ScopeChange {
         owner: &state.owner,
+        addresses: state.addresses,
         owner_kind: state.owner_kind()?,
         nonce,
         cluster: state.cluster,

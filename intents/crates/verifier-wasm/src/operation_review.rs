@@ -1,6 +1,6 @@
 use sdp_intents_check_call::bunker::{self, BunkerCall, EpochNonce, MessageAge, Settings, BUNKER_PROGRAM};
 use sdp_intents_message::WireMessage;
-use sdp_intents_planner::Transaction;
+use sdp_intents_planner::{json::base58, Transaction};
 use serde_json::{json, Value};
 
 use crate::owner_review::{address, number, text, Review, ReviewState};
@@ -8,23 +8,26 @@ use crate::request_documents::error;
 use crate::verification::Decoded;
 use crate::Input;
 
+/// An administrative transaction that the page signs: the `open` of a bunker, or a settings change.
+/// An open's signers are the fee payer and the create key, which the page holds.
 pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Result<Review, String> {
+    let kind = text(request, "kind")?;
     let owner = address(request, "owner")?;
-    let addresses = bunker::addresses(&owner)?;
-    if addresses.vault != address(request, "vault")? {
-        return Err("the request names another vault than the owner's key derives".to_owned());
-    }
-
+    let addresses = crate::owner_review::request_addresses(request, kind == "open")?;
     let fee_payer = address(request, "feePayer")?;
-    if decoded.wire.signers() != [fee_payer] {
+    let signers = match kind {
+        "open" => vec![fee_payer, address(request, "createKey")?],
+        _ => vec![fee_payer],
+    };
+    if decoded.wire.signers() != signers.as_slice() {
         return Err("the administrative transaction has another signer".to_owned());
     }
 
     let state = ReviewState { input, owner, addresses, cluster: text(request, "cluster")? };
-    let lookup = bunker::wallet_lookup_address(&state.addresses.vault)?;
-    let required = match text(request, "kind")? {
-        "settings" => vec![state.addresses.bunker, crate::owner_review::clock()?],
-        _ => vec![state.addresses.bunker, lookup],
+    let lookup = bunker::wallet_lookup_address(&state.addresses.vault())?;
+    let required = match kind {
+        "settings" => vec![state.addresses.bunker(), crate::owner_review::clock()?],
+        _ => vec![state.addresses.bunker(), lookup],
     };
 
     let missing = state.missing(required);
@@ -32,38 +35,29 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
         return Ok(Review::Fetch(missing));
     }
 
-    let expected = match text(request, "kind")? {
-        "registration" => registration(&state, request, lookup, fee_payer)?,
+    let expected = match kind {
+        "open" => open(&state, request, lookup, fee_payer)?,
         "settings" => signed_settings(&state, request, &fee_payer)?,
         _ => return Err("the administrative operation is unknown".to_owned()),
     };
 
     same_message(&decoded.wire, &expected)?;
 
-    Ok(Review::Done(json!({ "signers": [text(request, "feePayer")?] })))
+    Ok(Review::Done(json!({ "signers": signers.iter().map(base58).collect::<Vec<_>>() })))
 }
 
-/// The registration, after the `open` that the owner signed when the bunker is not open. The
-/// request then carries the owner's `ownerKind`, `signature` and `signedForm`.
-fn registration(
+/// The `open` of the bunker of `createKey`, which the owner signed, for a bunker that is not open.
+/// The request carries the owner's `ownerKind`, `signature` and `signedForm`.
+fn open(
     state: &ReviewState<'_>,
     request: &Value,
     lookup: sdp_intents_spec::Address,
     fee_payer: sdp_intents_spec::Address,
 ) -> Result<Transaction, String> {
-    if state.input.account(&lookup).flatten().is_some() {
-        return Err("the wallet is already registered".to_owned());
-    }
-
-    let control = state.input.account(&state.addresses.bunker).flatten();
-    if control.is_some_and(|control| {
-        control.owner != BUNKER_PROGRAM || bunker::bunker_owner(&control.data) != Some(state.owner)
-    }) {
-        return Err("the existing bunker account is invalid".to_owned());
-    }
-
-    if control.is_some() {
-        return bunker::wallet_registration_transaction(fee_payer, &state.owner, None);
+    if state.input.account(&lookup).flatten().is_some()
+        || state.input.account(&state.addresses.bunker()).flatten().is_some()
+    {
+        return Err("the bunker is already open".to_owned());
     }
 
     let kind = u8::try_from(number(request, "ownerKind")?).ok().and_then(|kind| bunker::OwnerKind::try_from(kind).ok());
@@ -72,8 +66,10 @@ fn registration(
     let envelope = bunker::envelope_from_json(request.get("signedForm"))?;
     let form = bunker::SignedForm::parse(&envelope).map_err(error)?;
     let signature = bunker::TextSignature { signature: bunker::OwnerSignature::new(kind.get(), &signature), form };
+    let signed = bunker::SignedOpen { kind, signature };
+    let create_key = address(request, "createKey")?;
 
-    bunker::wallet_registration_transaction(fee_payer, &state.owner, Some(&bunker::SignedOpen { kind, signature }))
+    bunker::open_transaction(fee_payer, &bunker::BunkerOpen { create_key, owner: state.owner, signed })
 }
 
 fn signed_settings(
@@ -81,7 +77,7 @@ fn signed_settings(
     request: &Value,
     fee_payer: &sdp_intents_spec::Address,
 ) -> Result<Transaction, String> {
-    let account = state.owned(&state.addresses.bunker, &BUNKER_PROGRAM)?;
+    let account = state.owned(&state.addresses.bunker(), &BUNKER_PROGRAM)?;
     if bunker::bunker_owner(&account.data) != Some(state.owner) {
         return Err("the bunker belongs to another owner".to_owned());
     }
@@ -102,7 +98,17 @@ pub(crate) fn settings(state: &ReviewState<'_>, request: &Value, nonce: EpochNon
     let maximum = MessageAge::try_from(seconds).map_err(|_| "the message age is invalid")?;
     let owner_kind = state.owner_kind()?;
 
-    bunker::settings_call(&Settings { owner: &state.owner, owner_kind, nonce, cluster: state.cluster, window, maximum })
+    let addresses = state.addresses;
+
+    bunker::settings_call(&Settings {
+        owner: &state.owner,
+        addresses,
+        owner_kind,
+        nonce,
+        cluster: state.cluster,
+        window,
+        maximum,
+    })
 }
 
 fn same_message(actual: &WireMessage, transaction: &Transaction) -> Result<(), String> {

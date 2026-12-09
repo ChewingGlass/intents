@@ -27,7 +27,7 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
 
     match text(&request, "kind")? {
         "registry" => crate::registry_review::review(&input, &decoded, &request),
-        "registration" | "settings" => crate::operation_review::review(&input, &decoded, &request),
+        "open" | "settings" => crate::operation_review::review(&input, &decoded, &request),
         _ => Err("the transaction review kind is unknown".to_owned()),
     }
 }
