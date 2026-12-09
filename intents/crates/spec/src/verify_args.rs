@@ -1,7 +1,7 @@
-//! The arguments of the registry's `verify_intent`, read in place from its instruction data. The
+//! The arguments of the registry's `begin_intent`, read in place from its instruction data. The
 //! planner writes them (`crates/planner/src/registry.rs`), and a program that runs an intent by
-//! CPI reads them back into the arguments of `check_intent`. One decoder here keeps the readers in
-//! step with the layout.
+//! CPI reads them back into the arguments of `begin_inner_intent`. One decoder here keeps the readers
+//! in step with the layout.
 //!
 //! The data is Anchor's 8-byte discriminator, then in borsh: `intent`, `builder_roles`, `outputs`,
 //! `bumps`, `builder_bumps` as `Vec<u8>`, the 19-byte segment layout, then `flow` and `nested` as
@@ -13,18 +13,17 @@ use crate::{Address, SpecError};
 /// Anchor's instruction discriminator.
 pub const DISCRIMINATOR_LEN: usize = 8;
 
-/// `rent_cap: u64`, the counts of guarded accounts and built instructions, the [`SnapshotPlace`],
-/// then `expires_at: u64`.
+/// `rent_cap: u64`, the counts of guarded accounts and built instructions, whether `end_intent`
+/// evaluates guards after them, then `expires_at: u64`.
 pub const SEGMENT_LAYOUT_LEN: usize = 8 + 3 + 8;
 
 const GUARDED_AT: usize = 8;
 const BUILT_AT: usize = 9;
-const PLACE_AT: usize = 10;
+const ASSERTED_AT: usize = 10;
 
-/// Where a segment's guards wait between the check that writes them and `assert_intent`, as the
-/// layout's byte. `verify_intent` writes them to the fee payer's snapshot account. A program that
-/// runs an intent by CPI can take them as the check's return data instead, which needs no account,
-/// and passes them back to `assert_guards`.
+/// The byte of the segment layout as the off-chain planner and check client write it. `Returned`
+/// names guards in a check's return data, which no program reads. The programs read
+/// [`SegmentLayoutView::asserted`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SnapshotPlace {
     /// The intent turns its assertions off.
@@ -52,7 +51,7 @@ impl SnapshotPlace {
     }
 }
 
-/// `verify_intent`'s arguments, borrowed from its data.
+/// `begin_intent`'s arguments, borrowed from its data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerifyArgsView<'a> {
     pub intent: &'a [u8],
@@ -67,8 +66,8 @@ pub struct VerifyArgsView<'a> {
     pub nested: &'a [u8],
 }
 
-/// The segment layout of `verify_intent`: the rent cap, the guarded accounts, the built
-/// instructions, whether `assert_intent` follows them, and the expiry.
+/// The segment layout of `begin_intent`: the rent cap, the guarded accounts, the built
+/// instructions, whether the begin call writes guards for `end_intent`, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SegmentLayoutView<'a> {
     bytes: &'a [u8; SEGMENT_LAYOUT_LEN],
@@ -97,7 +96,7 @@ impl<'a> VerifyArgsView<'a> {
         Ok(Self { intent, builder_roles, outputs, bumps, builder_bumps, layout, flow, nested })
     }
 
-    /// Whether the intent is a step of a flow, whose context `verify_intent` reads from accounts
+    /// Whether the intent is a step of a flow, whose context `begin_intent` reads from accounts
     /// after the guarded ones.
     pub fn is_flow_step(&self) -> bool {
         !self.flow.is_empty()
@@ -148,19 +147,29 @@ impl<'a> SegmentLayoutView<'a> {
         self.count(BUILT_AT)
     }
 
-    /// Where the guards wait, or `None` for a byte that names no place.
+    /// The layout's byte as a [`SnapshotPlace`], or `None` for a byte that names no place.
     pub fn snapshot_place(&self) -> Option<SnapshotPlace> {
-        SnapshotPlace::from_byte(self.count(PLACE_AT))
+        SnapshotPlace::from_byte(self.count(ASSERTED_AT))
     }
 
-    /// The layout with the guards at `place`, as a program's check states it.
+    /// The layout with the byte of `place`.
     pub fn with_snapshot_place(&self, place: SnapshotPlace) -> [u8; SEGMENT_LAYOUT_LEN] {
         let mut layout = *self.bytes;
-        if let Some(byte) = layout.get_mut(PLACE_AT) {
+        if let Some(byte) = layout.get_mut(ASSERTED_AT) {
             *byte = place.byte();
         }
 
         layout
+    }
+
+    /// Whether the begin call writes guards that `end_intent` evaluates, or `None` for a byte that
+    /// is not a borsh `bool`.
+    pub fn asserted(&self) -> Option<bool> {
+        match self.count(ASSERTED_AT) {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
     }
 
     pub fn expires_at(&self) -> u64 {
@@ -174,7 +183,9 @@ impl<'a> SegmentLayoutView<'a> {
     }
 }
 
-/// The indexed instructions that a registry check verifies for a CPI caller.
+/// The indexed instructions that `begin_inner_intent` verifies for a CPI caller. They index the
+/// accounts after the check's eight fixed accounts, which end with the scratch account and the
+/// System program.
 pub struct CheckedInstructions<'a> {
     pub accounts: &'a [Address],
     pub instructions: IndexedInstructions<'a>,
@@ -187,13 +198,8 @@ impl<'a> CheckedInstructions<'a> {
             vec_bytes(&mut rest)?;
         }
 
-        let (layout, tail) = rest.split_first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(SpecError::Truncated)?;
-        let place = SegmentLayoutView::from_bytes(layout).snapshot_place().ok_or(SpecError::BadCode)?;
-        let indexed_at = match place {
-            SnapshotPlace::Off | SnapshotPlace::Returned => 6,
-            SnapshotPlace::Account => 8,
-        };
-        let accounts = accounts.get(indexed_at..).ok_or(SpecError::BadIndex)?;
+        let (_, tail) = rest.split_first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(SpecError::Truncated)?;
+        let accounts = accounts.get(INNER_FIXED_ACCOUNTS..).ok_or(SpecError::BadIndex)?;
         let (_, mut rest) = tail.split_first().ok_or(SpecError::Truncated)?;
         let instructions = IndexedInstructions::parse(vec_bytes(&mut rest)?)?;
 
@@ -204,6 +210,10 @@ impl<'a> CheckedInstructions<'a> {
         self.accounts.get(usize::from(index)).copied().ok_or(SpecError::BadIndex)
     }
 }
+
+/// The fee payer, the rent payer, the two indexes, the two versions, the scratch account and the
+/// System program of `begin_inner_intent`.
+pub const INNER_FIXED_ACCOUNTS: usize = 8;
 
 /// The next borsh `Vec<u8>`: a `u32` length, then the bytes.
 fn vec_bytes<'a>(rest: &mut &'a [u8]) -> Result<&'a [u8], SpecError> {
@@ -238,7 +248,7 @@ mod tests {
     fn reads_each_argument_in_place() {
         let mut layout = [0u8; SEGMENT_LAYOUT_LEN];
         layout[..8].copy_from_slice(&2_039_280u64.to_le_bytes());
-        layout[GUARDED_AT..=PLACE_AT].copy_from_slice(&[3, 4, 1]);
+        layout[GUARDED_AT..=ASSERTED_AT].copy_from_slice(&[3, 4, 1]);
         layout[11..].copy_from_slice(&77u64.to_le_bytes());
         let bytes = data([b"intent", b"", b"out", b"b", b"bb", b"", &[0, 0]], layout);
         let args = VerifyArgsView::parse(&bytes).unwrap();
@@ -248,9 +258,10 @@ mod tests {
             (&b"intent"[..], &b"out"[..], &b"b"[..], &b"bb"[..])
         );
         assert_eq!([args.layout.guarded(), args.layout.built()], [3, 4]);
-        assert_eq!(args.layout.snapshot_place(), Some(SnapshotPlace::Account));
-        let returned = args.layout.with_snapshot_place(SnapshotPlace::Returned);
-        assert_eq!(SegmentLayoutView { bytes: &returned }.snapshot_place(), Some(SnapshotPlace::Returned));
+        assert_eq!(args.layout.asserted(), Some(true));
+        let mut other = layout;
+        other[ASSERTED_AT] = 2;
+        assert_eq!(SegmentLayoutView { bytes: &other }.asserted(), None);
         assert_eq!(args.layout.expires_at(), 77);
         assert_eq!(args.layout.rent_cap_lamports(), 2_039_280);
         assert!(!args.is_flow_step());
