@@ -10,6 +10,7 @@ import {
   type Input,
   nameWords,
   referencedInput,
+  referencedOutput,
   roleOf,
   statedReadInputs,
   words,
@@ -151,13 +152,16 @@ function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
     const type = slotTypeOf(input);
     if (type === null) return [];
 
-    const needsOutput =
-      type.unit !== null && "mint" in type.unit && type.unit.mint.startsWith("{outputs.");
-    const slot = slotStep(
-      input.name,
-      input.name,
-      needsOutput ? { ...type, kind: "integer", unit: null } : type
-    );
+    const output =
+      type.unit !== null && "mint" in type.unit ? referencedOutput(type.unit.mint) : null;
+    if (output === null) {
+      const slot = slotStep(input.name, input.name, type);
+      return [{ words: nameWords(input.name), slot, fallback: "required", required: true }];
+    }
+
+    // The wallet learns an output's mint only from the plan, so the bound takes base units.
+    const units = slotStep(input.name, input.name, { ...type, kind: "integer", unit: null });
+    const slot = { ...units, hint: `${units.hint} in ${words(output)} base units` };
     return [{ words: nameWords(input.name), slot, fallback: "required", required: true }];
   });
 }

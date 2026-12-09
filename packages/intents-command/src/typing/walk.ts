@@ -11,7 +11,7 @@ import { type PlanProblem, problemLines } from "#/problem-lines";
 import { checked, isComplete } from "#/problems";
 import { type Hint, hintAt, type Suggestion } from "#/suggest";
 import { type Preview, type Rest, Session } from "./session";
-import { deadEnd, type Failure, notActionable, reached } from "./verdicts";
+import { deadEnd, type Failure, lostUnit, notActionable, reached } from "./verdicts";
 
 export type Keystroke =
   /** Typed character by character. The person rests after each space and at the end. */
@@ -156,6 +156,8 @@ class Walker {
     const atEnd = this.caret === this.text.length;
     const stuck = rest && atEnd && !complete ? deadEnd(hint, parsed) : null;
     if (stuck !== null) this.fail("deadEnd", stuck);
+    const unitless = rest ? lostUnit(hint, parsed) : null;
+    if (unitless !== null) this.fail("lostUnit", unitless);
 
     this.steps.push({
       key,

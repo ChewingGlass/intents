@@ -15,6 +15,7 @@ export type FailureKind =
   | "notActionable"
   | "notPlanned"
   | "wrongCommand"
+  | "lostUnit"
   | "crashed";
 
 export interface Failure {
@@ -88,4 +89,18 @@ export function deadEnd(hint: Hint, parsed: Parsed): string | null {
     return `the ${hint.header.label} bound has no quote to start from`;
 
   return null;
+}
+
+/// Why the slot at the caret hides the unit of an amount input, or null. A bound whose mint is an
+/// output takes base units, and its header must say so.
+export function lostUnit(hint: Hint, parsed: Parsed): string | null {
+  const key = hint.active?.kind === "slot" ? hint.active.key : null;
+  const input = parsed.action?.definition.inputs.find((entry) => entry.name === key);
+  const slot =
+    parsed.action === null ? undefined : slotsOf(parsed.action).find((one) => one.key === key);
+  if (input?.display?.amount === undefined || slot?.type.kind === "amount") return null;
+
+  return hint.header?.hint.includes("base units") === true
+    ? null
+    : `the ${hint.header?.label ?? key} slot takes base units and does not say so`;
 }
