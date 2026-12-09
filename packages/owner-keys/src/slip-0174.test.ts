@@ -5,7 +5,7 @@ import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import { describe, expect, it } from "vitest";
 
 import { DerivationPath } from "#/path";
-import { deriveNode, expandKeySeed } from "#/slip-0174";
+import { deriveNode, expandKeySeed, storedKeySeed } from "#/slip-0174";
 import { SLIP_0174_ML_DSA_44_VECTORS } from "./slip-0174.vectors";
 
 const fingerprintOf = (publicKey: Uint8Array): string =>
@@ -53,5 +53,18 @@ describe("master node", () => {
 
     expect(() => deriveNode(new Uint8Array(15), "ML-DSA-44", path)).toThrow(RangeError);
     expect(() => deriveNode(new Uint8Array(65), "ML-DSA-44", path)).toThrow(RangeError);
+  });
+});
+
+describe("storedKeySeed", () => {
+  it("accepts the seed length of the algorithm and keeps the same bytes", () => {
+    const bytes = new Uint8Array(32).fill(7);
+
+    expect(storedKeySeed(bytes, "ML-DSA-44")).toBe(bytes);
+  });
+
+  it("refuses another length", () => {
+    expect(() => storedKeySeed(new Uint8Array(31), "ML-DSA-44")).toThrow(RangeError);
+    expect(() => storedKeySeed(new Uint8Array(33), "ML-DSA-44")).toThrow(RangeError);
   });
 });

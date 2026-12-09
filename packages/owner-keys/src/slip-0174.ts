@@ -13,7 +13,7 @@ const SP800_108_SEPARATOR = new Uint8Array([0]);
 
 declare const keySeedBrand: unique symbol;
 
-/** The key generation seed ξ of FIPS 204. `expandKeySeed` is the only constructor. */
+/** The key generation seed ξ of FIPS 204. `expandKeySeed` and `storedKeySeed` build one. */
 export type KeySeed = Uint8Array & { readonly [keySeedBrand]: true };
 
 /** The node key and chain code of one level of the hierarchy. */
@@ -70,4 +70,17 @@ export const expandKeySeed = (node: Node, algorithm: Algorithm): KeySeed => {
   );
 
   return concatBytes(...blocks).slice(0, length) as KeySeed;
+};
+
+/**
+ * Reads back a seed that a wallet stored. The stored bytes are used in place, so the caller can
+ * erase them after use. The length must match the algorithm.
+ */
+export const storedKeySeed = (bytes: Uint8Array, algorithm: Algorithm): KeySeed => {
+  const length = ALGORITHMS[algorithm].keySeedLength;
+  if (bytes.length !== length) {
+    throw new RangeError(`The ${algorithm} seed must be ${length} bytes.`);
+  }
+
+  return bytes as KeySeed;
 };
