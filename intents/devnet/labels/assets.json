@@ -11,6 +11,7 @@
     { "address": "5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY", "label": "Kamino Lend SOL", "kind": "vault" },
     { "address": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb", "label": "Jito", "kind": "stake.pool" },
     { "address": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC", "label": "Marinade", "kind": "stake.pool" },
-    { "address": "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt", "label": "Orca SOL/devUSDC", "kind": "pool" }
+    { "address": "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt", "label": "Orca SOL/devUSDC", "kind": "pool" },
+    { "address": "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE", "label": "Orca SOL/USDC", "kind": "pool" }
   ]
 }

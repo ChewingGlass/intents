@@ -1,5 +1,7 @@
 // The quote reads of a command, which suggest each bound that the person states. A read that fails
-// is a failed quote of each input that it would suggest, so the input shows why it has no row.
+// is a failed quote of each input that it would suggest, so the input shows why it has no row. When
+// no implementation applies, or several do, no quote can read. The wallet then selects a route
+// (`routes.ts`), and each quote holds that fit.
 
 import { isReadAmount } from "@sdp/intents-client/service";
 import type { CommandContext } from "#/context";
@@ -9,8 +11,18 @@ import { unitsText } from "#/model/holdings";
 import { type Input, referencedInput, roleOf } from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
-import { boundOf, NO_QUOTES, type Quote, type Quotes, quotedOptions, quoteKey } from "#/quotes";
+import {
+  boundOf,
+  NO_QUOTES,
+  type Quote,
+  type Quotes,
+  quotedOptions,
+  quoteFor,
+  quoteKey,
+} from "#/quotes";
+import { type Fit, fitProblem } from "./fit";
 import { type PendingRead, quotedCommand } from "./prepare";
+import { type RouteFill, routable, routesOf } from "./routes";
 import type { CommandService } from "./service";
 
 /// A stated bound and the read output that suggests it.
@@ -108,6 +120,31 @@ function failedEach(quoted: QuotedInput[], message: string): ReadonlyMap<string,
   return new Map(quoted.map((one) => [one.option.slot.key, failed]));
 }
 
+/// The route that selection found, as an unrouted quote of each quoted input.
+async function unroutedEach(
+  parsed: Parsed,
+  quoted: QuotedInput[],
+  fill: RouteFill,
+  unmatched: string
+): Promise<ReadonlyMap<string, Quote>> {
+  const fit = await routesOf(parsed, fill);
+  const problem = fitProblem(parsed, fit);
+  if (problem === null) return failedEach(quoted, unmatched);
+
+  const unrouted: Quote = { kind: "unrouted", key: problem.key, message: problem.message, fit };
+  return new Map(quoted.map((one) => [one.option.slot.key, unrouted]));
+}
+
+/// The fit that an unrouted quote of the command as it stands holds, or `undefined` without one.
+export function quotedFit(parsed: Parsed, quotes: Quotes): Fit | undefined {
+  const command = quoteKey(parsed.action, parsed.values, parsed.acting.address);
+  const unrouted = quotedInputs(parsed)
+    .map((one) => quoteFor(quotes, one.option.slot.key, command))
+    .find((quote) => quote?.kind === "unrouted");
+
+  return unrouted?.kind === "unrouted" ? unrouted.fit : undefined;
+}
+
 /// Whether the wallet reads the quotes: the top command holds every value but its stated bounds,
 /// and none of those values has a problem.
 export function quotesWanted(parsed: Parsed, context: CommandContext): boolean {
@@ -130,6 +167,9 @@ async function readQuotes(
   if (action === null) return new Map();
 
   const found = await quotedCommand(parsed, context, service, feePayer);
+  if (found.kind === "problem" && routable(parsed, found.matches))
+    return unroutedEach(parsed, quoted, { context, service, feePayer }, found.message);
+
   if (found.kind === "problem") return failedEach(quoted, found.message);
 
   const outcomes = await Promise.all(

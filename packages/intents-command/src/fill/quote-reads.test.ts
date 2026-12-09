@@ -8,17 +8,20 @@ import { checked } from "#/problems";
 import { NO_QUOTES, type Quotes } from "#/quotes";
 import { hintAt } from "#/suggest";
 import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
-import { resetService, testCommandService } from "#/test/service";
+import { resetService, serviceState, testCommandService } from "#/test/service";
 import { USDC_MINT, VAULT } from "#/test/wallet";
 import { wordsOf } from "#/words";
 import { prepare } from "./prepare";
-import { quotesOf, quotesWanted } from "./quote-reads";
+import { quotedFit, quotesOf, quotesWanted } from "./quote-reads";
 import type { CommandService } from "./service";
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const KAMINO_USDC = "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW";
 const DEPOSIT = "deposit 1 usdc into kamino lend usdc";
 const SWAP = "swap 0.001 sol for devusdc pool orca sol/devusdc";
+const POOLLESS_SWAP = "swap 1 usdc for sol";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const USDC_POOL = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
 
 /// The service answers the Kamino Lend quote with `minShares` and the swap quote with `minOut`.
 function quoting(minShares: string, sent: BatchedRead[] = []): CommandService {
@@ -186,5 +189,33 @@ describe("quotes of stated bounds", () => {
     const quotes: Quotes = context.quotes;
 
     expect(quotes.inputs.get("minShares")).toMatchObject({ kind: "failed" });
+  });
+
+  it("fits the pool when no implementation applies without one, and names it", async () => {
+    serviceState.answers = (sent) => sent.inputs.pool === USDC_POOL;
+    const context = await quoted(POOLLESS_SWAP, testCommandService);
+    const parsed = read(POOLLESS_SWAP, context);
+
+    expect(quotedFit(parsed, context.quotes)).toEqual({
+      kind: "route",
+      values: { pool: "Orca SOL/USDC" },
+      routes: 1,
+    });
+    expect(checked(parsed, context).problems).toEqual({
+      pool: "The route pool Orca SOL/USDC fits these values. Pick it.",
+    });
+  });
+
+  it("says that no listed pool fits, in place of each refusal", async () => {
+    const context = await quoted(POOLLESS_SWAP, testCommandService);
+    const parsed = read(POOLLESS_SWAP, context);
+
+    expect(quotedFit(parsed, context.quotes)).toEqual({ kind: "none" });
+    expect(checked(parsed, context).problems).toEqual({
+      pool: "No implementation applies without a pool, and no listed pool fits these values. Enter a pool address.",
+    });
+    expect(quotedFit(read(`${POOLLESS_SWAP} pool orca sol/usdc`, context), context.quotes)).toBe(
+      undefined
+    );
   });
 });

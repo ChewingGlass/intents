@@ -6,7 +6,7 @@ import type { CommandContext } from "@sdp/intents-command/context";
 import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
 import { lookupsOf, lookupsWanted } from "@sdp/intents-command/fill/lookup-reads";
 import { type Matches, type MatchesCall, prepare } from "@sdp/intents-command/fill/prepare";
-import { quotesOf, quotesWanted } from "@sdp/intents-command/fill/quote-reads";
+import { quotedFit, quotesOf, quotesWanted } from "@sdp/intents-command/fill/quote-reads";
 import type { NewKey } from "@sdp/intents-command/fill/service";
 import { type Lookups, lookupKey, NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import type { Holding } from "@sdp/intents-command/model/holdings";
@@ -358,8 +358,9 @@ export function useFlow(
   const planning = usePlanning(parsed, context, phase === "draft");
   const fitting = useFit(parsed, context, planning);
   const preview = previewOf(planning, fitting, parsed);
-  const fit = fitting.wanted ? fitting.found.data : undefined;
   const quotes = useQuotes(parsed, context, phase === "draft");
+  // The quotes fit an open option before the plan can run, because a quote needs an implementation.
+  const fit = fitting.wanted ? fitting.found.data : quotedFit(parsed, quotes);
   const lookups = useLookups(parsed, context, phase === "draft");
 
   return {

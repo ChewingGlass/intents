@@ -1,8 +1,9 @@
 // An intents service for tests, over the implementation documents that a test sets. `matches` runs
 // the `applies` checks that read only inputs, and fails each check that reads the chain. `reads`
-// answers each read that `answers` accepts. Each route counts its calls.
+// answers each read that `answers` accepts, with the `minOut` that `minOut` gives. Each route counts
+// its calls.
 
-import type { BatchedAnswer, BatchedRead, Candidate } from "@sdp/intents-client/service";
+import type { BatchedAnswer, BatchedRead, Candidate, Recipe } from "@sdp/intents-client/service";
 
 import { ReadBatch } from "#/fill/read-batch";
 import type { CommandService } from "#/fill/service";
@@ -13,17 +14,20 @@ export interface TestImplementation {
   implements: string;
   applies?: Record<string, unknown>[];
   reads?: Record<string, string>;
+  recipe?: Recipe;
 }
 
 export const serviceState = {
   implementations: [] as TestImplementation[],
   answers: (_read: BatchedRead): boolean => false,
+  minOut: (_read: BatchedRead): string => "1000",
   calls: { matches: 0, reads: 0 },
 };
 
 export function resetService(implementations: TestImplementation[]) {
   serviceState.implementations = implementations;
   serviceState.answers = () => false;
+  serviceState.minOut = () => "1000";
   serviceState.calls = { matches: 0, reads: 0 };
 }
 
@@ -47,7 +51,7 @@ function candidate(implementation: TestImplementation, inputs: Record<string, un
   return {
     id: implementation.id,
     version: implementation.version,
-    recipe: "program",
+    recipe: implementation.recipe ?? "program",
     approved: true,
     deprecation: null,
     status: applies ? "applies" : "doesNotApply",
@@ -61,7 +65,7 @@ function answer(read: BatchedRead): BatchedAnswer {
     return { error: { code: "readFailed", message: "the read does not answer" } };
 
   const minOut = {
-    amount: "1000",
+    amount: serviceState.minOut(read),
     decimals: 6,
     uiAmountString: "0.001",
     mint: String(read.inputs.buy),
