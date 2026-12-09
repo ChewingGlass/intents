@@ -167,7 +167,26 @@ function inputOptions(definition: InterfaceDefinition, named: ReadonlySet<string
   });
 }
 
-function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
+/// Whether the read that fills `input` reports the output `output`, as a stake quote reports the
+/// pool's mint. The wallet then reads the bound's mint from the quote.
+function readReports(
+  definition: InterfaceDefinition,
+  definitions: ReadonlyMap<string, InterfaceDefinition>,
+  input: Input,
+  output: string
+): boolean {
+  const role = roleOf(input);
+  const read = (definition.reads ?? []).find(
+    (one) => role.kind === "read" && one.name === role.read
+  );
+  const reader = read === undefined ? undefined : definitions.get(withoutVersion(read.interface));
+  return (reader?.outputs ?? []).some((one) => one.name === output);
+}
+
+function statedReadOptions(
+  definition: InterfaceDefinition,
+  definitions: ReadonlyMap<string, InterfaceDefinition>
+): OptionStep[] {
   const stated = statedReadInputs(definition);
   return definition.inputs.flatMap((input): OptionStep[] => {
     if (!stated.has(input.name)) return [];
@@ -177,12 +196,13 @@ function statedReadOptions(definition: InterfaceDefinition): OptionStep[] {
 
     const output =
       type.unit !== null && "mint" in type.unit ? referencedOutput(type.unit.mint) : null;
-    if (output === null) {
+    if (output === null || readReports(definition, definitions, input, output)) {
       const slot = slotStep(input.name, input.name, type);
       return [{ words: nameWords(input.name), slot, fallback: "required", required: true }];
     }
 
-    // The wallet learns an output's mint only from the plan, so the bound takes base units.
+    // Without a read that reports the mint, the wallet learns it only from the plan, so the bound
+    // takes base units.
     const units = slotStep(input.name, input.name, { ...type, kind: "integer", unit: null });
     const slot = { ...units, hint: `${units.hint} in ${words(output)} base units` };
     return [{ words: nameWords(input.name), slot, fallback: "required", required: true }];
@@ -278,7 +298,7 @@ export function phraseOf(
     steps: [...steps, ...appended],
     options: [
       ...inputOptions(definition, named),
-      ...statedReadOptions(definition),
+      ...statedReadOptions(definition, definitions),
       ...lookupOptions(definition),
       ...readOptions(definition, definitions),
       VIA_OPTION,
