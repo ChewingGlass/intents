@@ -174,6 +174,16 @@ fn applies_hint(applies: &AppliesV1, message: Option<&str>, names: &Names<'_>) -
         AppliesKind::InputAtMost => object([("value", value), ("atMost", bound())]),
         AppliesKind::HasExtension => extension_hint(value, address()?, "extension", applies.extension())?,
         AppliesKind::LacksExtension => extension_hint(value, address()?, "withoutExtension", applies.extension())?,
+        AppliesKind::OptionEquals => {
+            let check = applies.option_equals()?;
+
+            object([
+                ("account", value),
+                ("owner", address()?),
+                ("offset", Value::from(check.offset.to_string())),
+                ("optionEquals", Value::from(names.reference(check.input)?)),
+            ])
+        }
     };
 
     Ok(match (hint, message) {

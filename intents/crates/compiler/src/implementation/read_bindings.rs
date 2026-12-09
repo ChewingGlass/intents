@@ -395,7 +395,8 @@ impl Hint {
             | (AppliesKind::InputEquals, _)
             | (AppliesKind::InputNotEquals, _)
             | (AppliesKind::InputAtLeast, _)
-            | (AppliesKind::InputAtMost, _) => false,
+            | (AppliesKind::InputAtMost, _)
+            | (AppliesKind::OptionEquals, _) => false,
         }
     }
 }

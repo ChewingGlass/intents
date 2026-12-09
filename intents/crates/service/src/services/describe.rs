@@ -91,6 +91,12 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
         AppliesKind::LacksExtension => {
             format!("{subject} is owned by {} and does not hold {}", address(applies.owner)?, extension(applies))
         }
+        AppliesKind::OptionEquals => {
+            let check = applies.option_equals()?;
+            let input = names.reference(check.input.source, check.input.index);
+
+            format!("{subject} is owned by {} and holds {input} at byte {}", address(applies.owner)?, check.offset)
+        }
     })
 }
 
