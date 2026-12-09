@@ -78,7 +78,9 @@ if (parse(text, context).complete) {
 `src/typing` types each offered action the way a person does: key by key, with the picks and Tabs
 of the wallet page, and the page's reads when the person rests. Each step records the list, the
 ghost text, the problem lines and the reads. A walk fails on a dead end, on a premature or
-unactionable problem, and on a finished command that does not plan. `actions.ts` holds the table.
+unactionable problem, and on a finished command that does not plan. `verdicts.ts` holds these
+checks and the others, such as a header that hides a unit or a plan that leaves out a typed word.
+`actions.ts` holds the table.
 An entry's `open` names the known issues that its failures show, and an open issue that no longer
 shows fails the walk too.
 
