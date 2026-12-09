@@ -2,7 +2,7 @@
   "spec": "sdp-intents@1.8",
   "kind": "interface",
   "id": "chewing.glass/token.mint",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "suggestions": "chewing.glass/assets",
   "index": {
     "approveNewVersions": false,
@@ -18,8 +18,8 @@
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
   ],
   "outputs": [],
-  "display": "Issue {inputs.amount} {inputs.mint} to {inputs.to}",
-  "keywords": ["mint more"],
+  "display": "Mint {inputs.amount} {inputs.mint} to {inputs.to}",
+  "keywords": ["issue", "mint more"],
   "postConditions": [
     { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.authority}" } }
