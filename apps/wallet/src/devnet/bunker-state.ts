@@ -80,6 +80,13 @@ function parseScope(bytes: Uint8Array): BunkerScope {
   return { mode, entries };
 }
 
+/// Whether `bytes` start with the discriminator of `BunkerV1`.
+export async function hasBunkerDiscriminator(bytes: Uint8Array): Promise<boolean> {
+  const discriminator = (await hash(utf8("account:BunkerV1"))).subarray(0, 8);
+
+  return discriminator.every((byte, index) => bytes[index] === byte);
+}
+
 export async function readBunkerState(
   owner: string,
   minContextSlot?: number
@@ -93,10 +100,9 @@ export async function readBunkerState(
   if (account?.owner !== BUNKER_PROGRAM || account.data[1] !== "base64") return malformed();
 
   const bytes = fromBase64(account.data[0]);
-  const discriminator = (await hash(utf8("account:BunkerV1"))).subarray(0, 8);
   if (
     bytes.length < ENTRIES_OFFSET ||
-    !discriminator.every((byte, index) => bytes[index] === byte) ||
+    !(await hasBunkerDiscriminator(bytes)) ||
     base58(bytes.subarray(8, 40)) !== owner ||
     bytes[VERSION_OFFSET] !== BUNKER_VERSION ||
     bytes[OWNER_KIND_OFFSET] !== OWNER_ED25519
