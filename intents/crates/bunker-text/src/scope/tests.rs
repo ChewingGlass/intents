@@ -6,8 +6,6 @@ use proptest::prelude::*;
 use sdp_intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
 
 use super::*;
-use crate::{BunkerNonces, MessageAge, MessageWindow};
-use sdp_intents_render::base58;
 
 const PUBLISHER: Address = Address([7; 32]);
 
@@ -158,16 +156,6 @@ fn each_direction_moves_the_mode_one_way() {
     }
 }
 
-/// The owner-signed `scope` instruction keeps its ratchet over the two modes until the scope
-/// intents replace it.
-#[test]
-fn the_signed_scope_text_never_returns_to_open() {
-    assert!(ScopeMode::Open.may_become(ScopeMode::Scoped));
-    assert!(ScopeMode::Scoped.may_become(ScopeMode::Scoped));
-    assert!(!ScopeMode::Scoped.may_become(ScopeMode::Open));
-    assert!(ScopeMode::ALL.into_iter().all(|mode| mode.may_add() && mode.may_remove()));
-}
-
 #[test]
 fn a_legacy_mode_byte_names_one_of_four_modes() {
     for byte in 0..=u8::MAX {
@@ -233,49 +221,7 @@ fn each_admin_rule_names_a_definition() {
 }
 
 #[test]
-fn the_scope_text_names_every_change() {
-    let nonce = BunkerNonces::opened(&Address([3; 32]), &[4; 32]).epoch_nonce();
-    let window = MessageWindow::new(1_796_398_000, 1_796_398_300, 1_796_398_000, MessageAge::DEFAULT).unwrap();
-    let add = [
-        ScopeRule::parse("interface:chewing.glass/token.transfer@^1").unwrap(),
-        ScopeRule::parse("impl:chewing.glass/orca.whirlpools.swap@1.0.4").unwrap(),
-    ];
-    let remove = [ScopeRule::parse("org:ore.com").unwrap()];
-    let edit = ScopeEdit { add: &add, remove: &remove, mode: ScopeMode::Scoped };
-    let effect = ScopeEffect { entries_after: 2, rent: ScopeRent::Charge(890_880) };
-    let text = bunker_scope_text("devnet", &Address([9; 32]), &edit, effect, &nonce, window);
-
-    assert_eq!(
-        text,
-        format!(
-            "change the scope of vault {} and cancel every unexecuted text\n\
-             remove: org:ore.com\n\
-             add: interface:chewing.glass/token.transfer@^1\n\
-             add: impl:chewing.glass/orca.whirlpools.swap@1.0.4\n\
-             mode: scoped. Only the intents in the scope run. The vault cannot return to open.\n\
-             The scope then has 2 entries.\n\
-             Rent: up to 0.00089088 SOL from the vault\n\n\
-             Network: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC",
-            base58(&Address([9; 32])),
-            nonce.text()
-        )
-    );
-
-    let empty = ScopeEdit { add: &[], remove: &[], mode: ScopeMode::Scoped };
-    let effect = ScopeEffect { entries_after: 0, rent: ScopeRent::Unchanged };
-    let text = bunker_scope_text("devnet", &Address([9; 32]), &empty, effect, &nonce, window);
-    assert!(text.contains("\nThe scope then has no entries, so the vault runs no intent.\n\n"), "{text}");
-    let open = ScopeEdit { add: &[], remove: &[], mode: ScopeMode::Open };
-    let effect = ScopeEffect { entries_after: 0, rent: ScopeRent::Refund(5) };
-    let text = bunker_scope_text("devnet", &Address([9; 32]), &open, effect, &nonce, window);
-    assert!(text.contains("\nThe scope then has 0 entries.\nRent: at least 0.000000005 SOL back to the vault"));
-}
-
-#[test]
-fn the_rent_change_has_a_direction() {
-    assert_eq!(ScopeRent::between(10, 10), ScopeRent::Unchanged);
-    assert_eq!(ScopeRent::between(10, 15), ScopeRent::Charge(5));
-    assert_eq!(ScopeRent::between(15, 10), ScopeRent::Refund(5));
+fn an_empty_scope_holds_the_header_and_the_count() {
     assert_eq!(bunker_account_len(0), Some(443));
 }
 

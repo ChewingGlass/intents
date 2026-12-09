@@ -128,25 +128,6 @@ pub fn bunker_message_suffix(
     format!("\n\n{}", lines.join("\n"))
 }
 
-/// A settings change moves the epoch, so it cancels every text that has not run. No book labels the
-/// vault here, so the text names it by its address.
-pub fn bunker_settings_text(
-    cluster: &str,
-    vault: &Address,
-    nonce: &EpochNonce,
-    maximum: MessageAge,
-    window: MessageWindow,
-) -> String {
-    format!(
-        "set maximum message lifetime to {} seconds for vault {} and cancel every unexecuted text\n\nNetwork: {}\nNonce: {}\n{}",
-        maximum.seconds(),
-        base58(vault),
-        network_name(cluster),
-        nonce.text(),
-        window.text()
-    )
-}
-
 /// What a cancel stops: every text that has not run, or the texts of one lane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CancelScope {

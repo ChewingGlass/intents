@@ -537,7 +537,7 @@ export interface Bunker {
   book: string;
   opened: boolean;
   lanes: BunkerLane[];
-  /// The nonce that a settings change or a cancel of every text names, or `null` before `open`.
+  /// The nonce that a cancel of every text names, or `null` before `open`.
   epochNonce: string | null;
   /// The intents that the vault runs, or `null` before `open`.
   scope: BunkerScope | null;
@@ -574,8 +574,9 @@ export interface BunkerWalletAnswer {
   openText: string | null;
 }
 
-/// How the owner can change a scope. A mode only moves to a later one in this list.
-export const SCOPE_MODES = ["open", "scoped", "narrowOnly", "frozen"] as const;
+/// Whether the vault checks each intent against the scope's entries. The admin intents that the
+/// scope permits decide how it can change.
+export const SCOPE_MODES = ["open", "scoped"] as const;
 export type ScopeMode = (typeof SCOPE_MODES)[number];
 
 /// A bunker's scope: under `open` every intent runs, and otherwise only an intent whose every
@@ -800,46 +801,6 @@ function walletRoutes({ get, send }: ServiceTransport) {
       get<{ owner: string; bunkers: OwnerBunker[] }>(
         `/v1/owners/${owner}/bunkers?kind=${ownerKind}`
       ),
-    prepareWalletSettings: (vault: string, maxMessageAgeSeconds: number, feePayer: string | null) =>
-      send<{
-        kind: "sign";
-        text: string;
-        authorization: {
-          maxMessageAgeSeconds: number;
-          issuedAt: number;
-          expiresAt: number;
-          nonce: string;
-          execution: unknown;
-          payers: unknown;
-        };
-      }>(`/v1/wallets/${vault}/settings`, {
-        kind: "prepare",
-        maxMessageAgeSeconds,
-        ...relayOrFeePayer(feePayer),
-      }),
-    submitWalletSettings: (vault: string, authorization: unknown, signed: SignedText) =>
-      send<{
-        kind: "done";
-        signature: string | null;
-        transaction: NonNullable<Plan["transaction"]> | null;
-      }>(`/v1/wallets/${vault}/settings`, { kind: "submit", authorization, ...signed }),
-    /// A change of the vault's scope: names to add and remove, and the mode after the change.
-    prepareScope: (
-      vault: string,
-      change: { add: string[]; remove: string[]; mode: ScopeMode },
-      feePayer: string | null
-    ) =>
-      send<{ kind: "sign"; text: string; authorization: unknown }>(`/v1/wallets/${vault}/scope`, {
-        kind: "prepare",
-        ...change,
-        ...relayOrFeePayer(feePayer),
-      }),
-    submitScope: (vault: string, authorization: unknown, signed: SignedText) =>
-      send<{
-        kind: "done";
-        signature: string | null;
-        transaction: NonNullable<Plan["transaction"]> | null;
-      }>(`/v1/wallets/${vault}/scope`, { kind: "submit", authorization, ...signed }),
     /// `lane` is `null` to cancel every text that has not run.
     prepareCancel: (vault: string, lane: number | null, feePayer: string | null) =>
       send<{

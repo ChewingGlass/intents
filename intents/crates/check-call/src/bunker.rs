@@ -6,12 +6,11 @@ mod cancel;
 mod compact;
 mod owner_key;
 mod relayed;
-mod scope;
-mod settings;
+mod rent;
 mod signature_buffer;
 mod signed_form;
 pub use cancel::cancel_call;
-pub use scope::{rent_exempt, scope_call, ScopeChange};
+pub use rent::rent_exempt;
 pub use sdp_intents_bunker_text::{
     bunker_account_len, BunkerAccount, BunkerAccountError, BunkerHeaderV1, ScopeEntry, ScopeMode, ScopeRule,
     StoredScope, BUNKER_DISCRIMINATOR, BUNKER_RESERVED_LEN, BUNKER_VERSION, WALLET_LOOKUP_DISCRIMINATOR,
@@ -21,7 +20,6 @@ pub use sdp_intents_bunker_text::{
     BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
     LANES,
 };
-pub use settings::{settings_call, Settings};
 pub use signed_form::{envelope_from_json, signed_form_json};
 mod wallet;
 

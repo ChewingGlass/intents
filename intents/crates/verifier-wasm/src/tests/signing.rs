@@ -1,7 +1,7 @@
 use base64::Engine as _;
 use sdp_intents_check_call::bunker;
 use sdp_intents_compiler::Catalog;
-use sdp_intents_planner::{json::from_base58, AccountMeta, REGISTRY_PROGRAM};
+use sdp_intents_planner::{AccountMeta, REGISTRY_PROGRAM};
 use sdp_intents_registry_client::{
     instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
     INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
@@ -63,65 +63,6 @@ fn setup_accepts_the_requested_open_only() {
     let other_signature = bunker::TextSignature::ed25519_text(&[8; 64]);
     let resigned = compile(&open(OWNER, bunker::SignedOpen { signature: other_signature, ..signed }));
     assert_eq!(review(&request, &resigned, &missing)["error"]["code"], "signingReview");
-}
-
-#[test]
-fn settings_accept_only_the_requested_change_and_signature() {
-    let addresses = bunker::BunkerAddresses::opened_by(&CREATE_KEY).unwrap();
-    let control =
-        bunker::BunkerHeaderV1::new(&OWNER, bunker::OwnerKind::Ed25519, &CREATE_KEY).account_data(&[]).unwrap();
-    let scope = bunker::nonces(&control).unwrap().epoch_nonce();
-    let maximum = bunker::MessageAge::try_from(300).unwrap();
-    let window = bunker::MessageWindow::new(100, 300, 200, bunker::MessageAge::DEFAULT).unwrap();
-    let settings = bunker::Settings {
-        owner: &OWNER,
-        addresses,
-        owner_kind: bunker::OwnerKind::Ed25519,
-        nonce: scope,
-        cluster: "mainnet",
-        window,
-        maximum,
-    };
-    let call = bunker::settings_call(&settings).unwrap();
-    let signature = [7; 64];
-    let transaction =
-        bunker::signed_transaction(&call, &bunker::TextSignature::ed25519_text(&signature), &FEE_PAYER).unwrap();
-    let valid = WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
-    let request = json!({
-        "kind": "settings",
-        "owner": base58(&OWNER),
-        "bunker": base58(&addresses.bunker()),
-        "vaultIndex": 0,
-        "vault": base58(&addresses.vault()),
-        "cluster": "mainnet",
-        "feePayer": base58(&FEE_PAYER),
-        "maxMessageAgeSeconds": 300,
-        "issuedAt": 100,
-        "expiresAt": 300,
-        "signature": bs58::encode(signature).into_string(),
-    });
-    let accounts = settings_accounts(&addresses, control);
-
-    assert_eq!(review(&request, &valid, &accounts)["reviewed"]["signers"], json!([base58(&FEE_PAYER)]));
-
-    let changed =
-        bunker::settings_call(&bunker::Settings { maximum: bunker::MessageAge::try_from(330).unwrap(), ..settings })
-            .unwrap();
-    let changed =
-        bunker::signed_transaction(&changed, &bunker::TextSignature::ed25519_text(&signature), &FEE_PAYER).unwrap();
-    let changed = WireMessage::compile(&changed, Hash::default(), MessageVersion::V1, &[]).unwrap();
-
-    assert_eq!(review(&request, &changed, &accounts)["error"]["code"], "signingReview");
-}
-
-fn settings_accounts(addresses: &bunker::BunkerAddresses, control: Vec<u8>) -> [(Address, Option<Account>); 2] {
-    let clock = from_base58("SysvarC1ock11111111111111111111111111111111").unwrap();
-    let sysvar = from_base58("Sysvar1111111111111111111111111111111111111").unwrap();
-
-    [
-        (addresses.bunker(), Some(account(bunker::BUNKER_PROGRAM, control))),
-        (clock, Some(account(sysvar, [[0; 32].as_slice(), &200i64.to_le_bytes()].concat()))),
-    ]
 }
 
 fn account(owner: Address, data: Vec<u8>) -> Account {
