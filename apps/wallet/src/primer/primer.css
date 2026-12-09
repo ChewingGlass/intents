@@ -14,8 +14,19 @@
   mask-image: linear-gradient(to bottom, black 55%, transparent);
 }
 
-.primer-slip {
-  border-inline-start: 3px solid var(--border-brand);
+/* The tail of the speech bubble in the flow. */
+.primer-bubble {
+  position: relative;
+}
+
+.primer-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: -7px;
+  left: 14px;
+  border-width: 8px 8px 0 0;
+  border-style: solid;
+  border-color: var(--actions-brand) transparent transparent transparent;
 }
 
 /* Two prongs on top of each implementation: the plug that fits the interface above it. */
@@ -50,12 +61,53 @@
   bottom: calc(-1 * var(--gap-lg));
   left: calc(var(--size-control-sm) / 2 - 1px);
   width: 2px;
-  background: var(--border-brand);
+  background: var(--border-default);
 }
 
+/* The flow draws itself once, node by node, on load. */
 @media (prefers-reduced-motion: no-preference) {
-  .primer-reveal {
-    animation: primer-reveal 700ms 250ms both cubic-bezier(0.2, 0.7, 0.2, 1);
+  .primer-flow > li {
+    animation: primer-reveal 500ms both cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+
+  .primer-flow > li:nth-child(2) {
+    animation-delay: 180ms;
+  }
+
+  .primer-flow > li:nth-child(3) {
+    animation-delay: 270ms;
+  }
+
+  .primer-flow > li:nth-child(4) {
+    animation-delay: 360ms;
+  }
+
+  .primer-flow > li:nth-child(5) {
+    animation-delay: 450ms;
+  }
+
+  .primer-flow > li:nth-child(6) {
+    animation-delay: 540ms;
+  }
+
+  .primer-flow > li:nth-child(7) {
+    animation-delay: 630ms;
+  }
+
+  .primer-flow > li:nth-child(8) {
+    animation-delay: 720ms;
+  }
+
+  .primer-flow > li:nth-child(9) {
+    animation-delay: 810ms;
+  }
+
+  .primer-flow > li:nth-child(10) {
+    animation-delay: 900ms;
+  }
+
+  .primer-flow > li:nth-child(11) {
+    animation-delay: 990ms;
   }
 }
 
