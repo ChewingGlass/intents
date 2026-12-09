@@ -35,7 +35,7 @@ function Why() {
     <Section id="why" title="Why it matters">
       <ul className="grid grid-cols-1 gap-x-2xl gap-y-md sm:grid-cols-2">
         {WHY.map((line) => (
-          <li key={line} className="border-brand border-s-2 ps-md type-body-lg text-strong">
+          <li key={line} className="type-body-lg-strong text-strong">
             {line}
           </li>
         ))}
@@ -50,7 +50,7 @@ function Why() {
 
 export function Primer() {
   return (
-    <div className="primer mx-auto flex min-h-dvh w-full max-w-(--container-md) flex-col gap-3xl py-2xl">
+    <div className="primer mx-auto flex min-h-dvh w-full max-w-(--container-lg) flex-col gap-3xl py-2xl">
       <nav aria-label="Bunker" className="flex items-center justify-between gap-md">
         <a href={WALLET} className="flex items-center gap-xs">
           <Avatar.Root shape="square" size="md" className="bg-brand text-on-brand">

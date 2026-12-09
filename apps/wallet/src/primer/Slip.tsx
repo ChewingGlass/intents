@@ -10,11 +10,11 @@ const SIZE = {
 /// the text that the owner signs.
 export function Slip(props: { text: string; size: keyof typeof SIZE; children?: ReactNode }) {
   return (
-    <div className="primer-slip rounded-item bg-emphasized">
+    <div className="rounded-item bg-emphasized">
       <p className={`signed-text font-mono text-strong ${SIZE[props.size]}`}>{props.text}</p>
       {props.children}
     </div>
   );
 }
 
-export const SENTENCE = "transfer 100 USDC from Vault 0 to Bob";
+export const SENTENCE = "transfer 1 USDC from Vault 0 to Bob";

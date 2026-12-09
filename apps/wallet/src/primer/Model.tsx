@@ -28,9 +28,9 @@ const IMPLEMENTATIONS: readonly { protocol: string; id: string; recipe: Recipe }
 ];
 
 const RECIPE_NOTE: Record<Recipe, string> = {
-  "builder program": "The chain calls it by CPI and compares a hash.",
-  "static recipe": "Accounts and data as registry data. Compared byte for byte.",
-  "remote endpoint": "Offchain. Bound by its allowed programs and the postconditions.",
+  "builder program": "Called by CPI. Hash compared.",
+  "static recipe": "Registry data. Compared byte for byte.",
+  "remote endpoint": "Offchain. Bound by allowed programs and postconditions.",
 };
 
 const ACCOUNTS = [
@@ -96,7 +96,7 @@ function RegistryAccounts() {
         ))}
       </dl>
       <p className="type-body-sm text-subtle">
-        <Ticks text="Wallets, agents and `begin_intent` read the same accounts. Anyone can publish. The interface's approve authority picks what wallets show." />
+        <Ticks text="Anyone publishes. The interface's approve authority picks what wallets show." />
       </p>
     </div>
   );
@@ -109,7 +109,7 @@ export function Model() {
     <Section
       id="model"
       title="One interface, many implementations"
-      lede="An interface is the plug shape: typed inputs and the postconditions that every implementation must meet. Each protocol publishes its own implementation."
+      lede="The interface is the plug shape. Each protocol publishes the plug that fits it."
     >
       <figure className="flex flex-col gap-md">
         <InterfaceCard />

@@ -13,26 +13,19 @@ Valid: 2026-12-09 05:26:33 to 05:31:22 UTC`;
 const EXECUTE = [
   {
     title: "The owner signs the text",
-    detail:
-      "With Ed25519, or with ML-DSA-44 from a passkey or a 24-word phrase. A Ledger shows the text it signs.",
+    detail: "Ed25519, or ML-DSA-44 from a passkey or 24 words.",
   },
-  {
-    title: "Anyone sends `bunker.execute`",
-    detail:
-      "The invocation, the nonce and the signature. The sender pays the fee and needs no trust.",
-  },
+  { title: "Anyone sends `bunker.execute`", detail: "The sender pays the fee." },
   {
     title: "The registry renders the text onchain",
-    detail:
-      "The bunker calls `begin_inner_intent` by CPI. It checks the recipe and writes the message into a scratch account.",
+    detail: "`begin_inner_intent`, by CPI, checks the recipe.",
   },
   {
     title: "The bunker verifies the signature",
-    detail:
-      "Over that text, its nonce and its validity window. The nonce then moves, so the text runs once.",
+    detail: "Over the text, its nonce and its expiry. It runs once.",
   },
   {
-    title: "The vault PDA runs exactly those instructions",
+    title: "The vault PDA runs those instructions",
     detail: "Then `end_intent` checks the guards.",
   },
 ];
@@ -64,7 +57,7 @@ export function Bunker() {
     <Section
       id="bunker"
       title="Bunker: a wallet that signs only text"
-      lede="A bunker is a smart wallet with one owner key. Its vault is a PDA. The owner never signs a transaction, only the text."
+      lede="One owner key. A vault PDA. The owner signs text, never a transaction."
     >
       <figure className="grid grid-cols-1 items-start gap-2xl md:grid-cols-[1fr_1.2fr]">
         <div className="flex flex-col gap-xs md:sticky md:top-2xl">
@@ -93,8 +86,7 @@ export function BunkerDetails() {
           <span className="rounded-item bg-brand-subtle px-xs py-3xs text-strong">Bob</span>
         </p>
         <p className="type-body-sm text-subtle">
-          The owner's book names addresses onchain. A message prints only labels from the signer's
-          own book, so an attacker cannot plant a look-alike name.
+          A message prints labels only from the signer's own onchain book.
         </p>
       </section>
       <section aria-labelledby="squads" className="flex flex-col gap-sm">
@@ -106,7 +98,7 @@ export function BunkerDetails() {
           size="sm"
         />
         <p className="type-body-sm text-subtle">
-          <Ticks text="A bunker can be a Squads member. Its vote reads the stored transaction, and a stored `verify_intent_v1` check runs again whenever Squads executes it." />
+          <Ticks text="A bunker votes as a Squads member. The stored `verify_intent_v1` check runs again at execute." />
         </p>
       </section>
       <section aria-labelledby="controls" className="flex flex-col gap-sm">
@@ -114,10 +106,10 @@ export function BunkerDetails() {
           New in this release
         </h3>
         <ul className="flex flex-col gap-xs type-body-sm text-subtle">
-          <li>The owner key rotates. The bunker's address no longer comes from the key.</li>
-          <li>One bunker holds several vaults: Vault 0, Vault 1.</li>
-          <li>A scope limits which intents the bunker may run.</li>
-          <li>The owner key can be post-quantum: ML-DSA-44.</li>
+          <li>The owner key rotates. The address stays.</li>
+          <li>Several vaults: Vault 0, Vault 1.</li>
+          <li>A scope limits which intents run.</li>
+          <li>A post-quantum owner key: ML-DSA-44.</li>
         </ul>
       </section>
     </div>

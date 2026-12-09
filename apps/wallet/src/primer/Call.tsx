@@ -17,7 +17,7 @@ const REQUEST = `POST /v1/intents
       "from": "7xKX…",
       "to": "9aBc…",
       "mint": "EPjF…",
-      "amount": "100000000"
+      "amount": "1000000"
     }
   }]
 }`;
@@ -47,7 +47,7 @@ export function Call() {
     <Section
       id="call"
       title="One call for any protocol"
-      lede="The caller sends inputs, not accounts. The planner derives the ATAs, PDAs and transfer hook accounts from the recipe, and returns a transaction with the message that proves it."
+      lede="Inputs in. A transaction and its sentence out. No ATAs, PDAs or hook accounts in the request."
     >
       <figure className="grid grid-cols-1 items-center gap-md md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] md:gap-lg">
         <Code text={REQUEST} label="The request" />
@@ -57,8 +57,8 @@ export function Call() {
           <Code text={ANSWER} label="The answer" />
           <Slip text={SENTENCE} size="md" />
           <p className="type-body-sm text-subtle">
-            The signer's verifier renders the same message again from the transaction and the
-            registry, never from the service.
+            The signer's verifier renders the sentence again from the transaction and the registry,
+            never from the service.
           </p>
         </div>
       </figure>
