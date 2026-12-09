@@ -4,7 +4,10 @@
 import { ownerSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
 import type { SignedText } from "@sdp/intents-client/service";
 import {
+  type BunkerAddresses,
   type BunkerApproval,
+  type BunkerSource,
+  type OwnedBunker,
   type OwnerReviewRequest,
   type SigningReviewRequest,
   type VerifiedTransaction,
@@ -38,7 +41,8 @@ function verifier(): Promise<Verifier> {
 export async function checkOwnerSignature(
   connected: { wallet: { name: string }; account: { address: string } },
   text: string,
-  signed: WalletSignature
+  signed: WalletSignature,
+  bunker: string | null
 ): Promise<SignedText> {
   const owner = connected.account.address;
   const checked = await ownerSignature(
@@ -47,15 +51,20 @@ export async function checkOwnerSignature(
     owner,
     text,
     signed,
-    PAGE_RPC
+    { rpc: PAGE_RPC, bunker }
   );
 
   return { signature: checked.signature, signedForm: checked.signedForm };
 }
 
-/// The bunker and the vault of `owner`, as the bunker program derives them.
-export async function bunkerAddresses(owner: string) {
-  return (await verifier()).bunker(owner);
+/// The bunker and the vault of `source`, as the bunker program derives them.
+export async function bunkerAddresses(source: BunkerSource): Promise<BunkerAddresses> {
+  return (await verifier()).bunker(source);
+}
+
+/// The bunkers that the key account of `owner` lists and that still name it.
+export async function ownedBunkers(owner: string, ownerKind: number): Promise<OwnedBunker[]> {
+  return (await verifier()).ownedBunkers(owner, ownerKind, PAGE_RPC);
 }
 
 export async function approveBunkerRelay(

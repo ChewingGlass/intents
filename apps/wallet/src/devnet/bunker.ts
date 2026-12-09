@@ -1,15 +1,16 @@
 // The owner's bunker on devnet. The owner's wallet signs texts, and the service's Kora relay sends
-// the transaction of each one, so the page holds no key. Opening the bunker creates its account and
-// its wallet lookup, which the service reads to find the owner of a vault, and labels the vault
-// "my vault" in its own book.
+// the transaction of each one, so the page holds no key. Opening a bunker creates its account, the
+// wallet lookup of its vault 0 that the service reads to find the owner of a vault, and the label
+// "Vault 0" in that vault's own book. A one-time create key signs the open, and its public key
+// names the bunker.
 
-import { fromBase58 } from "@sdp/intents-client/encoding";
-import { OWNER_ED25519, signedFormWire } from "@sdp/intents-client/owner-signature";
+import { base58, fromBase58, fromBase64 } from "@sdp/intents-client/encoding";
+import { signedFormWire } from "@sdp/intents-client/owner-signature";
 import type { Bunker, RelayQuote, SignedOpen } from "@sdp/intents-client/service";
-
 import { BUNKER_PROGRAM } from "@/data";
 import { utf8 } from "@/devnet/bytes";
 import { CLUSTER, service } from "@/devnet/config";
+import type { CreateKey } from "@/devnet/create-key";
 import { fail } from "@/devnet/errors";
 import type { Instruction } from "@/devnet/legacy-message";
 import { type OwnerSigner, signOwnerTextOfKind } from "@/devnet/owner";
@@ -17,7 +18,12 @@ import { REGISTRY } from "@/devnet/registry-labels";
 import { sleep } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { sendFromWallet, transfer } from "@/devnet/transfer";
-import { bunkerAddresses, programAddress, reviewOwnerAuthorization } from "@/devnet/verifier";
+import {
+  bunkerAddresses,
+  programAddress,
+  reviewOwnerAuthorization,
+  reviewTransaction,
+} from "@/devnet/verifier";
 import { SYSTEM_PROGRAM } from "@/tokens";
 
 const SLOT_HASHES = "SysvarS1otHashes111111111111111111111111111";
@@ -26,18 +32,26 @@ const REGISTRATION_ATTEMPTS = 40;
 
 export type RelayedBunker = Bunker & { relay: RelayQuote };
 
-/// The owner's bunker as the service reads it. The service's addresses must equal the ones the page
-/// derives, and the service must run the relay that sends every text.
-export async function servedBunker(owner: string): Promise<RelayedBunker> {
+/// The bunker at `bunker` and its vault, as the service reads them. The service's addresses must
+/// equal the ones the page derives, and an open bunker must be the address of its own create key.
+/// The service must run the relay that sends every text.
+export async function servedBunker(bunker: string, vaultIndex = 0): Promise<RelayedBunker> {
   const [served, derived] = await Promise.all([
-    serviceCall(() => service.bunker(owner)),
-    bunkerAddresses(owner),
+    serviceCall(() => service.bunker(bunker, vaultIndex)),
+    bunkerAddresses({ bunker, vaultIndex }),
   ]);
 
   if (served.bunker !== derived.bunker || served.vault !== derived.vault) {
+    fail({ kind: "wallet", reason: "The service names another vault than the bunker derives." });
+  }
+
+  if (
+    served.createKey !== null &&
+    (await bunkerAddresses({ createKey: served.createKey })).bunker !== bunker
+  ) {
     fail({
       kind: "wallet",
-      reason: "The service names another bunker than the owner's key derives.",
+      reason: "The service names a create key that does not open this bunker.",
     });
   }
 
@@ -48,65 +62,95 @@ export async function servedBunker(owner: string): Promise<RelayedBunker> {
   return { ...served, relay };
 }
 
-/// Opens and registers the bunker through the relay. Kora pays the rent of both accounts. A bunker
-/// that is not open asks for the owner's signature of its open text first.
-export async function openThroughRelay(owner: OwnerSigner): Promise<RelayedBunker> {
-  const { vault } = await bunkerAddresses(owner.address);
-  const asked = await serviceCall(() => service.createBunkerWallet(owner.address, null));
-  const created =
-    asked.openText === null
-      ? asked
-      : await signedOpen(owner, vault, asked.openText).then((open) =>
-          serviceCall(() => service.createBunkerWallet(owner.address, null, open))
-        );
-  if (created.wallet.address !== vault)
-    fail({ kind: "wallet", reason: "The setup names another vault." });
+/// Opens the bunker of `createKey` through the relay. Kora pays the rent of the accounts. The owner
+/// signs the open text, the create key signs the open's transaction, and the relay sends it.
+export async function openThroughRelay(
+  owner: OwnerSigner,
+  createKey: CreateKey
+): Promise<RelayedBunker> {
+  const { bunker, vault } = await bunkerAddresses({ createKey: createKey.address });
+  const { relay, ...before } = await servedBunker(bunker);
+  if (before.opened && before.walletRegistered) return { ...before, relay };
 
-  return registered(owner.address);
+  const request = { createKey: createKey.address, owner: owner.address, feePayer: null };
+  const asked = await serviceCall(() => service.createBunkerWallet({ ...request, open: null }));
+  const open = await signedOpen(owner, createKey.address, vault, openTextOf(asked.openText));
+  const answered = await serviceCall(() => service.createBunkerWallet({ ...request, open }));
+  const transaction =
+    answered.transaction ?? fail({ kind: "wallet", reason: "The relay sent no open to sign." });
+  const reviewed = await reviewTransaction(fromBase64(transaction.messageBytes), {
+    kind: "open",
+    owner: owner.address,
+    vault,
+    cluster: CLUSTER,
+    feePayer: relay.feePayer,
+    createKey: createKey.address,
+    ...open,
+  });
+  if (reviewed.signers.join() !== [relay.feePayer, createKey.address].join())
+    fail({
+      kind: "wallet",
+      reason: "The open asks for other signers than the relay and the create key.",
+    });
+
+  const signature = base58(await createKey.sign(reviewed.message()));
+  await serviceCall(() =>
+    service.createBunkerWallet({
+      ...request,
+      open,
+      createKeySigned: { messageBytes: transaction.messageBytes, signature },
+    })
+  );
+
+  return registered(bunker);
+}
+
+function openTextOf(text: string | null): string {
+  return text ?? fail({ kind: "wallet", reason: "The service names no open text." });
 }
 
 /// The owner's signature of the open text that the page renders. The service's text must be the
 /// same, so a service cannot have the owner sign another text as an open. The open names the kind
 /// that the verifier read from the owner's key account, not the wallet's.
-async function signedOpen(owner: OwnerSigner, vault: string, served: string): Promise<SignedOpen> {
+async function signedOpen(
+  owner: OwnerSigner,
+  createKey: string,
+  vault: string,
+  served: string
+): Promise<SignedOpen> {
   const review = await reviewOwnerAuthorization(
-    { kind: "open", owner: owner.address, vault, cluster: CLUSTER },
+    { kind: "open", owner: owner.address, vault, cluster: CLUSTER, createKey },
     served
   );
 
-  return signOwnerTextOfKind(owner, review);
+  return signOwnerTextOfKind(owner, review, null);
 }
 
-/// One transaction that the owner's wallet signs and pays for. It opens and registers the bunker
-/// where either is missing, and moves `lamports` into the vault.
+/// One transaction that the owner's wallet signs and pays for. It opens the bunker of `createKey`
+/// when one is given, and moves `lamports` into the vault.
 export async function openFromWallet(
   owner: OwnerSigner,
   bunker: RelayedBunker,
-  lamports: bigint
+  lamports: bigint,
+  createKey: CreateKey | null
 ): Promise<RelayedBunker> {
   const payer = owner.address;
-  const opening = bunker.opened
-    ? []
-    : [await openInstruction(payer, bunker, await ownOpen(owner, bunker))];
-  const registering = bunker.walletRegistered ? [] : [await registerInstruction(payer, bunker)];
-  await sendFromWallet(owner, [
-    ...opening,
-    ...registering,
-    transfer(payer, bunker.vault, lamports),
-  ]);
+  const opening =
+    createKey === null ? [] : [await openInstruction(payer, bunker, createKey, owner)];
+  await sendFromWallet(owner, [...opening, transfer(payer, bunker.vault, lamports)], createKey);
 
-  return registered(bunker.owner);
+  return registered(bunker.bunker);
 }
 
-async function registered(owner: string): Promise<RelayedBunker> {
+async function registered(bunker: string): Promise<RelayedBunker> {
   for (let attempt = 0; attempt < REGISTRATION_ATTEMPTS; attempt++) {
-    const bunker = await servedBunker(owner);
-    if (bunker.walletRegistered) return bunker;
+    const served = await servedBunker(bunker);
+    if (served.opened && served.walletRegistered) return served;
 
     await sleep(REGISTRATION_POLL_MS);
   }
 
-  return fail({ kind: "notOnDevnet", reason: "The bunker's registration has not appeared yet." });
+  return fail({ kind: "notOnDevnet", reason: "The bunker's open has not appeared yet." });
 }
 
 /// The first 8 bytes of `sha256("global:<name>")`, as Anchor names an instruction.
@@ -116,25 +160,30 @@ async function discriminator(name: string): Promise<Uint8Array> {
   return new Uint8Array(hash).slice(0, 8);
 }
 
-/// The owner's signature of the open text, for an open that the owner's wallet pays for.
-async function ownOpen(owner: OwnerSigner, bunker: Bunker): Promise<SignedOpen> {
-  const asked = await serviceCall(() => service.createBunkerWallet(owner.address, owner.address));
-  const served =
-    asked.openText ?? fail({ kind: "wallet", reason: "The service names no open text." });
-
-  return signedOpen(owner, bunker.vault, served);
-}
-
-/// `open` also labels the vault "my vault" in the vault's own book, through the registry.
+/// The `open` instruction, signed by the owner's wallet as the payer and by the create key. The
+/// owner signs the open text that names the bunker and its vault 0.
 async function openInstruction(
   payer: string,
   bunker: Bunker,
-  open: SignedOpen
+  createKey: CreateKey,
+  owner: OwnerSigner
 ): Promise<Instruction> {
+  const asked = await serviceCall(() =>
+    service.createBunkerWallet({
+      createKey: createKey.address,
+      owner: owner.address,
+      feePayer: payer,
+      open: null,
+    })
+  );
+  const open = await signedOpen(owner, createKey.address, bunker.vault, openTextOf(asked.openText));
+  const lookup = await programAddress(BUNKER_PROGRAM, [utf8("wallet"), fromBase58(bunker.vault)]);
+
   return {
     program: BUNKER_PROGRAM,
     accounts: [
       { address: payer, signer: true, writable: true },
+      { address: createKey.address, signer: true, writable: false },
       { address: bunker.bunker, signer: false, writable: true },
       { address: SYSTEM_PROGRAM, signer: false, writable: false },
       { address: SLOT_HASHES, signer: false, writable: false },
@@ -142,21 +191,24 @@ async function openInstruction(
       { address: bunker.book, signer: false, writable: true },
       { address: REGISTRY, signer: false, writable: false },
       {
-        address: await ownerKeyAccount(open.ownerKind, bunker.owner),
+        address: await ownerKeyAccount(open.ownerKind, owner.address),
         signer: false,
-        writable: false,
+        writable: true,
       },
+      { address: lookup, signer: false, writable: true },
     ],
-    data: Uint8Array.from([...(await discriminator("open")), ...openArgs(bunker.owner, open)]),
+    data: Uint8Array.from([...(await discriminator("open")), ...openArgs(owner.address, open)]),
   };
 }
 
-/// The owner's key account, or the bunker program in its place for an Ed25519 owner, which stores
-/// no key.
+/// The owner's key account, which lists the bunkers of the owner. An Ed25519 owner's first open
+/// creates it.
 export async function ownerKeyAccount(kind: number, owner: string): Promise<string> {
-  return kind === OWNER_ED25519
-    ? BUNKER_PROGRAM
-    : programAddress(BUNKER_PROGRAM, [utf8("owner-key"), Uint8Array.of(kind), fromBase58(owner)]);
+  return programAddress(BUNKER_PROGRAM, [
+    utf8("owner-key"),
+    Uint8Array.of(kind),
+    fromBase58(owner),
+  ]);
 }
 
 /// `OpenArgs`: the owner, its kind, then the envelope, the signature's kind and the signature, each
@@ -178,20 +230,4 @@ function lengthPrefixed(bytes: Uint8Array): number[] {
   new DataView(length.buffer).setUint32(0, bytes.length, true);
 
   return [...length, ...bytes];
-}
-
-async function registerInstruction(payer: string, bunker: Bunker): Promise<Instruction> {
-  const lookup = await programAddress(BUNKER_PROGRAM, [utf8("wallet"), fromBase58(bunker.vault)]);
-
-  return {
-    program: BUNKER_PROGRAM,
-    accounts: [
-      { address: payer, signer: true, writable: true },
-      { address: bunker.bunker, signer: false, writable: false },
-      { address: bunker.vault, signer: false, writable: false },
-      { address: lookup, signer: false, writable: true },
-      { address: SYSTEM_PROGRAM, signer: false, writable: false },
-    ],
-    data: await discriminator("register_wallet"),
-  };
 }

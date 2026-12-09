@@ -31,7 +31,7 @@ export async function submitScopeChange(
   change: ScopeChange
 ): Promise<SubmittedRevocation> {
   const owner = session.owner.address;
-  const { bunker, vault, epoch, scope } = await readBunkerState(owner);
+  const { bunker, vault, epoch, scope } = await readBunkerState(session.bunker, owner);
   const edit = { add: [...change.add], remove: [...change.remove], mode: change.mode };
   const prepared = await serviceCall(() => service.prepareScope(vault, edit, null));
   const window = ScopeWindow.parse(prepared.authorization);
@@ -40,6 +40,8 @@ export async function submitScopeChange(
       ...edit,
       kind: "scope",
       owner,
+      bunker,
+      vaultIndex: session.bunker.vaultIndex,
       vault,
       cluster: CLUSTER,
       issuedAt: window.issuedAt,
@@ -52,7 +54,7 @@ export async function submitScopeChange(
 
   const authorization = { ...edit, ...window, execution: RELAY_EXECUTION, payers: null };
   await checkRevocationNonce(epoch, review.nonce);
-  const signed = await signOwnerText(session.owner, review);
+  const signed = await signOwnerText(session.owner, review, bunker);
   const submitted = await serviceCall(() => service.submitScope(vault, authorization, signed));
   const signature =
     submitted.signature ?? fail({ kind: "wallet", reason: "The relay sent no scope change." });
@@ -63,6 +65,7 @@ export async function submitScopeChange(
 
   return {
     owner,
+    ownerKind: session.owner.kind,
     bunker,
     vault,
     nonce: review.nonce,
@@ -80,13 +83,16 @@ export const SCOPE_MODE_LABEL: Record<ScopeMode, string> = {
 };
 
 /// The bunker's metadata, which holds the scope. It changes only through the owner's texts.
-export function bunkerKey(owner: string): readonly unknown[] {
-  return ["bunker", owner];
+export function bunkerKey(bunker: string): readonly unknown[] {
+  return ["bunker", bunker];
 }
 
 /// The vault's scope, or `null` while it loads and before the bunker opens.
-export function useBunkerScope(owner: string): BunkerScope | null {
-  const bunker = useQuery({ queryKey: bunkerKey(owner), queryFn: () => readBunkerState(owner) });
+export function useBunkerScope(session: Session): BunkerScope | null {
+  const bunker = useQuery({
+    queryKey: bunkerKey(session.bunker.bunker),
+    queryFn: () => readBunkerState(session.bunker, session.owner.address),
+  });
 
   return bunker.data?.scope ?? null;
 }

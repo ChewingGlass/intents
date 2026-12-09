@@ -44,6 +44,7 @@ import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
+import { RotationPage } from "./Rotation";
 import { NamePrompt, type RowCommands } from "./RowActions";
 import { ScopePage } from "./Scope";
 import { AppSidebar, hashOf, Page, type Route, routeOf } from "./Shell";
@@ -199,7 +200,7 @@ function ConnectedApp(props: {
   };
   const shared = { developer, wallet, onLanded };
   const cancelling = useCancel(session, onLanded);
-  const scope = useBunkerScope(session.owner.address);
+  const scope = useBunkerScope(session);
 
   return (
     <div className="flex min-h-dvh max-md:flex-col">
@@ -239,6 +240,7 @@ function ConnectedApp(props: {
         )}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {route.page === "scope" && <ScopePage onLanded={onLanded} />}
+        {route.page === "rotation" && <RotationPage onLanded={onLanded} />}
         {(route.page === "join" || route.page === "multisig") && (
           <MultisigRoute
             {...shared}

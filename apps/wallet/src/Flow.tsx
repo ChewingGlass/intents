@@ -157,6 +157,8 @@ function usePlanning(parsed: Parsed, context: CommandContext, draft: boolean) {
         return { kind: "problem", key: "", message: "No lane is free.", matches: prepared.matches };
 
       const acting = {
+        bunker: session.bunker.bunker,
+        vaultIndex: session.bunker.vaultIndex,
         vault: session.bunker.vault,
         lane,
         owner: session.owner.address,
@@ -316,7 +318,11 @@ function useSigning(onLanded: (landed: Landed, command: LandedCommand) => void) 
     mutationFn: async (signed: Signing) => {
       const { ready } = signed;
       setTextSigned(false);
-      const textSignature = await signOwnerText(session.owner, ready.planned.authorization);
+      const textSignature = await signOwnerText(
+        session.owner,
+        ready.planned.authorization,
+        session.bunker.bunker
+      );
       setTextSigned(true);
       const ran = await sendingSignedWithBook(session.bunker.vault, ready.bookAtPlan, () =>
         run(ready.planned, textSignature, ready.newKeys)

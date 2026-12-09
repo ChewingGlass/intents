@@ -15,69 +15,94 @@ import { field } from "@/devnet/passkey-vault/untrusted";
 import { enroll, erase, forgetVault, vaultState } from "@/devnet/passkey-vault/vault";
 import { confirmTexts } from "@/devnet/signature-confirmation";
 
-export const OWNER_WALLET_NAME = "Post-quantum key";
+/// A slot holds one key of this browser. A rotation enrolls the new key in `next`, so it never
+/// overwrites the seed of the key that signs for the bunker today.
+export type KeySlot = "current" | "next";
 
-const VAULT_NAME = "owner-ml-dsa-44";
-const IDENTITY_RECORD = `owner-identity:${VAULT_NAME}`;
+const SLOTS: Record<KeySlot, { walletName: string; vaultName: string }> = {
+  current: { walletName: "Post-quantum key", vaultName: "owner-ml-dsa-44" },
+  next: { walletName: "Post-quantum key (new)", vaultName: "owner-ml-dsa-44-next" },
+};
+
+export const OWNER_WALLET_NAME = SLOTS.current.walletName;
+
+export const walletNameOf = (slot: KeySlot): string => SLOTS[slot].walletName;
+
+const identityRecord = (slot: KeySlot) => `owner-identity:${SLOTS[slot].vaultName}`;
 const IDENTITY_LENGTH = 32;
 
 /// Only public parts of the key. Each signature unlocks the seed through the wallet again.
 export type OwnerKeyEnrolled = { kind: "enrolled"; key: MlDsa44PublicKey; sync: PasskeySync };
 
-let unregisterWallet: (() => void) | null = null;
+const unregisterWallets: Partial<Record<KeySlot, () => void>> = {};
 
-function registerWallet(identity: Uint8Array): void {
-  unregisterWallet ??= registerOwnerTextWallet({
-    name: OWNER_WALLET_NAME,
-    vaultName: VAULT_NAME,
+function registerWallet(slot: KeySlot, identity: Uint8Array): void {
+  unregisterWallets[slot] ??= registerOwnerTextWallet({
+    name: SLOTS[slot].walletName,
+    vaultName: SLOTS[slot].vaultName,
     identity,
     confirm: confirmTexts,
   });
 }
 
 /// Stores `seed` under a new passkey and keeps only its public key. The seed is zeroed in every case.
-async function sealSeed(seed: KeySeed) {
+async function sealSeed(slot: KeySlot, seed: KeySeed) {
   try {
-    return { key: mlDsa44PublicKey(seed), enrolled: await enroll(VAULT_NAME, seed) };
+    return { key: mlDsa44PublicKey(seed), enrolled: await enroll(SLOTS[slot].vaultName, seed) };
   } finally {
     erase(seed);
   }
 }
 
-/// Derives the key of `mnemonic`, stores its seed under a new passkey and registers the wallet.
-export async function enrollOwnerKey(mnemonic: Mnemonic): Promise<OwnerKeyEnrolled | VaultFailure> {
-  const { key, enrolled } = await sealSeed(derive(mnemonic, "ML-DSA-44", DEFAULT_DERIVATION_PATH));
+/// Derives the key of `mnemonic`, stores its seed under a new passkey in `slot` and registers the
+/// wallet. A slot that holds a key refuses a second one.
+export async function enrollOwnerKey(
+  mnemonic: Mnemonic,
+  slot: KeySlot = "current"
+): Promise<OwnerKeyEnrolled | VaultFailure> {
+  const { key, enrolled } = await sealSeed(
+    slot,
+    derive(mnemonic, "ML-DSA-44", DEFAULT_DERIVATION_PATH)
+  );
   if (enrolled.kind !== "enrolled") return enrolled;
 
-  const kept = await keepValue(IDENTITY_RECORD, { identity: key.identity });
+  const kept = await keepValue(identityRecord(slot), { identity: key.identity });
   if (kept !== "kept") {
-    await forgetVault(VAULT_NAME);
+    await forgetVault(SLOTS[slot].vaultName);
     return { kind: "storage-unavailable" };
   }
 
-  registerWallet(key.identity);
+  registerWallet(slot, key.identity);
 
   return { kind: "enrolled", key, sync: enrolled.sync };
 }
 
-/// Registers the wallet of an earlier visit. A browser with no enrolled key registers nothing.
+/// Registers the wallet of each slot that an earlier visit enrolled. A browser with no enrolled key
+/// registers nothing.
 export async function registerKeptOwnerWallet(): Promise<void> {
-  const [vault, stored] = await Promise.all([vaultState(VAULT_NAME), keptValue(IDENTITY_RECORD)]);
-  if (vault.kind !== "enrolled" || stored.kind !== "found") return;
+  await Promise.all(
+    (Object.keys(SLOTS) as KeySlot[]).map(async (slot) => {
+      const [vault, stored] = await Promise.all([
+        vaultState(SLOTS[slot].vaultName),
+        keptValue(identityRecord(slot)),
+      ]);
+      if (vault.kind !== "enrolled" || stored.kind !== "found") return;
 
-  const identity = field(stored.value, "identity");
-  if (identity instanceof Uint8Array && identity.length === IDENTITY_LENGTH)
-    registerWallet(Uint8Array.from(identity));
+      const identity = field(stored.value, "identity");
+      if (identity instanceof Uint8Array && identity.length === IDENTITY_LENGTH)
+        registerWallet(slot, Uint8Array.from(identity));
+    })
+  );
 }
 
-/// Removes the key of this browser. The passkey stays in the authenticator.
-export async function forgetOwnerKey(): Promise<boolean> {
-  unregisterWallet?.();
-  unregisterWallet = null;
+/// Removes the key of `slot` from this browser. The passkey stays in the authenticator.
+export async function forgetOwnerKey(slot: KeySlot = "current"): Promise<boolean> {
+  unregisterWallets[slot]?.();
+  delete unregisterWallets[slot];
 
   const [vault, identity] = await Promise.all([
-    forgetVault(VAULT_NAME),
-    forgetValue(IDENTITY_RECORD),
+    forgetVault(SLOTS[slot].vaultName),
+    forgetValue(identityRecord(slot)),
   ]);
 
   return vault && identity;

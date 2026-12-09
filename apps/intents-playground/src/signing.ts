@@ -16,7 +16,7 @@ import type {
   SignedForm,
 } from "@sdp/intents-verifier";
 import { api } from "@/api";
-import { signText } from "@/bunker";
+import { bunkerOf, signText } from "@/bunker";
 import { pageRpc } from "@/rpc";
 import {
   approveBunkerRelay,
@@ -236,7 +236,11 @@ export async function signBunkerText(step: TextStep, request: object): Promise<S
 
   const intent = intentOf(request);
   const usesRelay = record(request.execution) && request.execution.type === "relay";
-  const relay = usesRelay ? ((await api.bunker(owner)).relay ?? null) : null;
+  const bunker = await bunkerOf(connected);
+  if (bunker.vault !== request.wallet.address)
+    throw new Error("The request names another vault than the owner's bunker.");
+
+  const relay = usesRelay ? (bunker.relay ?? null) : null;
   const feePayer = relay?.feePayer ?? (record(request.payers) ? request.payers.fee : undefined);
   const lane = request.wallet.lane ?? 0;
   if (typeof feePayer !== "string" || typeof lane !== "number" || (usesRelay && relay === null))
@@ -246,7 +250,9 @@ export async function signBunkerText(step: TextStep, request: object): Promise<S
     {
       kind: "execute",
       owner,
-      vault: request.wallet.address,
+      bunker: bunker.bunker,
+      vaultIndex: bunker.vaultIndex,
+      vault: bunker.vault,
       cluster: "mainnet",
       lane,
       message: reviewMessage,
@@ -258,7 +264,7 @@ export async function signBunkerText(step: TextStep, request: object): Promise<S
   );
   if (review.execution === null) throw new Error("The bunker request has no reviewed execution.");
 
-  const signed = await signText(connected, review.consume(owner));
+  const signed = await signText(connected, review.consume(owner), bunker.bunker);
 
-  return { owner, ...signed, commitment: review.execution.commitment };
+  return { owner, vault: bunker.vault, ...signed, commitment: review.execution.commitment };
 }
