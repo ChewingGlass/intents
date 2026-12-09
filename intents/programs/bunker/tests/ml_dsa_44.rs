@@ -474,8 +474,8 @@ fn an_ed25519_open_cannot_take_an_ml_dsa_44_owners_bunker() -> Tested {
     Ok(())
 }
 
-/// A bunker opens only over a full key account, a full account does not grow again, and a key
-/// account that is not full refuses every verification.
+/// A bunker opens only over a full key account, a call on a full account changes nothing, and a
+/// key account that is not full refuses every verification.
 #[test]
 fn a_partial_key_account_opens_no_bunker_and_verifies_nothing() -> Tested {
     let mut bunker = Bunker::new(42)?;
@@ -484,7 +484,9 @@ fn a_partial_key_account_opens_no_bunker_and_verifies_nothing() -> Tested {
     assert_eq!(bunker.send(&[bunker.open()?]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
 
     bunker.send(std::slice::from_ref(&third)).map_err(debug)?;
-    assert_eq!(bunker.send(&[third]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    let full = bunker.svm.get_account(&bunker.owner.key_account());
+    bunker.send(&[third]).map_err(debug)?;
+    assert_eq!(bunker.svm.get_account(&bunker.owner.key_account()), full);
     bunker.send(&[bunker.open()?]).map_err(debug)?;
 
     let cancel = bunker.signed_cancel()?;
@@ -612,6 +614,45 @@ fn a_registration_of_another_kind_or_key_is_refused() -> Tested {
     let wrong_key = register_instruction(&bunker.owner.key_account(), wrong_key);
     assert_eq!(bunker.send(&[wrong_key]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
     assert_eq!(bunker.send(&[bunker.owner.register_call(false)]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+
+    Ok(())
+}
+
+/// A sender who sees the owner's key can send the first call before the owner, or every call. The
+/// owner's own three calls then continue from the account's length, and the bunker opens.
+#[test]
+fn a_registration_that_another_sender_began_continues() -> Tested {
+    for front_run in 1..=3 {
+        let mut bunker = Bunker::new(42)?;
+        let calls = bunker.owner.register_calls();
+        bunker.send(calls.get(..front_run).ok_or("no calls")?).map_err(debug)?;
+
+        bunker.send(&calls).map_err(debug)?;
+        let account = bunker.svm.get_account(&bunker.owner.key_account()).ok_or("no key account")?;
+        assert_eq!(account.data.len(), KEY_ACCOUNT_LEN);
+        bunker.send(&[bunker.open()?]).map_err(debug)?;
+        bunker.send(&[bunker.signed_cancel()?]).map_err(debug)?;
+    }
+
+    Ok(())
+}
+
+/// A first call that finds a key account must send the key that the account holds.
+#[test]
+fn a_first_call_with_another_key_than_the_stored_one_is_refused() -> Tested {
+    let mut bunker = Bunker::new(42)?;
+    bunker.send(&[bunker.owner.register_call(true)]).map_err(debug)?;
+    let other = KeyOwner::new(43);
+    let args = bunker::RegisterKeyArgs {
+        kind: OWNER_ML_DSA_44,
+        key_hash: bunker.owner.owner().to_bytes(),
+        key: &other.public_key,
+    };
+    let other_key = register_instruction(&bunker.owner.key_account(), args);
+    let before = bunker.svm.get_account(&bunker.owner.key_account());
+
+    assert_eq!(bunker.send(&[other_key]).err(), Some(Some(WRONG_KEY_ACCOUNT)));
+    assert_eq!(bunker.svm.get_account(&bunker.owner.key_account()), before);
 
     Ok(())
 }
