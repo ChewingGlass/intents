@@ -10,7 +10,7 @@ import {
   type RelayedBunker,
   servedBunker,
 } from "@/devnet/bunker";
-import { type CreateKey, newCreateKey } from "@/devnet/create-key";
+import { type CreateKey, forgetCreateKey, keptCreateKey } from "@/devnet/create-key";
 import { describeUnknown, fail } from "@/devnet/errors";
 import { forgetKeyPair } from "@/devnet/kept-keys";
 import { mlDsa44KeyRegistered } from "@/devnet/ml-dsa-44-key-account";
@@ -64,7 +64,7 @@ async function bunkerToStart(
   const [owned] = await ownedBunkers(owner.address, owner.kind);
   if (owned !== undefined) return { served: await servedBunker(owned.bunker), createKey: null };
 
-  const createKey = await newCreateKey();
+  const createKey = await keptCreateKey(owner.address);
   const { bunker } = await bunkerAddresses({ createKey: createKey.address });
 
   return { served: await servedBunker(bunker), createKey };
@@ -85,26 +85,47 @@ export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promi
 
   hooks.onStep(1);
   const { served, createKey } = await bunkerToStart(owner);
-  const funded =
-    BigInt(await lamports(served.vault)) >= VAULT_MINIMUM_LAMPORTS
-      ? served
-      : await fundVault(owner, served, createKey, hooks);
+  if (createKey === null) {
+    await forgetCreateKey(owner.address);
 
-  hooks.onStep(2);
-  if (createKey === null || funded.opened) return { owner, bunker: funded };
+    return { owner, bunker: await fundOpenBunker(owner, served, hooks) };
+  }
 
-  return { owner, bunker: await openThroughRelay(owner, createKey) };
+  const opened = await openNewBunker(owner, served, createKey, hooks);
+  await forgetCreateKey(owner.address);
+
+  return { owner, bunker: await fundOpenBunker(owner, opened, hooks) };
 }
 
-/// The owner's wallet opens and funds the vault in one approval when it can. Otherwise the person
-/// funds the vault at the faucet, and the relay opens it.
-async function fundVault(
+/// Opens the bunker of `createKey` before anything is deposited: the vault's address shows only
+/// once the open has landed, because the key that signed the open could open the bunker for another
+/// owner. The owner's wallet opens and funds in one approval when it can, and otherwise the relay
+/// opens.
+async function openNewBunker(
   owner: OwnerSigner,
   bunker: RelayedBunker,
-  createKey: CreateKey | null,
+  createKey: CreateKey,
   hooks: SetupHooks
 ): Promise<RelayedBunker> {
   const fromWallet = await fundFromWallet(owner, bunker, createKey, hooks);
+  if (fromWallet.kind === "funded") return fromWallet.bunker;
+
+  hooks.onStep(2);
+  const current = await servedBunker(bunker.bunker);
+
+  return current.opened ? current : openThroughRelay(owner, createKey);
+}
+
+/// Funds the vault of a bunker that is open: from the owner's wallet when it can, and otherwise at
+/// the faucet.
+async function fundOpenBunker(
+  owner: OwnerSigner,
+  bunker: RelayedBunker,
+  hooks: SetupHooks
+): Promise<RelayedBunker> {
+  if (BigInt(await lamports(bunker.vault)) >= VAULT_MINIMUM_LAMPORTS) return bunker;
+
+  const fromWallet = await fundFromWallet(owner, bunker, null, hooks);
   if (fromWallet.kind === "funded") return fromWallet.bunker;
 
   hooks.onNeedsFunds({

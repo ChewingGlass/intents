@@ -69,13 +69,15 @@ export async function openThroughRelay(
   createKey: CreateKey
 ): Promise<RelayedBunker> {
   const { bunker, vault } = await bunkerAddresses({ createKey: createKey.address });
+  const { relay, ...before } = await servedBunker(bunker);
+  if (before.opened && before.walletRegistered) return { ...before, relay };
+
   const request = { createKey: createKey.address, owner: owner.address, feePayer: null };
   const asked = await serviceCall(() => service.createBunkerWallet({ ...request, open: null }));
   const open = await signedOpen(owner, createKey.address, vault, openTextOf(asked.openText));
   const answered = await serviceCall(() => service.createBunkerWallet({ ...request, open }));
   const transaction =
     answered.transaction ?? fail({ kind: "wallet", reason: "The relay sent no open to sign." });
-  const { relay } = await servedBunker(bunker);
   const reviewed = await reviewTransaction(fromBase64(transaction.messageBytes), {
     kind: "open",
     owner: owner.address,

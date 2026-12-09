@@ -7,7 +7,7 @@ import { base58, toBase64 } from "@sdp/intents-client/encoding";
 import { type MlDsa44PublicKey, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { openThroughRelay } from "@/devnet/bunker";
 import { service } from "@/devnet/config";
-import { newCreateKey } from "@/devnet/create-key";
+import { forgetCreateKey, keptCreateKey } from "@/devnet/create-key";
 import { fail } from "@/devnet/errors";
 import { mlDsa44KeyRegistered } from "@/devnet/ml-dsa-44-key-account";
 import { serviceCall } from "@/devnet/service-call";
@@ -36,7 +36,10 @@ export async function createPostQuantumBunker(
   if (signer.address !== owner || signer.kind !== OWNER_ML_DSA_44)
     fail({ kind: "wallet", reason: `${OWNER_WALLET_NAME} holds another key than this one.` });
 
-  return { owner: signer, bunker: await openThroughRelay(signer, await newCreateKey()) };
+  const bunker = await openThroughRelay(signer, await keptCreateKey(owner));
+  await forgetCreateKey(owner);
+
+  return { owner: signer, bunker };
 }
 
 /// The service answers a complete key account with no transaction, so a registration that the RPC
