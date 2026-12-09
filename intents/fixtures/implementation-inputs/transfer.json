@@ -1,0 +1,41 @@
+{
+  "spec": "sdp-intents@1.14",
+  "kind": "implementation",
+  "id": "chewing.glass/test.pool.transfer",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/token.transfer@^1.1",
+  "inputs": [
+    { "name": "pool", "type": "address", "optional": true, "labelKind": "pool", "from": "{reads.route.outputs.pool}" }
+  ],
+  "reads": {
+    "route": { "implementation": "chewing.glass/test.route.remote@^1", "inputs": { "mint": "{inputs.mint}", "amount": "{inputs.amount}" } }
+  },
+  "applies": [
+    { "value": "{inputs.mint}", "equals": "11111111111111111111111111111111" },
+    { "value": "{inputs.memo}", "present": false },
+    { "value": "{inputs.pool}", "present": true }
+  ],
+  "message": "transfer {inputs.amount} SOL from {inputs.from} to {inputs.to} through pool {inputs.pool}",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "from", "address": "{inputs.from}", "writable": true, "signer": true },
+      { "name": "to", "address": "{inputs.to}", "writable": true },
+      { "name": "pool", "address": "{inputs.pool}" }
+    ],
+    "instructions": [
+      {
+        "program": "11111111111111111111111111111111",
+        "accounts": ["from", "to", "pool"],
+        "data": [
+          { "value": "02000000", "encoding": "hex" },
+          { "value": "{inputs.amount}", "encoding": "u64le" }
+        ]
+      }
+    ]
+  },
+  "postConditions": [
+    { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } }
+  ]
+}

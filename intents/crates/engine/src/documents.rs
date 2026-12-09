@@ -425,4 +425,56 @@ mod tests {
 
         assert_eq!(bound.err(), Some(EngineError::WrongDocument));
     }
+
+    const POOL: &str = "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE";
+
+    /// The intent holds the pool after the interface's inputs, and the recipe reads it as an
+    /// account.
+    #[test]
+    fn binds_an_own_input_after_the_interface_inputs() {
+        let compiled = Compiled::with_own_input(&own_input_fixture("intent"));
+        let recipe = compiled.recipe().unwrap();
+        let mut chain = MapChain::default();
+        assert_eq!(recipe.schema().len(), Ok(6));
+
+        let resolved = resolve_with_fetches(recipe, &mut chain, &MapChain::default());
+        let instructions: Vec<_> = resolved.recipe.instructions(&chain).unwrap().map(Result::unwrap).collect();
+        let accounts = accounts_of(instructions.first().unwrap());
+        assert_eq!(accounts.get(2).map(|account| *account.address), Some(address(POOL)));
+    }
+
+    #[test]
+    fn refuses_an_absent_own_input_that_the_recipe_requires() {
+        let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
+
+        assert_eq!(Compiled::with_own_input(&intent).recipe().err(), Some(EngineError::AppliesFailed { applies: 2 }));
+    }
+
+    /// An intent compiled against a version without the pool holds one value too few.
+    #[test]
+    fn refuses_an_intent_without_the_own_inputs() {
+        let compiled = Compiled::with_own_input(&own_input_fixture("intent"));
+        let transfer = own_input_fixture("transfer");
+        let start = transfer.find("  \"inputs\": [").unwrap();
+        let end = transfer.find("  \"applies\"").unwrap();
+        let without_pool = [transfer.get(..start).unwrap(), transfer.get(end..).unwrap()]
+            .concat()
+            .replace("sdp-intents@1.14", "sdp-intents@1.8")
+            .replace(",\n    { \"value\": \"{inputs.pool}\", \"present\": true }", "")
+            .replace(" through pool {inputs.pool}", "")
+            .replace(",\n      { \"name\": \"pool\", \"address\": \"{inputs.pool}\" }", "")
+            .replace(r#"["from", "to", "pool"]"#, r#"["from", "to"]"#);
+        let intent = edit(&own_input_fixture("intent"), &format!(",\n    \"pool\": \"{POOL}\""), "");
+        let short = Compiled::compile(&without_pool, &intent);
+
+        let bound = crate::Recipe::parse(
+            &compiled.interface,
+            &compiled.implementation,
+            &short.intent,
+            Payers { fee: &Address([1; 32]), rent: &Address([1; 32]) },
+        );
+
+        assert_eq!(Intent::parse(&short.intent).unwrap().inputs().unwrap().len(), 5);
+        assert_eq!(bound.err(), Some(EngineError::WrongDocument));
+    }
 }
