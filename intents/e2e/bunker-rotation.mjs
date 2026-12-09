@@ -6,7 +6,8 @@
 //   node e2e/bunker-rotation.mjs [rpc]
 //
 // The rotation moves every lane, so a text that the old owner signed before it does not run. Each
-// owner's key account lists the bunkers that the owner holds.
+// owner's key account lists the bunkers that the owner holds. The vault's history checks each text
+// against the owner that the bunker had when the text ran.
 
 import {
   LOCAL_WALLET,
@@ -161,3 +162,11 @@ await landBunkerText(SERVICE, await signBunkerText(SERVICE, setOwner(ownerA, nul
 expect((await read()).owner === ownerA.address, "the bunker names A again");
 expect(await keyAccountLists(ownerA) && (await serviceFinds(ownerA)), "A's key account lists the bunker again");
 expect((await sends(ownerA)) === 1_000_000n, "A's new text runs");
+
+console.log("the vault's history checks each text against the owner of its time");
+const history = await call(SERVICE, `/v1/wallets/${bunker.vault}/history?limit=25`);
+const intents = history.transactions.flatMap((entry) => entry.intents ?? []);
+for (const intent of intents) console.log(`  ${intent.message?.split("\n")[0] ?? intent.error}: signed ${intent.signed}`);
+const verdicts = intents.map((intent) => intent.signed);
+expect(!verdicts.includes(false), "no landed text fails the signature of the owner of its time");
+expect(verdicts.filter((signed) => signed === true).length >= 5, "the transfers of A, B and the ML-DSA-44 owner and the rotation by A verify");

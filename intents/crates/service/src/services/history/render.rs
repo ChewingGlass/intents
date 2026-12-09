@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::bunker::{SignedForm, TextSignature, BUNKER_PROGRAM};
+use sdp_intents_client::bunker::{SignedForm, TextSignature};
 use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use sdp_intents_planner::{
     render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,
@@ -14,7 +14,7 @@ use sdp_intents_planner::{
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};
 use sdp_intents_spec::{Address, Intent};
 
-use super::bunker::{BunkerExecute, BunkerSigned};
+use super::bunker::{BunkerSigned, BunkerText};
 use crate::owner_signature::OwnerKey;
 use crate::registry::VersionChoice;
 use crate::ServiceError;
@@ -26,7 +26,7 @@ pub const MAX_RENDER_ROUNDS: usize = 6;
 /// A registry call that holds an intent, and the bunker's `execute` that made it.
 pub struct IntentCall<'d> {
     pub call: LandedCall<'d>,
-    pub bunker: Option<BunkerExecute>,
+    pub bunker: Option<BunkerText>,
 }
 
 /// A call of a page, and the position of the call whose owner's signature covers the labels that it
@@ -34,7 +34,7 @@ pub struct IntentCall<'d> {
 pub struct PageCall<'d> {
     pub call: LandedCall<'d>,
     labeled_by: usize,
-    bunker: Option<BunkerExecute>,
+    bunker: Option<BunkerText>,
 }
 
 /// The calls of each transaction, in order. A call that holds no labels takes those of the call in
@@ -119,7 +119,7 @@ pub async fn render_page(
         .collect();
     let bunkers: Vec<Option<BunkerSigned>> = calls
         .iter()
-        .map(|page| page.bunker.as_ref().and_then(|bunker| bunker.signed(&page.call, &accounts, cluster)))
+        .map(|page| page.bunker.as_ref().and_then(|text| text.signed(&page.call, &accounts, cluster)))
         .collect();
     let authorizations: Vec<Option<CallAuthorization<'_>>> = calls
         .iter()
@@ -231,13 +231,9 @@ pub(super) fn as_signed(
 }
 
 /// The version accounts and the publishers of every call, which every render and every intent's
-/// JSON reads.
+/// JSON reads, and the key account of each ML-DSA-44 owner of a bunker text.
 fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
-    let bunkers = calls.iter().filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.bunker));
-    let owner_keys = calls
-        .iter()
-        .filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.owner_key))
-        .filter(|owner_key| *owner_key != BUNKER_PROGRAM);
+    let owner_keys = calls.iter().filter_map(|page| page.bunker.as_ref()?.owner?.key_account());
     let mut addresses: Vec<Address> = calls
         .iter()
         .filter_map(|page| Intent::parse(page.call.intent()).ok())
@@ -250,7 +246,6 @@ fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
             ids.into_iter().flat_map(|(kind, id)| [version(kind, &id).address().ok(), Some(id.publisher)])
         })
         .flatten()
-        .chain(bunkers)
         .chain(owner_keys)
         .collect();
 

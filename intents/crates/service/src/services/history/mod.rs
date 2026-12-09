@@ -8,13 +8,18 @@
 //! check, prints the labels of the call in its transaction whose witness holds its intent. A
 //! transaction with no registry call is `other`.
 //!
+//! A bunker text verifies against the owner that the bunker had when the text ran (`owners.rs`).
+//!
 //! A page costs one `getSignaturesForAddress`, one `getTransaction` for each signature that the
 //! service has not read, at most [`READS_AT_ONCE`] at a time, and at most
-//! [`render::MAX_RENDER_ROUNDS`] reads of accounts through the cache. A landed transaction never
-//! changes, so the service keeps each entry that rendered whole and reads it once.
+//! [`render::MAX_RENDER_ROUNDS`] reads of accounts through the cache. A page with bunker texts also
+//! costs one uncached read of the bunkers and at most [`owners::MAX_OWNER_CALLS`] calls for their
+//! owners. A landed transaction never changes, so the service keeps each entry that rendered whole
+//! with known owners, and reads it once.
 
 mod bunker;
 mod landed;
+mod owners;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -30,7 +35,8 @@ use sdp_intents_chain::SignedEntry;
 use sdp_intents_client::json::from_base58;
 use sdp_intents_planner::{LandedCall, Name};
 
-use bunker::BunkerExecute;
+use bunker::{BunkerExecute, BunkerText};
+use owners::{BunkerTextAt, LandedAt, OwnerHistories};
 use render::IntentCall;
 use sdp_intents_spec::Address;
 
@@ -119,9 +125,11 @@ pub async fn history(service: &Service, address: &str, query: Option<&str>) -> R
 
     let unread: Vec<&SignedEntry> = signed.iter().filter(|entry| service.history.get(&key(entry)).is_none()).collect();
     let display_names = crate::labels::display_names(service, &page.lists).await?;
-    let read = read_entries(service, &wallet, &unread, &display_names).await?;
+    let read = read_entries(service, &wallet, &signed, &unread, &display_names).await?;
 
-    read.iter().filter(|read| complete(&read.json)).for_each(|read| service.history.keep(key(read.signed), &read.json));
+    read.iter()
+        .filter(|read| read.owners_known && complete(&read.json))
+        .for_each(|read| service.history.keep(key(read.signed), &read.json));
 
     let transactions: Vec<Value> = signed
         .iter()
@@ -136,39 +144,48 @@ pub async fn history(service: &Service, address: &str, query: Option<&str>) -> R
     Ok(json!({ "transactions": transactions, "next": next }))
 }
 
-/// A transaction that this request read, and its entry.
+/// A transaction that this request read, and its entry. `owners_known` tells whether history knew
+/// the owner of each bunker text in it.
 struct ReadEntry<'e> {
     signed: &'e SignedEntry,
     json: Value,
+    owners_known: bool,
 }
 
-/// The entry of each signature that RPC still holds, rendered.
+/// A transaction that RPC answered.
+struct Held<'e> {
+    signed: &'e SignedEntry,
+    answer: Value,
+}
+
+/// The entry of each signature that RPC still holds, rendered. `page` is every entry of the page,
+/// newest first.
 async fn read_entries<'e>(
     service: &Service,
     wallet: &Address,
+    page: &[SignedEntry],
     unread: &[&'e SignedEntry],
     display_names: &[Name],
 ) -> Result<Vec<ReadEntry<'e>>, ServiceError> {
-    let chain = &service.chain;
-    let signatures: Vec<String> = unread.iter().map(|entry| entry.signature.to_string()).collect();
-    let answers: Vec<_> = stream::iter(signatures)
-        .map(|signature| async move { chain.landed_with_meta(&signature).await })
-        .buffered(READS_AT_ONCE)
-        .collect()
-        .await;
-    let landed = unread
+    let held = held_transactions(service, unread).await?;
+    let landed: Vec<Landed<'_>> = held
         .iter()
-        .zip(answers)
-        .filter_map(|(signed, answer)| match answer {
-            Ok(Some(answer)) => Some(Ok(Landed { signed, read: LandedRead::read(&answer, wallet) })),
-            Ok(None) => None,
-            Err(error) => Some(Err(error)),
+        .map(|held| Landed {
+            signed: held.signed,
+            at: LandedAt::of(held.signed, page),
+            read: LandedRead::read(&held.answer, wallet),
         })
-        .collect::<Result<Vec<_>, _>>()?;
+        .collect();
 
-    let calls: Vec<Vec<Result<IntentCall<'_>, String>>> = landed.iter().map(Landed::intent_calls).collect();
-    let page = render::page_calls(&calls);
-    let mut rendered = render::render_page(&service.chain, &page, display_names, &service.cluster).await?.into_iter();
+    let known: HashMap<Signature, &Value> = held.iter().map(|held| (held.signed.signature, &held.answer)).collect();
+    let texts: Vec<BunkerTextAt> = landed.iter().flat_map(Landed::bunker_texts).collect();
+    let owners = OwnerHistories::read(&service.chain, page, &known, &texts).await?;
+
+    let calls: Vec<Vec<Result<IntentCall<'_>, String>>> =
+        landed.iter().map(|landed| landed.intent_calls(&owners)).collect();
+    let page_calls = render::page_calls(&calls);
+    let mut rendered =
+        render::render_page(&service.chain, &page_calls, display_names, &service.cluster).await?.into_iter();
 
     Ok(landed
         .iter()
@@ -181,29 +198,63 @@ async fn read_entries<'e>(
                     Err(reason) => json!({ "decodeError": reason }),
                 })
                 .collect();
+            let owners_known =
+                calls.iter().flatten().filter_map(|call| call.bunker.as_ref()).all(|text| text.owner.is_some());
 
-            ReadEntry { signed: landed.signed, json: entry_json(landed.signed, &landed.read, intents) }
+            ReadEntry { signed: landed.signed, json: entry_json(landed.signed, &landed.read, intents), owners_known }
         })
         .collect())
+}
+
+/// The transaction of each signature that RPC still holds, at most [`READS_AT_ONCE`] reads at a time.
+async fn held_transactions<'e>(service: &Service, unread: &[&'e SignedEntry]) -> Result<Vec<Held<'e>>, ServiceError> {
+    let chain = &service.chain;
+    let signatures: Vec<String> = unread.iter().map(|entry| entry.signature.to_string()).collect();
+    let answers: Vec<_> = stream::iter(signatures)
+        .map(|signature| async move { chain.landed_with_meta(&signature).await })
+        .buffered(READS_AT_ONCE)
+        .collect()
+        .await;
+
+    Ok(unread
+        .iter()
+        .zip(answers)
+        .filter_map(|(signed, answer)| answer.transpose().map(|answer| answer.map(|answer| Held { signed, answer })))
+        .collect::<Result<Vec<_>, _>>()?)
 }
 
 /// A transaction that RPC answered, and what the service read of it.
 struct Landed<'e> {
     signed: &'e SignedEntry,
+    at: LandedAt,
     read: Result<LandedRead, String>,
 }
 
 impl Landed<'_> {
-    /// Each registry call that holds an intent, or why one does not decode, with the bunker's
-    /// `execute` that made it.
-    fn intent_calls(&self) -> Vec<Result<IntentCall<'_>, String>> {
-        let calls = self.read.as_ref().map(|read| read.calls.as_slice()).unwrap_or_default();
+    fn registry_calls(&self) -> &[landed::RegistryCall] {
+        self.read.as_ref().map(|read| read.calls.as_slice()).unwrap_or_default()
+    }
 
-        calls
+    /// The bunker of each execute that made a registry call.
+    fn bunker_texts(&self) -> impl Iterator<Item = BunkerTextAt> + '_ {
+        self.registry_calls()
+            .iter()
+            .filter_map(|call| call.parent.as_ref().and_then(BunkerExecute::parse))
+            .map(|execute| BunkerTextAt { bunker: execute.bunker, slot: self.at.slot })
+    }
+
+    /// Each registry call that holds an intent, or why one does not decode, with the bunker's
+    /// `execute` that made it and the bunker's owner when it ran.
+    fn intent_calls(&self, owners: &OwnerHistories) -> Vec<Result<IntentCall<'_>, String>> {
+        self.registry_calls()
             .iter()
             .filter_map(|call| {
                 let parsed = LandedCall::parse(&call.data, &call.accounts).map_err(|error| error.to_string());
-                let bunker = call.parent.as_ref().and_then(BunkerExecute::parse);
+                let bunker = call
+                    .parent
+                    .as_ref()
+                    .and_then(BunkerExecute::parse)
+                    .map(|execute| BunkerText { owner: owners.owner_at(&execute.bunker, &self.at), execute });
 
                 parsed.map(|landed| landed.map(|landed| IntentCall { call: landed, bunker })).transpose()
             })
