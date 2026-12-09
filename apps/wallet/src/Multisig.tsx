@@ -88,7 +88,7 @@ export function MultisigPage(props: Props) {
           <Card.Value>
             {multisig.threshold} of {multisig.members.length}
           </Card.Value>
-          <Card.Description>Members vote from their own wallets</Card.Description>
+          <Members multisig={multisig} wallet={props.wallet} />
         </Card.Root>
         <Card.Root size="sm">
           <Card.Description>Open proposals</Card.Description>
@@ -116,7 +116,6 @@ export function MultisigPage(props: Props) {
         <Proposals multisig={multisig} context={context} onStart={setStarted} />
         <div className="flex min-w-0 flex-col gap-xl">
           <Holdings holdings={multisig.holdings} title="Vault" />
-          <Members multisig={multisig} wallet={props.wallet} />
           <ActivityList
             vault={multisig.vault}
             activity={[]}
@@ -244,33 +243,28 @@ function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold
 
 function Members({ multisig, wallet }: { multisig: MultisigAccount; wallet: WalletState }) {
   return (
-    <section className="flex flex-col gap-xs" aria-labelledby="members">
-      <h2 id="members" className="type-heading-xs text-strong">
-        Members
-      </h2>
-      <List.Root aria-label="Members">
-        {multisig.members.map((address) => {
-          const name = shownName(address, wallet);
-          const booked = name.kind === "book";
-          return (
-            <List.Item key={address}>
-              <List.Media>
-                <Avatar.Root size="md" color="sky" variant="strong">
-                  <Avatar.Fallback>{nameText(name).slice(0, 1).toUpperCase()}</Avatar.Fallback>
-                </Avatar.Root>
-              </List.Media>
-              <List.Content>
-                <List.Title className="wrap-anywhere">
-                  {booked ? nameText(name) : <Address value={address} />}
-                </List.Title>
-                <List.Description>
-                  {booked ? <Address value={address} size="xs" /> : "Not in your contacts"}
-                </List.Description>
-              </List.Content>
-            </List.Item>
-          );
-        })}
-      </List.Root>
-    </section>
+    <List.Root aria-label="Members">
+      {multisig.members.map((address) => {
+        const name = shownName(address, wallet);
+        const booked = name.kind === "book";
+        return (
+          <List.Item key={address}>
+            <List.Media>
+              <Avatar.Root size="sm" color="sky" variant="strong">
+                <Avatar.Fallback>{nameText(name).slice(0, 1).toUpperCase()}</Avatar.Fallback>
+              </Avatar.Root>
+            </List.Media>
+            <List.Content>
+              <List.Title className="wrap-anywhere">
+                {booked ? nameText(name) : <Address value={address} />}
+              </List.Title>
+              <List.Description>
+                {booked ? <Address value={address} size="xs" /> : "Not in your contacts"}
+              </List.Description>
+            </List.Content>
+          </List.Item>
+        );
+      })}
+    </List.Root>
   );
 }
