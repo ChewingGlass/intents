@@ -25,10 +25,12 @@ const parseSegment = (segment: string): number => {
 
 /** A path of hardened indexes only. `DerivationPath.parse` is the only constructor. */
 export class DerivationPath {
-  private constructor(
-    /** Each index without the hardened offset. */
-    readonly hardenedIndexes: readonly number[]
-  ) {}
+  /** Each index without the hardened offset. */
+  readonly hardenedIndexes: readonly number[];
+
+  private constructor(hardenedIndexes: readonly number[]) {
+    this.hardenedIndexes = hardenedIndexes;
+  }
 
   /** Parses `m/44'/501'/0'/0'`. A segment ends with `'`, `h` or `H`. */
   static parse(text: string): DerivationPath {
