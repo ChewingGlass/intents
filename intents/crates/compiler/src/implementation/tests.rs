@@ -157,7 +157,7 @@ fn compiles_the_token_2022_builder_call() {
     assert_eq!(implementation.recipe(), Ok(RecipeKind::Program));
     assert_eq!(implementation.instruction_accounts(call).unwrap(), &[0, 1, 2, 3, 4]);
     assert_eq!(implementation.instruction_segments(call).unwrap().len(), 4);
-    assert_eq!(implementation.post_conditions().unwrap().len(), 1);
+    assert_eq!(implementation.post_conditions().unwrap().len(), 2);
 }
 
 /// A builder call can pass the builder's bumps, in borsh. No other place can name them.
