@@ -2,9 +2,9 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/stakeProgram.delegate",
-  "version": "1.0.5",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.delegate@^1.3",
+  "implements": "chewing.glass/stake.delegate@^2",
   "annotations": {
     "builder": "The address is a placeholder until stake-builder is deployed."
   },
