@@ -24,10 +24,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { describeUnknown } from "@/devnet/errors";
 import type { Owner } from "@/devnet/owner";
+import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
 import { type Funding, SETUP_STEPS, type Session, startSession } from "@/devnet/session";
 import { enableTestKey, isTestKeyWallet, registerKeptTestKey } from "@/devnet/test-key";
 import { ownerOf, walletClient } from "@/devnet/wallets";
+import { Onboarding } from "@/onboarding/Onboarding";
+import { registerKeptOwnerWallet } from "@/onboarding/owner-key";
 import { TextBox } from "./SignedText";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
@@ -116,12 +119,17 @@ function useSetup(onDone: (session: Session) => void) {
 
 export function Connect({ onDone }: { onDone: (session: Session) => void }) {
   const state = useWalletState();
-  const wallets = state.wallets.filter((wallet) => wallet.features.includes("solana:signMessage"));
+  const wallets = state.wallets.filter(
+    (wallet) =>
+      wallet.features.includes("solana:signMessage") || wallet.features.includes(SIGN_OWNER_TEXT)
+  );
   const { setup, step, funding, retry } = useSetup(onDone);
+  const [onboarding, setOnboarding] = useState(false);
   const warmingUp = state.status === "pending" || state.status === "reconnecting";
 
   useEffect(() => {
     void registerKeptTestKey().catch(() => null);
+    void registerKeptOwnerWallet().catch(() => null);
   }, []);
 
   // A wallet that the plugin reconnected on load opens the session with no click.
@@ -130,6 +138,8 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
       setup.mutate(ownerOf(state.connected));
     }
   }, [state.status, state.connected, setup.isIdle, setup.mutate]);
+
+  if (onboarding) return <Onboarding onClose={() => setOnboarding(false)} />;
 
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-lg flex-col gap-3xl py-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] lg:max-w-(--container-lg)">
@@ -159,7 +169,11 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               <Spinner aria-hidden /> Reconnecting your wallet…
             </p>
           ) : setup.isIdle ? (
-            <WalletChoices wallets={wallets} onChoose={setup.mutate} />
+            <WalletChoices
+              wallets={wallets}
+              onChoose={setup.mutate}
+              onOnboard={() => setOnboarding(true)}
+            />
           ) : (
             <SetupProgress
               step={step}
@@ -196,6 +210,21 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
 /// One button that lists the wallets the browser registers, as Solana dapps do. A browser with none
 /// can still try the page with a key that the page makes.
 function WalletChoices(props: {
+  wallets: readonly UiWallet[];
+  onChoose: (wallet: UiWallet | "test") => void;
+  onOnboard: () => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-xs">
+      <WalletMenu wallets={props.wallets} onChoose={props.onChoose} />
+      <Button variant="ghost" size="lg" onClick={props.onOnboard}>
+        Create a post-quantum key
+      </Button>
+    </div>
+  );
+}
+
+function WalletMenu(props: {
   wallets: readonly UiWallet[];
   onChoose: (wallet: UiWallet | "test") => void;
 }) {
