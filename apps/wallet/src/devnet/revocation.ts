@@ -3,8 +3,8 @@ import type { ScopeMode } from "@sdp/intents-client/service";
 import { z } from "zod";
 
 import { BUNKER_PROGRAM } from "@/data";
-import { epochNonce, readBunkerState } from "@/devnet/bunker-state";
-import { hash, utf8 } from "@/devnet/bytes";
+import { epochNonce, nextEpoch, OWNER_ED25519, readBunkerState } from "@/devnet/bunker-state";
+import { hash, u32le, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
 import { landedTransaction } from "@/devnet/rpc";
 
@@ -52,13 +52,24 @@ function unconfirmed(signature: string, reason: string): never {
   return fail({ kind: "transaction", signature, reason });
 }
 
-/// A cancel with no lane: the discriminator, `None`, the owner's envelope, then the signature.
-function cancelsEveryLane(data: Uint8Array): boolean {
+/// The owner kind, the signature's `u32` length, then the signature, which end an owner call's data.
+function ownerSignatureTail(signature: Uint8Array): Uint8Array {
+  return Uint8Array.from([OWNER_ED25519, ...u32le(signature.length), ...signature]);
+}
+
+function endsWith(data: Uint8Array, tail: Uint8Array): boolean {
+  const start = data.length - tail.length;
+
+  return start >= 0 && tail.every((byte, index) => data[start + index] === byte);
+}
+
+/// A cancel with no lane: the discriminator, `None`, the owner's envelope, then `tail`.
+function cancelsEveryLane(data: Uint8Array, tail: Uint8Array): boolean {
   if (data.length < 13 || data[8] !== 0) return false;
 
   const envelope = new DataView(data.buffer, data.byteOffset, data.byteLength).getUint32(9, true);
 
-  return data.length === 13 + envelope + 64;
+  return data.length === 13 + envelope + tail.length;
 }
 
 export async function checkRevocationNonce(epoch: Uint8Array, nonce: string): Promise<void> {
@@ -71,7 +82,7 @@ export async function checkRevocationNonce(epoch: Uint8Array, nonce: string): Pr
 
 async function revocationSlot(receipt: SubmittedRevocation): Promise<number> {
   const discriminator = (await hash(utf8(`global:${receipt.operation.kind}`))).subarray(0, 8);
-  const signature = fromBase58(receipt.ownerSignature);
+  const tail = ownerSignatureTail(fromBase58(receipt.ownerSignature));
   const landed = await landedTransaction(receipt.signature, "json", "finalized", Landed);
   if (landed.meta.err !== null)
     return unconfirmed(receipt.signature, "Devnet rejected the revocation transaction.");
@@ -93,9 +104,8 @@ async function revocationSlot(receipt: SubmittedRevocation): Promise<number> {
     const data = fromBase58(instruction.data);
     return (
       discriminator.every((byte, index) => data[index] === byte) &&
-      (receipt.operation.kind === "scope" || cancelsEveryLane(data)) &&
-      signature.length === 64 &&
-      signature.every((byte, index) => data[data.length - 64 + index] === byte)
+      (receipt.operation.kind === "scope" || cancelsEveryLane(data, tail)) &&
+      endsWith(data, tail)
     );
   });
 
@@ -110,11 +120,7 @@ async function revocationSlot(receipt: SubmittedRevocation): Promise<number> {
 
 export async function confirmRevocation(receipt: SubmittedRevocation): Promise<string> {
   const slot = await revocationSlot(receipt);
-  const nonce = fromBase58(receipt.nonce);
-  const signature = fromBase58(receipt.ownerSignature);
-  const expected = await hash(
-    Uint8Array.from([...utf8("sdp-bunker/epoch"), ...nonce, ...signature])
-  );
+  const expected = await nextEpoch(fromBase58(receipt.nonce), fromBase58(receipt.ownerSignature));
   const state = await readBunkerState(receipt.owner, slot);
 
   if (!expected.every((byte, index) => state.epoch[index] === byte))
