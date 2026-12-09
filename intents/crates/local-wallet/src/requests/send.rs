@@ -1,4 +1,5 @@
 use base64::Engine as _;
+use sdp_intents_client::bunker::{Ed25519, OwnerScheme, OwnerSignatureBuf};
 use sdp_intents_client::relay::ApprovedText;
 use sdp_intents_planner::ProviderSignature;
 use sdp_intents_spec::Address;
@@ -84,8 +85,13 @@ fn allowed_signers<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<
 
 fn bunker_text<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<ApprovedText>, D::Error> {
     Option::<BunkerText>::deserialize(deserializer)?
-        .map(|text| Ok(ApprovedText { owner: text.owner, signature: signature(&text.signature)? }))
+        .map(|text| Ok(ApprovedText { owner: text.owner, signature: owner_signature(&text.signature)? }))
         .transpose()
+}
+
+/// The owner's signature as a request names it: the base58 bytes of an Ed25519 owner's signature.
+fn owner_signature<E: serde::de::Error>(text: &str) -> Result<OwnerSignatureBuf, E> {
+    bs58::decode(text).into_vec().map(|bytes| OwnerSignatureBuf::new(Ed25519::KIND, bytes)).map_err(E::custom)
 }
 
 fn signature<E: serde::de::Error>(text: &str) -> Result<[u8; 64], E> {

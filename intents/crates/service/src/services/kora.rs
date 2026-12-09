@@ -292,7 +292,7 @@ pub(crate) async fn submit_owner_call(
     service: &crate::Service,
     message: &WireMessage,
     call: &BunkerCall,
-    signature: &bunker::OwnerSignature<'_>,
+    signature: &bunker::TextSignature<'_>,
     written: Vec<Address>,
 ) -> Result<String, ServiceError> {
     let relay = service.bunker_relay.as_ref().ok_or_else(|| refused("local-kora is unavailable"))?;
@@ -407,12 +407,12 @@ mod tests {
     }
 
     /// A paid execute's data: the payment, an empty invocation, the start, the lane and the nonce,
-    /// then the owner's empty envelope and signature that end it.
+    /// then the owner's empty envelope, the owner kind and the signature that end it.
     fn paid(amount: u64) -> Vec<u8> {
         let stated = [&[0; 4][..], &[0; 8], &[0], &[0; 32]].concat();
         let discriminator = instruction_discriminator("execute_compact_with_fee");
 
-        [&discriminator[..], &amount.to_le_bytes(), &stated, &[0; 4], &[7; 64]].concat()
+        [&discriminator[..], &amount.to_le_bytes(), &stated, &[0; 4], &[0], &[64, 0, 0, 0], &[7; 64]].concat()
     }
 
     fn transaction() -> Transaction {

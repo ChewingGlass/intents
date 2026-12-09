@@ -541,7 +541,7 @@ fn send_signed(
     let signed = BunkerCall { text: text.to_owned(), ..call.clone() };
     let transaction = bunker_call::signed_transaction(
         &signed,
-        &bunker_call::OwnerSignature::of_text(signature),
+        &bunker_call::TextSignature::ed25519_text(&signature),
         &spec_address(&relayer.pubkey()),
     )
     .map_err(failure)?;

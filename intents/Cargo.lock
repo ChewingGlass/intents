@@ -953,6 +953,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "brine-ed25519"
+version = "0.10.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e8c4758234fcd0ca0c93ac17b91fcaa3074956c2cb67ca7fcd6cdff5b0ed1be8"
+dependencies = [
+ "curve25519-dalek",
+ "sha2 0.10.9",
+ "solana-address 2.7.0",
+ "solana-define-syscall 5.4.0",
+ "solana-program-error",
+]
+
+[[package]]
 name = "brotli"
 version = "9.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4146,6 +4159,7 @@ version = "0.1.0"
 dependencies = [
  "bytemuck",
  "proptest",
+ "sdp-intents-owner-schemes",
  "sdp-intents-render",
  "sdp-intents-spec",
  "solana-sha256-hasher 3.1.0",
@@ -4194,6 +4208,7 @@ dependencies = [
  "sdp-intents-bunker-wire",
  "sdp-intents-compiler",
  "sdp-intents-engine",
+ "sdp-intents-owner-schemes",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-render",
@@ -4324,6 +4339,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdp-intents-owner-schemes"
+version = "0.1.0"
+dependencies = [
+ "brine-ed25519",
+ "solana-address 2.7.0",
+]
+
+[[package]]
 name = "sdp-intents-planner"
 version = "0.1.0"
 dependencies = [
@@ -4334,6 +4357,7 @@ dependencies = [
  "sdp-intents-compiler",
  "sdp-intents-engine",
  "sdp-intents-guards",
+ "sdp-intents-owner-schemes",
  "sdp-intents-registry-client",
  "sdp-intents-render",
  "sdp-intents-spec",

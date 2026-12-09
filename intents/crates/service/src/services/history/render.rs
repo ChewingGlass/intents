@@ -5,7 +5,7 @@
 use serde_json::{json, Value};
 
 use sdp_intents_chain::{CachedRpc, Freshness};
-use sdp_intents_client::bunker::SignedForm;
+use sdp_intents_client::bunker::{Ed25519, SignedForm};
 use sdp_intents_compiler::{decompile_intent, IntentDocumentBytes, Organizations};
 use sdp_intents_planner::{
     render_landed_call, render_legacy_landed_call, AccountMap, CallAuthorization, LandedCall, LandedCallStep, Name,
@@ -275,13 +275,14 @@ impl SignedText {
     pub(super) fn of(part: &str, authorization: Option<&CallAuthorization<'_>>) -> Self {
         let Some(authorization) = authorization else { return Self { text: part.to_owned(), verified: None } };
         let content = [part.as_bytes(), authorization.suffix];
-        let signature = solana_signature::Signature::from(authorization.signature);
         let message = SignedForm::parse(authorization.envelope)
             .and_then(|form| form.preamble(&authorization.owner.0, &content))
             .map(|preamble| preamble.message(&content));
+        let verifies =
+            |message: Vec<u8>| authorization.signature.verify::<Ed25519>(&authorization.owner.0, &[&message]).is_ok();
 
         Self {
-            verified: Some(message.is_ok_and(|message| signature.verify(&authorization.owner.0, &message))),
+            verified: Some(message.is_ok_and(verifies)),
             text: String::from_utf8_lossy(&content.concat()).into_owned(),
         }
     }

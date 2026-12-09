@@ -35,6 +35,7 @@ use crate::text;
 pub use sdp_intents_bunker_text::offchain;
 pub use sdp_intents_bunker_text::offchain::{EnvelopeError, SignedForm};
 pub use sdp_intents_bunker_text::RelayFee;
+pub use sdp_intents_owner_schemes::{Ed25519, OwnerScheme, OwnerSignature, OwnerSignatureBuf};
 use sdp_intents_registry_client::{account_discriminator, borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};
 
@@ -285,14 +286,27 @@ fn payment_accounts(
 
 /// The owner's signature of a call's text, and the form in which the owner's wallet signed it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct OwnerSignature<'a> {
-    pub signature: [u8; 64],
+pub struct TextSignature<'a> {
+    pub signature: OwnerSignature<'a>,
     pub form: SignedForm<'a>,
 }
 
-impl OwnerSignature<'_> {
-    pub fn of_text(signature: [u8; 64]) -> Self {
+/// The zero Ed25519 signature that stands in for the owner's signature before the owner signs.
+const UNSIGNED_ED25519: [u8; Ed25519::SIGNATURE_LEN] = [0; Ed25519::SIGNATURE_LEN];
+
+impl<'a> TextSignature<'a> {
+    pub fn of_text(signature: OwnerSignature<'a>) -> Self {
         Self { signature, form: SignedForm::Text }
+    }
+
+    /// An Ed25519 owner's signature of the raw text.
+    pub fn ed25519_text(signature: &'a [u8; Ed25519::SIGNATURE_LEN]) -> Self {
+        Self::of_text(OwnerSignature::new(Ed25519::KIND, signature))
+    }
+
+    /// A zero Ed25519 signature of the raw text, in place of the owner's signature.
+    pub fn unsigned() -> TextSignature<'static> {
+        TextSignature::ed25519_text(&UNSIGNED_ED25519)
     }
 
     /// The bytes that `owner` signed for `text`, once the form is checked against the text.
@@ -301,13 +315,19 @@ impl OwnerSignature<'_> {
 
         Ok(self.form.preamble(&owner.0, &content)?.message(&content))
     }
+
+    /// The bytes that end an owner call's data: the envelope, the owner kind, then the signature,
+    /// each slice after its `u32` length.
+    pub fn tail(&self) -> Result<Vec<u8>, String> {
+        Ok([vec_bytes(self.form.wire())?, vec![self.signature.kind()], vec_bytes(self.signature.bytes())?].concat())
+    }
 }
 
 /// The transaction carries the signature, its envelope, and the compact invocation.
 /// Each key that signs is the fee payer or one of the call's new signers.
 pub fn signed_transaction(
     call: &BunkerCall,
-    owner: &OwnerSignature<'_>,
+    owner: &TextSignature<'_>,
     fee_payer: &Address,
 ) -> Result<Transaction, String> {
     let (execute, before) = call.instructions.split_last().ok_or("the bunker call contains no instruction")?;
@@ -321,7 +341,7 @@ pub fn signed_transaction(
         return Err("the call's signers are not the fee payer and its new signers".to_owned());
     }
 
-    let data = [&execute.data[..], &vec_bytes(owner.form.wire())?, &owner.signature].concat();
+    let data = [&execute.data[..], &owner.tail()?].concat();
     let execute = Instruction { data, ..execute.clone() };
 
     Ok(Transaction {

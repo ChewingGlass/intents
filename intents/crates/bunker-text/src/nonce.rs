@@ -2,8 +2,10 @@
 //! one lane's nonce, which hashes the lane and the epoch, so texts on different lanes land in any
 //! order. A text that runs moves its lane, and a cancel of every text moves the epoch, which moves
 //! every lane's nonce at once. A text that changes the vault's own book also moves every lane. Each
-//! next value hashes the nonce with the owner's signature, so a moved nonce never comes back.
+//! next value hashes the nonce with the hash of the owner's signature, so a moved nonce never comes
+//! back. The rule is the same for every owner kind.
 
+use sdp_intents_owner_schemes::OwnerSignature;
 use sdp_intents_render::base58;
 use sdp_intents_spec::Address;
 
@@ -96,6 +98,16 @@ impl Lane {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct BadLane;
 
+/// The SHA-256 of the bytes of the owner's signature that moves a nonce.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SignatureHash([u8; 32]);
+
+impl SignatureHash {
+    pub fn of(signature: OwnerSignature<'_>) -> Self {
+        Self(hash(&[signature.bytes()]))
+    }
+}
+
 /// The nonce that a text on `lane` names: `Nonce: <lane>-<value>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LaneNonce {
@@ -109,8 +121,8 @@ impl LaneNonce {
     }
 
     /// The lane's value after the text that names this nonce runs, or after a cancel of the lane.
-    pub fn next(&self, signature: &[u8; 64]) -> [u8; 32] {
-        hash(&[NEXT_LANE_TAG, &self.value, signature])
+    pub fn next(&self, signature: &SignatureHash) -> [u8; 32] {
+        hash(&[NEXT_LANE_TAG, &self.value, &signature.0])
     }
 }
 
@@ -124,8 +136,8 @@ impl EpochNonce {
     }
 
     /// The epoch after the settings change or the cancel that names this nonce.
-    pub fn next(&self, signature: &[u8; 64]) -> [u8; 32] {
-        hash(&[NEXT_EPOCH_TAG, &self.0, signature])
+    pub fn next(&self, signature: &SignatureHash) -> [u8; 32] {
+        hash(&[NEXT_EPOCH_TAG, &self.0, &signature.0])
     }
 }
 
@@ -156,7 +168,7 @@ impl BunkerNonces {
 
     /// The lanes after the text that `signature` signs changes the vault's own book. Each lane moves
     /// past the nonce that it holds, and the epoch stays.
-    pub fn lanes_after_book_change(&self, signature: &[u8; 64]) -> [[u8; 32]; LANES] {
+    pub fn lanes_after_book_change(&self, signature: &SignatureHash) -> [[u8; 32]; LANES] {
         Lane::ALL.map(|lane| self.lane_nonce(lane).next(signature))
     }
 }
@@ -173,6 +185,10 @@ mod tests {
 
     const BUNKER: Address = Address([5; 32]);
 
+    fn signed() -> SignatureHash {
+        SignatureHash::of(OwnerSignature::new(0, &[9; 64]))
+    }
+
     #[test]
     fn a_lane_is_0_to_7() {
         assert_eq!(Lane::try_from(7).map(Lane::get), Ok(7));
@@ -185,7 +201,7 @@ mod tests {
         let [zero, one] = [0, 1].map(|lane| Lane::try_from(lane).unwrap());
         let before = [nonces.lane_nonce(zero), nonces.lane_nonce(one)];
 
-        *zero.entry_mut(&mut nonces.lanes) = before[0].next(&[9; 64]);
+        *zero.entry_mut(&mut nonces.lanes) = before[0].next(&signed());
 
         assert_ne!(nonces.lane_nonce(zero), before[0]);
         assert_eq!(nonces.lane_nonce(one), before[1]);
@@ -197,7 +213,7 @@ mod tests {
         let lanes = Lane::ALL;
         let before: Vec<LaneNonce> = lanes.iter().map(|lane| nonces.lane_nonce(*lane)).collect();
 
-        nonces.epoch = nonces.epoch_nonce().next(&[9; 64]);
+        nonces.epoch = nonces.epoch_nonce().next(&signed());
 
         assert!(lanes.iter().zip(&before).all(|(lane, old)| nonces.lane_nonce(*lane) != *old));
     }
@@ -205,11 +221,11 @@ mod tests {
     #[test]
     fn a_book_change_moves_every_lane_and_keeps_the_epoch() {
         let nonces = BunkerNonces::opened(&BUNKER, &[1; 32]);
-        let moved = BunkerNonces { lanes: nonces.lanes_after_book_change(&[9; 64]), ..nonces };
+        let moved = BunkerNonces { lanes: nonces.lanes_after_book_change(&signed()), ..nonces };
 
         assert_eq!(moved.epoch, nonces.epoch);
         assert!(Lane::ALL.iter().all(|lane| moved.lane_nonce(*lane) != nonces.lane_nonce(*lane)));
-        assert_eq!(*Lane::L3.entry(&moved.lanes), nonces.lane_nonce(Lane::L3).next(&[9; 64]));
+        assert_eq!(*Lane::L3.entry(&moved.lanes), nonces.lane_nonce(Lane::L3).next(&signed()));
     }
 
     #[test]
@@ -230,6 +246,15 @@ mod tests {
             BunkerNonces::opened(&BUNKER, &[1; 32]).lane_nonce(lane),
             BunkerNonces::opened(&BUNKER, &[2; 32]).lane_nonce(lane)
         );
+    }
+
+    #[test]
+    fn the_next_nonce_hashes_the_hash_of_the_signature() {
+        let nonce = LaneNonce { lane: Lane::L0, value: [3; 32] };
+        let signature = hash(&[&[9; 64]]);
+
+        assert_eq!(nonce.next(&signed()), hash(&[NEXT_LANE_TAG, &[3; 32], &signature]));
+        assert_eq!(EpochNonce([3; 32]).next(&signed()), hash(&[NEXT_EPOCH_TAG, &[3; 32], &signature]));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use sdp_intents_check_call::bunker::{self, BunkerCall, EpochNonce, MessageAge, Settings, BUNKER_PROGRAM};
+use sdp_intents_check_call::bunker::{self, BunkerCall, EpochNonce, MessageAge, OwnerScheme, Settings, BUNKER_PROGRAM};
 use sdp_intents_message::WireMessage;
 use sdp_intents_planner::Transaction;
 use serde_json::{json, Value};
@@ -74,15 +74,12 @@ fn signed_settings(
 
     let nonces = bunker::nonces(&account.data).ok_or("the bunker's nonces are invalid")?;
     let call = settings(state, request, nonces.epoch_nonce())?;
-    let mut signature = [0; 64];
-    if bs58::decode(text(request, "signature")?).onto(&mut signature).map_err(error)? != signature.len() {
-        return Err("the settings signature has another length".to_owned());
-    }
-
+    let signature = bs58::decode(text(request, "signature")?).into_vec().map_err(error)?;
+    let signature = bunker::OwnerSignature::new(bunker::Ed25519::KIND, &signature);
     let envelope = bunker::envelope_from_json(request.get("signedForm"))?;
     let form = bunker::SignedForm::parse(&envelope).map_err(error)?;
 
-    bunker::signed_transaction(&call, &bunker::OwnerSignature { signature, form }, fee_payer)
+    bunker::signed_transaction(&call, &bunker::TextSignature { signature, form }, fee_payer)
 }
 
 pub(crate) fn settings(state: &ReviewState<'_>, request: &Value, nonce: EpochNonce) -> Result<BunkerCall, String> {

@@ -15,6 +15,7 @@ serde_json.workspace = true
 sdp-intents-registry-client.workspace = true
 sdp-intents-bunker-text.workspace = true
 sdp-intents-bunker-wire = { path = "../bunker-wire" }
+sdp-intents-owner-schemes.workspace = true
 sdp-intents-render.workspace = true
 sdp-intents-spec.workspace = true
 solana-address = { workspace = true, features = ["curve25519", "decode"] }

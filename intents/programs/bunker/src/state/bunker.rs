@@ -1,9 +1,10 @@
 use anchor_lang::accounts::Slab;
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{
-    BunkerNonces, Lane, ScopeEntry, ScopeMode, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET,
-    BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES, SCOPE_ENTRY_LEN,
+    BunkerNonces, Lane, ScopeEntry, ScopeMode, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
+    BUNKER_LANES_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES, SCOPE_ENTRY_LEN,
 };
+use sdp_intents_owner_schemes::{Ed25519, OwnerKind, OwnerScheme};
 
 use crate::BunkerError;
 
@@ -12,7 +13,7 @@ pub const VAULT_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_VAULT_SEED;
 pub const BUNKER_VERSION: u8 = 2;
 /// `owner` is an Ed25519 key. A later kind can name a post-quantum key by its hash, and the bunker
 /// verifies a text by the kind that it records.
-pub const OWNER_ED25519: u8 = 0;
+pub const OWNER_ED25519: u8 = Ed25519::KIND;
 
 /// A bunker's account: this header, then its scope's entries sorted by key.
 pub type Bunker = Slab<BunkerV2, ScopeEntry>;
@@ -72,8 +73,13 @@ impl BunkerV2 {
 
     /// Moves every lane past its nonce after the text that `signature` signs changes the vault's
     /// own book. No other text signed before the change can then run.
-    pub fn move_every_lane(&mut self, signature: &[u8; 64]) {
+    pub fn move_every_lane(&mut self, signature: &SignatureHash) {
         self.lanes = self.nonces().lanes_after_book_change(signature);
+    }
+
+    /// The scheme that verifies the owner's signatures.
+    pub fn owner_kind(&self) -> Result<OwnerKind> {
+        OwnerKind::try_from(self.owner_kind).map_err(|_| BunkerError::WrongVersion.into())
     }
 
     pub fn scope_mode(&self) -> Result<ScopeMode> {

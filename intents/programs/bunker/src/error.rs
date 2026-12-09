@@ -6,7 +6,7 @@ pub enum BunkerError {
     WrongAccount,
     #[msg("The instruction data does not parse")]
     BadData,
-    #[msg("The signature is not the owner's Ed25519 signature of the text")]
+    #[msg("The signature is not the owner's signature of the text")]
     WrongSignature,
     #[msg("The message is expired, starts in the future, or exceeds the wallet's maximum message lifetime")]
     InvalidWindow,
@@ -30,4 +30,6 @@ pub enum BunkerError {
     NoScopeChange,
     #[msg("The off-chain message header is not one that the spec defines, does not name the owner, or does not fit the text")]
     BadEnvelope,
+    #[msg("The signature names another owner kind than the bunker records")]
+    WrongOwnerKind,
 }

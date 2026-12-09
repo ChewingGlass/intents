@@ -9,6 +9,7 @@ rust-version.workspace = true
 
 [dependencies]
 bytemuck.workspace = true
+sdp-intents-owner-schemes = { path = "../owner-schemes" }
 sdp-intents-render = { path = "../render" }
 sdp-intents-spec = { path = "../spec" }
 

@@ -118,7 +118,7 @@ fn measure_bunker_send() {
     let signature: [u8; 64] = owner.sign_message(call.text.as_bytes()).into();
     let transaction = bunker_call::signed_transaction(
         &call,
-        &bunker_call::OwnerSignature::of_text(signature),
+        &bunker_call::TextSignature::ed25519_text(&signature),
         &spec_address(&relayer.pubkey()),
     )
     .unwrap();

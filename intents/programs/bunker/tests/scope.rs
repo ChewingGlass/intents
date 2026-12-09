@@ -15,7 +15,7 @@ use sdp_intents_bunker_text::{
 mod owner_form;
 mod support;
 
-use owner_form::OwnerForm;
+use owner_form::{ed25519, OwnerForm};
 use support::REGISTRY;
 
 const SOL: u64 = 1_000_000_000;
@@ -125,13 +125,13 @@ impl Bunker {
             issued_at: window.issued_at(),
             expires_at: window.expires_at(),
             envelope: signed.envelope,
-            signature: signed.signature,
+            signature: ed25519(&signed.signature),
         };
 
         Ok(self.scope_instruction(args))
     }
 
-    fn scope_instruction(&self, args: bunker::ScopeArgs) -> Instruction {
+    fn scope_instruction(&self, args: bunker::ScopeArgs<'_>) -> Instruction {
         let vault = self.pda(VAULT_SEED);
         let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
 
@@ -320,11 +320,8 @@ fn frozen_refuses_everything_but_cancel() -> Tested {
     let before = bunker.nonces()?;
     let vault = sdp_intents_spec::Address(bunker.pda(VAULT_SEED).to_bytes());
     let text = bunker_cancel_text("mainnet", &vault, &CancelScope::All(before.epoch_nonce()));
-    let args = bunker::CancelArgs {
-        lane: None,
-        envelope: Vec::new(),
-        signature: bunker.owner.sign_message(text.as_bytes()).into(),
-    };
+    let signature: [u8; 64] = bunker.owner.sign_message(text.as_bytes()).into();
+    let args = bunker::CancelArgs { lane: None, envelope: Vec::new(), signature: ed25519(&signature) };
     let cancel = Instruction {
         program_id: bunker::ID,
         data: bunker::instruction::Cancel { args }.data(),
@@ -358,7 +355,7 @@ fn a_bad_name_or_a_conflict_is_refused() -> Tested {
         issued_at: 0,
         expires_at: 0,
         envelope: Vec::new(),
-        signature: [0; 64],
+        signature: ed25519(&[0; 64]),
     });
     assert_eq!(bunker.send(too_long), Err(Some(SCOPE_NAME_TOO_LONG)));
 

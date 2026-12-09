@@ -840,12 +840,12 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
- "brine-ed25519",
  "bytemuck",
  "pinocchio",
  "sdp-intents-bunker-text",
  "sdp-intents-bunker-wire",
  "sdp-intents-inner-intent",
+ "sdp-intents-owner-schemes",
  "sdp-intents-render",
  "sdp-intents-spec",
  "solana-account",
@@ -2866,6 +2866,7 @@ dependencies = [
  "sdp-intents-guards",
  "sdp-intents-inner-intent",
  "sdp-intents-message",
+ "sdp-intents-owner-schemes",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
  "sdp-intents-registry-client",
@@ -2959,6 +2960,7 @@ name = "sdp-intents-bunker-text"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "sdp-intents-owner-schemes",
  "sdp-intents-render",
  "sdp-intents-spec",
  "solana-sha256-hasher 3.1.0",
@@ -2979,6 +2981,7 @@ dependencies = [
  "sdp-intents-bunker-wire",
  "sdp-intents-compiler",
  "sdp-intents-engine",
+ "sdp-intents-owner-schemes",
  "sdp-intents-planner",
  "sdp-intents-registry-client",
  "sdp-intents-render",
@@ -3031,6 +3034,7 @@ name = "sdp-intents-inner-intent"
 version = "0.1.0"
 dependencies = [
  "pinocchio",
+ "sdp-intents-owner-schemes",
  "sdp-intents-spec",
  "solana-address 2.7.0",
  "solana-sha256-hasher 3.1.0",
@@ -3053,6 +3057,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdp-intents-owner-schemes"
+version = "0.1.0"
+dependencies = [
+ "brine-ed25519",
+ "solana-address 2.7.0",
+]
+
+[[package]]
 name = "sdp-intents-planner"
 version = "0.1.0"
 dependencies = [
@@ -3061,6 +3073,7 @@ dependencies = [
  "sdp-intents-bunker-text",
  "sdp-intents-engine",
  "sdp-intents-guards",
+ "sdp-intents-owner-schemes",
  "sdp-intents-registry-client",
  "sdp-intents-render",
  "sdp-intents-spec",

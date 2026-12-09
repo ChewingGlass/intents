@@ -181,6 +181,7 @@ mod tests {
     use sdp_intents_spec::Address;
     use solana_hash::Hash;
 
+    use crate::bunker::OwnerSignatureBuf;
     use crate::message::read_transaction;
 
     use super::*;
@@ -209,7 +210,9 @@ mod tests {
         ];
         let discriminator = sdp_intents_registry_client::instruction_discriminator("execute_compact");
         let (invocation, start, lane, nonce, envelope) = ([1, 0, 0, 0, 1], [0; 8], [0], [0; 32], [0; 4]);
-        let data = [&discriminator[..], &invocation, &start, &lane, &nonce, &envelope, &APPROVED].concat();
+        let (kind, length) = ([0], [64, 0, 0, 0]);
+        let data =
+            [&discriminator[..], &invocation, &start, &lane, &nonce, &envelope, &kind, &length, &APPROVED].concat();
 
         Instruction { program, accounts, data }
     }
@@ -235,7 +238,7 @@ mod tests {
     fn a_new_key_signs_only_the_owners_relay_that_needs_it() {
         let (fee_payer, mint, other) = (Keypair::new(), Keypair::new(), Keypair::new());
         let owner = Address([3; 32]);
-        let approved = ApprovedText { owner, signature: APPROVED };
+        let approved = ApprovedText { owner, signature: OwnerSignatureBuf::new(0, APPROVED.to_vec()) };
         let relayed = launch(crate::bunker::BUNKER_PROGRAM, &owner, &fee_payer, &mint);
 
         let signed = sign_new_accounts(&relayed, &[&mint], &approved).unwrap();
@@ -251,7 +254,7 @@ mod tests {
         assert!(sign_new_accounts(&launch(PROGRAM, &owner, &fee_payer, &mint), &[&mint], &approved).is_err());
         assert!(sign_new_accounts(&relayed, &[&other], &approved).is_err());
         assert!(sign_new_accounts(&relayed, &[&fee_payer], &approved).is_err());
-        let unapproved = ApprovedText { signature: [5; 64], ..approved };
+        let unapproved = ApprovedText { signature: OwnerSignatureBuf::new(0, vec![5; 64]), ..approved };
         assert!(sign_new_accounts(&relayed, &[&mint], &unapproved).is_err());
     }
 

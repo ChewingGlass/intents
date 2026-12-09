@@ -6,6 +6,7 @@ use pinocchio::cpi::{get_return_data, invoke_signed_with_slice, Seed, Signer};
 use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
+use sdp_intents_owner_schemes::OwnerSignature;
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
 use sdp_intents_spec::labels::Labels;
 use sdp_intents_spec::verify_args::SnapshotPlace;
@@ -61,7 +62,7 @@ pub struct CheckedDigest<'a> {
 /// text. An empty header is the raw text.
 #[derive(Clone, Copy)]
 pub struct OwnerSigned<'s> {
-    pub signature: &'s [u8; 64],
+    pub signature: OwnerSignature<'s>,
     pub envelope: &'s [u8],
 }
 
@@ -181,6 +182,8 @@ impl<'a> InnerIntent<'a> {
         }
 
         let length = u32::try_from(suffix.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
+        let signature = signed.signature.bytes();
+        let signature_length = u32::try_from(signature.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
         let envelope_length = u32::try_from(signed.envelope.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
         let instruction: &[u8] = match outputs {
             OutputPolicy::AnyWitness => b"global:authorize_intent",
@@ -190,7 +193,9 @@ impl<'a> InnerIntent<'a> {
             &discriminator(instruction)[..],
             self.check.get(8..).ok_or(InnerError::BadData)?,
             owner.as_ref(),
-            signed.signature,
+            &[signed.signature.kind()],
+            &signature_length,
+            signature,
             &length,
             suffix,
             &envelope_length,

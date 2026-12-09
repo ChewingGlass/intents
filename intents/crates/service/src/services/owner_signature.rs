@@ -1,38 +1,38 @@
 //! The owner's signature of a text as a request carries it: base58, beside the `signedForm` that
 //! names how the owner's wallet signed the text (`envelope_from_json`).
 
-use sdp_intents_client::bunker::{self, OwnerSignature, SignedForm};
+use sdp_intents_client::bunker::{self, Ed25519, OwnerScheme, OwnerSignatureBuf, SignedForm, TextSignature};
 use sdp_intents_spec::Address;
 use serde_json::Value;
 
 use crate::ServiceError;
 
 pub(crate) struct SignedText {
-    signature: [u8; 64],
+    signature: OwnerSignatureBuf,
     envelope: Vec<u8>,
 }
 
 impl SignedText {
+    /// A request names the signature of an Ed25519 owner.
     pub(crate) fn read(signature: &str, signed_form: Option<&Value>) -> Result<Self, ServiceError> {
-        let signature =
-            bs58::decode(signature).into_vec().ok().and_then(|bytes| <[u8; 64]>::try_from(bytes).ok()).ok_or_else(
-                || ServiceError::invalid_request("the text's signature is not a base58 Ed25519 signature"),
-            )?;
+        let signature = bs58::decode(signature)
+            .into_vec()
+            .map_err(|_| ServiceError::invalid_request("the text's signature is not base58"))?;
         let envelope = bunker::envelope_from_json(signed_form).map_err(ServiceError::invalid_request)?;
 
-        Ok(Self { signature, envelope })
+        Ok(Self { signature: OwnerSignatureBuf::new(Ed25519::KIND, signature), envelope })
     }
 
     /// The signature when it is `owner`'s over `text` in its form. A signature of anything else
     /// fails as `refusal`.
-    pub(crate) fn verified(&self, owner: &Address, text: &str, refusal: &str) -> Result<OwnerSignature<'_>, String> {
+    pub(crate) fn verified(&self, owner: &Address, text: &str, refusal: &str) -> Result<TextSignature<'_>, String> {
         let form = SignedForm::parse(&self.envelope).map_err(|error| format!("signedForm names {error}"))?;
-        let signed = OwnerSignature { signature: self.signature, form };
+        let signed = TextSignature { signature: self.signature.as_signature(), form };
         let message = signed.message(owner, text).map_err(|error| format!("the owner's wallet signed {error}"))?;
 
-        match solana_signature::Signature::from(self.signature).verify(&owner.0, &message) {
-            true => Ok(signed),
-            false => Err(refusal.to_owned()),
+        match signed.signature.verify::<Ed25519>(&owner.0, &[&message]) {
+            Ok(()) => Ok(signed),
+            Err(_) => Err(refusal.to_owned()),
         }
     }
 }

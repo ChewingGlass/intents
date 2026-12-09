@@ -10,7 +10,7 @@ use sdp_intents_bunker_text::{bunker_cancel_text, BunkerNonces, CancelScope, Lan
 mod owner_form;
 mod support;
 
-use owner_form::OwnerForm;
+use owner_form::{ed25519, OwnerForm};
 use support::{discriminator, SLOT_HASHES};
 
 const SOL: u64 = 1_000_000_000;
@@ -119,7 +119,7 @@ impl Bunker {
         let vault = self.pda(VAULT_SEED);
         let text = bunker_cancel_text("mainnet", &sdp_intents_spec::Address(vault.to_bytes()), &scope);
         let signed = form.sign(signer, &text);
-        let args = bunker::CancelArgs { lane, envelope: signed.envelope, signature: signed.signature };
+        let args = bunker::CancelArgs { lane, envelope: signed.envelope, signature: ed25519(&signed.signature) };
 
         Ok(Instruction {
             program_id: bunker::ID,
@@ -185,6 +185,20 @@ fn only_the_owner_can_cancel() -> Tested {
     Ok(())
 }
 
+/// The bunker verifies with the scheme of the owner kind that it records. A signature that names
+/// another kind fails.
+#[test]
+fn a_signature_of_another_kind_is_refused() -> Tested {
+    let mut bunker = Bunker::open()?;
+    let mut other_kind = bunker.cancel(None, &bunker.owner)?;
+    let kind = other_kind.data.get_mut(13).ok_or("no kind")?;
+    *kind = 1;
+
+    assert_eq!(bunker.send(other_kind), Err(Some(6014)));
+
+    Ok(())
+}
+
 /// The order of the Ed25519 group, little-endian.
 const GROUP_ORDER: [u8; 32] = [
     0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14, 0, 0, 0, 0, 0, 0,
@@ -198,7 +212,7 @@ fn a_malleated_signature_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
     let signed = bunker.cancel(None, &bunker.owner)?;
     let mut malleated = signed.clone();
-    let s = malleated.data.get_mut(45..77).ok_or("no signature")?;
+    let s = malleated.data.get_mut(50..82).ok_or("no signature")?;
     let carry = s.iter_mut().zip(GROUP_ORDER).fold(0u16, |carry, (byte, order)| {
         let sum = u16::from(*byte) + u16::from(order) + carry;
         *byte = sum.to_le_bytes()[0];
@@ -270,7 +284,7 @@ impl Bunker {
             issued_at: now,
             expires_at: window.expires_at(),
             envelope: signed.envelope,
-            signature: signed.signature,
+            signature: ed25519(&signed.signature),
         };
         let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
 
