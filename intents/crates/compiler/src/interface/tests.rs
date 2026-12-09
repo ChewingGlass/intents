@@ -1,6 +1,6 @@
 use super::*;
 use crate::diagnostic::Code;
-use crate::test_support::{edit, publishers, TOKEN_TRANSFER};
+use crate::test_support::{edit, publishers, SOLANA_ORG, TOKEN_TRANSFER};
 use sdp_intents_spec::Interface;
 #[test]
 fn compiles_token_transfer() {
@@ -289,4 +289,75 @@ fn an_optional_output_states_spec_1_13() {
 
     let address = edit(&newer, r#""type": "u64", "optional": true"#, r#""type": "address", "optional": true"#);
     assert!(publishers().compile_interface(&address).is_err());
+}
+
+const SWAP: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json");
+const MIN_OUT_FROM: &str = r#""from": "{reads.quote.outputs.minOut}" }"#;
+
+fn compile_swap(text: &str) -> Result<Vec<u8>, Vec<Code>> {
+    let mut catalog = crate::test_support::with_reads(publishers());
+
+    catalog.compile_interface(text).map(|compiled| compiled.bytes.clone()).map_err(|report| report.codes())
+}
+
+fn at_spec_1_14(text: &str) -> String {
+    edit(text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.14""#)
+}
+
+/// From spec 1.14 the input that a route's quote fills states the order in which a client ranks
+/// the routes.
+#[test]
+fn a_ranked_input_states_spec_1_14() {
+    let ranked = edit(SWAP, MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "higher" }"#);
+    assert!(compile_swap(&ranked).unwrap_err().contains(&Code::InvalidValue));
+
+    let bytes = compile_swap(&at_spec_1_14(&ranked)).unwrap();
+    let interface = Interface::parse(&bytes).unwrap();
+    let min_out = interface.inputs().unwrap().get(4).copied().unwrap();
+    assert_eq!(min_out.rank(), Ok(Some(sdp_intents_spec::Rank::Higher)));
+
+    let decompiled =
+        crate::decompile_interface(&bytes, &crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]));
+    let text = serde_json::to_string(&decompiled.unwrap()).unwrap();
+    assert_eq!(compile_swap(&text).unwrap(), bytes);
+}
+
+#[test]
+fn a_rank_needs_a_u64_that_a_read_fills_and_one_rank_at_most() {
+    let unknown = edit(SWAP, MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "best" }"#);
+    assert!(compile_swap(&at_spec_1_14(&unknown)).unwrap_err().contains(&Code::InvalidValue));
+
+    let unfilled =
+        edit(SWAP, r#""name": "amount", "type": "u64","#, r#""name": "amount", "type": "u64", "rank": "lower","#);
+    assert_eq!(compile_swap(&at_spec_1_14(&unfilled)).unwrap_err(), [Code::InvalidValue]);
+
+    let mint = edit(SWAP, r#""name": "buy", "type": "mint","#, r#""name": "buy", "type": "mint", "rank": "lower","#);
+    assert_eq!(compile_swap(&at_spec_1_14(&mint)).unwrap_err(), [Code::InvalidValue]);
+}
+
+/// From spec 1.14 an amount display can name its mint by address, such as SOL's.
+#[test]
+fn an_amount_display_names_a_mint_by_address() {
+    let sol = r#""mint": "11111111111111111111111111111111" } }"#;
+    let text = edit(TOKEN_TRANSFER, r#""mint": "{inputs.mint}" } }"#, sol);
+    assert!(compile_interface(&text, &publishers()).is_err());
+
+    let newer = at_spec_1_14(&text);
+    let compiled = compile_interface(&newer, &publishers()).unwrap();
+    let interface = Interface::parse(&compiled.bytes).unwrap();
+    let amount = interface.inputs().unwrap().get(3).copied().unwrap();
+    let mint = amount.amount_mint().unwrap();
+    assert_eq!(mint.source, sdp_intents_spec::ValueSource::Address);
+    assert_eq!(interface.amount_unit(mint), Ok(sdp_intents_spec::AmountUnit::Mint(mint)));
+
+    let decompiled = crate::decompile_interface(
+        &compiled.bytes,
+        &crate::Organizations::from([(SOLANA_ORG, "chewing.glass".to_owned())]),
+    );
+    let text = serde_json::to_string(&decompiled.unwrap()).unwrap();
+    assert!(text.contains(r#""mint":"11111111111111111111111111111111""#), "{text}");
+    assert_eq!(compile_interface(&text, &publishers()).unwrap().bytes, compiled.bytes);
+
+    let decimals = edit(&newer, sol, r#""decimals": "9" } }"#);
+    assert!(compile_interface(&decimals, &publishers()).is_err());
 }

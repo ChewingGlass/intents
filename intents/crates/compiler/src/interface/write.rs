@@ -113,8 +113,9 @@ fn write_extensions(
     suggestions: SuggestionTables,
     keywords: &[PoolRefV1],
 ) {
-    // A reader of spec 1.13 expects every part of the extension, so an optional output writes each.
-    let optional_outputs = document.outputs.iter().any(|output| output.shape.optional);
+    // A reader of spec 1.13 expects every part of the extension, so an optional output writes each,
+    // and so does a field of spec 1.14.
+    let optional_outputs = document.outputs.iter().any(|output| output.shape.optional) || document.latest;
     let displays_outputs =
         !landed.is_empty() || document.output_mints.iter().any(|mint| *mint != ValueRefV1::default());
     let sourced = optional_outputs
@@ -160,5 +161,9 @@ fn write_extensions(
 
     if optional_outputs {
         writer.optional_outputs();
+    }
+
+    if document.latest {
+        writer.raise_minor(sdp_intents_spec::wire::LITERAL_MINTS_MINOR.max(sdp_intents_spec::wire::INPUT_RANK_MINOR));
     }
 }

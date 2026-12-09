@@ -5,7 +5,8 @@
 //! adds does not compile until it has a limit.
 
 use crate::implementation::{
-    ComputeDocV1, DeclarationsDocV1, FlowDocV1, LandedDocV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1,
+    ComputeDocV1, DeclarationsDocV1, FlowDocV1, ImplementationInputsDocV1, LandedDocV1, NamesDocV1, ReadBindingsDocV1,
+    ReadDocV1,
 };
 use crate::interface::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSourcesV1, InterfaceSuggestionsV1};
 use crate::region::Region;
@@ -46,6 +47,8 @@ pub const COMPUTE_NODES: usize = 64;
 pub const FUNDER_SLOTS: usize = 8;
 pub const ACCOUNT_KINDS: usize = 4;
 pub const AUTHORITIES: usize = 8;
+/// An intent holds the interface's inputs and then these, so the two together stay within 64.
+pub const IMPLEMENTATION_INPUTS: usize = 8;
 
 /// A count over its limit. `what` names the counted things, such as `accounts`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -214,6 +217,17 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         ])?;
     }
 
+    if let Some(ImplementationInputsDocV1 { inputs, kinds, sources, binding_inputs }) =
+        implementation.implementation_inputs_doc()?.copied()
+    {
+        check_all([
+            Bound::table("implementation inputs", inputs, IMPLEMENTATION_INPUTS),
+            Bound::table("implementation input kinds", kinds, IMPLEMENTATION_INPUTS),
+            Bound::table("implementation input sources", sources, IMPLEMENTATION_INPUTS),
+            Bound::table("binding inputs", binding_inputs, READ_INPUTS),
+        ])?;
+    }
+
     implementation.post_conditions()?.iter().try_for_each(|condition| {
         Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()
     })
@@ -337,13 +351,14 @@ mod tests {
             FUNDER_SLOTS,
             ACCOUNT_KINDS,
             AUTHORITIES,
+            IMPLEMENTATION_INPUTS,
         ];
 
         assert_eq!(
             limits,
             [
                 10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 128, 16, 8, 64, 64, 16, 4, 32,
-                8, 8, 32, 64, 8, 4, 8
+                8, 8, 32, 64, 8, 4, 8, 8
             ]
         );
     }

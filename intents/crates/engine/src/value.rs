@@ -68,8 +68,8 @@ impl<'r, C: Chain> Context<'r, C> {
         let index = value.index;
 
         match value.source {
-            ValueSource::Input => {
-                let bytes = self.input(index, Encoding::Address)?.0;
+            ValueSource::Input | ValueSource::ImplementationInput => {
+                let bytes = self.input(value, Encoding::Address)?.0;
                 let Repr::Borrowed(bytes) = bytes else {
                     return Err(EngineError::BadEncoding);
                 };
@@ -168,7 +168,7 @@ impl<'r, C: Chain> Context<'r, C> {
 
     fn encoded(&self, value: ValueRef, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
         match value.source {
-            ValueSource::Input => self.input(value.index, encoding),
+            ValueSource::Input | ValueSource::ImplementationInput => self.input(value, encoding),
             ValueSource::Payer
             | ValueSource::Account
             | ValueSource::Address
@@ -196,11 +196,10 @@ impl<'r, C: Chain> Context<'r, C> {
     /// encoding reads a value that is not an array. An optional input that the intent states reads
     /// as its value, and an absent one has no form, so an implementation that reads it in another
     /// encoding states an `applies` hint that it is present.
-    fn input(&self, index: u8, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
-        let input =
-            self.documents.interface.inputs()?.get(usize::from(index)).ok_or(EngineError::BadInput { input: index })?;
+    fn input(&self, value: ValueRef, encoding: Encoding) -> Result<Bytes<'r>, EngineError> {
+        let held = self.documents.input(value)?;
+        let (input, bytes, index) = (held.declaration, held.bytes, held.position);
         let value_type = input.value_type()?;
-        let bytes = self.documents.intent.input(index)?;
 
         if encoding == Encoding::Borsh {
             return Ok(Bytes::borrowed(bytes));

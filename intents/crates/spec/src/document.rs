@@ -15,8 +15,9 @@ pub const SPEC_MAJOR: u8 = 1;
 /// implementation's funder slots and account kinds (4.5). 10 adds an interface's witness sources, a
 /// read's `intent` outputs, and an implementation's stated signers (4.21). 11 adds what a read's
 /// `intent` output builds (4.20). 12 adds a computed output's `and`, `or` and `ensure` (4.20). 13 adds an
-/// interface's optional outputs (4.1).
-pub const SPEC_MINOR: u8 = 13;
+/// interface's optional outputs (4.1). 14 adds an implementation's own inputs, read binding inputs,
+/// an interface input's rank (4.21), and an amount display that names its mint by address.
+pub const SPEC_MINOR: u8 = 14;
 
 /// The minor version that adds each part of the extension area. A writer states the lowest one
 /// that holds its fields, and a reader reads a part only from its version.
@@ -33,6 +34,11 @@ pub const NESTED_MINOR: u8 = 10;
 pub const CHECKS_MINOR: u8 = 11;
 pub const ENSURE_MINOR: u8 = 12;
 pub const OPTIONAL_OUTPUTS_MINOR: u8 = 13;
+pub const IMPLEMENTATION_INPUTS_MINOR: u8 = 14;
+/// The interface input flags that rank routes (spec 1.14).
+pub const INPUT_RANK_MINOR: u8 = 14;
+/// An `amount` display that names its mint by address (spec 1.14).
+pub const LITERAL_MINTS_MINOR: u8 = 14;
 
 wire_code! {
     pub enum DocumentKind {
@@ -214,6 +220,11 @@ mod tests {
     fn layout_is_pinned() {
         assert_eq!(DocumentHeaderV1::LEN, 11);
         assert_eq!(core::mem::size_of::<DocumentIdV1>(), 70);
+    }
+
+    #[test]
+    fn the_minors_of_spec_1_14_are_pinned() {
+        assert_eq!([SPEC_MINOR, IMPLEMENTATION_INPUTS_MINOR, INPUT_RANK_MINOR, LITERAL_MINTS_MINOR], [14, 14, 14, 14]);
     }
 
     #[test]

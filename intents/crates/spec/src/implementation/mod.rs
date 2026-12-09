@@ -12,6 +12,7 @@ mod flow;
 /// stack limit.
 #[cfg(not(target_os = "solana"))]
 mod guarantees;
+mod inputs;
 mod landed;
 mod names;
 mod payload;
@@ -39,6 +40,7 @@ pub use flow::{
 };
 #[cfg(not(target_os = "solana"))]
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
+pub use inputs::{BindingInput, BindingInputV1, ImplementationInputsDocV1};
 pub use landed::{
     EventCondition, EventFieldV1, EventFilterV1, EventLayout, EventType, EventTypeKind, EventTypeV1, EventV1,
     LandedDocV1, LandedKind, LandedSource, LandedV1, OutcomeOutputV1, OutcomeV1, MAX_EVENT_LAYOUT_NODES,

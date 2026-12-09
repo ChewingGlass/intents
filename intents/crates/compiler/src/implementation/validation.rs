@@ -218,15 +218,15 @@ impl Build<'_, '_> {
         else {
             return;
         };
-        let present = |index: u8| {
+        let present = |input: ValueRef| {
             self.applies.iter().any(|applies| {
                 applies.kind == u8::from(AppliesKind::InputPresent)
-                    && ValueRef::try_from(applies.value).is_ok_and(|value| value.index == index)
+                    && ValueRef::try_from(applies.value).is_ok_and(|value| value == input)
             })
         };
+        let slot = |placeholder: Placeholder<'_>| Slot::of(&interface, &[], placeholder, present);
 
-        let Err(ambiguity) = unambiguous::check(template, |placeholder| Slot::of(&interface, placeholder, present))
-        else {
+        let Err(ambiguity) = unambiguous::check(template, slot) else {
             return;
         };
 

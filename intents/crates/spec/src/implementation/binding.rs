@@ -99,6 +99,7 @@ fn binds(binding: &StepBinding<'_>, input: &StepInputV1, held: &[u8]) -> Result<
         | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
+        | ValueSource::ImplementationInput
         | ValueSource::StatedBuild => false,
     })
 }

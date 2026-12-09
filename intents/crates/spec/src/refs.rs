@@ -59,6 +59,9 @@ wire_code! {
         /// The stated intent's build, in borsh, which only a program recipe's builder call names,
         /// at index `0` (`{builder.intent}`). The planner builds it, and the builder checks it.
         StatedBuild = 12,
+        /// An input that the implementation declares (spec 1.14), by its place in the
+        /// implementation's input table. The intent holds it after the interface's inputs.
+        ImplementationInput = 13,
     }
 }
 
@@ -126,7 +129,8 @@ mod tests {
         let value = ValueRef::from_bytes([3, 1]).unwrap();
 
         assert_eq!(value, ValueRef { source: ValueSource::Payer, index: 1 });
-        assert_eq!(ValueRef::from_bytes([13, 0]), Err(SpecError::BadCode));
+        assert_eq!(ValueRef::from_bytes([13, 0]), Ok(ValueRef { source: ValueSource::ImplementationInput, index: 0 }));
+        assert_eq!(ValueRef::from_bytes([14, 0]), Err(SpecError::BadCode));
     }
 
     #[test]

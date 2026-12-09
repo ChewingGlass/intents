@@ -37,7 +37,7 @@ pub fn decompile_implementation(
         return Err(DecompileError::Unrepresentable("a literals table"));
     }
 
-    let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?;
+    let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?.with_implementation(&view)?;
     let document = Document { view, interface, names: &names, organizations };
     let spec_1_2 = !view.names()?.is_empty() || view.stated_payer()?.is_some();
     let spec_1_3 = !(view.events()?.is_empty() && view.landed()?.is_empty() && view.outcomes()?.is_empty());

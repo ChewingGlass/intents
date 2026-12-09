@@ -135,6 +135,7 @@ fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) ->
         | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
+        | ValueSource::ImplementationInput
         | ValueSource::StatedBuild => names.reference(value).map(Value::from),
     }
 }
