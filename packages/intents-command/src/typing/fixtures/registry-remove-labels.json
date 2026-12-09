@@ -1,4 +1,22 @@
 {
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.remove\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.remove",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "document": "x"
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"document\":\"labels\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.remove\",\"version\":\"1.1.0\"}": {
     "answer": [
       {
@@ -13,6 +31,66 @@
         "inputs": {
           "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
           "document": "labels"
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"list\":\"x\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.removeLabels\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.removeLabels",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "organization": "x",
+          "list": "x",
+          "addresses": ["GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"]
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"list\":\"x\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.removeLabels\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.removeLabels",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "organization": "x",
+          "list": "x",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"]
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"list\":\"assets\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.removeLabels\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.removeLabels",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "organization": "x",
+          "list": "assets",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"]
         }
       }
     ]

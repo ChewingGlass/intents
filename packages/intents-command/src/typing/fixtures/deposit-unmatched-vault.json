@@ -1,0 +1,238 @@
+{
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"asset\":\"11111111111111111111111111111111\",\"minShares\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.deposit\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit.sol",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "vault": "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW",
+          "asset": "11111111111111111111111111111111",
+          "amount": "1000000000",
+          "minShares": "0"
+        }
+      },
+      {
+        "id": "chewing.glass/kamino.vault.deposit",
+        "version": "1.0.3",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "account 0 has another owner",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.asset} is not 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "asset",
+          "message": "a SOL deposit runs through kamino.lend.vault.deposit.sol"
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"asset\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"minShares\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.deposit\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "vault": "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW",
+          "asset": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "amount": "1000000",
+          "minShares": "0"
+        }
+      },
+      {
+        "id": "chewing.glass/kamino.vault.deposit",
+        "version": "1.0.3",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "account 0 has another owner",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit.sol",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.asset} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "asset",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"asset\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"minShares\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.deposit\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "vault": "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW",
+          "asset": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
+          "amount": "1000000",
+          "minShares": "0"
+        }
+      },
+      {
+        "id": "chewing.glass/kamino.vault.deposit",
+        "version": "1.0.3",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "account 0 has another owner",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit.sol",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.asset} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "asset",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"asset\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"minShares\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.deposit\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "vault": "5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY",
+          "asset": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "amount": "1000000",
+          "minShares": "0"
+        }
+      },
+      {
+        "id": "chewing.glass/kamino.vault.deposit",
+        "version": "1.0.3",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "account 0 has another owner",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.lend.vault.deposit.sol",
+        "version": "1.3.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.asset} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "asset",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "read {\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY\"},\"interface\":\"chewing.glass/vault.position@^1\"}": {
+    "answer": {
+      "interface": "chewing.glass/vault.position@1.2.0",
+      "implementation": "chewing.glass/kamino.lend.vault.position@1.0.2",
+      "recipe": "program",
+      "outputs": {
+        "shares": {
+          "amount": "0",
+          "decimals": 6,
+          "uiAmountString": "0",
+          "mint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o"
+        },
+        "assets": {
+          "amount": "0",
+          "decimals": 9,
+          "uiAmountString": "0",
+          "mint": "11111111111111111111111111111111"
+        },
+        "shareMint": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
+        "asset": "11111111111111111111111111111111"
+      },
+      "rawOutputs": "00000000000000000000000000000000d635d8401610e822e730a8e2d36e29601d329926b028a5bf3d3f2d84a29292c00000000000000000000000000000000000000000000000000000000000000000",
+      "message": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE holds 0 collateral of Kamino Lend reserve 5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY, which redeems for about 0 of SOL",
+      "display": "Position of Gmnj…ZdPE in vault 5qTR…YYiY"
+    }
+  },
+  "read {\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"interface\":\"chewing.glass/vault.position@^1\"}": {
+    "answer": {
+      "interface": "chewing.glass/vault.position@1.2.0",
+      "implementation": "chewing.glass/kamino.lend.vault.position@1.0.2",
+      "recipe": "program",
+      "outputs": {
+        "shares": {
+          "amount": "0",
+          "decimals": 6,
+          "uiAmountString": "0",
+          "mint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd"
+        },
+        "assets": {
+          "amount": "0",
+          "decimals": 6,
+          "uiAmountString": "0",
+          "mint": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+        },
+        "shareMint": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd",
+        "asset": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+      },
+      "rawOutputs": "000000000000000000000000000000004e03a76ff7417f9ad2bce2eff54572c7fc9d9b4c095416e805827afb8fad36e43b442cb3912157f13a933d0134282d032b5ffecd01a2dbf1b7790608df002ea7",
+      "message": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE holds 0 collateral of Kamino Lend reserve HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW, which redeems for about 0 of 4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+      "display": "Position of Gmnj…ZdPE in vault HRwM…PKMW"
+    }
+  }
+}

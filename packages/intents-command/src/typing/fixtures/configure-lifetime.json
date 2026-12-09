@@ -1,4 +1,22 @@
 {
+  "matches {\"body\":{\"inputs\":{\"maxMessageAgeSeconds\":1,\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/settings.configure\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.settings.configure",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "maxMessageAgeSeconds": 1
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"maxMessageAgeSeconds\":300,\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/settings.configure\",\"version\":\"1.0.0\"}": {
     "answer": [
       {

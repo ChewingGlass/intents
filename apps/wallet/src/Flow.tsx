@@ -6,11 +6,13 @@ import type { CommandContext } from "@sdp/intents-command/context";
 import { type Fit, fitOf, needsFit, problemAfterFit } from "@sdp/intents-command/fill/fit";
 import { lookupsOf, lookupsWanted } from "@sdp/intents-command/fill/lookup-reads";
 import { type Matches, type MatchesCall, prepare } from "@sdp/intents-command/fill/prepare";
+import { probesOf, probesWanted } from "@sdp/intents-command/fill/probe-reads";
 import { quotedFit, quotesOf, quotesWanted } from "@sdp/intents-command/fill/quote-reads";
 import type { NewKey } from "@sdp/intents-command/fill/service";
 import { type Lookups, lookupKey, NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Parsed } from "@sdp/intents-command/parse";
+import { type Probes, probeKey } from "@sdp/intents-command/probes";
 import { checked, isComplete } from "@sdp/intents-command/problems";
 import { NO_QUOTES, type Quotes, quoteKey } from "@sdp/intents-command/quotes";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
@@ -102,6 +104,8 @@ export interface Flow {
   /// What the lookup reads found. Like the quotes, a new command keeps the last ones until its own
   /// arrive.
   lookups: Lookups;
+  /// The probe cache with this command's probes added, once they answered (`probes.ts`).
+  probes: Probes | null;
   signature: string | undefined;
   /** Signs once the preview is ready. Returns whether signing started. */
   sign: () => boolean;
@@ -227,6 +231,24 @@ function useLookups(parsed: Parsed, context: CommandContext, draft: boolean): Lo
   });
 
   return wanted ? (found.data ?? NO_LOOKUPS) : NO_LOOKUPS;
+}
+
+/// The probes that the command wants and the cache lacks, once the command rests. The answer is the
+/// whole cache with them added, which the page keeps for every later command.
+function useProbes(parsed: Parsed, context: CommandContext, draft: boolean): Probes | null {
+  const session = useSession();
+  const key = probeKey(parsed);
+  const settled = useDebounced(key, PLAN_DEBOUNCE_MS) === key;
+  const wanted = draft && probesWanted(parsed, context);
+  const found = useQuery({
+    queryKey: ["probes", session.bunker.vault, key],
+    queryFn: () => probesOf(parsed, context, commandService, session.bunker.relay.feePayer),
+    enabled: wanted && settled,
+    staleTime: LOOKUP_FRESH_MS,
+    retry: false,
+  });
+
+  return found.data ?? null;
 }
 
 function failedPreview(error: unknown): Preview {
@@ -362,6 +384,7 @@ export function useFlow(
   // The quotes fit an open option before the plan can run, because a quote needs an implementation.
   const fit = fitting.wanted ? fitting.found.data : quotedFit(parsed, quotes);
   const lookups = useLookups(parsed, context, phase === "draft");
+  const probes = useProbes(parsed, context, phase === "draft");
 
   return {
     phase,
@@ -370,6 +393,7 @@ export function useFlow(
     fit: fit === undefined ? null : { command: planning.key, fit },
     quotes,
     lookups,
+    probes,
     signature: signing.data?.signature,
     sign: () => {
       if (preview.kind !== "ready" || phase !== "draft") return false;

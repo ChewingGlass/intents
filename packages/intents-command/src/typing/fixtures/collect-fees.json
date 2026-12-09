@@ -1,1 +1,24 @@
-{}
+{
+  "matches {\"body\":{\"inputs\":{\"minA\":\"0\",\"minB\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"position\":\"11111111111111111111111111111111\",\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.collect\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.collect",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "position": "11111111111111111111111111111111",
+          "tokenA": "11111111111111111111111111111111",
+          "tokenB": "11111111111111111111111111111111",
+          "minA": "0",
+          "minB": "0"
+        }
+      }
+    ]
+  }
+}

@@ -1,5 +1,6 @@
 import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import { short } from "@sdp/intents-command/model/addresses";
+import { NO_PROBES } from "@sdp/intents-command/probes";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { BOB, VAULT } from "@sdp/intents-command/test/wallet";
@@ -55,6 +56,7 @@ describe("the multisig page", () => {
       fits: new Map(),
       quotes: NO_QUOTES,
       lookups: NO_LOOKUPS,
+      probes: NO_PROBES,
       recent: [],
     };
     const markup = renderToStaticMarkup(
@@ -96,6 +98,7 @@ describe("the multisig page", () => {
         recent: [],
         quotes: NO_QUOTES,
         lookups: NO_LOOKUPS,
+        probes: NO_PROBES,
       };
 
       return renderToStaticMarkup(
@@ -157,6 +160,7 @@ describe("the multisig page", () => {
       fits: new Map(),
       quotes: NO_QUOTES,
       lookups: NO_LOOKUPS,
+      probes: NO_PROBES,
       recent: [],
     };
     const markup = renderToStaticMarkup(
@@ -208,6 +212,7 @@ describe("the multisig page", () => {
       fits: new Map(),
       quotes: NO_QUOTES,
       lookups: NO_LOOKUPS,
+      probes: NO_PROBES,
       recent: [],
     };
     const markup = renderToStaticMarkup(
@@ -251,6 +256,7 @@ describe("the multisig page", () => {
       fits: new Map(),
       quotes: NO_QUOTES,
       lookups: NO_LOOKUPS,
+      probes: NO_PROBES,
       recent: [],
     };
     const page = (history: Record<string, string>) => {
@@ -323,6 +329,7 @@ describe("the multisig page", () => {
         fits: new Map(),
         quotes: NO_QUOTES,
         lookups: NO_LOOKUPS,
+        probes: NO_PROBES,
         recent: [],
       };
       const client = new QueryClient();

@@ -5,6 +5,7 @@ import type { SlotStep } from "#/model/grammar";
 import { words } from "#/model/inputs";
 import type { CommandContext } from "./context";
 import type { Parsed } from "./parse";
+import { ACTING } from "./probes";
 import { checked, EXTRA } from "./problems";
 
 /// What the plan says about the command: a problem of one slot, a failure of the whole command, or
@@ -64,7 +65,7 @@ export function problemLines(
   const line = (key: string, message: string): ProblemLine => {
     const read = /^read:(\w+)$/.exec(key)?.[1];
     const named = labels.get(key) ?? (read === undefined ? key : `${words(read)} read`);
-    const label = key === EXTRA ? "command" : named;
+    const label = key === EXTRA || key === ACTING ? "command" : named;
     return { key, label, message, text: `${label}: ${message}` };
   };
   const found = checked(parsed, context);

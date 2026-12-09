@@ -1,4 +1,44 @@
 {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.labels.add",
+        "version": "1.1.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "addresses": ["GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"],
+          "labels": ["x"],
+          "kinds": ["wallet"]
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.labels.add",
+        "version": "1.1.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"],
+          "labels": ["x"],
+          "kinds": ["wallet"]
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"coinbase\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
@@ -12,6 +52,72 @@
         "failed": null,
         "inputs": {
           "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"],
+          "labels": ["coinbase"],
+          "kinds": ["wallet"]
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"kinds\":[\"x\"],\"labels\":[\"coinbase\"],\"list\":\"x\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.addLabels\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.addLabels",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "organization": "x",
+          "list": "x",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"],
+          "labels": ["coinbase"],
+          "kinds": ["x"]
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"kinds\":[\"wallet\"],\"labels\":[\"coinbase\"],\"list\":\"x\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.addLabels\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.addLabels",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "organization": "x",
+          "list": "x",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"],
+          "labels": ["coinbase"],
+          "kinds": ["wallet"]
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"kinds\":[\"wallet\"],\"labels\":[\"coinbase\"],\"list\":\"assets\",\"organization\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/registry.addLabels\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.registry.addLabels",
+        "version": "1.0.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "organization": "x",
+          "list": "assets",
           "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"],
           "labels": ["coinbase"],
           "kinds": ["wallet"]

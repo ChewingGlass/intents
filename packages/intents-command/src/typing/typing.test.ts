@@ -43,6 +43,7 @@ describe("typing walks", () => {
           keys: entry.keys,
           command: entry.command,
           ...(entry.values === undefined ? {} : { values: entry.values }),
+          ...(entry.shows === undefined ? {} : { shows: entry.shows }),
           context,
           service: tape.service,
           feePayer: world.wallet.vault,

@@ -7,6 +7,7 @@ import type { CommandContext } from "#/context";
 import { type Fit, fitOf, fitPlacement, fitsOf, NO_FITS, needsFit } from "#/fill/fit";
 import { lookupsOf, lookupsWanted } from "#/fill/lookup-reads";
 import { type Preparation, prepare } from "#/fill/prepare";
+import { probesOf, probesWanted } from "#/fill/probe-reads";
 import { quotedFit, quotesOf, quotesWanted } from "#/fill/quote-reads";
 import type { CommandService } from "#/fill/service";
 import { lookupKey, NO_LOOKUPS } from "#/lookups";
@@ -27,6 +28,8 @@ export interface Rest {
   lookups: string | null;
   quotes: Record<string, string> | null;
   plan: string | null;
+  /// How many probe results the cache holds after the rest.
+  probes: number | null;
   fit: Fit | null;
   /// The command that the wallet wrote for a fit of one choice.
   placed: Placement | null;
@@ -69,7 +72,14 @@ export class Session {
 
   /// The person rests on `text`. Each read that the command wants runs once.
   async rest(text: string): Promise<Rest> {
-    const rest: Rest = { lookups: null, quotes: null, plan: null, fit: null, placed: null };
+    const rest: Rest = {
+      lookups: null,
+      quotes: null,
+      plan: null,
+      probes: null,
+      fit: null,
+      placed: null,
+    };
     for (let round = 0; round < ROUNDS; round += 1) {
       const changed = await this.round(this.parsed(text), rest);
       if (!changed) break;
@@ -99,6 +109,13 @@ export class Session {
         ])
       );
       this.placeQuotedFit(parsed, rest);
+      return true;
+    }
+
+    if (probesWanted(parsed, this.context)) {
+      const probes = await probesOf(parsed, this.context, this.service, this.feePayer);
+      this.context = { ...this.context, probes };
+      rest.probes = probes.size;
       return true;
     }
 

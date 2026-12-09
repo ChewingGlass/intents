@@ -4,6 +4,7 @@ import { SCOPE_LABEL_KIND } from "@sdp/intents-command/model/live";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import { placeName } from "@sdp/intents-command/model/wallet";
 import type { Placement } from "@sdp/intents-command/parse";
+import { NO_PROBES } from "@sdp/intents-command/probes";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { recentInterfaces } from "@sdp/intents-command/rank";
 import { Address } from "@solana/ui/address";
@@ -389,6 +390,7 @@ function walletContext(
     fits: new Map(),
     quotes: NO_QUOTES,
     lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
     recent,
   };
 }

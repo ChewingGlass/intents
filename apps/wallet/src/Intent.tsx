@@ -23,6 +23,7 @@ import { type Action, actionsIn } from "@sdp/intents-command/model/actions";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import { commandAt, type Parsed, type Placement, parse } from "@sdp/intents-command/parse";
+import { NO_PROBES, type Probes } from "@sdp/intents-command/probes";
 import { NO_QUOTES, type Quotes } from "@sdp/intents-command/quotes";
 import { recentInterfaces } from "@sdp/intents-command/rank";
 import { wordsOf } from "@sdp/intents-command/words";
@@ -84,6 +85,7 @@ function useCommand(props: Props) {
   const [fits, setFits] = useState<CommandContext["fits"]>(NO_FITS);
   const [quotes, setQuotes] = useState<Quotes>(NO_QUOTES);
   const [lookups, setLookups] = useState<Lookups>(NO_LOOKUPS);
+  const [probes, setProbes] = useState<Probes>(NO_PROBES);
   const placedFits = useRef(new Set<string>());
   const [route, setRoute] = useState<PlacedRoute | null>(null);
   const [landed, setLanded] = useState<LandedCommand | null>(null);
@@ -97,6 +99,7 @@ function useCommand(props: Props) {
     fits,
     quotes,
     lookups,
+    probes,
     recent: recentInterfaces(vaultHistory.data?.pages.flatMap((page) => page.transactions) ?? []),
   };
   const parsed = parse(wordsOf(text), context);
@@ -114,6 +117,9 @@ function useCommand(props: Props) {
   useEffect(() => setMatches(flow.matches), [flow.matches]);
   useEffect(() => setQuotes(flow.quotes), [flow.quotes]);
   useEffect(() => setLookups(flow.lookups), [flow.lookups]);
+  useEffect(() => {
+    if (flow.probes !== null) setProbes(flow.probes);
+  }, [flow.probes]);
 
   // A fit writes each command once, so a value that the person removes stays removed.
   const found = flow.fit;

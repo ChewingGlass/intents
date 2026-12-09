@@ -1,4 +1,56 @@
 {
+  "matches {\"body\":{\"inputs\":{\"asset\":null,\"maxPrice\":\"0\",\"name\":\"x\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/metaplex.core.mint",
+        "version": "1.1.1",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/metaplex.tokenMetadata.mint",
+        "version": "1.0.4",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"asset\":null,\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/metaplex.core.mint",
+        "version": "1.1.1",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/metaplex.tokenMetadata.mint",
+        "version": "1.0.4",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"asset\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"maxPrice\":\"0\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
     "answer": [
       {

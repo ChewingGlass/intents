@@ -1,4 +1,24 @@
 {
+  "matches {\"body\":{\"inputs\":{\"add\":[\"x\"],\"maxRent\":\"71270400\",\"mode\":\"scoped\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/scope.widen\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.scope.widen",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "add": ["x"],
+          "maxRent": "71270400",
+          "mode": "scoped"
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"add\":[\"chewing.glass/token.transfer\"],\"maxRent\":\"71270400\",\"mode\":\"scoped\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/scope.widen\",\"version\":\"1.0.0\"}": {
     "answer": [
       {

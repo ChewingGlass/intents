@@ -220,6 +220,21 @@ class Preparer {
     return { action, chosen, inputs: { ...intentInputs, ...own }, reads: pending };
   }
 
+  /// The candidates of the command as it stands, for a probe. A new key takes none, a bound takes a
+  /// placeholder, and a lookup input stays out.
+  async candidatesOf(parsed: Parsed): Promise<Candidate[]> {
+    const { action } = parsed;
+    if (action === null) return [];
+
+    const slot = slotOf(parsed, action, this.context);
+    const stated = await this.statedInputs(parsed, slot, true, "placeholder");
+    const inputs = { ...stated, ...this.defaults(action, stated) };
+    return this.service.matches(action.id, action.version, {
+      inputs,
+      payers: { fee: this.feePayer },
+    });
+  }
+
   /// What every lookup read of the command finds, whatever the command states. Each bound that the
   /// person states takes a placeholder.
   async lookupsOf(parsed: Parsed): Promise<LookupOutputs> {
@@ -719,6 +734,16 @@ export type QuotedCommand =
   | { kind: "problem"; message: string; matches: Matches };
 
 /// What every lookup read of the command finds. It picks no implementation.
+/// The candidates of a command that a probe fills, with the service's refusals.
+export function probedCandidates(
+  parsed: Parsed,
+  context: CommandContext,
+  service: CommandService,
+  feePayer: string
+): Promise<Candidate[]> {
+  return new Preparer(context, service, feePayer).candidatesOf(parsed);
+}
+
 export async function lookedUpCommand(
   parsed: Parsed,
   context: CommandContext,

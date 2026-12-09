@@ -11,8 +11,10 @@ import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choi
 import { type Acting, type CommandContext, topActing } from "./context";
 import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
+import { rowRefusal } from "./probes";
 import { type Quote, quoteFor, quoteKey } from "./quotes";
 import { rankedActions } from "./rank";
+import { rowReadRefusal } from "./row-reads";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
 import { type CaretWord, caretWord, quoted, type Word, wordsOf } from "./words";
 
@@ -174,20 +176,30 @@ function suggestionsOf(
   const listed = listedValues(slot.step, context, held);
 
   const choices = choicesFor(slot.step, context);
-  return choices
+  const parsed: Parsed = { ...context, nested: null, roles: [], next: 0 };
+  const rows = choices
     .filter((choice) => !listed.includes(choice.key))
     .filter((choice) => offers(typed, choice.key, choice.label, ...choice.names))
     .map((choice) => {
       const word = lowercase && choice.exact !== true ? choice.key.toLowerCase() : choice.key;
+      const refusal =
+        rowRefusal(parsed, context.context, slot.step, choice.key) ??
+        rowReadRefusal(parsed, context.context, slot.step, choice.key);
       return {
         id: `${slot.step.key}-${choice.value}`,
         insert: rowInsert(slot.step, slot.lead, unquoted(word, choice.key, choices), slot.trail),
         word,
         label: choice.label,
-        detail: choice.detail,
+        detail: refusal === null ? choice.detail : refusal,
+        refused: refusal !== null,
         ...(slot.step.type.kind === "mint" ? { mint: choice.value } : {}),
       };
     });
+
+  // A row whose probe the service refused goes last, so Tab writes one that can work.
+  return [...rows.filter((row) => !row.refused), ...rows.filter((row) => row.refused)].map(
+    ({ refused: _, ...row }) => row
+  );
 }
 
 /// The ghost: the template from the slot when the caret word is empty, the rest of a filler word

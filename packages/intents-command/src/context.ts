@@ -8,6 +8,7 @@ import type { Holding } from "#/model/holdings";
 import { type LiveContext, liveEntries } from "#/model/live";
 import type { Offered } from "#/model/offered";
 import type { CommandWallet, Multisig } from "#/model/wallet";
+import type { Probes } from "#/probes";
 import type { Quotes } from "#/quotes";
 
 /// Where the person acts: their own vault, or one multisig they belong to, by its name.
@@ -26,6 +27,8 @@ export interface CommandContext<Wallet extends CommandWallet = CommandWallet> {
   quotes: Quotes;
   /// What the lookup reads found for the command's values, once the wallet read them.
   lookups: Lookups;
+  /// What the probes of commands found, by the values that each was asked for (`probes.ts`).
+  probes: Probes;
   /// The interfaces that the vault used, the most recent first, which the lists of actions rank first.
   recent: readonly string[];
 }

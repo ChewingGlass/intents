@@ -8,6 +8,7 @@ import type { CommandContext, Scope } from "#/context";
 import { NO_LOOKUPS } from "#/lookups";
 import type { Offered, OfferedImplementation } from "#/model/offered";
 import type { CommandWallet } from "#/model/wallet";
+import { NO_PROBES } from "#/probes";
 import { NO_QUOTES } from "#/quotes";
 import { testWallet } from "#/test/wallet";
 
@@ -204,6 +205,7 @@ export function testContext(
     fits: new Map(),
     quotes: NO_QUOTES,
     lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
     recent,
   };
 }

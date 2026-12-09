@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { CommandContext, Scope } from "#/context";
 import type { CommandService } from "#/fill/service";
 import { NO_LOOKUPS } from "#/lookups";
+import { NO_PROBES } from "#/probes";
 import { NO_QUOTES } from "#/quotes";
 import { type LiveSource, liveOffered, liveService, liveWallet } from "./live";
 import { commandServiceOf, recording, replaying, type TapeJson } from "./tape";
@@ -84,6 +85,7 @@ export function contextOf(world: World, scope: Scope, organizations: readonly st
     fits: new Map(),
     quotes: NO_QUOTES,
     lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
     recent: [],
   };
 
