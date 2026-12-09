@@ -29,6 +29,8 @@ export interface SlotStep {
   label: string;
   type: SlotType;
   hint: string;
+  /// A template slot that the command may leave empty, which then takes the input's default.
+  optional?: true;
 }
 
 export type Step = { kind: "word"; words: string[] } | SlotStep;
@@ -85,7 +87,14 @@ type Piece =
   | { kind: "slot"; step: SlotStep }
   | { kind: "dropped" };
 
-function piecesOf(definition: InterfaceDefinition, scope: ScopeKind): Piece[] {
+/// `withOptions` also makes a slot of each option input that the display places, as an optional
+/// slot. A phrase takes it when no stated input makes a slot, so the display's words still lead to
+/// the value, as in "set maximum message lifetime to 600".
+function piecesOf(
+  definition: InterfaceDefinition,
+  scope: ScopeKind,
+  withOptions: boolean
+): Piece[] {
   const used = new Set<string>();
   const parts = definition.display.split(REFERENCE);
 
@@ -96,13 +105,15 @@ function piecesOf(definition: InterfaceDefinition, scope: ScopeKind): Piece[] {
     const input =
       parts[index - 1] === "inputs" ? definition.inputs.find((i) => i.name === part) : undefined;
     const type = input === undefined ? null : slotTypeOf(input);
-    const stated =
-      input !== undefined && roleOf(input).kind === "stated" && !scopeFills(input, scope);
-    if (input === undefined || type === null || !stated || used.has(part))
+    const role = input === undefined ? null : roleOf(input).kind;
+    const stated = input !== undefined && role === "stated" && !scopeFills(input, scope);
+    const optional = withOptions && role === "option";
+    if (input === undefined || type === null || !(stated || optional) || used.has(part))
       return [{ kind: "dropped" }];
 
     used.add(part);
-    return [{ kind: "slot", step: slotStep(part, part, type) }];
+    const step = slotStep(part, part, type);
+    return [{ kind: "slot", step: optional ? { ...step, optional: true } : step }];
   });
 }
 
@@ -243,7 +254,10 @@ export function phraseOf(
   );
   if (untyped) return null;
 
-  const pieces = piecesOf(definition, scope);
+  const stated = piecesOf(definition, scope, false);
+  const pieces = stated.some((piece) => piece.kind === "slot")
+    ? stated
+    : piecesOf(definition, scope, true);
   const [lead, ...rest] = pieces;
   const verb = lead?.kind === "text" ? wordsIn(lead.text) : [];
   if (verb.length === 0) return null;

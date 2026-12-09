@@ -47,12 +47,6 @@ const UNIT_WORD: OpenIssue = {
   kinds: ["notOffered", "deadEnd", "notPlanned"],
 };
 
-const DISPLAYED_DEFAULT: OpenIssue = {
-  issue: "I-9 a default that the display places inline is no template slot",
-  owner: "this branch",
-  kinds: ["notPlanned"],
-};
-
 /// The registry walks whose plan names each implementation's refusal.
 const refused = ["set-idl", "upgrade-program"];
 
@@ -388,7 +382,7 @@ export const WALKS: ActionWalk[] = [
     organizations: WITH_BUNKER,
     keys: [type("set maximum message lifetime to 600 ")],
     command: "set maximum message lifetime to 600",
-    open: [DISPLAYED_DEFAULT],
+    values: { maxMessageAgeSeconds: "600" },
   },
   {
     name: "add-vault",

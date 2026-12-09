@@ -241,7 +241,7 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
     return problem === null ? [] : [[step.key, problem] as const];
   });
   const required = action.phrase.steps.flatMap((step) =>
-    step.kind === "slot" && step.type.kind !== "intent" ? [step.key] : []
+    step.kind === "slot" && step.type.kind !== "intent" && step.optional !== true ? [step.key] : []
   );
   const requiredOptions = action.phrase.options
     .filter((option) => option.required)
