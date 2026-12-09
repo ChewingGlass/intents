@@ -111,6 +111,28 @@ podman build -f crates/service/Dockerfile -t sdp-intents-service .
 podman run --rm -p 127.0.0.1:8080:8080 -e INTENTS_RPC=https://api.devnet.solana.com sdp-intents-service
 ```
 
+## ML-DSA-44 owner end to end
+
+`e2e/devnet-ml-dsa-44.mjs` runs an ML-DSA-44 owner against the service of `devnet/start.mjs`. It
+derives the key from the BIP39 test mnemonic with `@sdp/owner-keys`, so each run uses the owner
+`7TQcnSriJbDeKZJcHMBxjPi34fREWwqkxxoLnhrKTd9f`. Anyone can sign for that key, so it is for tests only.
+The script registers the key through `POST /v1/owner-keys`, opens the bunker with the owner's
+signature of the open text, and funds the vault from `--funder`. Then the vault sends 100,000
+lamports back to the funder in one relayed execute that the ML-DSA-44 key signs. It prints the
+signature of each transaction.
+
+The service must sponsor the owner, with `BUNKER_SPONSOR_OWNERS=any` or with the owner above, and a
+budget of at least 0.16 SOL. Kora pays about 0.153 SOL of key account rent, which does not come
+back. The funder sends 0.00111 SOL to the vault. `solana` must be on the `PATH`. Run the script
+from `intents/`:
+
+```sh
+node e2e/devnet-ml-dsa-44.mjs --funder <keypair> --doppler
+```
+
+`--service` names another service than `http://127.0.0.1:8790`. A second run finds the key account
+and the bunker, and sends again.
+
 ## Hosted wallet
 
 `scripts/host.mjs` deploys the bunker wallet to `bunker.chewing.glass` and the registry explorer to
