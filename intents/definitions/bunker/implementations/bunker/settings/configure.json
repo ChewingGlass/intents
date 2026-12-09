@@ -1,0 +1,36 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "bunker/bunker.settings.configure",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "bunker/settings.configure@^1.0",
+  "message": "set maximum message lifetime of bunker of {inputs.vault} to {inputs.maxMessageAgeSeconds} seconds, and cancel every unexecuted text",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "vault", "address": "{inputs.vault}", "signer": true },
+      { "name": "lookup", "address": { "pda": { "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "seeds": [
+        { "value": "wallet", "encoding": "utf8" },
+        { "value": "{inputs.vault}", "encoding": "address" }
+      ] } } },
+      { "name": "bunker", "writable": true, "address": { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "9" } } },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
+    ],
+    "instructions": [
+      {
+        "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+        "accounts": ["bunker", "vault"],
+        "data": [
+          { "value": "f5076c755fc436d9", "encoding": "hex" },
+          { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "41", "length": "1" } },
+          { "value": "{inputs.maxMessageAgeSeconds}", "encoding": "u32le" }
+        ]
+      }
+    ],
+    "outputs": { "sol": "systemProgram" }
+  },
+  "postConditions": [
+    { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }
+  ]
+}

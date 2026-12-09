@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "bunker/scope.narrow",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "bunker/bunker.scope.narrow": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "vault", "type": "address", "signer": true },
+    { "name": "remove", "type": { "array": "string" } },
+    { "name": "mode", "type": "string", "default": "scoped" }
+  ],
+  "outputs": [{ "name": "sol", "type": "mint" }],
+  "display": "Narrow scope by {inputs.remove} with mode {inputs.mode}",
+  "keywords": ["restrict", "limit", "lock"],
+  "postConditions": [
+    { "noOutflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}" } }
+  ]
+}

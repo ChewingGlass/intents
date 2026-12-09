@@ -1,0 +1,26 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "interface",
+  "id": "bunker/vault.add",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "bunker/bunker.vault.add": ["1.0.0"]
+    }
+  },
+  "inputs": [
+    { "name": "vault", "type": "address", "signer": true },
+    { "name": "maxRent", "type": "u64", "default": "4000000", "display": { "amount": { "mint": "{outputs.sol}" } } },
+    { "name": "index", "type": "u8" }
+  ],
+  "outputs": [
+    { "name": "sol", "type": "mint" },
+    { "name": "newVault", "type": "address" }
+  ],
+  "display": "Add vault {inputs.index} for at most {inputs.maxRent} {outputs.sol} of rent",
+  "keywords": ["account", "new vault"],
+  "postConditions": [
+    { "outflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}", "max": "{inputs.maxRent}" } }
+  ]
+}

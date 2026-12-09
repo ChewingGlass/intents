@@ -1,0 +1,51 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "bunker/bunker.owner.set.mlDsa44",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "bunker/owner.set@^1.0",
+  "applies": [
+    { "account": "{accounts.ownerKey}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "discriminator": "0101000000000000",
+      "message": "the new owner registers its ML-DSA-44 key first" }
+  ],
+  "message": "set owner of bunker of {inputs.vault} to ML-DSA-44 key {inputs.owner}, pay at most {inputs.maxRent} SOL of rent, and cancel every unexecuted text",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "vault", "address": "{inputs.vault}", "writable": true, "signer": true },
+      { "name": "lookup", "address": { "pda": { "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "seeds": [
+        { "value": "wallet", "encoding": "utf8" },
+        { "value": "{inputs.vault}", "encoding": "address" }
+      ] } } },
+      { "name": "bunker", "writable": true, "address": { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "9" } } },
+      { "name": "previousOwnerKey", "writable": true, "address": { "pda": { "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "seeds": [
+        { "value": "owner-key", "encoding": "utf8" },
+        { "read": { "account": "{accounts.bunker}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "41", "length": "1" } },
+        { "read": { "account": "{accounts.bunker}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "8", "length": "32" } }
+      ] } } },
+      { "name": "ownerKey", "writable": true, "address": { "pda": { "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "seeds": [
+        { "value": "owner-key", "encoding": "utf8" },
+        { "value": "01", "encoding": "hex" },
+        { "value": "{inputs.owner}", "encoding": "address" }
+      ] } } },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
+    ],
+    "instructions": [
+      {
+        "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+        "accounts": ["bunker", "vault", "previousOwnerKey", "ownerKey", "systemProgram"],
+        "data": [
+          { "value": "48ca78344d8060c5", "encoding": "hex" },
+          { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "41", "length": "1" } },
+          { "value": "{inputs.owner}", "encoding": "address" },
+          { "value": "01", "encoding": "hex" }
+        ]
+      }
+    ],
+    "outputs": { "sol": "systemProgram" }
+  },
+  "postConditions": [
+    { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }
+  ]
+}

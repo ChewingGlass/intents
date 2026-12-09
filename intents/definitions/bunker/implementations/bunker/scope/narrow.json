@@ -1,0 +1,37 @@
+{
+  "spec": "sdp-intents@1.8",
+  "kind": "implementation",
+  "id": "bunker/bunker.scope.narrow",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "bunker/scope.narrow@^1.0",
+  "message": "remove {inputs.remove} from scope of bunker of {inputs.vault}, set scope mode to {inputs.mode}, and cancel every unexecuted text",
+  "recipe": {
+    "kind": "static",
+    "accounts": [
+      { "name": "vault", "address": "{inputs.vault}", "writable": true, "signer": true },
+      { "name": "lookup", "address": { "pda": { "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "seeds": [
+        { "value": "wallet", "encoding": "utf8" },
+        { "value": "{inputs.vault}", "encoding": "address" }
+      ] } } },
+      { "name": "bunker", "writable": true, "address": { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "9" } } },
+      { "name": "systemProgram", "address": "11111111111111111111111111111111" }
+    ],
+    "instructions": [
+      {
+        "program": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+        "accounts": ["bunker", "vault", "systemProgram"],
+        "data": [
+          { "value": "51ab76b5a2c21fd2", "encoding": "hex" },
+          { "read": { "account": "{accounts.lookup}", "owner": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3", "offset": "41", "length": "1" } },
+          { "value": "{inputs.remove}", "encoding": "borsh" },
+          { "value": "{inputs.mode}", "encoding": "borsh" }
+        ]
+      }
+    ],
+    "outputs": { "sol": "systemProgram" }
+  },
+  "postConditions": [
+    { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }
+  ]
+}
