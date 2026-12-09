@@ -9,6 +9,7 @@ import { service } from "@/devnet/config";
 import { readMultisig } from "@/devnet/multisig-reading";
 import { discover } from "@/devnet/offered";
 import { readBook } from "@/devnet/registry-labels";
+import { rentExemption } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import { loadValidators } from "@/devnet/stakes";
 import { readVault } from "@/devnet/vault";
@@ -21,7 +22,9 @@ export const vaultKey = (vault: string) => ["vault", vault] as const;
 
 export const bookKey = (vault: string) => ["book", vault] as const;
 
-export const historyKey = (vault: string) => ["history", vault] as const;
+export const HISTORIES_KEY = ["history"] as const;
+
+export const historyKey = (vault: string) => [...HISTORIES_KEY, vault] as const;
 
 export const MULTISIGS_KEY = ["multisig"] as const;
 
@@ -33,6 +36,16 @@ export function useOffered(organizations: readonly string[]) {
     queryKey: ["offered", ...organizations],
     queryFn: () => discover(organizations),
     staleTime: 60_000,
+  });
+}
+
+/// The rent of an account of `bytes` bytes. The cluster's rent changes rarely, so the page reads it
+/// once.
+export function useRentExemption(bytes: number) {
+  return useQuery({
+    queryKey: ["rent", bytes],
+    queryFn: () => rentExemption(bytes),
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

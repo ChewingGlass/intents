@@ -8,7 +8,7 @@ use sdp_intents_spec::AccountRole;
 
 use super::checked::{execute_directly, failed_in, Compact};
 use super::*;
-use crate::svm::send_plan;
+use crate::svm::{lamports, send_plan};
 use crate::token::token_amount;
 
 const TOKEN_2022_BUILDER: &[u8] = include_bytes!("../../../../target/deploy/token_2022_builder.so");
@@ -32,6 +32,9 @@ const FUNDED: u64 = 1_000_000;
 const AMOUNT: u64 = 250_000;
 /// A Token-2022 associated token account holds the immutable owner extension, so it is 170 bytes.
 const ATA_LEN: usize = 170;
+/// `SystemError::ResultWithNegativeLamports`: the payer of a transfer or an account creation holds
+/// too few lamports.
+const RESULT_WITH_NEGATIVE_LAMPORTS: u32 = 1;
 
 /// The mint's extensions: a metadata pointer and token metadata, or a transfer hook of the test
 /// hook program.
@@ -254,4 +257,34 @@ fn a_build_that_changed_after_the_proposal_fails_the_execution() {
     assert!(failed.is(registry::RegistryError::WrongInstructionsHash) && failed_in(&failed, &registry::ID), "{failed}");
     assert_eq!(proposal_status(&token.setup, NEXT_INDEX), Some(APPROVED));
     assert_eq!(token.balance(&token.setup.vault), Some(FUNDED));
+}
+
+/// The stored check creates the guard snapshot from the vault's SOL, and `assert_intent` returns the
+/// rent to the vault. So a token send from a vault that holds no SOL fails when it runs. The same
+/// send from a vault that holds SOL leaves that SOL as it was.
+#[test]
+fn a_token_send_needs_sol_in_the_vault_only_while_it_runs() {
+    let mut token = token2022_setup(Extensions::Metadata).unwrap();
+    let proposal = token.propose().unwrap();
+    token.vote(Vote::Approve).unwrap();
+    token.create_recipient_account().unwrap();
+
+    let vault = token.setup.vault;
+    let empty = solana_account::Account { lamports: 0, data: vec![], owner: SYSTEM, executable: false, rent_epoch: 0 };
+    token.setup.svm.set_account(vault, empty).unwrap();
+
+    let message = Compact::of_plan(&proposal).unwrap();
+    let member = token.member.insecure_clone();
+    let failed = execute_directly(&mut token.setup, NEXT_INDEX, &message, &member).unwrap_err();
+
+    assert_eq!(failed.custom_code(), Some(RESULT_WITH_NEGATIVE_LAMPORTS), "{failed}");
+    assert!(failed_in(&failed, &SYSTEM) && failed_in(&failed, &registry::ID), "{failed}");
+    assert_eq!(proposal_status(&token.setup, NEXT_INDEX), Some(APPROVED));
+    assert_eq!(token.balance(&vault), Some(FUNDED));
+
+    token.setup.svm.airdrop(&vault, SOL).unwrap();
+    execute_directly(&mut token.setup, NEXT_INDEX, &message, &member).unwrap();
+
+    assert_eq!(lamports(&token.setup.svm, &vault), SOL);
+    assert_eq!(token.balance(&token.setup.to), Some(AMOUNT));
 }

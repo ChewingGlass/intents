@@ -43,14 +43,63 @@ export function describe(failure: DevnetFailure): string {
   }
 }
 
+/// A transaction that failed, as Explorer opens it: the base64 message that ran or would run, and
+/// the signature once it landed.
+export interface FailedTransaction {
+  message: string | null;
+  signature: string | null;
+}
+
 export class DevnetError extends Error {
-  constructor(readonly failure: DevnetFailure) {
+  constructor(
+    readonly failure: DevnetFailure,
+    readonly transactionMessage: string | null = null
+  ) {
     super(describe(failure));
   }
 }
 
-export function fail(failure: DevnetFailure): never {
-  throw new DevnetError(failure);
+/// `transactionMessage` is the base64 message of the transaction that failed, when the caller has it.
+export function fail(failure: DevnetFailure, transactionMessage: string | null = null): never {
+  throw new DevnetError(failure, transactionMessage);
+}
+
+/// The transaction behind `error`, or `null` when no transaction failed.
+export function failedTransaction(error: unknown): FailedTransaction | null {
+  if (!(error instanceof DevnetError)) return null;
+
+  const signature = error.failure.kind === "transaction" ? error.failure.signature : null;
+  if (error.transactionMessage === null && signature === null) return null;
+
+  return { message: error.transactionMessage, signature };
+}
+
+/// Runs `call`, which sends the transaction of the base64 `transactionMessage`. A failure that names
+/// a message keeps it, because that is the one that ran, such as in the service's simulation.
+export async function sendingMessage<T>(
+  transactionMessage: string,
+  call: () => Promise<T>
+): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    if (!(error instanceof DevnetError) || error.transactionMessage !== null) throw error;
+
+    switch (error.failure.kind) {
+      case "rpc":
+      case "transaction":
+      case "service":
+      case "staleNonce":
+        throw new DevnetError(error.failure, transactionMessage);
+      case "rateLimited":
+      case "wallet":
+      case "bookChanged":
+      case "notOnDevnet":
+        throw error;
+      default:
+        return assertNever(error.failure);
+    }
+  }
 }
 
 /// Any failure as text.

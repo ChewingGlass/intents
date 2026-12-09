@@ -13,6 +13,7 @@ import { Spinner } from "@solana/ui/spinner";
 import type { WalletState } from "@/data";
 import { nameText, shownName } from "@/names";
 import type { Flow } from "./Flow";
+import { ExplorerLinks } from "./TransactionFailure";
 
 interface Chip {
   key: string;
@@ -208,6 +209,9 @@ export function SlotChips(props: {
             <li key={line}>{line}</li>
           ))}
         </ul>
+      )}
+      {draft && props.flow.preview.kind === "failed" && (
+        <ExplorerLinks links={props.flow.preview.links} />
       )}
     </div>
   );

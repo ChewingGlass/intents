@@ -25,6 +25,7 @@ import {
 import { accountInfo, LAMPORTS_PER_SOL, lamports } from "@/devnet/rpc";
 import { tokenNames } from "@/devnet/token-names";
 import { programAddress } from "@/devnet/verifier";
+import { newestFirst } from "@/model/proposal-order";
 import { SOL } from "@/tokens";
 
 export type MultisigReading = Omit<MultisigAccount, "name">;
@@ -233,7 +234,7 @@ export async function readMultisig(
     executors: membersWith(state, EXECUTES),
     threshold: Number(text(state, "threshold")),
     holdings,
-    proposals: open,
+    proposals: newestFirst(open),
   };
 }
 

@@ -18,8 +18,9 @@ import { useState } from "react";
 
 import { bookFingerprint, sendingSignedWithBook } from "@/devnet/book-change";
 import { commandService } from "@/devnet/command-service";
+import { type ExplorerLink, explorerLinks } from "@/devnet/config";
 import { rememberCreated } from "@/devnet/created";
-import { describeUnknown } from "@/devnet/errors";
+import { describeUnknown, failedTransaction } from "@/devnet/errors";
 import { type Planned, plan, type Ran, run } from "@/devnet/intent";
 import { useLane } from "@/devnet/lanes";
 import { signOwnerText } from "@/devnet/owner";
@@ -58,7 +59,7 @@ export type Preview =
       matched: MatchesCall;
       bookAtPlan: string;
     }
-  | { kind: "failed"; message: string };
+  | { kind: "failed"; message: string; links: ExplorerLink[] };
 
 export type ReadyPreview = Extract<Preview, { kind: "ready" }>;
 
@@ -226,6 +227,14 @@ function useLookups(parsed: Parsed, context: CommandContext, draft: boolean): Lo
   return wanted ? (found.data ?? NO_LOOKUPS) : NO_LOOKUPS;
 }
 
+function failedPreview(error: unknown): Preview {
+  return {
+    kind: "failed",
+    message: describeUnknown(error),
+    links: explorerLinks(failedTransaction(error)),
+  };
+}
+
 function previewOf(
   planning: ReturnType<typeof usePlanning>,
   fitting: ReturnType<typeof useFit>,
@@ -233,7 +242,7 @@ function previewOf(
 ): Preview {
   const { planned, complete, settled } = planning;
   if (!complete) return { kind: "incomplete" };
-  if (planned.isError) return { kind: "failed", message: describeUnknown(planned.error) };
+  if (planned.isError) return failedPreview(planned.error);
   if (!settled || planned.data === undefined) return { kind: "planning" };
 
   const { data } = planned;
@@ -349,9 +358,7 @@ export function useFlow(
 
   return {
     phase,
-    preview: signing.isError
-      ? { kind: "failed", message: describeUnknown(signing.error) }
-      : preview,
+    preview: signing.isError ? failedPreview(signing.error) : preview,
     matches: planning.planned.data?.matches ?? EMPTY_MATCHES,
     fit: fit === undefined ? null : { command: planning.key, fit },
     quotes,

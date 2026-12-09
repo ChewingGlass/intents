@@ -16,7 +16,7 @@ import type { NewKey } from "@sdp/intents-command/fill/service";
 import type { ReviewedAuthorization } from "@sdp/intents-verifier";
 
 import { CLUSTER, RELAY_EXECUTION, service } from "@/devnet/config";
-import { fail } from "@/devnet/errors";
+import { fail, sendingMessage } from "@/devnet/errors";
 import { confirmExecution } from "@/devnet/execution-receipt";
 import { sleep } from "@/devnet/rpc";
 import { relayCoSigned, sending } from "@/devnet/send";
@@ -37,6 +37,8 @@ export interface Planned {
   authorization: ReviewedAuthorization<"execute">;
   relayOwner: string;
   relayFeePayer: string;
+  /// The unsigned relay message that the owner reviewed, in base64.
+  relayMessage: string;
   /// The intent as the page sent it, with its implementation resolved.
   intent: IntentRequest;
 }
@@ -121,6 +123,7 @@ export async function plan(
     authorization,
     relayOwner: acting.owner,
     relayFeePayer: acting.relay.feePayer,
+    relayMessage: first.reviewMessage,
     text: {
       text: authorization.text,
       display: [execution.display],
@@ -150,8 +153,16 @@ function landedOutputs(answer: Answer): Ran["outputs"] {
   return second === undefined ? (intent?.outputs ?? null) : null;
 }
 
-/// The relay sends the transaction for one reviewed text.
-export async function run(
+/// The relay sends the transaction for one reviewed text. A failure names the reviewed message.
+export function run(
+  planned: Planned,
+  signed: SignedText,
+  newKeys: readonly NewKey[]
+): Promise<Ran> {
+  return sendingMessage(planned.relayMessage, () => relayed(planned, signed, newKeys));
+}
+
+async function relayed(
   planned: Planned,
   signed: SignedText,
   newKeys: readonly NewKey[]

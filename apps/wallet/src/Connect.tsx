@@ -22,7 +22,8 @@ import { useMutation } from "@tanstack/react-query";
 import type { UiWallet } from "@wallet-standard/ui";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
-import { describeUnknown } from "@/devnet/errors";
+import { type ExplorerLink, explorerLinks } from "@/devnet/config";
+import { describeUnknown, failedTransaction } from "@/devnet/errors";
 import type { OwnerSigner } from "@/devnet/owner";
 import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 import { LAMPORTS_PER_SOL } from "@/devnet/rpc";
@@ -32,6 +33,7 @@ import { type Connection, ownerOf, walletClient } from "@/devnet/wallets";
 import { Onboarding } from "@/onboarding/Onboarding";
 import { registerKeptOwnerWallet } from "@/onboarding/owner-key";
 import { TextBox } from "./SignedText";
+import { ExplorerLinks } from "./TransactionFailure";
 
 const BunkerIcon = icon(RiShieldKeyholeLine, RiShieldKeyholeFill);
 
@@ -181,6 +183,7 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               step={step}
               funding={setup.isPending ? funding : null}
               failure={setup.isError ? describeUnknown(setup.error) : null}
+              failureLinks={setup.isError ? explorerLinks(failedTransaction(setup.error)) : []}
               onRetry={retry}
             />
           )}
@@ -270,6 +273,7 @@ function SetupProgress(props: {
   step: number;
   funding: Funding | null;
   failure: string | null;
+  failureLinks: ExplorerLink[];
   onRetry: () => void;
 }) {
   return (
@@ -305,6 +309,7 @@ function SetupProgress(props: {
           <div className="flex min-w-0 flex-1 flex-col gap-1">
             <Alert.Title>{SETUP_STEPS[props.step] ?? "Setup"} failed</Alert.Title>
             <Alert.Description>{props.failure}</Alert.Description>
+            <ExplorerLinks links={props.failureLinks} />
           </div>
           <Button size="sm" variant="secondary" onClick={props.onRetry}>
             Try again

@@ -7,8 +7,11 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import { historyKey } from "@/devnet/queries";
 import { MultisigPage } from "@/Multisig";
+import { GUARD_ACCOUNT_MIN_BYTES } from "@/model/vault-funding";
 import { testWallet } from "@/test/wallet";
+import { SOL } from "@/tokens";
 
 vi.mock("@/Intent", () => ({ IntentPanel: () => null }));
 vi.mock("@/devnet/scope", () => ({ SCOPE_MODE_LABEL: {} }));
@@ -18,6 +21,10 @@ vi.mock("@/devnet/session-context", () => ({
 
 // biome-ignore lint/security/noSecrets: a public devnet address.
 const OPS = "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU";
+const SQUADS_SIGNATURE =
+  "46VH2fZkJcxaSquadsVaultExecuteSignatureXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX";
+const BUNKER_SIGNATURE =
+  "4V2TTZ5rEtzuBunkerVaultSendSignatureYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY";
 
 describe("the multisig page", () => {
   it("titles the multisig by its book label and names its vault by the book", () => {
@@ -51,13 +58,15 @@ describe("the multisig page", () => {
       recent: [],
     };
     const markup = renderToStaticMarkup(
-      <MultisigPage
-        developer={false}
-        wallet={wallet}
-        onLanded={() => undefined}
-        multisig={ops}
-        commands={{ context, onStart: () => undefined }}
-      />
+      <QueryClientProvider client={new QueryClient()}>
+        <MultisigPage
+          developer={false}
+          wallet={wallet}
+          onLanded={() => undefined}
+          multisig={ops}
+          commands={{ context, onStart: () => undefined }}
+        />
+      </QueryClientProvider>
     );
 
     expect(markup).toMatch(/<h1[^>]*>Ops<\/h1>/);
@@ -90,13 +99,15 @@ describe("the multisig page", () => {
       };
 
       return renderToStaticMarkup(
-        <MultisigPage
-          developer={false}
-          wallet={wallet}
-          onLanded={() => undefined}
-          multisig={ops}
-          commands={{ context, onStart: () => undefined }}
-        />
+        <QueryClientProvider client={new QueryClient()}>
+          <MultisigPage
+            developer={false}
+            wallet={wallet}
+            onLanded={() => undefined}
+            multisig={ops}
+            commands={{ context, onStart: () => undefined }}
+          />
+        </QueryClientProvider>
       );
     };
 
@@ -162,5 +173,122 @@ describe("the multisig page", () => {
 
     expect(markup).toContain("#3 <span>Send 0.001 SOL to </span><span>solflare-main</span>");
     expect(markup).not.toContain(short(BOB));
+  });
+
+  it("shows the activity of the Squads vault, not of the bunker's vault", () => {
+    const ops = {
+      name: "Ops",
+      address: OPS,
+      vault: BOB,
+      members: [VAULT],
+      voters: [VAULT],
+      executors: [VAULT],
+      threshold: 1,
+      holdings: [],
+      proposals: [],
+    };
+    const wallet = testWallet({ offered: OFFERED, book: [], multisigs: [ops] });
+    const context = {
+      wallet,
+      offered: OFFERED,
+      scope: { kind: "wallet" as const },
+      matches: new Map(),
+      fits: new Map(),
+      quotes: NO_QUOTES,
+      lookups: NO_LOOKUPS,
+      recent: [],
+    };
+    const page = (history: Record<string, string>) => {
+      const client = new QueryClient();
+      Object.entries(history).forEach(([address, signature]) => {
+        const entry = {
+          kind: "other" as const,
+          signature,
+          slot: "1",
+          blockTime: null,
+          status: "succeeded" as const,
+          lamportsChange: address === BOB ? "10000000" : "-5000",
+        };
+        client.setQueryData(historyKey(address), {
+          pages: [{ transactions: [entry], next: null }],
+          pageParams: [null],
+        });
+      });
+
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <MultisigPage
+            developer={false}
+            wallet={wallet}
+            onLanded={() => undefined}
+            multisig={ops}
+            commands={{ context, onStart: () => undefined }}
+          />
+        </QueryClientProvider>
+      );
+    };
+
+    const listed = page({ [BOB]: SQUADS_SIGNATURE, [VAULT]: BUNKER_SIGNATURE });
+    expect(listed).toMatch(/<h2[^>]*>Activity<\/h2>/);
+    expect(listed).toContain("Received 0.01 SOL");
+    expect(listed).toContain(short(SQUADS_SIGNATURE));
+    expect(listed).not.toContain(short(BUNKER_SIGNATURE));
+
+    expect(page({})).toContain("Reading the vault&#x27;s activity");
+  });
+
+  it("refuses to execute while the Squads vault holds too little SOL for the check's rent", () => {
+    const proposal = {
+      index: "2",
+      transaction: VAULT,
+      status: "approved",
+      description: "send 1 BNKR to solflare-main",
+      addresses: [],
+      approvals: [VAULT],
+      voting: { kind: "known" as const, rejected: [], executable: true },
+    };
+    const page = (vaultUnits: string) => {
+      const ops = {
+        name: "Ops",
+        address: OPS,
+        vault: BOB,
+        members: [VAULT],
+        voters: [VAULT],
+        executors: [VAULT],
+        threshold: 1,
+        holdings: [{ ...SOL, amount: Number(vaultUnits) / 1e9, units: vaultUnits }],
+        proposals: [proposal],
+      };
+      const wallet = testWallet({ offered: OFFERED, book: [], multisigs: [ops] });
+      const context = {
+        wallet,
+        offered: OFFERED,
+        scope: { kind: "wallet" as const },
+        matches: new Map(),
+        fits: new Map(),
+        quotes: NO_QUOTES,
+        lookups: NO_LOOKUPS,
+        recent: [],
+      };
+      const client = new QueryClient();
+      client.setQueryData(["rent", GUARD_ACCOUNT_MIN_BYTES], 442_900n);
+
+      return renderToStaticMarkup(
+        <QueryClientProvider client={client}>
+          <MultisigPage
+            developer={false}
+            wallet={wallet}
+            onLanded={() => undefined}
+            multisig={ops}
+            commands={{ context, onStart: () => undefined }}
+          />
+        </QueryClientProvider>
+      );
+    };
+
+    expect(page("0")).toContain(
+      "The multisig vault holds 0 SOL. The execution needs at least 0.0004429 SOL"
+    );
+    expect(page("10000000")).not.toContain("The multisig vault holds");
   });
 });
