@@ -16,7 +16,7 @@ pub const SPEC_MAJOR: u8 = 1;
 /// read's `intent` outputs, and an implementation's stated signers (4.21). 11 adds what a read's
 /// `intent` output builds (4.20). 12 adds a computed output's `and`, `or` and `ensure` (4.20). 13 adds an
 /// interface's optional outputs (4.1). 14 adds an implementation's own inputs, read binding inputs,
-/// and an interface input's rank (4.21).
+/// an interface input's rank (4.21), and an amount display that names its mint by address.
 pub const SPEC_MINOR: u8 = 14;
 
 /// The minor version that adds each part of the extension area. A writer states the lowest one
@@ -37,6 +37,8 @@ pub const OPTIONAL_OUTPUTS_MINOR: u8 = 13;
 pub const IMPLEMENTATION_INPUTS_MINOR: u8 = 14;
 /// The interface input flags that rank routes (spec 1.14).
 pub const INPUT_RANK_MINOR: u8 = 14;
+/// An `amount` display that names its mint by address (spec 1.14).
+pub const LITERAL_MINTS_MINOR: u8 = 14;
 
 wire_code! {
     pub enum DocumentKind {
@@ -222,7 +224,7 @@ mod tests {
 
     #[test]
     fn the_minors_of_spec_1_14_are_pinned() {
-        assert_eq!([SPEC_MINOR, IMPLEMENTATION_INPUTS_MINOR, INPUT_RANK_MINOR], [14, 14, 14]);
+        assert_eq!([SPEC_MINOR, IMPLEMENTATION_INPUTS_MINOR, INPUT_RANK_MINOR, LITERAL_MINTS_MINOR], [14, 14, 14, 14]);
     }
 
     #[test]

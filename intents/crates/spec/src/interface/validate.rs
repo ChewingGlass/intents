@@ -261,6 +261,10 @@ impl Interface<'_> {
             return Ok(());
         }
 
+        if amount_mint.source == ValueSource::Address && self.spec_minor() < crate::LITERAL_MINTS_MINOR {
+            return Err(SpecError::BadIndex);
+        }
+
         counts.check_value(amount_mint)?;
         self.check_not_optional_output(amount_mint.into())?;
 

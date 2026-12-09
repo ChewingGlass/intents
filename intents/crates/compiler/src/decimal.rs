@@ -204,9 +204,8 @@ impl RequestIntent<'_> {
         let Some(compiled) = self.document("interface").and_then(|range| catalog.interface(&range)) else {
             return;
         };
-        let Ok(inputs) = Interface::parse(&compiled.bytes).and_then(|interface| interface.inputs()) else {
-            return;
-        };
+        let Ok(interface) = Interface::parse(&compiled.bytes) else { return };
+        let (Ok(inputs), Ok(addresses)) = (interface.inputs(), interface.addresses()) else { return };
         let names: Vec<&str> = compiled.schema.inputs.iter().map(|field| field.name.as_str()).collect();
         let values = self.value.get("inputs");
 
@@ -236,6 +235,9 @@ impl RequestIntent<'_> {
                 Some(ValueRef { source: ValueSource::Output, index }) => self
                     .binds(catalog, index)
                     .then_some(AmountMint::Bound(BoundOutput { intent: self.index, output: index })),
+                Some(ValueRef { source: ValueSource::Address, index }) => {
+                    addresses.get(usize::from(index)).copied().map(AmountMint::Input)
+                }
                 _ => None,
             };
 
