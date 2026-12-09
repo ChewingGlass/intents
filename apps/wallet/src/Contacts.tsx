@@ -4,6 +4,7 @@ import { List } from "@solana/ui/list";
 
 import type { Landed, WalletState } from "./data";
 import { IntentPanel } from "./Intent";
+import { PublicLabels } from "./PublicLabels";
 import { Page } from "./Shell";
 
 interface Props {
@@ -22,6 +23,7 @@ export function ContactsPage(props: Props) {
     >
       <div className="flex flex-col gap-xl">
         <IntentPanel {...props} scope={{ kind: "wallet" }} />
+        <PublicLabels />
 
         <List.Root aria-label="Contacts">
           {props.wallet.book.map((entry) => (

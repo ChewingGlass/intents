@@ -181,7 +181,8 @@ function FoundMultisig(props: Props & { multisig: MultisigReading }) {
           }}
         />
         <Field.Description>
-          The name is a label in your book, so the texts you sign print it.
+          The name is a label in your book, so the texts you sign print it. Anyone can read it
+          onchain.
         </Field.Description>
       </Field.Root>
       {adding.isError && <TransactionFailure error={adding.error} />}

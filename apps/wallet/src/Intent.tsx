@@ -39,6 +39,7 @@ import type { Landed, WalletState } from "./data";
 import { type Flow, type LandedCommand, useFlow } from "./Flow";
 import { LandedCard } from "./LandedCard";
 import { CommandPreview } from "./Preview";
+import { LABELS_ADD, PublicLabels } from "./PublicLabels";
 import { XRay, type XRaySource } from "./XRay";
 
 interface Props {
@@ -61,7 +62,7 @@ const FEATURED: Record<Scope["kind"], { id: string; icon: Icon }[]> = {
     { id: "chewing.glass/stake.delegate", icon: RiStackLine },
     { id: "chewing.glass/stake.liquid", icon: RiDropLine },
     { id: "chewing.glass/vault.deposit", icon: RiHandCoinLine },
-    { id: "chewing.glass/labels.add", icon: RiPriceTag3Line },
+    { id: LABELS_ADD, icon: RiPriceTag3Line },
     { id: "chewing.glass/token.create", icon: RiCoinLine },
     { id: "chewing.glass/token.launch", icon: RiRocket2Line },
     { id: "chewing.glass/collectible.mint", icon: RiImageAddLine },
@@ -227,6 +228,8 @@ export function IntentPanel(props: Props) {
           onXRay={toggleXRay}
         />
       )}
+
+      {parsed.action?.id === LABELS_ADD && <PublicLabels />}
 
       {source !== null && <XRay source={source} wallet={props.wallet} onClose={closeXRay} />}
 
