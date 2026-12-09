@@ -24,6 +24,7 @@ export type FailureKind =
   | "offTrack"
   | "silentEmpty"
   | "wrongKind"
+  | "hiddenBound"
   | "crashed";
 
 export interface Failure {
@@ -177,4 +178,19 @@ export function waitsUnreached(message: string, parsed: Parsed): boolean {
   if (parsed.action === null || !message.includes("waits for the")) return false;
 
   return unboundLookupInputs(parsed.action, parsed.values).length > 0;
+}
+
+/// Why the ghost at the end of a command hides a bound that the command still needs, or null.
+export function hiddenBound(hint: Hint, parsed: Parsed): string | null {
+  const needed = (parsed.action?.phrase.options ?? []).find(
+    (option) => option.required === true && !(option.slot.key in parsed.values)
+  );
+  const ghost = `${hint.completion}${hint.rest}`;
+  if (needed === undefined || (hint.active?.kind === "slot" && hint.active.key === needed.slot.key))
+    return null;
+
+  const words = needed.words.join(" ");
+  return ghost.includes(words) || hint.items.some((item) => item.word.startsWith(words))
+    ? null
+    : `the ghost "${ghost}" hides ${words}, which the command needs`;
 }

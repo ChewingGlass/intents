@@ -271,7 +271,7 @@ function slotHint(
     at.lead[0] !== undefined && caret.typed !== "" && startsWith(at.lead[0], caret.typed);
   const items = suggestionsOf(at, typingLead ? "" : caret.typed, slot, held);
   const later = emptyTemplateOf(steps.slice(at.index + 1), slot.values);
-  const after = [...later, ...(unset.length > 0 ? [OPTIONS] : [])];
+  const after = [...later, ...optionsGhost(unset)];
   const ghost = ghostOf(caret, at, items, after);
 
   return {
@@ -318,6 +318,16 @@ interface OptionsExtra {
   quoted: Suggestion[];
 }
 
+/// The ghost of the options not set yet. A bound that the command needs shows by its words, so the
+/// person sees that the command is not whole.
+function optionsGhost(unset: OptionStep[]): string[] {
+  const needed = unset.find((option) => option.required === true);
+  const others = unset.some((option) => option !== needed) ? [OPTIONS] : [];
+  return needed === undefined
+    ? others
+    : [...needed.words, placeholder(needed.slot.label), ...others];
+}
+
 /// Once the template is whole: the options not set yet, each with what the wallet sends without it.
 /// A bound that the command needs comes first, so Tab writes it.
 function optionsHint(
@@ -346,7 +356,7 @@ function optionsHint(
     : unset.length === 0
       ? COMPLETE
       : { label: "Options", hint: "each shows what the wallet sends without it" };
-  const pending = via ? ["via", placeholder("implementation")] : unset.length > 0 ? [OPTIONS] : [];
+  const pending = via ? ["via", placeholder("implementation")] : optionsGhost(unset);
 
   return {
     header,

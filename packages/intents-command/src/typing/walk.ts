@@ -14,6 +14,7 @@ import { type Preview, type Rest, Session } from "./session";
 import {
   deadEnd,
   type Failure,
+  hiddenBound,
   lostUnit,
   notActionable,
   offTrack,
@@ -179,6 +180,8 @@ class Walker {
     if (empty !== null) this.fail("silentEmpty", empty);
     const kind = rest ? wrongKind(hint, parsed) : null;
     if (kind !== null) this.fail("wrongKind", kind);
+    const bound = rest && atEnd && !complete ? hiddenBound(hint, parsed) : null;
+    if (bound !== null) this.fail("hiddenBound", bound);
 
     this.steps.push({
       key,
