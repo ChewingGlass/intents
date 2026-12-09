@@ -18,7 +18,7 @@ export type Role =
   | { kind: "verb" }
   | { kind: "word" }
   | { kind: "slot"; key: string }
-  | { kind: "extra" };
+  | { kind: "extra"; word: string };
 
 export interface Parsed {
   action: Action | null;
@@ -227,7 +227,7 @@ function stepHit(
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
   const placed = place(walk, words, at, slot);
   if (placed === null) {
-    const extra: Role = { kind: "extra" };
+    const extra: Role = { kind: "extra", word: words[at]?.value ?? "" };
     return { walk: { ...walk, roles: [...walk.roles, extra] }, length: 1 };
   }
 
@@ -294,7 +294,7 @@ function nestedRoles(roles: Role[], key: string): Role[] {
 export function parseIn(words: Word[], context: CommandContext, acting: Acting): Parsed {
   const verb = verbOf(words, actionsIn(context.offered, acting.scope));
   if (verb === null) {
-    const roles = words.map((): Role => ({ kind: "extra" }));
+    const roles = words.map((word): Role => ({ kind: "extra", word: word.value }));
     return { action: null, values: {}, nested: null, acting, roles, next: 0 };
   }
 

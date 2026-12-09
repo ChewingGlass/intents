@@ -18,6 +18,7 @@ export type FailureKind =
   | "wrongCommand"
   | "lostUnit"
   | "misleadingHint"
+  | "ignoredWords"
   | "crashed";
 
 export interface Failure {

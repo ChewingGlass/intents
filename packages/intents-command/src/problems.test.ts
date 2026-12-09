@@ -26,6 +26,7 @@ describe("problems", () => {
   it("says that a token is no address", () => {
     expect(check("liquid stake 0.01 sol in jito").problems).toEqual({
       pool: "sol is a token. The pool takes a contact or an address",
+      "@extra": "jito fills no slot. Start an option with its words, as the list shows",
     });
     expect(check("liquid stake 0.01 in jito").problems).toEqual({});
   });

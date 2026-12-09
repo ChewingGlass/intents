@@ -17,7 +17,7 @@ import {
 import type { CommandContext } from "./context";
 import { lookupFor, lookupReads } from "./lookups";
 import { sendsMint, spendsAmount } from "./outflows";
-import type { Parsed } from "./parse";
+import type { Parsed, Role } from "./parse";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
 
 export interface Checked {
@@ -261,15 +261,43 @@ function slotChecks(parsed: Parsed, context: CommandContext): Checked {
   };
 }
 
+/// The key of the problem of the words that fill no slot.
+export const EXTRA = "@extra";
+
+/// The words that fill no slot. The plan would leave them out, so a command with one cannot sign.
+/// A run of them at the end that starts an option's words is still being typed: it is missing,
+/// not a problem.
+function extraChecks(parsed: Parsed): Checked {
+  const { action, roles } = parsed;
+  if (action === null) return { problems: {}, missing: [] };
+
+  const runStart = roles.map((role) => role.kind !== "extra").lastIndexOf(true) + 1;
+  const extraWord = (role: Role) => (role.kind === "extra" ? [role.word] : []);
+  const run = roles.slice(runStart).flatMap(extraWord).join(" ").toLowerCase();
+  const typing =
+    run !== "" && action.phrase.options.some((option) => option.words.join(" ").startsWith(run));
+  const extras = (typing ? roles.slice(0, runStart) : roles).flatMap(extraWord);
+  const message = `${extras.join(" ")} fills no slot. Start an option with its words, as the list shows`;
+
+  return {
+    problems: extras.length === 0 ? {} : { [EXTRA]: message },
+    missing: typing ? [EXTRA] : [],
+  };
+}
+
 /// The wallet reads the quotes and lookups of the top command only, so a nested command has none.
 export function checked(parsed: Parsed, context: CommandContext): Checked {
   const slots = slotChecks(parsed, context);
+  const extras = extraChecks(parsed);
   const readProblems = Object.fromEntries([
     ...lookupProblems(parsed, context),
     ...quoteProblems(parsed, context),
   ]);
 
-  return { ...slots, problems: { ...readProblems, ...slots.problems } };
+  return {
+    problems: { ...readProblems, ...extras.problems, ...slots.problems },
+    missing: [...slots.missing, ...extras.missing],
+  };
 }
 
 export function isComplete(result: Checked): boolean {

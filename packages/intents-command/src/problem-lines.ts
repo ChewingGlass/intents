@@ -4,7 +4,7 @@
 import { words } from "#/model/inputs";
 import type { CommandContext } from "./context";
 import type { Parsed } from "./parse";
-import { checked } from "./problems";
+import { checked, EXTRA } from "./problems";
 
 /// What the plan says about the command: a problem of one slot, a failure of the whole command, or
 /// nothing to show.
@@ -52,7 +52,8 @@ export function problemLines(
   const labels = new Map(slotLabels(parsed, ""));
   const line = (key: string, message: string): ProblemLine => {
     const read = /^read:(\w+)$/.exec(key)?.[1];
-    const label = labels.get(key) ?? (read === undefined ? key : `${words(read)} read`);
+    const named = labels.get(key) ?? (read === undefined ? key : `${words(read)} read`);
+    const label = key === EXTRA ? "command" : named;
     return { key, label, message, text: `${label}: ${message}` };
   };
   const typed = Object.entries(checked(parsed, context).problems)

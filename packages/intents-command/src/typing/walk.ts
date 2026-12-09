@@ -198,6 +198,12 @@ export async function walk(run: WalkRun): Promise<Walked> {
     walker.fail("wrongCommand", `the keys wrote "${walker.text.trim()}"`);
   if (session.preview.kind !== "ready") walker.fail("notPlanned", previewText(session.preview));
 
+  const ignored = session
+    .parsed(walker.text)
+    .roles.flatMap((role) => (role.kind === "extra" ? [role.word] : []));
+  if (session.preview.kind === "ready" && ignored.length > 0)
+    walker.fail("ignoredWords", `the plan leaves out "${ignored.join(" ")}"`);
+
   return {
     steps: walker.steps,
     failures: walker.failures,

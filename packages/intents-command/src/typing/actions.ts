@@ -51,8 +51,20 @@ const UNIT_WORD: OpenIssue = {
   kinds: ["notOffered", "deadEnd", "notPlanned"],
 };
 
+const VERB_COLLISION: OpenIssue = {
+  issue: "I-8 two actions share a verb, and the parse takes the first",
+  owner: "this branch",
+  kinds: ["notPlanned"],
+};
+const DISPLAYED_DEFAULT: OpenIssue = {
+  issue: "I-9 a default that the display places inline is no template slot",
+  owner: "this branch",
+  kinds: ["notPlanned"],
+};
+
 /// The registry walks whose plan names each implementation's refusal.
 const refused = ["set-idl", "upgrade-program"];
+const collided = ["registry-add-labels"];
 
 // biome-ignore lint/security/noSecrets: the first devnet vote account that the fixture records.
 const VALIDATOR = "2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv";
@@ -335,6 +347,7 @@ export const WALKS: ActionWalk[] = [
       ...(refused.includes(name)
         ? { open: [REFUSAL_LIST], blocked: "the vault holds no program buffer" }
         : {}),
+      ...(collided.includes(name) ? { open: [VERB_COLLISION] } : {}),
     })
   ),
   {
@@ -364,6 +377,7 @@ export const WALKS: ActionWalk[] = [
     organizations: WITH_BUNKER,
     keys: [type("set maximum message lifetime to 600 ")],
     command: "set maximum message lifetime to 600",
+    open: [DISPLAYED_DEFAULT],
   },
   {
     name: "add-vault",
