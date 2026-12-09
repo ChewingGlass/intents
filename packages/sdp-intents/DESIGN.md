@@ -1311,36 +1311,18 @@ Progress uses version 2. Version 1 progress and the former `signer: { bunker: ow
 `open` writes the default of 300 seconds. The bunker refuses an account whose age is outside the bounds.
 The service defaults `options.validForSeconds` to this policy. A caller can request a shorter duration.
 The service refuses a longer request. The program checks the signed duration against the bunker's policy at execution.
-`execute`, `scope` and `configure` read the age from the bunker, so they take no wallet lookup.
+`execute` reads the age from the bunker, so it takes no wallet lookup.
 
-`configure` takes the new maximum, start time, expiry, and owner signature. It writes only the bunker's age and epoch.
-The text names the full vault address, new duration, cluster, nonce, and validity window.
-The current policy bounds the settings authorization. The program increments the nonce when the setting changes.
-This invalidates all pending messages, including pending settings changes. Replays cannot restore a previous policy.
-A zero setting, future start, expired authorization, wrong signer, or changed duration fails without a state change.
+The owner changes the age with the admin intent `bunker/settings.configure` (4.7.3). The vault signs
+`configure`, which writes the age and moves the epoch and every lane, so every pending text stops.
+A setting outside the bounds, or the current one, fails without a state change.
 
-`POST /v1/wallets/{vault}/settings` prepares and submits a change with two explicit request kinds:
-
-```json
-{ "kind": "prepare", "maxMessageAgeSeconds": 86400, "execution": { "type": "relay", "relay": "local-kora" } }
-```
-
-The response has `kind: "sign"`, `text`, and `authorization`. The owner signs `text` and submits:
-
-```json
-{ "kind": "submit", "authorization": "<returned authorization object>", "signature": "<base58 signature>" }
-```
-
-The final response has `kind: "done"`, `signature`, and `transaction`.
-Relay execution submits through local Kora. Kora sponsors this small wallet maintenance transaction, as it sponsors setup.
-A cancel (`POST /v1/wallets/{vault}/cancel`) takes the same `execution`, and Kora sponsors it the same way.
-The gateway admits only the canonical signed configuration. The onchain program still verifies the owner's signature.
+A cancel (`POST /v1/wallets/{vault}/cancel`) takes an `execution`, and Kora sponsors it as it sponsors setup.
 The gateway and a relayer's wallet admit only the shapes of `RELAY_SHAPES` in `check-call::relay_payer`, and the fee payer signs or pays only where a shape's program takes a payer.
 The registry test `squads::relay_outflow` runs each bunker shape at 6,960 lamports a byte and pins Kora's `max_allowed_lamports` at the smallest step that holds the largest count, 154,000,000 lamports.
 The registration of an ML-DSA-44 key counts the most, because its rent does not come back. The next are an ML-DSA-44 buffer write, about 0.0183 SOL, which the execute returns, and an open with an execute, about 0.0099 SOL.
 Wallet execution uses `payers.fee` instead and returns a transaction for that payer to submit.
-Metadata includes `maxMessageAgeSeconds`. The playground wallet menu offers presets and a custom duration in seconds.
-The page reconstructs the settings text before signing and checks its vault, duration, and validity window.
+Metadata includes `maxMessageAgeSeconds`.
 
 **Optional relay fee.** A `relay_fee` in `execute` adds an exact payment from the vault to a relay.
 Its signed text adds ` | paying transaction fee of <amount> SOL to relay <address>` before the bunker suffix.
@@ -1768,57 +1750,36 @@ intent output, as a rejection does not, and the proposal is cancelled once a thr
 cancel it. The builder refuses a repeated vote of one kind. It also refuses a cancellation that the
 proposal account has no room for, because `proposal_cancel` does not grow the account.
 
-**Editing.** The `scope` instruction takes names to add and to remove, the mode after the change,
-the window, and the owner's signature. `crates/bunker-text` renders the text that the program and
-every client sign:
+**Editing.** The owner changes the scope with two admin intents (4.7.3). `bunker/scope.widen`
+adds entries, and can make a scoped vault open. `bunker/scope.narrow` removes entries, and can make
+an open vault scoped. Neither moves the scope the other way (`ScopeWidening`, `ScopeNarrowing` in
+`crates/bunker-text/src/scope/change.rs`). Each intent states the mode after the change, `open` or
+`scoped`. The bunker parses each name, derives its organization's account, and hashes the key
+itself. No caller supplies a key, so a key and its name always agree. An add of a held entry, a
+removal of a missing one, or a change that changes nothing fails. Each change moves the epoch and
+every lane, so it cancels every unsent text.
 
-```
-change the scope of vault <vault> and cancel every unexecuted text
-remove: org:ore.com
-add: interface:chewing.glass/token.transfer@^1
-add: impl:chewing.glass/orca.whirlpools.swap@1.0.4
-mode: narrow only. Only the intents in the scope run. Entries can only be removed.
-The scope then has 2 entries.
-Rent: up to 0.00089088 SOL from the vault
+**Locks.** The mode only says whether the vault checks intents. The admin rules in the scope say how
+the scope can change, because the scope check applies to the admin intents as to any other. A wallet
+offers each admin intent as an `impl:` rule, and derives its label from the rules that the scope
+holds:
 
-Network: Devnet
-Nonce: <epoch nonce>
-Valid: <date> <from> to <to> UTC
-```
+| The scope permits | Label |
+| :-- | :-- |
+| `scope.widen` and `scope.narrow` | Editable |
+| `scope.narrow` only | Narrow only |
+| neither | Frozen |
 
-The bunker parses each name, derives its organization's account, and hashes the key itself. No
-caller supplies a key, so a key and its name always agree, and the stored list is what the owner
-read. A text with no entries outside open mode says `The scope then has no entries, so the vault
-runs no intent.` A large scope takes several texts. Each text names the epoch's nonce and moves it,
-as `configure` does, so it cannot replay and it cancels every unsent text. An add of a held entry,
-a removal of a missing one, or a text that changes nothing fails.
-
-`POST /v1/wallets/{vault}/scope` prepares and submits the text with the two request kinds of the
-settings route. Kora sponsors the fee as it sponsors `configure`. The service checks the mode and
-each entry before the owner signs. The wallet's Scope page, beside Wallet and Contacts in the
-sidebar, lists the entries by name with the mode and changes them. The sidebar item shows the mode
-when it is not open.
+The program does not force a scope to keep `owner.set`. A wallet warns before a change that drops it.
 
 **Rent.** The slab resizes to its entries. The vault pays the shortfall of rent by a System transfer
 that it signs, and the slab's `refund` returns a surplus to the vault. The account always holds its
-rent-exempt balance. The text states the rent: up to the growth from the vault, or at least the
-shrink back to it. The relayer never pays: a relayer that paid for an add could have its rent
-refunded to the vault by a later removal.
+rent-exempt balance. `scope.widen` bounds the vault's SOL outflow by its `maxRent` input, and the
+text's rent line states the cap. The relayer never pays: a relayer that paid for an add could have
+its rent refunded to the vault by a later removal.
 
-**Ratchet.**
-
-| Mode | The owner can |
-| :-- | :-- |
-| Open | change anything. Every intent runs. This is the default. |
-| Scoped | add and remove entries |
-| Narrow only | remove entries |
-| Frozen | change nothing, ever |
-
-A mode moves only to a later one in this table, and may skip one. A text adds and removes under the
-current mode, then sets the new mode, so one text can fill the list and lock it.
-
-**What scope does not cover.** A cancel stays allowed in every mode, because it only revokes unsent
-texts. Wallet registration and the settings change of the maximum message age stay allowed too.
+**What scope does not cover.** A cancel stays allowed in every scope, because it only revokes unsent
+texts.
 
 **Costs.** A bunker send of 1 SOL, measured in LiteSVM (`squads/scope.rs`):
 
@@ -1842,17 +1803,50 @@ transaction bytes. Each entry holds 128 bytes of rent, about 0.00089 SOL, which 
 | A raw Squads proposal runs without its intent's checks | `begin_inner_intent` with the refusing output policy refuses an unchecked witness | `a_scoped_member_refuses_a_raw_proposal` |
 | A rejection is taken as an approval | A rejection has no intent output and authorizes nothing. An approval of the same proposal still checks the stored intents. | `a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve`, `a_rejection_names_its_proposal_and_refuses_a_closed_one` |
 | The paid relay path skips the check | Both executes share `Execution::run_compact` | `the_paid_execute_checks_the_scope` |
-| A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `every_stored_key_is_the_hash_of_its_name`, `a_name_other_than_the_signed_one_is_refused` |
-| A mode loosens, or a locked list grows | The ratchet in `ScopeMode::may_become`, `may_add` and `may_remove` | `a_mode_never_moves_to_a_looser_one`, `narrow_only_removes_and_never_adds`, `frozen_refuses_everything_but_cancel` |
-| A scope text replays | Each text moves the epoch | `a_replayed_scope_text_is_refused` |
-| Rent drains the relayer or strands the vault | The vault pays and receives rent, and the account stays rent-exempt | `the_vault_pays_and_gets_back_the_rent_of_500_entries` |
+| A relayer stores a key that the owner did not read | The bunker hashes each key from the signed names | `scope_entries::named` |
+| A narrowing widens, or a widening narrows | Each direction has one checked constructor | `each_direction_moves_the_mode_one_way`, `widen_and_narrow_each_move_the_scope_one_way` |
+| A locked scope changes | The scope check applies to the admin intents | `a_scope_without_set_owner_refuses_it` |
+| A scope change replays | Each change moves the epoch and every lane | `an_admin_call_moves_the_epoch_and_every_lane` |
+| Rent drains the relayer or strands the vault | The vault pays and receives rent, and the account stays rent-exempt | `widen_and_narrow_each_move_the_scope_one_way` |
 | The search misses a held key | Binary search equals a linear scan for random scopes | `binary_search_equals_a_linear_scan` |
 
 | Dependency | Fails | Lies or goes stale | Disappears |
 | :-- | :-- | :-- | :-- |
 | Registry version accounts | The execute fails | The registry writes a version once, so its ids cannot change | No intent of that version runs |
-| Rent sysvar | The text differs and the signature fails | The bunker reads it at execution | The scope cannot change |
-| The service's prepare | No text to sign | The bunker renders the text again and checks the signature | The owner cannot change the scope through it |
+
+#### 4.7.3 Bunker admin intents
+
+The owner changes a bunker only through intents of the registry organization `bunker`, whose
+authority is the bunker program's upgrade authority (`definitions/bunker`). Each intent's only
+signer is a vault of the bunker, and its static recipe calls one bunker instruction whose only
+authority is that vault's signature. A vault signs only through `execute`, so every change is a text
+that the owner signed.
+
+| Interface | Implementation | Instruction | Changes |
+| :-- | :-- | :-- | :-- |
+| `owner.set` | `bunker.owner.set.ed25519`, `bunker.owner.set.mlDsa44` | `set_owner` | The owner and its kind, in one step |
+| `settings.configure` | `bunker.settings.configure` | `configure` | The maximum message age |
+| `scope.widen` | `bunker.scope.widen` | `widen_scope` | Adds entries, and can open the vault |
+| `scope.narrow` | `bunker.scope.narrow` | `narrow_scope` | Removes entries, and can scope the vault |
+| `vault.add` | `bunker.vault.add` | `add_vault` | Creates vault `n`'s lookup and labels it `Vault <n>` |
+
+1. Each recipe reads the bunker and the signing vault's index from the vault's `WalletLookupV1`, so
+   the text names only the vault. `programs/bunker/tests/admin.rs` pins the offsets that they read.
+2. `owner.set` has one implementation for each owner kind, which fixes the kind's byte and its text
+   names the kind. The new owner is an address, so the vault's book can label it. An ML-DSA-44 owner
+   needs its complete key account. `set_owner` moves the bunker from the old key account's list to
+   the new one's. The first bunker of an Ed25519 owner creates that owner's key account.
+3. Each instruction but `add_vault` moves the epoch and every lane (`BunkerNonces::after_admin_call`),
+   so every text signed before it stops. `add_vault` changes no authority, scope or existing book.
+4. The vault pays the rent of growth and gets back the rent of a shrink. An interface that can charge
+   rent bounds the vault's SOL outflow by its `maxRent` input. The others state that no SOL leaves
+   the vault. None states `noOtherOutflows`, because the vault's rent is an outflow.
+5. `execute` passes the admin discriminators to `BegunIntent::steps`, which hands each such call
+   back to the bunker. The bunker invokes it as the vault through the handle of its `Slab`, then
+   checks the account again, because the call can resize it. Every other call of the bunker stays
+   refused, so an intent never runs a nested `execute`.
+6. A relayer never sends an admin instruction at the top level: it fails without the vault's
+   signature (`an_admin_call_that_the_vault_does_not_sign_is_refused`).
 
 ### 4.8 Versions and compatibility
 
