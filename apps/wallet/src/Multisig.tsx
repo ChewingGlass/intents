@@ -3,6 +3,7 @@ import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
 import { capitalized } from "@sdp/intents-command/model/inputs";
 import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
 import type { Placement } from "@sdp/intents-command/parse";
+import { NO_PROBES } from "@sdp/intents-command/probes";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
@@ -55,6 +56,7 @@ export function MultisigPage(props: Props) {
     fits: new Map(),
     quotes: NO_QUOTES,
     lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
     recent: [],
   };
 

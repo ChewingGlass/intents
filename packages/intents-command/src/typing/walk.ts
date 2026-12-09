@@ -218,6 +218,8 @@ export interface WalkRun {
   command: string;
   /// Values that the command must hold in its slots, by key, as the parse reads them.
   values?: Readonly<Record<string, string>>;
+  /// Problem lines that some rest must show, each as the start of a line.
+  shows?: readonly string[];
   context: CommandContext;
   service: CommandService;
   feePayer: string;
@@ -236,6 +238,10 @@ export async function walk(run: WalkRun): Promise<Walked> {
   if (walker.text.trim() !== run.command)
     walker.fail("wrongCommand", `the keys wrote "${walker.text.trim()}"`);
   if (session.preview.kind !== "ready") walker.fail("notPlanned", previewText(session.preview));
+
+  const seen = walker.steps.flatMap((step) => (step.rested ? step.problems : []));
+  const unseen = (run.shows ?? []).filter((line) => !seen.some((one) => one.line.startsWith(line)));
+  for (const line of unseen) walker.fail("missingLine", `no rest shows "${line}"`);
 
   const held = session.parsed(walker.text).values;
   const misread = Object.entries(run.values ?? {}).filter(([key, value]) => held[key] !== value);

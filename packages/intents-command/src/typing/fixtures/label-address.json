@@ -1,4 +1,44 @@
 {
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.labels.add",
+        "version": "1.1.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "addresses": ["GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE"],
+          "labels": ["x"],
+          "kinds": ["wallet"]
+        }
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"x\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/sdp.labels.add",
+        "version": "1.1.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "owner": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"],
+          "labels": ["x"],
+          "kinds": ["wallet"]
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"addresses\":[\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"],\"kinds\":[\"wallet\"],\"labels\":[\"coinbase\"],\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/labels.add\",\"version\":\"1.2.0\"}": {
     "answer": [
       {

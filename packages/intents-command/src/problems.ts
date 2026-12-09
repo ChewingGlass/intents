@@ -21,6 +21,7 @@ import type { CommandContext } from "./context";
 import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
 import { receivesAt, sendsMint, spendsAmount } from "./outflows";
 import type { Parsed, Role } from "./parse";
+import { typedRefusals } from "./probes";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
 
 export interface Checked {
@@ -349,9 +350,14 @@ export function checked(parsed: Parsed, context: CommandContext): Checked {
     ...quoteProblems(parsed, context),
   ]);
 
+  const refused = Object.fromEntries(
+    typedRefusals(parsed, context).map((refusal) => [refusal.input, refusal.message])
+  );
+
   return {
     problems: {
       ...readProblems,
+      ...refused,
       ...extras.problems,
       ...unitProblems(parsed, context),
       ...slots.problems,

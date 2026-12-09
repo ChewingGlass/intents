@@ -1,4 +1,23 @@
 {
+  "matches {\"body\":{\"inputs\":{\"mode\":\"scoped\",\"remove\":[\"x\"],\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/scope.narrow\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.scope.narrow",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "remove": ["x"],
+          "mode": "scoped"
+        }
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"mode\":\"scoped\",\"remove\":[\"chewing.glass/token.transfer\"],\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/scope.narrow\",\"version\":\"1.0.0\"}": {
     "answer": [
       {

@@ -1,4 +1,124 @@
 {
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"1\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"1\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"tokenB\":\"11111111111111111111111111111111\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"1\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":null,\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"1\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/orca.whirlpools.liquidity.open",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"lowerPrice\":{\"decimal\":\"50\"},\"maxA\":{\"decimal\":\"0.01\"},\"maxB\":{\"decimal\":\"1\"},\"minPositionTokens\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"pool\":\"3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt\",\"position\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"slippageBps\":100,\"tokenA\":\"11111111111111111111111111111111\",\"tokenB\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"upperPrice\":{\"decimal\":\"500\"}},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/liquidity.open\",\"version\":\"2.0.0\"}": {
     "answer": [
       {

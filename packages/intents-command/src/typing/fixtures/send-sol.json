@@ -1,4 +1,368 @@
 {
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"1\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"11111111111111111111111111111111\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/system.token.transfer",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "mint": "11111111111111111111111111111111",
+          "amount": "1000000000",
+          "memo": null
+        }
+      },
+      {
+        "id": "chewing.glass/splToken.transfer",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/splToken.transfer.memo",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer.memo",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer.withTransferFee",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"11111111111111111111111111111111\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/system.token.transfer",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "mint": "11111111111111111111111111111111",
+          "amount": "1000000",
+          "memo": null
+        }
+      },
+      {
+        "id": "chewing.glass/splToken.transfer",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/splToken.transfer.memo",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer.memo",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer.withTransferFee",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/token2022.transfer",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
+          "amount": "1000",
+          "memo": null
+        }
+      },
+      {
+        "id": "chewing.glass/splToken.transfer",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/splToken.transfer.memo",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer.memo",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer.withTransferFee",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k\",\"to\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.transfer",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "amount": "1000",
+          "memo": null
+        }
+      },
+      {
+        "id": "chewing.glass/splToken.transfer.memo",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer.memo",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is 11111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer.withTransferFee",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
     "answer": [
       {

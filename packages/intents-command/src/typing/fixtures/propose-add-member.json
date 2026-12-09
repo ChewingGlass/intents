@@ -1,4 +1,19 @@
 {
+  "matches {\"body\":{\"inputs\":{\"member\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"multisig\":null,\"newMember\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"permissions\":7,\"transactionIndex\":\"0\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/multisig.proposeAddMember\",\"version\":\"1.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/squads.v4.proposeAddMember",
+        "version": "1.1.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"member\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"multisig\":null,\"newMember\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"permissions\":7,\"transactionIndex\":\"0\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/multisig.proposeAddMember\",\"version\":\"1.2.0\"}": {
     "answer": [
       {

@@ -23,6 +23,7 @@ export interface ActionWalk {
   keys: Keystroke[];
   command: string;
   values?: Readonly<Record<string, string>>;
+  shows?: readonly string[];
   open?: OpenIssue[];
   blocked?: string;
 }
@@ -45,6 +46,12 @@ const UNIT_WORD: OpenIssue = {
   issue: "I-6 a unit word after an amount whose mint is an output fills the next slot",
   owner: "definitions",
   kinds: ["notOffered", "deadEnd", "notPlanned"],
+};
+
+const MINT_AUTHORITY: OpenIssue = {
+  issue: "I-29 the mint rows rank by mint authority once the implementations check it",
+  owner: "definitions",
+  kinds: ["wrongCommand"],
 };
 
 /// The registry walks whose plan names each implementation's refusal.
@@ -134,7 +141,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB, TAB],
-    command: "swap 1 devusdc for sol pool orca sol/devusdc min out 0.044017766",
+    command: "swap 1 devusdc for sol pool orca sol/devusdc min out 0.044016601",
   },
   {
     name: "swap-usdc-for-sol",
@@ -219,6 +226,32 @@ export const WALKS: ActionWalk[] = [
     keys: [type("stake 1 sol "), pick("validator")],
     command: "stake 1 sol validator",
     open: [UNIT_WORD],
+  },
+  {
+    name: "stake-below-minimum",
+    interface: "chewing.glass/stake.delegate",
+    organizations: DEFAULT,
+    keys: [type("stake 0.5 ")],
+    command: "stake 0.5",
+    shows: ["amount: "],
+    blocked: "the amount is below the stake program's minimum",
+  },
+  {
+    name: "deposit-unmatched-vault",
+    interface: "chewing.glass/vault.deposit",
+    organizations: DEFAULT,
+    keys: [type("deposit 1 devusdc into ")],
+    command: "deposit 1 devusdc into",
+    blocked: "no listed vault takes devUSDC",
+  },
+  {
+    name: "issue-ranks-mints",
+    interface: "chewing.glass/token.mint",
+    organizations: DEFAULT,
+    keys: [type("issue 1 "), TAB],
+    command: "issue 1 bnkr to",
+    blocked: "the walk stops at the recipient",
+    open: [MINT_AUTHORITY],
   },
   {
     name: "unstake",

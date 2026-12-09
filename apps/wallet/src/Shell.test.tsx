@@ -1,4 +1,5 @@
 import { NO_LOOKUPS } from "@sdp/intents-command/lookups";
+import { NO_PROBES } from "@sdp/intents-command/probes";
 import { NO_QUOTES } from "@sdp/intents-command/quotes";
 import { OFFERED } from "@sdp/intents-command/test/definitions";
 import { VAULT } from "@sdp/intents-command/test/wallet";
@@ -40,6 +41,7 @@ function sidebar(): string {
     fits: new Map(),
     quotes: NO_QUOTES,
     lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
     recent: [],
   };
 

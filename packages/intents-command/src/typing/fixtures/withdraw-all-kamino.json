@@ -1,4 +1,115 @@
 {
+  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":{\"decimal\":\"1\"},\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.withdraw\",\"version\":\"1.4.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.withdraw",
+        "version": "1.3.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "the request does not compile against the registry's documents",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
+        "version": "1.4.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "the request does not compile against the registry's documents",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.vault.withdraw",
+        "version": "1.0.4",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "the request does not compile against the registry's documents",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":\"all\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.withdraw\",\"version\":\"1.4.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.withdraw",
+        "version": "1.3.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "`all` is not a decimal integer",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
+        "version": "1.4.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "`all` is not a decimal integer",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.vault.withdraw",
+        "version": "1.0.4",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "`all` is not a decimal integer",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"minAmount\":\"0\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"shares\":\"all\",\"vault\":\"5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.withdraw\",\"version\":\"1.4.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/kamino.lend.vault.withdraw",
+        "version": "1.3.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "`all` is not a decimal integer",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
+        "version": "1.4.2",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "`all` is not a decimal integer",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/kamino.vault.withdraw",
+        "version": "1.0.4",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "`all` is not a decimal integer",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"vault\":\"HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/vault.position\",\"version\":\"1.2.0\"}": {
     "answer": [
       {

@@ -1,4 +1,108 @@
 {
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"x\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"x\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"x\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"GLS\",\"uri\":\"x\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
+  "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":null,\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/splToken.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.create",
+        "version": "3.1.5",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  },
   "matches {\"body\":{\"inputs\":{\"creator\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"decimals\":6,\"freezeAuthority\":null,\"maxCost\":\"0\",\"mint\":\"CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9\",\"mintAuthority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"mintRent\":\"0\",\"name\":\"Glass\",\"supply\":{\"decimal\":\"1000\"},\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.create\",\"version\":\"3.2.0\"}": {
     "answer": [
       {
@@ -148,209 +252,6 @@
         }
       }
     ]
-  },
-  "document {\"id\":\"chewing.glass/token2022.create\",\"version\":\"3.1.5\"}": {
-    "answer": {
-      "spec": "sdp-intents@1.8",
-      "kind": "implementation",
-      "id": "chewing.glass/token2022.create",
-      "version": "3.1.5",
-      "cluster": "devnet",
-      "implements": "chewing.glass/token.create@^3.2",
-      "reads": {
-        "quote": "chewing.glass/token2022.create.quote@^1.0.1"
-      },
-      "message": "create Token-2022 mint {inputs.mint} with {inputs.decimals} decimals and metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}; mint rent {inputs.mintRent}, total cost up to {inputs.maxCost} SOL",
-      "recipe": {
-        "kind": "static",
-        "accounts": [
-          {
-            "name": "rentPayer",
-            "address": "{payers.rent}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "creator",
-            "address": "{inputs.creator}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "mint",
-            "address": "{inputs.mint}",
-            "writable": true,
-            "signer": true
-          },
-          {
-            "name": "systemProgram",
-            "address": "11111111111111111111111111111111"
-          },
-          {
-            "name": "token2022",
-            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
-          },
-          {
-            "name": "creatorTokens",
-            "writable": true,
-            "address": {
-              "ata": {
-                "owner": "{inputs.creator}",
-                "mint": "{inputs.mint}",
-                "tokenProgram": "{accounts.token2022}"
-              }
-            }
-          }
-        ],
-        "instructions": [
-          {
-            "program": "11111111111111111111111111111111",
-            "accounts": ["creator", "mint"],
-            "data": [
-              {
-                "value": "00000000",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.mintRent}",
-                "encoding": "u64le"
-              },
-              {
-                "value": "ea00000000000000",
-                "encoding": "hex"
-              },
-              {
-                "value": "06ddf6e1ee758fde18425dbce46ccddab61afc4d83b90d27febdf928d8a18bfc",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": ["mint"],
-            "data": [
-              {
-                "value": "2700",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.creator}",
-                "encoding": "address"
-              },
-              {
-                "value": "{inputs.mint}",
-                "encoding": "address"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": ["mint"],
-            "data": [
-              {
-                "value": "14",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.decimals}",
-                "encoding": "u8"
-              },
-              {
-                "value": "{inputs.creator}",
-                "encoding": "address"
-              },
-              {
-                "value": "{inputs.freezeAuthority}",
-                "encoding": "borsh"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": ["mint", "creator", "mint", "creator"],
-            "data": [
-              {
-                "value": "d2e11ea258b84d8d",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.name}",
-                "encoding": "borsh"
-              },
-              {
-                "value": "{inputs.symbol}",
-                "encoding": "borsh"
-              },
-              {
-                "value": "{inputs.uri}",
-                "encoding": "borsh"
-              }
-            ]
-          },
-          {
-            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
-            "accounts": [
-              "rentPayer",
-              "creatorTokens",
-              "creator",
-              "mint",
-              "systemProgram",
-              "token2022"
-            ],
-            "data": [
-              {
-                "value": "01",
-                "encoding": "hex"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": ["mint", "creatorTokens", "creator"],
-            "data": [
-              {
-                "value": "0e",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.supply}",
-                "encoding": "u64le"
-              },
-              {
-                "value": "{inputs.decimals}",
-                "encoding": "u8"
-              }
-            ]
-          },
-          {
-            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "accounts": ["mint", "creator"],
-            "data": [
-              {
-                "value": "0600",
-                "encoding": "hex"
-              },
-              {
-                "value": "{inputs.mintAuthority}",
-                "encoding": "borsh"
-              }
-            ]
-          }
-        ],
-        "outputs": {
-          "sol": "systemProgram"
-        }
-      },
-      "postConditions": [
-        {
-          "invokesOnly": [
-            "11111111111111111111111111111111",
-            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
-            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
-          ]
-        }
-      ]
-    }
   },
   "document {\"id\":\"chewing.glass/splToken.create\",\"version\":\"3.1.5\"}": {
     "answer": {
@@ -569,18 +470,207 @@
       ]
     }
   },
-  "read {\"implementation\":\"chewing.glass/token2022.create.quote@^1.0.1\",\"inputs\":{\"name\":\"Glass\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"interface\":\"chewing.glass/token.create.quote@^1\"}": {
+  "document {\"id\":\"chewing.glass/token2022.create\",\"version\":\"3.1.5\"}": {
     "answer": {
-      "interface": "chewing.glass/token.create.quote@1.0.0",
-      "implementation": "chewing.glass/token2022.create.quote@1.0.1",
-      "recipe": "read",
-      "outputs": {
-        "mintRent": "1248875",
-        "maxCost": "1248875"
+      "spec": "sdp-intents@1.8",
+      "kind": "implementation",
+      "id": "chewing.glass/token2022.create",
+      "version": "3.1.5",
+      "cluster": "devnet",
+      "implements": "chewing.glass/token.create@^3.2",
+      "reads": {
+        "quote": "chewing.glass/token2022.create.quote@^1.0.1"
       },
-      "rawOutputs": "6b0e1300000000006b0e130000000000",
-      "message": "quote mint rent 1248875 lamports and cost at most 1248875 lamports for Token-2022 mint Glass with metadata on mint",
-      "display": "Quote creation of token Glass (GLS) with metadata https://example.com/glass.json"
+      "message": "create Token-2022 mint {inputs.mint} with {inputs.decimals} decimals and metadata {inputs.name} ({inputs.symbol}) at {inputs.uri}, mint {inputs.supply} of it to {inputs.creator}, and leave it with mint authority {inputs.mintAuthority}, freeze authority {inputs.freezeAuthority} and metadata update authority {inputs.creator}; mint rent {inputs.mintRent}, total cost up to {inputs.maxCost} SOL",
+      "recipe": {
+        "kind": "static",
+        "accounts": [
+          {
+            "name": "rentPayer",
+            "address": "{payers.rent}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "creator",
+            "address": "{inputs.creator}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "mint",
+            "address": "{inputs.mint}",
+            "writable": true,
+            "signer": true
+          },
+          {
+            "name": "systemProgram",
+            "address": "11111111111111111111111111111111"
+          },
+          {
+            "name": "token2022",
+            "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+          },
+          {
+            "name": "creatorTokens",
+            "writable": true,
+            "address": {
+              "ata": {
+                "owner": "{inputs.creator}",
+                "mint": "{inputs.mint}",
+                "tokenProgram": "{accounts.token2022}"
+              }
+            }
+          }
+        ],
+        "instructions": [
+          {
+            "program": "11111111111111111111111111111111",
+            "accounts": ["creator", "mint"],
+            "data": [
+              {
+                "value": "00000000",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.mintRent}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "ea00000000000000",
+                "encoding": "hex"
+              },
+              {
+                "value": "06ddf6e1ee758fde18425dbce46ccddab61afc4d83b90d27febdf928d8a18bfc",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "accounts": ["mint"],
+            "data": [
+              {
+                "value": "2700",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.creator}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.mint}",
+                "encoding": "address"
+              }
+            ]
+          },
+          {
+            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "accounts": ["mint"],
+            "data": [
+              {
+                "value": "14",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.decimals}",
+                "encoding": "u8"
+              },
+              {
+                "value": "{inputs.creator}",
+                "encoding": "address"
+              },
+              {
+                "value": "{inputs.freezeAuthority}",
+                "encoding": "borsh"
+              }
+            ]
+          },
+          {
+            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "accounts": ["mint", "creator", "mint", "creator"],
+            "data": [
+              {
+                "value": "d2e11ea258b84d8d",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.name}",
+                "encoding": "borsh"
+              },
+              {
+                "value": "{inputs.symbol}",
+                "encoding": "borsh"
+              },
+              {
+                "value": "{inputs.uri}",
+                "encoding": "borsh"
+              }
+            ]
+          },
+          {
+            "program": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+            "accounts": [
+              "rentPayer",
+              "creatorTokens",
+              "creator",
+              "mint",
+              "systemProgram",
+              "token2022"
+            ],
+            "data": [
+              {
+                "value": "01",
+                "encoding": "hex"
+              }
+            ]
+          },
+          {
+            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "accounts": ["mint", "creatorTokens", "creator"],
+            "data": [
+              {
+                "value": "0e",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.supply}",
+                "encoding": "u64le"
+              },
+              {
+                "value": "{inputs.decimals}",
+                "encoding": "u8"
+              }
+            ]
+          },
+          {
+            "program": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "accounts": ["mint", "creator"],
+            "data": [
+              {
+                "value": "0600",
+                "encoding": "hex"
+              },
+              {
+                "value": "{inputs.mintAuthority}",
+                "encoding": "borsh"
+              }
+            ]
+          }
+        ],
+        "outputs": {
+          "sol": "systemProgram"
+        }
+      },
+      "postConditions": [
+        {
+          "invokesOnly": [
+            "11111111111111111111111111111111",
+            "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+            "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+          ]
+        }
+      ]
     }
   },
   "read {\"implementation\":\"chewing.glass/splToken.create.quote@^1.0.1\",\"inputs\":{\"name\":\"Glass\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"interface\":\"chewing.glass/token.create.quote@^1\"}": {
@@ -594,6 +684,20 @@
       },
       "rawOutputs": "4e40080000000000178cc00000000000",
       "message": "quote mint rent 540750 lamports and cost at most 12618775 lamports for SPL Token mint Glass with Token Metadata account",
+      "display": "Quote creation of token Glass (GLS) with metadata https://example.com/glass.json"
+    }
+  },
+  "read {\"implementation\":\"chewing.glass/token2022.create.quote@^1.0.1\",\"inputs\":{\"name\":\"Glass\",\"symbol\":\"GLS\",\"uri\":\"https://example.com/glass.json\"},\"interface\":\"chewing.glass/token.create.quote@^1\"}": {
+    "answer": {
+      "interface": "chewing.glass/token.create.quote@1.0.0",
+      "implementation": "chewing.glass/token2022.create.quote@1.0.1",
+      "recipe": "read",
+      "outputs": {
+        "mintRent": "1248875",
+        "maxCost": "1248875"
+      },
+      "rawOutputs": "6b0e1300000000006b0e130000000000",
+      "message": "quote mint rent 1248875 lamports and cost at most 1248875 lamports for Token-2022 mint Glass with metadata on mint",
       "display": "Quote creation of token Glass (GLS) with metadata https://example.com/glass.json"
     }
   },

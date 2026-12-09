@@ -1,1 +1,20 @@
-{}
+{
+  "matches {\"body\":{\"inputs\":{\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"stakeAccount\":\"11111111111111111111111111111111\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/stake.deactivate\",\"version\":\"1.3.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/stakeProgram.deactivate",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.stakeAccount} is owned by Stake11111111111111111111111111111111111111\" does not hold",
+        "failed": {
+          "input": "stakeAccount",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  }
+}
