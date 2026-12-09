@@ -111,10 +111,14 @@ function headerOf(step: SlotStep, slot: SlotContext): Header {
 
 const SENT_NOWHERE_HINT = "a number";
 
-const knowsNone = (step: SlotStep, slot: SlotContext) =>
-  step.type.kind === "address" &&
-  step.type.labelKind !== null &&
-  choicesFor(step, slot).length === 0;
+/// An address of a label kind, or a mint of another kind than a plain mint, such as a position.
+const knowsNone = (step: SlotStep, slot: SlotContext) => {
+  const { kind, labelKind } = step.type;
+  const labelled =
+    (kind === "address" && labelKind !== null) ||
+    (kind === "mint" && labelKind !== null && labelKind !== "mint");
+  return labelled && choicesFor(step, slot).length === 0;
+};
 
 /// The slot the caret fills: the next one, or else the first earlier one left empty, with the
 /// filler words before it that the command does not hold yet and the ones after it.

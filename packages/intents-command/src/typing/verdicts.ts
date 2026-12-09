@@ -22,6 +22,7 @@ export type FailureKind =
   | "ignoredWords"
   | "offTrack"
   | "silentEmpty"
+  | "wrongKind"
   | "crashed";
 
 export interface Failure {
@@ -146,9 +147,25 @@ export function silentEmpty(hint: Hint, parsed: Parsed): string | null {
   const slot =
     parsed.action === null ? undefined : slotsOf(parsed.action).find((one) => one.key === key);
   const kind = slot?.type.labelKind ?? null;
-  if (slot?.type.kind !== "address" || kind === null || hint.items.length > 0) return null;
+  const labelled = slot?.type.kind === "address" || (slot?.type.kind === "mint" && kind !== "mint");
+  if (slot === undefined || !labelled || kind === null || hint.items.length > 0) return null;
 
   return hint.header?.hint.includes("is known here") === true
     ? null
     : `the ${slot.label} slot lists no ${kind}, and the header does not say why`;
+}
+
+/// Why a slot of another kind than a plain mint, such as a position, offers a plain holding, or null.
+export function wrongKind(hint: Hint, parsed: Parsed): string | null {
+  const key = hint.active?.kind === "slot" ? hint.active.key : null;
+  const slot =
+    parsed.action === null ? undefined : slotsOf(parsed.action).find((one) => one.key === key);
+  const kind = slot?.type.labelKind ?? null;
+  if (slot?.type.kind !== "mint" || kind === null || kind === "mint") return null;
+
+  const held = new Set(parsed.acting.holdings.map((holding) => holding.mint));
+  const plain = hint.items.filter((item) => item.mint !== undefined && held.has(item.mint));
+  return plain.length === 0
+    ? null
+    : `the ${slot.label} slot offers ${plain[0]?.label} as a ${kind}`;
 }

@@ -85,9 +85,11 @@ function unique(choices: Choice[]): Choice[] {
 }
 
 /// Every mint the page can name: the acting holdings, the live entries of the slot's kind, such as
-/// held positions, and the organization's mints.
+/// held positions, and the organization's mints. A slot of another kind than a plain mint, such as
+/// a liquidity position, takes no plain holding.
 export function knownMints(slot: SlotContext, kind: string | null): Choice[] {
-  const held = slot.acting.holdings.map(holdingChoice);
+  const plain = kind === null || kind === "mint";
+  const held = plain ? slot.acting.holdings.map(holdingChoice) : [];
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
   return unique([...held, ...live, ...listEntries(slot, kind ?? "mint").map(listChoice)]);
 }

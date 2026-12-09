@@ -20,6 +20,7 @@ import {
   reached,
   refusedAll,
   silentEmpty,
+  wrongKind,
 } from "./verdicts";
 
 export type Keystroke =
@@ -173,6 +174,8 @@ class Walker {
     if (aside !== null) this.fail("offTrack", aside);
     const empty = rest ? silentEmpty(hint, parsed) : null;
     if (empty !== null) this.fail("silentEmpty", empty);
+    const kind = rest ? wrongKind(hint, parsed) : null;
+    if (kind !== null) this.fail("wrongKind", kind);
 
     this.steps.push({
       key,
