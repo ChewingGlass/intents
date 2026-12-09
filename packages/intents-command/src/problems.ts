@@ -89,6 +89,14 @@ function mintProblem(step: SlotStep, typed: string, slot: SlotContext): string |
   return held ? null : `you hold no ${typed}`;
 }
 
+/// A token's name where an address goes is most often the unit of the amount before it, which the
+/// command does not take.
+function addressProblem(step: SlotStep, typed: string, slot: SlotContext): string {
+  return namesAddress(knownMints(slot, "mint"), typed)
+    ? `${typed} is a token. The ${step.label.toLowerCase()} takes a contact or an address`
+    : `${typed} is no contact or address`;
+}
+
 function integerProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   const value = resolvedValue(choicesFor(step, slot), typed);
   if (!WHOLE.test(value)) return "a whole number";
@@ -112,7 +120,7 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
     case "mint":
       return mintProblem(step, typed, slot);
     case "address":
-      return namesAddress(choices, typed) ? null : `${typed} is no contact or address`;
+      return namesAddress(choices, typed) ? null : addressProblem(step, typed, slot);
     case "amount":
       return amountProblem(step, typed, slot);
     case "integer":

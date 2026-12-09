@@ -23,6 +23,13 @@ describe("problems", () => {
     expect(check("send 1 usdc to bob").problems).toEqual({});
   });
 
+  it("says that a token is no address", () => {
+    expect(check("liquid stake 0.01 sol in jito").problems).toEqual({
+      pool: "sol is a token. The pool takes a contact or an address",
+    });
+    expect(check("liquid stake 0.01 in jito").problems).toEqual({});
+  });
+
   it("names the value of a list that fails its type", () => {
     expect(check("create multisig of bob, carol needing 1").problems).toEqual({
       members: "carol is no contact or address",
