@@ -1,7 +1,7 @@
 //! The witness of each intent output: the intent that the recipe's accounts hold, such as a
 //! multisig's stored transaction. The planner resolves and builds it as it does any intent, with
 //! its rent payer as both payers, and refuses it unless the output binds its instructions and,
-//! when the stored transaction holds checks, the witness as what checks them. `verify_intent`
+//! when the stored transaction holds checks, the witness as what checks them. `begin_intent`
 //! checks the witness again (`programs/registry/src/verify/nested.rs`). A witness's instructions do
 //! not run in the plan, so the planner simulates only its builder.
 //!
@@ -23,7 +23,7 @@ use crate::segment::{Earlier, MAX_BUILDER_SIMULATIONS};
 use crate::stated_build::derived_step_versions;
 use crate::{Instruction, PlanError, Simulation, SimulationResult, Witness};
 
-/// A witness as `verify_intent` takes it.
+/// A witness as `begin_intent` takes it.
 #[derive(Clone, Debug)]
 pub(crate) struct PlannedWitness {
     /// The witness's header and arguments, as `nested.rs` reads them.
@@ -604,7 +604,7 @@ fn tagged_step_intent(flow: &Witness<'_>, position: u8, intent: &[u8]) -> Result
     }
 }
 
-/// A witness as `verify_intent` holds it, before its accounts are sliced.
+/// A witness as `begin_intent` holds it, before its accounts are sliced.
 pub(crate) struct DecodedWitness<'d> {
     pub(crate) accounts_len: usize,
     pub(crate) rent_payer: usize,
@@ -616,7 +616,7 @@ pub(crate) struct DecodedWitness<'d> {
     pub(crate) steps: &'d [u8],
 }
 
-/// One step of a witnessed flow, as `verify_intent` holds it.
+/// One step of a witnessed flow, as `begin_intent` holds it.
 pub(crate) struct DecodedStep<'d> {
     /// The position of the step's two indexes and two versions in the accounts after the versions.
     pub(crate) fixed: usize,
@@ -641,7 +641,7 @@ pub(crate) fn decode_steps(mut steps: &[u8]) -> Option<Vec<DecodedStep<'_>>> {
     steps.is_empty().then_some(decoded)
 }
 
-/// `verify_intent`'s nested intents: each witness, then how many stated intents' indexes end the
+/// `begin_intent`'s nested intents: each witness, then how many stated intents' indexes end the
 /// accounts, and the stated intent's build as a borsh `Vec<u8>`.
 pub(crate) struct DecodedNested<'d> {
     pub(crate) witnesses: Vec<DecodedWitness<'d>>,

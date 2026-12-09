@@ -1,6 +1,6 @@
 //! The message of an intent's stated intent input, from the documents in the registry's version
 //! accounts, the outputs of its build, and the mints that its amounts name. A stated flow's message
-//! holds each step's. `verify_intent` checks that each implementation is approved
+//! holds each step's. `begin_intent` checks that each implementation is approved
 //! (`programs/registry/src/verify/nested.rs`).
 
 use sdp_intents_engine::{Chain, Payers, Recipe};

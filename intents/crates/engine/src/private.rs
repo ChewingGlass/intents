@@ -1,6 +1,6 @@
 //! The private inputs of a shielded intent (`DESIGN.md`, 4.17): the values that only its notes read,
 //! such as a private transfer's asset and amount. The pool hides them, so they never go onchain.
-//! `verify_intent` gets the intent with each one blanked, and every check onchain skips a
+//! `begin_intent` gets the intent with each one blanked, and every check onchain skips a
 //! guarantee or a hint that reads one. The spender's wallet checks them against the spend it
 //! builds.
 

@@ -1,16 +1,17 @@
 //! The guards of an intent's postconditions. A guard bounds a value of an account that the span can
-//! change. `verify_intent` builds the guards from the account state before the span and writes them
-//! as a [`Snapshot`] to the registry. `assert_intent` evaluates the snapshot against the state after
-//! the span, and the planner builds the same snapshot to refuse a plan that the registry refuses.
+//! change. `begin_intent` builds the guards from the account state before the span and writes them
+//! as a [`Snapshot`] to the registry's intent scratch account. `end_intent` evaluates the snapshot
+//! against the state after the span, and the planner builds the same snapshot to refuse a plan
+//! that the registry refuses.
 //!
 //! ```text
-//! [verify_intent: write the snapshot] [built × N] [assert_intent: evaluate it, then close it]
+//! [begin_intent: write the snapshot] [built × N] [end_intent: evaluate it, then close it]
 //! ```
 //!
 //! The bounds come from the postconditions and the rent cap only, not from a simulation, so a
 //! program can build them too.
 //!
-//! Limits, which the planner and `verify_intent` both refuse:
+//! Limits, which the planner and `begin_intent` both refuse:
 //!
 //! 1. A token outflow or inflow is bounded on one token account of the owner, so an owner with two
 //!    accounts of one mint in the span fails.

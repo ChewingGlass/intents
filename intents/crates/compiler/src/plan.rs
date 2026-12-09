@@ -21,7 +21,7 @@ pub struct CompiledPlan<'c> {
     pub intents: Vec<CompiledIntent<'c>>,
     pub payers: PlanPayers,
     pub priority_fee_lamports: u64,
-    /// How long after planning the transaction can land. `verify_intent` refuses it after that.
+    /// How long after planning the transaction can land. `begin_intent` refuses it after that.
     pub valid_for_seconds: u64,
     pub output: PlanOutput,
     /// The signer's book, whose labels the messages print (`DESIGN.md`, 4.5).

@@ -46,7 +46,7 @@ impl Budget {
 
     /// What a simulation used, with a fifth more compute and a tenth more loaded data. State can
     /// change before the transaction lands, and the service's LiteSVM charges some programs less
-    /// compute than a cluster does, such as a Kamino vault withdrawal by about a tenth. `verify_intent` runs a program recipe's builder by CPI, so such a transaction keeps the
+    /// compute than a cluster does, such as a Kamino vault withdrawal by about a tenth. `begin_intent` runs a program recipe's builder by CPI, so such a transaction keeps the
     /// simulation's heap. Any other transaction needs the smallest.
     pub(crate) fn measured(units_consumed: u64, loaded_accounts_data_size: Option<u32>, builder_runs: bool) -> Self {
         let units = u32::try_from(units_consumed.saturating_add(units_consumed / 5))
@@ -96,7 +96,7 @@ impl Transaction {
     /// The accounts that these instructions can change after `earlier`: the fee payer, every
     /// account that they name writable, and every account that they name readonly and another
     /// instruction names writable, because a transaction makes an account writable everywhere.
-    /// `written_later` holds the accounts that a later instruction writes. `verify_intent` guards
+    /// `written_later` holds the accounts that a later instruction writes. `begin_intent` guards
     /// the same accounts, from the roles in the instructions sysvar.
     pub fn changeable_after(&self, earlier: &[crate::Instruction], written_later: &[Address]) -> Vec<Address> {
         let written_elsewhere = |address: &Address| {

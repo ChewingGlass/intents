@@ -9,7 +9,7 @@ use sdp_intents_spec::Address;
 use crate::message::{LookupTable, WireMessage};
 use crate::{Client, ClientError};
 
-/// Each `verify_intent` needs its two version accounts, then the accounts that its recipe and its
+/// Each `begin_intent` needs its two version accounts, then the accounts that its recipe and its
 /// message read. A plan of many intents asks for each kind in one call.
 const MAX_FETCH_ROUNDS: usize = 8;
 

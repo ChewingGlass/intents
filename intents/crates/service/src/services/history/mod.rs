@@ -1,8 +1,10 @@
 //! `GET /v1/wallets/{address}/history`: the wallet's landed transactions, newest first, with the
 //! text that the owner signed for each intent. A transaction carries its intents in its registry
-//! calls: a top-level `verify_intent`, or a bunker's `authorize_intent` by CPI, which RPC lists
-//! among the inner instructions. The registry keeps every published version, so each intent renders
-//! from the exact documents that it names. A call that holds no labels, such as a Squads stored
+//! calls: a top-level `begin_intent`, or a bunker's `begin_inner_intent` by CPI, which RPC lists
+//! among the inner instructions. A transaction from before these calls holds the legacy calls
+//! that `sdp_intents_planner::LEGACY_REGISTRY_CALLS` names, such as `authorize_intent`. The
+//! registry keeps every published version, so each intent renders from the exact documents that it
+//! names. A call that holds no labels, such as a Squads stored
 //! check, prints the labels of the call in its transaction whose witness holds its intent. A
 //! transaction with no registry call is `other`.
 //!

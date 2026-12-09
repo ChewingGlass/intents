@@ -34,7 +34,7 @@ pub struct ResultPointerV1 {
 
 /// The start of a `Ready` result. The outputs follow, then 32 bytes for each signer, then one byte
 /// for each bump, then the instruction section. The bumps are the canonical bump of each program
-/// address that the builder derived, in order. `verify_intent` passes them back to the builder.
+/// address that the builder derived, in order. `begin_intent` passes them back to the builder.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct ReadyHeaderV1 {
@@ -69,7 +69,7 @@ pub struct HashedReadyV1 {
     /// The SHA-256 of the instruction section, with the rent payer that the caller passes in place of
     /// the placeholder.
     pub instructions_hash: [u8; 32],
-    /// The number of instructions in the section. `verify_intent` takes the span's length from it.
+    /// The number of instructions in the section. `begin_intent` takes the span's length from it.
     pub num_instructions: u8,
     pub num_signers: u8,
     pub outputs_len: PodU16,

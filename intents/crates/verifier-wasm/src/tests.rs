@@ -97,7 +97,7 @@ fn fetches_the_lookup_tables_first() {
     assert_eq!(answer, json!({ "fetch": [base58(&TABLE)] }));
 }
 
-/// A transaction with no `verify_intent` proves only its payers, and lists its instruction.
+/// A transaction with no `begin_intent` proves only its payers, and lists its instruction.
 #[test]
 fn lists_each_instruction_that_no_segment_holds() {
     let message = WireMessage::compile(&transaction(), Hash::default(), MessageVersion::V1, &[]).unwrap();

@@ -80,7 +80,7 @@ pub struct PlannedLabels {
 }
 
 impl PlannedLabels {
-    /// The `labels` argument of `check_intent_message` and `check_intent_digest`: the book, then
+    /// The `labels` argument of `begin_inner_intent`: the book, then
     /// each hint as a `u16`. Empty when the plan passes no book.
     pub fn check_argument(labels: Option<&Self>) -> Vec<u8> {
         labels.map_or_else(Vec::new, |labels| {

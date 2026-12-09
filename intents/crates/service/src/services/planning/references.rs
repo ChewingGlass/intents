@@ -30,7 +30,7 @@ pub(super) fn references(request: &Value) -> Result<Vec<IntentReference>, Servic
                 IdRange::parse(text)
                     .map_err(|reason| ServiceError::invalid_request(format!("intent {position}: {reason}")))
             };
-            // An intent's implementation is always approved, because `verify_intent` checks it.
+            // An intent's implementation is always approved, because `begin_intent` checks it.
             Ok(IntentReference {
                 interface: range("interface")?,
                 implementation: range("implementation")?,

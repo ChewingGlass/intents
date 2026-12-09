@@ -1,4 +1,4 @@
-//! A plan of steps of a flow (`DESIGN.md`, 4.19). Each step's `verify_intent` carries the step's
+//! A plan of steps of a flow (`DESIGN.md`, 4.19). Each step's `begin_intent` carries the step's
 //! position and the flow's own intent, so the message can name the flow, and the signer's verifier
 //! checks that the step is the one that the flow names, with the inputs that the flow binds. The
 //! flow's intent holds only the inputs that the step shows, and the rest are blanked. A plan packs
@@ -82,7 +82,7 @@ impl<'a> FlowStep<'a> {
         }
     }
 
-    /// `verify_intent` carries the step's position, marked when the plan is its recovery, then the
+    /// `begin_intent` carries the step's position, marked when the plan is its recovery, then the
     /// flow's intent with each input that the step does not show blanked. `step_private` holds the
     /// step's own private inputs.
     pub(crate) fn data(&self, step_private: u64) -> Result<Vec<u8>, PlanError> {
@@ -108,7 +108,7 @@ impl<'a> FlowStep<'a> {
         }
     }
 
-    /// The flow context that `verify_intent` carries, read back.
+    /// The flow context that `begin_intent` carries, read back.
     pub(crate) fn of_data(interface: &'a [u8], implementation: &'a [u8], data: &'a [u8]) -> Option<Self> {
         let (&position, intent) = data.split_first()?;
 
@@ -141,7 +141,7 @@ impl<'a> FlowStep<'a> {
 
     /// Renders the flow's outcome from the flow's documents and intent, for a plan of `count` steps.
     /// `step_private` holds the private inputs of each of the plan's steps, in order. A flow input
-    /// that none of them shows is blanked in every `verify_intent`, so it prints as unbound, never
+    /// that none of them shows is blanked in every `begin_intent`, so it prints as unbound, never
     /// as the value of an intent that the signer did not check (F47).
     pub(crate) fn render<C: Chain>(
         &self,

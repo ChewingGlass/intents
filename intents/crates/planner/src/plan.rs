@@ -24,7 +24,7 @@ pub struct Plan {
     pub units_by_instruction: Vec<Option<u64>>,
     /// The provider's transaction, when the plan is one. A signer signs its message as it is.
     pub frozen: Option<FrozenTransaction>,
-    /// The flow's whole intent, when the plan is a step of a flow. `verify_intent` holds it with
+    /// The flow's whole intent, when the plan is a step of a flow. `begin_intent` holds it with
     /// the inputs that the step does not show blanked, so a signer's verifier reads it from here.
     pub flow_intent: Option<Vec<u8>>,
 }
@@ -36,7 +36,7 @@ pub struct PlannedIntent {
     /// so a signer's verifier reads its message from this.
     pub intent: Vec<u8>,
     /// The intent's canonical text without rent, as the registry's
-    /// `check_intent_message` renders it.
+    /// `begin_inner_intent` renders it.
     pub text: String,
     /// The amount mints and document publishers that the renderer reads.
     pub message_accounts: Vec<Address>,
@@ -53,11 +53,11 @@ pub struct PlannedIntent {
     /// The interface's outputs, in order, in borsh.
     pub outputs: Vec<u8>,
     pub builder_simulations: usize,
-    /// The position of the intent's `verify_intent`, when the intent keeps it.
+    /// The position of the intent's `begin_intent`, when the intent keeps it.
     pub verify: Option<usize>,
     /// The positions of the instructions that the recipe built.
     pub span: Range<usize>,
-    /// The signer's labels that the message prints, which `check_intent_digest` takes as hints.
+    /// The signer's labels that the message prints, which `begin_inner_intent` takes as hints.
     pub labels: Option<crate::labels::PlannedLabels>,
     /// Each present signer input of the interface, in the interface's order.
     pub signer_inputs: Vec<SignerInput>,
@@ -162,7 +162,7 @@ pub(crate) struct Built {
     pub(crate) instructions: Vec<Instruction>,
     pub(crate) signers: Vec<Address>,
     pub(crate) outputs: Vec<u8>,
-    /// The canonical bumps of a builder's program addresses, which `verify_intent` passes back.
+    /// The canonical bumps of a builder's program addresses, which `begin_intent` passes back.
     pub(crate) builder_bumps: Vec<u8>,
     /// The provider's transaction of a remote recipe that returns one.
     pub(crate) frozen: Option<FrozenTransaction>,

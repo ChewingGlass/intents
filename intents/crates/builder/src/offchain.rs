@@ -1,6 +1,6 @@
 //! Derivations by a search for the canonical bump, for offchain code such as tests. A program
 //! cannot use them: the module does not compile for Solana. A builder derives with
-//! [`crate::Build::associated_token_address`], which takes the bump that `verify_intent` states.
+//! [`crate::Build::associated_token_address`], which takes the bump that `begin_intent` states.
 
 use pinocchio::address::Address;
 

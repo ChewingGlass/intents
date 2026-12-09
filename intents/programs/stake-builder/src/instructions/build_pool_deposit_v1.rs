@@ -94,7 +94,7 @@ fn build_pool_deposit(
     Ok(())
 }
 
-/// Whether the build runs the pool's epoch update. The build states its choice, so `verify_intent`
+/// Whether the build runs the pool's epoch update. The build states its choice, so `begin_intent`
 /// builds the same instructions after another transaction runs the update first. The stake pool
 /// program accepts an update that already ran, and refuses a deposit whose update is missing.
 fn update_due(build: &mut Build<'_>, head: &StakePoolHeadV1) -> core::result::Result<bool, Stop> {

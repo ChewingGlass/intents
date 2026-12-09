@@ -1,4 +1,4 @@
-//! What a remote build may write. `verify_intent` cannot rebuild a remote recipe's instructions,
+//! What a remote build may write. `begin_intent` cannot rebuild a remote recipe's instructions,
 //! so each writable account of a kind that the guards read must keep that kind's layout after the
 //! span. An account of a kind that no guard reads stays unguarded: the endpoint can change it
 //! within what the invoked programs allow (`DESIGN.md`, 4.16).

@@ -27,9 +27,9 @@ pub struct Build<'a> {
 }
 
 /// The bumps of the builder's program addresses. A simulation finds each canonical bump and
-/// returns it in the result. `verify_intent` states the bumps back, so each address derives with
+/// returns it in the result. `begin_intent` states the bumps back, so each address derives with
 /// one hash, and a bump that is missing, not canonical, or not used fails the builder.
-/// The bytes that a simulation records and that `verify_intent` states back, in the order that the
+/// The bytes that a simulation records and that `begin_intent` states back, in the order that the
 /// build reads them: each program address's bump, and each value of [`Build::stated`].
 enum StatedBytes<'a> {
     Found(Vec<u8>),
@@ -49,7 +49,7 @@ impl<'a> Build<'a> {
     /// implementation names, which in Anchor v2 is `<T as TryAccounts>::HEADER_SIZE`. `accounts` are the ones
     /// after them: the extra accounts, then scratch in staged mode or the rent payer in hashed mode. `bumps`
     /// is the argument that the implementation passes as `{builder.bumps}`: empty in a simulation, and the
-    /// bumps that the simulation found under `verify_intent`.
+    /// bumps that the simulation found under `begin_intent`.
     pub fn new(
         program_id: &Address,
         implementation_accounts: usize,
@@ -92,7 +92,7 @@ impl<'a> Build<'a> {
     }
 
     /// The program address of `seeds` under `program`. A simulation searches for the canonical
-    /// bump. Under `verify_intent` the next stated bump derives it with one hash, and fails unless
+    /// bump. Under `begin_intent` the next stated bump derives it with one hash, and fails unless
     /// it is canonical.
     pub fn program_address(&mut self, seeds: &[&[u8]], program: &Address) -> Result<Address, BuildError> {
         match &mut self.bumps {
@@ -116,7 +116,7 @@ impl<'a> Build<'a> {
     }
 
     /// A choice that the build made from live state, such as which accounts of a range to name. A
-    /// simulation records `chosen` with the bumps. Under `verify_intent` it returns the stated bytes
+    /// simulation records `chosen` with the bumps. Under `begin_intent` it returns the stated bytes
     /// instead, so the hashed build makes the same choice. The planner states them, so the builder
     /// checks them against live state, and uses them only for a choice that another program checks.
     pub fn stated<const N: usize>(&mut self, chosen: [u8; N]) -> Result<[u8; N], BuildError> {

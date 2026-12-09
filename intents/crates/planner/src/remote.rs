@@ -84,7 +84,7 @@ pub struct FrozenTransaction {
 }
 
 /// A provider's transaction whose bytes a new plan of its request consumed, so the plan's message
-/// describes those bytes. A provider's transaction holds no `verify_intent`, so this is the only
+/// describes those bytes. A provider's transaction holds no `begin_intent`, so this is the only
 /// proof that a signer has. [`VerifiedProvider::of`] is its one constructor.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VerifiedProvider {

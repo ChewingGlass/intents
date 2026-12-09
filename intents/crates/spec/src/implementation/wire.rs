@@ -30,9 +30,9 @@ wire_code! {
 }
 
 impl RecipeKind {
-    /// The trust tier of `DESIGN.md`, 4.16: 1 when `verify_intent` rebuilds the instructions, 2 when
+    /// The trust tier of `DESIGN.md`, 4.16: 1 when `begin_intent` rebuilds the instructions, 2 when
     /// only the assertions bound them, and 3 when only a simulation checks them. A shielded spend is 2:
-    /// `verify_intent` limits it to the pool, and the assertions bound its public effects. A flow has
+    /// `begin_intent` limits it to the pool, and the assertions bound its public effects. A flow has
     /// no tier of its own. `Implementation::declared_flow_tier` reads the tier that its author states. A read proves
     /// nothing onchain, so its tier says only whom it trusts: the registry, or an operator.
     pub fn fixed_tier(self) -> Option<u8> {

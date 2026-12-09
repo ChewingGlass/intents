@@ -1,7 +1,7 @@
 //! Where a client takes the witness of an intent output from (`DESIGN.md`, 4.21): a read's `intent`
 //! output, and a read's address output that pays the witness's rent. Spec 1.10 adds them. Their fixed
 //! part follows the keywords' fixed part in the extension area. Nobody signs them, and no check reads
-//! them, because `verify_intent` builds the witness and compares it with the output.
+//! them, because `begin_intent` builds the witness and compares it with the output.
 
 use bytemuck::{Pod, Zeroable};
 

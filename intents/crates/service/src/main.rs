@@ -47,7 +47,7 @@ struct Args {
     #[arg(long)]
     simulate_on_rpc: bool,
 
-    /// Honors `x-sdp-tamper: 1`, which the playground uses to show `verify_intent` refusing a plan.
+    /// Honors `x-sdp-tamper: 1`, which the playground uses to show `begin_intent` refusing a plan.
     #[arg(long)]
     allow_tamper: bool,
 

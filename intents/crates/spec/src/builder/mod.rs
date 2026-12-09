@@ -1,5 +1,5 @@
 //! The builder ABI: what a builder instruction returns, in staged mode and in hashed mode. A builder
-//! writes these layouts, and the service and `verify_intent` read them with the views.
+//! writes these layouts, and the service and `begin_intent` read them with the views.
 
 mod compact;
 mod indexed;

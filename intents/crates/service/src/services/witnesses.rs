@@ -4,7 +4,7 @@
 //! binding, so a vote needs no witness from its caller.
 //!
 //! A read proves nothing. The planner builds the witness and compares its instructions with the
-//! output, and `verify_intent` does so again onchain, so a wrong read makes the plan fail. The
+//! output, and `begin_intent` does so again onchain, so a wrong read makes the plan fail. The
 //! service runs the read only with an approved implementation (`read::approved`).
 //!
 //! RPC: the intent's documents, which planning reads anyway, at most one read of organizations

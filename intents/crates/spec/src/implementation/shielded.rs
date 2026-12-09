@@ -74,7 +74,7 @@ impl Implementation<'_> {
 }
 
 /// The inputs of a shielded recipe that only its notes read, one bit for each input index. A
-/// note's asset and amount are hidden by the pool, so they never go onchain: `verify_intent` gets
+/// note's asset and amount are hidden by the pool, so they never go onchain: `begin_intent` gets
 /// the intent with them blanked. An input that a deposit, a withdrawal, or an account reads is
 /// public anyway, and stays.
 impl Implementation<'_> {

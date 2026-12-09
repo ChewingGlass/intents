@@ -1,11 +1,11 @@
-//! The intent document as it is stored. `verify_intent` takes these bytes as its instruction data.
+//! The intent document as it is stored. `begin_intent` takes these bytes as its instruction data.
 
 use bytemuck::{Pod, Zeroable};
 
 use crate::{DocumentHeaderV1, DocumentIdV1, PoolRefV1, SpecError, TableRefV1};
 
 /// Bit 0 once let an intent name an unapproved implementation. `from_flags` refuses it, so no
-/// intent can waive the approval that `verify_intent` checks.
+/// intent can waive the approval that `begin_intent` checks.
 const NO_ASSERTIONS: u8 = 2;
 const NO_VERIFY_INTENT: u8 = 4;
 
@@ -24,7 +24,7 @@ pub struct IntentDocV1 {
 }
 
 /// The intent options. The checks default to on, so the flags store the opt-outs and a zero byte is
-/// the default. `verify_intent` writes the guards that `assert_intent` evaluates, so an intent without
+/// the default. `begin_intent` writes the guards that `end_intent` evaluates, so an intent without
 /// `verify_intent` has no assertions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IntentOptions {

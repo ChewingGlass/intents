@@ -1,5 +1,5 @@
 //! The builder library. A builder is an instruction that returns the instructions of one operation,
-//! in the layouts of `sdp_intents_spec::builder`. The service simulates it, and `verify_intent` calls
+//! in the layouts of `sdp_intents_spec::builder`. The service simulates it, and `begin_intent` calls
 //! it by CPI. The library writes the layouts and picks the mode, so a builder author writes only the
 //! operation, the same way for both modes:
 //!
@@ -39,7 +39,7 @@
 //!   outputs.
 //! - `require_accounts` returns accounts that the static language cannot derive. In staged mode an
 //!   account that the caller did not pass ends the round with `MoreAccounts`, and the service calls
-//!   again with it. In hashed mode it is an error, because `verify_intent` passes the last round's.
+//!   again with it. In hashed mode it is an error, because `begin_intent` passes the last round's.
 //! - A builder never names the fee payer. It names the rent payer only where the payer funds a new
 //!   account: through a funded-create helper such as [`Build::create_account_funded_by_payer`], or
 //!   with [`Meta::rent_payer`] in a slot that the implementation declares in `funderSlots`.
@@ -52,7 +52,7 @@
 //!   created yet, because a create allocates and assigns over the lamports.
 //! - [`Build::program_address`] and [`Build::associated_token_address`] derive addresses. In staged
 //!   mode each searches for the canonical bump, and the result returns the bumps in order. In
-//!   hashed mode each takes the next bump that `verify_intent` passes as `{builder.bumps}`, and
+//!   hashed mode each takes the next bump that `begin_intent` passes as `{builder.bumps}`, and
 //!   derives with one hash instead of a search. A bump that is missing, not canonical, or left over
 //!   fails the builder.
 

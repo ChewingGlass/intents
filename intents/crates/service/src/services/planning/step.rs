@@ -174,7 +174,7 @@ pub(crate) struct FlowRequest<'r> {
 }
 
 /// Plans `text` with the registry's documents. A remote call or a shielded spend takes `answer`
-/// when it is set. A flow's step names its flow, so that its `verify_intent` carries it.
+/// when it is set. A flow's step names its flow, so that its `begin_intent` carries it.
 pub(super) async fn planned(
     service: &Service,
     request: &ApiPlanRequest,

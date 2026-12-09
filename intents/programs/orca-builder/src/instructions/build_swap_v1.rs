@@ -275,7 +275,7 @@ impl Swap<'_> {
 
     /// The tick arrays of the window around the anchor, at the program address of
     /// `["tick_array", pool, start]` with the start in decimal text. The anchor is the array that
-    /// holds the price when the plan is made, which the build states, so `verify_intent` names the
+    /// holds the price when the plan is made, which the build states, so `begin_intent` names the
     /// same arrays while the price stays within one array of it.
     fn tick_arrays(&self, build: &mut Build<'_>) -> core::result::Result<Vec<Address>, Stop> {
         let spacing = NonZeroU16::new(self.head.tick_spacing()).ok_or(ProgramError::InvalidAccountData)?;

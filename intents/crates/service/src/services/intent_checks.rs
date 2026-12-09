@@ -6,7 +6,7 @@
 //!
 //! The answer adds `"matches"` to the intent's JSON: `true`, `false`, or `null` with `"unchecked"`, the
 //! reason that the service could not build the intent. A read proves nothing, so a vote that takes
-//! the intent as its witness still builds it, and `verify_intent` builds it again onchain.
+//! the intent as its witness still builds it, and `begin_intent` builds it again onchain.
 //!
 //! RPC: with the documents cached, a static recipe adds no call to the read, which takes one
 //! `getMultipleAccounts`, unless it resolves an account from data. Cold, the stated intent's two

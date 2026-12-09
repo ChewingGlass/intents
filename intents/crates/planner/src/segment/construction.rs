@@ -154,7 +154,7 @@ impl<'a> SegmentPlanner<'a> {
         }
     }
 
-    /// A remote segment's guarantees hold only when `assert_intent` checks them, unless the intent
+    /// A remote segment's guarantees hold only when `end_intent` checks them, unless the intent
     /// turns every onchain check off and trusts the endpoint.
     pub(super) fn call_remote(&mut self) -> Result<SegmentStep, PlanError> {
         let options = self.recipe.intent().options()?;
@@ -170,8 +170,8 @@ impl<'a> SegmentPlanner<'a> {
         Ok(SegmentStep::Call(remote::call(&self.recipe, self.priority_fee_lamports)?))
     }
 
-    /// A shielded spend is built by the caller, which holds the spender's keys. `verify_intent` cannot
-    /// rebuild it, so its guarantees hold onchain only when `assert_intent` checks them, as for a remote
+    /// A shielded spend is built by the caller, which holds the spender's keys. `begin_intent` cannot
+    /// rebuild it, so its guarantees hold onchain only when `end_intent` checks them, as for a remote
     /// recipe.
     pub(super) fn call_shielded<C: Chain>(&mut self, earlier: &Earlier<'_, C>) -> Result<SegmentStep, PlanError> {
         let options = self.recipe.intent().options()?;

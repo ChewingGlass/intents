@@ -22,8 +22,8 @@ pub fn prepare_stated(svm: &LiteSVM, documents: &Documents, stated_steps: &[Vec<
     prepare_request(svm, &request, Vec::new())
 }
 
-/// The instructions that the implementation built for the plan's first intent, without `verify_intent` and
-/// `assert_intent` around them.
+/// The instructions that the implementation built for the plan's first intent, without
+/// `begin_intent` and `end_intent` around them.
 pub fn built(plan: &Plan) -> &[Instruction] {
     plan.intents.first().and_then(|intent| plan.transaction.instructions.get(intent.span.clone())).unwrap_or_default()
 }

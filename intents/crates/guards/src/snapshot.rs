@@ -1,6 +1,6 @@
-//! A segment's guards with the state that they compare against. `verify_intent` builds the
+//! A segment's guards with the state that they compare against. `begin_intent` builds the
 //! snapshot before the span, so each check already holds the value from before the span, and
-//! `assert_intent` evaluates it against the accounts after the span with no recipe.
+//! `end_intent` evaluates it against the accounts after the span with no recipe.
 //!
 //! allow-verbose: the registry writes these bytes and reads them back, so the layout is a wire format.
 //! The bytes are [`VERSION`], the count of accounts, and each account's address. Then come the count
@@ -510,7 +510,7 @@ impl<'a> SnapshotView<'a> {
         }
     }
 
-    /// The addresses that the checks read, which `assert_intent` must be passed.
+    /// The addresses that the checks read, which `end_intent` must be passed.
     pub fn addresses(&self) -> impl Iterator<Item = Address> + 'a {
         self.addresses.iter().map(|address| Address(*address))
     }

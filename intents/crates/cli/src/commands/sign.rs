@@ -193,11 +193,11 @@ struct ReviewPolicy<'a> {
     reviewer: Option<Address>,
 }
 
-/// A provider's transaction holds no `verify_intent`, so the signer plans the request again with the
+/// A provider's transaction holds no `begin_intent`, so the signer plans the request again with the
 /// transaction as the endpoint's answer, which checks every postcondition in a new simulation.
 /// That replan fails unless the request's recipe consumes these exact bytes, so a plan file that
 /// claims provider signatures cannot pass off a request that plans without them. Any other
-/// transaction proves its message through its `verify_intent`.
+/// transaction proves its message through its `begin_intent`.
 fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Result<Reviewed, String> {
     if plan.presigned.is_empty() {
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();

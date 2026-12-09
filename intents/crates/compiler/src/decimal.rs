@@ -2,7 +2,7 @@
 //! such as `"1626367"`, or a decimal, `{ "decimal": "1.626367" }`. The object form is explicit, so
 //! a decimal is never read as base units. The caller reads the decimals of each mint that a decimal
 //! names, and the request is rewritten in base units before it compiles. The documents and
-//! `verify_intent` therefore see only base units.
+//! `begin_intent` therefore see only base units.
 //!
 //! A display can name the mint by an output, such as a vault's share mint. The amount then takes a
 //! decimal only when the implementation binds that output to an account. The caller resolves the

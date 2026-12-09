@@ -1,6 +1,6 @@
 //! A flow step's binding to its flow (`DESIGN.md`, 4.19): the flow names the step's interface and
 //! implementation at its position, and each step input is the value that the flow binds to it. The
-//! signer's verifier and `verify_intent` both check it.
+//! signer's verifier and `begin_intent` both check it.
 
 use crate::wire::{DocumentIdV1, StepInputV1};
 use crate::{Address, Intent, RecipeKind, SpecError, ValueRef, ValueSource};
@@ -11,7 +11,7 @@ use super::view::Implementation;
 /// bit when the plan is the recovery after that step.
 pub const RECOVERY_BIT: u8 = 0x80;
 
-/// A step of a flow, or the recovery after it, as its `verify_intent` states it.
+/// A step of a flow, or the recovery after it, as its `begin_intent` states it.
 #[derive(Clone, Copy)]
 pub struct StepBinding<'a> {
     pub flow: Implementation<'a>,
@@ -24,7 +24,7 @@ pub struct StepBinding<'a> {
     pub fee_payer: &'a Address,
     pub rent_payer: &'a Address,
     /// The step's private inputs, one bit each, when the step's intent holds them blanked, as
-    /// `verify_intent` gets it. The binding skips them.
+    /// `begin_intent` gets it. The binding skips them.
     pub blanked: u64,
 }
 

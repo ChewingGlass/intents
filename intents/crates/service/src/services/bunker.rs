@@ -209,7 +209,8 @@ pub(crate) struct SignedStep {
     pub last_valid_block_height: u64,
 }
 
-/// The registry verifies the text signature against the compact invocation. The payer signs only the outer transaction.
+/// The bunker verifies the text signature over the text that the registry renders from the compact
+/// invocation. The payer signs only the outer transaction.
 pub(crate) async fn signed_step(
     service: &Service,
     text: &TextStep,

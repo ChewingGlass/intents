@@ -1,8 +1,8 @@
 //! A shielded recipe's statement (`DESIGN.md`, 4.17): the notes that the spend creates, and the
 //! public amounts that it deposits and withdraws. What it consumes follows from conservation.
 //! Building and proving the spend needs the spender's shielded keys, so the caller builds it and
-//! returns its instructions. They become the segment's built instructions, which `verify_intent`
-//! limits to the pool and `assert_intent` bounds by the postconditions, as for a remote recipe.
+//! returns its instructions. They become the segment's built instructions, which `begin_intent`
+//! limits to the pool and `end_intent` bounds by the postconditions, as for a remote recipe.
 
 use sdp_intents_engine::{Chain, Recipe};
 use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind};

@@ -1,8 +1,8 @@
 //! Plans one intent's segment of the transaction. Each simulation runs the earlier segments first,
 //! so a builder, the rendered values, and the checks read the state after them.
 //!
-//! A segment takes one simulation of the whole segment: `verify_intent`, the built instructions, and
-//! `assert_intent` (`onchain.rs`). Its onchain checks hold a placeholder rent cap,
+//! A segment takes one simulation of the whole segment: `begin_intent`, the built instructions, and
+//! `end_intent` (`onchain.rs`). Its onchain checks hold a placeholder rent cap,
 //! because only the simulation shows the rent. The planner checks the postconditions and the payer
 //! rules against it, then builds the onchain checks again with the rent that it measured. The
 //! landed transaction differs from the simulated one only in that number, and a smaller cap that
@@ -85,10 +85,10 @@ pub(crate) struct SegmentPlanner<'a> {
     pub(crate) funder: Address,
     /// The accounts that a later segment writes, which this one guards when it names them.
     pub(crate) written_later: Vec<Address>,
-    /// The Unix time after which `verify_intent` refuses to run. The planner sets it before the
+    /// The Unix time after which `begin_intent` refuses to run. The planner sets it before the
     /// segment plans.
     pub(crate) expires_at: u64,
-    /// The flow context that `verify_intent` carries, or nothing when the plan is no flow step.
+    /// The flow context that `begin_intent` carries, or nothing when the plan is no flow step.
     pub(crate) flow: Vec<u8>,
     scratch: Address,
     /// The signer's book, whose labels the message prints.
