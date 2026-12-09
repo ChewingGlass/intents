@@ -183,6 +183,7 @@ pub fn bunker_cancel_text(cluster: &str, vault: &Address, scope: &CancelScope) -
 
 /// The text that an owner signs to open its bunker. A bunker opens once, because `open` creates its
 /// account, so the text names no nonce.
+/// `programs/bunker/tests/no_close.rs` fails when a bunker can close, which needs a nonce here.
 pub fn bunker_open_text(cluster: &str, bunker: &Address, vault: &Address) -> String {
     format!("open bunker {} with vault {}\n\nNetwork: {}", base58(bunker), base58(vault), network_name(cluster))
 }
