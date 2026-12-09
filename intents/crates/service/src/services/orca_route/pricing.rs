@@ -13,9 +13,6 @@ use sdp_intents_spec::Address;
 use super::pool::{self, Direction, Pool};
 use super::window::tick_array_starts;
 
-/// The slippage of the quoted minimum, as `token.swap.quote` takes by default.
-pub(super) const SLIPPAGE_BPS: u16 = 100;
-
 /// Each account that a fetch read. `None` is an account that does not exist.
 pub(super) type Fetched = HashMap<Address, Option<Account>>;
 
@@ -28,7 +25,7 @@ pub(super) struct PoolWindow {
     oracle: Option<Address>,
 }
 
-/// What a pool pays for the amount, and that output less [`SLIPPAGE_BPS`].
+/// What a pool pays for the amount, and that output less the trade's slippage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct PoolQuote {
     pub pool: Address,
@@ -40,6 +37,7 @@ pub(super) struct PoolQuote {
 #[derive(Clone, Copy)]
 pub(super) struct Trade {
     pub amount: NonZeroU64,
+    pub slippage_bps: u16,
     pub unix_timestamp: u64,
 }
 
@@ -83,7 +81,7 @@ impl PoolWindow {
         let quote = swap_quote_by_input_token(
             trade.amount.get(),
             self.direction == Direction::AToB,
-            SLIPPAGE_BPS,
+            trade.slippage_bps,
             self.pool.state,
             oracle,
             sequence(arrays)?,
