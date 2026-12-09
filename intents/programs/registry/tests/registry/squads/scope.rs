@@ -250,7 +250,7 @@ fn the_paid_execute_checks_the_scope() {
 #[test]
 fn a_scoped_member_proposes_and_approves_an_in_scope_transfer() {
     let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
-    set_scope(&mut setup, &owner, &relayer, &[PROPOSE, APPROVE, TRANSFER], &[], ScopeMode::Frozen).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[PROPOSE, APPROVE, TRANSFER], &[], ScopeMode::Scoped).unwrap();
 
     let plan = propose_plan(&setup, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
@@ -355,7 +355,7 @@ fn a_scoped_member_rejects_an_out_of_scope_proposal_that_it_cannot_approve() {
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     let scope = [APPROVE, REJECT, static_transfer.as_str()];
-    set_scope(&mut setup, &owner, &relayer, &scope, &[], ScopeMode::Frozen).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &scope, &[], ScopeMode::Scoped).unwrap();
 
     let vote = vote_plan_of(&setup, Vote::Approve, NEXT_INDEX, &relayer.pubkey(), Transfer::Builder).unwrap();
     let call = bunker_call(&mut setup, &vote, &owner).unwrap();
@@ -433,7 +433,7 @@ fn a_flow_with_one_out_of_scope_step_is_refused() {
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
 
-    set_scope(&mut setup, &owner, &relayer, &[], &[SET_IDL], ScopeMode::NarrowOnly).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[], &[SET_IDL], ScopeMode::Scoped).unwrap();
     let vote = vote_on_release(&setup, &intents, Vote::Approve, &relayer.pubkey()).unwrap();
     let call = bunker_call(&mut setup, &vote, &owner).unwrap();
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();

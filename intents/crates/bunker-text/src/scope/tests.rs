@@ -1,11 +1,13 @@
-use alloc::string::ToString;
+use alloc::format;
+use alloc::string::{String, ToString};
 use alloc::vec::Vec;
 
 use proptest::prelude::*;
 use sdp_intents_spec::wire::{DocumentIdV1, PodU16, SemverV1};
 
 use super::*;
-use crate::{BunkerNonces, MessageAge};
+use crate::{BunkerNonces, MessageAge, MessageWindow};
+use sdp_intents_render::base58;
 
 const PUBLISHER: Address = Address([7; 32]);
 
@@ -114,18 +116,120 @@ fn an_entry_holds_its_name_up_to_the_capacity() {
 }
 
 #[test]
-fn a_mode_only_moves_to_a_stricter_one() {
-    for from in ScopeMode::ALL {
-        for to in ScopeMode::ALL {
-            let allowed = from != ScopeMode::Frozen && to.get() >= from.get();
-            assert_eq!(from.may_become(to), allowed, "{from:?} to {to:?}");
-        }
+fn a_mode_byte_and_a_mode_name_each_name_one_mode() {
+    for byte in 0..=u8::MAX {
+        let mode = ScopeMode::try_from(byte);
+        assert_eq!(mode.is_ok(), byte < 2, "{byte}");
+        assert!(mode.is_err() || mode.map(ScopeMode::get) == Ok(byte), "{byte}");
     }
 
-    assert_eq!(ScopeMode::ALL.map(ScopeMode::may_add), [true, true, false, false]);
-    assert_eq!(ScopeMode::ALL.map(ScopeMode::may_remove), [true, true, true, false]);
-    assert_eq!(ScopeMode::ALL.map(ScopeMode::checks_intents), [false, true, true, true]);
-    assert_eq!(ScopeMode::try_from(4), Err(ScopeError::BadMode));
+    assert_eq!(ScopeMode::ALL.map(ScopeMode::name), ["open", "scoped"]);
+    assert_eq!(ScopeMode::ALL.map(|mode| mode.name().parse()), ScopeMode::ALL.map(Ok));
+    for refused in ["", "Open", "narrowOnly", "frozen", "open "] {
+        assert_eq!(refused.parse::<ScopeMode>(), Err(ScopeError::BadMode), "{refused}");
+    }
+
+    assert_eq!(ScopeMode::ALL.map(ScopeMode::checks_intents), [false, true]);
+}
+
+/// A widening only adds and can only open the vault. A narrowing only removes and can only scope it.
+#[test]
+fn each_direction_moves_the_mode_one_way() {
+    use ScopeMode::{Open, Scoped};
+
+    let rules = [ScopeRule::parse("org:ore.com").unwrap()];
+    let cases = [
+        (Open, Open, Ok(()), Ok(())),
+        (Open, Scoped, Err(ScopeChangeError::WrongDirection), Ok(())),
+        (Scoped, Open, Ok(()), Err(ScopeChangeError::WrongDirection)),
+        (Scoped, Scoped, Ok(()), Ok(())),
+    ];
+
+    for (current, mode, widened, narrowed) in cases {
+        let widening = ScopeWidening::new(current, &rules, mode).map(|change| (change.add().len(), change.mode()));
+        assert_eq!(widening, widened.map(|()| (1, mode)), "{current:?} to {mode:?}");
+        let narrowing = ScopeNarrowing::new(current, &rules, mode).map(|change| (change.remove().len(), change.mode()));
+        assert_eq!(narrowing, narrowed.map(|()| (1, mode)), "{current:?} to {mode:?}");
+
+        let unchanged = if current == mode { Err(ScopeChangeError::NoChange) } else { widened };
+        assert_eq!(ScopeWidening::new(current, &[], mode).map(|_| ()), unchanged, "{current:?} to {mode:?}");
+        let unchanged = if current == mode { Err(ScopeChangeError::NoChange) } else { narrowed };
+        assert_eq!(ScopeNarrowing::new(current, &[], mode).map(|_| ()), unchanged, "{current:?} to {mode:?}");
+    }
+}
+
+/// The owner-signed `scope` instruction keeps its ratchet over the two modes until the scope
+/// intents replace it.
+#[test]
+fn the_signed_scope_text_never_returns_to_open() {
+    assert!(ScopeMode::Open.may_become(ScopeMode::Scoped));
+    assert!(ScopeMode::Scoped.may_become(ScopeMode::Scoped));
+    assert!(!ScopeMode::Scoped.may_become(ScopeMode::Open));
+    assert!(ScopeMode::ALL.into_iter().all(|mode| mode.may_add() && mode.may_remove()));
+}
+
+#[test]
+fn a_legacy_mode_byte_names_one_of_four_modes() {
+    for byte in 0..=u8::MAX {
+        let mode = LegacyScopeMode::try_from(byte);
+        assert_eq!(mode.is_ok(), byte < 4, "{byte}");
+        assert!(mode.is_err() || mode.map(LegacyScopeMode::get) == Ok(byte), "{byte}");
+    }
+
+    let modes = LegacyScopeMode::ALL.map(LegacyScopeMode::get).map(ScopeMode::try_from);
+    assert_eq!(modes, [Ok(ScopeMode::Open), Ok(ScopeMode::Scoped), Err(ScopeError::BadMode), Err(ScopeError::BadMode)]);
+}
+
+/// A migrated scope permits the scope changes that the old mode permitted, and every owner change
+/// and setting.
+#[test]
+fn a_migrated_scope_keeps_the_old_ratchet() {
+    let owner = SET_OWNER_RULES.to_vec();
+    let with_owner = |rules: &[&'static str]| [rules, &owner, &[CONFIGURE_RULE]].concat();
+    let expected = [
+        (LegacyScopeMode::Open, ScopeMode::Open, Vec::new()),
+        (LegacyScopeMode::Scoped, ScopeMode::Scoped, with_owner(&[WIDEN_SCOPE_RULE, NARROW_SCOPE_RULE])),
+        (LegacyScopeMode::NarrowOnly, ScopeMode::Scoped, with_owner(&[NARROW_SCOPE_RULE])),
+        (LegacyScopeMode::Frozen, ScopeMode::Scoped, with_owner(&[])),
+    ];
+
+    for (legacy, mode, rules) in expected {
+        let migrated = legacy.migrated();
+        assert_eq!(migrated.mode, mode, "{legacy:?}");
+        assert_eq!(migrated.admin_rules, rules.as_slice(), "{legacy:?}");
+    }
+}
+
+/// Each admin rule is canonical, names the `bunker` organization, and names a definition of this
+/// repository at that version.
+#[test]
+fn each_admin_rule_names_a_definition() {
+    let definitions = [
+        (
+            SET_OWNER_ED25519_RULE,
+            include_str!("../../../../definitions/bunker/implementations/bunker/owner/set/ed25519.json"),
+        ),
+        (
+            SET_OWNER_ML_DSA_44_RULE,
+            include_str!("../../../../definitions/bunker/implementations/bunker/owner/set/mlDsa44.json"),
+        ),
+        (CONFIGURE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/settings/configure.json")),
+        (WIDEN_SCOPE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/scope/widen.json")),
+        (NARROW_SCOPE_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/scope/narrow.json")),
+        (ADD_VAULT_RULE, include_str!("../../../../definitions/bunker/implementations/bunker/vault/add.json")),
+    ];
+
+    for (rule, definition) in definitions {
+        let ScopeRule::Implementation { organization, name, version } = ScopeRule::parse(rule).unwrap() else {
+            panic!("{rule} is no implementation rule");
+        };
+        let document: serde_json::Value = serde_json::from_str(definition).unwrap();
+        let ExactVersion { major, minor, patch } = version;
+
+        assert_eq!(organization, ADMIN_ORGANIZATION, "{rule}");
+        assert_eq!(document["id"], format!("{organization}/{name}"), "{rule}");
+        assert_eq!(document["version"], format!("{major}.{minor}.{patch}"), "{rule}");
+    }
 }
 
 #[test]
@@ -137,7 +241,7 @@ fn the_scope_text_names_every_change() {
         ScopeRule::parse("impl:chewing.glass/orca.whirlpools.swap@1.0.4").unwrap(),
     ];
     let remove = [ScopeRule::parse("org:ore.com").unwrap()];
-    let edit = ScopeEdit { add: &add, remove: &remove, mode: ScopeMode::NarrowOnly };
+    let edit = ScopeEdit { add: &add, remove: &remove, mode: ScopeMode::Scoped };
     let effect = ScopeEffect { entries_after: 2, rent: ScopeRent::Charge(890_880) };
     let text = bunker_scope_text("devnet", &Address([9; 32]), &edit, effect, &nonce, window);
 
@@ -148,7 +252,7 @@ fn the_scope_text_names_every_change() {
              remove: org:ore.com\n\
              add: interface:chewing.glass/token.transfer@^1\n\
              add: impl:chewing.glass/orca.whirlpools.swap@1.0.4\n\
-             mode: narrow only. Only the intents in the scope run. Entries can only be removed.\n\
+             mode: scoped. Only the intents in the scope run. The vault cannot return to open.\n\
              The scope then has 2 entries.\n\
              Rent: up to 0.00089088 SOL from the vault\n\n\
              Network: Devnet\nNonce: {}\nValid: 2026-12-04 15:26:40 to 15:31:40 UTC",
@@ -179,7 +283,7 @@ fn the_rent_change_has_a_direction() {
 fn a_stored_scope_reads_the_mode_and_the_entries() {
     let entry = ScopeEntry::new(&ScopeRule::parse("org:ore.com").unwrap(), &PUBLISHER).unwrap();
     let header = crate::BunkerHeaderV1 {
-        scope_mode: 2,
+        scope_mode: 1,
         ..crate::BunkerHeaderV1::new(
             &Address([0; 32]),
             sdp_intents_owner_schemes::OwnerKind::Ed25519,
@@ -189,7 +293,7 @@ fn a_stored_scope_reads_the_mode_and_the_entries() {
     let mut data = header.account_data(&[entry]).unwrap();
 
     let scope = StoredScope::parse(&data).unwrap();
-    assert_eq!(scope.mode, ScopeMode::NarrowOnly);
+    assert_eq!(scope.mode, ScopeMode::Scoped);
     assert_eq!(scope.entries, [entry]);
     data.pop();
     assert!(StoredScope::parse(&data).is_none());

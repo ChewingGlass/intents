@@ -200,7 +200,7 @@ mod tests {
             epoch: [4; 32],
             lanes: [[5; 32]; LANES],
             bump: 254,
-            scope_mode: 2,
+            scope_mode: 1,
             max_message_age: 86_400u32.to_le_bytes(),
             create_key: [6; 32],
             reserved: [0; BUNKER_RESERVED_LEN],
@@ -220,7 +220,7 @@ mod tests {
         assert_eq!(data.get(8 + BUNKER_CREATE_KEY_OFFSET), Some(&6));
         assert_eq!(account.nonces(), BunkerNonces { epoch: [4; 32], lanes: [[5; 32]; LANES] });
         assert_eq!(account.maximum().seconds(), 86_400);
-        assert_eq!(account.scope().mode, ScopeMode::NarrowOnly);
+        assert_eq!(account.scope().mode, ScopeMode::Scoped);
     }
 
     /// Each header value that version 1 does not define refuses, and so does another discriminator.
@@ -234,7 +234,7 @@ mod tests {
 
         assert_eq!(refused(|header| header.version = 2), Some(BunkerAccountError::BadHeader));
         assert_eq!(refused(|header| header.owner_kind = 2), Some(BunkerAccountError::BadHeader));
-        assert_eq!(refused(|header| header.scope_mode = 4), Some(BunkerAccountError::BadHeader));
+        assert_eq!(refused(|header| header.scope_mode = 2), Some(BunkerAccountError::BadHeader));
         assert_eq!(refused(|header| header.max_message_age = [0; 4]), Some(BunkerAccountError::BadHeader));
         assert_eq!(refused(|header| header.reserved[70] = 1), Some(BunkerAccountError::BadHeader));
 
@@ -257,7 +257,7 @@ mod tests {
             proptest::array::uniform32(any::<u8>()),
             proptest::array::uniform8(proptest::array::uniform32(any::<u8>())),
         );
-        let fields = (any::<[u8; 32]>(), 0u8..2, nonces, any::<u8>(), 0u8..4, any::<[u8; 32]>());
+        let fields = (any::<[u8; 32]>(), 0u8..2, nonces, any::<u8>(), 0u8..2, any::<[u8; 32]>());
 
         (fields, SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS).prop_map(
             |((owner, owner_kind, (epoch, lanes), bump, scope_mode, create_key), seconds)| BunkerHeaderV1 {

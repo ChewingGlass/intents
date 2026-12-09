@@ -111,8 +111,6 @@ pub(crate) fn mode_of(name: ScopeModeName) -> ScopeMode {
     match name {
         ScopeModeName::Open => ScopeMode::Open,
         ScopeModeName::Scoped => ScopeMode::Scoped,
-        ScopeModeName::NarrowOnly => ScopeMode::NarrowOnly,
-        ScopeModeName::Frozen => ScopeMode::Frozen,
     }
 }
 

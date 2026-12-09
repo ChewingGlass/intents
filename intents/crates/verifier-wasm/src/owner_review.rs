@@ -144,13 +144,7 @@ fn scope_review(
     let stored = StoredScope::parse(account).ok_or("the bunker's scope is invalid")?;
     let add = rules(request, "add")?;
     let remove = rules(request, "remove")?;
-    let mode = match text(request, "mode")? {
-        "open" => ScopeMode::Open,
-        "scoped" => ScopeMode::Scoped,
-        "narrowOnly" => ScopeMode::NarrowOnly,
-        "frozen" => ScopeMode::Frozen,
-        _ => return Err("the scope mode is invalid".to_owned()),
-    };
+    let mode = text(request, "mode")?.parse::<ScopeMode>().map_err(|_| "the scope mode is invalid".to_owned())?;
 
     let rent = state.owned(&sysvar(RENT)?, &sysvar(SYSVAR)?)?;
     let window = state.window(number(request, "issuedAt")?, number(request, "expiresAt")?)?;

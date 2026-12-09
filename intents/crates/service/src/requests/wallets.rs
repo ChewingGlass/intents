@@ -92,8 +92,6 @@ pub(crate) enum ScopeRequest {
 pub(crate) enum ScopeModeName {
     Open,
     Scoped,
-    NarrowOnly,
-    Frozen,
 }
 
 #[derive(Deserialize, Serialize)]

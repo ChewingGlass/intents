@@ -70,16 +70,7 @@ fn scope_json(data: &[u8]) -> Result<Value, ServiceError> {
         .collect::<Option<Vec<_>>>()
         .ok_or_else(|| refused("a scope entry's name is not UTF-8"))?;
 
-    Ok(json!({ "mode": scope_mode_name(scope.mode), "entries": entries }))
-}
-
-pub(crate) fn scope_mode_name(mode: bunker::ScopeMode) -> &'static str {
-    match mode {
-        bunker::ScopeMode::Open => "open",
-        bunker::ScopeMode::Scoped => "scoped",
-        bunker::ScopeMode::NarrowOnly => "narrowOnly",
-        bunker::ScopeMode::Frozen => "frozen",
-    }
+    Ok(json!({ "mode": scope.mode.name(), "entries": entries }))
 }
 
 /// Bunker requests use the vault's book and fund rent from the vault unless another payer is explicit.

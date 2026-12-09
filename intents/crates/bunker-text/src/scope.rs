@@ -1,5 +1,6 @@
-//! A bunker's scope (`programs/bunker`): the entries that limit which intents its vault runs, the
-//! mode that limits how the entries change, and the text that changes them.
+//! A bunker's scope (`programs/bunker`): the entries that limit which intents its vault runs, and
+//! the mode that says whether the vault checks them. Vault-signed admin intents change the scope
+//! (`change`), and the scope check applies to them as to any intent.
 //!
 //! An entry is one rule in readable form, such as `interface:chewing.glass/token.transfer@^1`, and
 //! its key. The key hashes the rule from the values that a registry version account holds: the
@@ -7,20 +8,27 @@
 //! version account with the keys and reads no name. The bunker hashes each key from the name in the
 //! owner's signed text, so a key and its name always agree.
 
-use alloc::borrow::ToOwned;
-use alloc::format;
-use alloc::string::{String, ToString};
-use alloc::vec::Vec;
+mod admin;
+mod change;
+mod legacy;
+mod signed_text;
+
+use alloc::string::ToString;
 use core::fmt;
 
 use bytemuck::{Pod, Zeroable};
-use sdp_intents_render::{base58, network_name, with_decimals};
 use sdp_intents_spec::wire::DocumentIdV1;
 use sdp_intents_spec::{is_id_part, Address};
 
+pub use admin::{
+    ADD_VAULT_RULE, ADMIN_ORGANIZATION, CONFIGURE_RULE, NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE,
+    SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES, WIDEN_SCOPE_RULE,
+};
+pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
+pub use legacy::{LegacyScopeMode, MigratedScope};
+pub use signed_text::{bunker_scope_text, ScopeEdit, ScopeEffect, ScopeRent};
+
 use crate::account::{BunkerAccount, BUNKER_HEADER_LEN};
-use crate::nonce::EpochNonce;
-use crate::policy::MessageWindow;
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
 /// SHA-256 of the name, and the version rule as little-endian `u16`s.
@@ -34,17 +42,15 @@ pub const SCOPE_NAME_CAPACITY: usize = 94;
 pub const BUNKER_SCOPE_LEN_OFFSET: usize = BUNKER_HEADER_LEN;
 pub const BUNKER_SCOPE_ENTRIES_OFFSET: usize = BUNKER_HEADER_LEN + 4;
 
-/// How the owner can change the scope. A mode only moves to a later one in this order.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Whether the vault checks each intent against the entries. The scope's admin intents decide how
+/// the scope can change: a scope that permits neither `bunker/scope.widen` nor
+/// `bunker/scope.narrow` is frozen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeMode {
-    /// Every intent runs, and the owner can change the entries.
+    /// Every intent runs.
     Open,
-    /// Only an intent that an entry permits runs. The owner can add and remove entries.
+    /// Only an intent that an entry permits runs.
     Scoped,
-    /// As `Scoped`, but the owner can only remove entries.
-    NarrowOnly,
-    /// As `Scoped`, and nothing changes the scope again.
-    Frozen,
 }
 
 impl TryFrom<u8> for ScopeMode {
@@ -55,54 +61,44 @@ impl TryFrom<u8> for ScopeMode {
     }
 }
 
+/// The name that a scope intent's `mode` input holds.
+impl core::str::FromStr for ScopeMode {
+    type Err = ScopeError;
+
+    fn from_str(name: &str) -> Result<Self, ScopeError> {
+        Self::ALL.into_iter().find(|mode| mode.name() == name).ok_or(ScopeError::BadMode)
+    }
+}
+
 impl ScopeMode {
-    pub const ALL: [Self; 4] = [Self::Open, Self::Scoped, Self::NarrowOnly, Self::Frozen];
+    pub const ALL: [Self; 2] = [Self::Open, Self::Scoped];
 
     pub fn get(self) -> u8 {
         match self {
             Self::Open => 0,
             Self::Scoped => 1,
-            Self::NarrowOnly => 2,
-            Self::Frozen => 3,
         }
     }
 
-    /// Whether the vault checks each intent against the entries.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Scoped => "scoped",
+        }
+    }
+
     pub fn checks_intents(self) -> bool {
         match self {
             Self::Open => false,
-            Self::Scoped | Self::NarrowOnly | Self::Frozen => true,
+            Self::Scoped => true,
         }
     }
 
-    /// Whether a text can change the scope to `next`. A frozen scope never changes.
-    pub fn may_become(self, next: Self) -> bool {
-        match self {
-            Self::Frozen => false,
-            Self::Open | Self::Scoped | Self::NarrowOnly => next >= self,
-        }
-    }
-
-    pub fn may_add(self) -> bool {
-        match self {
-            Self::Open | Self::Scoped => true,
-            Self::NarrowOnly | Self::Frozen => false,
-        }
-    }
-
-    pub fn may_remove(self) -> bool {
-        match self {
-            Self::Open | Self::Scoped | Self::NarrowOnly => true,
-            Self::Frozen => false,
-        }
-    }
-
-    fn line(self) -> &'static str {
-        match self {
-            Self::Open => "mode: open. Every intent runs.",
-            Self::Scoped => "mode: scoped. Only the intents in the scope run. The vault cannot return to open.",
-            Self::NarrowOnly => "mode: narrow only. Only the intents in the scope run. Entries can only be removed.",
-            Self::Frozen => "mode: frozen. Only the intents in the scope run. The scope can never change again.",
+    /// Whether every intent that `other` runs also runs under `self`, with the same entries.
+    pub fn permits_all_of(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Open, Self::Open | Self::Scoped) | (Self::Scoped, Self::Scoped) => true,
+            (Self::Scoped, Self::Open) => false,
         }
     }
 }
@@ -358,75 +354,6 @@ impl<'a> StoredScope<'a> {
 /// The size of a bunker's account that holds `entries` entries, with its discriminator.
 pub fn bunker_account_len(entries: usize) -> Option<usize> {
     entries.checked_mul(SCOPE_ENTRY_LEN)?.checked_add(8 + BUNKER_SCOPE_ENTRIES_OFFSET)
-}
-
-/// What a scope text changes. The bunker applies the removals first, then the additions, then the
-/// mode.
-pub struct ScopeEdit<'a> {
-    pub add: &'a [ScopeRule<'a>],
-    pub remove: &'a [ScopeRule<'a>],
-    pub mode: ScopeMode,
-}
-
-/// The rent that a scope text moves between the vault and the bunker's account.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ScopeRent {
-    Unchanged,
-    /// The vault pays at most this many lamports.
-    Charge(u64),
-    /// The vault gets back at least this many lamports.
-    Refund(u64),
-}
-
-impl ScopeRent {
-    /// The change between the rent-exempt balances before and after.
-    pub fn between(before: u64, after: u64) -> Self {
-        match after.cmp(&before) {
-            core::cmp::Ordering::Equal => Self::Unchanged,
-            core::cmp::Ordering::Greater => Self::Charge(after.abs_diff(before)),
-            core::cmp::Ordering::Less => Self::Refund(after.abs_diff(before)),
-        }
-    }
-
-    fn line(self) -> Option<String> {
-        let sol = |lamports: u64| with_decimals(lamports.to_string(), Some(9));
-
-        match self {
-            Self::Unchanged => None,
-            Self::Charge(lamports) => Some(format!("Rent: up to {} SOL from the vault", sol(lamports))),
-            Self::Refund(lamports) => Some(format!("Rent: at least {} SOL back to the vault", sol(lamports))),
-        }
-    }
-}
-
-pub struct ScopeEffect {
-    pub entries_after: usize,
-    pub rent: ScopeRent,
-}
-
-/// A scope change moves the epoch and cancels pending texts.
-pub fn bunker_scope_text(
-    cluster: &str,
-    vault: &Address,
-    edit: &ScopeEdit<'_>,
-    effect: ScopeEffect,
-    nonce: &EpochNonce,
-    window: MessageWindow,
-) -> String {
-    let count = match (effect.entries_after, edit.mode.checks_intents()) {
-        (0, true) => "The scope then has no entries, so the vault runs no intent.".to_owned(),
-        (1, _) => "The scope then has 1 entry.".to_owned(),
-        (count, _) => format!("The scope then has {count} entries."),
-    };
-    let lines = [format!("change the scope of vault {} and cancel every unexecuted text", base58(vault))]
-        .into_iter()
-        .chain(edit.remove.iter().map(|rule| format!("remove: {rule}")))
-        .chain(edit.add.iter().map(|rule| format!("add: {rule}")))
-        .chain([edit.mode.line().to_owned(), count])
-        .chain(effect.rent.line())
-        .collect::<Vec<_>>();
-
-    format!("{}\n\nNetwork: {}\nNonce: {}\n{}", lines.join("\n"), network_name(cluster), nonce.text(), window.text())
 }
 
 fn hash(parts: &[&[u8]]) -> [u8; 32] {

@@ -289,38 +289,12 @@ fn a_mode_never_moves_to_a_looser_one() -> Tested {
     Ok(())
 }
 
+/// A scoped vault never returns to open. A cancel still moves the epoch.
 #[test]
-fn narrow_only_removes_and_never_adds() -> Tested {
+fn a_scoped_vault_refuses_open_and_a_cancel_still_moves_the_epoch() -> Tested {
     let mut bunker = Bunker::open()?;
-    bunker.change(&Change { add: &[TRANSFER, SWAP], remove: &[], mode: ScopeMode::NarrowOnly }).map_err(debug)?;
-
-    let add = Change { add: &[ORE], remove: &[], mode: ScopeMode::NarrowOnly };
-    assert_eq!(bunker.change(&add), Err(Some(SCOPE_LOCKED)));
-    let swap_one = Change { add: &[ORE], remove: &[SWAP], mode: ScopeMode::NarrowOnly };
-    assert_eq!(bunker.change(&swap_one), Err(Some(SCOPE_LOCKED)));
-    let add_and_freeze = Change { add: &[ORE], remove: &[], mode: ScopeMode::Frozen };
-    assert_eq!(bunker.change(&add_and_freeze), Err(Some(SCOPE_LOCKED)));
-
-    bunker.change(&Change { add: &[], remove: &[SWAP], mode: ScopeMode::NarrowOnly }).map_err(debug)?;
-    assert_eq!(bunker.entries()?, [TRANSFER]);
-
-    Ok(())
-}
-
-/// A frozen scope refuses every change. A cancel still moves the epoch.
-#[test]
-fn frozen_refuses_everything_but_cancel() -> Tested {
-    let mut bunker = Bunker::open()?;
-    bunker.change(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Frozen }).map_err(debug)?;
-
-    for change in [
-        Change { add: &[SWAP], remove: &[], mode: ScopeMode::Frozen },
-        Change { add: &[], remove: &[TRANSFER], mode: ScopeMode::Frozen },
-        Change::mode(ScopeMode::Frozen),
-        Change::mode(ScopeMode::Open),
-    ] {
-        assert_eq!(bunker.change(&change), Err(Some(SCOPE_LOCKED)));
-    }
+    bunker.change(&Change { add: &[TRANSFER], remove: &[], mode: ScopeMode::Scoped }).map_err(debug)?;
+    assert_eq!(bunker.change(&Change::mode(ScopeMode::Open)), Err(Some(SCOPE_LOCKED)));
 
     let before = bunker.nonces()?;
     let vault = sdp_intents_spec::Address(bunker.vault_address().to_bytes());
@@ -417,7 +391,7 @@ fn the_vault_pays_and_gets_back_the_rent_of_500_entries() -> Tested {
     assert_eq!(bunker.entries()?.len(), 500);
     let before = bunker.svm.get_balance(&vault).ok_or("no vault")?;
     let removed: Vec<&str> = names.iter().take(20).map(String::as_str).collect();
-    bunker.change(&Change { add: &[], remove: &removed, mode: ScopeMode::NarrowOnly }).map_err(debug)?;
+    bunker.change(&Change { add: &[], remove: &removed, mode: ScopeMode::Scoped }).map_err(debug)?;
     let refunded = bunker.svm.get_balance(&vault).ok_or("no vault")? - before;
     assert_eq!(refunded, bunker.rent(500) - bunker.rent(480));
     assert_eq!(bunker.entries()?.len(), 480);
