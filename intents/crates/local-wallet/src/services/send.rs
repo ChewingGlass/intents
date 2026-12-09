@@ -96,7 +96,7 @@ impl Wallet {
             let text = bunker_text.ok_or_else(|| {
                 WalletError::refused("coSigners", "a relay with co-signers needs the owner's `bunkerText`")
             })?;
-            runs_only_approved_text(&transaction, text)
+            runs_only_approved_text(wire, &transaction, text)
                 .map_err(|error| WalletError::refused("coSigners", error.to_string()))?;
         }
 

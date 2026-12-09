@@ -27,6 +27,11 @@ pub fn name(genesis_hash: &Address) -> Option<&'static str> {
     NAMED.iter().find(|(_, hash)| hash == genesis_hash).map(|(name, _)| *name)
 }
 
+/// The name of each cluster that has one.
+pub fn names() -> impl Iterator<Item = &'static str> {
+    NAMED.iter().map(|(name, _)| *name)
+}
+
 /// The genesis hash of the cluster with this name.
 pub fn genesis_hash(name: &str) -> Option<Address> {
     NAMED.iter().find(|(named, _)| *named == name).map(|(_, hash)| *hash)

@@ -29,7 +29,7 @@ pub use compact::{
 pub use owner_key::{
     key_account_address, owned_bunkers, owner_key_address, register_key_transaction, stored_public_key,
 };
-pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment, RelayedSignature};
+pub use relayed::{LoneOpen, RelayedCall, RelayedOpen, RelayedPayment, RelayedSignature};
 pub use sdp_intents_bunker_text::{
     owner_key_len, stored_key_owner, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNED_BUNKER_LEN,
 };
@@ -39,8 +39,8 @@ pub use signature_buffer::{
     SignedTransactions,
 };
 pub use wallet::{
-    bunker_create_key, bunker_maximum, bunker_owner, bunker_owner_kind, open_transaction, wallet_lookup_address,
-    wallet_lookup_vault, WALLET_LOOKUP_SEED,
+    bunker_create_key, bunker_maximum, bunker_owner, bunker_owner_kind, is_canonical_open, open_transaction,
+    wallet_lookup_address, wallet_lookup_vault, WALLET_LOOKUP_SEED,
 };
 
 use sdp_intents_planner::{AccountMeta, Budget, Instruction, Plan, PlannedLabels, Transaction, REGISTRY_PROGRAM};

@@ -1,7 +1,7 @@
 //! A bunker transaction as a relayer reads it from the wire: an optional `open`, then one
-//! `execute`, beside ComputeBudget instructions. The Kora gateway and a relayer's wallet read it with
-//! [`RelayedCall::parse`], so both admit the same shape. The bunker checks the text and the
-//! signature onchain.
+//! `execute`, beside ComputeBudget instructions, or one `open` alone ([`LoneOpen`]). The Kora gateway
+//! and a relayer's wallet read it with [`RelayedCall::parse`], so both admit the same shape. The
+//! bunker checks the text and the signature onchain.
 
 use sdp_intents_planner::{Instruction, Transaction};
 use sdp_intents_registry_client::instruction_discriminator;
@@ -12,6 +12,8 @@ use super::execute_accounts::{
     BUNKER, PAYMENT_MINT, PAYMENT_RECIPIENT, SIGNATURE_BUFFER, TOKEN_DESTINATION, TOKEN_PROGRAM, TOKEN_SOURCE, VAULT,
 };
 use super::{BunkerAddresses, OwnerSignatureBuf, RelayTokenAccounts, BUNKER_PROGRAM, OPEN_CREATE_KEY, SYSTEM_PROGRAM};
+use super::{BunkerOpen, OwnerKind, SignedForm, SignedOpen, TextSignature};
+use sdp_intents_owner_schemes::OwnerSignature;
 
 /// The bunker that the execute runs, its payment, and the owner's signature that ends its data.
 /// `unsigned_len` is where the owner's envelope and signature start in the execute's data.
@@ -133,6 +135,55 @@ impl RelayedCall {
 
         Ok(Self { open, bunker, vault, vault_index, payment, signature, unsigned_len })
     }
+}
+
+/// A transaction of one `open` beside ComputeBudget instructions, with the owner's signed tail. A
+/// relayer pays for it only when it is the canonical open of the owner that the caller approved
+/// (`super::is_canonical_open`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LoneOpen<'a> {
+    pub open: RelayedOpen,
+    pub signed: SignedOpen<'a>,
+}
+
+impl<'a> LoneOpen<'a> {
+    /// `None` for a transaction that is not one `open`. An open that does not parse fails.
+    pub fn parse(transaction: &'a Transaction) -> Result<Option<Self>, String> {
+        let instructions: Vec<&Instruction> =
+            transaction.instructions.iter().filter(|instruction| !instruction.is_budget()).collect();
+        let [open] = instructions.as_slice() else { return Ok(None) };
+        if !open.data.starts_with(&instruction_discriminator("open")) {
+            return Ok(None);
+        }
+
+        let relayed = read_open(open)?;
+        let signed = signed_open(open).ok_or("the open's signed tail does not parse")?;
+
+        Ok(Some(Self { open: relayed, signed }))
+    }
+
+    /// The open of `owner` with this open's create key and signature, whose canonical transaction
+    /// the relayer compares with this one.
+    pub fn bunker_open(&self, owner: Address) -> BunkerOpen<'a> {
+        BunkerOpen { create_key: self.open.create_key, owner, signed: self.signed }
+    }
+}
+
+/// The owner's kind, envelope and signature that end the data of `open`, in place.
+fn signed_open(open: &Instruction) -> Option<SignedOpen<'_>> {
+    let args = open.data.strip_prefix(&instruction_discriminator("open")[..])?;
+    let (_owner, rest) = args.split_first_chunk::<32>()?;
+    let ([kind], rest) = rest.split_first_chunk::<1>()?;
+    let (envelope, rest) = length_prefixed(rest)?;
+    let ([signature_kind], rest) = rest.split_first_chunk::<1>()?;
+    let (signature, rest) = length_prefixed(rest)?;
+    let kind = OwnerKind::try_from(*kind).ok().filter(|kind| kind.get() == *signature_kind && rest.is_empty())?;
+    let form = SignedForm::parse(envelope).ok()?;
+
+    Some(SignedOpen {
+        kind,
+        signature: TextSignature { signature: OwnerSignature::new(*signature_kind, signature), form },
+    })
 }
 
 /// Where the owner's envelope starts: after the discriminator, the vault's index and the fee option

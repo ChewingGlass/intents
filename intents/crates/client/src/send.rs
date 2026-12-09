@@ -135,7 +135,7 @@ pub fn sign_new_accounts(
     let transaction = message.decode(&[])?;
     let relay =
         Relay::parse(&transaction)?.ok_or_else(|| ClientError::Relay("the transaction is no relay".to_owned()))?;
-    runs_only_approved_text(&transaction, approved)?;
+    runs_only_approved_text(message, &transaction, approved)?;
 
     keys.iter()
         .map(|key| {

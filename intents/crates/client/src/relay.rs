@@ -11,10 +11,14 @@
 //! the program runs. The programs refuse that onchain too (`sdp-intents-inner-intent`).
 
 use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, RELAY_SHAPES};
+use sdp_intents_message::WireMessage;
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 
-use crate::bunker::{OwnerSignatureBuf, RelayedSignature, BUNKER_PROGRAM};
+use crate::bunker::{
+    is_canonical_open, open_text, BunkerAddresses, Ed25519, LoneOpen, OwnerKind, OwnerSignatureBuf, RelayedSignature,
+    BUNKER_PROGRAM,
+};
 use crate::ClientError;
 
 /// The programs whose instructions check their owner's signed text onchain.
@@ -95,12 +99,21 @@ pub struct ApprovedText {
     pub signature: OwnerSignatureBuf,
 }
 
-/// Fails unless the transaction runs the approved vault alone: the `open` of its bunker for the
-/// owner, and the compact execute of the approved signature. A key that the caller generated then signs only a transaction that
-/// runs the owner's intent. In any other transaction, such as one with another bunker's execute, the
-/// key could act for someone else. An execute that reads its signature from a buffer fails, because
-/// its transaction does not hold the signature to compare.
-pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedText) -> Result<(), ClientError> {
+/// Fails unless `transaction`, which `wire` holds, runs the approved vault alone: the `open` of its
+/// bunker for the owner, and the compact execute of the approved signature, or that open alone
+/// ([`approved_open`]). A key that the caller generated then signs only a transaction that runs the
+/// owner's intent. In any other transaction, such as one with another bunker's execute, the key
+/// could act for someone else. An execute that reads its signature from a buffer fails, because its
+/// transaction does not hold the signature to compare.
+pub fn runs_only_approved_text(
+    wire: &WireMessage,
+    transaction: &Transaction,
+    approved: &ApprovedText,
+) -> Result<(), ClientError> {
+    if let Some(open) = LoneOpen::parse(transaction).map_err(ClientError::Relay)? {
+        return approved_open(wire, transaction, &open, approved);
+    }
+
     let call = crate::bunker::RelayedCall::parse(transaction).map_err(ClientError::Relay)?;
     let owned = call.vault == approved.vault
         && call.signature == RelayedSignature::Args(approved.signature.clone())
@@ -109,6 +122,49 @@ pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedTex
     match owned {
         true => Ok(()),
         false => Err(ClientError::Relay("the transaction runs more than the owner's approved text".to_owned())),
+    }
+}
+
+/// A lone open passes when it is the canonical open of the approved owner that the fee payer pays
+/// (`is_canonical_open`, as Kora checks it), its signature is the approved one, and that signature
+/// is the owner's of the open text of the approved vault. The canonical open has no signer but the
+/// fee payer and its create key. The text names a cluster that the bunker program builds for, and
+/// a relayer's wallet does not know which, so any named cluster passes. Only an Ed25519 owner's
+/// signature verifies here, because an ML-DSA-44 key needs its key account.
+fn approved_open(
+    wire: &WireMessage,
+    transaction: &Transaction,
+    open: &LoneOpen<'_>,
+    approved: &ApprovedText,
+) -> Result<(), ClientError> {
+    let refused = |reason: &str| ClientError::Relay(format!("the lone open is refused: {reason}"));
+    let bunker_open = open.bunker_open(approved.owner);
+    let create_key = open.open.create_key;
+    let signature = open.signed.signature;
+
+    if !is_canonical_open(wire, transaction.fee_payer, &bunker_open).map_err(ClientError::Relay)?
+        || transaction.signers() != [transaction.fee_payer, create_key]
+    {
+        return Err(refused("it is not the canonical open of the approved owner"));
+    }
+
+    if BunkerAddresses::opened_by(&create_key).map_err(ClientError::Relay)?.vault() != approved.vault {
+        return Err(refused("it opens another vault than the approved one"));
+    }
+
+    if open.signed.kind != OwnerKind::Ed25519 || signature.signature.to_buf() != approved.signature {
+        return Err(refused("its signature is not the approved Ed25519 signature"));
+    }
+
+    let signs_open_text = |cluster: &str| {
+        let text = open_text(&create_key, cluster).ok()?;
+        let message = signature.message(&approved.owner, &text).ok()?;
+
+        signature.signature.verify::<Ed25519>(&approved.owner.0, &[&message]).ok()
+    };
+    match sdp_intents_spec::cluster::names().any(|cluster| signs_open_text(cluster).is_some()) {
+        true => Ok(()),
+        false => Err(refused("the owner's signature does not sign its open text")),
     }
 }
 
@@ -235,6 +291,107 @@ mod tests {
 
         for relayed in [registration, write, close] {
             assert_eq!(Relay::parse(&relayed).unwrap().map(|relay| relay.co_signers().len()), Some(0));
+        }
+    }
+
+    /// A relayer pays for the canonical open of the approved owner, which the owner signed. The
+    /// open with another create key, of another owner, beside another instruction, or with the
+    /// owner's signature of another text is refused.
+    mod lone_open {
+        use solana_keypair::Keypair;
+        use solana_signer::Signer as _;
+
+        use crate::bunker::{open_transaction, BunkerOpen, SignedOpen, TextSignature};
+        use crate::message::MessageVersion;
+
+        use super::*;
+
+        struct Owner {
+            keypair: Keypair,
+            create_key: Address,
+        }
+
+        impl Owner {
+            fn new() -> Self {
+                Self { keypair: Keypair::new(), create_key: Address(Keypair::new().pubkey().to_bytes()) }
+            }
+
+            fn address(&self) -> Address {
+                Address(self.keypair.pubkey().to_bytes())
+            }
+
+            /// The owner's signature of the devnet open text of the bunker of `create_key`.
+            fn signs_open(&self, create_key: &Address) -> [u8; 64] {
+                let text = open_text(create_key, "devnet").unwrap();
+
+                self.keypair.sign_message(text.as_bytes()).into()
+            }
+
+            fn approved(&self, signature: &[u8; 64]) -> ApprovedText {
+                ApprovedText {
+                    owner: self.address(),
+                    vault: BunkerAddresses::opened_by(&self.create_key).unwrap().vault(),
+                    signature: OwnerSignatureBuf::new(0, signature.to_vec()),
+                }
+            }
+        }
+
+        /// The canonical open of `owner` for the bunker of `create_key`, with `signature` and the
+        /// instructions of `extra` after it.
+        fn opened(owner: Address, create_key: Address, signature: &[u8; 64], extra: &[Instruction]) -> Transaction {
+            let signed = SignedOpen { kind: OwnerKind::Ed25519, signature: TextSignature::ed25519_text(signature) };
+            let mut transaction = open_transaction(FEE_PAYER, &BunkerOpen { create_key, owner, signed }).unwrap();
+            transaction.instructions.extend_from_slice(extra);
+
+            transaction
+        }
+
+        fn checked(transaction: &Transaction, approved: &ApprovedText) -> Result<(), ClientError> {
+            let wire = WireMessage::compile(transaction, Default::default(), MessageVersion::V1, &[]).unwrap();
+
+            runs_only_approved_text(&wire, &wire.decode(&[]).unwrap(), approved)
+        }
+
+        #[test]
+        fn the_canonical_open_of_the_approved_owner_passes() {
+            let owner = Owner::new();
+            let signature = owner.signs_open(&owner.create_key);
+            let transaction = opened(owner.address(), owner.create_key, &signature, &[]);
+
+            assert!(Relay::parse(&transaction).unwrap().is_some_and(|relay| relay.co_signers() == [owner.create_key]));
+            assert!(checked(&transaction, &owner.approved(&signature)).is_ok());
+        }
+
+        #[test]
+        fn an_open_of_another_create_key_owner_or_shape_is_refused() {
+            let owner = Owner::new();
+            let signature = owner.signs_open(&owner.create_key);
+            let approved = owner.approved(&signature);
+
+            let other_key = Address(Keypair::new().pubkey().to_bytes());
+            let keyed = owner.signs_open(&other_key);
+            let another_key = opened(owner.address(), other_key, &keyed, &[]);
+            assert!(checked(&another_key, &owner.approved(&keyed)).is_err());
+
+            let another_owner = opened(Address(Keypair::new().pubkey().to_bytes()), owner.create_key, &signature, &[]);
+            assert!(checked(&another_owner, &approved).is_err());
+
+            let extra = instruction(Address([9; 32]), OTHER);
+            assert!(checked(&opened(owner.address(), owner.create_key, &signature, &[extra]), &approved).is_err());
+        }
+
+        #[test]
+        fn an_open_whose_signature_signs_another_text_is_refused() {
+            let owner = Owner::new();
+            let other_text = owner.keypair.sign_message(b"open another bunker").into();
+            let transaction = opened(owner.address(), owner.create_key, &other_text, &[]);
+
+            let refused = checked(&transaction, &owner.approved(&other_text)).unwrap_err();
+            assert!(refused.to_string().contains("does not sign its open text"), "{refused}");
+
+            let signature = owner.signs_open(&owner.create_key);
+            let unapproved = opened(owner.address(), owner.create_key, &signature, &[]);
+            assert!(checked(&unapproved, &owner.approved(&other_text)).is_err());
         }
     }
 }

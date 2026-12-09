@@ -1,3 +1,4 @@
+use sdp_intents_message::WireMessage;
 use sdp_intents_planner::{Budget, Transaction};
 use sdp_intents_spec::Address;
 
@@ -39,6 +40,18 @@ pub fn open_transaction(payer: Address, open: &BunkerOpen<'_>) -> Result<Transac
         },
         instructions: vec![open_instruction(&payer, open)?],
     })
+}
+
+/// Whether `message` is the canonical transaction of `open` that `payer` pays: the bytes that
+/// [`open_transaction`] compiles to at the message's blockhash and version. A relayer pays for a
+/// lone open only in this form, so the open names no account and no signer beside its own.
+pub fn is_canonical_open(message: &WireMessage, payer: Address, open: &BunkerOpen<'_>) -> Result<bool, String> {
+    let expected = open_transaction(payer, open)?;
+    let expected =
+        WireMessage::compile(&expected, message.solana().recent_blockhash().to_bytes().into(), message.version(), &[])
+            .map_err(|error| error.to_string())?;
+
+    Ok(message.bytes() == expected.bytes())
 }
 
 pub fn bunker_owner(data: &[u8]) -> Option<Address> {

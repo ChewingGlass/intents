@@ -338,15 +338,7 @@ pub(crate) async fn open_bunker(
         .bunker_relay
         .as_ref()
         .ok_or_else(|| ServiceError::not_found("relayDisabled", "no local Kora is configured"))?;
-    let transaction = message.decode(&[])?;
-    let expected = bunker::open_transaction(relay.payer, open).map_err(failed)?;
-    let expected = WireMessage::compile(&expected, *message.solana().recent_blockhash(), message.version(), &[])
-        .map_err(failed)?;
-
-    if transaction.fee_payer != relay.payer
-        || transaction.priority_fee_lamports != 0
-        || message.bytes() != expected.bytes()
-    {
+    if !bunker::is_canonical_open(message, relay.payer, open).map_err(failed)? {
         return Err(refused("the open differs from the canonical open"));
     }
 
