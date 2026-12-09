@@ -16,6 +16,8 @@ const DIRECTORY = join(fileURLToPath(new URL(".", import.meta.url)), "fixtures")
 const WORLD = join(DIRECTORY, "world.json");
 
 export const LIVE = process.env.TYPING_LIVE === "1";
+/// The walks that a live run records again over the saved world. Empty records every walk and the world.
+const LIVE_WALKS = (process.env.TYPING_LIVE_WALKS ?? "").split(",").filter((name) => name !== "");
 
 // biome-ignore lint/security/noSecrets: the public address of the devnet test vault.
 const TEST_VAULT = "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE";
@@ -37,7 +39,7 @@ function writeJson(path: string, value: unknown) {
 
 /// The world that the walks run against: read live and saved, or read from the saved fixture.
 export async function loadWorld(): Promise<World> {
-  if (!LIVE) {
+  if (!LIVE || LIVE_WALKS.length > 0) {
     // The fixture is the JSON that `worldJson` wrote.
     return worldOf(readJson(WORLD) as WorldJson);
   }
@@ -57,7 +59,7 @@ export interface Tape {
 /// The service of one walk: recorded live into its tape, or replayed from it.
 export function tapeOf(name: string): Tape {
   const path = join(DIRECTORY, `${name}.json`);
-  if (!LIVE) {
+  if (!LIVE || (LIVE_WALKS.length > 0 && !LIVE_WALKS.includes(name))) {
     // The fixture is the JSON that `recording` wrote.
     const tape = readJson(path) as TapeJson;
     return { service: commandServiceOf(replaying(tape)), save: () => undefined };

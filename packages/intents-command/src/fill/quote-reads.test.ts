@@ -197,12 +197,12 @@ describe("quotes of stated bounds", () => {
     const parsed = read(POOLLESS_SWAP, context);
 
     expect(quotedFit(parsed, context.quotes)).toEqual({
-      kind: "one",
-      key: "pool",
-      value: "Orca SOL/USDC",
+      kind: "route",
+      values: { pool: "Orca SOL/USDC" },
+      routes: 1,
     });
     expect(checked(parsed, context).problems).toEqual({
-      pool: "The listed pool Orca SOL/USDC fits these values. Pick it.",
+      pool: "The route pool Orca SOL/USDC fits these values. Pick it.",
     });
   });
 

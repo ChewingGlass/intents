@@ -6,17 +6,19 @@
 import { choicesFor, type SlotContext } from "#/choices";
 import type { CommandContext } from "#/context";
 import { optionPlacement, valuesPlacement } from "#/jump";
-import type { OptionStep } from "#/model/grammar";
+import { type OptionStep, VIA } from "#/model/grammar";
 import { roleOf } from "#/model/inputs";
 import type { Parsed, Placement } from "#/parse";
 import { type Applied, appliedCommand, type Matches, type Preparation } from "./prepare";
 import type { CommandService } from "./service";
 
-/// `key` is the option's slot. `values` are the keys of the choices that fit, in list order.
+/// `key` is the option's slot. `values` are the keys of the choices that fit, in list order. A
+/// `route` is the best of `routes` that route selection quoted, as the values that it writes.
 export type Fit =
   | { kind: "none" }
   | { kind: "one"; key: string; value: string }
-  | { kind: "several"; key: string; values: string[] };
+  | { kind: "several"; key: string; values: string[] }
+  | { kind: "route"; values: Readonly<Record<string, string>>; routes: number };
 
 export interface FitProblem {
   key: string;
@@ -145,6 +147,10 @@ export function fitPlacement(parsed: Parsed, fit: Fit, context: CommandContext):
       );
     case "several":
       return optionPlacement(parsed, fit.key, context);
+    case "route": {
+      const values = { ...parsed.values, ...fit.values };
+      return valuesPlacement(action, values, Object.keys(fit.values).at(-1) ?? VIA, context);
+    }
   }
 }
 
@@ -160,17 +166,23 @@ export function fitsOf(fit: Fit | undefined): CommandContext["fits"] {
       return new Map([[fit.key, [fit.value]]]);
     case "several":
       return new Map([[fit.key, fit.values]]);
+    case "route":
+      return new Map(Object.entries(fit.values).map(([key, value]) => [key, [value]]));
   }
 }
 
 /// Several choices that fit ask the person to pick one. No choice that fits names the option that
 /// the person must state. One choice that fits is written into the command, so the problem stays.
 export function problemAfterFit(parsed: Parsed, fit: Fit, problem: FitProblem): FitProblem {
-  return fit.kind === "one" ? problem : (fitProblem(parsed, fit) ?? problem);
+  return fit.kind === "one" || fit.kind === "route"
+    ? problem
+    : (fitProblem(parsed, fit) ?? problem);
 }
 
 /// What the person does about a fit, keyed by its option. `null` when the command has no open option.
 export function fitProblem(parsed: Parsed, fit: Fit): FitProblem | null {
+  if (fit.kind === "route") return routeProblem(parsed, fit);
+
   const key = fit.kind === "none" ? openOptions(parsed)[0]?.slot.key : fit.key;
   const option = parsed.action?.phrase.options.find((entry) => entry.slot.key === key);
   if (key === undefined || option === undefined) return null;
@@ -187,4 +199,19 @@ export function fitProblem(parsed: Parsed, fit: Fit): FitProblem | null {
     case "several":
       return { key, message: `${fit.values.length} choices of ${words} fit. Pick one.` };
   }
+}
+
+function routeProblem(parsed: Parsed, fit: Extract<Fit, { kind: "route" }>): FitProblem {
+  const options = parsed.action?.phrase.options ?? [];
+  const written = Object.entries(fit.values).map(([key, value]) => {
+    const option = options.find((entry) => entry.slot.key === key);
+    return `${option?.words.join(" ") ?? key} ${value}`;
+  });
+  const route = written.join(" ");
+  const message =
+    fit.routes > 1
+      ? `Of ${fit.routes} routes that fit, ${route} quotes best. Pick it.`
+      : `The route ${route} fits these values. Pick it.`;
+
+  return { key: Object.keys(fit.values).at(-1) ?? VIA, message };
 }

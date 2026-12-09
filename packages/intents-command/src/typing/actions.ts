@@ -35,16 +35,6 @@ const pick = (text: string): Keystroke => ({ pick: text });
 const TAB: Keystroke = { tab: true };
 
 /// The open issues of ISSUES.md that a walk shows.
-const FAILED_QUOTE_TEXT: OpenIssue = {
-  issue: "I-3 a failed quote's line runs two sentences together",
-  owner: "this branch",
-  kinds: ["notActionable"],
-};
-const QUOTE_BEFORE_CHOICE: OpenIssue = {
-  issue: "I-4 a quote runs before an implementation is chosen",
-  owner: "swap design",
-  kinds: ["notActionable", "deadEnd", "notPlanned"],
-};
 const REFUSAL_LIST: OpenIssue = {
   issue: "I-5 no implementation applies, and the line lists each refusal",
   owner: "definitions",
@@ -106,17 +96,15 @@ export const WALKS: ActionWalk[] = [
     name: "swap-sol-for-devusdc",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB],
-    command: "swap 0.001 sol for devusdc pool",
-    open: [QUOTE_BEFORE_CHOICE],
+    keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB, TAB],
+    command: "swap 0.001 sol for devusdc pool orca sol/devusdc min out 0.022176",
   },
   {
     name: "swap-usdc-for-sol",
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
-    keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB],
-    command: "swap 1 devusdc for sol pool",
-    open: [QUOTE_BEFORE_CHOICE],
+    keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB, TAB],
+    command: "swap 1 devusdc for sol pool orca sol/devusdc min out 0.044017766",
   },
   {
     name: "burn-bnkr",
@@ -136,9 +124,9 @@ export const WALKS: ActionWalk[] = [
     name: "create-token",
     interface: "chewing.glass/token.create",
     organizations: DEFAULT,
-    keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB],
-    command: "create token Glass GLS https://example.com/glass.json 1000 decimals",
-    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
+    keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB, TAB, TAB],
+    command:
+      "create token Glass GLS with metadata https://example.com/glass.json and mint 1000 via token2022 mint rent 1248875 max cost 1248875",
   },
   {
     name: "issue-bnkr",
@@ -233,9 +221,9 @@ export const WALKS: ActionWalk[] = [
     name: "mint-collectible",
     interface: "chewing.glass/collectible.mint",
     organizations: DEFAULT,
-    keys: [type("mint collectible Glass https://example.com/glass.json "), TAB],
-    command: "mint collectible Glass https://example.com/glass.json max price",
-    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
+    keys: [type("mint collectible Glass https://example.com/glass.json "), TAB, TAB],
+    command:
+      "mint collectible Glass with metadata https://example.com/glass.json via metaplex-core max price 1100000",
   },
   {
     name: "create-multisig",

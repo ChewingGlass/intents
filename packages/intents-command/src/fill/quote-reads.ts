@@ -1,7 +1,7 @@
 // The quote reads of a command, which suggest each bound that the person states. A read that fails
 // is a failed quote of each input that it would suggest, so the input shows why it has no row. When
-// no implementation applies without an open option, such as a swap's pool, no quote can read. The
-// wallet then tries the option's listed choices, and each quote holds that fit.
+// no implementation applies, or several do, no quote can read. The wallet then selects a route
+// (`routes.ts`), and each quote holds that fit.
 
 import { isReadAmount } from "@sdp/intents-client/service";
 import type { CommandContext } from "#/context";
@@ -20,8 +20,9 @@ import {
   quoteFor,
   quoteKey,
 } from "#/quotes";
-import { type Fit, fitOf, fitProblem, noneApplies } from "./fit";
+import { type Fit, fitProblem } from "./fit";
 import { type PendingRead, quotedCommand } from "./prepare";
+import { type RouteFill, routable, routesOf } from "./routes";
 import type { CommandService } from "./service";
 
 /// A stated bound and the read output that suggests it.
@@ -119,14 +120,14 @@ function failedEach(quoted: QuotedInput[], message: string): ReadonlyMap<string,
   return new Map(quoted.map((one) => [one.option.slot.key, failed]));
 }
 
-/// The fit of the open options, as an unrouted quote of each quoted input.
+/// The route that selection found, as an unrouted quote of each quoted input.
 async function unroutedEach(
   parsed: Parsed,
   quoted: QuotedInput[],
-  fill: { context: CommandContext; service: CommandService; feePayer: string },
+  fill: RouteFill,
   unmatched: string
 ): Promise<ReadonlyMap<string, Quote>> {
-  const fit = await fitOf(parsed, fill.context, fill.service, fill.feePayer);
+  const fit = await routesOf(parsed, fill);
   const problem = fitProblem(parsed, fit);
   if (problem === null) return failedEach(quoted, unmatched);
 
@@ -166,7 +167,7 @@ async function readQuotes(
   if (action === null) return new Map();
 
   const found = await quotedCommand(parsed, context, service, feePayer);
-  if (found.kind === "problem" && noneApplies(parsed, found.matches))
+  if (found.kind === "problem" && routable(parsed, found.matches))
     return unroutedEach(parsed, quoted, { context, service, feePayer }, found.message);
 
   if (found.kind === "problem") return failedEach(quoted, found.message);
