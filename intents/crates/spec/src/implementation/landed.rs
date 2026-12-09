@@ -487,6 +487,7 @@ impl<'a> Implementation<'a> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
         }
     }
@@ -534,6 +535,7 @@ impl<'a> Implementation<'a> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
         }
     }

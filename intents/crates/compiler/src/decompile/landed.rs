@@ -34,6 +34,7 @@ impl Document<'_, '_> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => self.names.reference(program)?,
         };
         let stated = (event.discriminator != discriminator(&name)).then(|| Value::from(hex(&event.discriminator)));

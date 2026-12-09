@@ -207,13 +207,16 @@ fn kept(mut inputs: Map<String, Json>, check: &Json) -> Map<String, Json> {
 fn read_back<C: Chain>(values: &Values<'_, '_, C>, view: &Interface<'_>, book: &Book) -> Result<(), String> {
     let template = values.recipe.implementation().message().map_err(|error| error.to_string())?;
     let text = values.render(template, Column::Message).map_err(|error| format!("{error:?}"))?;
-    let slot = |placeholder: Placeholder<'_>| Slot::of(view, placeholder, |_| false);
+    let implementation_inputs =
+        values.recipe.implementation().implementation_inputs().map_err(|error| error.to_string())?;
+    let slot = |placeholder: Placeholder<'_>| Slot::of(view, implementation_inputs, placeholder, |_| false);
     let read =
         read_template(template, slot, &text).map_err(|error| format!("`{text}` does not read back: {error:?}"))?;
 
     read.into_iter().try_for_each(|(placeholder, printed)| {
         let typed = match placeholder {
             Placeholder::Input(index) => values.input(index),
+            Placeholder::ImplementationInput(index) => values.implementation_input(index),
             Placeholder::Output(index) => values.output(index),
             Placeholder::Payer(_) | Placeholder::Account(_) | Placeholder::Landed(_) | Placeholder::Event(_) => {
                 return Ok(());

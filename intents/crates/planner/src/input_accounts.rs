@@ -3,19 +3,20 @@ use sdp_intents_spec::{Address, BaseType, SpecError};
 
 use crate::PlanError;
 
+/// The addresses that the inputs of the interface and of the implementation hold.
 pub(crate) fn input_accounts(recipe: &Recipe<'_>) -> Result<Vec<Address>, PlanError> {
-    let inputs = recipe.interface().inputs()?;
-    let addresses = inputs
-        .iter()
-        .enumerate()
-        .map(|(index, input)| {
+    let schema = recipe.schema();
+    let addresses = schema
+        .references()?
+        .map(|reference| {
+            let field = schema.field(reference)?;
+            let input = field.declaration;
             let value_type = input.value_type()?;
             if !matches!(value_type.base, BaseType::Address | BaseType::Mint) {
                 return Ok(Vec::new());
             }
 
-            let index = u8::try_from(index).map_err(|_| SpecError::TooLarge)?;
-            let bytes = recipe.intent().input(index)?;
+            let bytes = recipe.intent().input(field.position)?;
             let bytes = match (input.optional(), bytes) {
                 (true, [0]) => return Ok(Vec::new()),
                 (true, [1, bytes @ ..]) => bytes,

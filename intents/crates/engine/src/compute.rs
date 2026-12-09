@@ -85,12 +85,10 @@ impl<'r, C: Chain> Context<'r, C> {
 
     fn computed_value(&self, value: ValueRef) -> Result<Computed, EngineError> {
         match value.source {
-            ValueSource::Input => {
-                let input =
-                    self.documents.interface.inputs()?.get(usize::from(value.index)).ok_or(SpecError::BadIndex)?;
-                let bytes = present(self.documents.intent.input(value.index)?, input.optional())?;
+            ValueSource::Input | ValueSource::ImplementationInput => {
+                let input = self.documents.input(value)?;
 
-                scalar(input.value_type()?, bytes)
+                scalar(input.declaration.value_type()?, input.present().ok_or(EngineError::Compute)?)
             }
             ValueSource::Literal => {
                 let literals = self.documents.implementation.literals()?;
@@ -129,16 +127,15 @@ impl<'r, C: Chain> Context<'r, C> {
         };
 
         let bytes = match reference.source {
-            ValueSource::Input => {
-                let input =
-                    self.documents.interface.inputs()?.get(usize::from(reference.index)).ok_or(SpecError::BadIndex)?;
-                let value_type = input.value_type()?;
+            ValueSource::Input | ValueSource::ImplementationInput => {
+                let input = self.documents.input(reference)?;
+                let value_type = input.declaration.value_type()?;
 
                 if value_type.array || !matches!(value_type.base, BaseType::String | BaseType::Bytes) {
                     return Err(EngineError::Compute);
                 }
 
-                present(self.documents.intent.input(reference.index)?, input.optional())?
+                input.present().ok_or(EngineError::Compute)?
             }
             ValueSource::None
             | ValueSource::Output
@@ -170,15 +167,6 @@ impl<'r, C: Chain> Context<'r, C> {
         let len = u64::try_from(bytes).map_err(|_| EngineError::Compute)?;
 
         Ok(u128::from(rent_exempt_minimum(account.data, len)?))
-    }
-}
-
-/// The value of a present input: an optional one drops its tag, and an absent one fails.
-fn present(bytes: &[u8], optional: bool) -> Result<&[u8], EngineError> {
-    match (optional, bytes.split_first()) {
-        (false, _) => Ok(bytes),
-        (true, Some((1, value))) => Ok(value),
-        (true, _) => Err(EngineError::Compute),
     }
 }
 

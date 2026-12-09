@@ -156,6 +156,7 @@ impl DerivedStepIntent<'_> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Err(SpecError::BadRecipe),
         }
     }

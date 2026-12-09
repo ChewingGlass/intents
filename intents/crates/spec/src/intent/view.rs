@@ -30,6 +30,11 @@ impl<'a> Intent<'a> {
         Ok(intent)
     }
 
+    /// The spec minor version that the document states.
+    pub fn spec_minor(&self) -> u8 {
+        self.fixed().header.spec_minor
+    }
+
     fn fixed(&self) -> &'a IntentDocV1 {
         self.document.fixed()
     }

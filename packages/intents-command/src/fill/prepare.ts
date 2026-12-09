@@ -6,6 +6,7 @@
 import {
   type AmountDisplay,
   type BatchedRead,
+  boundImplementation,
   type Candidate,
   type InterfaceDefinition,
   type InterfaceRead,
@@ -254,8 +255,11 @@ class Preparer {
   private async bindings(chosen: Candidate, reads: InterfaceRead[]): Promise<Bindings> {
     if (reads.length === 0 && this.lookedUp.size === 0) return {};
 
-    const bindings =
+    const bound =
       (await this.service.implementationDocument(chosen.id, chosen.version)).reads ?? {};
+    const bindings = Object.fromEntries(
+      Object.entries(bound).map(([read, binding]) => [read, boundImplementation(binding)])
+    );
     const unlike = [...this.lookedUp].find(([read, lookup]) => {
       const bound = bindings[read];
       return bound !== undefined && withoutVersion(bound) !== withoutVersion(lookup.implementation);

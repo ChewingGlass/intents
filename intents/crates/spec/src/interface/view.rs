@@ -131,21 +131,27 @@ impl<'a> Interface<'a> {
         ValueRef::try_from(*mints.get(usize::from(index)).ok_or(SpecError::BadIndex)?)
     }
 
-    /// The unit of an `amount` display, by the type of the input or output that it names.
+    /// The unit of an `amount` display, by the type of the input or output that it names. From spec
+    /// 1.14 a display can name a mint by its address, such as SOL's.
     pub fn amount_unit(&self, display: ValueRef) -> Result<AmountUnit, SpecError> {
         let named_type = match display.source {
             ValueSource::None => return Ok(AmountUnit::None),
+            ValueSource::Address => {
+                self.addresses()?.get(usize::from(display.index)).ok_or(SpecError::BadIndex)?;
+
+                return Ok(AmountUnit::Mint(display));
+            }
             ValueSource::Input => self.inputs()?.get(usize::from(display.index)).map(InputV1::value_type),
             ValueSource::Output => self.outputs()?.get(usize::from(display.index)).map(OutputV1::value_type),
             ValueSource::Payer
             | ValueSource::Account
-            | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::StepOutput
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => None,
         }
         .ok_or(SpecError::BadIndex)??;

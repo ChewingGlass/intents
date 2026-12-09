@@ -53,7 +53,8 @@ export interface InterfaceDocument {
 }
 
 /// What places an amount's decimal point: a mint's decimals, or a `u8` input that holds them, for a
-/// mint that the intent creates.
+/// mint that the intent creates. From spec 1.14 `mint` can be an address, such as SOL's, in place of
+/// a reference.
 export type AmountDisplay = { mint: string } | { decimals: string };
 
 /// An interface as `intents/definitions` writes it. The service decompiles it from the registry.
@@ -84,6 +85,34 @@ export interface InterfaceInput {
   default?: BoundValue;
   /// The client makes a fresh key for this signer.
   new?: true;
+  /// From spec 1.14, the order in which a client ranks routes by the value that each route's quote
+  /// gives this input. An interface ranks one input at most.
+  rank?: "higher" | "lower";
+}
+
+/// From spec 1.14, an input that the implementation declares itself, such as an Orca swap's `pool`.
+/// It is optional, and the implementation's message prints it. A client fills it `from` a read
+/// that the implementation binds, and a person can state another value. An intent names it in
+/// `inputs` beside the interface's inputs.
+export interface ImplementationInput {
+  name: string;
+  type: string | { array: string };
+  optional: true;
+  labelKind?: string;
+  from?: string;
+}
+
+/// From spec 1.14, a read binding that also binds inputs of the read implementation. A binding of
+/// a read that the interface does not declare, such as `route`, binds the read interface's inputs
+/// too.
+export interface ReadBinding {
+  implementation: string;
+  inputs: Record<string, BoundValue>;
+}
+
+/// The read implementation and range that a binding names, in either form.
+export function boundImplementation(binding: string | ReadBinding): string {
+  return typeof binding === "string" ? binding : binding.implementation;
 }
 
 /// A postcondition: one check, such as `{ "outflow": { "from", "mint", "max" } }`. A document before
@@ -148,8 +177,11 @@ export interface ImplementationDefinition {
     returns?: "instructions" | "transaction" | "outputs";
   };
   /// The read implementation that serves each read of the interface, by the read's name, such as
-  /// `{ quote: "chewing.glass/token2022.create.quote@^1" }` (`DESIGN.md`, 4.21).
-  reads?: Record<string, string>;
+  /// `{ quote: "chewing.glass/token2022.create.quote@^1" }` (`DESIGN.md`, 4.21). From spec 1.14 a
+  /// binding can be an object that binds inputs.
+  reads?: Record<string, string | ReadBinding>;
+  /// From spec 1.14, the implementation's own inputs.
+  inputs?: ImplementationInput[];
   /// What the signer reads. A request's message says who settles it, by when, and how to cancel it.
   message: string;
   /// What the implementation promises beyond the interface's guarantees.

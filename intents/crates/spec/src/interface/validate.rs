@@ -5,7 +5,8 @@ use super::sources::InterfaceSourcesV1;
 use super::view::{AmountUnit, Interface};
 use super::wire::{
     InputV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1,
-    INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
+    INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER, INPUT_SIGNER, INTERFACE_READ,
+    INTERFACE_SETTLES_LATER, OUTPUT_KIND,
 };
 use crate::counts::Counts;
 use crate::{
@@ -21,6 +22,7 @@ impl Interface<'_> {
         let outputs = self.outputs()?;
         let counts = Counts {
             inputs: Some(inputs.len()),
+            implementation_inputs: 0,
             outputs: Some(outputs.len()),
             accounts: 0,
             addresses: self.addresses()?.len(),
@@ -122,6 +124,7 @@ impl Interface<'_> {
         self.check_input_kinds(counts)?;
         self.check_keywords()?;
         self.check_sources(counts)?;
+        self.check_rank()?;
         self.check_witness_sources()?;
         self.check_intent_checks()?;
         self.check_display_coverage()?;
@@ -154,6 +157,29 @@ impl Interface<'_> {
                 false => Err(SpecError::BadIndex),
             }
         })
+    }
+
+    /// One input at most states a rank. It is a `u64` that a read fills, because a client ranks
+    /// routes by the value that each route's quote gives it.
+    fn check_rank(&self) -> Result<(), SpecError> {
+        let ranked = self.inputs()?.iter().zip(0u8..).try_fold(0usize, |ranked, (input, index)| {
+            if input.rank()?.is_none() {
+                return Ok(ranked);
+            }
+
+            let value_type = input.value_type()?;
+            let filled = matches!(self.input_source(index)?, Some(super::InputSource::From { .. }));
+
+            match filled && !value_type.array && value_type.base == BaseType::U64 {
+                true => Ok(ranked.saturating_add(1)),
+                false => Err(SpecError::BadCode),
+            }
+        })?;
+
+        match ranked <= 1 {
+            true => Ok(()),
+            false => Err(SpecError::BadCode),
+        }
     }
 
     /// Each input, and from spec 1.8 each output, names one kind at most, as a kind of a labels list
@@ -206,9 +232,11 @@ impl Interface<'_> {
     /// An `amount` display names a mint for an integer, or a `u8` that holds its decimals, so the
     /// display can place the decimal point.
     fn check_input(&self, counts: Counts, input: &InputV1) -> Result<(), SpecError> {
-        let known = match self.fixed().header.spec_minor >= SOURCES_MINOR {
-            true => INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT,
-            false => INPUT_SIGNER | INPUT_OPTIONAL,
+        let minor = self.fixed().header.spec_minor;
+        let known = match (minor >= crate::INPUT_RANK_MINOR, minor >= SOURCES_MINOR) {
+            (true, _) => INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT | INPUT_RANK_HIGHER | INPUT_RANK_LOWER,
+            (false, true) => INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT,
+            (false, false) => INPUT_SIGNER | INPUT_OPTIONAL,
         };
 
         if input.flags & !known != 0 {
@@ -231,6 +259,10 @@ impl Interface<'_> {
     fn check_amount_mint(&self, counts: Counts, value_type: ValueType, amount_mint: ValueRef) -> Result<(), SpecError> {
         if amount_mint.source == ValueSource::None {
             return Ok(());
+        }
+
+        if amount_mint.source == ValueSource::Address && self.spec_minor() < crate::LITERAL_MINTS_MINOR {
+            return Err(SpecError::BadIndex);
         }
 
         counts.check_value(amount_mint)?;
@@ -267,6 +299,7 @@ impl Interface<'_> {
             | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
+            | ValueSource::ImplementationInput
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
         }
     }

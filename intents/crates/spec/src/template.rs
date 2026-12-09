@@ -37,7 +37,7 @@ impl TemplateScope {
 
     fn allows(self, placeholder: Placeholder<'_>) -> bool {
         match placeholder {
-            Placeholder::Input(_) | Placeholder::Output(_) => true,
+            Placeholder::Input(_) | Placeholder::ImplementationInput(_) | Placeholder::Output(_) => true,
             Placeholder::Payer(_) => self.payers,
             Placeholder::Account(_) => self.accounts,
             Placeholder::Landed(_) => self.landed,
@@ -52,12 +52,13 @@ pub enum PayerRole {
     Rent,
 }
 
-/// A reference in a template: `{i3}` is input 3, `{o0}` output 0, `{p0}` the fee payer, `{p1}` the
-/// rent payer, `{a2}` account 2, `{l1}` landed output 1, and `{e.amounts.shares}` a field of a
-/// condition's event.
+/// A reference in a template: `{i3}` is input 3, `{x0}` the implementation's own input 0 (spec
+/// 1.14), `{o0}` output 0, `{p0}` the fee payer, `{p1}` the rent payer, `{a2}` account 2, `{l1}`
+/// landed output 1, and `{e.amounts.shares}` a field of a condition's event.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Placeholder<'t> {
     Input(u8),
+    ImplementationInput(u8),
     Output(u8),
     Payer(PayerRole),
     Account(u8),
@@ -123,6 +124,7 @@ impl<'t> Template<'t> {
 
             match placeholder? {
                 Placeholder::Input(index) => value(ValueSource::Input, index),
+                Placeholder::ImplementationInput(index) => value(ValueSource::ImplementationInput, index),
                 Placeholder::Output(index) => value(ValueSource::Output, index),
                 Placeholder::Account(index) => value(ValueSource::Account, index),
                 Placeholder::Payer(_) | Placeholder::Landed(_) | Placeholder::Event(_) => Ok(()),
@@ -257,6 +259,7 @@ impl<'t> Placeholder<'t> {
 
         match letter {
             b'i' => Ok(Self::Input(index)),
+            b'x' => Ok(Self::ImplementationInput(index)),
             b'o' => Ok(Self::Output(index)),
             b'p' => PayerRole::from_index(index).map(Self::Payer),
             b'a' => Ok(Self::Account(index)),
@@ -291,6 +294,7 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
     fn try_from(value: ValueRef) -> Result<Self, Self::Error> {
         match value.source {
             ValueSource::Input => Ok(Self::Input(value.index)),
+            ValueSource::ImplementationInput => Ok(Self::ImplementationInput(value.index)),
             ValueSource::Output => Ok(Self::Output(value.index)),
             ValueSource::Payer => PayerRole::from_index(value.index).map(Self::Payer),
             ValueSource::Account => Ok(Self::Account(value.index)),
@@ -311,6 +315,7 @@ impl fmt::Display for Placeholder<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Input(index) => write!(f, "{{i{index}}}"),
+            Self::ImplementationInput(index) => write!(f, "{{x{index}}}"),
             Self::Output(index) => write!(f, "{{o{index}}}"),
             Self::Payer(role) => write!(f, "{{p{}}}", role.index()),
             Self::Account(index) => write!(f, "{{a{index}}}"),
@@ -432,12 +437,13 @@ mod tests {
 
     #[test]
     fn an_index_has_one_spelling() {
-        for inside in [&b"i01"[..], b"i256", b"i", b"x1", b"p2", b"e.", b"e.a..b", b"e.a-b"] {
+        for inside in [&b"i01"[..], b"i256", b"i", b"x01", b"y1", b"p2", b"e.", b"e.a..b", b"e.a-b"] {
             assert!(Placeholder::parse(inside).is_err(), "{inside:?}");
         }
 
         assert_eq!(Placeholder::parse(b"i255"), Ok(Placeholder::Input(255)));
         assert_eq!(Placeholder::parse(b"p1"), Ok(Placeholder::Payer(PayerRole::Rent)));
+        assert_eq!(Placeholder::parse(b"x1"), Ok(Placeholder::ImplementationInput(1)));
     }
 
     #[test]
@@ -494,7 +500,7 @@ mod tests {
 
             #[test]
             fn a_template_that_parses_writes_back_to_its_bytes(
-                text in "([a-z ]{0,6}(\\{[ioal][1-9]?[0-9]\\}|\\{p[01]\\}|\\{e\\.[a-z]{1,3}\\}|\\{\\{|\\}\\}|\\[\\[|\\]\\]|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
+                text in "([a-z ]{0,6}(\\{[ioalx][1-9]?[0-9]\\}|\\{p[01]\\}|\\{e\\.[a-z]{1,3}\\}|\\{\\{|\\}\\}|\\[\\[|\\]\\]|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
             ) {
                 let parsed = parts(text.as_bytes(), TemplateScope::CONDITION);
                 prop_assume!(parsed.is_ok());
