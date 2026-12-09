@@ -41,7 +41,7 @@ type Change = (edit: Partial<ScopeChange>) => void;
 /// stricter here, each change by one signed text.
 export function ScopePage(props: { onLanded: (landed: Landed) => void }) {
   const session = useSession();
-  const owner = session.owner.account.address;
+  const owner = session.owner.address;
   const queryClient = useQueryClient();
   const scope = useBunkerScope(owner);
   const confirming = useMutation({

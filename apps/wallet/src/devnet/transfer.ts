@@ -3,7 +3,7 @@
 
 import { u32le, u64le } from "@/devnet/bytes";
 import { type Instruction, legacyMessage } from "@/devnet/legacy-message";
-import type { Owner } from "@/devnet/owner";
+import type { OwnerSigner } from "@/devnet/owner";
 import { confirm, latestBlockhash, sendTransaction } from "@/devnet/rpc";
 import { SYSTEM_PROGRAM } from "@/tokens";
 
@@ -23,11 +23,14 @@ export function transfer(from: string, to: string, lamports: bigint): Instructio
 
 /// A transaction of `instructions` that only the owner signs. The wallet asks the person first, and
 /// the page sends the transaction that it signed. Returns the signature once it is confirmed.
-export async function sendFromWallet(owner: Owner, instructions: Instruction[]): Promise<string> {
+export async function sendFromWallet(
+  owner: OwnerSigner,
+  instructions: Instruction[]
+): Promise<string> {
   if (owner.signOwnTransaction === null)
     throw new Error(`${owner.wallet.name} signs no transactions`);
 
-  const message = legacyMessage(owner.account.address, instructions, await latestBlockhash());
+  const message = legacyMessage(owner.address, instructions, await latestBlockhash());
   const unsigned = Uint8Array.from([1, ...new Uint8Array(64), ...message]);
   const sent = await sendTransaction(await owner.signOwnTransaction(unsigned));
   await confirm(sent);

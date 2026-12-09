@@ -11,7 +11,7 @@ import type { Session } from "@/devnet/session";
 import { reviewOwnerAuthorization } from "@/devnet/verifier";
 
 export async function submitCancelUnsentTexts(session: Session): Promise<SubmittedRevocation> {
-  const owner = session.owner.account.address;
+  const owner = session.owner.address;
   const { bunker, vault, epoch } = await readBunkerState(owner);
   const prepared = await serviceCall(() => service.prepareCancel(vault, null, null));
   const review = await reviewOwnerAuthorization(

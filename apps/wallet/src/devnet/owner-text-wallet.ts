@@ -3,7 +3,7 @@
 // Each call shows the texts, unlocks the seed with one passkey prompt, signs, and erases the seed.
 
 import { base58 } from "@sdp/intents-client/encoding";
-import { mlDsa44Signer } from "@sdp/owner-keys/signers/ml-dsa-44";
+import { mlDsa44Signer, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
 import { storedKeySeed } from "@sdp/owner-keys/slip-0174";
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
@@ -99,8 +99,10 @@ export function registerOwnerTextWallet(options: OwnerTextWalletOptions): () => 
     features: {
       "standard:connect": { version: "1.0.0", connect: async () => ({ accounts: [account] }) },
       "standard:events": { version: "1.0.0", on: () => () => {} },
+      // The feature names the kind of its key, so a page knows the owner's kind before it signs.
       [SIGN_OWNER_TEXT]: {
         version: "1.0.0",
+        kind: OWNER_ML_DSA_44,
         signOwnerText: (...inputs: SignOwnerTextInput[]) =>
           signWithPasskey(
             options,

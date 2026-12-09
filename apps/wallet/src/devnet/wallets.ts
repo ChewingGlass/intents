@@ -1,7 +1,11 @@
 // The person's wallets through @solana/kit-plugin-wallet. It finds each Wallet Standard wallet,
 // remembers the one the person connected, and reconnects it without a prompt on the next load.
 
-import { readWalletSignature, type WalletSignature } from "@sdp/intents-client/owner-signature";
+import {
+  OWNER_ED25519,
+  readWalletSignature,
+  type WalletSignature,
+} from "@sdp/intents-client/owner-signature";
 import {
   createClient,
   getTransactionDecoder,
@@ -10,8 +14,11 @@ import {
 } from "@solana/kit";
 import { type WalletState, walletWithoutSigner } from "@solana/kit-plugin-wallet";
 import { getWallets } from "@wallet-standard/app";
+import type { WalletAccount } from "@wallet-standard/base";
 
-import type { Owner } from "@/devnet/owner";
+import { utf8 } from "@/devnet/bytes";
+import { type OwnerKind, type OwnerSigner, ownerKind } from "@/devnet/owner";
+import { SIGN_OWNER_TEXT } from "@/devnet/owner-text-wallet";
 
 const SIGN_MESSAGE = "solana:signMessage";
 
@@ -21,50 +28,137 @@ export const walletClient = createClient().use(
 
 export type Connection = NonNullable<WalletState["connected"]>;
 
-/// The connected wallet as the owner. Its texts go through the wallet's `solana:signMessage`.
-/// The plugin's `signMessage` keeps only the signature, so the owner calls the Wallet Standard
-/// wallet itself and keeps the `signedMessage` beside it.
-export function ownerOf(connection: Connection): Owner {
-  const { account, signer, wallet } = connection;
+/// The parts of a connection that the owner reads.
+export type OwnerConnection = Pick<Connection, "signer"> & {
+  account: Pick<Connection["account"], "address" | "publicKey">;
+  wallet: Pick<Connection["wallet"], "name" | "features">;
+};
+
+type TextSigner = Pick<OwnerSigner, "kind" | "sign">;
+
+/// The connected wallet as the owner. A wallet with `solana:signMessage` signs as an Ed25519 owner.
+/// A wallet with `sdp:signOwnerText` signs as the kind that its feature names.
+export function ownerOf(connection: OwnerConnection): OwnerSigner {
+  const { account, wallet } = connection;
 
   return {
     wallet: { name: wallet.name },
-    account: { address: account.address, publicKey: Uint8Array.from(account.publicKey) },
-    signMessage: (message) => signedByStandardWallet(connection, message),
-    signOwnTransaction:
-      signer !== null && isTransactionModifyingSigner(signer)
-        ? async (wire) => {
-            const [signed] = await signer.modifyAndSignTransactions([
-              getTransactionDecoder().decode(wire),
-            ]);
-            if (signed === undefined) throw new Error(`${wallet.name} returned no transaction`);
-
-            return Uint8Array.from(getTransactionEncoder().encode(signed));
-          }
-        : null,
+    ...textSigner(connection),
+    identity: Uint8Array.from(account.publicKey),
+    address: account.address,
+    signOwnTransaction: ownTransactionSigner(connection),
   };
 }
 
-/// `message` signed by the registered wallet behind `connection`, with the bytes that it signed. The
-/// wallet gets its own account object, as Wallet Standard asks.
-async function signedByStandardWallet(
-  connection: Connection,
-  message: Uint8Array
-): Promise<WalletSignature> {
+function textSigner(connection: OwnerConnection): TextSigner {
+  const { features, name } = connection.wallet;
+
+  if (features.includes(SIGN_MESSAGE)) return ed25519Signer(connection);
+  if (features.includes(SIGN_OWNER_TEXT)) return ownerTextSigner(connection);
+
+  throw new Error(`${name} signs no owner texts`);
+}
+
+/// Signs through `solana:signMessage`. The plugin's `signMessage` keeps only the signature, so the
+/// owner calls the Wallet Standard wallet itself and keeps the `signedMessage` beside it.
+function ed25519Signer(connection: OwnerConnection): TextSigner {
+  return {
+    kind: OWNER_ED25519,
+    sign: async (text) => {
+      const message = utf8(text);
+      const { feature, account } = standardFeature(connection, SIGN_MESSAGE);
+      const answers = await call(connection, feature, "signMessage", { account, message });
+
+      return readWalletSignature(connection.wallet.name, answers, message);
+    },
+  };
+}
+
+/// Signs through `sdp:signOwnerText`, in the raw-text form only: the off-chain message header
+/// names a 32-byte Ed25519 signer.
+function ownerTextSigner(connection: OwnerConnection): TextSigner {
+  const { name } = connection.wallet;
+  const kind = ownerKind(Reflect.get(standardFeature(connection, SIGN_OWNER_TEXT).feature, "kind"));
+  if (kind === null) throw new Error(`${name} names no owner kind that the page knows`);
+
+  return {
+    kind,
+    sign: async (text) => {
+      const message = utf8(text);
+      const { feature, account } = standardFeature(connection, SIGN_OWNER_TEXT);
+      const answers = await call(connection, feature, "signOwnerText", { account, message });
+
+      return readOwnerTextSignature(name, answers, message, kind);
+    },
+  };
+}
+
+/// The first output of an `sdp:signOwnerText` call for `message`, which must be of `kind` and
+/// sign `message` as given.
+export function readOwnerTextSignature(
+  wallet: string,
+  answers: unknown,
+  message: Uint8Array,
+  kind: OwnerKind
+): WalletSignature {
+  const output: unknown = Array.isArray(answers) ? Object(answers[0]) : null;
+  const read = (field: string): unknown =>
+    output === null ? null : Reflect.get(Object(output), field);
+  const signature = read("signature");
+  const signedMessage = read("signedMessage");
+
+  if (!(signature instanceof Uint8Array)) throw new Error(`${wallet} returned no signature`);
+  if (read("kind") !== kind)
+    throw new Error(`${wallet} signed with another kind of key than the owner's`);
+  if (!(signedMessage instanceof Uint8Array) || !sameBytes(signedMessage, message))
+    throw new Error(`${wallet} signed bytes other than the text, so the page does not send it`);
+
+  return { signature, signedMessage };
+}
+
+function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
+  return left.length === right.length && left.every((byte, index) => byte === right[index]);
+}
+
+/// The feature `name` of the registered wallet behind `connection`, and the wallet's own account
+/// object, as Wallet Standard asks.
+function standardFeature(
+  connection: OwnerConnection,
+  name: `${string}:${string}`
+): { feature: object; account: WalletAccount } {
   const { account, wallet } = connection;
   const standard = getWallets()
     .get()
     .find((registered) => registered.name === wallet.name);
   const standardAccount = standard?.accounts.find((entry) => entry.address === account.address);
-  const feature = standard?.features[SIGN_MESSAGE];
-  const sign =
-    typeof feature === "object" && feature !== null ? Reflect.get(feature, "signMessage") : null;
-  if (standardAccount === undefined || typeof sign !== "function")
+  const feature = standard?.features[name];
+  if (standardAccount === undefined || typeof feature !== "object" || feature === null)
     throw new Error(`${wallet.name} no longer signs messages for the connected account`);
 
-  const answers: unknown = await Reflect.apply(sign, feature, [
-    { account: standardAccount, message },
-  ]);
+  return { feature, account: standardAccount };
+}
 
-  return readWalletSignature(wallet.name, answers, message);
+async function call(
+  connection: OwnerConnection,
+  feature: object,
+  method: string,
+  input: { account: WalletAccount; message: Uint8Array }
+): Promise<unknown> {
+  const sign = Reflect.get(feature, method);
+  if (typeof sign !== "function")
+    throw new Error(`${connection.wallet.name} no longer signs messages for the connected account`);
+
+  return Reflect.apply(sign, feature, [input]);
+}
+
+function ownTransactionSigner(connection: OwnerConnection): OwnerSigner["signOwnTransaction"] {
+  const { signer, wallet } = connection;
+  if (signer === null || !isTransactionModifyingSigner(signer)) return null;
+
+  return async (wire) => {
+    const [signed] = await signer.modifyAndSignTransactions([getTransactionDecoder().decode(wire)]);
+    if (signed === undefined) throw new Error(`${wallet.name} returned no transaction`);
+
+    return Uint8Array.from(getTransactionEncoder().encode(signed));
+  };
 }

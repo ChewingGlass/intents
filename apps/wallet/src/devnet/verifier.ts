@@ -6,6 +6,7 @@ import type { SignedText } from "@sdp/intents-client/service";
 import { type BunkerApproval, type OwnerReviewRequest, Verifier } from "@sdp/intents-verifier";
 
 import { RPC_URL } from "@/devnet/config";
+import type { OwnerSigner } from "@/devnet/owner";
 
 let loading: Promise<Verifier> | null = null;
 
@@ -47,13 +48,17 @@ export async function reviewOwnerAuthorization<T extends OwnerReviewRequest>(
   return (await verifier()).reviewOwnerAuthorization(request, candidate, RPC_URL);
 }
 
-/// The owner's signature of `text`, checked against the bytes that the wallet signed.
+/// The owner's signature of `text`, checked against the bytes that the wallet signed with the
+/// module's code for the owner's kind. A stored-key owner's key is in the bunker's key account,
+/// which the page does not read yet.
 export async function checkOwnerSignature(
-  owner: { wallet: { name: string }; account: { address: string; publicKey: Uint8Array } },
+  owner: Pick<OwnerSigner, "wallet" | "kind" | "address">,
   text: string,
   signed: WalletSignature
 ): Promise<SignedText> {
-  return ownerSignature(await verifier(), owner.wallet.name, owner.account, text, signed);
+  const key = { kind: owner.kind, address: owner.address, storedKey: null };
+
+  return ownerSignature(await verifier(), owner.wallet.name, key, text, signed);
 }
 
 export async function approveBunkerRelay(message: Uint8Array, approval: BunkerApproval) {

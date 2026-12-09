@@ -1,5 +1,6 @@
 // A wallet state for tests: a vault with SOL, USDC and a coin, one contact and one validator.
 
+import { OWNER_ED25519 } from "@sdp/intents-client/owner-signature";
 import { BOB, COIN_MINT, USDC_MINT, VAULT, VOTE } from "@sdp/intents-command/test/wallet";
 
 import type { WalletState } from "@/data";
@@ -9,6 +10,7 @@ export function testWallet(overrides: Partial<WalletState> = {}): WalletState {
   return {
     vault: VAULT,
     owner: "FzXXuvKzowner1111111111111111111111111111111",
+    ownerKind: OWNER_ED25519,
     ownerWallet: "Test key",
     holdings: [
       { ...SOL, amount: 1.5, units: "1500000000" },

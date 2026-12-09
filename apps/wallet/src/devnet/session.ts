@@ -10,11 +10,11 @@ import {
 } from "@/devnet/bunker";
 import { describeUnknown } from "@/devnet/errors";
 import { forgetKeyPair } from "@/devnet/kept-keys";
-import type { Owner } from "@/devnet/owner";
+import type { OwnerSigner } from "@/devnet/owner";
 import { lamports, sleep } from "@/devnet/rpc";
 
 export interface Session {
-  owner: Owner;
+  owner: OwnerSigner;
   bunker: RelayedBunker;
 }
 
@@ -52,18 +52,18 @@ const FUNDS_POLL_MS = 3000;
 const FORMER_FEE_PAYER = "fee-payer";
 
 /// The wallet plugin connects the owner before this runs, so the first step is already done.
-export async function startSession(owner: Owner, hooks: SetupHooks): Promise<Session> {
+export async function startSession(owner: OwnerSigner, hooks: SetupHooks): Promise<Session> {
   void forgetKeyPair(FORMER_FEE_PAYER);
 
   hooks.onStep(1);
-  const served = await servedBunker(owner.account.address);
+  const served = await servedBunker(owner.address);
   const funded =
     BigInt(await lamports(served.vault)) >= VAULT_MINIMUM_LAMPORTS
       ? served
       : await fundVault(owner, served, hooks);
 
   hooks.onStep(2);
-  const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner.account.address);
+  const bunker = funded.walletRegistered ? funded : await openThroughRelay(owner.address);
 
   return { owner, bunker };
 }
@@ -71,7 +71,7 @@ export async function startSession(owner: Owner, hooks: SetupHooks): Promise<Ses
 /// The owner's wallet opens and funds the vault in one approval when it can. Otherwise the person
 /// funds the vault at the faucet, and the relay opens it.
 async function fundVault(
-  owner: Owner,
+  owner: OwnerSigner,
   bunker: RelayedBunker,
   hooks: SetupHooks
 ): Promise<RelayedBunker> {
@@ -96,13 +96,13 @@ type WalletFunding =
   | { kind: "skipped"; failure: string | null };
 
 async function fundFromWallet(
-  owner: Owner,
+  owner: OwnerSigner,
   bunker: RelayedBunker,
   hooks: SetupHooks
 ): Promise<WalletFunding> {
   if (owner.signOwnTransaction === null) return { kind: "skipped", failure: null };
 
-  const held = BigInt(await lamports(owner.account.address));
+  const held = BigInt(await lamports(owner.address));
   if (held < VAULT_FLOAT_LAMPORTS + WALLET_RESERVE_LAMPORTS)
     return { kind: "skipped", failure: null };
 
