@@ -20,9 +20,12 @@ sign_and_send_transaction = false
 get_payer_signer = true
 
 [validation]
-# The most that one transaction may take from the fee payer: the network fee and, for a bunker
-# open, the rent of the bunker and its wallet lookup. 0.005 SOL.
-max_allowed_lamports = 5000000
+# The most that one transaction may take from the fee payer: the network fee, for a bunker open
+# the rent of the bunker and its wallet lookup, and the rent of the intent scratch account. The
+# fee payer funds the scratch account, and `end_intent` closes it to the fee payer in the same
+# transaction. Kora does not count that return, so the limit holds a scratch account of about
+# 6.3 KB. 0.05 SOL.
+max_allowed_lamports = 50000000
 max_priority_fee_lamports = 0
 # The fee payer and one new account, such as the mint of a new token.
 max_signatures = 2

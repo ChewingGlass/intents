@@ -18,7 +18,9 @@ sign_and_send_transaction = false
 get_payer_signer = true
 
 [validation]
-max_allowed_lamports = 10000000
+# The rent of the intent scratch account counts, although `end_intent` returns it in the same
+# transaction.
+max_allowed_lamports = 55000000
 max_priority_fee_lamports = 0
 # The fee payer and one new account, such as a new mint. The vault pays the quote per signature.
 max_signatures = 2
