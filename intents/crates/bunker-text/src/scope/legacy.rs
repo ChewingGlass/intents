@@ -3,7 +3,8 @@
 //! [`ScopeMode`], which refuses the bytes of narrow only and frozen.
 
 use super::admin::{
-    CONFIGURE_RULE, NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, WIDEN_SCOPE_RULE,
+    ADD_VAULT_RULE, CONFIGURE_RULE, NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE,
+    WIDEN_SCOPE_RULE,
 };
 use super::{ScopeError, ScopeMode};
 
@@ -44,8 +45,9 @@ impl LegacyScopeMode {
     }
 
     /// A scope permits the same scope changes after the migration as before. The old scope did not
-    /// limit the message age, and no old bunker could change its owner. So each scoped bunker gets
-    /// the rules of both.
+    /// limit the message age, and no old bunker could change its owner or add a vault. So each
+    /// scoped bunker gets the rules of all three. The scope applies to every vault of the bunker,
+    /// so a new vault runs no more intents.
     pub fn migrated(self) -> MigratedScope {
         let (mode, admin_rules): (ScopeMode, &'static [&'static str]) = match self {
             Self::Open => (ScopeMode::Open, &[]),
@@ -57,13 +59,16 @@ impl LegacyScopeMode {
                     SET_OWNER_ED25519_RULE,
                     SET_OWNER_ML_DSA_44_RULE,
                     CONFIGURE_RULE,
+                    ADD_VAULT_RULE,
                 ],
             ),
             Self::NarrowOnly => (
                 ScopeMode::Scoped,
-                &[NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, CONFIGURE_RULE],
+                &[NARROW_SCOPE_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, CONFIGURE_RULE, ADD_VAULT_RULE],
             ),
-            Self::Frozen => (ScopeMode::Scoped, &[SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, CONFIGURE_RULE]),
+            Self::Frozen => {
+                (ScopeMode::Scoped, &[SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, CONFIGURE_RULE, ADD_VAULT_RULE])
+            }
         };
 
         MigratedScope { mode, admin_rules }

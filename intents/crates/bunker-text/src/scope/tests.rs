@@ -180,12 +180,12 @@ fn a_legacy_mode_byte_names_one_of_four_modes() {
     assert_eq!(modes, [Ok(ScopeMode::Open), Ok(ScopeMode::Scoped), Err(ScopeError::BadMode), Err(ScopeError::BadMode)]);
 }
 
-/// A migrated scope permits the scope changes that the old mode permitted, and every owner change
-/// and setting.
+/// A migrated scope permits the scope changes that the old mode permitted, and every owner change,
+/// setting and new vault.
 #[test]
 fn a_migrated_scope_keeps_the_old_ratchet() {
     let owner = SET_OWNER_RULES.to_vec();
-    let with_owner = |rules: &[&'static str]| [rules, &owner, &[CONFIGURE_RULE]].concat();
+    let with_owner = |rules: &[&'static str]| [rules, &owner, &[CONFIGURE_RULE, ADD_VAULT_RULE]].concat();
     let expected = [
         (LegacyScopeMode::Open, ScopeMode::Open, Vec::new()),
         (LegacyScopeMode::Scoped, ScopeMode::Scoped, with_owner(&[WIDEN_SCOPE_RULE, NARROW_SCOPE_RULE])),

@@ -16,6 +16,8 @@ const LANE_NONCE_TAG: &[u8] = b"sdp-bunker/nonce";
 const EPOCH_NONCE_TAG: &[u8] = b"sdp-bunker/epoch-nonce";
 const NEXT_LANE_TAG: &[u8] = b"sdp-bunker/lane";
 const NEXT_EPOCH_TAG: &[u8] = b"sdp-bunker/epoch";
+const ADMIN_EPOCH_TAG: &[u8] = b"sdp-bunker/admin-epoch";
+const ADMIN_LANE_TAG: &[u8] = b"sdp-bunker/admin-lane";
 
 /// A lane of a bunker, 0 to 7. Each lane names one entry of the eight, so reading a lane cannot
 /// miss.
@@ -163,6 +165,16 @@ impl BunkerNonces {
     pub fn lanes_after_book_change(&self, signature: &SignatureHash) -> [[u8; 32]; LANES] {
         Lane::ALL.map(|lane| self.lane_nonce(lane).next(signature))
     }
+
+    /// The nonces after a vault-signed admin instruction with `instruction_data` runs. The epoch
+    /// and every lane move, so no text signed before the change runs. The instruction sees no
+    /// signature, so each next value hashes the value before with the instruction's data.
+    pub fn after_admin_call(&self, instruction_data: &[u8]) -> Self {
+        Self {
+            epoch: hash(&[ADMIN_EPOCH_TAG, &self.epoch, instruction_data]),
+            lanes: Lane::ALL.map(|lane| hash(&[ADMIN_LANE_TAG, &self.lane_nonce(lane).value, instruction_data])),
+        }
+    }
 }
 
 fn hash(parts: &[&[u8]]) -> [u8; 32] {
@@ -218,6 +230,33 @@ mod tests {
         assert_eq!(moved.epoch, nonces.epoch);
         assert!(Lane::ALL.iter().all(|lane| moved.lane_nonce(*lane) != nonces.lane_nonce(*lane)));
         assert_eq!(*Lane::L3.entry(&moved.lanes), nonces.lane_nonce(Lane::L3).next(&signed()));
+    }
+
+    #[test]
+    fn an_admin_call_moves_the_epoch_and_every_lane() {
+        let nonces = BunkerNonces::opened(&BUNKER, &[1; 32]);
+        let moved = nonces.after_admin_call(&[7; 12]);
+
+        assert_ne!(moved.epoch, nonces.epoch);
+        assert_ne!(moved.epoch_nonce(), nonces.epoch_nonce());
+        assert!(Lane::ALL.iter().all(|lane| moved.lane_nonce(*lane) != nonces.lane_nonce(*lane)));
+        assert_eq!(moved.epoch, hash(&[ADMIN_EPOCH_TAG, &nonces.epoch, &[7; 12]]));
+        let lane = nonces.lane_nonce(Lane::L5).value;
+        assert_eq!(*Lane::L5.entry(&moved.lanes), hash(&[ADMIN_LANE_TAG, &lane, &[7; 12]]));
+    }
+
+    /// The same call twice never returns to an earlier nonce, and other data moves to other nonces.
+    #[test]
+    fn a_repeated_admin_call_keeps_moving() {
+        let nonces = BunkerNonces::opened(&BUNKER, &[1; 32]);
+        let once = nonces.after_admin_call(&[7; 12]);
+        let twice = once.after_admin_call(&[7; 12]);
+
+        assert!([nonces.epoch, once.epoch, twice.epoch].iter().enumerate().all(|(at, epoch)| {
+            [nonces.epoch, once.epoch, twice.epoch].iter().skip(at + 1).all(|later| later != epoch)
+        }));
+        assert_ne!(nonces.after_admin_call(&[8; 12]), once);
+        assert_eq!(nonces.after_admin_call(&[7; 12]), once);
     }
 
     #[test]
