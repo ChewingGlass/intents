@@ -24,10 +24,12 @@ pub struct Field {
     pub shape: Shape,
 }
 
-/// The inputs and outputs of an interface, in order.
+/// The inputs and outputs of an interface, in order. An implementation's compile adds its own inputs
+/// (spec 1.14), which `{inputs.<name>}` finds after the interface's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Schema {
     pub inputs: Vec<Field>,
+    pub own_inputs: Vec<Field>,
     pub outputs: Vec<Field>,
     /// The values that an intent reports after it lands (spec 1.3).
     pub landed: Vec<Field>,
@@ -147,7 +149,8 @@ impl<'s> Names<'s> {
         }
 
         let found = match reference.scope {
-            Scope::Inputs => find(&self.schema.inputs, reference.name, ValueSource::Input),
+            Scope::Inputs => find(&self.schema.inputs, reference.name, ValueSource::Input)
+                .or_else(|| find(&self.schema.own_inputs, reference.name, ValueSource::ImplementationInput)),
             Scope::Outputs => find(&self.schema.outputs, reference.name, ValueSource::Output),
             Scope::Payers => position(PAYERS.iter().copied(), reference.name, ValueSource::Payer, ADDRESS),
             Scope::Accounts => {
@@ -220,7 +223,9 @@ impl<'s> Names<'s> {
 
     fn unknown(&self, reference: Reference<'_>, pointer: &str) -> Diagnostic {
         let names: Vec<&str> = match reference.scope {
-            Scope::Inputs => self.schema.inputs.iter().map(|field| field.name.as_str()).collect(),
+            Scope::Inputs => {
+                self.schema.inputs.iter().chain(&self.schema.own_inputs).map(|field| field.name.as_str()).collect()
+            }
             Scope::Outputs => self.schema.outputs.iter().map(|field| field.name.as_str()).collect(),
             Scope::Payers => PAYERS.to_vec(),
             Scope::Accounts => self.accounts.iter().map(String::as_str).collect(),
@@ -288,6 +293,7 @@ mod tests {
 
         Schema {
             inputs: vec![field("from", BaseType::Address), field("amount", BaseType::U64)],
+            own_inputs: vec![field("pool", BaseType::Address)],
             outputs: Vec::new(),
             landed: Vec::new(),
             read: false,
@@ -306,6 +312,9 @@ mod tests {
             names.resolve(Reference { scope: Scope::Payers, name: "rent", part: None }, "/x", &mut sink).unwrap();
 
         assert_eq!(amount.value, ValueRefV1 { source: 1, index: 1 });
+        let pool =
+            names.resolve(Reference { scope: Scope::Inputs, name: "pool", part: None }, "/x", &mut sink).unwrap();
+        assert_eq!(pool.value, ValueRefV1 { source: ValueSource::ImplementationInput.into(), index: 0 });
         assert_eq!(rent.value, ValueRefV1 { source: 3, index: 1 });
         assert!(sink.is_empty());
     }

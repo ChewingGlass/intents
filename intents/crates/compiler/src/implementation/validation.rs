@@ -135,7 +135,7 @@ impl Build<'_, '_> {
         let pinned = |index: u8| {
             self.applies.iter().any(|applies| {
                 applies.kind == u8::from(AppliesKind::InputEquals)
-                    && ValueRef::try_from(applies.value).is_ok_and(|value| value.index == index)
+                    && ValueRef::try_from(applies.value) == Ok(ValueRef { source: ValueSource::Input, index })
             })
         };
 
@@ -185,7 +185,7 @@ impl Build<'_, '_> {
                 let fixes = applies.kind == u8::from(AppliesKind::InputEquals)
                     || applies.kind == u8::from(AppliesKind::InputAbsent);
 
-                fixes && ValueRef::try_from(applies.value).is_ok_and(|value| value.index == index)
+                fixes && ValueRef::try_from(applies.value) == Ok(ValueRef { source: ValueSource::Input, index })
             })
         };
         let inputs = interface.inputs().unwrap_or_default();
@@ -224,7 +224,7 @@ impl Build<'_, '_> {
                     && ValueRef::try_from(applies.value).is_ok_and(|value| value == input)
             })
         };
-        let slot = |placeholder: Placeholder<'_>| Slot::of(&interface, &[], placeholder, present);
+        let slot = |placeholder: Placeholder<'_>| Slot::of(&interface, &self.own_inputs, placeholder, present);
 
         let Err(ambiguity) = unambiguous::check(template, slot) else {
             return;

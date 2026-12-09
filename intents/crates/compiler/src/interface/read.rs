@@ -51,7 +51,8 @@ impl Build {
         let landed: Vec<Field> = landed_drafts.iter().map(|draft| draft.field.clone()).collect();
         let suggestions = object.field("suggestions").and_then(|node| self.suggestions(&node, catalog));
         let reads = object.field("reads");
-        let schema = Schema { inputs: drafts.iter().map(|draft| draft.field.clone()).collect(), outputs, landed, read };
+        let inputs = drafts.iter().map(|draft| draft.field.clone()).collect();
+        let schema = Schema { inputs, own_inputs: Vec::new(), outputs, landed, read };
         let failed: Vec<String> =
             drafts.iter().filter(|draft| draft.failed).map(|draft| draft.field.name.clone()).collect();
         let names = Names {

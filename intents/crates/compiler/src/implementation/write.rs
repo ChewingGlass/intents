@@ -1,6 +1,6 @@
 use sdp_intents_spec::wire::{
     AppliesMessagesDocV1, ComputeDocV1, DeclarationsDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1,
-    LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, ENSURE_MINOR,
+    ImplementationInputsDocV1, LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, ENSURE_MINOR,
 };
 
 use sdp_intents_spec::{
@@ -86,8 +86,9 @@ impl Build<'_, '_> {
             writer.extension(&read);
         }
 
+        let own_inputs = self.has_own_inputs();
         let ensures = self.ensures() || self.checks_extensions();
-        let states_signers = self.stated_signers.is_some() || ensures;
+        let states_signers = self.stated_signers.is_some() || ensures || own_inputs;
         let declares = self.declares() || self.sets_authority() || states_signers;
         let worded = self.guarantees() || declares;
         let computes = !self.computed_outputs.is_empty() || worded;
@@ -132,6 +133,16 @@ impl Build<'_, '_> {
 
         if states_signers {
             writer.stated_signers(&self.stated_signers.unwrap_or_default());
+        }
+
+        if own_inputs {
+            let inputs = ImplementationInputsDocV1 {
+                inputs: writer.table(&self.own_inputs),
+                kinds: writer.table(&self.own_input_kinds),
+                sources: writer.table(&self.own_input_sources),
+                binding_inputs: writer.table(&self.binding_inputs),
+            };
+            writer.implementation_inputs(&inputs);
         }
 
         if ensures {

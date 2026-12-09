@@ -6,9 +6,10 @@ use crate::diagnostic::Report;
 use crate::envelope::{check_stated_spec, parse_json, read_envelope, root, states_messages};
 use crate::reader::Sink;
 use crate::resolve::read_implements;
-use crate::scope::{Allowed, Names};
+use crate::scope::{Allowed, Names, Schema};
 use crate::template::compile_template;
 
+use super::own_inputs::{read_own_inputs, OwnInputDraft};
 use super::{read_cluster, Build, CompiledImplementation, Later};
 pub(crate) fn compile_implementation(text: &str, catalog: &Catalog) -> Result<CompiledImplementation, Report> {
     let value = parse_json(text)?;
@@ -25,10 +26,14 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
     let cluster = object.required("cluster", sink).and_then(|cluster| read_cluster(&cluster, sink));
 
     let implements = object.required("implements", sink).and_then(|node| read_implements(&node, catalog, sink))?;
-    let mut build = Build::new(&implements.interface.schema, catalog, sink);
+    let interface_schema = &implements.interface.schema;
+    let own_inputs = read_own_inputs(object.field("inputs"), interface_schema, sink);
+    let own_fields = own_inputs.iter().map(|draft| draft.field.clone()).collect();
+    let schema = Schema { own_inputs: own_fields, ..interface_schema.clone() };
+    let mut build = Build::new(&schema, catalog, sink);
 
-    let ImplementationSections { message, recipe } =
-        read_sections(&mut build, &mut object, &implements.interface.bytes, states_messages(envelope.as_ref()));
+    let states = Stated { interface: &implements.interface.bytes, messages: states_messages(envelope.as_ref()) };
+    let ImplementationSections { message, recipe } = read_sections(&mut build, &mut object, &own_inputs, states);
 
     let pointer = object.pointer().to_owned();
     let spec_1_2 = !build.names.is_empty() || build.accounts.iter().any(AccountV1::stated_payer);
@@ -43,6 +48,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
             spec_1_9: build.declares() || build.sets_authority(),
             spec_1_10: build.stated_signers.is_some(),
             spec_1_12: build.ensures() || build.checks_extensions(),
+            spec_1_14: build.has_own_inputs(),
         };
         let wanted = later.spec(recipe.kind);
         check_stated_spec(envelope.as_ref(), wanted, "implementation", &pointer, build.sink);
@@ -54,6 +60,7 @@ fn compile(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Compiled
         build.check_printed_inputs(recipe.kind, message, &implements.interface.bytes, &pointer);
         build.check_message_coverage(recipe.kind, message, &implements.interface.bytes, &pointer);
         build.check_unambiguous_message(message, &implements.interface.bytes, &pointer);
+        build.check_own_inputs_printed(message, &pointer);
     }
 
     build.check_invocations(recipe.as_ref(), &pointer);
@@ -86,18 +93,28 @@ struct ImplementationSections {
     recipe: Option<super::recipe::Recipe>,
 }
 
+/// The interface's bytes, and whether the document states a spec before 1.8.
+#[derive(Clone, Copy)]
+struct Stated<'i> {
+    interface: &'i [u8],
+    messages: bool,
+}
+
 fn read_sections(
     build: &mut Build<'_, '_>,
     object: &mut crate::reader::Object<'_>,
-    interface: &[u8],
-    states_messages: bool,
+    own_inputs: &[OwnInputDraft<'_>],
+    stated: Stated<'_>,
 ) -> ImplementationSections {
+    let Stated { interface, messages: states_messages } = stated;
+
     if let Some(applies) = object.field("applies") {
         build.read_applies(&applies);
     }
 
     let reads = object.field("reads");
     build.read_bindings_of(reads.as_ref(), interface, object.pointer());
+    build.write_own_inputs(own_inputs);
 
     let message = object.required("message", build.sink).and_then(|message| {
         let names = Names::new(build.schema, &[], Allowed { payers: false, accounts: false, builder: false });

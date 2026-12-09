@@ -1,4 +1,6 @@
-use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1, DECLARATIONS_MINOR, ENSURE_MINOR, GUARANTEES_MINOR};
+use sdp_intents_spec::wire::{
+    AppliesV1, PoolRefV1, SemverV1, DECLARATIONS_MINOR, ENSURE_MINOR, GUARANTEES_MINOR, IMPLEMENTATION_INPUTS_MINOR,
+};
 use sdp_intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef};
 use serde_json::Value;
 
@@ -33,7 +35,7 @@ pub fn decompile_implementation(
     let interface = Interface::parse(interface)?;
     let implements = implements(&view, &interface, organizations)?;
 
-    if !view.literals()?.is_empty() && view.computed_outputs()?.is_empty() {
+    if !view.literals()?.is_empty() && view.computed_outputs()?.is_empty() && view.binding_inputs()?.is_empty() {
         return Err(DecompileError::Unrepresentable("a literals table"));
     }
 
@@ -47,7 +49,8 @@ pub fn decompile_implementation(
     let spec_1_9 = view.spec_minor() >= DECLARATIONS_MINOR;
     let spec_1_10 = view.stated_signers()?.is_some();
     let spec_1_12 = view.spec_minor() >= ENSURE_MINOR;
-    let later = Later { spec_1_2, spec_1_3, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10, spec_1_12 };
+    let spec_1_14 = view.spec_minor() >= IMPLEMENTATION_INPUTS_MINOR;
+    let later = Later { spec_1_2, spec_1_3, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10, spec_1_12, spec_1_14 };
     let spec = later.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?
@@ -60,17 +63,8 @@ pub fn decompile_implementation(
         })
         .collect::<Result<_, DecompileError>>()?;
 
-    let reads: Vec<(String, Value)> = view
-        .read_bindings()?
-        .iter()
-        .map(|binding| {
-            let read = utf8(view.text(binding.read)?)?.to_owned();
-            let implementation = &binding.implementation;
-            let id = document_name(&implementation.id, view.text(implementation.name)?, organizations)?;
-
-            Ok((read, Value::from(format!("{id}@^{}", caret(implementation.id.version)))))
-        })
-        .collect::<Result<_, DecompileError>>()?;
+    let reads = super::own_inputs::read_bindings(&view, &names, organizations)?;
+    let own_inputs = super::own_inputs::own_inputs(&view, &names)?;
 
     let applies: Vec<Value> = view
         .applies()?
@@ -102,6 +96,7 @@ pub fn decompile_implementation(
         ("version", Some(Value::from(view.id().version.to_string()))),
         ("cluster", Some(Value::from(cluster_text(view.cluster())))),
         ("implements", Some(Value::from(implements))),
+        ("inputs", non_empty(own_inputs)),
         ("reads", (!reads.is_empty()).then(|| Value::Object(reads.into_iter().collect()))),
         ("applies", non_empty(applies)),
         ("message", Some(Value::from(names.template(view.message()?)?))),
