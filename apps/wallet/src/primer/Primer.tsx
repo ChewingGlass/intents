@@ -3,7 +3,7 @@ import { Avatar } from "@solana/ui/avatar";
 import { Button } from "@solana/ui/button";
 import { icon } from "@solana/ui/icon";
 
-import { Bunker, BunkerDetails } from "./Bunker";
+import { Bunker } from "./Bunker";
 import { Call } from "./Call";
 import { HowItWorks } from "./HowItWorks";
 import { Model } from "./Model";
@@ -45,7 +45,12 @@ export function Primer() {
       </nav>
       <main className="flex flex-col gap-(--gap-5xl)">
         <div className="flex flex-col gap-3xl">
-          <h1 className="type-display-lg text-strong">Read what you sign</h1>
+          <div className="flex flex-col gap-xs">
+            <h1 className="type-display-lg text-strong">Read what you sign</h1>
+            <p className="type-body-xl text-subtle">
+              Clear signing for Solana, and an owner key that can be quantum safe.
+            </p>
+          </div>
           <Problems />
         </div>
         <HowItWorks />
@@ -53,7 +58,6 @@ export function Primer() {
         <Call />
         <Transaction />
         <Bunker />
-        <BunkerDetails />
       </main>
       <Footer />
     </div>

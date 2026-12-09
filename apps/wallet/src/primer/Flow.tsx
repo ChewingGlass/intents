@@ -1,7 +1,7 @@
 import { RiArrowDownLine } from "@remixicon/react";
 import type { ReactNode } from "react";
 
-import { CheckGlyph, RegistryGlyph, SendGlyph, SignGlyph } from "./Glyphs";
+import { CheckGlyph, SendGlyph, ServiceGlyph, SignGlyph } from "./Glyphs";
 import { SENTENCE } from "./Slip";
 
 /// One word that the deeper sections use, set under the node that it names.
@@ -54,16 +54,20 @@ export function Flow() {
         <Term name="intent" meaning="what you want" />
       </Node>
       <Arrow />
-      <Node picture={<RegistryGlyph />} label="The registry translates it">
+      <Node picture={<ServiceGlyph />} label="A service translates it">
         <p className="type-body-xs text-subtle">
-          into Solana instructions and one sentence to verify:
+          It reads the onchain registry and returns Solana instructions and one sentence:
         </p>
         <Sentence />
+        <p className="type-body-xs-strong text-warning">Not trusted. The chain checks it.</p>
+        <Term name="registry" meaning="the catalogue it reads" />
         <Term name="implementation" meaning="how one protocol does it" />
       </Node>
       <Arrow />
       <Node picture={<SignGlyph />} label="signMessage the sentence">
-        <p className="type-body-xs text-subtle">On a hardware or a software wallet.</p>
+        <p className="type-body-xs text-subtle">
+          On a hardware or a software wallet, with Ed25519 or a quantum-safe key.
+        </p>
       </Node>
       <Arrow />
       <Node picture={<SendGlyph />} label="Signature and instructions go to Solana">
@@ -76,9 +80,11 @@ export function Flow() {
             <CheckGlyph />
           </span>
         }
-        label="Registry and bunker verify it matches"
+        label="The onchain registry and bunker verify it"
       >
-        <p className="type-body-xs text-subtle">Then the vault runs the instructions.</p>
+        <p className="type-body-xs text-subtle">
+          The instructions match the sentence, and the owner signed it. Then the vault runs them.
+        </p>
       </Node>
     </ol>
   );
