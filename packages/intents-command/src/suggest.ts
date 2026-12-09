@@ -91,11 +91,15 @@ function restOf(spaced: boolean, parts: string[]): string {
 const closed = (raw: string, caret: CaretWord) =>
   raw.includes('"') ? quoted(caret.word.value) : raw;
 
-/// An amount's header names what the acting address holds of its mint.
-/// Only an amount that the action sends takes `all`.
+/// An amount's header names what the acting address holds of its mint. Only an amount that the
+/// action sends takes `all`. A slot of a label kind that knows no entry says so, such as an unstake
+/// when the vault holds no stake account.
 function headerOf(step: SlotStep, slot: SlotContext): Header {
   const amount = step.type.kind === "amount";
   const hint = amount && !spendsAmount(slot.action, step.key) ? SENT_NOWHERE_HINT : step.hint;
+  if (knowsNone(step, slot))
+    return { label: step.label, hint: `${hint}. No ${step.label.toLowerCase()} is known here` };
+
   const holding = amount ? amountHolding(step, slot) : undefined;
   if (holding === undefined) return { label: step.label, hint };
 
@@ -106,6 +110,11 @@ function headerOf(step: SlotStep, slot: SlotContext): Header {
 }
 
 const SENT_NOWHERE_HINT = "a number";
+
+const knowsNone = (step: SlotStep, slot: SlotContext) =>
+  step.type.kind === "address" &&
+  step.type.labelKind !== null &&
+  choicesFor(step, slot).length === 0;
 
 /// The slot the caret fills: the next one, or else the first earlier one left empty, with the
 /// filler words before it that the command does not hold yet and the ones after it.

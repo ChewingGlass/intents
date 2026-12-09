@@ -20,6 +20,7 @@ export type FailureKind =
   | "misleadingHint"
   | "ignoredWords"
   | "offTrack"
+  | "silentEmpty"
   | "crashed";
 
 export interface Failure {
@@ -136,4 +137,17 @@ export function offTrack(hint: Hint, parsed: Parsed): string | null {
     return null;
 
   return `Tab writes "${top.label}" while the command needs ${needed[0]?.words.join(" ")}`;
+}
+
+/// Why a slot of a label kind lists nothing and does not say that none is known, or null.
+export function silentEmpty(hint: Hint, parsed: Parsed): string | null {
+  const key = hint.active?.kind === "slot" ? hint.active.key : null;
+  const slot =
+    parsed.action === null ? undefined : slotsOf(parsed.action).find((one) => one.key === key);
+  const kind = slot?.type.labelKind ?? null;
+  if (slot?.type.kind !== "address" || kind === null || hint.items.length > 0) return null;
+
+  return hint.header?.hint.includes("is known here") === true
+    ? null
+    : `the ${slot.label} slot lists no ${kind}, and the header does not say why`;
 }
