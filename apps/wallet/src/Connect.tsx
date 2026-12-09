@@ -161,6 +161,9 @@ export function Connect({ onDone }: { onDone: (session: Session) => void }) {
               Pick what you want to do. Your wallet shows you in plain words what the transaction
               does, and the registry checks its instructions and its guarantees onchain.
             </p>
+            <Link href="/primer" variant="standalone" color="neutral" className="self-start">
+              How this works
+            </Link>
           </div>
           {warmingUp ? (
             <p className="flex items-center gap-xs type-body-md text-subtle">

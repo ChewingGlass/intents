@@ -822,9 +822,11 @@ signer input other than the PDA is a new account:
    only in a funder slot that funds only rent (F33), as `begin_intent` does.
 6. A relayer reads a relay with `Relay::parse`, which refuses the fee payer as a signer or a
    writable account outside the places where the relay program takes a payer: an `open` payer, a
-   paid execute's payee, each check's fee payer, and the ring's payer
-   of a private execute (`sdp_intents_check_call::relay_payer`). The Kora gateway and the local
-   wallet both read relays so. The ring program passes an outer signature only to the ring's payer.
+   paid execute's payee, each check's fee payer, a ring `register` payer, and the ring's payer of
+   each private spend (`PAYER_SLOTS` in `sdp_intents_check_call::relay_payer`). The Kora gateway,
+   the local wallet and the verifier module all read relays so, and a test of the ring program
+   fails when a program's `Accounts` struct takes a payer that the table does not name. The ring
+   program passes an outer signature only to the ring's payer.
 
 A malicious service can name another address as a new account. The owner's text shows the address,
 and the client's key cannot sign for it. A key that the client generated signs only a transaction
@@ -3114,7 +3116,10 @@ reads them. The postconditions bound every value, whatever its source.
    economic bound, such as a `quote` output or an amount, is the exception. The person states it,
    and the client offers the read's output as a suggestion that the person accepts.
 2. `default`: the client fills the input and offers it as an option that the person can change. A
-   default is a literal or another input of the same type.
+   default is a literal or another input of the same type. The compiler also fills an input that an
+   intent leaves out with its default, so the service plans the intent. It does this only when the
+   implementation's message prints the input, or when the interface is a read. So the signer reads
+   each value that a default gives. An optional input that states `null` stays absent.
 3. `new`: the client makes a fresh key for the input. Only a signer address takes it.
 4. A signer without `new` is the person's own account.
 5. A read input that the interface leaves unbound is an option of the action, and takes the read

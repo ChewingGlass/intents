@@ -3,6 +3,7 @@
 // organization. `programs/bunker/src/legacy.rs` holds the same old layout.
 
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the RPC client.
 import { base58, fromBase58 } from "../e2e/surfnet.mjs";
@@ -192,6 +193,20 @@ export async function upgradeAuthority(rpc) {
     throw new Error("the bunker program has no upgrade authority");
 
   return base58(programData.data.subarray(13, 45));
+}
+
+/// The `bunker` organization's authority that `file` pins. The default file is the one that
+/// `devnet/definitions.mjs` copies into the devnet tree.
+export function pinnedAuthority(file = new URL("organizations/bunker.json", import.meta.url)) {
+  return JSON.parse(readFileSync(file, "utf8")).authority;
+}
+
+/// A finding when `pinned` is not the bunker program's upgrade authority, else `undefined`.
+export async function pinFinding(rpc, pinned) {
+  const upgrade = await upgradeAuthority(rpc);
+  if (pinned === upgrade) return undefined;
+
+  return `the devnet tree pins ${pinned ?? "no authority"} for ${BUNKER_ORGANIZATION}, not the bunker program's upgrade authority ${upgrade}. Change devnet/organizations/${BUNKER_ORGANIZATION}.json.`;
 }
 
 export function organizationAddress(name) {

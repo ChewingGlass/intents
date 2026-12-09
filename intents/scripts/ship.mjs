@@ -9,7 +9,9 @@
 // push     fast-forwards origin/main to a clean, signed `main`
 // build    verified builds of the declared programs whose inputs changed, in `target/ship-cache`
 // deploy   upgrades the programs that devnet runs differently, closes buffers, writes changed IDLs
-// publish  applies the steps of the plan
+// publish  applies the steps of the plan, which create the organization `bunker` when it is missing
+// bunkers  fails on a bunker in the old layout, or a `bunker` organization without the bunker
+//          program's upgrade authority; it sends nothing
 // restart  rebuilds the verifier module and the service, restarts Kora, the service and the Vites
 // smoke    runs the wallet's browser smoke suite against :5180
 //
@@ -24,6 +26,7 @@ import { parseArgs } from "node:util";
 import { localConfig } from "../devnet/local-config.mjs";
 // biome-ignore lint/style/noRestrictedImports: The standalone intents scripts share the base58 helpers.
 import { base58 } from "../e2e/surfnet.mjs";
+import { bunkers } from "./ship/bunkers.mjs";
 import { checkPlan } from "./ship/check.mjs";
 import { deploy } from "./ship/deploy.mjs";
 import { build } from "./ship/programs.mjs";
@@ -33,8 +36,18 @@ import { restart } from "./ship/restart.mjs";
 import { openRpcDoor, runUnderDoppler } from "./ship/rpc-door.mjs";
 import { runGraph, runLogged, seconds } from "./ship/tasks.mjs";
 
-const PHASES = ["check", "plan", "push", "build", "deploy", "publish", "restart", "smoke"];
-const NEEDS_RPC = new Set(["plan", "deploy", "publish", "restart", "smoke"]);
+const PHASES = [
+  "check",
+  "plan",
+  "push",
+  "build",
+  "deploy",
+  "publish",
+  "bunkers",
+  "restart",
+  "smoke",
+];
+const NEEDS_RPC = new Set(["plan", "deploy", "publish", "bunkers", "restart", "smoke"]);
 
 /// The release that `programs/solana-release` names, as `programs/build-sbf.sh` uses. The 3.1.10
 /// `cargo-build-sbf` of `active_release` unlinks the shared rustup SBF toolchains, so ship refuses
@@ -132,7 +145,7 @@ async function smoke(ship, door) {
   if (!result.ok) throw new Error(`the smoke suite failed. See ${result.log}`);
 }
 
-const RUNNERS = { check, plan, push, build, deploy, publish, restart, smoke };
+const RUNNERS = { check, plan, push, build, deploy, publish, bunkers, restart, smoke };
 
 async function main() {
   const phases = chosenPhases();
