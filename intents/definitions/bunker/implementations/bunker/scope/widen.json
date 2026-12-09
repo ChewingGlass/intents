@@ -4,7 +4,7 @@
   "id": "bunker/bunker.scope.widen",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "bunker/scope.widen@^1.0",
+  "implements": "bunker/scope.widen@^1",
   "message": "add {inputs.add} to scope of bunker of {inputs.vault}, set scope mode to {inputs.mode}, pay at most {inputs.maxRent} SOL of rent, and cancel every unexecuted text",
   "recipe": {
     "kind": "static",

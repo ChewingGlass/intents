@@ -4,7 +4,7 @@
   "id": "bunker/bunker.scope.narrow",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "bunker/scope.narrow@^1.0",
+  "implements": "bunker/scope.narrow@^1",
   "message": "remove {inputs.remove} from scope of bunker of {inputs.vault}, set scope mode to {inputs.mode}, and cancel every unexecuted text",
   "recipe": {
     "kind": "static",

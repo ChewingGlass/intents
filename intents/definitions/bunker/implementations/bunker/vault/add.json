@@ -4,7 +4,7 @@
   "id": "bunker/bunker.vault.add",
   "version": "1.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "bunker/vault.add@^1.0",
+  "implements": "bunker/vault.add@^1",
   "message": "add vault {inputs.index} at {outputs.newVault} to bunker of {inputs.vault}, pay at most {inputs.maxRent} SOL of rent",
   "recipe": {
     "kind": "static",
