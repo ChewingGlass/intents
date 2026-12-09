@@ -1,4 +1,4 @@
-//! A remote recipe: no builder can rebuild its instructions, so `verify_intent` checks what holds
+//! A remote recipe: no builder can rebuild its instructions, so `begin_intent` checks what holds
 //! for any instructions. Each built program is one that every `invokesOnly` of the implementation lists.
 //! Each output that the implementation binds is the implementation's. Each account's role in the transaction is the
 //! union of the roles that the planner states. The assertions then follow from the postconditions,

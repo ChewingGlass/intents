@@ -43,7 +43,7 @@ impl Configure {
         let nonce = accounts.bunker.nonces().epoch_nonce();
         let vault = SpecAddress(accounts.vault.address().to_bytes());
         let text = bunker_settings_text(CLUSTER, &vault, &nonce, maximum, window);
-        owner_signature::verify(&accounts.bunker, &form, &args.signature, &text)?;
+        owner_signature::verify(&accounts.bunker, &form, &args.signature, &[text.as_bytes()])?;
         accounts.bunker.epoch = nonce.next(&args.signature.hash());
         accounts.lookup.max_message_age_seconds = maximum.seconds().to_le_bytes();
 

@@ -1,9 +1,9 @@
-//! The registry verifies a bunker owner's text raw or inside a Solana off-chain message, as a wallet
-//! signs it for a Ledger. The request carries the message's header, and the registry rebuilds the
-//! message around the text that it renders.
+//! The bunker verifies its owner's text raw or inside a Solana off-chain message, as a wallet signs
+//! it for a Ledger. The request carries the message's header, and the bunker rebuilds the message
+//! around the text that the registry renders.
 
 use anchor_v2_testing::{Keypair, Signer};
-use registry::RegistryError;
+use bunker::BunkerError;
 use sdp_intents_check_call::bunker::offchain::{v0_wire, v1_wire, MessageFormat};
 use sdp_intents_check_call::bunker::{SignedForm, TextSignature};
 use sdp_intents_squads::VOTE;
@@ -82,7 +82,7 @@ fn an_offchain_message_of_another_text_is_refused() {
     let other = call.text.replacen("transfer 1 SOL", "transfer 2 SOL", 1);
 
     let failed = send_enveloped(&mut setup, &owner, &relayer, &call, &envelope, &other).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
     assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }
 
@@ -92,6 +92,6 @@ fn an_offchain_message_that_does_not_name_the_owner_is_refused() {
     let envelope = v1_wire(&[[0xff; 32]]);
 
     let failed = send_enveloped(&mut setup, &owner, &relayer, &call, &envelope, &call.text).unwrap_err();
-    assert!(failed.is(RegistryError::BadEnvelope), "{failed}");
+    assert!(failed.is(BunkerError::BadEnvelope), "{failed}");
     assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }

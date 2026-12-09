@@ -1,6 +1,6 @@
-//! The guards of a segment. `verify_intent`, or a check that a program calls before it runs an
-//! intent, builds them from the guarded accounts as they are before the span and writes them to the
-//! payer's snapshot. `assert_intent` evaluates them against the same accounts after the span.
+//! The guards of a segment. A begin call builds them from the guarded accounts as they are before
+//! the span and writes them to the payer's intent scratch account. `end_intent` evaluates them
+//! against the same accounts after the span.
 
 use alloc::vec::Vec;
 
@@ -10,7 +10,7 @@ use sdp_intents_engine::Recipe;
 use sdp_intents_guards::{span_signers, Guard, GuardedAccount, Meta, SnapshotView};
 
 use crate::error::RegistryError;
-use crate::state::snapshot::SnapshotAccount;
+use crate::state::scratch::ScratchAccount;
 use crate::state::{close, spec_address};
 
 /// What the guards of one segment read before the span.
@@ -25,8 +25,8 @@ pub struct SegmentGuards<'v, 'a> {
 }
 
 impl SegmentGuards<'_, '_> {
-    /// The snapshot's bytes. A caller builds them before the payer funds the snapshot, and
-    /// `assert_intent` returns that rent before it evaluates them, so no bound counts the rent.
+    /// The guards' bytes. A caller builds them before the payer funds the scratch account, and
+    /// `end_intent` returns that rent before it evaluates them, so no bound counts the rent.
     pub fn snapshot(&self) -> Result<Vec<u8>> {
         let data = self.guarded.iter().map(AccountView::try_borrow).collect::<core::result::Result<Vec<_>, _>>()?;
         let accounts: Vec<GuardedAccount<'_>> =
@@ -41,26 +41,24 @@ impl SegmentGuards<'_, '_> {
         };
 
         guard.snapshot().and_then(|snapshot| snapshot.encode()).map_err(|error| {
-            msg!("verify_intent: {}", error);
+            msg!("begin_intent: {}", error);
             RegistryError::AssertionsRefused.into()
         })
     }
 }
 
-/// Returns the snapshot's rent to `payer`, then evaluates the snapshot against `passed`, which must
-/// hold each account that it names.
-pub fn assert_intent(payer: &AccountView, snapshot: &SnapshotAccount, passed: &[AccountView]) -> Result<()> {
-    let bytes = snapshot.snapshot()?.to_vec();
-    let (mut view, mut recipient) = (*snapshot.account(), *payer);
+/// Returns the scratch account's rent to `payer`, then evaluates its guards against `passed`, which
+/// must hold each account that they name. An intent that turns its assertions off has no guards.
+pub fn end_intent(payer: &AccountView, scratch: &ScratchAccount, passed: &[AccountView]) -> Result<()> {
+    let bytes = scratch.guards()?.to_vec();
+    let (mut view, mut recipient) = (*scratch.account(), *payer);
     close(&mut view, &mut recipient)?;
 
-    evaluate(&bytes, core::iter::once(payer).chain(passed))
-}
+    if bytes.is_empty() {
+        return Ok(());
+    }
 
-/// Evaluates guards that a check returned to its calling program, which passes them back. A caller
-/// that passes other bytes changes only its own check.
-pub fn assert_guards(snapshot: &[u8], passed: &[AccountView]) -> Result<()> {
-    evaluate(snapshot, passed.iter())
+    evaluate(&bytes, core::iter::once(payer).chain(passed))
 }
 
 fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + Clone) -> Result<()> {
@@ -68,7 +66,7 @@ fn evaluate<'v>(snapshot: &[u8], views: impl Iterator<Item = &'v AccountView> + 
     let after: Vec<GuardedAccount<'_>> = views.zip(&data).map(|(view, data)| guarded(view, data)).collect();
 
     SnapshotView::parse(snapshot).and_then(|view| view.holds(&after)).map_err(|error| {
-        msg!("assert_intent: {}", error);
+        msg!("end_intent: {}", error);
         RegistryError::PostconditionFailed.into()
     })
 }

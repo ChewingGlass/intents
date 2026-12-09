@@ -43,13 +43,16 @@ pub struct CheckedSegment {
     pub indexes_and_versions: [Address; 4],
     pub chain: Vec<Address>,
     pub guarded: Vec<Address>,
-    /// Whether the intent keeps its assertions, so that `check_intent` writes its guards and
-    /// `assert_intent` evaluates them after the instructions.
+    /// Whether the intent keeps its assertions, so that `begin_inner_intent` writes its guards and
+    /// `end_intent` evaluates them after the instructions.
     pub asserted: bool,
     pub builder: Option<Address>,
     pub instructions: Vec<BuiltInstruction>,
     /// The intent's signer inputs other than the stated payer, in the interface's order.
     pub new_accounts: Vec<Address>,
+    /// The accounts that the registry reads to render the intent's part of the text: the amount
+    /// mints and the implementation's publisher.
+    pub message_accounts: Vec<Address>,
 }
 
 impl CheckedSegment {
@@ -58,11 +61,13 @@ impl CheckedSegment {
         self.instructions.iter().flat_map(|instruction| instruction.accounts.iter().copied())
     }
 
-    /// The accounts that the instructions name, their programs, and the builder, which neither the
-    /// chain nor the guarded accounts hold. `check_intent` indexes the instructions into these.
+    /// The accounts that the instructions name, their programs, the builder, and the accounts of the
+    /// text, which neither the chain nor the guarded accounts hold. `begin_inner_intent` indexes the
+    /// instructions into these.
     pub fn others(&self) -> Vec<Address> {
         let programs = self.instructions.iter().map(|instruction| instruction.program);
         let named = self.named().map(|(address, _)| address).chain(programs).chain(self.builder);
+        let named = named.chain(self.message_accounts.iter().copied());
 
         named.fold(Vec::new(), |mut others, address| {
             let held = self.chain.contains(&address) || self.guarded.contains(&address) || others.contains(&address);

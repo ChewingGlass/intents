@@ -1,6 +1,7 @@
 //! The registry of SDP intents: organizations, interfaces, implementations, their versions and
-//! approvals, and `verify_intent`. `packages/sdp-intents/DESIGN.md`, sections 4.6 and 4.10, gives
-//! the design.
+//! approvals, and the intent checks `begin_intent`, `begin_inner_intent` and `end_intent`.
+//! `packages/sdp-intents/DESIGN.md`, sections 4.6 and 4.10, gives the design. The registry renders
+//! and checks an intent. It holds no key and verifies no signature.
 //!
 //! An update authority or an approve authority of `Address::default()` means the organization
 //! authority, so an index follows a change of the organization authority. Each instruction that
@@ -19,7 +20,7 @@ extern crate alloc;
 
 pub use error::RegistryError;
 pub use instructions::*;
-pub use verify::{GuardPlace, SegmentLayout};
+pub use verify::{SegmentLayout, UncheckedOutputs};
 
 declare_id!("RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky");
 
@@ -139,47 +140,22 @@ pub mod registry {
         instructions::unapprove_version(ctx, args)
     }
 
-    pub fn verify_intent(ctx: &mut Context<VerifyIntent>, args: VerifyArgs<'_>) -> Result<()> {
-        instructions::verify_intent(ctx, args)
+    /// Checks that the instructions after it in the transaction are what the implementation builds
+    /// for the intent, and writes their guards to the fee payer's intent scratch account.
+    pub fn begin_intent(ctx: &mut Context<BeginIntent>, args: BeginIntentArgs<'_>) -> Result<()> {
+        instructions::begin_intent(ctx, args)
     }
 
-    /// `verify_intent` for instructions passed as data, which the calling program then runs by CPI.
-    pub fn check_intent(ctx: &mut Context<CheckIntent>, args: CheckArgs<'_>) -> Result<()> {
-        instructions::check_intent(ctx, args)
+    /// `begin_intent` for instructions passed as data, which the calling program runs by CPI. It
+    /// writes the guards and the intent's part of the text to the intent scratch account.
+    pub fn begin_inner_intent(ctx: &mut Context<BeginInnerIntent>, args: BeginInnerIntentArgs<'_>) -> Result<()> {
+        instructions::begin_inner_intent(ctx, args)
     }
 
-    /// `check_intent`, then the intent's part of the message that a signer reads, as the return
-    /// data, for a program that acts for a signed message.
-    pub fn check_intent_message(ctx: &mut Context<CheckIntent>, args: CheckArgs<'_>) -> Result<()> {
-        instructions::check_intent_message(ctx, args)
-    }
-
-    /// `check_intent`, then the SHA-256 of the intent's part of the message as the return data. A
-    /// part may be longer than the return data holds, so a program that holds the signed message
-    /// compares hashes.
-    pub fn check_intent_digest(ctx: &mut Context<CheckIntent>, args: CheckArgs<'_>) -> Result<()> {
-        instructions::check_intent_digest(ctx, args)
-    }
-
-    pub fn authorize_intent(ctx: &mut Context<CheckIntent>, args: AuthorizeIntentArgs<'_>) -> Result<()> {
-        instructions::authorize_intent(ctx, args)
-    }
-
-    /// `authorize_intent` for a wallet that limits which intents it runs: a witness must match its
-    /// intent output with the checks that run with it, never as unchecked instructions.
-    pub fn authorize_checked_intent(ctx: &mut Context<CheckIntent>, args: AuthorizeIntentArgs<'_>) -> Result<()> {
-        instructions::authorize_checked_intent(ctx, args)
-    }
-
-    /// The guards that `verify_intent` or a check wrote before the span, after it.
-    pub fn assert_intent(ctx: &mut Context<AssertIntent>) -> Result<()> {
-        instructions::assert_intent(ctx)
-    }
-
-    /// The guards that a check returned to the calling program, after the program ran the
-    /// instructions.
-    pub fn assert_guards(ctx: &mut Context<AssertGuards>, args: AssertGuardsArgs<'_>) -> Result<()> {
-        instructions::assert_guards(ctx, args)
+    /// Evaluates the guards that a begin call wrote, after the instructions, and closes the
+    /// intent scratch account to its payer.
+    pub fn end_intent(ctx: &mut Context<EndIntent>) -> Result<()> {
+        instructions::end_intent(ctx)
     }
 
     pub fn build_approve_v1(ctx: &mut Context<BuildRegistryChangeV1>, args: BuildApprovalV1Args<'_>) -> Result<()> {

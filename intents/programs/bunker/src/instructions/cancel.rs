@@ -36,7 +36,7 @@ impl Cancel {
         let scope = CancelScope::of(&accounts.bunker.nonces(), args.lane).map_err(|_| BunkerError::BadLane)?;
         let vault = SpecAddress(accounts.vault.address().to_bytes());
         let text = bunker_cancel_text(CLUSTER, &vault, &scope);
-        owner_signature::verify(&accounts.bunker, &form, &args.signature, &text)?;
+        owner_signature::verify(&accounts.bunker, &form, &args.signature, &[text.as_bytes()])?;
         let signed = args.signature.hash();
 
         match scope {

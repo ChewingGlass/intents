@@ -1,29 +1,26 @@
-//! `check_intent`: `verify_intent` for instructions that a program runs by CPI (`DESIGN.md`, 4.7). A
-//! program that signs for a PDA calls `check_intent` with the instructions as data, runs them, then
-//! calls `assert_intent`. When the intent keeps its assertions, the check writes the guards to the
-//! fee payer's snapshot, as `verify_intent` does. `check_intent_message` also returns the intent's
-//! part of the message, for a program that acts for a signed message, and `check_intent_digest`
-//! returns its SHA-256.
+//! `begin_inner_intent`: `begin_intent` for instructions that a program runs by CPI (`DESIGN.md`,
+//! 4.7). A program that signs for a PDA calls `begin_inner_intent` with the instructions as data,
+//! runs them, then calls `end_intent`. The check writes the guards and the intent's part of the text
+//! to the intent scratch account, so the calling program can verify its owner's signature of the
+//! text. The registry verifies no signature.
 //!
 //! The remaining accounts are the implementation's table and the builder's last round
-//! (`chain_len`), then the guarded accounts, then any other account that the instructions name.
-//! The instructions name each account by its index in them ([`IndexedInstructions`]). A static or a
-//! program recipe is checked. The caller signs for a PDA, so a built signer must be a payer, a
-//! signer input, or an account that the builder creates.
+//! (`chain_len`), then the guarded accounts, then any other account that the instructions or the
+//! text name, such as the amount mints and the implementation's publisher. The instructions name
+//! each account by its index in them ([`IndexedInstructions`]). A static or a program recipe is
+//! checked. The caller signs for a PDA, so a built signer must be a payer, a signer input, or an
+//! account that the builder creates.
 
 use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
-use pinocchio::cpi::set_return_data;
-use sdp_intents_bunker_text::offchain::SignedForm;
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
 use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
-use sdp_intents_owner_schemes::{Ed25519, OwnerSignature};
 use sdp_intents_render::{printable, Name, NameSource, Publisher, RenderError, Values};
 use sdp_intents_spec::builder::{AccountMetaV1, IndexedInstruction, IndexedInstructions, InstructionHeaderV1};
 use sdp_intents_spec::labels::{repeats_a_label, Labels, LABELS_SEED, OWN_BOOK_NAME_HASH};
@@ -31,16 +28,17 @@ use sdp_intents_spec::wire::PodU16;
 use sdp_intents_spec::{account_fixed, AccountRole, Address as SpecAddress, RecipeKind};
 
 use crate::error::RegistryError;
-use crate::instructions::{AuthorizeIntentArgs, CheckArgs, CheckIntent};
+use crate::instructions::{BeginInnerIntent, BeginInnerIntentArgs};
 use crate::state::organization::OrganizationV1;
-use crate::state::{owned_data, snapshot, spec_address};
+use crate::state::scratch::{scratch_address, NewScratch, ScratchContents};
+use crate::state::{owned_data, spec_address};
 use crate::verify::chain::PassedAccounts;
 use crate::verify::guards::SegmentGuards;
-use crate::verify::nested::{UncheckedOutputs, Witnesses};
+use crate::verify::nested::Witnesses;
 use crate::verify::stated::StatedText;
 use crate::verify::{
     check_options, check_unexpired, program_recipe, refused, registry, resolve, stated_recipe, static_recipe,
-    GuardPlace, SegmentLayout, StatedBumps,
+    StatedBumps,
 };
 
 /// The accounts and the built instructions of a check.
@@ -50,133 +48,75 @@ struct Parts<'v> {
     built: Vec<IndexedInstruction<'v>>,
 }
 
-pub fn check_intent(accounts: &CheckIntent, passed: &[AccountView], args: CheckArgs<'_>) -> Result<()> {
-    let interface = accounts.interface_version.document()?;
-    let implementation = accounts.implementation_version.document()?;
-    let documents = [&*interface, &*implementation];
-    let payers = CheckPayers::from_accounts(accounts);
-    let (target, passed) = GuardTarget::split(passed, &args.layout)?;
-    let witnesses = Witnesses::split(passed, args.nested)?;
-    let payers = payers.borrow();
-    let checked =
-        checked(witnesses.own, witnesses.stated_build, &args, documents, payers, CheckContext { accounts, target })?;
-    witnesses.check_stated(&checked.recipe, StatedText::Skipped)?;
-    witnesses.check(&checked.recipe, args.outputs, &[], UncheckedOutputs::Allowed)?;
-
-    checked.returned.map_or(Ok(()), |guards| returned(&guards, &[]))
-}
-
-/// The return data contains the checked intent text with its implementation identity, after the
-/// returned guards when the check returns them ([`returned`]). Message accounts include the amount
-/// mints and the implementation publisher.
-pub fn check_intent_message(accounts: &CheckIntent, passed: &[AccountView], args: CheckArgs<'_>) -> Result<()> {
-    let part = checked_part(accounts, passed, args, UncheckedOutputs::Allowed)?;
-
-    returned(&part.guards.unwrap_or_default(), part.text.as_bytes())
-}
-
-/// [`check_intent_message`] with the SHA-256 of the part in place of the part.
-pub fn check_intent_digest(accounts: &CheckIntent, passed: &[AccountView], args: CheckArgs<'_>) -> Result<()> {
-    let part = checked_part(accounts, passed, args, UncheckedOutputs::Allowed)?;
-
-    returned(&part.guards.unwrap_or_default(), &anchor_lang::sha256(part.text.as_bytes()))
-}
-
-/// The owner signs the part, then the suffix, as they are or inside the off-chain message that
-/// `envelope` heads. `unchecked` is `Refused` for a wallet that limits which intents it runs,
-/// because nothing at run time holds an unchecked output to the intent that its witness names.
-pub fn authorize_intent(
-    accounts: &CheckIntent,
+/// Checks the intent, renders its part of the text, then writes both to the new scratch account.
+/// The scratch account is created after every read, because the System program writes the fee
+/// payer, which the implementation's table can hold.
+pub fn begin_inner_intent(
+    accounts: &BeginInnerIntent,
     passed: &[AccountView],
-    args: AuthorizeIntentArgs<'_>,
-    unchecked: UncheckedOutputs,
+    args: BeginInnerIntentArgs<'_>,
 ) -> Result<()> {
-    let form = SignedForm::parse(args.envelope).map_err(|_| RegistryError::BadEnvelope)?;
-    let part = checked_part(accounts, passed, args.check, unchecked)?;
-    let signature = OwnerSignature::new(args.signature.kind, args.signature.bytes);
-    verify_signed(&form, &args.owner, signature, part.text.as_bytes(), args.suffix)?;
+    let fee_payer = accounts.fee_payer.account();
+    require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
 
-    part.guards.map_or(Ok(()), |guards| returned(&guards, &[]))
+    let scratch = new_scratch(accounts.scratch.account(), fee_payer)?;
+    let part = checked_part(accounts, passed, &args)?;
+    let contents = ScratchContents { guards: part.guards.as_deref().unwrap_or_default(), text: part.text.as_bytes() };
+
+    scratch.write(fee_payer, &contents)
 }
 
-/// The owner signed `part`, then `suffix`, as they are or inside the off-chain message that `form` heads.
-/// Only an Ed25519 owner passes. `proofs.rs` checks it. It is inlined, so the handler pays no extra call.
-#[inline(always)]
-pub(super) fn verify_signed(
-    form: &SignedForm<'_>,
-    owner: &Address,
-    signature: OwnerSignature<'_>,
-    part: &[u8],
-    suffix: &[u8],
-) -> core::result::Result<(), RegistryError> {
-    let owner = owner.to_bytes();
-    let preamble = form.preamble(&owner, &[part, suffix]).map_err(|_| RegistryError::BadEnvelope)?;
-    let [domain, wire, length] = preamble.pieces();
-
-    signature
-        .verify::<Ed25519>(&owner, &[domain, wire, length, part, suffix])
-        .map_err(|_| RegistryError::WrongAuthorization)
-}
-
-/// The most return data that a program can set.
-const MAX_RETURN_DATA: usize = 1_024;
-
-/// Sets the return data to the returned guards, then `payload`. The guards are a `u16` length and
-/// the bytes, and none returned is a length of zero. A check with no guards to return and no
-/// payload sets nothing.
-fn returned(guards: &[u8], payload: &[u8]) -> Result<()> {
-    if guards.is_empty() {
-        set_return_data(payload);
-
-        return Ok(());
+/// A scratch account that signs is a new account, such as a Squads transaction's binding signer,
+/// and any other is the fee payer's PDA.
+fn new_scratch<'v>(scratch: &'v AccountView, fee_payer: &AccountView) -> Result<NewScratch<'v>> {
+    if scratch.is_signer() {
+        return Ok(NewScratch::Fresh(FreshAccount::of(scratch).ok_or(RegistryError::ScratchNotNew)?));
     }
 
-    let len = u16::try_from(guards.len()).map_err(|_| RegistryError::SnapshotTooLarge)?;
-    let data = [&len.to_le_bytes()[..], guards, payload].concat();
-    require!(data.len() <= MAX_RETURN_DATA, RegistryError::SnapshotTooLarge);
-    set_return_data(&data);
+    let (address, bump) = scratch_address(fee_payer.address());
+    require!(*scratch.address() == address, RegistryError::WrongAccount);
 
-    Ok(())
+    Ok(NewScratch::Pda { account: scratch, bump })
 }
 
-/// The intent's part of the message, and the guards that the check returns.
+/// The intent's part of the text, and the guards that the check writes.
 struct CheckedPart {
     text: String,
     guards: Option<Vec<u8>>,
 }
 
+/// Its own frame, as [`checked`] has: inlined into the handler, the check and the text overflow the
+/// 4 KB frame.
+#[inline(never)]
 fn checked_part(
-    accounts: &CheckIntent,
+    accounts: &BeginInnerIntent,
     passed: &[AccountView],
-    check: CheckArgs<'_>,
-    unchecked: UncheckedOutputs,
+    args: &BeginInnerIntentArgs<'_>,
 ) -> Result<CheckedPart> {
     let interface = accounts.interface_version.document()?;
     let implementation = accounts.implementation_version.document()?;
     let documents = [&*interface, &*implementation];
     let payers = CheckPayers::from_accounts(accounts);
-    let (target, passed) = GuardTarget::split(passed, &check.layout)?;
-    let witnesses = Witnesses::split(passed, check.nested)?;
+    let witnesses = Witnesses::split(passed, args.nested)?;
     let own = witnesses.own;
     let payers = payers.borrow();
-    let Checked { recipe, returned } =
-        checked(own, witnesses.stated_build, &check, documents, payers, CheckContext { accounts, target })?;
+    let Checked { recipe, guards } = checked(own, witnesses.stated_build, args, documents, payers, accounts)?;
 
     let chain = PassedAccounts::borrow(own)?;
 
     // The signer's labels come first, so that they win over a derived name. They apply to every
     // message of the intent, nested ones included, as the planner renders them.
-    let labeled: Vec<Name> = book_names(&chain, check.labels.unwrap_or_default(), &recipe)?
+    let labeled: Vec<Name> = book_names(&chain, args.labels.unwrap_or_default(), &recipe)?
         .into_iter()
         .chain(names(&recipe, &chain)?)
         .collect();
-    let intents = witnesses.check(&recipe, check.outputs, &labeled, unchecked)?;
+    let intents = witnesses.check(&recipe, args.outputs, &labeled, args.unchecked_outputs)?;
     let stated_intent = witnesses.check_stated(&recipe, StatedText::Rendered { names: &labeled })?;
     let organization = organization_name(own, &recipe.implementation().id().publisher)?;
     let values = Values {
         recipe: &recipe,
         chain: &chain,
-        outputs: check.outputs,
+        outputs: args.outputs,
         intents: &intents,
         stated_intent: stated_intent.as_deref(),
         names: &labeled,
@@ -184,39 +124,14 @@ fn checked_part(
     };
     let part = values.message(&organization).map_err(not_rendered)?;
 
-    Ok(CheckedPart { text: part.text(), guards: returned })
+    Ok(CheckedPart { text: part.text(), guards })
 }
 
-/// Where a check writes its guards: the snapshot account, which comes first among the remaining
-/// accounts with the System program, or the return data.
-enum GuardTarget<'v> {
-    Off,
-    Account(&'v AccountView),
-    Returned,
-}
-
-impl<'v> GuardTarget<'v> {
-    /// The target that the layout names, and the remaining accounts after the snapshot's.
-    fn split(passed: &'v [AccountView], layout: &SegmentLayout) -> Result<(Self, &'v [AccountView])> {
-        match layout.guards {
-            GuardPlace::Off => Ok((Self::Off, passed)),
-            GuardPlace::Returned => Ok((Self::Returned, passed)),
-            GuardPlace::Account => {
-                let [snapshot, system, rest @ ..] = passed else { return Err(RegistryError::WrongAccount.into()) };
-                require!(*system.address() == SYSTEM_PROGRAM, RegistryError::WrongAccount);
-
-                Ok((Self::Account(snapshot), rest))
-            }
-        }
-    }
-}
-
-const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
-
-/// The recipe that a check resolved, and the guards that it returns to the calling program.
+/// The recipe that a check resolved, and the guards that it writes, or `None` when the intent turns
+/// its assertions off.
 struct Checked<'d> {
     recipe: Recipe<'d>,
-    returned: Option<Vec<u8>>,
+    guards: Option<Vec<u8>>,
 }
 
 /// The implementation's names. Each address derives here, so each label comes from the approved
@@ -290,19 +205,20 @@ fn book_owner(book: &[u8; 32], recipe: &Recipe<'_>) -> Result<SpecAddress> {
     Err(RegistryError::WrongLabelHint.into())
 }
 
-/// The checks of `check_intent`, and the recipe that they resolved.
+/// The checks of `begin_inner_intent`, and the recipe that they resolved.
+#[inline(never)]
 fn checked<'d>(
     passed: &[AccountView],
     stated_build: &[u8],
-    args: &CheckArgs<'d>,
+    args: &BeginInnerIntentArgs<'d>,
     documents: [&'d [u8]; 2],
     payers: Payers<'d>,
-    context: CheckContext<'_>,
+    accounts: &BeginInnerIntent,
 ) -> Result<Checked<'d>> {
-    let accounts = context.accounts;
     check_unexpired(args.layout.expires_at)?;
 
     let options = check_options(args.intent)?;
+    require!(args.layout.asserted == options.assertions, RegistryError::WrongSegmentLayout);
     let bumps = StatedBumps { implementation: args.bumps, builder: args.builder_bumps };
     let mut recipe = stated_recipe(documents, args.intent, payers, bumps)?;
     registry::check_indexes(
@@ -318,8 +234,7 @@ fn checked<'d>(
     let build = SpanBuild { passed, stated_build, rent_payer: accounts.rent_payer.account() };
     let builder_signers = build.verify(&recipe, &chain, &parts.built, args.outputs)?;
 
-    // The System program writes the fee payer when the check writes the guards, and the
-    // implementation's table can hold it.
+    // The guards read the accounts again, and the implementation's table can hold them.
     drop(chain);
 
     let signers = signer_inputs(&recipe)?;
@@ -331,6 +246,9 @@ fn checked<'d>(
     let named = raise_writes(named, &parts.built, passed, payers)?;
     check_guarded(&parts, &named, payers.fee, options.assertions)?;
 
+    let scratch = spec_address(accounts.scratch.address());
+    require!(named.iter().all(|meta| meta.address != scratch), RegistryError::ScratchInSpan);
+
     let guards = SegmentGuards {
         recipe: &recipe,
         outputs: args.outputs,
@@ -338,19 +256,9 @@ fn checked<'d>(
         guarded: parts.guarded,
         rent_cap: args.layout.rent_cap,
     };
-    let returned = match (context.target, options.assertions) {
-        (GuardTarget::Off, false) => None,
-        (GuardTarget::Returned, true) => Some(guards.snapshot()?),
-        (GuardTarget::Account(snapshot), true) => {
-            write_guards(&guards, accounts.fee_payer.account(), snapshot)?;
-            None
-        }
-        (GuardTarget::Off, true) | (GuardTarget::Returned | GuardTarget::Account(_), false) => {
-            return Err(RegistryError::WrongSegmentLayout.into())
-        }
-    };
+    let guards = options.assertions.then(|| guards.snapshot()).transpose()?;
 
-    Ok(Checked { recipe, returned })
+    Ok(Checked { recipe, guards })
 }
 
 struct SpanBuild<'v> {
@@ -402,33 +310,6 @@ impl SpanBuild<'_> {
     }
 }
 
-/// The accounts of a check, and where it writes its guards.
-struct CheckContext<'v> {
-    accounts: &'v CheckIntent,
-    target: GuardTarget<'v>,
-}
-
-/// Writes the guards to the fee payer's snapshot, as `verify_intent` does. No built instruction may
-/// name the snapshot, so only `assert_intent` reads it. A snapshot that signs is a new account,
-/// such as a Squads transaction's binding signer, and any other is the fee payer's PDA.
-fn write_guards(guards: &SegmentGuards<'_, '_>, fee_payer: &AccountView, snapshot: &AccountView) -> Result<()> {
-    let snapshot_address = spec_address(snapshot.address());
-    require!(guards.named.iter().all(|meta| meta.address != snapshot_address), RegistryError::SnapshotInSpan);
-    require!(fee_payer.is_writable(), RegistryError::FeePayerNotSigner);
-
-    let target = match snapshot.is_signer() {
-        true => snapshot::NewSnapshot::Fresh(FreshAccount::of(snapshot).ok_or(RegistryError::SnapshotNotNew)?),
-        false => {
-            let (address, bump) = snapshot::snapshot_address(fee_payer.address());
-            require!(*snapshot.address() == address, RegistryError::WrongAccount);
-
-            snapshot::NewSnapshot::Pda { account: snapshot, bump }
-        }
-    };
-
-    target.write(fee_payer, &guards.snapshot()?)
-}
-
 /// Each instruction that the engine builds for a static recipe must equal the passed one: the
 /// program, each account with its role, and the data, byte for byte.
 pub(super) fn compare_static(
@@ -475,7 +356,7 @@ fn check_signers(named: &[Meta], allowed: &[SpecAddress]) -> Result<()> {
 }
 
 /// A payer that is no signer input sits only in a funder slot, and a System funder slot spends at
-/// most the rent of what it funds, as `verify_intent` requires (F33). So no built instruction can
+/// most the rent of what it funds, as `begin_intent` requires (F33). So no built instruction can
 /// take that payer's lamports for anything but rent.
 fn check_payer_slots(
     recipe: &Recipe<'_>,
@@ -508,6 +389,8 @@ fn check_payer_slots(
 
     Ok(())
 }
+
+const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
 
 /// Whether the built instruction at `position` spends at most the rent of what it funds. Another
 /// program than System sets the lamports of what it creates itself.
@@ -605,7 +488,7 @@ fn organization_name(passed: &[AccountView], publisher: &SpecAddress) -> Result<
 }
 
 pub(super) fn not_rendered(error: RenderError) -> anchor_lang::Error {
-    msg!("check_intent_message: {}", error);
+    msg!("begin_inner_intent: {}", error);
 
     RegistryError::BadMessage.into()
 }
@@ -616,7 +499,7 @@ struct CheckPayers {
 }
 
 impl CheckPayers {
-    fn from_accounts(accounts: &CheckIntent) -> Self {
+    fn from_accounts(accounts: &BeginInnerIntent) -> Self {
         Self { fee: spec_address(accounts.fee_payer.address()), rent: spec_address(accounts.rent_payer.address()) }
     }
 
@@ -625,7 +508,7 @@ impl CheckPayers {
     }
 }
 
-fn parts<'v>(passed: &'v [AccountView], args: &CheckArgs<'v>) -> Result<Parts<'v>> {
+fn parts<'v>(passed: &'v [AccountView], args: &BeginInnerIntentArgs<'v>) -> Result<Parts<'v>> {
     let layout = &args.layout;
     let chain_len = usize::from(args.chain_len);
     let guarded_end =
@@ -643,7 +526,7 @@ fn parts<'v>(passed: &'v [AccountView], args: &CheckArgs<'v>) -> Result<Parts<'v
     })
 }
 
-/// The guarded accounts are the ones that the built instructions can change, as `verify_intent`
+/// The guarded accounts are the ones that the built instructions can change, as `begin_intent`
 /// guards them, and none when the intent turns the assertions off.
 fn check_guarded(parts: &Parts<'_>, named: &[Meta], fee_payer: &SpecAddress, assertions: bool) -> Result<()> {
     let expected = match assertions {

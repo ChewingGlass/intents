@@ -1,4 +1,4 @@
-//! `verify_intent` for a remote recipe. Nothing rebuilds the endpoint's instructions, so the tests
+//! `begin_intent` for a remote recipe. Nothing rebuilds the endpoint's instructions, so the tests
 //! show what still holds: each program is one that `invokesOnly` lists, each role is what the plan
 //! states, and the assertions bound what leaves the sender.
 
@@ -127,7 +127,7 @@ fn refuses_an_answer_that_transfers_rent_from_the_fee_payer() {
 }
 
 /// The endpoint's answer also assigns the sender to another program. The transfer meets every
-/// postcondition, so only the frame guard on the signing sender refuses it, in `assert_intent` (F3).
+/// postcondition, so only the frame guard on the signing sender refuses it, in `end_intent` (F3).
 #[test]
 fn refuses_an_answer_that_assigns_the_sender() {
     let setup = setup().unwrap();
@@ -366,7 +366,7 @@ fn a_declared_authority_of_the_sender_does_not_change() {
     assert!(refused.error.contains(&format!("{failed:?}")), "{}", refused.error);
 }
 
-/// `setsAuthority` names the change, so the authority passes to the receiver, and `assert_intent`
+/// `setsAuthority` names the change, so the authority passes to the receiver, and `end_intent`
 /// checks that it names the receiver after the span.
 #[test]
 fn a_sets_authority_passes_the_declared_authority() {

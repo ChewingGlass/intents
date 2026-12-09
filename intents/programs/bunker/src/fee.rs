@@ -1,7 +1,9 @@
 //! The fee clause binds the amount, mint and recipient. Payment follows the checked intent.
 //!
-//! A token fee moves from the vault's associated token account to the recipient's, so the text's
-//! mint and recipient fix every account of the payment. The mint's owner fixes the token program.
+//! The payment's accounts start the remaining accounts of `execute`: the recipient and the mint,
+//! which is the System program for SOL. A token fee then names the vault's associated token
+//! account, the recipient's, and the token program. So the text's mint and recipient fix every
+//! account of the payment, and the mint's owner fixes the token program.
 
 use core::num::NonZeroU64;
 
@@ -22,13 +24,6 @@ const TOKEN_OWNER: core::ops::Range<usize> = 32..64;
 const TOKEN_AMOUNT: core::ops::Range<usize> = 64..72;
 const MINT_DECIMALS: usize = 44;
 
-#[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct RelayFeeArgs {
-    pub amount: u64,
-    pub mint: Address,
-    pub recipient: Address,
-}
-
 enum FeeAsset<'a> {
     Sol,
     Token { source: &'a AccountView, destination: &'a AccountView, program: &'a AccountView },
@@ -43,22 +38,19 @@ pub(crate) struct RelayPayment<'a> {
 }
 
 impl<'a> RelayPayment<'a> {
-    // The asset selects the remaining-account layout. Anchor checks the common accounts first.
-    pub(crate) fn parse(
-        args: &RelayFeeArgs,
-        vault: &Address,
-        mint: &'a AccountView,
-        recipient: &'a AccountView,
-        remaining: &'a [AccountView],
-    ) -> Result<Self> {
-        let amount = NonZeroU64::new(args.amount).ok_or(BunkerError::BadData)?;
+    /// The mint selects the layout of the accounts after the recipient and the mint.
+    pub(crate) fn parse(amount: u64, vault: &Address, remaining: &'a [AccountView]) -> Result<Self> {
+        let [recipient, mint, remaining @ ..] = remaining else { return Err(BunkerError::WrongAccount.into()) };
+        require!(recipient.is_writable() && recipient.address() != vault, BunkerError::WrongAccount);
+
+        let amount = NonZeroU64::new(amount).ok_or(BunkerError::BadData)?;
         let terms = RelayFee {
             amount,
-            mint: sdp_intents_spec::Address(args.mint.to_bytes()),
-            recipient: sdp_intents_spec::Address(args.recipient.to_bytes()),
+            mint: sdp_intents_spec::Address(mint.address().to_bytes()),
+            recipient: sdp_intents_spec::Address(recipient.address().to_bytes()),
         };
 
-        if args.mint == SYSTEM {
+        if *mint.address() == SYSTEM {
             return Ok(Self { terms, mint, recipient, asset: FeeAsset::Sol, intent_accounts: remaining });
         }
 

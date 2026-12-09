@@ -210,7 +210,7 @@ impl<'d> LoadedMessage<'d> {
 
     /// The intent output of the segments that `checked_by` checks. Each account holds its role in
     /// the message, so a write that the message raises shows. The vault holds the role that the
-    /// checks state, because a check raises the vault to fund the guard snapshot.
+    /// checks state, because a check raises the vault to fund the intent scratch account.
     pub fn checked_output(
         &self,
         segments: &[StatedSpan],

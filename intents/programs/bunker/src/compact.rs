@@ -23,7 +23,7 @@ pub(crate) fn expand(bytes: &[u8], accounts: &[AccountView]) -> Result<Vec<u8>> 
         accounts.iter().map(|account| sdp_intents_spec::Address(account.address().to_bytes())).collect::<Vec<_>>();
 
     Invocation::decode(bytes, &addresses)
-        .and_then(|invocation| invocation.expand(ids, &discriminator(b"global:check_intent_digest")))
+        .and_then(|invocation| invocation.expand(ids, &discriminator(b"global:begin_inner_intent")))
         .map_err(|_| BunkerError::BadData.into())
 }
 

@@ -21,6 +21,7 @@
 mod convert;
 pub mod definitions;
 mod documents;
+pub mod endpoints;
 mod fixtures;
 mod landed;
 mod preparation;

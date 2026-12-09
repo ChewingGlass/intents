@@ -92,7 +92,7 @@ impl Scope {
         let vault = sdp_intents_spec::Address(self.vault.address().to_bytes());
         let effect = ScopeEffect { entries_after: after, rent };
         let text = bunker_scope_text(CLUSTER, &vault, edit, effect, &nonce, window);
-        owner_signature::verify(&self.bunker, form, &args.signature, &text)?;
+        owner_signature::verify(&self.bunker, form, &args.signature, &[text.as_bytes()])?;
         self.bunker.epoch = nonce.next(&args.signature.hash());
 
         Ok(())

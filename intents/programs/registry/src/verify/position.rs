@@ -1,13 +1,13 @@
-//! Where the instructions are that `verify_intent` checks.
+//! Where the instructions are that `begin_intent` checks.
 //!
-//! `verify_intent` is a top-level instruction, and its segment is the instructions right after it:
-//! the built instructions, then `assert_intent` when the intent keeps its assertions. Its layout
+//! `begin_intent` is a top-level instruction, and its segment is the instructions right after it:
+//! the built instructions, then `end_intent` when the intent keeps its assertions. Its layout
 //! states both, and they must be the ones that the implementation, the builder, and the intent's
-//! options give. So a signer finds each intent's instructions from the `verify_intent` instructions
+//! options give. So a signer finds each intent's instructions from the `begin_intent` instructions
 //! alone. Instructions outside every segment are unverified, and the signer reads them as they are.
 //!
-//! `verify_intent` runs before its segment, so a builder that it calls reads the state that the
-//! simulation read: the state after the instructions before `verify_intent`.
+//! `begin_intent` runs before its segment, so a builder that it calls reads the state that the
+//! simulation read: the state after the instructions before `begin_intent`.
 
 use core::ops::Range;
 
@@ -21,18 +21,18 @@ use crate::state::spec_address;
 const TRANSACTION_LEVEL_STACK_HEIGHT: usize = 1;
 
 /// The built instructions of a segment. [`BuiltSpan::new`] is its one constructor, and it refuses
-/// an instruction that names the segment's guard snapshot. Only the registry writes the snapshot,
+/// an instruction that names the segment's scratch account. Only the registry writes that account,
 /// and a program can pass it to the registry by CPI only when its own instruction names it.
 pub struct BuiltSpan(Range<usize>);
 
 impl BuiltSpan {
-    /// `snapshot` is the account that the segment's guards go to, or `None` with no guards.
-    pub fn new(sysvar: &SysvarInstructions, first: usize, len: usize, snapshot: Option<&Address>) -> Result<Self> {
+    /// `scratch` is the account that the segment's guards go to, or `None` with no guards.
+    pub fn new(sysvar: &SysvarInstructions, first: usize, len: usize, scratch: Option<&Address>) -> Result<Self> {
         let range = span(sysvar, first, len)?;
 
-        if let Some(snapshot) = snapshot {
+        if let Some(scratch) = scratch {
             for position in range.clone() {
-                require!(!names(&sysvar.load_instruction_at(position)?, snapshot)?, RegistryError::SnapshotInSpan);
+                require!(!names(&sysvar.load_instruction_at(position)?, scratch)?, RegistryError::ScratchInSpan);
             }
         }
 
@@ -54,21 +54,21 @@ fn names(instruction: &IntrospectedInstruction<'_>, address: &Address) -> Result
     Ok(false)
 }
 
-/// Fails unless the instruction at `position` is the registry's `assert_intent` with `snapshot` as
-/// its snapshot, so the guards that `verify_intent` writes are evaluated after the span.
-pub fn check_assert(sysvar: &SysvarInstructions, position: usize, snapshot: &Address) -> Result<()> {
+/// Fails unless the instruction at `position` is the registry's `end_intent` with `scratch` as its
+/// scratch account, so the guards that `begin_intent` writes are evaluated after the span.
+pub fn check_end(sysvar: &SysvarInstructions, position: usize, scratch: &Address) -> Result<()> {
     require!(position < sysvar.num_instructions(), RegistryError::SpanPastEnd);
 
     let instruction = sysvar.load_instruction_at(position)?;
-    let asserts = *instruction.get_program_id() == crate::ID
-        && instruction.get_instruction_data() == sdp_intents_spec::ASSERT_INTENT
-        && instruction.get_instruction_account_at(1).is_ok_and(|account| account.key == *snapshot);
-    require!(asserts, RegistryError::WrongAssert);
+    let ends = *instruction.get_program_id() == crate::ID
+        && instruction.get_instruction_data() == sdp_intents_spec::END_INTENT
+        && instruction.get_instruction_account_at(1).is_ok_and(|account| account.key == *scratch);
+    require!(ends, RegistryError::WrongAssert);
 
     Ok(())
 }
 
-/// Fails unless `verify_intent` runs as a top-level instruction.
+/// Fails unless `begin_intent` runs as a top-level instruction.
 pub fn check_top_level(sysvar: &SysvarInstructions) -> Result<()> {
     require!(get_stack_height() == TRANSACTION_LEVEL_STACK_HEIGHT, RegistryError::NotTopLevel);
 
@@ -78,7 +78,7 @@ pub fn check_top_level(sysvar: &SysvarInstructions) -> Result<()> {
     Ok(())
 }
 
-/// The position after `verify_intent`.
+/// The position after `begin_intent`.
 pub fn first_after(sysvar: &SysvarInstructions) -> Result<usize> {
     current(sysvar).checked_add(1).ok_or(ProgramError::ArithmeticOverflow)
 }

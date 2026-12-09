@@ -1,4 +1,4 @@
-//! The Orca builder's swap through `verify_intent`, over the mainnet USDC/USDT pool fixture of
+//! The Orca builder's swap through `begin_intent`, over the mainnet USDC/USDT pool fixture of
 //! `orca-builder`. The build states the tick array that holds the price when the plan is made, so
 //! the plan lands after the price moves one array, and the builder refuses it after two.
 
@@ -69,7 +69,7 @@ fn setup() -> Result<Setup, Failure> {
     Ok(Setup { svm, organization, fee_payer, owner })
 }
 
-/// A swap of 100 USDC for at least 1 USDT, checked by `verify_intent`.
+/// A swap of 100 USDC for at least 1 USDT, checked by `begin_intent`.
 fn swap_documents(setup: &Setup) -> Result<Documents, Failure> {
     let inputs = format!(
         r#"{{ "owner": "{}", "sell": "{USDC}", "buy": "{USDT}", "amount": "{}", "minOut": "1", "pool": "{POOL}" }}"#,

@@ -65,7 +65,7 @@ fn a_bunker_proposes_a_transaction_that_its_owner_read() {
     assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
 }
 
-/// The intent in `verify_intent` states 2 SOL, so the builder compiles another message than the
+/// The intent in `begin_intent` states 2 SOL, so the builder compiles another message than the
 /// transaction's `vault_transaction_create` holds.
 #[test]
 fn verify_intent_refuses_a_proposal_of_another_intent() {

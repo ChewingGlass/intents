@@ -18,10 +18,10 @@ use sdp_intents_spec::Address;
 
 /// The Anchor discriminator of `verify_intent_v1`.
 pub const VERIFY_STORED_INTENT: [u8; 8] = [229, 58, 26, 117, 21, 172, 90, 185];
-/// The `expires_at` of a check whose proposer set no expiry. `check_intent` never refuses it.
+/// The `expires_at` of a check whose proposer set no expiry. `begin_inner_intent` never refuses it.
 pub const NO_EXPIRY: u64 = u64::MAX;
 
-/// The flag of a check whose intent keeps its assertions, so `assert_intent` follows its segment.
+/// The flag of a check whose intent keeps its assertions, so `end_intent` follows its segment.
 pub const ASSERTED: u8 = 0x40;
 /// The flag of a check that holds a rent cap. A check without it has a rent cap of zero, and a
 /// proposal stays 8 bytes shorter for each check.
@@ -40,14 +40,14 @@ pub struct StoredCheck<'a> {
     pub at: u8,
     /// The instructions of the segment, which follow the check.
     pub built: u8,
-    /// Whether the registry's `assert_intent` follows the segment, because the intent keeps its
+    /// Whether the registry's `end_intent` follows the segment, because the intent keeps its
     /// assertions.
     pub asserted: bool,
     /// The lookup tables of the stored message among the check's accounts, after its fixed ones.
     pub tables: u8,
     pub chain_len: u8,
     pub guarded: u8,
-    /// The Unix time after which `check_intent` refuses the segment, or [`NO_EXPIRY`].
+    /// The Unix time after which `begin_inner_intent` refuses the segment, or [`NO_EXPIRY`].
     pub expires_at: u64,
     /// The most that the vault spends on new accounts in the segment.
     pub rent_cap: u64,
@@ -62,7 +62,7 @@ pub struct StoredCheck<'a> {
     pub witness: &'a [u8],
 }
 
-/// The position and the length of a stored check's segment, and whether `assert_intent` follows
+/// The position and the length of a stored check's segment, and whether `end_intent` follows
 /// it, from its data with the discriminator.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoredSegment {

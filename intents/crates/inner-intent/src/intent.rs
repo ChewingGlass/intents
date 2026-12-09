@@ -2,27 +2,25 @@ use alloc::borrow::ToOwned;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use pinocchio::cpi::{get_return_data, invoke_signed_with_slice, Seed, Signer};
+use pinocchio::account::Ref;
+use pinocchio::cpi::{invoke_signed_with_slice, Seed, Signer};
 use pinocchio::error::ProgramError;
 use pinocchio::instruction::{InstructionAccount, InstructionView};
 use pinocchio::{AccountView, Address, ProgramResult};
-use sdp_intents_owner_schemes::OwnerSignature;
 use sdp_intents_spec::builder::{IndexedInstruction, IndexedInstructions, IndexedMetaV1};
 use sdp_intents_spec::labels::Labels;
-use sdp_intents_spec::verify_args::SnapshotPlace;
-use sdp_intents_spec::{Address as SpecAddress, ASSERT_INTENT};
+use sdp_intents_spec::scratch::IntentScratch;
+use sdp_intents_spec::verify_args::INNER_FIXED_ACCOUNTS;
+use sdp_intents_spec::{Address as SpecAddress, END_INTENT};
 
 use crate::check_data::CheckData;
 use crate::fresh::FreshAccount;
 use crate::{discriminator, InnerError, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
-/// The check's fee payer, rent payer, two indexes, and two versions.
-const CHECK_FIXED_ACCOUNTS: usize = 6;
-/// The check's fee payer, which funds a guard snapshot account, and that account, which the System
-/// program follows. A check that returns its guards names neither of the last two.
+/// The check's fee payer, which funds the scratch account, and the scratch account, which the
+/// System program follows.
 const FEE_PAYER: usize = 0;
-const SNAPSHOT: usize = 6;
-const SNAPSHOT_ACCOUNTS: usize = 2;
+const SCRATCH: usize = 6;
 
 /// An intent that a PDA may run once the registry checks it.
 pub struct InnerIntent<'a> {
@@ -32,47 +30,30 @@ pub struct InnerIntent<'a> {
     signer: PdaSigner<'a>,
 }
 
-/// An intent that the registry checked, which only [`CheckedIntent::run`] consumes, with the guards
-/// that the check returned when it returns them.
-#[must_use = "a checked intent does nothing until it runs"]
-pub struct CheckedIntent<'a> {
+/// An intent that `begin_inner_intent` checked. Only [`BegunIntent::run`] consumes it, and
+/// [`BegunIntent::text`] reads the text from the scratch account that the same call passed.
+#[must_use = "a begun intent does nothing until it runs"]
+pub struct BegunIntent<'a> {
     intent: InnerIntent<'a>,
-    guards: Vec<u8>,
 }
 
-/// What a check returned: its guards, when it returns them, and its own return data.
-struct Returned {
-    guards: Vec<u8>,
-    payload: Vec<u8>,
-}
-
-/// The intent's part of the message, as `check_intent_message` renders it.
-pub struct CheckedText<'a> {
-    pub intent: CheckedIntent<'a>,
-    pub text: Vec<u8>,
-}
-
-/// The SHA-256 of the intent's part of the message, as `check_intent_digest` returns it.
-pub struct CheckedDigest<'a> {
-    pub intent: CheckedIntent<'a>,
-    pub digest: [u8; 32],
-}
-
-/// The owner's signature, and the off-chain message header that the registry rebuilds around the
-/// text. An empty header is the raw text.
-#[derive(Clone, Copy)]
-pub struct OwnerSigned<'s> {
-    pub signature: OwnerSignature<'s>,
-    pub envelope: &'s [u8],
-}
-
-/// Which registry authorization a program asks for. `CheckedOnly` refuses a witness whose intent
-/// output nothing checks when it runs, such as a Squads transaction with no stored checks. The
-/// program picks it from its own state, never from the request.
+/// Whether the registry may match a witness to an intent output that nothing checks when it runs.
+/// `CheckedOnly` refuses one, such as a Squads transaction with no stored checks. The program picks
+/// it from its own state, never from the request.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutputPolicy {
     AnyWitness,
     CheckedOnly,
+}
+
+impl OutputPolicy {
+    /// The borsh byte of the registry's `UncheckedOutputs`.
+    fn byte(self) -> u8 {
+        match self {
+            Self::AnyWitness => 0,
+            Self::CheckedOnly => 1,
+        }
+    }
 }
 
 pub struct PdaRentAllowance {
@@ -91,6 +72,10 @@ impl<'a> InnerIntent<'a> {
     ) -> Result<Self, InnerError> {
         let [fee_payer, rent_payer, ..] = accounts else { return Err(InnerError::WrongAccount) };
         signer.check_payers([fee_payer.address(), rent_payer.address()], rent)?;
+
+        if check.get(..8) != Some(&discriminator(b"global:begin_inner_intent")[..]) {
+            return Err(InnerError::WrongCheck);
+        }
 
         let data = CheckData::read(check)?;
         policy.refuse_foreign_book(data.book.as_ref(), &signer)?;
@@ -139,115 +124,20 @@ impl<'a> InnerIntent<'a> {
         self.data.expires_at
     }
 
-    /// Calls `check_intent` with the check's data.
-    pub fn check(self) -> Result<CheckedIntent<'a>, ProgramError> {
-        self.call_named_check(b"global:check_intent")?;
-        let guards = self.returned(false)?.guards;
-
-        Ok(CheckedIntent { intent: self, guards })
-    }
-
-    /// Calls `check_intent_message` with the check's data, and returns the intent's part of the
-    /// message that the registry rendered.
-    pub fn checked_text(self) -> Result<CheckedText<'a>, ProgramError> {
-        self.call_named_check(b"global:check_intent_message")?;
-        let Returned { guards, payload: text } = self.returned(true)?;
-
-        Ok(CheckedText { intent: CheckedIntent { intent: self, guards }, text })
-    }
-
-    /// Calls `check_intent_digest` with the check's data, and returns the SHA-256 of the intent's
-    /// part of the message that the registry rendered, as [`Self::checked_text`] renders it.
-    pub fn checked_digest(self) -> Result<CheckedDigest<'a>, ProgramError> {
-        self.call_named_check(b"global:check_intent_digest")?;
-        let Returned { guards, payload } = self.returned(true)?;
-        let digest = payload.try_into().map_err(|_| InnerError::NoText)?;
-
-        Ok(CheckedDigest { intent: CheckedIntent { intent: self, guards }, digest })
-    }
-
-    pub fn authorized(
-        self,
-        owner: &Address,
-        signed: OwnerSigned<'_>,
-        suffix: &[u8],
-        outputs: OutputPolicy,
-    ) -> Result<CheckedIntent<'a>, ProgramError> {
-        if self.check.get(..8) != Some(&discriminator(b"global:check_intent_digest")[..]) {
-            return Err(InnerError::WrongCheck.into());
-        }
-
-        if suffix.len() > 512 {
-            return Err(InnerError::BadData.into());
-        }
-
-        let length = u32::try_from(suffix.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
-        let signature = signed.signature.bytes();
-        let signature_length = u32::try_from(signature.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
-        let envelope_length = u32::try_from(signed.envelope.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
-        let instruction: &[u8] = match outputs {
-            OutputPolicy::AnyWitness => b"global:authorize_intent",
-            OutputPolicy::CheckedOnly => b"global:authorize_checked_intent",
-        };
-        let data = [
-            &discriminator(instruction)[..],
-            self.check.get(8..).ok_or(InnerError::BadData)?,
-            owner.as_ref(),
-            &[signed.signature.kind()],
-            &signature_length,
-            signature,
-            &length,
-            suffix,
-            &envelope_length,
-            signed.envelope,
-        ]
-        .concat();
+    /// Calls `begin_inner_intent` with the check's data and `outputs`. The registry writes the
+    /// guards and the intent's part of the text to the scratch account, which it creates.
+    pub fn begin(self, outputs: OutputPolicy) -> Result<BegunIntent<'a>, ProgramError> {
+        let data = [self.check, &[outputs.byte()]].concat();
         self.call_registry(&data)?;
-        let guards = self.returned(false)?.guards;
 
-        Ok(CheckedIntent { intent: self, guards })
-    }
-
-    /// The check's return data, split into the guards that it returns and its own data. A check that
-    /// returns no guards and no data of its own returns nothing to read.
-    fn returned(&self, has_payload: bool) -> Result<Returned, InnerError> {
-        if self.data.place != SnapshotPlace::Returned {
-            let payload = if has_payload { registry_return()? } else { Vec::new() };
-
-            return Ok(Returned { guards: Vec::new(), payload });
-        }
-
-        let data = registry_return()?;
-        let (len, rest) = data.split_first_chunk::<2>().ok_or(InnerError::BadData)?;
-        let (guards, payload) =
-            rest.split_at_checked(usize::from(u16::from_le_bytes(*len))).ok_or(InnerError::BadData)?;
-
-        Ok(Returned { guards: guards.to_vec(), payload: payload.to_vec() })
-    }
-
-    /// Where the accounts that the instructions name by index start: after the snapshot accounts
-    /// when the check writes its guards to the snapshot account.
-    fn indexed_start(&self) -> usize {
-        match self.data.place {
-            SnapshotPlace::Account => CHECK_FIXED_ACCOUNTS.saturating_add(SNAPSHOT_ACCOUNTS),
-            SnapshotPlace::Off | SnapshotPlace::Returned => CHECK_FIXED_ACCOUNTS,
-        }
-    }
-
-    fn call_named_check(&self, name: &[u8]) -> ProgramResult {
-        if self.check.get(..8) != Some(&discriminator(name)[..]) {
-            return Err(InnerError::WrongCheck.into());
-        }
-
-        self.call_registry(self.check)
+        Ok(BegunIntent { intent: self })
     }
 
     fn call_registry(&self, data: &[u8]) -> ProgramResult {
         let metas: Vec<InstructionAccount<'_>> = (0..)
             .zip(self.accounts)
             .map(|(at, view)| {
-                let snapshot = at == SNAPSHOT && self.data.place == SnapshotPlace::Account;
-                let writes = (at == FEE_PAYER || snapshot) && view.is_writable();
+                let writes = (at == FEE_PAYER || at == SCRATCH) && view.is_writable();
 
                 InstructionAccount::new(view.address(), writes, view.is_signer())
             })
@@ -310,12 +200,28 @@ fn cpi_meta<'a>(meta: &IndexedMetaV1, address: &'a Address) -> Result<Instructio
     Ok(InstructionAccount::new(address, role.writable(), role.signer()))
 }
 
-impl CheckedIntent<'_> {
-    /// Runs the checked instructions as the PDA, then evaluates the guards that the check wrote or
-    /// returned.
+impl<'a> BegunIntent<'a> {
+    /// The intent's part of the text, as the registry rendered it into the scratch account that
+    /// [`InnerIntent::begin`] passed. The begin call created that account, so the registry wrote
+    /// every byte. The borrow holds `self`, so it ends before [`Self::run`].
+    pub fn text(&self) -> Result<Ref<'_, [u8]>, InnerError> {
+        let scratch = self.intent.accounts.get(SCRATCH).ok_or(InnerError::WrongAccount)?;
+
+        if !scratch.owned_by(&REGISTRY) {
+            return Err(InnerError::NoText);
+        }
+
+        let data = scratch.try_borrow().map_err(|_| InnerError::NoText)?;
+
+        Ref::try_map(data, |data| IntentScratch::parse(data).map(|scratch| scratch.text))
+            .map_err(|_| InnerError::NoText)
+    }
+
+    /// Runs the checked instructions as the PDA, then `end_intent`, which evaluates the guards that
+    /// the begin call wrote and closes the scratch account.
     pub fn run(self) -> ProgramResult {
         let intent = &self.intent;
-        let indexed = intent.accounts.get(intent.indexed_start()..).ok_or(InnerError::WrongAccount)?;
+        let indexed = intent.accounts.get(INNER_FIXED_ACCOUNTS..).ok_or(InnerError::WrongAccount)?;
         let instructions = IndexedInstructions::parse(intent.data.instructions).map_err(|_| InnerError::BadData)?;
         intent.check_signers(instructions, indexed)?;
 
@@ -326,45 +232,22 @@ impl CheckedIntent<'_> {
 
         let guarded = indexed.get(intent.data.guarded_range()?).ok_or(InnerError::WrongAccount)?;
 
-        match intent.data.place {
-            SnapshotPlace::Off => Ok(()),
-            SnapshotPlace::Account => intent.assert_snapshot(guarded),
-            SnapshotPlace::Returned => assert_guards(&self.guards, guarded),
-        }
+        intent.end(guarded)
     }
 }
 
 impl InnerIntent<'_> {
-    /// `assert_intent` with the fee payer, the snapshot account, and the other guarded accounts.
-    fn assert_snapshot(&self, guarded: &[AccountView]) -> ProgramResult {
+    /// `end_intent` with the fee payer, the scratch account, and the other guarded accounts.
+    fn end(&self, guarded: &[AccountView]) -> ProgramResult {
         let payer = self.accounts.get(FEE_PAYER).ok_or(InnerError::WrongAccount)?;
-        let snapshot = self.accounts.get(SNAPSHOT).ok_or(InnerError::WrongAccount)?;
+        let scratch = self.accounts.get(SCRATCH).ok_or(InnerError::WrongAccount)?;
         let guarded = guarded.iter().filter(|view| view.address() != payer.address()).copied();
-        let views: Vec<AccountView> = [*payer, *snapshot].into_iter().chain(guarded).collect();
+        let views: Vec<AccountView> = [*payer, *scratch].into_iter().chain(guarded).collect();
         let metas: Vec<InstructionAccount<'_>> =
             (0..).zip(&views).map(|(at, view)| InstructionAccount::new(view.address(), at < 2, false)).collect();
-        let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data: &ASSERT_INTENT };
+        let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data: &END_INTENT };
 
         invoke_signed_with_slice(&instruction, &views, &[])
-    }
-}
-
-/// `assert_guards` with the guards that the check returned, and the guarded accounts.
-fn assert_guards(guards: &[u8], guarded: &[AccountView]) -> ProgramResult {
-    let len = u32::try_from(guards.len()).map_err(|_| InnerError::BadData)?.to_le_bytes();
-    let data = [&discriminator(b"global:assert_guards")[..], &len, guards].concat();
-    let metas: Vec<InstructionAccount<'_>> =
-        guarded.iter().map(|view| InstructionAccount::new(view.address(), false, false)).collect();
-    let instruction = InstructionView { program_id: &REGISTRY, accounts: &metas, data: &data };
-
-    invoke_signed_with_slice(&instruction, guarded, &[])
-}
-
-/// What the registry returned, which must come from the registry itself.
-fn registry_return() -> Result<Vec<u8>, InnerError> {
-    match get_return_data() {
-        Some(returned) if *returned.program_id() == REGISTRY => Ok(returned.as_slice().to_vec()),
-        _ => Err(InnerError::NoText),
     }
 }
 

@@ -6,8 +6,8 @@
 use pinocchio::{AccountView, Address};
 
 /// An account that signs and is new: it holds no lamports and no data, and the System program owns
-/// it. A wallet that signs the transaction holds lamports, so it is never one. The registry writes a
-/// snapshot only to the payer's PDA or to one of these.
+/// it. A wallet that signs the transaction holds lamports, so it is never one. The registry creates a
+/// scratch account only at the payer's PDA or at one of these.
 #[derive(Clone, Copy)]
 pub struct FreshAccount<'a>(&'a AccountView);
 

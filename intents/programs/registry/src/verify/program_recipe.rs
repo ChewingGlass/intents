@@ -6,7 +6,7 @@
 //! placeholder. So the section holds each address as it is, and nothing maps back.
 //!
 //! The sysvar holds each account's role in the transaction, which can differ from its role in the
-//! builder's instruction. So the data of `verify_intent` holds the builder's roles, one byte for each
+//! builder's instruction. So the data of `begin_intent` holds the builder's roles, one byte for each
 //! account of the section. The section takes those roles, so the hash proves them, and each
 //! account's role in the sysvar must be their union, as [`super::roles`] gives it.
 

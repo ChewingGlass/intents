@@ -3,7 +3,7 @@
 //! registry renders another text for each, and a signature over one does not authorize the other.
 
 use anchor_v2_testing::{Keypair, Signer};
-use registry::RegistryError;
+use bunker::BunkerError;
 use sdp_intents_squads::{INITIATE, VOTE};
 
 use super::*;
@@ -47,7 +47,7 @@ fn a_proposal_signature_does_not_authorize_a_lookalike_transfer() {
 
     for text in [signed.text.clone(), lookalike.text.replacen(LOOKALIKE_TRANSFER_ID, SYSTEM_TRANSFER_ID, 1)] {
         let failed = send_signed(&mut setup, &owner, &relayer, &lookalike, &text).unwrap_err();
-        assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+        assert!(failed.is(BunkerError::WrongSignature), "{failed}");
     }
 
     assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
@@ -75,7 +75,7 @@ fn an_approval_signature_does_not_authorize_a_lookalike_witness() {
 
     for text in [signed.text.clone(), lookalike.text.replacen(LOOKALIKE_TRANSFER_ID, SYSTEM_TRANSFER_ID, 1)] {
         let failed = send_signed(&mut setup, &owner, &relayer, &lookalike, &text).unwrap_err();
-        assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+        assert!(failed.is(BunkerError::WrongSignature), "{failed}");
     }
 
     assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));

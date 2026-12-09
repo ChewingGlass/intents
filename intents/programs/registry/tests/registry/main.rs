@@ -1,4 +1,4 @@
-//! The registry program in LiteSVM: its instructions, then `verify_intent` for static and program
+//! The registry program in LiteSVM: its instructions, then `begin_intent` for static and program
 //! recipes against plans from the real planner.
 
 mod administration;

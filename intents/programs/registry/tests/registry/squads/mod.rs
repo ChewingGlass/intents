@@ -1,5 +1,5 @@
 //! `chewing.glass/squads.v4.approve` and `chewing.glass/squads.v4.execute` against the mainnet Squads v4
-//! program: a member votes for or executes a vault transaction, and `verify_intent` proves that the
+//! program: a member votes for or executes a vault transaction, and `begin_intent` proves that the
 //! transaction is the intent in the message. The vault transaction sends SOL from the vault, and its
 //! witness is `chewing.glass/system.token.transfer`. The member is a keypair, or a bunker whose owner signs the
 //! message.
@@ -22,6 +22,7 @@ mod propose;
 mod relay_fee;
 mod release;
 mod scope;
+mod scratch;
 mod token2022;
 
 use anchor_lang::Address;

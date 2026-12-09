@@ -36,19 +36,19 @@ pub enum RegistryError {
     AlreadyApproved,
     #[msg("The implementation or the version is not approved")]
     NotApproved,
-    #[msg("verify_intent runs only as a top-level instruction")]
+    #[msg("begin_intent runs only as a top-level instruction")]
     NotTopLevel,
-    #[msg("The span of verify_intent runs past the end of the transaction")]
+    #[msg("The span of begin_intent runs past the end of the transaction")]
     SpanPastEnd,
     #[msg("The intent turns off verifyIntent")]
     VerificationOff,
-    #[msg("The instruction after the span is not assert_intent with the fee payer's snapshot")]
+    #[msg("The instruction after the span is not end_intent with the fee payer's intent scratch account")]
     WrongAssert,
     #[msg("The implementation refuses the intent")]
     RecipeRefused,
     #[msg("An account differs from the one that the implementation derives at its place")]
     WrongRecipeAccount,
-    #[msg("A registry instruction that checks intents is in the span of verify_intent")]
+    #[msg("A registry instruction that checks intents is in the span of begin_intent")]
     RegistryInstructionInSpan,
     #[msg("An instruction differs from what the implementation builds")]
     WrongInstruction,
@@ -64,7 +64,7 @@ pub enum RegistryError {
     WrongRole,
     #[msg("The version was removed. A removed version cannot be published, approved, or made the head again.")]
     VersionRemoved,
-    #[msg("The fee payer of verify_intent is not a writable signer")]
+    #[msg("The fee payer of a begin call is not a writable signer")]
     FeePayerNotSigner,
     #[msg("The guarded accounts are not the accounts that the span can change")]
     WrongGuardedAccounts,
@@ -74,11 +74,11 @@ pub enum RegistryError {
     WrongSegmentLayout,
     #[msg("The outputs differ from the implementation's or the builder's")]
     WrongOutputs,
-    #[msg("A remote recipe needs the assertions, because verify_intent cannot rebuild its instructions")]
+    #[msg("A remote recipe needs the assertions, because begin_intent cannot rebuild its instructions")]
     RemoteNeedsAssertions,
     #[msg("A built instruction calls a program that the implementation's invokesOnly does not list")]
     ProgramNotListed,
-    #[msg("verify_intent cannot check a recipe that returns a whole transaction")]
+    #[msg("A begin call cannot check a recipe that returns a whole transaction")]
     WrongRecipeKind,
     #[msg("The implementation is for another cluster than the registry serves")]
     WrongCluster,
@@ -124,22 +124,18 @@ pub enum RegistryError {
     WrongLabelHint,
     #[msg("The lists of addresses, labels, and kinds differ in length")]
     UnevenLabels,
-    #[msg("A built instruction names the guard snapshot of the segment")]
-    SnapshotInSpan,
+    #[msg("A built instruction names the intent scratch account of the segment")]
+    ScratchInSpan,
     #[msg("A minor version of an interface moves or changes an input, an output, or a postcondition of another")]
     IncompatibleVersion,
     #[msg("A built instruction names a payer outside a funder slot, where it could pay more than rent")]
     PayerOutsideFunderSlot,
-    #[msg("The signature does not authorize the canonical intent text and wallet context")]
-    WrongAuthorization,
-    #[msg("The guards and the check's return data exceed 1,024 bytes: pass the snapshot account")]
-    SnapshotTooLarge,
-    #[msg("A snapshot account that signs must be new: no lamports, no data, and owned by System")]
-    SnapshotNotNew,
+    #[msg("An intent scratch account that signs must be new: no lamports, no data, and owned by System")]
+    ScratchNotNew,
     #[msg("A witness matches its intent output only as instructions that nothing checks when they run")]
     UncheckedOutput,
-    #[msg("The off-chain message header is not one that the spec defines, does not name the owner, or does not fit the text")]
-    BadEnvelope,
     #[msg("The intent names an interface version other than the one that the implementation's range resolves to under the head")]
     InterfaceNotResolved,
+    #[msg("The intent scratch account exists already: only a begin call of this transaction creates it")]
+    ScratchExists,
 }

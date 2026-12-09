@@ -1,7 +1,7 @@
 //! A bunker's execute that pays a relay fee, with a Squads vote as the intent.
 
 use anchor_v2_testing::{Keypair, Signer};
-use registry::RegistryError;
+use bunker::BunkerError;
 use sdp_intents_check_call::bunker::{RelayFee, RelayTokenAccounts};
 use sdp_intents_squads::VOTE;
 
@@ -82,7 +82,7 @@ fn the_relay_fee_is_paid_once_and_bound_to_the_text() {
     })
     .unwrap();
     let failed = send(&mut setup.svm, &relayer, &more, &[&relayer]).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
 
     let thief = Address::new_unique();
     let elsewhere = signed_instructions(&call, &owner, &relayer, |execute| {
@@ -91,7 +91,7 @@ fn the_relay_fee_is_paid_once_and_bound_to_the_text() {
     })
     .unwrap();
     let failed = send(&mut setup.svm, &relayer, &elsewhere, &[&relayer]).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
 
     let vault_before = lamports(&setup.svm, &setup.voter);
     let paid = signed_instructions(&call, &owner, &relayer, |_| {}).unwrap();
@@ -103,7 +103,7 @@ fn the_relay_fee_is_paid_once_and_bound_to_the_text() {
 
     let execute = paid.last().cloned().unwrap();
     let failed = send(&mut setup.svm, &relayer, &[execute], &[&relayer]).unwrap_err();
-    assert!(failed.is(bunker::BunkerError::StaleNonce), "{failed}");
+    assert!(failed.is(BunkerError::StaleNonce), "{failed}");
     assert_eq!(lamports(&setup.svm, &recipient), FEE);
 }
 
@@ -138,7 +138,7 @@ fn a_token_relay_fee_moves_only_between_associated_token_accounts() {
     let elsewhere = token_paid_call(&setup, &plan, &owner, &fee, Some(&tokens(&other_source))).unwrap();
     let instructions = signed_instructions(&elsewhere, &owner, &relayer, |_| {}).unwrap();
     let failed = send(&mut setup.svm, &relayer, &instructions, &[&relayer]).unwrap_err();
-    assert!(failed.is(bunker::BunkerError::WrongAccount), "{failed}");
+    assert!(failed.is(BunkerError::WrongAccount), "{failed}");
 
     let call = token_paid_call(&setup, &plan, &owner, &fee, Some(&tokens(&source))).unwrap();
     let instructions = signed_instructions(&call, &owner, &relayer, |_| {}).unwrap();

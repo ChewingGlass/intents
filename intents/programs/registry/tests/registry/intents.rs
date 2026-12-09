@@ -1,4 +1,4 @@
-//! `token.transfer` and one implementation of it in the registry, and `verify_intent` as a client
+//! `token.transfer` and one implementation of it in the registry, and `begin_intent` as a client
 //! builds it by hand. The tests change that instruction, and compare the planner's with it.
 
 use anchor_lang::Address;
@@ -16,7 +16,7 @@ use crate::svm::{failure, Failure};
 
 const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
 
-/// The accounts of `verify_intent` before the implementation's.
+/// The accounts of `begin_intent` before the implementation's.
 pub struct VerifyAccounts {
     pub interface_index: Address,
     pub implementation_index: Address,
@@ -67,8 +67,8 @@ impl Published {
         Ok(Documents::from_compiled(catalog.compile_intent(intent).map_err(report)?, fee_payer))
     }
 
-    /// `verify_intent` for `documents` with no guarded accounts: the payers, the registry's accounts,
-    /// the fee payer's snapshot, the System program, the implementation's account table, then
+    /// `begin_intent` for `documents` with no guarded accounts: the payers, the registry's accounts,
+    /// the fee payer's intent scratch account, the System program, the implementation's account table, then
     /// `extra_accounts`, the accounts of a builder's last round.
     /// `builder_roles` holds the builder's role of each account of its instructions, and is empty for
     /// a static recipe.
@@ -91,16 +91,16 @@ impl Published {
             accounts.interface_version,
             accounts.implementation_version,
         ];
-        let snapshot = registry::state::snapshot::snapshot_address(&fee_payer).0;
-        let snapshot = [
-            AccountMeta { address: spec_address(&snapshot), role: AccountRole::Writable },
+        let scratch = registry::state::scratch::scratch_address(&fee_payer).0;
+        let scratch = [
+            AccountMeta { address: spec_address(&scratch), role: AccountRole::Writable },
             AccountMeta { address: sdp_intents_spec::Address::default(), role: AccountRole::Readonly },
         ];
         let implementation = implementation_accounts(svm, documents)?;
         let bumps = implementation.bumps;
         let implementation = implementation.addresses;
         let readonly = |address: &Address| AccountMeta { address: spec_address(address), role: AccountRole::Readonly };
-        let args = registry::VerifyArgs {
+        let args = registry::BeginIntentArgs {
             intent: &documents.intent,
             builder_roles,
             outputs: &[],
@@ -110,14 +110,14 @@ impl Published {
             flow: &[],
             nested: &[],
         };
-        let data = anchor_lang::InstructionData::data(&registry::instruction::VerifyIntent { args });
+        let data = anchor_lang::InstructionData::data(&registry::instruction::BeginIntent { args });
 
         Ok(Instruction {
             program: spec_address(&registry::ID),
             accounts: fixed
                 .iter()
                 .map(readonly)
-                .chain(snapshot)
+                .chain(scratch)
                 .chain(implementation.iter().chain(extra_accounts).map(readonly))
                 .collect(),
             data,
@@ -133,7 +133,7 @@ pub fn unguarded(svm: &LiteSVM, built: u8, rent_cap: u64) -> SegmentLayout {
     let now = data.get(32..40).and_then(|timestamp| timestamp.try_into().ok()).map_or(0, i64::from_le_bytes);
     let expires_at = u64::try_from(now).unwrap_or(0).saturating_add(sdp_intents_compiler::DEFAULT_VALID_FOR_SECONDS);
 
-    SegmentLayout { rent_cap, guarded_accounts: 0, built, guards: registry::GuardPlace::Off, expires_at }
+    SegmentLayout { rent_cap, guarded_accounts: 0, built, asserted: false, expires_at }
 }
 
 /// The number of instructions of a plan with no onchain checks, which holds only the built ones.
@@ -163,7 +163,7 @@ pub fn with_verify(plan: &Plan, verify: Instruction) -> Plan {
     Plan { transaction: Transaction { instructions, budget, ..plan.transaction.clone() }, ..plan.clone() }
 }
 
-/// A transfer of the System program, as an instruction that no `verify_intent` covers.
+/// A transfer of the System program, as an instruction that no `begin_intent` covers.
 pub fn system_transfer(from: &Address, to: &Address, lamports: u64) -> Instruction {
     const TRANSFER: u32 = 2;
 

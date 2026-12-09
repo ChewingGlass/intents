@@ -4,7 +4,7 @@
 //! | Shape | Refused by |
 //! | :-- | :-- |
 //! | A check verifies a carried intent under another witness | the vote, the read's match, `verify_intent_v1` |
-//! | A witness builds the instructions but is not what the checks verify | `verify_intent` of the vote |
+//! | A witness builds the instructions but is not what the checks verify | `begin_intent` of the vote |
 //! | A relayed intent spends the relayer's lamports | the bunker (`InnerIntent`), `Relay::parse` |
 //! | A relayed intent makes the relayer pay its rent | the bunker (`InnerIntent`), `Relay::parse` |
 //! | The stored message raises a write that no check states | the vote, the registry's guards |
@@ -128,7 +128,7 @@ fn a_check_verifies_a_carried_intent_under_another_witness() {
 }
 
 /// The overdrawn transfer of 1 SOL builds the same instructions as the stored transfer of 2 SOL, and
-/// a vote names it as the witness in place of the stored check's intent. `verify_intent` refuses
+/// a vote names it as the witness in place of the stored check's intent. `begin_intent` refuses
 /// it, because the vote's output binds what the check verifies.
 #[test]
 fn a_witness_that_builds_the_instructions_is_not_what_the_check_verifies() {

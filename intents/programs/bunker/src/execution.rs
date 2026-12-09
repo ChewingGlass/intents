@@ -1,13 +1,14 @@
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, Lane, LaneNonce};
-use sdp_intents_inner_intent::{InnerIntent, OwnerSigned, PdaSigner, RentPolicy, SignedTextPolicy};
+use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy};
 use sdp_intents_spec::Address as SpecAddress;
 
 use crate::fee::RelayPayment;
 use crate::own_book::BookBeforeSpan;
+use crate::owner_signature::{signed_form, verify_owner};
 use crate::policy;
 use crate::state::{Bunker, VAULT_SEED};
-use crate::CompactExecuteArgs;
+use crate::ExecuteArgs;
 use crate::{BunkerError, CLUSTER};
 
 pub(crate) struct Execution<'a> {
@@ -17,13 +18,16 @@ pub(crate) struct Execution<'a> {
 }
 
 impl Execution<'_> {
-    pub(crate) fn run_compact(
+    /// The registry checks the intent and writes its part of the text to the scratch account. The
+    /// bunker verifies the owner's signature over that part and the suffix before the lane moves and
+    /// before any instruction runs.
+    pub(crate) fn run(
         &mut self,
-        args: &CompactExecuteArgs<'_>,
+        args: &ExecuteArgs<'_>,
         remaining: &[AccountView],
         payment: Option<&RelayPayment<'_>>,
     ) -> Result<()> {
-        let form = crate::owner_signature::signed_form(args.envelope)?;
+        let form = signed_form(args.envelope)?;
         let signature = args.signature.of_owner(self.bunker)?;
         let nonce = self.current_nonce(args)?;
         let check = crate::compact::expand(args.invocation, remaining)?;
@@ -50,11 +54,15 @@ impl Execution<'_> {
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
         let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref());
-        let signed = OwnerSigned { signature, envelope: form.wire() };
-        let checked = inner.authorized(&owner, signed, suffix.as_bytes(), outputs)?;
+
+        let begun = inner.begin(outputs)?;
+        let part = begun.text().map_err(ProgramError::from)?;
+        verify_owner(self.bunker.owner_kind()?, &owner, &form, signature, &[&part, suffix.as_bytes()])?;
+        drop(part);
+
         let signature_hash = args.signature.hash();
         self.bunker.set_lane(nonce.lane, nonce.next(&signature_hash));
-        checked.run()?;
+        begun.run()?;
 
         if book.changed()? {
             self.bunker.move_every_lane(&signature_hash);
@@ -65,7 +73,7 @@ impl Execution<'_> {
 
     /// The nonce of the text's lane, when it is the one that the text names. A text whose lane
     /// moved refuses here, before the registry renders it.
-    fn current_nonce(&self, args: &CompactExecuteArgs<'_>) -> Result<LaneNonce> {
+    fn current_nonce(&self, args: &ExecuteArgs<'_>) -> Result<LaneNonce> {
         let lane = Lane::try_from(args.lane).map_err(|_| BunkerError::BadLane)?;
         let nonce = self.bunker.nonces().lane_nonce(lane);
         require!(nonce.value == args.nonce, BunkerError::StaleNonce);

@@ -7,7 +7,7 @@
 //! The remaining accounts are the call's (`crate::call`).
 
 use anchor_lang::prelude::*;
-use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
+use sdp_intents_inner_intent::{InnerIntent, OutputPolicy, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY};
 
 use crate::buffer::{FloatBound, OpenFloat, BUFFER_SEED};
 use crate::call::Call;
@@ -29,7 +29,7 @@ pub struct Execute {
 pub struct ExecuteArgs<'a> {
     pub pool_accounts: u8,
     pub spend: &'a [u8],
-    /// The data of the registry's `check_intent` for the inner intent.
+    /// The data of the registry's `begin_inner_intent` for the inner intent, without the output policy.
     pub check: &'a [u8],
 }
 
@@ -58,7 +58,7 @@ impl Execute {
         let float = OpenFloat::open(accounts.buffer.account(), &remaining)?;
 
         pool::ring_transact(call_accounts.pool, args.spend, &[&ring_seeds, &buffer_seeds], OuterSigners::Payer)?;
-        inner.check()?.run()?;
+        inner.begin(OutputPolicy::AnyWitness)?.run()?;
 
         float.close(accounts.buffer.account(), &remaining, FloatBound::NoDecrease)
     }

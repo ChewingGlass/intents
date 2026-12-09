@@ -1,6 +1,6 @@
 [package]
 name = "registry"
-description = "The SDP intents registry: organizations, interfaces, implementations, their versions and approvals, and verify_intent"
+description = "The SDP intents registry: organizations, interfaces, implementations, their versions and approvals, and the intent checks"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -36,11 +36,6 @@ sdp-intents-inner-intent = { path = "../../crates/inner-intent" }
 sdp-intents-spec.workspace = true
 solana-instruction.workspace = true
 sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
-sdp-intents-owner-schemes = { path = "../../crates/owner-schemes" }
-
-# The Kani harnesses stub `brine_ed25519::verify_strict`, which the Ed25519 scheme calls.
-[target.'cfg(kani)'.dependencies]
-brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
 
 [dev-dependencies]
 solana-clock = { version = "=4.0.0", features = ["wincode"] }

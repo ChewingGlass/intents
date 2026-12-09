@@ -8,7 +8,7 @@ pub enum InnerError {
     BadData,
     /// The check is not the registry instruction that the caller expects.
     WrongCheck,
-    /// The registry returned no text.
+    /// The scratch account holds no text that the registry wrote.
     NoText,
     /// An instruction of the intent calls the program that runs it.
     CallsCaller,

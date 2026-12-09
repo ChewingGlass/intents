@@ -178,10 +178,10 @@ const RELEASE_TEXT_BUDGET: usize = 1_170;
 /// Each send refuses a transaction over the 4,096 bytes of a v1 transaction. These budgets keep a
 /// margin under that limit. The stored transaction holds a check before each step, with the flow's
 /// intent and each step's outputs. The plain proposal also holds the propose intent's
-/// `verify_intent` and its `assert_intent`. The bunker's compact invocation references its accounts. A
+/// `begin_intent` and its `end_intent`. The bunker's compact invocation references its accounts. A
 /// table holds each key of the stored message in one byte.
 /// The plain proposal also holds the payer's lamport guard, so its margin is smaller. The stored
-/// message holds the System program and an `assert_intent` after each step. The `assert_intent`
+/// message holds the System program and an `end_intent` after each step. The `end_intent`
 /// after the IDL step also reads the accounts that the upgrade step writes, because Squads runs
 /// that step with them writable too.
 const PLAIN_PROPOSAL_BUDGET: usize = 4_055;

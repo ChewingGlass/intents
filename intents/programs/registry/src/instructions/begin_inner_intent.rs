@@ -4,13 +4,12 @@ use sdp_intents_spec::wire::DocumentKind;
 use crate::error::RegistryError;
 use crate::state::index::IndexAccount;
 use crate::state::version::{ImplementationVersion, InterfaceVersion};
-use crate::verify::{self, SegmentLayout};
+use crate::verify::{self, SegmentLayout, UncheckedOutputs};
 
-/// The accounts of `check_intent` and its variants. `verify::check` gives the remaining accounts,
-/// which start with the fee payer's snapshot and the System program when the guards go to the
-/// snapshot account.
+/// The accounts of `begin_inner_intent`. `verify::check` gives the remaining accounts. The scratch
+/// account is the fee payer's PDA or a new account that signs, which `verify::check` tells apart.
 #[derive(Accounts)]
-pub struct CheckIntent {
+pub struct BeginInnerIntent {
     pub fee_payer: Signer,
     pub rent_payer: UncheckedAccount,
     #[account(constraint = interface_index.kind()? == DocumentKind::Interface @ RegistryError::WrongIndexKind)]
@@ -23,10 +22,13 @@ pub struct CheckIntent {
     pub implementation_index: IndexAccount,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
+    #[account(mut)]
+    pub scratch: UncheckedAccount,
+    pub system_program: Program<System>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct CheckArgs<'a> {
+pub struct BeginInnerIntentArgs<'a> {
     pub intent: &'a [u8],
     pub outputs: &'a [u8],
     pub bumps: &'a [u8],
@@ -36,14 +38,15 @@ pub struct CheckArgs<'a> {
     pub instructions: &'a [u8],
     /// The witness of each intent output (`verify::nested`), whose accounts end the accounts.
     pub nested: &'a [u8],
-    /// The signer's book, then the index of each entry that the message prints as a `u16`. Only
-    /// `check_intent_message` and `check_intent_digest` read it. An option costs one byte when a
-    /// message prints no label, and a bunker's proposal has few bytes to spare.
+    /// The signer's book, then the index of each entry that the text prints as a `u16`. An option
+    /// costs one byte when a text prints no label, and a bunker's proposal has few bytes to spare.
     pub labels: Option<&'a [u8]>,
+    /// The calling program picks it from its own state, never from the request.
+    pub unchecked_outputs: UncheckedOutputs,
 }
 
-pub fn check_intent(ctx: &mut Context<CheckIntent>, args: CheckArgs<'_>) -> Result<()> {
+pub fn begin_inner_intent(ctx: &mut Context<BeginInnerIntent>, args: BeginInnerIntentArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::check_intent(&ctx.accounts, &passed, args)
+    verify::begin_inner_intent(&ctx.accounts, &passed, args)
 }

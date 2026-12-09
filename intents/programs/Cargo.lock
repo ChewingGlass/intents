@@ -840,6 +840,7 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
+ "brine-ed25519",
  "bytemuck",
  "pinocchio",
  "sdp-intents-bunker-text",
@@ -2851,7 +2852,6 @@ version = "0.1.0"
 dependencies = [
  "anchor-lang",
  "anchor-v2-testing",
- "brine-ed25519",
  "bunker",
  "bytemuck",
  "pinocchio",
@@ -2866,7 +2866,6 @@ dependencies = [
  "sdp-intents-guards",
  "sdp-intents-inner-intent",
  "sdp-intents-message",
- "sdp-intents-owner-schemes",
  "sdp-intents-planner",
  "sdp-intents-program-testing",
  "sdp-intents-registry-client",
@@ -3034,7 +3033,6 @@ name = "sdp-intents-inner-intent"
 version = "0.1.0"
 dependencies = [
  "pinocchio",
- "sdp-intents-owner-schemes",
  "sdp-intents-spec",
  "solana-address 2.7.0",
  "solana-sha256-hasher 3.1.0",
@@ -3089,6 +3087,8 @@ dependencies = [
  "base64 0.22.1",
  "bs58",
  "litesvm",
+ "sdp-intents-bunker-text",
+ "sdp-intents-bunker-wire",
  "sdp-intents-compiler",
  "sdp-intents-message",
  "sdp-intents-planner",

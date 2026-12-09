@@ -1,19 +1,20 @@
-//! An intent that a program runs as its PDA (`DESIGN.md`, 4.7). The registry's `check_intent`, or
-//! `check_intent_message`, proves that the instructions are what the implementation builds for the
-//! intent, and returns the guards of its postconditions, or writes them to the fee payer's snapshot
-//! account. The program then runs them in order, and signs only for its PDA. Last, `assert_guards`
-//! or `assert_intent` evaluates the guards. The bunker and SDP's ring program both run intents so.
+//! An intent that a program runs as its PDA (`DESIGN.md`, 4.7). The registry's `begin_inner_intent`
+//! proves that the instructions are what the implementation builds for the intent, and writes the
+//! guards of its postconditions and the intent's part of the text to the intent scratch account. A
+//! program that acts for a signed text verifies the signature over that text itself. The program then
+//! runs the instructions in order, and signs only for its PDA. Last, `end_intent` evaluates the
+//! guards and closes the scratch account. The bunker and SDP's ring program both run intents so.
 //!
-//! The accounts are the check's, in its order: six fixed accounts, the snapshot account and the
-//! System program when the check writes the guards there, then the accounts that the
-//! instructions name by index, then any account that only the registry reads. The check's data is
-//! the registry instruction's data as it is, and the instructions are its last argument.
+//! The accounts are the check's, in its order: eight fixed accounts, which end with the scratch
+//! account and the System program, then the accounts that the instructions name by index, then any
+//! account that only the registry reads. The check's data is the registry instruction's data as it
+//! is, without the output policy, which the program adds.
 //!
 //! A program gets an [`InnerIntent`] only from [`InnerIntent::as_pda`], which applies the payer
 //! rule and the program's [`SignedTextPolicy`]. It runs the instructions only from a
-//! [`CheckedIntent`], which only a registry check returns. A key other than the PDA signs the span only
-//! when it names a [`FreshAccount`], so a relayer's signature never reaches it. A rent payer funds an
-//! account only by signing, so only the PDA or a new account pays the span's rent.
+//! [`BegunIntent`], which only [`InnerIntent::begin`] returns. A key other than the PDA signs the span
+//! only when it names a [`FreshAccount`], so a relayer's signature never reaches it. A rent payer
+//! funds an account only by signing, so only the PDA or a new account pays the span's rent.
 
 #![no_std]
 
@@ -30,7 +31,7 @@ use pinocchio::Address;
 
 pub use error::InnerError;
 pub use fresh::FreshAccount;
-pub use intent::{CheckedDigest, CheckedIntent, CheckedText, InnerIntent, OutputPolicy, OwnerSigned, PdaRentAllowance};
+pub use intent::{BegunIntent, InnerIntent, OutputPolicy, PdaRentAllowance};
 pub use recent::{slot_hash, SLOT_HASHES};
 pub use signer::{PdaSigner, RentPolicy, SignedTextPolicy};
 

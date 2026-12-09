@@ -1,5 +1,5 @@
-//! `verify_intent` for static recipes: the planner plans with `verifyIntent` off, the test puts
-//! `verify_intent` first, and the transaction lands only when the instructions are the implementation's.
+//! `begin_intent` for static recipes: the planner plans with `verifyIntent` off, the test puts
+//! `begin_intent` first, and the transaction lands only when the instructions are the implementation's.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -13,7 +13,7 @@ use crate::intents::{around, built_count, publish_transfer, system_transfer, ung
 use crate::svm::{funded, send_plan, svm, units_consumed, Failure, SOL};
 use crate::token::{associated_token_account, set_mint, set_token_account, token_amount};
 
-/// The options of the intent that the planner takes, and of the one in `verify_intent`.
+/// The options of the intent that the planner takes, and of the one in `begin_intent`.
 const PLANNED: &str = r#"{ "assertions": false, "verifyIntent": false }"#;
 const VERIFIED: &str = r#"{ "assertions": false }"#;
 
@@ -52,7 +52,7 @@ fn intent(implementation: &str, wallets: &Wallets, mint: &Address, amount: u64, 
     )
 }
 
-/// The plan of the intent, and `verify_intent` for the same intent with the check on.
+/// The plan of the intent, and `begin_intent` for the same intent with the check on.
 struct Verified {
     plan: Plan,
     verify: sdp_intents_planner::Instruction,
@@ -137,7 +137,7 @@ fn refuses_a_span_that_runs_past_the_transaction() {
     assert!(failed.is(RegistryError::SpanPastEnd), "{failed}");
 }
 
-/// A second `verify_intent` right after the first is in the first one's span.
+/// A second `begin_intent` right after the first is in the first one's span.
 #[test]
 fn refuses_a_registry_instruction_in_the_span() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER, true).unwrap();
@@ -165,7 +165,7 @@ fn refuses_an_unapproved_implementation() {
     assert!(setup.published.compile(&to, &setup.wallets.fee_payer.pubkey()).is_err());
 }
 
-/// The text names the implementation version but not the interface version, so `verify_intent`
+/// The text names the implementation version but not the interface version, so `begin_intent`
 /// takes only the interface version that the implementation's range resolves to under the head.
 #[test]
 fn refuses_an_interface_version_other_than_the_one_under_the_head() {
@@ -284,7 +284,7 @@ fn refuses_an_spl_token_transfer_with_other_decimals() {
 
 /// The receiver signs a transfer outside the span, so its key signs in the span too, where the
 /// implementation names it readonly. No postcondition of the intent bounds what that key
-/// authorizes, so `verify_intent` refuses the raised signature (F1).
+/// authorizes, so `begin_intent` refuses the raised signature (F1).
 #[test]
 fn refuses_a_signature_that_an_instruction_outside_the_span_raises() {
     let mut setup = setup(definitions::SPL_TOKEN_TRANSFER, true).unwrap();

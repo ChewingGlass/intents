@@ -107,7 +107,12 @@ pub fn build_one(
         | RecipeKind::RemoteOutputs => return Err(Refusal::NotBuildable.into()),
     };
 
-    Ok(Built::Segment(parts.segment(&recipe, intent, versions.addresses, payer)?))
+    // The registry renders the intent's part of the text, which reads these accounts.
+    let values =
+        sdp_intents_render::Values { outputs: &parts.outputs, ..sdp_intents_render::Values::new(&recipe, chain) };
+    let message_accounts = values.message_accounts().map_err(|_| Refusal::BadIntent)?;
+
+    Ok(Built::Segment(parts.segment(&recipe, intent, versions.addresses, payer, message_accounts)?))
 }
 
 // The recipe nearly fills a 4 KB frame, so each kind's parts build in a frame of their own.
@@ -175,7 +180,7 @@ struct SegmentParts {
 }
 
 impl SegmentParts {
-    /// The segment, with the guarded accounts that `check_intent` derives when the intent keeps its
+    /// The segment, with the guarded accounts that `begin_inner_intent` derives when the intent keeps its
     /// assertions on.
     #[inline(never)]
     #[allow(
@@ -188,6 +193,7 @@ impl SegmentParts {
         intent: &[u8],
         versions: [Address; 2],
         payer: &Address,
+        message_accounts: Vec<Address>,
     ) -> Result<Box<CheckedSegment>, Refusal> {
         let named = self.instructions.iter().flat_map(|instruction| &instruction.accounts);
         let options = recipe.intent().options().map_err(|_| Refusal::BadIntent)?;
@@ -219,6 +225,7 @@ impl SegmentParts {
             asserted: options.assertions,
             builder: self.builder,
             instructions: self.instructions,
+            message_accounts,
         }))
     }
 }

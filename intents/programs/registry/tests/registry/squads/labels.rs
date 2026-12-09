@@ -2,7 +2,7 @@
 
 use anchor_lang::Address;
 use anchor_v2_testing::{Keypair, Signer};
-use registry::RegistryError;
+use bunker::BunkerError;
 use sdp_intents_planner::{IntentDocuments, Plan, PlanRequest};
 use sdp_intents_registry_client as registry_client;
 use sdp_intents_spec::labels::{KindV1, LabelV1, LabelsHeaderV1, LABELS_DISCRIMINATOR};
@@ -153,7 +153,7 @@ fn a_label_that_changes_after_signing_fails_closed() {
     write_book(&mut setup, &voter, &[(multisig, "Our multisig")]).unwrap();
 
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
 }
 
 /// `open` labels the vault `my vault` in its own book, so the owner's first send reads so with no

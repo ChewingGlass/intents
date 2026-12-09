@@ -1,5 +1,5 @@
-//! `verify_intent` for a program recipe: the test builder asks for one account in its first round,
-//! so the plan takes two builder simulations. `verify_intent` passes that account, calls the
+//! `begin_intent` for a program recipe: the test builder asks for one account in its first round,
+//! so the plan takes two builder simulations. `begin_intent` passes that account, calls the
 //! builder in hashed mode, and compares the hash with the transaction's instructions.
 
 use anchor_v2_testing::{Keypair, Signer};
@@ -47,12 +47,12 @@ fn setup() -> Result<Setup, Failure> {
     Ok(Setup { svm, published, fee_payer, from, to: Keypair::new() })
 }
 
-/// The two-round plan, and `verify_intent` with the account of the last round when `extra` is set.
+/// The two-round plan, and `begin_intent` with the account of the last round when `extra` is set.
 fn plan_and_verify(setup: &Setup, amount: u64, extra: bool) -> Result<Plan, Failure> {
     plan_and_verify_with_roles(setup, amount, extra, None)
 }
 
-/// `plan_and_verify`, with `roles` in place of the builder's roles in `verify_intent` when set.
+/// `plan_and_verify`, with `roles` in place of the builder's roles in `begin_intent` when set.
 fn plan_and_verify_with_roles(setup: &Setup, amount: u64, extra: bool, roles: Option<&[u8]>) -> Result<Plan, Failure> {
     let planned = setup.published.compile(
         &intent(setup, amount, r#"{ "assertions": false, "verifyIntent": false }"#),

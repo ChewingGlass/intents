@@ -1,6 +1,6 @@
 //! The segments of a stored message (`DESIGN.md`, 4.7.1). A message is bare, with no check of this
 //! program, or covered: each instruction is a `verify_intent_v1` at the position that its data
-//! names, one of the instructions of the check before it, or the registry's `assert_intent` after
+//! names, one of the instructions of the check before it, or the registry's `end_intent` after
 //! them when the check says so. No instruction of a segment is this program's or names the binding
 //! signer, which only a check takes.
 
@@ -8,7 +8,7 @@ use alloc::vec::Vec;
 use core::ops::Range;
 
 use sdp_intents_spec::AccountRole;
-use sdp_intents_spec::{Address, ASSERT_INTENT, REGISTRY_PROGRAM};
+use sdp_intents_spec::{Address, END_INTENT, REGISTRY_PROGRAM};
 use squads_builder_layout::{ExpandedCheck, StoredCheck, StoredSegment};
 
 use crate::message::{LoadedInstruction, StatedSpan};
@@ -21,7 +21,7 @@ pub enum Coverage {
 }
 
 /// A check's position, the positions of the instructions that it checks, and the position of the
-/// `assert_intent` after them.
+/// `end_intent` after them.
 pub struct Segment {
     pub check: usize,
     pub span: Range<usize>,
@@ -70,7 +70,7 @@ pub fn coverage(instructions: &[LoadedInstruction<'_>], binding: Option<&Address
         }
 
         let assert = span.end;
-        if !instructions.get(assert).is_some_and(is_assert_intent) {
+        if !instructions.get(assert).is_some_and(is_end_intent) {
             return Err(Refusal::Uncovered);
         }
 
@@ -81,9 +81,9 @@ pub fn coverage(instructions: &[LoadedInstruction<'_>], binding: Option<&Address
     Ok(Coverage::Checked(segments))
 }
 
-/// The registry's `assert_intent`. `verify_intent_v1` checks the accounts that it names.
-fn is_assert_intent(instruction: &LoadedInstruction<'_>) -> bool {
-    instruction.program == REGISTRY_PROGRAM && instruction.data == ASSERT_INTENT
+/// The registry's `end_intent`. `verify_intent_v1` checks the accounts that it names.
+fn is_end_intent(instruction: &LoadedInstruction<'_>) -> bool {
+    instruction.program == REGISTRY_PROGRAM && instruction.data == END_INTENT
 }
 
 /// Each segment's check, expanded once, for what a vote says and for the intent output that a

@@ -1,10 +1,10 @@
-//! Plans that the planner builds with `verify_intent` in each segment, sent as the planner returns
+//! Plans that the planner builds with `begin_intent` in each segment, sent as the planner returns
 //! them.
 
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_planner::Plan;
-use sdp_intents_program_testing::{definitions, prepare, prepare_intents, Documents};
+use sdp_intents_program_testing::{definitions, endpoints, prepare, prepare_intents, Documents};
 
 use crate::intents::{builder_roles, publish_transfer, unguarded, Published};
 use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
@@ -26,7 +26,7 @@ fn wallets(svm: &mut LiteSVM) -> Result<Wallets, Failure> {
     Ok(Wallets { fee_payer: funded(svm, SOL)?, from: funded(svm, 10 * SOL)?, to: Keypair::new() })
 }
 
-/// A transfer of `amount` lamports from `from` to `to`, with `verify_intent` on.
+/// A transfer of `amount` lamports from `from` to `to`, with `begin_intent` on.
 fn intent(implementation: &str, wallets: &Wallets, amount: u64) -> String {
     format!(
         r#"{{
@@ -61,11 +61,11 @@ fn the_planner_builds_the_verify_intent_of_a_client() {
     let plan = prepare(&svm, &documents).unwrap();
     let by_hand = published.verify_instruction(&svm, &documents, &[], &[], unguarded(&svm, 1, NO_RENT)).unwrap();
 
-    assert_eq!(verify_at(&plan, 0).unwrap(), &by_hand);
+    assert_eq!(endpoints::instruction(verify_at(&plan, 0).unwrap()), by_hand);
     assert_eq!(plan.intents[0].span, 1..2);
 }
 
-/// Each `verify_intent` covers the one transfer after it, so the second `verify_intent` is outside
+/// Each `begin_intent` covers the one transfer after it, so the second `begin_intent` is outside
 /// the first one's span.
 #[test]
 fn verifies_a_plan_of_two_intents() {
@@ -113,7 +113,7 @@ fn verifies_a_builder_that_the_planner_planned() {
             unguarded(&svm, 1, NO_RENT),
         )
         .unwrap();
-    assert_eq!(verify_at(&plan, 0).unwrap(), &by_hand);
+    assert_eq!(endpoints::instruction(verify_at(&plan, 0).unwrap()), by_hand);
 
     send_plan(&mut svm, &plan, &[&wallets.fee_payer, &wallets.from]).unwrap();
 
@@ -141,7 +141,7 @@ fn verifies_a_builder_that_names_the_rent_payer() {
 }
 
 /// The receiver's token account exists, so the idempotent create creates nothing. The planner and
-/// `verify_intent` both accept it.
+/// `begin_intent` both accept it.
 #[test]
 fn verifies_an_spl_transfer_to_an_existing_token_account() {
     let mut svm = svm().unwrap();

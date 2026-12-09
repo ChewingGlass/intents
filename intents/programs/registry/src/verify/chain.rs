@@ -8,7 +8,7 @@ use pinocchio::account::Ref;
 use sdp_intents_engine::{AccountData, Chain};
 
 /// The accounts after the fixed ones, with a shared borrow of the data of each. Nothing in
-/// `verify_intent` writes an account, and a readonly CPI accepts a shared borrow.
+/// `begin_intent` writes an account, and a readonly CPI accepts a shared borrow.
 pub struct PassedAccounts<'a> {
     pub views: &'a [AccountView],
     data: Vec<Ref<'a, [u8]>>,

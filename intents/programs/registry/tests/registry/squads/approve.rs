@@ -1,6 +1,7 @@
 //! `chewing.glass/squads.v4.approve`: a keypair or a bunker votes for the stored transfer.
 
 use anchor_v2_testing::{Keypair, Signer};
+use bunker::BunkerError;
 use registry::RegistryError;
 use sdp_intents_planner::PlanError;
 use sdp_intents_program_testing::prepare_witnessed;
@@ -36,7 +37,7 @@ fn the_planner_refuses_a_witness_that_the_transaction_does_not_hold() {
     assert!(matches!(refused, Err(PlanError::WitnessDiffers)), "{refused:?}");
 }
 
-/// The witness that `verify_intent` carries sends 2 SOL in its intent and its instructions, so it
+/// The witness that `begin_intent` carries sends 2 SOL in its intent and its instructions, so it
 /// builds, and its message form differs from the stored transaction's.
 #[test]
 fn verify_intent_refuses_a_witness_that_the_transaction_does_not_hold() {
@@ -100,7 +101,7 @@ fn a_bunker_refuses_a_text_that_already_ran() {
 
     let execute = BunkerCall { instructions: call.instructions.last().cloned().into_iter().collect(), ..call.clone() };
     let replayed = send_signed(&mut setup, &owner, &relayer, &execute, &call.text.clone()).unwrap_err();
-    assert!(replayed.is(bunker::BunkerError::StaleNonce), "{replayed}");
+    assert!(replayed.is(BunkerError::StaleNonce), "{replayed}");
 }
 
 /// A message fails at its expiry, regardless of its signature.
@@ -116,7 +117,7 @@ fn a_bunker_refuses_an_expired_message() {
     setup.svm.set_sysvar(&clock);
 
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
-    assert!(failed.is(bunker::BunkerError::InvalidWindow), "{failed}");
+    assert!(failed.is(BunkerError::InvalidWindow), "{failed}");
     assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }
 
@@ -131,7 +132,7 @@ fn a_bunker_refuses_a_changed_valid_from_time() {
     assert_ne!(other, call.text);
 
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
 }
 
 /// The bunker refuses a valid signature of the text by a key other than its owner's.
@@ -143,11 +144,11 @@ fn a_bunker_refuses_another_keys_signature() {
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
 
     let failed = send_signed(&mut setup, &Keypair::new(), &relayer, &call, &call.text.clone()).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
     assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }
 
-/// Display metadata does not change the canonical message that the registry verifies.
+/// Display metadata does not change the canonical message that the bunker verifies.
 #[test]
 fn display_metadata_cannot_change_the_authorized_message() {
     let owner = Keypair::new();
@@ -180,7 +181,7 @@ fn a_bunker_refuses_a_text_that_names_another_transaction() {
     assert_ne!(other, call.text);
 
     let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
-    assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+    assert!(failed.is(BunkerError::WrongSignature), "{failed}");
     assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
 }
 
@@ -203,7 +204,7 @@ fn a_bunker_signature_binds_the_implementation_checks_and_network() {
         let other = call.text.replacen(original, &altered, 1);
         assert_ne!(other, call.text);
         let failed = send_signed(&mut setup, &owner, &relayer, &call, &other).unwrap_err();
-        assert!(failed.is(RegistryError::WrongAuthorization), "{failed}");
+        assert!(failed.is(BunkerError::WrongSignature), "{failed}");
         assert_ne!(proposal_status(&setup, TRANSACTION_INDEX), Some(APPROVED));
     }
 }

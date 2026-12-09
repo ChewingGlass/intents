@@ -1,7 +1,8 @@
 //! `verify_intent_v1`: the check that a vault transaction stores before each segment of an intent's
 //! instructions (`DESIGN.md`, 4.7.1). Squads runs it as the vault, as a sibling of the segment. It
 //! reads the stored message from the executing transaction's account, and calls the registry's
-//! `check_intent` with the segment's instructions as data, so the registry stays the only verifier.
+//! `begin_inner_intent` with the segment's instructions as data, so the registry stays the only
+//! verifier.
 //!
 //! Only Squads signs for the transaction's ephemeral signers, and only while it executes that
 //! transaction. So the binding signer proves that the account that the check reads is the
@@ -9,12 +10,12 @@
 //!
 //! Anyone can send lamports to an ephemeral signer before the transaction runs. A program that
 //! creates an account there then fails, and the registry refuses a binding signer that holds
-//! lamports as the snapshot. So the first check moves those lamports to the vault. Squads signs for
+//! lamports as the scratch account. So the first check moves those lamports to the vault. Squads signs for
 //! each ephemeral signer while it executes the transaction, and only the vault gains.
 //!
-//! When the intent keeps its assertions, `check_intent` writes the guards to the binding signer,
+//! `begin_inner_intent` writes the guards to the binding signer as the intent scratch account,
 //! which the vault funds and which Squads signs for only while it runs this transaction, and the
-//! registry's `assert_intent` after the segment evaluates them. The check requires that
+//! registry's `end_intent` after the segment evaluates them. The check requires that
 //! instruction, so a stored intent's guarantees hold whenever Squads executes it.
 //!
 //! The check verifies the intent that a vote binds (`squads_builder_layout::BoundIntent`). A flow's
@@ -22,9 +23,10 @@
 //! must hold a flow.
 //!
 //! The accounts are the transaction, the binding signer, the registry, the stored message's lookup
-//! tables, a stated flow's implementation version, then the accounts of `check_intent`: the vault as
-//! both payers, the two indexes, the two versions, the binding signer as the snapshot, the System
-//! program, the chain, the guarded accounts, and every other account that the segment names.
+//! tables, a stated flow's implementation version, then the accounts of `begin_inner_intent`: the
+//! vault as both payers, the two indexes, the two versions, the binding signer as the scratch
+//! account, the System program, the chain, the guarded accounts, and every other account that the
+//! segment or its text names.
 
 use alloc::vec::Vec;
 
@@ -48,13 +50,16 @@ use crate::squads::{EphemeralSigners, VaultTransaction, REGISTRY, SQUADS};
 const SYSTEM_PROGRAM: Address = Address::new_from_array([0; 32]);
 const SYSTEM_SPEC: SpecAddress = SpecAddress([0; 32]);
 const TRANSFER: u32 = 2;
-/// The vault as the fee payer and the rent payer, the two indexes, the two versions, the vault's
-/// snapshot, and the System program.
-const CHECK_FIXED_ACCOUNTS: usize = 8;
-/// The snapshot, the binding signer.
-const SNAPSHOT: usize = 6;
-/// The Anchor discriminator of the registry's `check_intent`.
-const CHECK_INTENT: [u8; 8] = [144, 135, 86, 67, 86, 27, 82, 192];
+/// The vault as the fee payer and the rent payer, the two indexes, the two versions, the scratch
+/// account, and the System program.
+const CHECK_FIXED_ACCOUNTS: usize = sdp_intents_spec::verify_args::INNER_FIXED_ACCOUNTS;
+/// The scratch account, the binding signer.
+const SCRATCH: usize = 6;
+/// The Anchor discriminator of the registry's `begin_inner_intent`.
+const BEGIN_INNER_INTENT: [u8; 8] = [211, 254, 226, 7, 227, 103, 172, 233];
+/// The registry's `UncheckedOutputs::Allowed`: a stored intent's witness may match an intent output
+/// that nothing checks, as a proposal's text shows it.
+const UNCHECKED_OUTPUTS_ALLOWED: u8 = 0;
 
 #[derive(Accounts)]
 pub struct VerifyIntentV1 {
@@ -116,11 +121,11 @@ pub(crate) fn handler(ctx: &mut Context<VerifyIntentV1>, args: VerifyIntentV1Arg
         sweep(&ephemeral_signers, &vault, &remaining)?;
     }
 
-    let snapshot = checked.accounts.get(SNAPSHOT).ok_or(VerifyError::WrongAccount)?;
+    let scratch = checked.accounts.get(SCRATCH).ok_or(VerifyError::WrongAccount)?;
     require!(args.asserted, VerifyError::Uncovered);
-    require!(snapshot.address().as_array() == &binding.0, VerifyError::WrongAccount);
-    let assert = instructions.get(segment.assert).ok_or(VerifyError::Uncovered)?;
-    require!(asserts(assert, &vault, snapshot), VerifyError::WrongAccount);
+    require!(scratch.address().as_array() == &binding.0, VerifyError::WrongAccount);
+    let end = instructions.get(segment.assert).ok_or(VerifyError::Uncovered)?;
+    require!(ends(end, &vault, scratch), VerifyError::WrongAccount);
 
     let built = instructions.get(segment.span.clone()).ok_or(VerifyError::Uncovered)?;
     let passed = checked.accounts.get(CHECK_FIXED_ACCOUNTS..).ok_or(VerifyError::WrongAccount)?;
@@ -157,7 +162,7 @@ fn transfer(from: &AccountView, to: &AccountView, system: &AccountView, lamports
     invoke_with_slice(&instruction, &[from, to, system])
 }
 
-/// The intent that the registry checks, and the accounts of `check_intent`.
+/// The intent that the registry checks, and the accounts of `begin_inner_intent`.
 struct CheckedIntent<'a> {
     intent: Vec<u8>,
     accounts: &'a [AccountView],
@@ -165,7 +170,7 @@ struct CheckedIntent<'a> {
 
 impl<'a> CheckedIntent<'a> {
     /// A flow's step names the flow's implementation version before the accounts of
-    /// `check_intent`, and derives its intent from the flow's.
+    /// `begin_inner_intent`, and derives its intent from the flow's.
     fn of(bound: BoundIntent<'_>, accounts: &'a [AccountView]) -> Result<Self> {
         let (flow_intent, position, step) = match bound {
             BoundIntent::Whole(intent) => return Ok(Self { intent: intent.to_vec(), accounts }),
@@ -215,7 +220,7 @@ struct Segment<'s, 'd> {
 }
 
 impl Segment<'_, '_> {
-    /// The instructions in `check_intent`'s indexed layout, each account an index into `passed` and
+    /// The instructions in `begin_inner_intent`'s indexed layout, each account an index into `passed` and
     /// each role the builder's, once each role in the message holds the builder's.
     fn indexed(&self, passed: &[AccountView]) -> Result<Vec<u8>> {
         let stated = self.stated_roles()?;
@@ -272,16 +277,16 @@ impl Segment<'_, '_> {
     }
 }
 
-/// Whether the stored `assert_intent` returns the snapshot's rent to the vault and evaluates the
-/// snapshot that `check_intent` writes.
-fn asserts(assert: &LoadedInstruction<'_>, vault: &SpecAddress, snapshot: &AccountView) -> bool {
-    let [payer, named, ..] = assert.accounts.as_slice() else { return false };
+/// Whether the stored `end_intent` returns the scratch account's rent to the vault and evaluates the
+/// guards that `begin_inner_intent` writes there.
+fn ends(end: &LoadedInstruction<'_>, vault: &SpecAddress, scratch: &AccountView) -> bool {
+    let [payer, named, ..] = end.accounts.as_slice() else { return false };
 
-    payer.address == *vault && named.address.0 == snapshot.address().to_bytes()
+    payer.address == *vault && named.address.0 == scratch.address().to_bytes()
 }
 
-/// `check_intent`'s data: the stored check's fields, its layout, and the indexed instructions. A
-/// stored intent has no witnesses and no labels.
+/// `begin_inner_intent`'s data: the stored check's fields, its layout, the indexed instructions,
+/// and the output policy. A stored intent has no witnesses and no labels.
 fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Result<Vec<u8>> {
     let vec = |bytes: &[u8]| -> Result<Vec<u8>> {
         let len = u32::try_from(bytes.len()).map_err(|_| VerifyError::BadData)?;
@@ -292,7 +297,7 @@ fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Res
     let counts = [args.guarded, args.built, u8::from(args.asserted)];
 
     Ok([
-        &CHECK_INTENT[..],
+        &BEGIN_INNER_INTENT[..],
         &vec(intent)?,
         &vec(args.outputs)?,
         &vec(args.bumps)?,
@@ -304,6 +309,7 @@ fn check_data(args: &StoredCheck<'_>, intent: &[u8], instructions: &[u8]) -> Res
         &vec(instructions)?,
         &vec(&[])?,
         &[0],
+        &[UNCHECKED_OUTPUTS_ALLOWED],
     ]
     .concat())
 }

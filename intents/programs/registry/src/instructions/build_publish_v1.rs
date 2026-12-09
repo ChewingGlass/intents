@@ -2,7 +2,7 @@
 //! version. A writer fills the buffer first, over several transactions, and the registry checks no
 //! authority there, so only the publish is an intent. The builder reads the document from the buffer,
 //! so the message names its id and its SHA-256. A change to the buffer after the plan changes the
-//! outputs, and `verify_intent` then refuses.
+//! outputs, and `begin_intent` then refuses.
 //!
 //! When the document has no index, the build creates one whose authorities are the organization
 //! authority, which must then sign. The head does not move, and the message says which version stays

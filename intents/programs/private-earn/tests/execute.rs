@@ -10,16 +10,15 @@ use anchor_v2_testing::{Keypair, Signer};
 use common::{discriminator, pda, vec_bytes, Refused, TestRing, Tested};
 use private_earn::{execute_hash, BUFFER_SEED, RING_AUTH_SEED};
 use sdp_intents_inner_intent::{InnerError, REGISTRY};
-use sdp_intents_spec::verify_args::SnapshotPlace;
 
 const PROGRAM: &[u8] = include_bytes!("../../target/deploy/private_earn.so");
 
-/// The data of a registry check named `name`, with no instructions, and labels from `book` with no
-/// hints.
-fn check_data(name: &str, book: Option<[u8; 32]>) -> Tested<Vec<u8>> {
+/// The data of the registry's `begin_inner_intent`, with no instructions, and labels from `book`
+/// with no hints.
+fn check_data(book: Option<[u8; 32]>) -> Tested<Vec<u8>> {
     let empty_vec = 0u32.to_le_bytes();
     let rent_cap = [0; 8];
-    let layout_counts = [0, 0, SnapshotPlace::Off.byte()];
+    let layout_counts = [0, 0, u8::from(false)];
     let expires_at = u64::MAX.to_le_bytes();
     let chain_len = [0];
     let labels = match book {
@@ -28,7 +27,7 @@ fn check_data(name: &str, book: Option<[u8; 32]>) -> Tested<Vec<u8>> {
     };
 
     Ok([
-        &discriminator(name)[..],
+        &discriminator("begin_inner_intent")[..],
         &empty_vec,
         &empty_vec,
         &empty_vec,
@@ -57,7 +56,7 @@ fn spend(call_hash: &[u8; 32]) -> Vec<u8> {
         .concat()
 }
 
-/// The check's six fixed accounts, with `rent_payer` second.
+/// The check's first six accounts, with `rent_payer` second.
 fn inner_accounts(fee_payer: &Keypair, rent_payer: &Address) -> Vec<AccountMeta> {
     let fixed =
         [*rent_payer, Address::new_unique(), Address::new_unique(), Address::new_unique(), Address::new_unique()];
@@ -89,7 +88,7 @@ fn refused(sent: Result<u64, Refused>) -> Tested<Refused> {
 fn execute_refuses_the_buffer_as_rent_payer() -> Tested {
     let mut ring = TestRing::new(PROGRAM)?;
     let fee_payer = ring.funded()?;
-    let check = check_data("check_intent", None)?;
+    let check = check_data(None)?;
     let inner = inner_accounts(&fee_payer, &pda(BUFFER_SEED));
 
     let failed = refused(ring.send_signed(execute(&check, inner)?, &[&fee_payer]))?;
@@ -144,7 +143,7 @@ mod private {
     fn execute_private_refuses_any_book() -> Tested {
         let mut ring = TestRing::new(PROGRAM)?;
         let fee_payer = ring.funded()?;
-        let check = check_data("check_intent_message", Some([8; 32]))?;
+        let check = check_data(Some([8; 32]))?;
         let inner = inner_accounts(&fee_payer, &fee_payer.pubkey());
 
         let instruction = execute_private(&mut ring, &check, inner)?;
@@ -158,7 +157,7 @@ mod private {
     fn execute_private_refuses_the_buffer_as_rent_payer() -> Tested {
         let mut ring = TestRing::new(PROGRAM)?;
         let fee_payer = ring.funded()?;
-        let check = check_data("check_intent_message", None)?;
+        let check = check_data(None)?;
         let inner = inner_accounts(&fee_payer, &pda(BUFFER_SEED));
 
         let instruction = execute_private(&mut ring, &check, inner)?;

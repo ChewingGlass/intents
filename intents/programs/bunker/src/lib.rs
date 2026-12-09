@@ -1,5 +1,6 @@
 //! The owner signs readable intent text. The vault PDA holds the funds.
-//! Compact execution asks the registry to reconstruct that text and verify the signature.
+//! `execute` asks the registry to check the intent and render its part of the text into the intent
+//! scratch account. The bunker then verifies the owner's signature over that part and the suffix.
 //! The signed suffix binds a lane's nonce, validity window, rent cap, and optional relay payment.
 //! Texts on different lanes land in any order. A signed cancel stops one lane's texts or all of them.
 //! A text that changes the vault's own book moves every lane, because a text prints the book's labels.
@@ -19,11 +20,12 @@ mod instructions;
 mod own_book;
 mod owner_signature;
 mod policy;
+#[cfg(kani)]
+mod proofs;
 mod scope_check;
 mod state;
 
 pub use error::BunkerError;
-pub use fee::RelayFeeArgs;
 pub use instructions::*;
 pub use owner_signature::OwnerSignatureArgs;
 /// The refusals of the intent that the vault runs, from 7000.
@@ -63,11 +65,7 @@ pub mod bunker {
         RegisterWallet::handler(ctx)
     }
 
-    pub fn execute_compact(ctx: &mut Context<ExecuteCompact>, args: CompactExecuteArgs<'_>) -> Result<()> {
-        ExecuteCompact::handler(ctx, &args)
-    }
-
-    pub fn execute_compact_with_fee(ctx: &mut Context<ExecuteCompactWithFee>, args: CompactPaidArgs<'_>) -> Result<()> {
-        ExecuteCompactWithFee::handler(ctx, &args)
+    pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
+        Execute::handler(ctx, &args)
     }
 }

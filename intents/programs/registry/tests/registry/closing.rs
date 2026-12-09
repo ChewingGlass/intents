@@ -71,7 +71,7 @@ fn lamports(svm: &LiteSVM, address: &Address) -> u64 {
 }
 
 /// The burn takes the whole balance, which the plan reads, and the close returns the account's
-/// rent to the owner. `assert_intent` checks that the account holds no lamports after the span, and
+/// rent to the owner. `end_intent` checks that the account holds no lamports after the span, and
 /// the owner's lamport guard counts the rent back.
 #[test]
 fn a_close_burns_the_whole_balance_and_returns_the_rent() {

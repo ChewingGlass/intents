@@ -318,7 +318,7 @@ fn the_authority_upgrades_a_program_to_the_executable_that_the_message_names() {
 }
 
 /// The release flow's two steps fit one transaction, so one plan holds both, each with its own
-/// `verify_intent`, and the message names both hashes.
+/// `begin_intent`, and the message names both hashes.
 #[test]
 fn one_transaction_runs_both_steps_of_a_release() {
     let mut setup = setup().unwrap();

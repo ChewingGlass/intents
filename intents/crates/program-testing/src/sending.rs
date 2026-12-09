@@ -62,6 +62,7 @@ pub fn send_instructions(
 
 /// The size of `transaction` as a signed v1 transaction.
 pub fn v1_size(transaction: &Transaction) -> Result<usize, String> {
+    let transaction = &crate::endpoints::current(transaction);
     let message = WireMessage::compile(transaction, solana_hash::Hash::default(), MessageVersion::V1, &[])
         .map_err(|error| error.to_string())?;
 
@@ -72,6 +73,7 @@ pub fn v1_size(transaction: &Transaction) -> Result<usize, String> {
 
 /// LiteSVM runs a transaction of any size, so each send checks the limit that a cluster applies.
 fn check_v1_size(transaction: &Transaction) -> Result<(), SendError> {
+    let transaction = &crate::endpoints::current(transaction);
     let message = WireMessage::compile(transaction, solana_hash::Hash::default(), MessageVersion::V1, &[])
         .map_err(|error| SendError::TooLarge(error.to_string()))?;
 

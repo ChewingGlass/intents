@@ -1,10 +1,10 @@
-//! `verify_intent`: proves in the transaction that its segment is what the implementation builds for the
-//! intent, guarded by its postconditions, so a signer needs only the transaction bytes. It writes the
-//! guards to the fee payer's snapshot, and `assert_intent` after the span evaluates them ([`guards`]).
-//! [`position`] gives where the segment is.
+//! `begin_intent`: proves in the transaction that its segment is what the implementation builds for
+//! the intent, guarded by its postconditions, so a signer needs only the transaction bytes. It writes
+//! the guards to the fee payer's intent scratch account, and `end_intent` after the span evaluates
+//! them ([`guards`]). [`position`] gives where the segment is.
 //!
 //! The accounts are the instructions sysvar, the fee payer, the rent payer, the two indexes, the
-//! two version accounts, the fee payer's snapshot, the System program, every account of the
+//! two version accounts, the fee payer's scratch account, the System program, every account of the
 //! implementation's account table in order, for a program
 //! recipe the accounts of the builder's last `MoreAccounts` round, then the guarded accounts, and
 //! for a flow's step, last, the flow's implementation version and its two indexes.
@@ -12,11 +12,11 @@
 //! The data is the intent in binary form, the builder's role of each account of its instructions
 //! for a program recipe, the interface's outputs, the bump of each program address of the implementation,
 //! the bumps of a builder's program addresses, and the [`SegmentLayout`]. A static recipe holds
-//! no roles, because `verify_intent` builds its instructions itself. A remote recipe holds the roles
+//! no roles, because `begin_intent` builds its instructions itself. A remote recipe holds the roles
 //! that its endpoint stated, and [`remote_recipe`] checks what holds for any instructions.
 //!
 //! The outputs and the counts of the layout are what a signer reads to render the message and to
-//! find the segment, so `verify_intent` refuses any that differ from what it derives. An intent
+//! find the segment, so `begin_intent` refuses any that differ from what it derives. An intent
 //! output also needs its witness ([`nested`]), whose accounts end the accounts.
 
 mod chain;
@@ -44,30 +44,20 @@ use sdp_intents_spec::wire::DocumentKind;
 use sdp_intents_spec::{AccountRole, Intent, IntentOptions, RecipeKind};
 
 use crate::error::RegistryError;
-use crate::instructions::{VerifyArgs, VerifyIntent};
-use crate::state::{snapshot, spec_address, version};
+use crate::instructions::{BeginIntent, BeginIntentArgs};
+use crate::state::scratch::{NewScratch, ScratchContents};
+use crate::state::{spec_address, version};
 use chain::PassedAccounts;
 use guards::SegmentGuards;
 use position::BuiltSpan;
 use roles::{CheckedRoles, SpanPayers};
 
 pub use check::*;
-pub use guards::{assert_guards, assert_intent};
+pub use guards::end_intent;
 pub use nested::UncheckedOutputs;
 
-/// Where a check's guards wait between the check and their evaluation, as
-/// `sdp_intents_spec::verify_args::SnapshotPlace` reads the byte. `Account` is the fee payer's
-/// snapshot, which `assert_intent` evaluates. `Returned` is the check's return data, which the
-/// calling program passes to `assert_guards`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
-pub enum GuardPlace {
-    Off,
-    Account,
-    Returned,
-}
-
-/// The rent cap, the counts of the accounts and the instructions of the segment, where its guards
-/// wait, and the expiry.
+/// The rent cap, the counts of the accounts and the instructions of the segment, whether its guards
+/// wait in the scratch account, and the expiry.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct SegmentLayout {
     /// The most that the rent payer spends on new accounts in the segment.
@@ -75,19 +65,19 @@ pub struct SegmentLayout {
     /// The guarded accounts, which end the accounts of the instruction.
     pub guarded_accounts: u8,
     pub built: u8,
-    /// Where the guards wait for `assert_intent`. `verify_intent` takes `Account` when the intent
-    /// keeps its assertions, and `Off` when it turns them off.
-    pub guards: GuardPlace,
-    /// The Unix time after which `verify_intent` refuses to run. The message shows it, so a signer
+    /// Whether the begin call writes guards that `end_intent` evaluates. It must be the intent's
+    /// `assertions` option.
+    pub asserted: bool,
+    /// The Unix time after which a begin call refuses to run. The message shows it, so a signer
     /// knows how long the signed transaction can land.
     pub expires_at: u64,
 }
 
-pub fn verify_intent(
-    accounts: &VerifyIntent,
-    snapshot_bump: u8,
+pub fn begin_intent(
+    accounts: &BeginIntent,
+    scratch_bump: u8,
     passed: &[AccountView],
-    args: VerifyArgs<'_>,
+    args: BeginIntentArgs<'_>,
 ) -> Result<()> {
     let witnesses = nested::Witnesses::split(passed, args.nested)?;
     let passed = witnesses.own;
@@ -143,9 +133,11 @@ pub fn verify_intent(
 
     // The System program writes the fee payer, which the implementation's table can hold.
     drop(chain);
-    let snapshot = snapshot::NewSnapshot::Pda { account: accounts.snapshot.account(), bump: snapshot_bump };
+    let scratch = NewScratch::Pda { account: accounts.scratch.account(), bump: scratch_bump };
 
-    guards.map_or(Ok(()), |guards| snapshot.write(accounts.fee_payer.account(), &guards))
+    guards.map_or(Ok(()), |guards| {
+        scratch.write(accounts.fee_payer.account(), &ScratchContents { guards: &guards, text: &[] })
+    })
 }
 
 /// What the end of a segment depends on besides its built instructions.
@@ -154,9 +146,9 @@ struct SegmentEnds<'v, 'a> {
     recipe: &'v Recipe<'a>,
     guarded: &'v [AccountView],
     layout: SegmentLayout,
-    /// The position after `verify_intent`, where the built instructions start.
+    /// The position after `begin_intent`, where the built instructions start.
     first: usize,
-    accounts: &'v VerifyIntent,
+    accounts: &'v BeginIntent,
 }
 
 impl SegmentEnds<'_, '_> {
@@ -164,7 +156,7 @@ impl SegmentEnds<'_, '_> {
         &self,
         sysvar: &SysvarInstructions,
         chain: &PassedAccounts<'_>,
-        args: &VerifyArgs<'_>,
+        args: &BeginIntentArgs<'_>,
         span_payers: SpanPayers<'_>,
         stated_build: &[u8],
     ) -> Result<Option<Vec<u8>>> {
@@ -216,20 +208,19 @@ impl SegmentEnds<'_, '_> {
         }
     }
 
-    /// The built span after `verify_intent`. `len` comes from the implementation or the builder,
+    /// The built span after `begin_intent`. `len` comes from the implementation or the builder,
     /// and the layout must state it.
     fn built(&self, sysvar: &SysvarInstructions, len: usize) -> Result<BuiltSpan> {
         require!(usize::from(self.layout.built) == len, RegistryError::WrongSegmentLayout);
-        let place = if self.options.assertions { GuardPlace::Account } else { GuardPlace::Off };
-        require!(self.layout.guards == place, RegistryError::WrongSegmentLayout);
+        require!(self.layout.asserted == self.options.assertions, RegistryError::WrongSegmentLayout);
 
-        let snapshot = self.options.assertions.then_some(self.accounts.snapshot.address());
+        let scratch = self.options.assertions.then_some(self.accounts.scratch.address());
 
-        BuiltSpan::new(sysvar, self.first, len, snapshot)
+        BuiltSpan::new(sysvar, self.first, len, scratch)
     }
 
-    /// The guards that `verify_intent` writes once it releases the accounts that it reads, after it
-    /// checks that `assert_intent` evaluates them. `None` when the intent turns assertions off.
+    /// The guards that `begin_intent` writes once it releases the accounts that it reads, after it
+    /// checks that `end_intent` evaluates them. `None` when the intent turns assertions off.
     fn end(
         &self,
         sysvar: &SysvarInstructions,
@@ -257,7 +248,7 @@ impl SegmentEnds<'_, '_> {
             guarded: self.guarded,
             rent_cap: self.layout.rent_cap,
         };
-        position::check_assert(sysvar, built.end, self.accounts.snapshot.address())?;
+        position::check_end(sysvar, built.end, self.accounts.scratch.address())?;
 
         guards.snapshot().map(Some)
     }
@@ -373,7 +364,7 @@ fn resolve(recipe: &mut Recipe<'_>, chain: &PassedAccounts<'_>) -> Result<()> {
 
 /// The engine's reason goes to the log, and the instruction fails with `RecipeRefused`.
 pub(crate) fn refused(error: EngineError) -> anchor_lang::Error {
-    msg!("verify_intent: {}", error);
+    msg!("begin_intent: {}", error);
 
     RegistryError::RecipeRefused.into()
 }

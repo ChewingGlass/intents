@@ -1,6 +1,6 @@
 //! The client's verifier on plans that the planner builds: it renders the message from the
 //! transaction and the registry, and lists the instructions that no segment holds. The layout that
-//! it reads is one that `verify_intent` refuses to lie about.
+//! it reads is one that `begin_intent` refuses to lie about.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -65,7 +65,7 @@ fn renders_the_message_of_a_plan_of_two_intents() {
     let verified_spans: Vec<_> = verified.intents.iter().map(|intent| intent.built.clone()).collect();
     let planned_spans: Vec<_> = plan.intents.iter().map(|intent| intent.span.clone()).collect();
     assert_eq!(verified_spans, planned_spans);
-    // Each SOL transfer's segment: `verify_intent`, the transfer, and `assert_intent`.
+    // Each SOL transfer's segment: `begin_intent`, the transfer, and `end_intent`.
     assert_eq!(verified.intents.iter().map(|intent| intent.verify).collect::<Vec<_>>(), [0, 3]);
     assert_eq!(verified.intents.last().map(|intent| intent.segment.end), Some(plan.transaction.instructions.len()));
     assert!(verified.unverified.is_empty());
@@ -148,7 +148,7 @@ fn refuses_documents_outside_the_registry() {
     assert!(matches!(refused, Err(VerifyError::NotAVersion(_))), "{refused:?}");
 }
 
-/// The verifier reads the counts of the layout and the outputs, so `verify_intent` refuses ones that
+/// The verifier reads the counts of the layout and the outputs, so `begin_intent` refuses ones that
 /// differ from what it derives.
 #[test]
 fn verify_intent_refuses_a_layout_or_outputs_that_lie() {
@@ -180,7 +180,7 @@ fn verify_intent_refuses_a_layout_or_outputs_that_lie() {
     send_plan(&mut setup.svm, &plan, &signers).unwrap();
 }
 
-/// The fee payer of every `verify_intent` must be the transaction's.
+/// The fee payer of every `begin_intent` must be the transaction's.
 #[test]
 fn refuses_a_transaction_that_another_fee_payer_pays() {
     let setup = setup().unwrap();
@@ -212,7 +212,7 @@ fn verify_intent_refuses_an_expired_intent() {
     assert!(failed.is(RegistryError::IntentExpired), "{failed}");
 }
 
-/// A flow's step names the flow in its message, and `verify_intent` refuses the step when its
+/// A flow's step names the flow in its message, and `begin_intent` refuses the step when its
 /// flow context names a step that the flow does not have, or a flow that is not approved (F7).
 #[test]
 fn verify_intent_checks_a_step_against_its_flow() {
@@ -249,7 +249,7 @@ fn verify_intent_checks_a_step_against_its_flow() {
     let verified = sdp_intents_program_testing::verify_known(&setup.svm, &plan.transaction, &known).unwrap();
     assert_eq!(verified.message, plan.message);
 
-    // `check_intent` takes no flow context, so a bunker cannot run a flow step. Before the refusal,
+    // `begin_inner_intent` takes no flow context, so a bunker cannot run a flow step. Before the refusal,
     // the call placed the guarded accounts one slot off, and the registry refused it after the
     // owner signed.
     use sdp_intents_check_call::check_call::{CheckCall, CheckInstruction};

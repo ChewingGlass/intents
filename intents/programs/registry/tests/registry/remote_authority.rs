@@ -2,7 +2,7 @@
 //! endpoint's answer sends the transfer that the message states, and then uses the same signature
 //! to mint with the sender's mint authority, to withdraw the sender's nonce account, to close the
 //! sender's empty token account, or to create the sender's associated token account and give it
-//! away. The guards refuse each one in `assert_intent`, so the planner's simulation fails.
+//! away. The guards refuse each one in `end_intent`, so the planner's simulation fails.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
@@ -209,7 +209,7 @@ impl Setup {
     }
 }
 
-/// The planner's simulation runs `assert_intent`, so a refused span names `PostconditionFailed`.
+/// The planner's simulation runs `end_intent`, so a refused span names `PostconditionFailed`.
 fn assert_refused(planned: Result<Plan, Failure>) {
     let refused = planned.err().unwrap_or_else(|| failure("the plan was not refused".into()));
     let failed = anchor_lang::Error::from(RegistryError::PostconditionFailed);

@@ -12,7 +12,7 @@ use crate::pool;
 
 pub const EXECUTE_ACTION: &[u8] = b"sdp-ring/execute/v1";
 
-/// SHA-256 of the domain, the count of the pool's accounts, the inner intent's `check_intent` data,
+/// SHA-256 of the domain, the count of the pool's accounts, the inner intent's `begin_inner_intent` data,
 /// then the addresses of the declared accounts and the inner intent's accounts. The pool's accounts
 /// are left out, because the proof binds them.
 pub fn execute_hash(pool_accounts: u8, check: &[u8], declared: &[&Address], inner: &[&Address]) -> [u8; 32] {
@@ -30,7 +30,7 @@ pub(crate) struct CallAccounts<'v> {
     pub inner: &'v [AccountView],
 }
 
-/// What a spend must name: its `check_intent` data and the call's declared accounts.
+/// What a spend must name: its `begin_inner_intent` data and the call's declared accounts.
 pub(crate) struct Call<'a> {
     pub pool_accounts: u8,
     pub check: &'a [u8],

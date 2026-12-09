@@ -1,18 +1,18 @@
 //! Squads' compact message of a proposal's instructions (`squads_builder_layout::squads_message`). Each
 //! intent of the proposal is one segment: its `verify_intent_v1`, then its instructions, then the
-//! registry's `assert_intent` when the intent keeps its assertions (`DESIGN.md`, 4.7.1).
+//! registry's `end_intent` when the intent keeps its assertions (`DESIGN.md`, 4.7.1).
 
 use alloc::vec::Vec;
 
 use sdp_intents_builder::stated::{BuiltInstruction, CheckedSegment};
 use sdp_intents_guards::{guarded_addresses, Meta};
-use sdp_intents_spec::{AccountRole, Address, ASSERT_INTENT, REGISTRY_PROGRAM};
+use sdp_intents_spec::{AccountRole, Address, END_INTENT, REGISTRY_PROGRAM};
 use squads_builder_layout::{squads_message_with_tables, LookupTable, SquadsMessageError, StoredCheck};
 
 use crate::refusal::Refusal;
 
 /// The accounts that every stored check names: the transaction, its binding signer, and the vault.
-/// The binding signer also holds the guard snapshot while a segment runs, because Squads signs for it
+/// The binding signer also holds the intent scratch account while a segment runs, because Squads signs for it
 /// only while it executes the transaction. The stored message's other signers are the new accounts,
 /// Squads' ephemeral signers 1, 2, and so on.
 pub struct StoredAccounts {
@@ -53,7 +53,7 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
         stored.push(stored_check(segment, at, proposal, position == 0)?);
         stored.extend(segment.instructions.iter().cloned());
 
-        stored.push(assert_intent(segment, &proposal.accounts));
+        stored.push(end_intent(segment, &proposal.accounts));
     }
 
     let accounts = &proposal.accounts;
@@ -75,7 +75,7 @@ pub fn compile(segments: &[CheckedSegment], proposal: &StoredProposal<'_>) -> Re
 
 /// Each segment's guarded accounts with the roles that Squads runs it with. Squads gives each
 /// account its role in the whole message, so an account that one segment writes is writable in
-/// every segment, and `check_intent` guards it there too. The vault pays, so its role is not raised.
+/// every segment, and `begin_inner_intent` guards it there too. The vault pays, so its role is not raised.
 pub fn guard_raised_writes(segments: &mut [CheckedSegment], vault: &Address) {
     let written: Vec<Address> = segments
         .iter()
@@ -131,14 +131,14 @@ fn stored_check(
     let own =
         [readonly(&accounts.transaction), (accounts.binding, AccountRole::ReadonlySigner), readonly(&REGISTRY_PROGRAM)];
     let payers = [(accounts.vault, AccountRole::WritableSigner), (accounts.vault, AccountRole::ReadonlySigner)];
-    let snapshot = [(accounts.binding, AccountRole::WritableSigner), readonly(&SYSTEM_PROGRAM)];
+    let scratch = [(accounts.binding, AccountRole::WritableSigner), readonly(&SYSTEM_PROGRAM)];
     let passed: Vec<(Address, AccountRole)> = own
         .into_iter()
         .chain(proposal.tables.iter().map(|table| readonly(&table.address)))
         .chain(flow.map(|flow| readonly(&flow.implementation)))
         .chain(payers)
         .chain(segment.indexes_and_versions.iter().map(readonly))
-        .chain(snapshot)
+        .chain(scratch)
         .chain(segment.chain.iter().chain(&segment.guarded).map(readonly))
         .chain(segment.others().iter().map(readonly))
         .collect();
@@ -152,9 +152,10 @@ fn stored_check(
     })
 }
 
-/// The registry's `assert_intent` after a segment: the vault takes the snapshot's rent back, and
-/// the guards read the guarded accounts. The vault comes first, so the guarded accounts leave it out.
-fn assert_intent(segment: &CheckedSegment, accounts: &StoredAccounts) -> BuiltInstruction {
+/// The registry's `end_intent` after a segment: the vault takes the scratch account's rent back,
+/// and the guards read the guarded accounts. The vault comes first, so the guarded accounts leave
+/// it out.
+fn end_intent(segment: &CheckedSegment, accounts: &StoredAccounts) -> BuiltInstruction {
     let fixed = [(accounts.vault, AccountRole::WritableSigner), (accounts.binding, AccountRole::WritableSigner)];
     let guarded = segment.guarded.iter().filter(|address| **address != accounts.vault);
     let guarded = guarded.map(|address| (*address, AccountRole::Readonly));
@@ -162,7 +163,7 @@ fn assert_intent(segment: &CheckedSegment, accounts: &StoredAccounts) -> BuiltIn
     BuiltInstruction {
         program: REGISTRY_PROGRAM,
         accounts: fixed.into_iter().chain(guarded).collect(),
-        data: ASSERT_INTENT.to_vec(),
+        data: END_INTENT.to_vec(),
     }
 }
 

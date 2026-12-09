@@ -1,12 +1,12 @@
-//! Plans with the default onchain checks: `verify_intent`, which writes the guards, and
-//! `assert_intent`, which evaluates them after the span.
+//! Plans with the default onchain checks: `begin_intent`, which writes the guards, and
+//! `end_intent`, which evaluates them after the span.
 
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
 use sdp_intents_planner::{Plan, VerifyError};
-use sdp_intents_program_testing::{definitions, prepare, prepare_intents, verify};
+use sdp_intents_program_testing::{definitions, endpoints, prepare, prepare_intents, verify};
 
 use crate::intents::{publish_transfer, spec_address, Published};
 use crate::svm::{failure, funded, send_plan, svm, units_consumed, Failure, SOL};
@@ -72,7 +72,7 @@ fn lamports(svm: &LiteSVM, address: &Address) -> Option<u64> {
     svm.get_account(address).map(|account| account.lamports)
 }
 
-/// The sender's and the recipient's lamports are the guarded values, and `assert_intent` ends the
+/// The sender's and the recipient's lamports are the guarded values, and `end_intent` ends the
 /// segment. The sender's transfer funds the new recipient, so the message states no rent.
 #[test]
 fn verifies_a_sol_transfer_with_the_default_checks() {
@@ -136,7 +136,7 @@ fn a_recipient_token_account_created_after_the_plan_keeps_the_plan() {
 }
 
 /// An instruction outside the span writes the recipient, which the span names readonly for its
-/// token account. The span can then write the recipient too, so `verify_intent` guards it, and the
+/// token account. The span can then write the recipient too, so `begin_intent` guards it, and the
 /// plan, which guards less, fails (F1).
 #[test]
 fn guards_an_account_that_an_instruction_outside_the_span_makes_writable() {
@@ -156,7 +156,7 @@ fn guards_an_account_that_an_instruction_outside_the_span_makes_writable() {
 }
 
 /// The plan states the canonical bump of each ATA. Any other bump derives no address onchain, so
-/// `verify_intent` refuses the plan, and the signer's verifier refuses it too.
+/// `begin_intent` refuses the plan, and the signer's verifier refuses it too.
 #[test]
 fn refuses_a_bump_that_is_not_canonical() {
     let mut setup = setup(definitions::SPL_TOKEN_TRANSFER).unwrap();
@@ -196,7 +196,7 @@ fn verifies_a_builder_transfer_with_the_default_checks() {
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(2 * SOL));
 }
 
-/// The builder consumes the bumps that `verify_intent` passes, in order. The test builder derives no
+/// The builder consumes the bumps that `begin_intent` passes, in order. The test builder derives no
 /// address, so a stated bump is left over, and the builder fails the transaction.
 #[test]
 fn a_builder_refuses_a_bump_that_it_does_not_use() {
@@ -219,8 +219,8 @@ fn a_builder_refuses_a_bump_that_it_does_not_use() {
     send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
 }
 
-/// Each segment writes and evaluates its own guards. The first `assert_intent` closes the fee
-/// payer's snapshot before the second `verify_intent` creates it again.
+/// Each segment writes and evaluates its own guards. The first `end_intent` closes the fee
+/// payer's snapshot before the second `begin_intent` creates it again.
 #[test]
 fn verifies_a_plan_of_two_guarded_intents() {
     let mut setup = setup(definitions::SYSTEM_TRANSFER).unwrap();
@@ -237,7 +237,7 @@ fn verifies_a_plan_of_two_guarded_intents() {
     assert_eq!(lamports(&setup.svm, &setup.to.pubkey()), Some(3 * SOL));
 }
 
-/// `verify_intent` requires `assert_intent` with the fee payer's snapshot right after the span, and
+/// `begin_intent` requires `end_intent` with the fee payer's snapshot right after the span, and
 /// refuses a span instruction that names the snapshot, which could pass it to the registry by CPI.
 #[test]
 fn refuses_a_segment_without_its_assert() {
@@ -258,15 +258,15 @@ fn refuses_a_segment_without_its_assert() {
 
     let mut named = plan.clone();
     let mut naming = named.transaction.instructions[span.start].clone();
-    naming.accounts.push(plan.transaction.instructions[span.end].accounts[1]);
+    naming.accounts.push(endpoints::instruction(&plan.transaction.instructions[span.end]).accounts[1]);
     named.transaction.instructions[span.start] = naming;
     let failed = send_plan(&mut setup.svm, &named, &signers).unwrap_err();
-    assert!(failed.is(RegistryError::SnapshotInSpan), "{failed}");
+    assert!(failed.is(RegistryError::ScratchInSpan), "{failed}");
 
     assert!(setup.svm.get_account(&setup.to.pubkey()).is_none());
 }
 
-/// The guarded accounts at the end of `verify_intent` must be the accounts that the span can
+/// The guarded accounts at the end of `begin_intent` must be the accounts that the span can
 /// change.
 #[test]
 fn refuses_guarded_accounts_that_the_span_does_not_change() {
@@ -281,7 +281,7 @@ fn refuses_guarded_accounts_that_the_span_does_not_change() {
     assert!(failed.is(RegistryError::WrongGuardedAccounts), "{failed}");
 }
 
-/// With `verify_intent` off, the intent has no guards: the plan holds only the built instructions.
+/// With `begin_intent` off, the intent has no guards: the plan holds only the built instructions.
 #[test]
 fn an_intent_without_verify_intent_has_no_guards() {
     let setup = setup(definitions::SYSTEM_TRANSFER).unwrap();

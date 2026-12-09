@@ -1,6 +1,6 @@
 use anchor_lang::prelude::*;
+use sdp_intents_spec::scratch::INTENT_SCRATCH_SEED;
 use sdp_intents_spec::wire::DocumentKind;
-use sdp_intents_spec::SNAPSHOT_SEED;
 
 use crate::error::RegistryError;
 use crate::state::index::IndexAccount;
@@ -9,7 +9,7 @@ use crate::verify::{self, SegmentLayout};
 
 /// `crate::verify` gives the accounts after these and the checks that the documents need.
 #[derive(Accounts)]
-pub struct VerifyIntent {
+pub struct BeginIntent {
     pub instructions: Sysvar<SysvarInstructions>,
     /// The role check lets the fee payer be a writable signer. Only a writable signer can be the
     /// fee payer, so any other account fails.
@@ -26,16 +26,16 @@ pub struct VerifyIntent {
     pub implementation_index: IndexAccount,
     pub interface_version: InterfaceVersion,
     pub implementation_version: ImplementationVersion,
-    /// The fee payer's guard snapshot (`state::snapshot`), which `verify_intent` creates when the
-    /// intent keeps its assertions. Only the PDA is accepted, so the snapshot is never an account
-    /// that holds a signer's lamports.
-    #[account(mut, seeds = [SNAPSHOT_SEED, fee_payer.address().as_ref()], bump)]
-    pub snapshot: UncheckedAccount,
+    /// The fee payer's intent scratch account (`state::scratch`), which `begin_intent` creates when
+    /// the intent keeps its assertions. Only the PDA is accepted, so the account is never one that
+    /// holds a signer's lamports.
+    #[account(mut, seeds = [INTENT_SCRATCH_SEED, fee_payer.address().as_ref()], bump)]
+    pub scratch: UncheckedAccount,
     pub system_program: Program<System>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
-pub struct VerifyArgs<'a> {
+pub struct BeginIntentArgs<'a> {
     pub intent: &'a [u8],
     pub builder_roles: &'a [u8],
     /// The interface's outputs, in borsh.
@@ -43,20 +43,20 @@ pub struct VerifyArgs<'a> {
     /// The canonical bump of each program address of the implementation, in implementation order, so that each
     /// derives with one hash. The signer's verifier checks offchain that each bump is canonical.
     pub bumps: &'a [u8],
-    /// The canonical bumps of a builder's program addresses, which `verify_intent` passes to the
+    /// The canonical bumps of a builder's program addresses, which `begin_intent` passes to the
     /// builder as `{builder.bumps}`. The builder refuses any bump that is not canonical.
     pub builder_bumps: &'a [u8],
     pub layout: SegmentLayout,
     /// A flow step's position, then the flow's intent, or empty. When it is set, the flow's
-    /// implementation version is the last account, and `verify_intent` checks that the segment is
+    /// implementation version is the last account, and `begin_intent` checks that the segment is
     /// that step of that flow.
     pub flow: &'a [u8],
     /// The witness of each intent output (`verify::nested`).
     pub nested: &'a [u8],
 }
 
-pub fn verify_intent(ctx: &mut Context<VerifyIntent>, args: VerifyArgs<'_>) -> Result<()> {
+pub fn begin_intent(ctx: &mut Context<BeginIntent>, args: BeginIntentArgs<'_>) -> Result<()> {
     let passed = ctx.remaining_accounts();
 
-    verify::verify_intent(&ctx.accounts, ctx.bumps.snapshot, &passed, args)
+    verify::begin_intent(&ctx.accounts, ctx.bumps.scratch, &passed, args)
 }

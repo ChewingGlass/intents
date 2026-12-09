@@ -33,6 +33,10 @@ sdp-intents-bunker-wire = { path = "../../crates/bunker-wire" }
 sdp-intents-owner-schemes = { path = "../../crates/owner-schemes" }
 solana-sha256-hasher.workspace = true
 
+# The Kani harness stubs `brine_ed25519::verify_strict`, which the Ed25519 scheme calls.
+[target.'cfg(kani)'.dependencies]
+brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
+
 [dev-dependencies]
 bytemuck.workspace = true
 solana-clock = { version = "=4.0.0", features = ["wincode"] }

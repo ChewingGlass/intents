@@ -397,9 +397,9 @@ fn the_update_authority_publishes_a_buffer_that_the_message_names() {
 }
 
 /// The writer changes the buffer after the plan. The builder reads other bytes under
-/// `verify_intent`, so the publish fails and the version stays unpublished. The new version has
+/// `begin_intent`, so the publish fails and the version stays unpublished. The new version has
 /// another version address. Its bump can differ from the stated bump, and the builder then refuses
-/// before `verify_intent` compares the outputs.
+/// before `begin_intent` compares the outputs.
 #[test]
 fn verify_intent_refuses_a_publish_after_the_buffer_changed() {
     const WRONG_BUMPS: u32 = 0x5d1b_0007;
@@ -501,7 +501,7 @@ fn the_builder_refuses_a_signer_that_is_not_the_authority() {
     assert!(refused.error.contains("notTheAuthority"), "{refused}");
 }
 
-/// The authority approves 2.1.0 by hand after the plan. The builder refuses under `verify_intent`,
+/// The authority approves 2.1.0 by hand after the plan. The builder refuses under `begin_intent`,
 /// because the version is approved already.
 #[test]
 fn verify_intent_refuses_an_approval_after_the_state_changed() {

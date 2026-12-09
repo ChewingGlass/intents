@@ -11,7 +11,7 @@ use squads_builder_layout::NO_EXPIRY;
 
 /// What the stored checks of a transaction share. `expires_at` is the earliest expiry of its
 /// checks, `rent_cap` the largest rent cap, and `asserted` whether every check writes the guards
-/// that `assert_intent` evaluates.
+/// that `end_intent` evaluates.
 pub struct StoredChecks {
     pub expires_at: u64,
     pub rent_cap: u64,

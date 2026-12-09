@@ -1,6 +1,6 @@
 use core::ops::Range;
 
-use sdp_intents_spec::verify_args::{SegmentLayoutView, SnapshotPlace, SEGMENT_LAYOUT_LEN};
+use sdp_intents_spec::verify_args::{SegmentLayoutView, SEGMENT_LAYOUT_LEN};
 
 use crate::InnerError;
 
@@ -11,8 +11,6 @@ pub(crate) struct CheckData<'a> {
     pub(crate) expires_at: u64,
     chain_len: usize,
     guarded: usize,
-    /// Where the check puts the guards, which the run evaluates after the instructions.
-    pub(crate) place: SnapshotPlace,
     pub(crate) instructions: &'a [u8],
     /// The book whose labels the message prints, which [`crate::SignedTextPolicy`] judges.
     pub(crate) book: Option<[u8; 32]>,
@@ -23,7 +21,8 @@ pub(crate) struct CheckData<'a> {
 impl<'a> CheckData<'a> {
     /// The intent, the outputs, the bumps, and the builder's bumps, each a `Vec<u8>`, then the
     /// layout, `chain_len`, the instructions, the witnesses of the intent outputs, which only the
-    /// registry reads, and the labels: the book, then the hints.
+    /// registry reads, and the labels: the book, then the hints. The output policy that ends the
+    /// registry's arguments is not part of it, because the calling program adds it.
     pub(crate) fn read(check: &'a [u8]) -> Result<Self, InnerError> {
         let mut reader = Reader { bytes: check, at: 8 };
 
@@ -34,7 +33,7 @@ impl<'a> CheckData<'a> {
 
         let layout = reader.take(SEGMENT_LAYOUT_LEN)?.first_chunk::<SEGMENT_LAYOUT_LEN>().ok_or(InnerError::BadData)?;
         let layout = SegmentLayoutView::from_bytes(layout);
-        let place = layout.snapshot_place().ok_or(InnerError::BadData)?;
+        layout.asserted().ok_or(InnerError::BadData)?;
         let [chain_len] = *reader.take(1)?.first_chunk::<1>().ok_or(InnerError::BadData)?;
         let instructions = reader.vec()?;
         reader.vec()?;
@@ -58,7 +57,6 @@ impl<'a> CheckData<'a> {
             expires_at: layout.expires_at(),
             chain_len: usize::from(chain_len),
             guarded: usize::from(layout.guarded()),
-            place,
             instructions,
             book,
             hints,

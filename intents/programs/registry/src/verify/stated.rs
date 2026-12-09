@@ -28,7 +28,7 @@ use crate::verify::check::{not_rendered, publisher};
 use crate::verify::stated_build::StatedBuilds;
 use crate::verify::{refused, registry};
 
-/// What `verify_intent` passes for the stated intent.
+/// What `begin_intent` passes for the stated intent.
 pub struct Stated<'a> {
     /// The accounts before the nested intents' accounts, which hold the version accounts.
     pub own: &'a [AccountView],
@@ -38,8 +38,8 @@ pub struct Stated<'a> {
     pub build: &'a [u8],
 }
 
-/// Whether a check renders the stated intent's text. Only a check that returns or verifies a text
-/// renders it, because the planner passes the publishers that the text names only to such a check.
+/// Whether a begin call renders the stated intent's text. `begin_inner_intent` renders it, and the
+/// calling program passes the publishers that the text names. `begin_intent` writes no text.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum StatedText<'n> {
     Rendered { names: &'n [Name] },

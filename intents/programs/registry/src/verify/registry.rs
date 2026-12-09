@@ -1,4 +1,4 @@
-//! The registry part of `verify_intent`: the indexes name the documents, and the implementation
+//! The registry part of `begin_intent`: the indexes name the documents, and the implementation
 //! version is approved. No intent can waive the approval. The kinds of the indexes, and
 //! the interface of the implementation index, are constraints of the accounts.
 //!

@@ -1,7 +1,7 @@
 //! Witnesses of intent outputs. An intent output binds the instructions that the recipe's accounts
 //! hold, such as a multisig's stored transaction, and what checks them when they run
 //! (`sdp_intents_engine::intent_output`). Its witness is the intent that should build them. The
-//! registry builds the witness as `check_intent` builds any intent, and compares the output with
+//! registry builds the witness as `begin_inner_intent` builds any intent, and compares the output with
 //! the witness's instructions and either nothing or the witness itself as what checks them. A flow
 //! witness's steps are as the stored checks hold them. It renders the witness's nested text, so a
 //! signer reads the implementation, what the accounts hold, and what checks it when it runs. A
@@ -116,8 +116,9 @@ impl<'a> Witnesses<'a> {
 }
 
 /// Whether a witness may match an intent output that nothing checks when it runs, such as a
-/// transaction from the Squads app. `authorize_checked_intent` refuses one.
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// transaction from the Squads app. A calling program whose scope limits the intents that it runs
+/// passes `Refused`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, AnchorSerialize, AnchorDeserialize, IdlType)]
 pub enum UncheckedOutputs {
     Allowed,
     Refused,
@@ -271,7 +272,7 @@ impl Part<'_> {
         values.nested_part(&publishers, Column::Message, shown.checks).map_err(not_rendered)
     }
 
-    /// The instructions are what the implementation builds, as `check_intent` compares them. A
+    /// The instructions are what the implementation builds, as `begin_inner_intent` compares them. A
     /// builder's signer would need a key that a multisig does not hold, so a witness has none.
     fn check_built(
         &self,

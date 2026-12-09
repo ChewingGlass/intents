@@ -189,7 +189,7 @@ fn a_funded_binding_signer_still_executes_and_the_vault_keeps_the_lamports() {
 
 /// The stored intent states a transfer of 1 SOL, and its implementation sends 2 SOL. The check
 /// passes, because the implementation builds those instructions. The guards that the check writes
-/// bound the vault's outflow to 1 SOL, so `assert_intent` fails the execution, from any client.
+/// bound the vault's outflow to 1 SOL, so `end_intent` fails the execution, from any client.
 #[test]
 fn the_guards_refuse_a_stored_intent_that_moves_more_than_its_outflow() {
     let (mut setup, member) = keypair_setup(ALL_PERMISSIONS).unwrap();
@@ -200,11 +200,11 @@ fn the_guards_refuse_a_stored_intent_that_moves_more_than_its_outflow() {
     send_plan(&mut setup.svm, &vote, &[&member]).unwrap();
 
     let refused = vote_plan_of(&setup, Vote::Execute, NEXT_INDEX, &member.pubkey(), Transfer::Overdrawn);
-    assert!(refused.is_err_and(|failed| failed.error.contains("assert_intent: a postcondition does not hold")));
+    assert!(refused.is_err_and(|failed| failed.error.contains("end_intent: a postcondition does not hold")));
 
     let failed = execute_directly(&mut setup, NEXT_INDEX, &message, &member).unwrap_err();
     assert!(failed.is(registry::RegistryError::PostconditionFailed) && failed_in(&failed, &registry::ID), "{failed}");
-    assert!(failed.to_string().contains("assert_intent: a postcondition does not hold"), "{failed}");
+    assert!(failed.to_string().contains("end_intent: a postcondition does not hold"), "{failed}");
     assert_eq!(lamports(&setup.svm, &setup.to), 0);
 }
 

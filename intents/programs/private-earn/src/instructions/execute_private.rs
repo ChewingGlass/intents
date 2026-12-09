@@ -1,6 +1,6 @@
 //! `execute_private`: SDP's ring program's `execute` for a bunker owner. The owner's wallet signs
-//! the inner intent's text, which the registry renders, and the shared PDA signs the spend after
-//! the proof. Each withdrawal pays the buffer, each deposit comes from it, and every balance of the
+//! the inner intent's text, which the registry renders into the intent scratch account, and the
+//! shared PDA signs the spend after the proof. Each withdrawal pays the buffer, each deposit comes from it, and every balance of the
 //! buffer ends the call where it started, or at most one grid step above. So the inner intent
 //! takes all that the spend withdraws, and the owner's new notes receive all that it returns but the
 //! rounding, which the text names. The text prints no labels, because anyone can write the
@@ -10,7 +10,9 @@
 
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::bunker_execute_suffix;
-use sdp_intents_inner_intent::{InnerIntent, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY, SLOT_HASHES};
+use sdp_intents_inner_intent::{
+    InnerIntent, OutputPolicy, PdaSigner, RentPolicy, SignedTextPolicy, REGISTRY, SLOT_HASHES,
+};
 
 use crate::buffer::{FloatBound, OpenFloat, BUFFER_SEED};
 use crate::call::Call;
@@ -45,7 +47,7 @@ pub struct ExecutePrivate {
 pub struct ExecutePrivateArgs<'a> {
     pub pool_accounts: u8,
     pub spend: &'a [u8],
-    /// The data of the registry's `check_intent_message` for the inner intent.
+    /// The data of the registry's `begin_inner_intent` for the inner intent, without the output policy.
     pub check: &'a [u8],
     /// The spend's proof, the user tree's root, and the recovery records.
     pub private: &'a [u8],
@@ -82,8 +84,8 @@ impl ExecutePrivate {
 
         let recent = recent_slot(accounts.slot_hashes.account(), args.recent)?;
         let suffix = bunker_execute_suffix(CLUSTER, inner.expires_at(), &recent);
-        let checked = inner.checked_text()?;
-        let text = [&checked.text[..], suffix.as_bytes()].concat();
+        let begun = inner.begin(OutputPolicy::AnyWitness)?;
+        let text = [&*begun.text().map_err(ProgramError::from)?, suffix.as_bytes()].concat();
         let proof = PrivateProof::read(args.private)?;
         proof.check(&text, &facts, &accounts.root_registration, accounts.owner.address(), &NO_RECIPIENT)?;
 
@@ -93,7 +95,7 @@ impl ExecutePrivate {
             &[&ring_seeds, &buffer_seeds, &owner_seeds],
             OuterSigners::Payer,
         )?;
-        checked.intent.run()?;
+        begun.run()?;
 
         float.close(accounts.buffer.account(), &remaining, FloatBound::AtMostOneGridStep)
     }

@@ -16,8 +16,8 @@ use crate::BunkerError;
 
 /// Refuses the intent unless the scope is open, or an entry permits every implementation version
 /// account among `accounts`. An account that names a version only as an input, such as the
-/// version that `registry.remove` closes, must also be in the scope. Returns the registry
-/// authorization that the scope needs.
+/// version that `registry.remove` closes, must also be in the scope. Returns the output policy
+/// that the scope needs.
 pub(crate) fn check(bunker: &Bunker, accounts: &[AccountView]) -> Result<OutputPolicy> {
     if !bunker.scope_mode()?.checks_intents() {
         return Ok(OutputPolicy::AnyWitness);
