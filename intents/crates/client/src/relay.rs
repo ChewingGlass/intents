@@ -86,23 +86,23 @@ impl Relay {
     }
 }
 
-/// The owner's signature of a bunker's text, which the owner's caller approved.
+/// The owner's signature of a bunker's text, which the owner's caller approved, and the vault that
+/// runs it. The vault is an address of its bunker, so it names the bunker too.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ApprovedText {
     pub owner: Address,
+    pub vault: Address,
     pub signature: OwnerSignatureBuf,
 }
 
-/// Fails unless the transaction runs the owner's bunker alone: its `open`, and the compact execute
-/// of the approved signature. A key that the caller generated then signs only a transaction that
+/// Fails unless the transaction runs the approved vault alone: the `open` of its bunker for the
+/// owner, and the compact execute of the approved signature. A key that the caller generated then signs only a transaction that
 /// runs the owner's intent. In any other transaction, such as one with another bunker's execute, the
 /// key could act for someone else. An execute that reads its signature from a buffer fails, because
 /// its transaction does not hold the signature to compare.
 pub fn runs_only_approved_text(transaction: &Transaction, approved: &ApprovedText) -> Result<(), ClientError> {
-    let addresses = crate::bunker::addresses(&approved.owner).map_err(ClientError::Relay)?;
     let call = crate::bunker::RelayedCall::parse(transaction).map_err(ClientError::Relay)?;
-    let owned = call.bunker == addresses.bunker
-        && call.vault == addresses.vault
+    let owned = call.vault == approved.vault
         && call.signature == RelayedSignature::Args(approved.signature.clone())
         && call.open.is_none_or(|open| open.owner == approved.owner);
 
