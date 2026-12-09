@@ -5,26 +5,27 @@
 // transaction by the intent. Otherwise the text says that the transaction only states it. A vote's
 // own text renders the whole intent. A read takes no label hints, so the display prints addresses
 // short, and the intent's input addresses let the page name each by the vault's book. A transaction
-// never changes after the multisig stores it, so the page keeps each answer it reads.
+// never changes after the multisig stores it, so the page keeps each answer it reads. It also keeps
+// a refusal of the builder, which makes the proposal stale. It does not keep a read that failed.
 
 import { words } from "@sdp/intents-command/model/inputs";
 import type { Offered } from "@sdp/intents-command/model/offered";
 import { z } from "zod";
 
-import { DevnetError } from "@/devnet/errors";
+import type { Proposal } from "@/data";
+import { type BuilderRefusal, DevnetError, describeUnknown } from "@/devnet/errors";
 import { offeredRead, readAny } from "@/devnet/reads";
 import { inputAddresses } from "@/names";
 
-/// What a stored transaction does in words, and the addresses that the words may print short.
-export interface StoredDescription {
-  text: string;
-  addresses: string[];
-}
+export type ProposalNaming = Pick<Proposal, "description" | "reading">;
 
-const OUTSIDE_REGISTRY: StoredDescription = {
-  text: "a transaction proposed outside the registry",
-  addresses: [],
+const OUTSIDE_REGISTRY: ProposalNaming = {
+  description: "a transaction proposed outside the registry",
+  reading: { kind: "described", addresses: [] },
 };
+
+/// The builder's code for a transaction that holds no stored check, which no intent proposed.
+const UNCHECKED = "unchecked";
 
 const StoredIntent = z.object({
   interface: z.string(),
@@ -48,7 +49,7 @@ function named(stored: z.infer<typeof StoredIntent>): string {
   }
 }
 
-const descriptions = new Map<string, StoredDescription>();
+const kept = new Map<string, ProposalNaming>();
 
 /// "chewing.glass/token.transfer@1.0.0" as "token transfer".
 function interfaceWords(reference: string): string {
@@ -56,19 +57,33 @@ function interfaceWords(reference: string): string {
   return name.split(".").map(words).join(" ");
 }
 
-/// The read refuses a transaction that holds no stored check, which no intent proposed.
-function unchecked(error: unknown): boolean {
-  if (!(error instanceof DevnetError) || error.failure.kind !== "service") return false;
-
-  const { message, logs } = error.failure;
-  return [message, ...logs].some((line) => line.includes("unchecked"));
+function builderRefusal(error: unknown): BuilderRefusal | null {
+  return error instanceof DevnetError && error.failure.kind === "service"
+    ? error.failure.refusal
+    : null;
 }
 
-async function described(
+function failedNaming(error: unknown): ProposalNaming {
+  const refusal = builderRefusal(error);
+  if (refusal === null)
+    return {
+      description: "a stored transaction that did not read",
+      reading: { kind: "unread", reason: describeUnknown(error) },
+    };
+
+  return refusal.code === UNCHECKED
+    ? OUTSIDE_REGISTRY
+    : {
+        description: "a stored transaction that the builder cannot read",
+        reading: { kind: "stale", reason: refusal.message },
+      };
+}
+
+async function readNaming(
   multisig: string,
   index: bigint,
   offered: Offered | null
-): Promise<StoredDescription> {
+): Promise<ProposalNaming> {
   const read = offeredRead(offered, "multisig.storedIntent");
   if (read === null) return OUTSIDE_REGISTRY;
 
@@ -76,25 +91,27 @@ async function described(
   try {
     const outputs = await readAny(read, inputs);
     const stored = StoredIntent.parse(outputs.intent);
-    return { text: named(stored), addresses: inputAddresses(stored.inputs ?? {}) };
+    return {
+      description: named(stored),
+      reading: { kind: "described", addresses: inputAddresses(stored.inputs ?? {}) },
+    };
   } catch (error) {
-    if (unchecked(error)) return OUTSIDE_REGISTRY;
-
-    throw error;
+    return failedNaming(error);
   }
 }
 
 /// `transaction` is the stored transaction's address, which keys the kept answers.
-export async function storedDescription(
+export async function storedNaming(
   multisig: string,
   index: bigint,
   transaction: string,
   offered: Offered | null
-): Promise<StoredDescription> {
-  const kept = descriptions.get(transaction);
-  if (kept !== undefined) return kept;
+): Promise<ProposalNaming> {
+  const known = kept.get(transaction);
+  if (known !== undefined) return known;
 
-  const description = await described(multisig, index, offered);
-  descriptions.set(transaction, description);
-  return description;
+  const naming = await readNaming(multisig, index, offered);
+  if (naming.reading.kind !== "unread") kept.set(transaction, naming);
+
+  return naming;
 }

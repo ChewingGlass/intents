@@ -1,6 +1,12 @@
 // Every way a devnet call fails. `DevnetError` carries one failure, and `describe` must name each
 // kind, so a new kind with no message breaks the build.
 
+/// A builder's refusal, such as the Squads builder's `uncovered`, with its code and its message.
+export interface BuilderRefusal {
+  code: string;
+  message: string;
+}
+
 export type DevnetFailure =
   | { kind: "rpc"; method: string; reason: string }
   | { kind: "rateLimited"; method: string }
@@ -11,6 +17,8 @@ export type DevnetFailure =
       message: string;
       findings: readonly string[];
       logs: readonly string[];
+      /** The builder's own refusal, when a builder refused the plan. */
+      refusal: BuilderRefusal | null;
     }
   | { kind: "wallet"; reason: string }
   | { kind: "staleNonce" }

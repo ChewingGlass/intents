@@ -8,7 +8,7 @@ const proposal = (index: string): Proposal => ({
   transaction: `transaction-${index}`,
   status: "active",
   description: `proposal ${index}`,
-  addresses: [],
+  reading: { kind: "described", addresses: [] },
   approvals: [],
   voting: { kind: "unknown" },
 });

@@ -26,7 +26,7 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
   transaction: BOB,
   status,
   description: "send 1 SOL",
-  addresses: [],
+  reading: { kind: "described", addresses: [] },
   approvals,
   voting: { kind: "known", rejected: [], executable: status === "approved" },
 });

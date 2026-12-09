@@ -21,17 +21,38 @@ export interface Contact {
 // biome-ignore lint/security/noSecrets: a public program id.
 export const BUNKER_PROGRAM = "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3";
 
-/// An open proposal: a change of the multisig in words, or the display of the intent that its
-/// stored transaction holds.
+/// A proposal that the page names in words. The words may print an address of `addresses` short.
+export interface DescribedProposal {
+  kind: "described";
+  addresses: string[];
+}
+
+/// A stored transaction that the builder refuses to read, such as one that an earlier version of
+/// the programs stored. The builder builds no approval or execution of it.
+export interface StaleProposal {
+  kind: "stale";
+  reason: string;
+}
+
+/// A read of the stored transaction that failed for another reason. The next refresh reads it again.
+export interface UnreadProposal {
+  kind: "unread";
+  reason: string;
+}
+
+/// Each proposal reads on its own, so one that does not read leaves the multisig in place.
+export type ProposalReading = DescribedProposal | StaleProposal | UnreadProposal;
+
+/// An open proposal of a multisig.
 export interface Proposal {
   index: string;
   /** The account that holds the proposal's transaction or change. */
   transaction: string;
   /** The status that the proposal list reads, such as `active` or `approved`. */
   status: string;
+  /** What the proposal does in words, or the words that say why the page cannot name it. */
   description: string;
-  /** The addresses of the intent that the description names, which it may print short. */
-  addresses: string[];
+  reading: ProposalReading;
   /** Member addresses. */
   approvals: string[];
   /** The rejections and whether the time lock has passed, when the read reports them. */

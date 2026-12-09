@@ -21,9 +21,14 @@ const proposal = (status: string, approvals: string[]): Proposal => ({
   transaction: BOB,
   status,
   description: "send 1 SOL",
-  addresses: [],
+  reading: { kind: "described", addresses: [] },
   approvals,
   voting: { kind: "known", rejected: [], executable: status === "approved" },
+});
+
+const stale = (status: string, approvals: string[]): Proposal => ({
+  ...proposal(status, approvals),
+  reading: { kind: "stale", reason: "an instruction is outside every checked segment" },
 });
 
 const rejectedBy = (voter: string): Proposal => ({
@@ -83,6 +88,17 @@ describe("proposalVotes", () => {
     expect(proposalVotes(proposal("executed", [VAULT, BOB]), multisig, VAULT)).toEqual([]);
   });
 
+  it("offers only reject and cancel on a proposal that the page cannot describe", () => {
+    const unread: Proposal = {
+      ...proposal("approved", [VAULT, BOB]),
+      reading: { kind: "unread", reason: "Devnet is limiting requests" },
+    };
+
+    expect(proposalVotes(stale("active", []), multisig, VAULT)).toEqual(["reject"]);
+    expect(proposalVotes(stale("approved", [VAULT, BOB]), multisig, VAULT)).toEqual(["cancel"]);
+    expect(proposalVotes(unread, multisig, VAULT)).toEqual(["cancel"]);
+  });
+
   it("offers only what the vault's permissions allow", () => {
     const watcher = { ...multisig, voters: [BOB], executors: [BOB] };
     expect(proposalVotes(proposal("active", []), watcher, VAULT)).toEqual([]);
@@ -108,5 +124,9 @@ describe("waitsOnVault", () => {
     expect(waitsOnVault(proposal("active", [VAULT]), multisig, VAULT)).toBe(false);
     expect(waitsOnVault(rejectedBy(VAULT), multisig, VAULT)).toBe(false);
     expect(waitsOnVault(locked, multisig, VAULT)).toBe(false);
+  });
+
+  it("does not wait on a vault for a stale proposal, which it cannot execute", () => {
+    expect(waitsOnVault(stale("approved", [VAULT, BOB]), multisig, VAULT)).toBe(false);
   });
 });

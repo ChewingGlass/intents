@@ -1,0 +1,133 @@
+import { ServiceError } from "@sdp/intents-client/service";
+import { NOTHING_OFFERED } from "@sdp/intents-command/model/offered";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { readMultisig } from "@/devnet/multisig-reading";
+import type { OfferedRead, ReadOutputs } from "@/devnet/reads";
+import { serviceCall } from "@/devnet/service-call";
+
+// The devnet multisig "Ops" after the post-quantum upgrade. Squads stored its transaction 3 before
+// the upgrade, and the builder refuses to read it. The Squads builder pins these bytes in
+// `programs/squads-builder/src/segments.rs`.
+
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const OPS = "FCr6FRnrhVRFoz35b8P4MUcry1mwBcJXHMMu5YgpEshD";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const OPS_VAULT = "7fCbwmVNhpJKhufkwPSPGzVMT6dwP8aNoveBhzaUtFBY";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const TRANSACTION_3 = "BFGsNw4BLhTokBKYaHPnDKkc6j2U8krkbrKSp4cbHvxy";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const MEMBER = "FKcp37wZubqWYNNa75QJLcXxXxiZYDLwwuRYLardhZqR";
+// biome-ignore lint/security/noSecrets: a public devnet address.
+const OTHER_MEMBER = "8W3jEC7331HPUY9G7Kuv7Q49KLuX7LneWz4PQ2tQLmfm";
+// biome-ignore lint/security/noSecrets: the Squads v4 program address.
+const SQUADS_V4 = "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf";
+const OPS_DATA = `4HR5ukShT+wTdgdQD5acJg/hj7MPD1i9VxUZTu8/TeFEmcBPAG9JdAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAwAAAAAAAAAAAAAAAAAAAAD+AgAAAG9yvJAfB8NI3b1TM4YUYbxgp7C+NScVM+qm2r/huA8AB9TIkClV3Ur0zjTuK3yNd4wgkwnumyA0U1xDnf1gBWRYBwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA`;
+
+const ANOTHER_TRANSACTION = "11111111111111111111111111111112";
+
+const UNCOVERED = {
+  code: "uncovered",
+  message: "an instruction of the stored transaction is outside every checked segment",
+};
+
+const STATE: ReadOutputs = {
+  members: [OTHER_MEMBER, MEMBER],
+  permissions: ["7", "7"],
+  threshold: "1",
+  timeLock: "0",
+  configAuthority: "11111111111111111111111111111111",
+  nextTransactionIndex: "4",
+  vault: OPS_VAULT,
+};
+
+const PROPOSALS: ReadOutputs = {
+  indexes: ["3"],
+  statuses: ["approved"],
+  approvalCounts: ["1"],
+  approvers: [MEMBER],
+  transactions: [TRANSACTION_3],
+  changes: [""],
+  rejectionCounts: ["0"],
+  rejecters: [],
+  executable: [true],
+};
+
+const storedIntent = vi.fn<() => Promise<ReadOutputs>>();
+const proposals = vi.fn<() => ReadOutputs>(() => PROPOSALS);
+
+vi.mock("@/devnet/reads", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/devnet/reads")>()),
+  offeredRead: (_: unknown, name: string) => ({ definition: { id: name }, implementations: [] }),
+  listRead: () => ({ definition: { id: "multisig.proposals" }, implementations: [] }),
+  readAny: (read: OfferedRead) => {
+    switch (read.definition.id) {
+      case "multisig.state":
+        return Promise.resolve(STATE);
+      case "multisig.proposals":
+        return Promise.resolve(proposals());
+      default:
+        return storedIntent();
+    }
+  },
+}));
+vi.mock("@/devnet/rpc", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/devnet/rpc")>()),
+  accountInfo: () =>
+    Promise.resolve({
+      owner: SQUADS_V4,
+      data: [OPS_DATA, "base64"],
+    }),
+  lamports: () => Promise.resolve(0),
+}));
+vi.mock("@/devnet/verifier", () => ({ programAddress: () => Promise.resolve(OPS_VAULT) }));
+vi.mock("@/devnet/holdings", () => ({ tokenBalances: () => Promise.resolve([]) }));
+vi.mock("@/devnet/token-names", () => ({
+  tokenNames: () => Promise.resolve({ info: () => ({}) }),
+}));
+
+/// The failure that a read of the service gives for `details`, as the page's reads give it.
+const serviceFailure = (message: string, details: unknown): Promise<unknown> =>
+  serviceCall(() => Promise.reject(new ServiceError(422, "plan", message, details))).catch(
+    (error: unknown) => error
+  );
+
+describe("readMultisig", () => {
+  beforeEach(() => storedIntent.mockReset());
+
+  it("keeps the multisig when the builder refuses a stored transaction, and marks it stale", async () => {
+    storedIntent.mockRejectedValueOnce(
+      await serviceFailure(`the builder refused: uncovered: ${UNCOVERED.message}`, {
+        refusal: UNCOVERED,
+      })
+    );
+
+    const multisig = await readMultisig(OPS, NOTHING_OFFERED);
+
+    expect(multisig.vault).toBe(OPS_VAULT);
+    expect(multisig.threshold).toBe(1);
+    expect(multisig.proposals).toEqual([
+      expect.objectContaining({
+        index: "3",
+        transaction: TRANSACTION_3,
+        description: "a stored transaction that the builder cannot read",
+        reading: { kind: "stale", reason: UNCOVERED.message },
+      }),
+    ]);
+  });
+
+  it("keeps the multisig when a stored transaction does not read, and reads it again", async () => {
+    proposals.mockReturnValue({ ...PROPOSALS, transactions: [ANOTHER_TRANSACTION] });
+    storedIntent
+      .mockRejectedValueOnce(await serviceFailure("the RPC call failed", null))
+      .mockResolvedValueOnce({
+        intent: { interface: "a/b@1", display: "send 1 SOL", matches: true },
+      });
+
+    const first = await readMultisig(OPS, NOTHING_OFFERED);
+    const second = await readMultisig(OPS, NOTHING_OFFERED);
+
+    expect(first.proposals[0]?.reading).toEqual({ kind: "unread", reason: "the RPC call failed" });
+    expect(second.proposals[0]?.description).toBe("send 1 SOL");
+  });
+});

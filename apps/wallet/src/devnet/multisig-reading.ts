@@ -11,7 +11,7 @@ import type { MultisigAccount, Proposal } from "@/data";
 import { hash, utf8 } from "@/devnet/bytes";
 import { fail } from "@/devnet/errors";
 import { tokenBalances } from "@/devnet/holdings";
-import { storedDescription } from "@/devnet/proposal-names";
+import { type ProposalNaming, storedNaming } from "@/devnet/proposal-names";
 import {
   listRead,
   type OfferedRead,
@@ -126,7 +126,8 @@ function votingOf(outputs: ReadOutputs, size: number): Proposal["voting"][] {
 }
 
 /// The open proposals. A proposal that changes the multisig states the change in words. Any other
-/// proposal stores a transaction, which the intent that it holds names.
+/// proposal stores a transaction, which the intent that it holds names. A stored transaction that
+/// does not read changes only its own proposal.
 function proposalsOf(
   address: string,
   outputs: ReadOutputs,
@@ -160,20 +161,12 @@ function proposalsOf(
       )
         return fail({ kind: "notOnDevnet", reason: "the proposal list is missing an entry" });
 
-      const described =
+      const naming: ProposalNaming =
         change === ""
-          ? await storedDescription(address, BigInt(index), transaction, offered)
-          : { text: change, addresses: [] };
+          ? await storedNaming(address, BigInt(index), transaction, offered)
+          : { description: change, reading: { kind: "described", addresses: [] } };
 
-      return {
-        index,
-        transaction,
-        status,
-        description: described.text,
-        addresses: described.addresses,
-        approvals: approved,
-        voting: state,
-      };
+      return { index, transaction, status, ...naming, approvals: approved, voting: state };
     })
   );
 }

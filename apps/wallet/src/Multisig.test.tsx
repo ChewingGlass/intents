@@ -126,7 +126,7 @@ describe("the multisig page", () => {
       transaction: VAULT,
       status: "active",
       description: `send 0.001 SOL to ${short(BOB)}`,
-      addresses: [VAULT, BOB],
+      reading: { kind: "described" as const, addresses: [VAULT, BOB] },
       approvals: [],
       voting: { kind: "known" as const, rejected: [], executable: false },
     };
@@ -173,6 +173,61 @@ describe("the multisig page", () => {
 
     expect(markup).toContain("#3 <span>Send 0.001 SOL to </span><span>solflare-main</span>");
     expect(markup).not.toContain(short(BOB));
+  });
+
+  it("shows a stale proposal with the builder's reason, and offers no execution of it", () => {
+    const proposal = {
+      index: "3",
+      transaction: VAULT,
+      status: "approved",
+      description: "a stored transaction that the builder cannot read",
+      reading: {
+        kind: "stale" as const,
+        reason: "an instruction of the stored transaction is outside every checked segment",
+      },
+      approvals: [VAULT],
+      voting: { kind: "known" as const, rejected: [], executable: true },
+    };
+    const ops = {
+      name: "Ops",
+      address: OPS,
+      vault: BOB,
+      members: [VAULT],
+      voters: [VAULT],
+      executors: [VAULT],
+      threshold: 1,
+      holdings: [],
+      proposals: [proposal],
+    };
+    const wallet = testWallet({ offered: OFFERED, book: [], multisigs: [ops] });
+    const context = {
+      wallet,
+      offered: OFFERED,
+      scope: { kind: "wallet" as const },
+      matches: new Map(),
+      fits: new Map(),
+      quotes: NO_QUOTES,
+      lookups: NO_LOOKUPS,
+      recent: [],
+    };
+    const markup = renderToStaticMarkup(
+      <QueryClientProvider client={new QueryClient()}>
+        <MultisigPage
+          developer={false}
+          wallet={wallet}
+          onLanded={() => undefined}
+          multisig={ops}
+          commands={{ context, onStart: () => undefined }}
+        />
+      </QueryClientProvider>
+    );
+
+    expect(markup).toContain("#3 <span>A stored transaction that the builder cannot read</span>");
+    expect(markup).toContain(
+      "It cannot execute. The builder cannot read its checks: an instruction of the stored transaction is outside every checked segment."
+    );
+    expect(markup).toContain("Cannot execute");
+    expect(markup).not.toContain("Ready to execute");
   });
 
   it("shows the activity of the Squads vault, not of the bunker's vault", () => {
@@ -243,7 +298,7 @@ describe("the multisig page", () => {
       transaction: VAULT,
       status: "approved",
       description: "send 1 BNKR to solflare-main",
-      addresses: [],
+      reading: { kind: "described" as const, addresses: [] },
       approvals: [VAULT],
       voting: { kind: "known" as const, rejected: [], executable: true },
     };

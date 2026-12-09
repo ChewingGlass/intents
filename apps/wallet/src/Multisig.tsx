@@ -10,7 +10,7 @@ import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { List } from "@solana/ui/list";
 import { Timeline } from "@solana/ui/timeline";
-import { useState } from "react";
+import { type ReactElement, useState } from "react";
 
 import { ActivityList } from "@/Activity";
 import { followedRow } from "@/devnet/followed-multisigs";
@@ -24,7 +24,7 @@ import {
 import { proposalVotes } from "@/model/votes";
 import { NamedText } from "@/NamedText";
 import { type NamedPart, namedParts, nameText, shownName } from "@/names";
-import type { Landed, MultisigAccount, Proposal, WalletState } from "./data";
+import type { Landed, MultisigAccount, Proposal, ProposalReading, WalletState } from "./data";
 import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { useProposalButtons, VoteButtonRow, VoteMenu } from "./ProposalActions";
@@ -176,6 +176,7 @@ function ProposalRow(props: ProposalProps & { proposal: Proposal }) {
         <Timeline.Description className="wrap-anywhere">
           <Address value={proposal.transaction} />
         </Timeline.Description>
+        <UnnamedReason reading={proposal.reading} />
         <VoteButtonRow buttons={buttons} onStart={props.onStart} />
         {refusal !== null && <p className="type-body-xs text-danger">{refusal}</p>}
       </Timeline.Content>
@@ -194,14 +195,34 @@ function proposalParts(
   multisig: MultisigAccount,
   wallet: WalletState
 ): NamedPart[] {
-  const printed = [...proposal.addresses, ...multisig.members];
+  const addresses = proposal.reading.kind === "described" ? proposal.reading.addresses : [];
+  const printed = [...addresses, ...multisig.members];
   const parts = namedParts(proposal.description, wallet, multisig.holdings, printed);
   const [first, ...rest] = parts;
 
   return first?.kind === "text" ? [{ ...first, text: capitalized(first.text) }, ...rest] : parts;
 }
 
+/// Why the row cannot say what the proposal does.
+function UnnamedReason({ reading }: { reading: ProposalReading }): ReactElement | null {
+  switch (reading.kind) {
+    case "described":
+      return null;
+    case "stale":
+      return (
+        <p className="type-body-xs text-danger">
+          It cannot execute. The builder cannot read its checks: {reading.reason}. A transaction
+          that an earlier version of the programs stored can hold checks that they no longer run.
+        </p>
+      );
+    case "unread":
+      return <p className="type-body-xs text-danger">Devnet did not answer: {reading.reason}</p>;
+  }
+}
+
 function ProposalStatus({ proposal, threshold }: { proposal: Proposal; threshold: number }) {
+  if (proposal.reading.kind === "stale") return <Badge tone="danger">Cannot execute</Badge>;
+
   if (proposal.status === "approved") {
     const { voting } = proposal;
     const label =

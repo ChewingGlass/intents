@@ -92,7 +92,10 @@ describe("failedTransaction", () => {
 
   it("keeps the message that a failure names already", async () => {
     const simulated = sendingMessage("BAUG", () =>
-      fail({ kind: "service", code: "plan", message: "", findings: [], logs: [] }, "AQID")
+      fail(
+        { kind: "service", code: "plan", message: "", findings: [], logs: [], refusal: null },
+        "AQID"
+      )
     );
     const failed = await simulated.catch((error) => error);
 
