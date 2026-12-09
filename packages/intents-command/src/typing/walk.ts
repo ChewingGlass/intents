@@ -5,6 +5,7 @@
 import { acceptedRow, replacedText } from "#/accept";
 import type { CommandContext } from "#/context";
 import type { CommandService } from "#/fill/service";
+import { foldedFiller } from "#/fold";
 import { FIRST, tabInsert } from "#/highlight";
 import type { Placement } from "#/parse";
 import { type PlanProblem, problemLines } from "#/problem-lines";
@@ -127,10 +128,8 @@ class Walker {
   }
 
   private async typeCharacter(character: string) {
-    this.place({
-      text: this.text.slice(0, this.caret) + character + this.text.slice(this.caret),
-      caret: this.caret + 1,
-    });
+    const text = this.text.slice(0, this.caret) + character + this.text.slice(this.caret);
+    this.place(foldedFiller(text, this.caret + 1, this.context));
     await this.observe(character === " " ? "space" : character, character === " ");
   }
 

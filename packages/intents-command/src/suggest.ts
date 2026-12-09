@@ -6,6 +6,7 @@
 import { type Action, actionsIn, implementationName } from "#/model/actions";
 import { type OptionStep, type SlotStep, type Step, VIA } from "#/model/grammar";
 import { formatAmount } from "#/model/holdings";
+import type { SlotKind } from "#/model/slot-type";
 import { amountHolding, type Choice, choicesFor, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, topActing } from "./context";
 import { spendsAmount } from "./outflows";
@@ -233,6 +234,9 @@ function chosenSlot(steps: Step[], key: string | null) {
   return { step, index, lead: [], trail: fillersFrom(steps, index + 1) };
 }
 
+/// The slot kinds whose values the person picks from the list. Tab writes no partial word there.
+const PICKED_KINDS: ReadonlySet<SlotKind> = new Set(["mint", "implementation", "bool"]);
+
 /// What Tab writes in a slot with no row chosen. In an empty word it writes the filler words before
 /// the slot only when no row offers a value, because the first row writes them with its value.
 function slotTab(
@@ -246,7 +250,8 @@ function slotTab(
   if (caret.typed === "")
     return items.length === 0 && at.lead.length > 0 ? joined(...at.lead) : null;
 
-  return items[0]?.insert ?? joined(...at.lead, closed(raw, caret), ...at.trail);
+  const picked = PICKED_KINDS.has(at.step.type.kind);
+  return items[0]?.insert ?? (picked ? null : joined(...at.lead, closed(raw, caret), ...at.trail));
 }
 
 function slotHint(

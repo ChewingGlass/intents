@@ -132,6 +132,14 @@ export const WALKS: ActionWalk[] = [
     values: { sell: "SOL", buy: "USDC" },
   },
   {
+    name: "swap-tab-partial",
+    interface: "chewing.glass/token.swap",
+    organizations: DEFAULT,
+    keys: [type("swap 1 us"), TAB],
+    command: "swap 1 us",
+    blocked: "the vault holds no USDC, so the sell slot offers no row for us",
+  },
+  {
     name: "burn-bnkr",
     interface: "chewing.glass/token.burn",
     organizations: DEFAULT,
@@ -157,7 +165,7 @@ export const WALKS: ActionWalk[] = [
     name: "issue-bnkr",
     interface: "chewing.glass/token.mint",
     organizations: DEFAULT,
-    keys: [type("issue 1 "), pick("bnkr"), type(`${RECIPIENT} `)],
+    keys: [type("issue 1 "), pick("bnkr"), type(`to ${RECIPIENT} `)],
     command: `issue 1 bnkr to ${RECIPIENT}`,
   },
   {

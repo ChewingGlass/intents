@@ -6,6 +6,7 @@
 import { RiArrowRightLine } from "@remixicon/react";
 import { acceptedRow, replacedText } from "@sdp/intents-command/accept";
 import type { CommandContext } from "@sdp/intents-command/context";
+import { foldedFiller } from "@sdp/intents-command/fold";
 import {
   enterResult,
   FIRST,
@@ -243,7 +244,9 @@ function useCommandBox(props: Props) {
     else props.onPlace(accepted.placement);
   };
 
-  const type = (text: string, at: number) => {
+  const type = (typed: string, typedAt: number) => {
+    const { text, caret: at } = foldedFiller(typed, typedAt, props.context);
+    if (text !== typed) nextCaret.current = at;
     setBox((current) => ({
       ...current,
       caret: at,
