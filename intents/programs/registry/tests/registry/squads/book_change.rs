@@ -63,7 +63,7 @@ fn add_bob(setup: &Setup, relayer: &Keypair, bob: &Address) -> Result<Plan, Fail
 }
 
 fn lanes(setup: &Setup, owner: &Keypair) -> Result<[[u8; 32]; 8], Failure> {
-    let bunker = bunker_call::addresses(&spec_address(&owner.pubkey())).map_err(failure)?.bunker;
+    let bunker = bunker_addresses(&spec_address(&owner.pubkey()))?.bunker();
     let account = setup.svm.get_account(&solana(&bunker)).ok_or_else(|| failure("no bunker".to_owned()))?;
     let nonces = bunker_call::nonces(&account.data).ok_or_else(|| failure("no nonces".to_owned()))?;
 

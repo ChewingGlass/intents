@@ -40,7 +40,8 @@ fn set_scope(
     mode: ScopeMode,
 ) -> Result<(), Failure> {
     let owner_address = spec_address(&owner.pubkey());
-    let bunker = bunker_call::addresses(&owner_address).map_err(failure)?.bunker;
+    let addresses = bunker_addresses(&owner_address)?;
+    let bunker = addresses.bunker();
     let data = setup.svm.get_account(&solana(&bunker)).ok_or_else(|| failure("no bunker".to_owned()))?.data;
     let entries = StoredScope::parse(&data).ok_or_else(|| failure("no scope".to_owned()))?.entries.len();
     let nonce = bunker_call::nonces(&data).ok_or_else(|| failure("no nonces".to_owned()))?.epoch_nonce();
@@ -52,6 +53,7 @@ fn set_scope(
     let rent_sysvar = setup.svm.get_account(&RENT_SYSVAR).ok_or_else(|| failure("no rent".to_owned()))?.data;
     let change = ScopeChange {
         owner: &owner_address,
+        addresses,
         owner_kind: bunker_call::OwnerKind::Ed25519,
         nonce,
         cluster: "mainnet",
@@ -216,9 +218,11 @@ fn the_paid_execute_checks_the_scope() {
         let to = Address::new_unique();
         let plan = send_plan_of(setup, relayer, Transfer::Static, &to)?;
         let owner_address = spec_address(&owner.pubkey());
-        let bunker = bunker_call::addresses(&owner_address).map_err(failure)?.bunker;
+        let addresses = bunker_addresses(&owner_address)?;
+        let bunker = addresses.bunker();
         let state = BunkerState {
             owner: &owner_address,
+            addresses,
             owner_kind: bunker_call::OwnerKind::Ed25519,
             nonces: setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data)),
             lane: bunker_call::Lane::L0,

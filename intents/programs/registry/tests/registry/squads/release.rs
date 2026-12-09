@@ -171,9 +171,9 @@ fn a_bunker_approves_and_executes_a_release_that_its_owner_read() {
 }
 
 /// A Ledger signs an off-chain message of at most 1,212 bytes. The bunker owner's proposal text is
-/// the longest text of a release, at 1,158 bytes with these addresses. A real address is up to two
+/// the longest text of a release, at 1,175 bytes with these addresses. A real address is up to two
 /// characters longer than a test address, so the budget keeps a margin for each one.
-const RELEASE_TEXT_BUDGET: usize = 1_170;
+const RELEASE_TEXT_BUDGET: usize = 1_185;
 
 /// Each send refuses a transaction over the 4,096 bytes of a v1 transaction. These budgets keep a
 /// margin under that limit. The stored transaction holds a check before each step, with the flow's

@@ -26,9 +26,11 @@ fn token_paid_call(
     tokens: Option<&RelayTokenAccounts>,
 ) -> Result<BunkerCall, Failure> {
     let owner = spec_address(&owner.pubkey());
-    let bunker = bunker_call::addresses(&owner).map_err(failure)?.bunker;
+    let addresses = bunker_addresses(&owner)?;
+    let bunker = addresses.bunker();
     let state = BunkerState {
         owner: &owner,
+        addresses,
         owner_kind: bunker_call::OwnerKind::Ed25519,
         nonces: setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data)),
         lane: bunker_call::Lane::L0,
@@ -79,7 +81,7 @@ fn the_relay_fee_is_paid_once_and_bound_to_the_text() {
     assert!(call.text.contains(&format!("\nRelay: 0.001 SOL to {recipient}\n")), "{}", call.text);
 
     let more = signed_instructions(&call, &owner, &relayer, |execute| {
-        execute.data[9..17].copy_from_slice(&(2 * FEE).to_le_bytes());
+        execute.data[10..18].copy_from_slice(&(2 * FEE).to_le_bytes());
     })
     .unwrap();
     let failed = send(&mut setup.svm, &relayer, &more, &[&relayer]).unwrap_err();

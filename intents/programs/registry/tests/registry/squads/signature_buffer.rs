@@ -40,7 +40,7 @@ fn ml_dsa(signature: &[u8; 2_420]) -> TextSignature<'_> {
 }
 
 fn bunker_of(owner: &sdp_intents_spec::Address) -> Result<sdp_intents_spec::Address, Failure> {
-    bunker_call::addresses(owner).map(|addresses| addresses.bunker).map_err(failure)
+    bunker_addresses(owner).map(|addresses| addresses.bunker())
 }
 
 fn buffer_of(bunker: &sdp_intents_spec::Address, writer: &Keypair) -> Result<Address, Failure> {
@@ -159,14 +159,14 @@ fn a_buffer_for_another_bunker_is_refused() {
     let (mut setup, relayer) = key_owner_setup(&owner, VOTE).unwrap();
     let other_owner = Keypair::new();
     let other = spec_address(&other_owner.pubkey());
-    let text = bunker_call::open_text(&other, "mainnet").unwrap();
+    let text = open_text(&other, "mainnet").unwrap();
     let open_signature: [u8; 64] = other_owner.sign_message(text.as_bytes()).into();
     let open = bunker_call::SignedOpen {
         kind: bunker_call::OwnerKind::Ed25519,
         signature: TextSignature::ed25519_text(&open_signature),
     };
-    let opening = bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &other, Some(&open)).unwrap();
-    send(&mut setup.svm, &relayer, &opening, &[&relayer]).unwrap();
+    let opening = opening(&spec_address(&relayer.pubkey()), &other, open).unwrap();
+    send(&mut setup.svm, &relayer, &opening.instructions, &[&relayer, &opening.create_key]).unwrap();
 
     let BufferedVote { call, transactions } = buffered_vote(&setup, &owner, &relayer).unwrap();
     let ed25519: [u8; 64] = other_owner.sign_message(call.text.as_bytes()).into();

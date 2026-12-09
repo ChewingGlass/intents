@@ -83,7 +83,7 @@ fn a_bunker_approves_a_transaction_that_its_owner_read() {
         format!("approve tx 1 of {} as {}{}\n\n", setup.multisig, setup.voter, setup.transfer_block(NOT_CHECKED));
     assert!(call.text.contains(&read), "{}", call.text);
     assert!(Setup::fits_a_ledger(&call.text), "{} bytes", call.text.len());
-    assert!(call.text.contains("\n\nNetwork: Mainnet\nNonce: 0-"), "{}", call.text);
+    assert!(call.text.contains("\n\nVault: 0\nNetwork: Mainnet\nNonce: 0-"), "{}", call.text);
     assert!(call.text.contains("\nValid: "), "{}", call.text);
 
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();

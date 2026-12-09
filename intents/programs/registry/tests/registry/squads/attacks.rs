@@ -8,6 +8,7 @@
 //! | A relayed intent spends the relayer's lamports | the bunker (`InnerIntent`), `Relay::parse` |
 //! | A relayed intent makes the relayer pay its rent | the bunker (`InnerIntent`), `Relay::parse` |
 //! | The stored message raises a write that no check states | the vote, the registry's guards |
+//! | A text signed for one vault runs from another vault | the bunker's suffix, which names the index |
 
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_bunker_text::{bunker_message_suffix, MessageWindow};
@@ -168,16 +169,32 @@ fn a_witness_that_builds_the_instructions_is_not_what_the_check_verifies() {
     assert!(failed.is(registry::RegistryError::WitnessDiffers) && failed_in(&failed, &registry::ID), "{failed}");
 }
 
+/// The vault that runs an execute, and the vault whose suffix the owner signs.
+#[derive(Clone, Copy)]
+struct Vaults {
+    run: u8,
+    signed: u8,
+}
+
+const VAULT_0: Vaults = Vaults { run: 0, signed: 0 };
+
 /// A bunker's relayed execute that `relayer` pays, whose check is built with `pda` as the signer
 /// that needs no key. The owner signs the text.
-fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddress) -> Result<Instruction, Failure> {
+fn relayed_execute(
+    setup: &Setup,
+    owner: &Keypair,
+    plan: &Plan,
+    pda: &SpecAddress,
+    vaults: Vaults,
+) -> Result<Instruction, Failure> {
     let intent = plan.intents.first().ok_or_else(|| failure("the plan holds no intent".to_owned()))?;
     let owner_address = spec_address(&owner.pubkey());
-    let addresses = bunker_call::addresses(&owner_address).map_err(failure)?;
+    let bunker = bunker_addresses(&owner_address)?.bunker();
+    let addresses = BunkerAddresses::of(bunker, vaults.run).map_err(failure)?;
     let extra: Vec<SpecAddress> = intent.message_accounts.iter().chain(&intent.input_accounts).copied().collect();
     let check = CheckCall::from_plan(plan, &extra, pda).map_err(failure)?;
 
-    let bunker = setup.svm.get_account(&solana(&addresses.bunker)).map(|account| account.data).unwrap_or_default();
+    let bunker = setup.svm.get_account(&solana(&addresses.bunker())).map(|account| account.data).unwrap_or_default();
     let nonces = bunker_call::nonces(&bunker).ok_or_else(|| failure("the bunker holds no nonces".to_owned()))?;
     let nonce = nonces.lane_nonce(bunker_call::Lane::L0);
     let clock = setup.svm.get_sysvar::<solana_clock::Clock>();
@@ -187,7 +204,7 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
     let window =
         MessageWindow::new(issued_at, check.expires_at, now, maximum).map_err(|error| failure(format!("{error:?}")))?;
     let keys: Vec<_> = check.accounts.iter().map(|meta| meta.address).collect();
-    let suffix = bunker_message_suffix("mainnet", &nonce, window, None, None);
+    let suffix = bunker_message_suffix("mainnet", vaults.signed, &nonce, window, None, None);
     let text = format!("{}{suffix}", intent.text);
     let signature: [u8; 64] = owner.sign_message(text.as_bytes()).into();
 
@@ -196,6 +213,7 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
     let invocation_len = u32::try_from(invocation.len()).map_err(|error| failure(error.to_string()))?;
     let data = [
         &instruction_discriminator("execute")[..],
+        &[addresses.vault_index()],
         &[0],
         &invocation_len.to_le_bytes(),
         &invocation,
@@ -206,8 +224,8 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
     ]
     .concat();
     let fixed = [
-        AccountMeta { address: addresses.bunker, role: AccountRole::Writable },
-        AccountMeta { address: addresses.vault, role: AccountRole::Writable },
+        AccountMeta { address: addresses.bunker(), role: AccountRole::Writable },
+        AccountMeta { address: addresses.vault(), role: AccountRole::Writable },
         AccountMeta { address: sdp_intents_planner::REGISTRY_PROGRAM, role: AccountRole::Readonly },
         AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
         AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
@@ -256,7 +274,7 @@ fn a_relayed_intent_spends_the_relayers_lamports() {
     .unwrap();
     let plan = prepare_for_voter(&setup, &documents, &[], &[]).unwrap();
 
-    let execute = relayed_execute(&setup, &owner, &plan, &spec_address(&relayer_address)).unwrap();
+    let execute = relayed_execute(&setup, &owner, &plan, &spec_address(&relayer_address), VAULT_0).unwrap();
     assert!(relay_refused(&mut setup, &relayer, execute));
     assert_eq!(lamports(&setup.svm, &thief), 0);
 }
@@ -286,7 +304,7 @@ fn a_relayed_intent_makes_the_relayer_pay_its_rent() {
     .unwrap();
     let plan = prepare_for_voter(&setup, &documents, &[], &[]).unwrap();
 
-    let execute = relayed_execute(&setup, &owner, &plan, &spec_address(&vault)).unwrap();
+    let execute = relayed_execute(&setup, &owner, &plan, &spec_address(&vault), VAULT_0).unwrap();
     assert!(relay_refused(&mut setup, &relayer, execute));
     assert!(setup.svm.get_account(&associated_token_account(&recipient, &mint)).is_none());
 }
@@ -344,4 +362,43 @@ fn a_stored_message_raises_a_write_that_no_check_states() {
 
     let failed = execute_directly(&mut setup, index, &raised, &member).unwrap_err();
     assert!(failed.is(registry::RegistryError::WrongGuardedAccounts) && failed_in(&failed, &registry::ID), "{failed}");
+}
+
+/// The suffix names the vault's index, and implies vault 0. A text signed for vault 0 does not run
+/// from vault 1, and a text signed for vault 1 does not run from vault 0. Each intent is a transfer
+/// from the vault that runs it, so only the suffix differs.
+#[test]
+fn a_text_signed_for_one_vault_is_refused_from_another() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
+    let bunker = bunker_addresses(&spec_address(&owner.pubkey())).unwrap().bunker();
+    let to = Address::new_unique();
+    let payer = relayer.pubkey();
+    let amount = SOL.div_euclid(10);
+    let transfer_from = |setup: &mut Setup, vaults: Vaults| {
+        let vault = solana(&BunkerAddresses::of(bunker, vaults.run).unwrap().vault());
+        setup.svm.airdrop(&vault, SOL).unwrap();
+        let intent = format!(
+            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+                 "implementation": "chewing.glass/system.token.transfer@^1",
+                 "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }} }}"#
+        );
+        let documents =
+            compile(&setup.organization, definitions::TOKEN_TRANSFER, definitions::SYSTEM_TRANSFER, &intent, &payer)
+                .unwrap();
+        let plan = prepare_for_voter(setup, &documents, &[], &[]).unwrap();
+
+        relayed_execute(setup, &owner, &plan, &spec_address(&vault), vaults).unwrap()
+    };
+
+    for vaults in [Vaults { run: 1, signed: 0 }, Vaults { run: 0, signed: 1 }] {
+        let execute = transfer_from(&mut setup, vaults);
+        let refused = send(&mut setup.svm, &relayer, &[execute], &[&relayer]).unwrap_err();
+        assert!(refused.is(bunker::BunkerError::WrongSignature), "{refused}");
+    }
+
+    assert_eq!(lamports(&setup.svm, &to), 0);
+    let execute = transfer_from(&mut setup, Vaults { run: 1, signed: 1 });
+    send(&mut setup.svm, &relayer, &[execute], &[&relayer]).unwrap();
+    assert_eq!(lamports(&setup.svm, &to), amount);
 }

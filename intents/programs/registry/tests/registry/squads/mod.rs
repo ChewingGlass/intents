@@ -31,7 +31,7 @@ mod token2022;
 use anchor_lang::Address;
 use anchor_v2_testing::litesvm::LiteSVM;
 use anchor_v2_testing::{Keypair, Signer};
-use sdp_intents_check_call::bunker::{self as bunker_call, BunkerCall, BunkerState};
+use sdp_intents_check_call::bunker::{self as bunker_call, BunkerAddresses, BunkerCall, BunkerState};
 use sdp_intents_compiler::Catalog;
 use sdp_intents_planner::{Instruction, Plan};
 use sdp_intents_program_testing::{definitions, send_instructions, Documents};
@@ -491,28 +491,61 @@ fn proposal_status(setup: &Setup, index: u64) -> Option<u8> {
 }
 
 /// A multisig whose voter is the vault of `owner`'s bunker, with `permissions`, and a relayer that
-/// pays the fees of the bunker's calls. The vault holds 1 SOL for rent. The relayer opens the bunker
-/// and registers its wallet, as the service's setup does, because a bunker opens before its first
-/// text.
+/// pays the fees of the bunker's calls. The vault holds 1 SOL for rent. The relayer opens the bunker,
+/// as the service's setup does, because a bunker opens before its first text.
 fn bunker_setup(owner: &Keypair, permissions: u8) -> Result<(Setup, Keypair), Failure> {
     let owner_address = spec_address(&owner.pubkey());
-    let bunker = bunker_call::addresses(&owner_address).map_err(failure)?;
-    let mut setup = setup(&solana(&bunker.vault), permissions)?;
+    let bunker = bunker_addresses(&owner_address)?;
+    let mut setup = setup(&solana(&bunker.vault()), permissions)?;
     setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
     let relayer = funded(&mut setup.svm, SOL)?;
-    setup.svm.airdrop(&solana(&bunker.vault), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+    setup.svm.airdrop(&solana(&bunker.vault()), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
-    let text = bunker_call::open_text(&owner_address, "mainnet").map_err(failure)?;
+    let text = open_text(&owner_address, "mainnet")?;
     let signature: [u8; 64] = owner.sign_message(text.as_bytes()).into();
     let open = bunker_call::SignedOpen {
         kind: bunker_call::OwnerKind::Ed25519,
         signature: bunker_call::TextSignature::ed25519_text(&signature),
     };
-    let opening = bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner_address, Some(&open))
-        .map_err(failure)?;
-    send(&mut setup.svm, &relayer, &opening, &[&relayer])?;
+    let opening = opening(&spec_address(&relayer.pubkey()), &owner_address, open)?;
+    send(&mut setup.svm, &relayer, &opening.instructions, &[&relayer, &opening.create_key])?;
 
     Ok((setup, relayer))
+}
+
+/// The create key of the bunker of `owner` in a test. It derives from the owner, so a test finds the
+/// bunker of an owner.
+fn create_key(owner: &sdp_intents_spec::Address) -> Keypair {
+    Keypair::new_from_array(anchor_lang::sha256(&[b"test create key".as_slice(), &owner.0].concat()))
+}
+
+/// Vault 0 of the bunker of `owner`.
+fn bunker_addresses(owner: &sdp_intents_spec::Address) -> Result<BunkerAddresses, Failure> {
+    BunkerAddresses::opened_by(&spec_address(&create_key(owner).pubkey())).map_err(failure)
+}
+
+/// The text that `owner` signs to open its bunker on `cluster`.
+fn open_text(owner: &sdp_intents_spec::Address, cluster: &str) -> Result<String, Failure> {
+    bunker_call::open_text(&spec_address(&create_key(owner).pubkey()), cluster).map_err(failure)
+}
+
+/// The open of the bunker of an owner, which also creates the lookup of vault 0. The create key
+/// signs beside the payer.
+struct Opening {
+    instructions: Vec<Instruction>,
+    create_key: Keypair,
+}
+
+fn opening(
+    payer: &sdp_intents_spec::Address,
+    owner: &sdp_intents_spec::Address,
+    signed: bunker_call::SignedOpen<'_>,
+) -> Result<Opening, Failure> {
+    let create_key = create_key(owner);
+    let open = bunker_call::BunkerOpen { create_key: spec_address(&create_key.pubkey()), owner: *owner, signed };
+    let instructions = vec![bunker_call::open_instruction(payer, &open).map_err(failure)?];
+
+    Ok(Opening { instructions, create_key })
 }
 
 /// The bunker's call for `plan` on lane 0, with the nonces that the bunker's account holds.
@@ -522,13 +555,15 @@ fn bunker_call(setup: &mut Setup, plan: &Plan, owner: &Keypair) -> Result<Bunker
 
 fn bunker_call_in(setup: &Setup, plan: &Plan, owner: &Keypair, lane: u8) -> Result<BunkerCall, Failure> {
     let owner = spec_address(&owner.pubkey());
-    let bunker = bunker_call::addresses(&owner).map_err(failure)?.bunker;
-    let nonces = setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data));
+    let addresses = bunker_addresses(&owner)?;
+    let nonces =
+        setup.svm.get_account(&solana(&addresses.bunker())).and_then(|account| bunker_call::nonces(&account.data));
     let issued_at = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
         .map_err(|error| failure(error.to_string()))?;
     let lane = bunker_call::Lane::try_from(lane).map_err(|_| failure(format!("no lane {lane}")))?;
     let state = BunkerState {
         owner: &owner,
+        addresses,
         owner_kind: bunker_call::OwnerKind::Ed25519,
         nonces,
         lane,

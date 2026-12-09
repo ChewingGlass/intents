@@ -156,10 +156,10 @@ fn a_label_that_changes_after_signing_fails_closed() {
     assert!(failed.is(BunkerError::WrongSignature), "{failed}");
 }
 
-/// `open` labels the vault `my vault` in its own book, so the owner's first send reads so with no
+/// `open` labels vault 0 `Vault 0` in its own book, so the owner's first send reads so with no
 /// label step.
 #[test]
-fn the_first_text_of_a_new_vault_names_it_my_vault() {
+fn the_first_text_of_a_new_vault_names_it_vault_0() {
     let owner = Keypair::new();
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let vault = setup.voter;
@@ -182,7 +182,7 @@ fn the_first_text_of_a_new_vault_names_it_my_vault() {
     let plan = sdp_intents_program_testing::prepare_request(&setup.svm, &request, Vec::new()).unwrap();
 
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
-    assert!(call.text.contains(&format!("\ntransfer 1 SOL from \"my vault\" to {to}\n\n")), "{}", call.text);
+    assert!(call.text.contains(&format!("\ntransfer 1 SOL from \"Vault 0\" to {to}\n\n")), "{}", call.text);
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(lamports(&setup.svm, &to), SOL);
 }
@@ -210,14 +210,14 @@ fn the_rent_line_names_the_vault_by_its_books_label() {
 
     let call = bunker_call(&mut setup, &plan, &owner).unwrap();
     let rent = call.text.lines().find(|line| line.starts_with("Rent: up to ")).unwrap_or_default();
-    assert!(rent.ends_with(" SOL from \"my vault\""), "{}", call.text);
+    assert!(rent.ends_with(" SOL from \"Vault 0\""), "{}", call.text);
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
 }
 
-/// An older vault's book lacks the entry that `open` now writes. Its owner adds `my vault` with
+/// An older vault's book lacks the entry that `open` now writes. Its owner adds `Vault 0` with
 /// `labels.add`, and the planner fails the add for any other address.
 #[test]
-fn the_owner_labels_an_older_vault_my_vault() {
+fn the_owner_labels_an_older_vault_vault_0() {
     let owner = Keypair::new();
     let (mut setup, relayer) = bunker_setup(&owner, VOTE).unwrap();
     let vault = setup.voter;
@@ -228,7 +228,7 @@ fn the_owner_labels_an_older_vault_my_vault() {
         let intent = format!(
             r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
                  "implementation": "chewing.glass/sdp.labels.add@^1",
-                 "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["My Vault"], "kinds": ["wallet"] }} }}"#
+                 "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["Vault 0"], "kinds": ["wallet"] }} }}"#
         );
         let documents = compile(&setup.organization, &interface, &implementation, &intent, &relayer.pubkey())?
             .with_rent_payer(&vault);
@@ -246,5 +246,5 @@ fn the_owner_labels_an_older_vault_my_vault() {
     let data = setup.svm.get_account(&solana(&book)).unwrap().data;
     let labels = sdp_intents_spec::labels::Labels::parse(&data).unwrap();
     let entry = labels.find(&spec_address(&vault)).map(|(_, entry)| entry.label());
-    assert_eq!(entry, Some(Ok("My Vault")));
+    assert_eq!(entry, Some(Ok("Vault 0")));
 }

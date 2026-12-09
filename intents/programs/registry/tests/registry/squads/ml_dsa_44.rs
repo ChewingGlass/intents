@@ -80,35 +80,35 @@ impl KeyOwner {
 }
 
 /// The multisig of [`setup`] with the vault of the ML-DSA-44 owner's bunker as its voter. The
-/// relayer registers the key, opens the bunker with the owner's signature of the open text, and
-/// registers its wallet.
+/// relayer registers the key, and opens the bunker with the owner's signature of the open text.
 pub(super) fn key_owner_setup(owner: &KeyOwner, permissions: u8) -> Result<(Setup, Keypair), Failure> {
-    let addresses = bunker_call::addresses(&owner.owner()).map_err(failure)?;
-    let mut setup = setup(&solana(&addresses.vault), permissions)?;
+    let addresses = bunker_addresses(&owner.owner())?;
+    let mut setup = setup(&solana(&addresses.vault()), permissions)?;
     setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
     let relayer = funded(&mut setup.svm, SOL)?;
-    setup.svm.airdrop(&solana(&addresses.vault), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+    setup.svm.airdrop(&solana(&addresses.vault()), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
     send(&mut setup.svm, &relayer, &owner.register_calls(&relayer.pubkey())?, &[&relayer])?;
 
-    let signature = owner.sign(&bunker_call::open_text(&owner.owner(), "mainnet").map_err(failure)?)?;
+    let signature = owner.sign(&open_text(&owner.owner(), "mainnet")?)?;
     let open = bunker_call::SignedOpen {
         kind: bunker_call::OwnerKind::MlDsa44,
         signature: TextSignature::of_text(OwnerSignature::new(bunker::OWNER_ML_DSA_44, &signature)),
     };
-    let opening = bunker_call::wallet_registration(&spec_address(&relayer.pubkey()), &owner.owner(), Some(&open))
-        .map_err(failure)?;
-    send(&mut setup.svm, &relayer, &opening, &[&relayer])?;
+    let opening = opening(&spec_address(&relayer.pubkey()), &owner.owner(), open)?;
+    send(&mut setup.svm, &relayer, &opening.instructions, &[&relayer, &opening.create_key])?;
 
     Ok((setup, relayer))
 }
 
 pub(super) fn state<'a>(setup: &Setup, owner: &'a sdp_intents_spec::Address) -> Result<BunkerState<'a>, Failure> {
-    let bunker = bunker_call::addresses(owner).map_err(failure)?.bunker;
+    let addresses = bunker_addresses(owner)?;
+    let bunker = setup.svm.get_account(&solana(&addresses.bunker()));
 
     Ok(BunkerState {
         owner,
+        addresses,
         owner_kind: bunker_call::OwnerKind::MlDsa44,
-        nonces: setup.svm.get_account(&solana(&bunker)).and_then(|account| bunker_call::nonces(&account.data)),
+        nonces: bunker.and_then(|account| bunker_call::nonces(&account.data)),
         lane: bunker_call::Lane::L0,
         cluster: "mainnet",
         issued_at: u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
@@ -203,7 +203,7 @@ fn a_key_owner_pays_the_relay_fee_that_it_signed() {
     let transaction = signed_transaction(&call, &owner, &relayer).unwrap();
 
     let mut more = transaction.clone();
-    let amount = more.instructions.last_mut().and_then(|execute| execute.data.get_mut(9..17)).unwrap();
+    let amount = more.instructions.last_mut().and_then(|execute| execute.data.get_mut(10..18)).unwrap();
     amount.copy_from_slice(&(2 * FEE).to_le_bytes());
     let refused = send(&mut setup.svm, &relayer, &more.instructions, &[&relayer]).unwrap_err();
     assert!(refused.is(bunker::BunkerError::WrongSignature), "{refused}");

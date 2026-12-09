@@ -30,6 +30,8 @@ use crate::intents::spec_address;
 const KORA_CAP: u64 = 154_000_000;
 const CAP_STEP: u64 = 1_000_000;
 const RELAY_FEE: u64 = 1_000_000;
+/// The position of the owner's key account in an `open`, which grows by the bunker's entry.
+const OPEN_OWNER_KEY: usize = 8;
 const CLUSTER: &str = "mainnet";
 const RENT_SYSVAR: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
 const SLOT_HASHES_SYSVAR: Address = Address::from_str_const("SysvarS1otHashes111111111111111111111111111");
@@ -40,7 +42,8 @@ struct Measured {
     /// The relayer's lamports before, less its lamports after. A relay fee can make it negative.
     spent: i128,
     fee: u64,
-    /// The lamports of the accounts that the transaction created.
+    /// The lamports of the accounts that the transaction created, and the lamports that an `open`
+    /// added to the owner's key account for the bunker's entry in its list.
     created_rent: u64,
     /// The lamports that the accounts which the transaction closed held before it.
     closed_rent: u64,
@@ -72,6 +75,15 @@ fn relay(svm: &mut LiteSVM, transaction: &Transaction, signers: &[&Keypair]) -> 
     let (absent, present): (Vec<Address>, Vec<Address>) =
         written.into_iter().partition(|address| lamports(svm, address) == 0);
     let held: Vec<(Address, u64)> = present.into_iter().map(|address| (address, lamports(svm, &address))).collect();
+    let listing: Vec<(Address, u64)> = operations
+        .iter()
+        .filter(|instruction| {
+            instruction.program == bunker_call::BUNKER_PROGRAM
+                && instruction.data.starts_with(&sdp_intents_registry_client::instruction_discriminator("open"))
+        })
+        .filter_map(|open| open.accounts.get(OPEN_OWNER_KEY).map(|meta| solana(&meta.address)))
+        .filter_map(|key| held.iter().find(|(address, _)| *address == key).copied())
+        .collect();
     let before = lamports(svm, &solana(&relayer));
 
     let landed = send_transaction(svm, transaction, signers).map_err(|error| failure(format!("{error:?}")))?;
@@ -82,7 +94,11 @@ fn relay(svm: &mut LiteSVM, transaction: &Transaction, signers: &[&Keypair]) -> 
     Ok(Measured {
         spent: i128::from(before).checked_sub(i128::from(lamports(svm, &solana(&relayer)))).ok_or_else(overflow)?,
         fee: landed.fee,
-        created_rent: absent.iter().map(|address| lamports(svm, address)).sum(),
+        created_rent: absent
+            .iter()
+            .map(|address| lamports(svm, address))
+            .chain(listing.iter().map(|(address, held)| lamports(svm, address).saturating_sub(*held)))
+            .sum(),
         closed_rent: held.iter().filter(|(address, _)| lamports(svm, address) == 0).map(|(_, held)| held).sum(),
         kora_count: landed.fee.checked_add(outflow).ok_or_else(overflow)?,
     })
@@ -121,18 +137,18 @@ fn charge_the_highest_rent(svm: &mut LiteSVM) -> Result<(), Failure> {
 
 /// A multisig whose member is the vault of `owner`'s bunker, which is not open yet.
 fn unopened(owner: &sdp_intents_spec::Address) -> Result<(Setup, Keypair), Failure> {
-    let bunker = bunker_call::addresses(owner).map_err(failure)?;
-    let mut setup = setup(&solana(&bunker.vault), VOTE)?;
+    let bunker = bunker_addresses(owner)?;
+    let mut setup = setup(&solana(&bunker.vault()), VOTE)?;
     charge_the_highest_rent(&mut setup.svm)?;
     setup.svm.add_program(bunker::ID, BUNKER).map_err(|error| failure(format!("{error:?}")))?;
     let relayer = funded(&mut setup.svm, SOL)?;
-    setup.svm.airdrop(&solana(&bunker.vault), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
+    setup.svm.airdrop(&solana(&bunker.vault()), SOL).map_err(|failed| failure(format!("{:?}", failed.err)))?;
 
     Ok((setup, relayer))
 }
 
 fn signed_open(owner: &Keypair) -> Result<[u8; 64], Failure> {
-    let text = bunker_call::open_text(&spec_address(&owner.pubkey()), CLUSTER).map_err(failure)?;
+    let text = open_text(&spec_address(&owner.pubkey()), CLUSTER)?;
 
     Ok(owner.sign_message(text.as_bytes()).into())
 }
@@ -152,14 +168,13 @@ fn relayed_vote(setup: &Setup, relayer: &Keypair) -> Result<Plan, Failure> {
 }
 
 /// The open and the wallet registration of `owner`'s bunker, which `payer` pays.
-fn opening(owner: &Keypair, payer: &Keypair, signature: &[u8; 64]) -> Result<Vec<Instruction>, Failure> {
+fn ed25519_opening(owner: &Keypair, payer: &Keypair, signature: &[u8; 64]) -> Result<Opening, Failure> {
     let open = bunker_call::SignedOpen {
         kind: bunker_call::OwnerKind::Ed25519,
         signature: bunker_call::TextSignature::ed25519_text(signature),
     };
 
-    bunker_call::wallet_registration(&spec_address(&payer.pubkey()), &spec_address(&owner.pubkey()), Some(&open))
-        .map_err(failure)
+    opening(&spec_address(&payer.pubkey()), &spec_address(&owner.pubkey()), open)
 }
 
 fn transaction(relayer: &Keypair, instructions: Vec<Instruction>) -> Transaction {
@@ -186,7 +201,7 @@ struct OwnerTexts<'s> {
 
 impl OwnerTexts<'_> {
     fn nonce(&self) -> Result<bunker_call::EpochNonce, Failure> {
-        let bunker = bunker_call::addresses(&self.owner).map_err(failure)?.bunker;
+        let bunker = bunker_addresses(&self.owner)?.bunker();
         let account = self.setup.svm.get_account(&solana(&bunker)).ok_or_else(|| failure("no bunker".to_owned()))?;
         let nonces = bunker_call::nonces(&account.data).ok_or_else(|| failure("no nonces".to_owned()))?;
 
@@ -205,6 +220,7 @@ impl OwnerTexts<'_> {
     fn settings(&self) -> Result<BunkerCall, Failure> {
         let settings = Settings {
             owner: &self.owner,
+            addresses: bunker_addresses(&self.owner)?,
             owner_kind: bunker_call::OwnerKind::Ed25519,
             nonce: self.nonce()?,
             cluster: CLUSTER,
@@ -220,6 +236,7 @@ impl OwnerTexts<'_> {
         let add = [ScopeRule::parse("org:chewing.glass").map_err(|error| failure(format!("{error:?}")))?];
         let change = ScopeChange {
             owner: &self.owner,
+            addresses: bunker_addresses(&self.owner)?,
             owner_kind: bunker_call::OwnerKind::Ed25519,
             nonce: self.nonce()?,
             cluster: CLUSTER,
@@ -237,16 +254,20 @@ impl OwnerTexts<'_> {
     fn cancel(&self) -> Result<BunkerCall, Failure> {
         let scope = CancelScope::All(self.nonce()?);
 
-        bunker_call::cancel_call(&self.owner, bunker_call::OwnerKind::Ed25519, CLUSTER, &scope).map_err(failure)
+        let addresses = bunker_addresses(&self.owner)?;
+
+        bunker_call::cancel_call(&self.owner, bunker_call::OwnerKind::Ed25519, &addresses, CLUSTER, &scope)
+            .map_err(failure)
     }
 }
 
-/// The bunker opens and registers, then runs each owner text and a vote.
+/// The bunker opens, then runs each owner text and a vote.
 fn opened_shapes(cases: &mut Cases) -> Result<(), Failure> {
     let owner = Keypair::new();
     let (mut setup, relayer) = unopened(&spec_address(&owner.pubkey()))?;
-    let opening = transaction(&relayer, opening(&owner, &relayer, &signed_open(&owner)?)?);
-    record(cases, "open, register_wallet", ED25519, relay(&mut setup.svm, &opening, &[&relayer])?);
+    let opening = ed25519_opening(&owner, &relayer, &signed_open(&owner)?)?;
+    let opened = relay(&mut setup.svm, &transaction(&relayer, opening.instructions), &[&relayer, &opening.create_key])?;
+    record(cases, "open", ED25519, opened);
 
     let plan = relayed_vote(&setup, &relayer)?;
     let call = bunker_call(&mut setup, &plan, &owner)?;
@@ -273,15 +294,16 @@ fn open_with_execute(cases: &mut Cases) -> Result<(), Failure> {
     let owner = Keypair::new();
     let (setup, relayer) = unopened(&spec_address(&owner.pubkey()))?;
     let owner_address = spec_address(&owner.pubkey());
-    let bunker = bunker_call::addresses(&owner_address).map_err(failure)?.bunker;
+    let addresses = bunker_addresses(&owner_address)?;
     let slot_hashes = setup.svm.get_account(&SLOT_HASHES_SYSVAR).ok_or_else(|| failure("no slot hashes".to_owned()))?;
     let newest = RecentSlot::newest(&slot_hashes.data).ok_or_else(|| failure("no slot hash".to_owned()))?;
 
     let plan = relayed_vote(&setup, &relayer)?;
     let state = BunkerState {
         owner: &owner_address,
+        addresses,
         owner_kind: bunker_call::OwnerKind::Ed25519,
-        nonces: Some(bunker_call::BunkerNonces::opened(&bunker, &newest.hash)),
+        nonces: Some(bunker_call::BunkerNonces::opened(&addresses.bunker(), &newest.hash)),
         lane: bunker_call::Lane::L0,
         cluster: CLUSTER,
         issued_at: u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
@@ -296,29 +318,13 @@ fn open_with_execute(cases: &mut Cases) -> Result<(), Failure> {
     let call = BunkerCall::from_plan_with_fee(&plan, &state, Some(&fee), None).map_err(failure)?;
     let execute = signed(&call, &owner, &relayer)?;
 
-    let open = opening(&owner, &relayer, &signed_open(&owner)?)?.into_iter().next();
+    let opening = ed25519_opening(&owner, &relayer, &signed_open(&owner)?)?;
+    let open = opening.instructions.into_iter().next();
     let instructions = open.into_iter().chain(execute.instructions).collect();
     let transaction = Transaction { instructions, ..execute };
     let mut setup = setup;
-    record(cases, "open, execute", ED25519, relay(&mut setup.svm, &transaction, &[&relayer])?);
-
-    Ok(())
-}
-
-/// The owner's own wallet opens the bunker, and the relayer registers it.
-fn registration_alone(cases: &mut Cases) -> Result<(), Failure> {
-    let owner = Keypair::new();
-    let (mut setup, relayer) = unopened(&spec_address(&owner.pubkey()))?;
-    let wallet = funded(&mut setup.svm, SOL)?;
-    let [open, register] = <[Instruction; 2]>::try_from(opening(&owner, &wallet, &signed_open(&owner)?)?)
-        .map_err(|_| failure("no open and registration".to_owned()))?;
-    send(&mut setup.svm, &wallet, &[open], &[&wallet])?;
-
-    let mut register = register;
-    let payer = register.accounts.first_mut().ok_or_else(|| failure("no payer".to_owned()))?;
-    payer.address = spec_address(&relayer.pubkey());
-    let registration = transaction(&relayer, vec![register]);
-    record(cases, "register_wallet", ED25519, relay(&mut setup.svm, &registration, &[&relayer])?);
+    let opened = relay(&mut setup.svm, &transaction, &[&relayer, &opening.create_key])?;
+    record(cases, "open, execute", ED25519, opened);
 
     Ok(())
 }
@@ -334,14 +340,14 @@ fn post_quantum_shapes(cases: &mut Cases) -> Result<(), Failure> {
     let registered = relay(&mut setup.svm, &registration, &[&relayer])?;
     record(cases, "register_key, register_key, register_key", ML_DSA_44, registered);
 
-    let open_signature = owner.sign(&bunker_call::open_text(&owner.owner(), CLUSTER).map_err(failure)?)?;
+    let open_signature = owner.sign(&open_text(&owner.owner(), CLUSTER)?)?;
     let open = bunker_call::SignedOpen {
         kind: bunker_call::OwnerKind::MlDsa44,
         signature: TextSignature::of_text(OwnerSignature::new(bunker::OWNER_ML_DSA_44, &open_signature)),
     };
-    let opening = bunker_call::wallet_registration(&relayer_address, &owner.owner(), Some(&open)).map_err(failure)?;
-    let opened = relay(&mut setup.svm, &transaction(&relayer, opening), &[&relayer])?;
-    record(cases, "open, register_wallet", ML_DSA_44, opened);
+    let opening = opening(&relayer_address, &owner.owner(), open)?;
+    let opened = relay(&mut setup.svm, &transaction(&relayer, opening.instructions), &[&relayer, &opening.create_key])?;
+    record(cases, "open", ML_DSA_44, opened);
 
     let plan = relayed_vote(&setup, &relayer)?;
     let call = BunkerCall::from_plan(&plan, &state(&setup, &owner.owner())?).map_err(failure)?;
@@ -352,7 +358,7 @@ fn post_quantum_shapes(cases: &mut Cases) -> Result<(), Failure> {
     record(cases, "write_signature_buffer", ML_DSA_44, relay(&mut setup.svm, write, &[&relayer])?);
     record(cases, "execute", ML_DSA_44, relay(&mut setup.svm, &buffered.execute, &[&relayer])?);
 
-    let bunker = bunker_call::addresses(&owner.owner()).map_err(failure)?.bunker;
+    let bunker = bunker_addresses(&owner.owner())?.bunker();
     let unread = OwnerSignature::new(bunker::OWNER_ML_DSA_44, &vote_signature);
     let rewrite = bunker_call::signature_buffer_transaction(&relayer_address, &bunker, unread).map_err(failure)?;
     record(cases, "write_signature_buffer", ML_DSA_44, relay(&mut setup.svm, &rewrite, &[&relayer])?);
@@ -390,7 +396,6 @@ fn each_relayed_shape_costs_the_relayer_only_its_fee_and_the_rent_it_names() {
     let mut cases = Cases::new();
     opened_shapes(&mut cases).unwrap();
     open_with_execute(&mut cases).unwrap();
-    registration_alone(&mut cases).unwrap();
     post_quantum_shapes(&mut cases).unwrap();
 
     let mut shapes = bunker_shapes();
