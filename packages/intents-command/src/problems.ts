@@ -137,6 +137,10 @@ export function valueProblem(step: SlotStep, typed: string, slot: SlotContext): 
   return problems.find((problem) => problem !== null) ?? null;
 }
 
+/// A reason and the advice after it, each one sentence, whether or not the reason ends with a period.
+const sentences = (reason: string, advice: string) =>
+  `${reason.trim().replace(/\.$/, "")}. ${advice}`;
+
 function boundProblem(typed: string, quote: Extract<Quote, { kind: "quoted" }>): string | null {
   const decimals = quote.decimals ?? 0;
   const stated = baseUnits(typed, decimals);
@@ -162,7 +166,9 @@ function quoteProblem(typed: string, quote: QuoteState | undefined, words: strin
     case "outdated":
       return typed === "" ? "the quote is out of date. A new quote is loading" : null;
     case "failed":
-      return typed === "" ? `${quote.message}. Enter ${words}` : null;
+      return typed === ""
+        ? sentences(`No quote: ${quote.message}`, `Enter ${words} yourself`)
+        : null;
     case "quoted":
       return typed === "" ? null : boundProblem(typed, quote);
   }
@@ -194,7 +200,8 @@ function lookupProblems(parsed: Parsed, context: CommandContext): [string, strin
     const { key } = option.slot;
     const input = action.definition.inputs.find((entry) => entry.name === key);
     const open = input !== undefined && roleOf(input).kind === "lookup" && !parsed.values[key];
-    return open ? [[key, `${lookup.message}. Enter ${option.words.join(" ")}`]] : [];
+    const advice = `Enter ${option.words.join(" ")} yourself`;
+    return open ? [[key, sentences(`No lookup: ${lookup.message}`, advice)]] : [];
   });
 }
 

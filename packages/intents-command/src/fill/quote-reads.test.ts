@@ -149,7 +149,7 @@ describe("quotes of stated bounds", () => {
     const context = await quoted(DEPOSIT, failing);
 
     expect(checked(read(DEPOSIT, context), context).problems).toEqual({
-      minShares: "the quote read failed: the reserve is stale. Enter min shares",
+      minShares: "No quote: the quote read failed: the reserve is stale. Enter min shares yourself",
     });
     expect(checked(read(`${DEPOSIT} min shares 5`, context), context).problems).toEqual({});
   });

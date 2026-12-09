@@ -35,11 +35,6 @@ const pick = (text: string): Keystroke => ({ pick: text });
 const TAB: Keystroke = { tab: true };
 
 /// The open issues of ISSUES.md that a walk shows.
-const FAILED_QUOTE_TEXT: OpenIssue = {
-  issue: "I-3 a failed quote's line runs two sentences together",
-  owner: "this branch",
-  kinds: ["notActionable"],
-};
 const QUOTE_BEFORE_CHOICE: OpenIssue = {
   issue: "I-4 a quote runs before an implementation is chosen",
   owner: "swap design",
@@ -138,7 +133,7 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB],
     command: "create token Glass GLS https://example.com/glass.json 1000 decimals",
-    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
+    open: [QUOTE_BEFORE_CHOICE],
   },
   {
     name: "issue-bnkr",
@@ -235,7 +230,7 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("mint collectible Glass https://example.com/glass.json "), TAB],
     command: "mint collectible Glass https://example.com/glass.json max price",
-    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
+    open: [QUOTE_BEFORE_CHOICE],
   },
   {
     name: "create-multisig",

@@ -183,7 +183,7 @@ describe("lookups of a withdrawal", () => {
     const stated = "withdraw 1 shares from kamino lend usdc asset usdc";
 
     expect(checked(read(WITHDRAW, context), context).problems).toEqual({
-      asset: "The position read failed: the reserve is stale. Enter asset",
+      asset: "No lookup: The position read failed: the reserve is stale. Enter asset yourself",
       shares: "The position read failed: the reserve is stale",
     });
     expect(checked(read(stated, context), context).problems).toEqual({});

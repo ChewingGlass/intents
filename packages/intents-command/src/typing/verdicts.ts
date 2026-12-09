@@ -28,7 +28,7 @@ const INTERNAL: { pattern: RegExp; why: string }[] = [
   { pattern: /cannot be verified before planning/, why: "names an internal check" },
   { pattern: /\.\.(\s|$)/, why: "runs two sentences together" },
   { pattern: /read failed|read did not run|read gave no/, why: "reports a read's internals" },
-  { pattern: /^No implementation applies\./, why: "lists each implementation's refusal" },
+  { pattern: /No implementation applies\./, why: "lists each implementation's refusal" },
   { pattern: /binds the \w+ read to another/, why: "names an internal read binding" },
   { pattern: /registry offers no|implementations? of the \w+ read appl/, why: "names a read" },
   {
