@@ -3,7 +3,7 @@ use sdp_intents_inner_intent::REGISTRY;
 
 use crate::execution::Execution;
 use crate::fee::RelayPayment;
-use crate::owner_signature::OwnerSignatureArgs;
+use crate::signature_source::{self, OwnerSignatureSource};
 use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
 use crate::BunkerError;
 
@@ -26,6 +26,10 @@ pub struct Execute {
     #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
         owner = crate::ID @ BunkerError::WrongKeyAccount)]
     pub owner_key: Option<UncheckedAccount>,
+    /// The writer's signature buffer, when the args take the owner's signature from it
+    /// (`crate::signature_source`). Otherwise the bunker program in its place.
+    #[account(mut, owner = crate::ID @ BunkerError::WrongSignatureBuffer)]
+    pub signature_buffer: Option<UncheckedAccount>,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
@@ -39,7 +43,7 @@ pub struct ExecuteArgs<'a> {
     pub nonce: [u8; 32],
     /// The off-chain message header around the text, or empty for the raw text.
     pub envelope: &'a [u8],
-    pub signature: OwnerSignatureArgs<'a>,
+    pub signature: OwnerSignatureSource<'a>,
 }
 
 impl Execute {
@@ -53,13 +57,29 @@ impl Execute {
         let intent_accounts = payment.as_ref().map_or(&remaining[..], RelayPayment::intent_accounts);
         let owner = accounts.bunker.owner;
         let bump = [ctx.bumps.vault];
+        let check_payer = intent_accounts.first();
+
+        let buffer = accounts.signature_buffer.as_ref().map(UncheckedAccount::account);
+        let buffer_data = buffer.map(AccountView::try_borrow).transpose()?;
+        let signature = signature_source::owner_signature(
+            &args.signature,
+            buffer_data.as_deref(),
+            accounts.bunker.address(),
+            check_payer,
+        )?;
+
         let mut execution = Execution {
             bunker: &mut accounts.bunker,
             wallet_lookup: &accounts.wallet_lookup,
             owner_key: accounts.owner_key.as_ref(),
             vault_bump: ctx.bumps.vault,
         };
-        execution.run(args, intent_accounts, payment.as_ref())?;
+        execution.run(args, &signature, intent_accounts, payment.as_ref())?;
+        drop(buffer_data);
+
+        if let (Some(buffer), Some(writer)) = (buffer, check_payer) {
+            signature_source::close(buffer, writer)?;
+        }
 
         payment.map_or(Ok(()), |payment| payment.pay(accounts.vault.account(), &[VAULT_SEED, owner.as_ref(), &bump]))
     }

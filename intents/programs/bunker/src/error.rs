@@ -36,4 +36,6 @@ pub enum BunkerError {
     WrongKeyAccount,
     #[msg("The instruction does not take this owner kind")]
     UnknownOwnerKind,
+    #[msg("The signature buffer is missing, is not the writer's buffer for this bunker, or is named beside a signature in the args")]
+    WrongSignatureBuffer,
 }

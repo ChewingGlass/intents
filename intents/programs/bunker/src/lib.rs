@@ -23,6 +23,7 @@ mod policy;
 #[cfg(kani)]
 mod proofs;
 mod scope_check;
+mod signature_source;
 mod state;
 
 pub use error::BunkerError;
@@ -30,6 +31,7 @@ pub use instructions::*;
 pub use owner_signature::OwnerSignatureArgs;
 /// The refusals of the intent that the vault runs, from 7000.
 pub use sdp_intents_inner_intent::InnerError;
+pub use signature_source::OwnerSignatureSource;
 pub use state::{
     Bunker, BunkerV2, WalletLookupV1, BUNKER_SEED, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44, VAULT_SEED,
     WALLET_LOOKUP_SEED,
@@ -74,5 +76,16 @@ pub mod bunker {
 
     pub fn execute(ctx: &mut Context<Execute>, args: ExecuteArgs<'_>) -> Result<()> {
         Execute::handler(ctx, &args)
+    }
+
+    pub fn write_signature_buffer(
+        ctx: &mut Context<WriteSignatureBuffer>,
+        signature: OwnerSignatureArgs<'_>,
+    ) -> Result<()> {
+        WriteSignatureBuffer::handler(ctx, &signature)
+    }
+
+    pub fn close_signature_buffer(ctx: &mut Context<CloseSignatureBuffer>) -> Result<()> {
+        CloseSignatureBuffer::handler(ctx)
     }
 }

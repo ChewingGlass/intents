@@ -5,7 +5,7 @@ use sdp_intents_spec::Address as SpecAddress;
 
 use crate::fee::RelayPayment;
 use crate::own_book::BookBeforeSpan;
-use crate::owner_signature::{self, signed_form};
+use crate::owner_signature::{self, signed_form, OwnerSignatureArgs};
 use crate::policy;
 use crate::state::{Bunker, VAULT_SEED};
 use crate::ExecuteArgs;
@@ -21,10 +21,11 @@ pub(crate) struct Execution<'a> {
 impl Execution<'_> {
     /// The registry checks the intent and writes its part of the text to the scratch account. The
     /// bunker verifies the owner's signature over that part and the suffix before the lane moves and
-    /// before any instruction runs.
+    /// before any instruction runs. `signature` comes from the args or from the signature buffer.
     pub(crate) fn run(
         &mut self,
         args: &ExecuteArgs<'_>,
+        signature: &OwnerSignatureArgs<'_>,
         remaining: &[AccountView],
         payment: Option<&RelayPayment<'_>>,
     ) -> Result<()> {
@@ -57,10 +58,10 @@ impl Execution<'_> {
 
         let begun = inner.begin(outputs)?;
         let part = begun.text().map_err(ProgramError::from)?;
-        owner_signature::verify(self.bunker, self.owner_key, &form, &args.signature, &[&part, suffix.as_bytes()])?;
+        owner_signature::verify(self.bunker, self.owner_key, &form, signature, &[&part, suffix.as_bytes()])?;
         drop(part);
 
-        let signature_hash = args.signature.hash();
+        let signature_hash = signature.hash();
         self.bunker.set_lane(nonce.lane, nonce.next(&signature_hash));
         begun.run()?;
 
