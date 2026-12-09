@@ -125,7 +125,6 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("net payment of at least 0.001 "), pick("sol"), type(`${RECIPIENT} 0.002 `)],
     command: `net payment of at least 0.001 sol to ${RECIPIENT} 0.002`,
-    open: [REFUSAL_LIST],
     blocked: "only a Token-2022 implementation serves a net payment, and SOL is no Token-2022 mint",
   },
   {
@@ -428,9 +427,7 @@ export const WALKS: ActionWalk[] = [
       organizations: DEFAULT,
       keys: [type(`${command} `)],
       command,
-      ...(refused.includes(name)
-        ? { open: [REFUSAL_LIST], blocked: "the vault holds no program buffer" }
-        : {}),
+      ...(refused.includes(name) ? { blocked: "the vault holds no program buffer" } : {}),
     })
   ),
   {

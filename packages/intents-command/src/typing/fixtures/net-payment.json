@@ -122,7 +122,7 @@
         "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
         "failed": {
           "input": "mint",
-          "message": null
+          "message": "the mint is not an account that token2022.netPayment takes"
         },
         "inputs": null
       }

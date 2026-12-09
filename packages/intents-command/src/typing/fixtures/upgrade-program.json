@@ -47,7 +47,7 @@
         "reason": "the check \"{inputs.program} is owned by BPFLoaderUpgradeab1e11111111111111111111111\" does not hold",
         "failed": {
           "input": "program",
-          "message": null
+          "message": "the program is not an account that bpf.program.upgrade takes"
         },
         "inputs": null
       }

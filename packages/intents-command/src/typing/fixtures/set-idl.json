@@ -47,7 +47,7 @@
         "reason": "the check \"{inputs.buffer} is owned by ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S\" does not hold",
         "failed": {
           "input": "buffer",
-          "message": null
+          "message": "the buffer is not an account that pmp.program.setIdl takes"
         },
         "inputs": null
       }
