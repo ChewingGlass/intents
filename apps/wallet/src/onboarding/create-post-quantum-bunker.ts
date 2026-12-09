@@ -1,6 +1,7 @@
 // The last step of the create flow. The relay registers the key account, and then opens the bunker
 // that the key owns. The owner approves the open text with one passkey prompt. A retry reads the
-// key account first, so a registration that landed is not sent again.
+// key account first, so a registration that landed is not sent again. The service also reads it,
+// and continues a partial one.
 
 import { base58, fromBase64, toBase64 } from "@sdp/intents-client/encoding";
 import { type MlDsa44PublicKey, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/ml-dsa-44";
@@ -8,7 +9,7 @@ import { type MlDsa44PublicKey, OWNER_ML_DSA_44 } from "@sdp/owner-keys/signers/
 import { BUNKER_PROGRAM } from "@/data";
 import { openThroughRelay, ownerKeyAccount } from "@/devnet/bunker";
 import { service } from "@/devnet/config";
-import { DevnetError, fail } from "@/devnet/errors";
+import { fail } from "@/devnet/errors";
 import { accountInfo } from "@/devnet/rpc";
 import { serviceCall } from "@/devnet/service-call";
 import type { Session } from "@/devnet/session";
@@ -52,18 +53,10 @@ async function keyRegistered(owner: string): Promise<boolean> {
   );
 }
 
-/// The service refuses a key account that exists. The RPC can serve an older state than the
-/// service's, so that refusal means the registration landed.
+/// The service answers a complete key account with no transaction, so a registration that the RPC
+/// does not serve yet is not sent again.
 async function registerKey(owner: string, publicKey: Uint8Array): Promise<void> {
-  try {
-    await serviceCall(() => service.registerOwnerKey(OWNER_ML_DSA_44, owner, toBase64(publicKey)));
-  } catch (error) {
-    const registered =
-      error instanceof DevnetError &&
-      error.failure.kind === "service" &&
-      error.failure.code === "ownerKeyRegistered";
-    if (!registered) throw error;
-  }
+  await serviceCall(() => service.registerOwnerKey(OWNER_ML_DSA_44, owner, toBase64(publicKey)));
 }
 
 function ownerWallet() {

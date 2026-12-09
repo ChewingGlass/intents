@@ -14,6 +14,7 @@ const chain = vi.hoisted(() => ({
   keyAccount: null as RawAccount | null,
   registered: [] as { ownerKind: number; owner: string; publicKey: string }[],
   registerRefusal: null as Error | null,
+  registrationSignature: "registered" as string | null,
   opens: [] as string[],
   openFailures: 0,
   connectedAddress: null as string | null,
@@ -28,7 +29,7 @@ vi.mock("@/devnet/config", async (importOriginal) => ({
       chain.registered.push({ ownerKind, owner, publicKey });
       chain.keyAccount = completeKeyAccount();
 
-      return { owner, keyAccount: KEY_ACCOUNT, signature: "registered" };
+      return { owner, keyAccount: KEY_ACCOUNT, signature: chain.registrationSignature };
     },
   },
 }));
@@ -82,6 +83,7 @@ beforeEach(() => {
   chain.keyAccount = null;
   chain.registered = [];
   chain.registerRefusal = null;
+  chain.registrationSignature = "registered";
   chain.opens = [];
   chain.openFailures = 0;
   chain.connectedAddress = owner;
@@ -120,12 +122,19 @@ describe("createPostQuantumBunker", () => {
     expect(chain.registered).toHaveLength(1);
   });
 
-  it("goes on to the open when the service says that the key account exists", async () => {
-    chain.registerRefusal = new ServiceError(409, "ownerKeyRegistered", "exists", null);
+  it("goes on to the open when the service finds the key account complete", async () => {
+    chain.registrationSignature = null;
 
     await create();
 
     expect(chain.opens).toEqual([owner]);
+  });
+
+  it("stops when the service finds another key in the key account", async () => {
+    chain.registerRefusal = new ServiceError(409, "ownerKeyDiffers", "another key", null);
+
+    await expect(create()).rejects.toThrow("another key");
+    expect(chain.opens).toEqual([]);
   });
 
   it("stops at another refusal of the registration", async () => {

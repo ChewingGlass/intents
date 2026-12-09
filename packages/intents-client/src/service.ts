@@ -834,10 +834,11 @@ function walletRoutes({ get, send }: ServiceTransport) {
         openText: string | null;
       }>("/v1/wallets", { type: "bunker", owner, ...relayOrFeePayer(feePayer), ...open }),
     /// Has the relay register the key account of an owner whose kind stores its key. `owner` is
-    /// the base58 SHA-256 of `publicKey`, which is base64. Answers once the account is complete,
-    /// and refuses with `ownerKeyRegistered` when the account exists.
+    /// the base58 SHA-256 of `publicKey`, which is base64. Answers once the account is complete.
+    /// `signature` is `null` when the account was complete before the call. A 409
+    /// `ownerKeyDiffers` refuses an account that holds another key.
     registerOwnerKey: (ownerKind: number, owner: string, publicKey: string) =>
-      send<{ owner: string; keyAccount: string; signature: string }>("/v1/owner-keys", {
+      send<{ owner: string; keyAccount: string; signature: string | null }>("/v1/owner-keys", {
         ownerKind,
         owner,
         publicKey,
