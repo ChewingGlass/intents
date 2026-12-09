@@ -192,6 +192,8 @@ export interface WalkRun {
   keys: Keystroke[];
   /// The command that the keys must write.
   command: string;
+  /// Values that the command must hold in its slots, by key, as the parse reads them.
+  values?: Readonly<Record<string, string>>;
   context: CommandContext;
   service: CommandService;
   feePayer: string;
@@ -210,6 +212,10 @@ export async function walk(run: WalkRun): Promise<Walked> {
   if (walker.text.trim() !== run.command)
     walker.fail("wrongCommand", `the keys wrote "${walker.text.trim()}"`);
   if (session.preview.kind !== "ready") walker.fail("notPlanned", previewText(session.preview));
+
+  const held = session.parsed(walker.text).values;
+  const misread = Object.entries(run.values ?? {}).filter(([key, value]) => held[key] !== value);
+  if (misread.length > 0) walker.fail("wrongValues", `the slots hold ${JSON.stringify(held)}`);
 
   const ignored = session
     .parsed(walker.text)

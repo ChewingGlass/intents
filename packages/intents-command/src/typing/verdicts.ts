@@ -16,6 +16,7 @@ export type FailureKind =
   | "notActionable"
   | "notPlanned"
   | "wrongCommand"
+  | "wrongValues"
   | "lostUnit"
   | "misleadingHint"
   | "ignoredWords"

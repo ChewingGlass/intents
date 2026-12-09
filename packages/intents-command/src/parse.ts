@@ -7,7 +7,7 @@
 import { type Action, actionsIn } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, SlotStep, Step } from "#/model/grammar";
-import { type Choice, choicesFor, type SlotContext } from "./choices";
+import { type Choice, choicesFor, knownMints, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
@@ -115,7 +115,9 @@ export function typedKey(key: string, choices: Choice[]): string | null {
   return readsBack(typed, key, choices) ? typed : null;
 }
 
-/// The words a step names exactly from `at`, or null. Free text names no step exactly.
+/// The words a step names exactly from `at`, or null. Free text names no step exactly. A mint slot
+/// names every known mint, also one that the acting address does not hold, so a mint that the person
+/// sells and does not hold stays in its slot with its problem.
 export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
   const plain = { length: 1, value };
@@ -130,8 +132,11 @@ export function exactHit(step: Step, words: Word[], at: number, slot: SlotContex
     case "string":
     case "intent":
       return null;
-    case "address":
     case "mint":
+      return isAddress(value)
+        ? plain
+        : matchChoice(knownMints(slot, step.type.labelKind), words, at);
+    case "address":
       return isAddress(value) ? plain : choices();
     case "bool":
     case "implementation":

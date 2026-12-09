@@ -22,6 +22,7 @@ export interface ActionWalk {
   organizations: string[];
   keys: Keystroke[];
   command: string;
+  values?: Readonly<Record<string, string>>;
   open?: OpenIssue[];
   blocked?: string;
 }
@@ -111,6 +112,15 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB, TAB],
     command: "swap 1 devusdc for sol pool orca sol/devusdc min out 0.044017766",
+  },
+  {
+    name: "swap-unheld-usdc",
+    interface: "chewing.glass/token.swap",
+    organizations: DEFAULT,
+    keys: [type("swap 1 usdc for sol ")],
+    command: "swap 1 usdc for sol",
+    values: { sell: "USDC", buy: "SOL" },
+    blocked: "the vault holds devUSDC and no USDC",
   },
   {
     name: "burn-bnkr",
