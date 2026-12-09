@@ -52,7 +52,7 @@ export function Bunker() {
           <p className="flex flex-wrap items-center gap-xs font-mono type-mono-sm">
             <span className="text-muted line-through">{ADDRESS}</span>
             <RiArrowRightLine className="size-icon-sm text-muted" aria-hidden />
-            <span className="rounded-item bg-brand-subtle px-xs py-3xs text-strong">Bob</span>
+            <span className="rounded-item bg-brand-subtle px-xs py-3xs text-strong">Coinbase</span>
           </p>
           <p className="type-body-sm text-subtle">
             A message prints labels only from the signer's own onchain book.
@@ -63,7 +63,7 @@ export function Bunker() {
             Squads votes you can read
           </h3>
           <Slip
-            text="approve Squads transaction 1 of Ops: transfer 1 SOL from treasury to Bob"
+            text="approve Squads transaction 1 of Ops: transfer 1 SOL from treasury to Coinbase"
             size="sm"
           />
           <p className="type-body-sm text-subtle">

@@ -1,5 +1,5 @@
 // What a stored vault transaction does: the display of the intent that the offered
-// `multisig.storedIntent` read returns, such as "Send 1 SOL to bob", or its interface's name when
+// `multisig.storedIntent` read returns, such as "Send 1 SOL to Coinbase", or its interface's name when
 // the display does not render (`DESIGN.md`, 4.7.1). The read says whether the intent builds the
 // stored instructions and is what the stored checks verify (spec 1.11). Only a match names the
 // transaction by the intent. Otherwise the text says that the transaction only states it. A vote's
