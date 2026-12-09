@@ -88,4 +88,8 @@ pub mod bunker {
     pub fn close_signature_buffer(ctx: &mut Context<CloseSignatureBuffer>) -> Result<()> {
         CloseSignatureBuffer::handler(ctx)
     }
+
+    pub fn migrate_bunker(ctx: &mut Context<MigrateBunker>, owner: Address) -> Result<()> {
+        MigrateBunker::handler(ctx, &owner)
+    }
 }
