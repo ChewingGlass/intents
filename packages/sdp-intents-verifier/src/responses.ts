@@ -239,13 +239,40 @@ export function parseBunkerRelay(value: unknown): BunkerRelayStep {
 
   const relay = response.relay;
   if (relay === null) return { relay };
+  if (!record(relay) || !bunkerAddresses(relay) || typeof relay.feePayer !== "string") {
+    throw new VerifyError("badOutput", "the verifier returned an invalid bunker relay");
+  }
+
+  const base = {
+    bunker: relay.bunker,
+    vaultIndex: relay.vaultIndex,
+    vault: relay.vault,
+    feePayer: relay.feePayer,
+  };
   if (
-    record(relay) &&
-    bunkerAddresses(relay) &&
+    relay.kind === "open" &&
+    typeof relay.openOwner === "string" &&
+    typeof relay.openCreateKey === "string" &&
+    typeof relay.signature === "string" &&
+    strings(relay.coSigners)
+  ) {
+    return {
+      relay: {
+        ...base,
+        kind: "open",
+        openOwner: relay.openOwner,
+        openCreateKey: relay.openCreateKey,
+        coSigners: relay.coSigners,
+        signature: relay.signature,
+      },
+    };
+  }
+
+  if (
+    relay.kind === "execute" &&
     (relay.openOwner === null || typeof relay.openOwner === "string") &&
     (relay.openCreateKey === null || typeof relay.openCreateKey === "string") &&
     (relay.openOwner === null) === (relay.openCreateKey === null) &&
-    typeof relay.feePayer === "string" &&
     (relay.signature === null || typeof relay.signature === "string") &&
     (relay.signatureBuffer === null || typeof relay.signatureBuffer === "string") &&
     (relay.signature === null) !== (relay.signatureBuffer === null) &&
@@ -254,12 +281,10 @@ export function parseBunkerRelay(value: unknown): BunkerRelayStep {
   ) {
     return {
       relay: {
-        bunker: relay.bunker,
-        vaultIndex: relay.vaultIndex,
-        vault: relay.vault,
+        ...base,
+        kind: "execute",
         openOwner: relay.openOwner,
         openCreateKey: relay.openCreateKey,
-        feePayer: relay.feePayer,
         coSigners: relay.coSigners,
         signature: relay.signature,
         signatureBuffer: relay.signatureBuffer,

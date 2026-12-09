@@ -9,15 +9,18 @@ const MAX_ROUNDS = 2;
 
 export class ApprovedRelayTransaction {
   readonly #message: Uint8Array;
+  readonly kind: BunkerRelay["kind"];
   readonly feePayer: string;
-  readonly commitment: string;
+  /// The reviewed execute's commitment, or `null` for a lone open.
+  readonly commitment: string | null;
   readonly coSigners: readonly string[];
   readonly approval: Readonly<BunkerText>;
 
   private constructor(message: Uint8Array, relay: BunkerRelay, approval: BunkerText) {
     this.#message = message;
+    this.kind = relay.kind;
     this.feePayer = relay.feePayer;
-    this.commitment = relay.commitment;
+    this.commitment = relay.kind === "execute" ? relay.commitment : null;
     this.coSigners = Object.freeze([...relay.coSigners]);
     this.approval = Object.freeze({
       owner: approval.owner,
@@ -41,16 +44,7 @@ export class ApprovedRelayTransaction {
     const relay = await inspect(module, bytes, rpc);
     if (relay === null) return null;
 
-    // An execute that reads a buffer holds no signature. Its commitment binds every other byte,
-    // and the bunker refuses every signature but the owner's of the committed text. The module
-    // refuses a vault that its bunker and index do not derive, and an open of another bunker.
-    const approval = approvals.find((approved) => {
-      if (relay.signature !== null && approved.signature !== relay.signature) return false;
-      if (approved.commitment !== relay.commitment) return false;
-      if (relay.openOwner !== null && relay.openOwner !== approved.owner) return false;
-
-      return relay.vault === approved.vault;
-    });
+    const approval = approvals.find((approved) => approves(relay, approved));
     if (approval === undefined)
       throw new VerifyError(
         "bunkerRelay",
@@ -58,6 +52,29 @@ export class ApprovedRelayTransaction {
       );
 
     return new ApprovedRelayTransaction(bytes, relay, approval);
+  }
+}
+
+/// Whether `approved` is the owner's approval of `relay`. An execute that reads a buffer holds no
+/// signature. Its commitment binds every other byte, and the bunker refuses every signature but the
+/// owner's of the committed text. The module refuses a vault that its bunker and index do not
+/// derive, and an open of another bunker. A lone open is the canonical open of its create key, so
+/// its owner, vault and signature leave no other byte to choose but the blockhash.
+function approves(relay: BunkerRelay, approved: BunkerApproval): boolean {
+  if (relay.vault !== approved.vault) return false;
+
+  switch (relay.kind) {
+    case "open":
+      return (
+        approved.commitment === null &&
+        relay.openOwner === approved.owner &&
+        relay.signature === approved.signature
+      );
+    case "execute":
+      if (relay.signature !== null && approved.signature !== relay.signature) return false;
+      if (relay.openOwner !== null && relay.openOwner !== approved.owner) return false;
+
+      return approved.commitment === relay.commitment;
   }
 }
 

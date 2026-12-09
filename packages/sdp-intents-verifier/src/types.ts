@@ -110,21 +110,39 @@ export interface BunkerText {
   signature: string;
 }
 
+/// The owner's approval of a relayed text. `commitment` is the reviewed execute's commitment, or
+/// `null` for the owner's approval of a lone open, whose canonical form the module checks.
 export interface BunkerApproval extends BunkerText {
-  commitment: string;
+  commitment: string | null;
 }
 
-export interface BunkerRelay extends BunkerAddresses {
+interface RelayBase extends BunkerAddresses {
+  feePayer: string;
+  coSigners: string[];
+}
+
+/// A relayed execute, after an optional open of its bunker.
+export interface RelayedExecute extends RelayBase {
+  kind: "execute";
   /// The owner and the create key of an `open` before the execute, or `null` without one.
   openOwner: string | null;
   openCreateKey: string | null;
-  feePayer: string;
-  coSigners: string[];
   /// `null` for an execute that reads the owner's signature from `signatureBuffer`.
   signature: string | null;
   signatureBuffer: string | null;
   commitment: string;
 }
+
+/// A lone open that its owner signed: the canonical open of the create key's bunker, whose only
+/// co-signer is the create key. `signature` is the owner's signature of the open text.
+export interface RelayedOpen extends RelayBase {
+  kind: "open";
+  openOwner: string;
+  openCreateKey: string;
+  signature: string;
+}
+
+export type BunkerRelay = RelayedExecute | RelayedOpen;
 
 export interface ReviewedText {
   text: string;

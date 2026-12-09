@@ -4574,6 +4574,8 @@ dependencies = [
  "serde_json",
  "sha2 0.11.1",
  "solana-hash 4.6.0",
+ "solana-keypair",
+ "solana-signer",
 ]
 
 [[package]]

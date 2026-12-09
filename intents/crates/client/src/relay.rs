@@ -15,10 +15,7 @@ use sdp_intents_message::WireMessage;
 use sdp_intents_planner::{AccountMeta, Instruction, Transaction};
 use sdp_intents_spec::{AccountRole, Address};
 
-use crate::bunker::{
-    is_canonical_open, open_text, BunkerAddresses, Ed25519, LoneOpen, OwnerKind, OwnerSignatureBuf, RelayedSignature,
-    BUNKER_PROGRAM,
-};
+use crate::bunker::{LoneOpen, OwnerSignatureBuf, RelayedSignature, BUNKER_PROGRAM};
 use crate::ClientError;
 
 /// The programs whose instructions check their owner's signed text onchain.
@@ -125,12 +122,8 @@ pub fn runs_only_approved_text(
     }
 }
 
-/// A lone open passes when it is the canonical open of the approved owner that the fee payer pays
-/// (`is_canonical_open`, as Kora checks it), its signature is the approved one, and that signature
-/// is the owner's of the open text of the approved vault. The canonical open has no signer but the
-/// fee payer and its create key. The text names a cluster that the bunker program builds for, and
-/// a relayer's wallet does not know which, so any named cluster passes. Only an Ed25519 owner's
-/// signature verifies here, because an ML-DSA-44 key needs its key account.
+/// A lone open passes when it is the open that its owner signed (`LoneOpen::signed_by_owner`), of
+/// the approved owner and vault, with the approved signature.
 fn approved_open(
     wire: &WireMessage,
     transaction: &Transaction,
@@ -138,33 +131,15 @@ fn approved_open(
     approved: &ApprovedText,
 ) -> Result<(), ClientError> {
     let refused = |reason: &str| ClientError::Relay(format!("the lone open is refused: {reason}"));
-    let bunker_open = open.bunker_open(approved.owner);
-    let create_key = open.open.create_key;
-    let signature = open.signed.signature;
+    let opened = open.signed_by_owner(wire, transaction).map_err(|reason| refused(&reason))?;
 
-    if !is_canonical_open(wire, transaction.fee_payer, &bunker_open).map_err(ClientError::Relay)?
-        || transaction.signers() != [transaction.fee_payer, create_key]
-    {
-        return Err(refused("it is not the canonical open of the approved owner"));
+    if open.open.owner != approved.owner || opened.vault() != approved.vault {
+        return Err(refused("it opens another owner's or another vault's bunker"));
     }
 
-    if BunkerAddresses::opened_by(&create_key).map_err(ClientError::Relay)?.vault() != approved.vault {
-        return Err(refused("it opens another vault than the approved one"));
-    }
-
-    if open.signed.kind != OwnerKind::Ed25519 || signature.signature.to_buf() != approved.signature {
-        return Err(refused("its signature is not the approved Ed25519 signature"));
-    }
-
-    let signs_open_text = |cluster: &str| {
-        let text = open_text(&create_key, cluster).ok()?;
-        let message = signature.message(&approved.owner, &text).ok()?;
-
-        signature.signature.verify::<Ed25519>(&approved.owner.0, &[&message]).ok()
-    };
-    match sdp_intents_spec::cluster::names().any(|cluster| signs_open_text(cluster).is_some()) {
+    match open.signed.signature.signature.to_buf() == approved.signature {
         true => Ok(()),
-        false => Err(refused("the owner's signature does not sign its open text")),
+        false => Err(refused("its signature is not the approved one")),
     }
 }
 
@@ -301,7 +276,9 @@ mod tests {
         use solana_keypair::Keypair;
         use solana_signer::Signer as _;
 
-        use crate::bunker::{open_transaction, BunkerOpen, SignedOpen, TextSignature};
+        use crate::bunker::{
+            open_text, open_transaction, BunkerAddresses, BunkerOpen, OwnerKind, SignedOpen, TextSignature,
+        };
         use crate::message::MessageVersion;
 
         use super::*;
@@ -387,7 +364,7 @@ mod tests {
             let transaction = opened(owner.address(), owner.create_key, &other_text, &[]);
 
             let refused = checked(&transaction, &owner.approved(&other_text)).unwrap_err();
-            assert!(refused.to_string().contains("does not sign its open text"), "{refused}");
+            assert!(refused.to_string().contains("does not sign the open text"), "{refused}");
 
             let signature = owner.signs_open(&owner.create_key);
             let unapproved = opened(owner.address(), owner.create_key, &signature, &[]);

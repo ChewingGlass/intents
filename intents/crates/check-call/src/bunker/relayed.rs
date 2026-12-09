@@ -11,8 +11,9 @@ use super::compact::{length_prefixed, SignatureSource};
 use super::execute_accounts::{
     BUNKER, PAYMENT_MINT, PAYMENT_RECIPIENT, SIGNATURE_BUFFER, TOKEN_DESTINATION, TOKEN_PROGRAM, TOKEN_SOURCE, VAULT,
 };
+use super::{is_canonical_open, open_text, BunkerOpen, Ed25519, OwnerKind, SignedForm, SignedOpen, TextSignature};
 use super::{BunkerAddresses, OwnerSignatureBuf, RelayTokenAccounts, BUNKER_PROGRAM, OPEN_CREATE_KEY, SYSTEM_PROGRAM};
-use super::{BunkerOpen, OwnerKind, SignedForm, SignedOpen, TextSignature};
+use sdp_intents_message::WireMessage;
 use sdp_intents_owner_schemes::OwnerSignature;
 
 /// The bunker that the execute runs, its payment, and the owner's signature that ends its data.
@@ -162,10 +163,41 @@ impl<'a> LoneOpen<'a> {
         Ok(Some(Self { open: relayed, signed }))
     }
 
-    /// The open of `owner` with this open's create key and signature, whose canonical transaction
-    /// the relayer compares with this one.
-    pub fn bunker_open(&self, owner: Address) -> BunkerOpen<'a> {
-        BunkerOpen { create_key: self.open.create_key, owner, signed: self.signed }
+    /// The open that this one states, whose canonical transaction the relayer compares with it.
+    pub fn bunker_open(&self) -> BunkerOpen<'a> {
+        BunkerOpen { create_key: self.open.create_key, owner: self.open.owner, signed: self.signed }
+    }
+
+    /// The bunker and vault 0 that this open opens, once it is the open that its owner signed. It
+    /// must be the canonical open that the fee payer pays (`is_canonical_open`, as Kora checks it),
+    /// so it has no signer but the fee payer and the create key. Its Ed25519 signature must sign the
+    /// open text of a named cluster, because a relayer does not know which cluster the bunker
+    /// program builds for. An ML-DSA-44 key needs its key account, so such an open fails here.
+    pub fn signed_by_owner(&self, wire: &WireMessage, transaction: &Transaction) -> Result<BunkerAddresses, String> {
+        let create_key = self.open.create_key;
+        if !is_canonical_open(wire, transaction.fee_payer, &self.bunker_open())?
+            || transaction.signers() != [transaction.fee_payer, create_key]
+        {
+            return Err("the lone open is not the canonical open of its owner".to_owned());
+        }
+
+        if self.signed.kind != OwnerKind::Ed25519 {
+            return Err("only an Ed25519 owner's lone open is checked".to_owned());
+        }
+
+        let owner = self.open.owner;
+        let signature = self.signed.signature;
+        let signs_open_text = |cluster: &str| {
+            let text = open_text(&create_key, cluster).ok()?;
+            let message = signature.message(&owner, &text).ok()?;
+
+            signature.signature.verify::<Ed25519>(&owner.0, &[&message]).ok()
+        };
+        if !sdp_intents_spec::cluster::names().any(|cluster| signs_open_text(cluster).is_some()) {
+            return Err("the owner's signature does not sign the open text".to_owned());
+        }
+
+        BunkerAddresses::opened_by(&create_key)
     }
 }
 

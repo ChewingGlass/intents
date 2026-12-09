@@ -31,6 +31,9 @@ sha2.workspace = true
 # Signs as an ML-DSA-44 owner, with FIPS 204 and an empty context.
 fips204 = "=0.4.6"
 solana-hash = "=4.6.0"
+# Signs as an Ed25519 owner and as a create key. The client pins the same versions.
+solana-keypair = "=3.1.2"
+solana-signer = "=3.0.1"
 
 # The workspace lints, except that `unsafe_code` is `deny`, not `forbid`. A WebAssembly export needs
 # `#[no_mangle]`, which the lint counts as unsafe, so each export allows it.

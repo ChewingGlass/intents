@@ -9,6 +9,7 @@ import type { Bunker, SignedText } from "@sdp/intents-client/service";
 import { createStore } from "@sdp/intents-client/store";
 import { api } from "@/api";
 import {
+  approveBunkerRelay,
   bunkerAddresses,
   checkOwnerSignature,
   ownedBunkers,
@@ -156,7 +157,12 @@ async function openBunker(connected: Connected, createKey: CreateKey): Promise<B
       createKeySigned: { messageBytes: created.transaction.messageBytes, signature },
     });
   } else {
-    await api.send(reviewed, [{ address: createKey.address, signature }]);
+    // The local wallet pays a co-signed open only with the owner's approval of it.
+    const approval = { owner, vault: derived.vault, signature: open.signature, commitment: null };
+    const approved = await approveBunkerRelay(reviewed.message(), [approval]);
+    if (approved === null) throw new Error("The open is no bunker relay.");
+
+    await api.send(approved, [{ address: createKey.address, signature }]);
   }
 
   await waitForRegistration(derived.bunker);

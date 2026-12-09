@@ -26,6 +26,8 @@ export type {
   OwnerSignatureRefusal,
   OwnerSignatureStep,
   Range,
+  RelayedExecute,
+  RelayedOpen,
   ReviewedFlowStep,
   ShieldedStatement,
   SignedForm,

@@ -5,6 +5,7 @@ import test from "node:test";
 import { Verifier, VerifyError } from "#/index";
 import {
   parseBunker,
+  parseBunkerRelay,
   parseLanded,
   parseOwnedBunkers,
   parseOwnerMessages,
@@ -95,6 +96,35 @@ test("typed responses accept valid values and preserve verifier errors", () => {
   assert.throws(() => parseOwnerMessages({ derivation: "bytes", spend: false }), VerifyError);
   assert.throws(() => parseOwnerSignatureStep({ verified: true }), VerifyError);
   assert.throws(() => parseOwnerSignatureStep({ verified: { ownerKind: 256 } }), VerifyError);
+});
+
+test("a relay answer is an execute or a lone open", () => {
+  const addresses = { bunker: "bunker", vaultIndex: 0, vault: "vault", feePayer: "payer" };
+  const open = {
+    ...addresses,
+    kind: "open",
+    openOwner: "owner",
+    openCreateKey: "key",
+    coSigners: ["key"],
+    signature: "signature",
+  };
+  const execute = {
+    ...addresses,
+    kind: "execute",
+    openOwner: null,
+    openCreateKey: null,
+    coSigners: [],
+    signature: "signature",
+    signatureBuffer: null,
+    commitment: "commitment",
+  };
+
+  assert.deepEqual(parseBunkerRelay({ relay: open }), { relay: open });
+  assert.deepEqual(parseBunkerRelay({ relay: execute }), { relay: execute });
+  assert.deepEqual(parseBunkerRelay({ relay: null }), { relay: null });
+  assert.throws(() => parseBunkerRelay({ relay: { ...open, signature: null } }), VerifyError);
+  assert.throws(() => parseBunkerRelay({ relay: { ...execute, commitment: null } }), VerifyError);
+  assert.throws(() => parseBunkerRelay({ relay: { ...execute, kind: "cancel" } }), VerifyError);
 });
 
 test("RPC parsing refuses malformed account data", () => {
