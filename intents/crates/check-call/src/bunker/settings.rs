@@ -4,11 +4,13 @@ use sdp_intents_spec::{AccountRole, Address};
 
 use super::verify_units;
 use super::{
-    addresses, meta, owner_key_account, BunkerCall, EpochNonce, MessageAge, MessageWindow, OwnerKind, BUNKER_PROGRAM,
+    meta, owner_key_account, BunkerAddresses, BunkerCall, EpochNonce, MessageAge, MessageWindow, OwnerKind,
+    BUNKER_PROGRAM,
 };
 
 pub struct Settings<'a> {
     pub owner: &'a Address,
+    pub addresses: BunkerAddresses,
     pub owner_kind: OwnerKind,
     pub nonce: EpochNonce,
     pub cluster: &'a str,
@@ -17,7 +19,7 @@ pub struct Settings<'a> {
 }
 
 pub fn settings_call(settings: &Settings<'_>) -> Result<BunkerCall, String> {
-    let addresses = addresses(settings.owner)?;
+    let addresses = settings.addresses;
     let text = sdp_intents_bunker_text::bunker_settings_text(
         settings.cluster,
         &addresses.vault,
@@ -34,6 +36,7 @@ pub fn settings_call(settings: &Settings<'_>) -> Result<BunkerCall, String> {
         ],
         data: [
             &instruction_discriminator("configure")[..],
+            &[addresses.vault_index],
             &settings.maximum.seconds().to_le_bytes(),
             &settings.window.issued_at().to_le_bytes(),
             &settings.window.expires_at().to_le_bytes(),

@@ -1,5 +1,5 @@
-//! The bunker's `execute` as its data and accounts hold it: the optional relay fee, the compact
-//! invocation, then the arguments that the text states and the owner's signature.
+//! The bunker's `execute` as its data and accounts hold it: the vault's index, the optional relay
+//! fee, the compact invocation, then the arguments that the text states and the owner's signature.
 
 use sdp_intents_bunker_wire::Invocation;
 use sdp_intents_owner_schemes::OwnerSignature;
@@ -31,6 +31,8 @@ use execute_accounts::{PAYMENT_MINT, SOL_FEE_CHECK, TOKEN_FEE_CHECK, UNPAID_CHEC
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 
 pub struct CompactPayload<'a> {
+    /// The index of the vault that runs the intent, at [`execute_accounts::VAULT`].
+    pub vault_index: u8,
     /// The relay fee in the mint at [`PAYMENT_MINT`], or `None` for an execute that pays no fee.
     pub relay_fee: Option<u64>,
     pub invocation: &'a [u8],
@@ -122,6 +124,7 @@ pub fn compact_invocation(data: &[u8], accounts: &[Address]) -> Result<Option<In
 /// `None` for data that is not an `execute`.
 pub fn compact_payload<'a>(data: &'a [u8], accounts: &'a [Address]) -> Result<Option<CompactPayload<'a>>, String> {
     let Some(rest) = data.strip_prefix(&instruction_discriminator("execute")[..]) else { return Ok(None) };
+    let (&vault_index, rest) = rest.split_first().ok_or("the execute has no vault index")?;
     let (relay_fee, rest) = match rest.split_first() {
         Some((0, rest)) => (None, rest),
         Some((1, rest)) => {
@@ -143,5 +146,5 @@ pub fn compact_payload<'a>(data: &'a [u8], accounts: &'a [Address]) -> Result<Op
     let (invocation, authorization) = bytes.split_at_checked(length).ok_or("the invocation ends early")?;
     let accounts = accounts.get(first_account..).ok_or("the invocation has no check accounts")?;
 
-    Ok(Some(CompactPayload { relay_fee, invocation, accounts, authorization }))
+    Ok(Some(CompactPayload { vault_index, relay_fee, invocation, accounts, authorization }))
 }

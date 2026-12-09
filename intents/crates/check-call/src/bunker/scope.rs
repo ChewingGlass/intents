@@ -5,7 +5,9 @@ use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator};
 use sdp_intents_spec::{AccountRole, Address};
 
-use super::{addresses, meta, owner_key_account, BunkerCall, EpochNonce, MessageWindow, OwnerKind, BUNKER_PROGRAM};
+use super::{
+    meta, owner_key_account, BunkerAddresses, BunkerCall, EpochNonce, MessageWindow, OwnerKind, BUNKER_PROGRAM,
+};
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// The bytes before the exemption threshold in the Rent sysvar's data.
@@ -14,6 +16,8 @@ const RENT_THRESHOLD: core::ops::Range<usize> = 8..16;
 /// A change of a bunker's scope that its owner signs.
 pub struct ScopeChange<'a> {
     pub owner: &'a Address,
+    /// The bunker, and the vault that pays or gets back the rent.
+    pub addresses: BunkerAddresses,
     pub owner_kind: OwnerKind,
     pub nonce: EpochNonce,
     pub cluster: &'a str,
@@ -58,7 +62,7 @@ pub fn rent_exempt(rent_sysvar: &[u8], len: usize) -> Option<u64> {
 
 /// The text of the change and its `scope` instruction, before the owner's signature.
 pub fn scope_call(change: &ScopeChange<'_>) -> Result<BunkerCall, String> {
-    let addresses = addresses(change.owner)?;
+    let addresses = change.addresses;
     let edit = ScopeEdit { add: change.add, remove: change.remove, mode: change.mode };
     let after = change.entries_after().ok_or("the change removes more entries than the scope holds")?;
     let effect = ScopeEffect { entries_after: after, rent: change.rent()? };
@@ -81,6 +85,7 @@ pub fn scope_call(change: &ScopeChange<'_>) -> Result<BunkerCall, String> {
         ],
         data: [
             &instruction_discriminator("scope")[..],
+            &[addresses.vault_index],
             &names(change.add)?,
             &names(change.remove)?,
             &[change.mode.get()],
@@ -118,6 +123,7 @@ mod tests {
         let rent_sysvar = rent_sysvar(3_480, 2.0);
         let change = ScopeChange {
             owner: &owner,
+            addresses: BunkerAddresses::of(Address([6; 32]), 0).unwrap(),
             owner_kind: OwnerKind::Ed25519,
             nonce,
             cluster: "devnet",
