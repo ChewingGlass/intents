@@ -1281,7 +1281,7 @@ A bunker request identifies the spending vault, without its owner's key:
 `type` selects the wallet resolver. It grants no authority.
 The service reads `WalletLookupV1` at seeds `["wallet", vault]`, owned by the bunker program.
 The lookup stores version 1, the owner, the canonical bump, and six reserved bytes that must be zero.
-Its data takes 40 bytes after the eight-byte discriminator. Only the temporary `migrate_bunker` reads it on chain, so it is the index from a vault to its owner.
+Its data takes 40 bytes after the eight-byte discriminator. No instruction but `register_wallet` touches it, so it is only the index from a vault to its owner.
 `register_wallet` creates the lookup with account constraints that bind the bunker state, owner, and canonical vault.
 Anyone can fund registration. Registration cannot change the authority or move vault funds.
 The service derives the vault and bunker state from the stored owner and checks their relationship.
@@ -1710,14 +1710,6 @@ key. Each entry is 128 bytes:
 ```rust
 #[repr(C)] pub struct ScopeEntry { pub kind: u8, pub key: [u8; 32], pub name_len: u8, pub name: [u8; 94] }
 ```
-
-**Migration.** Devnet held `BunkerV2` accounts: the same fields up to `scope_mode`, then 3 reserved
-bytes, a 328-byte header, and the age in the vault's wallet lookup. The temporary `migrate_bunker`
-grows such an account by 72 bytes, at the payer's rent, moves the count and the entries past the new
-header, writes the `BunkerV1` discriminator and header with the lookup's age, or 300 seconds without
-a lookup or with a zero age, and zeroes the lookup's age bytes. Anyone can send it, because it writes
-only the bunker's own values. A `BunkerV1` is left as it is. `intents/devnet/migrate-bunkers.mjs`
-sends it for every `BunkerV2`. Every other instruction refuses a `BunkerV2`.
 
 The name is the rule in readable form, so the wallet lists the scope without a lookup. A longer name
 is refused (`ScopeNameTooLong`). The IDL of a slab shows only its header. The service's

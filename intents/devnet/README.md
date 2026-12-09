@@ -71,21 +71,17 @@ program that devnet does not hold and an IDL that devnet holds already.
 node devnet/idls.mjs --keypair <admin>
 ```
 
-### Bunker migration
+### Bunker layout
 
-The bunker program reads only `BunkerV1` accounts. Devnet held `BunkerV2` accounts, which keep the
-message age in the vault's wallet lookup. After the deploy that adds `migrate_bunker`, move each one.
-Anyone can send the migration, and the payer pays the rent of the 72 bytes that each header gains.
+The bunker program reads only `BunkerV1` accounts. Devnet held `BunkerV2` accounts until the
+temporary `migrate_bunker` moved each one. After a deploy, check that none remains:
 
 ```sh
-node devnet/migrate-bunkers.mjs --doppler --dry-run
-node devnet/migrate-bunkers.mjs --doppler --keypair <payer>
+node devnet/check-bunkers.mjs --doppler
 ```
 
-`--dry-run` lists each `BunkerV2`, its owner, its vault and the age that its lookup holds. Without
-it, the script sends four migrations in each transaction (`--batch`), then reads every bunker again
-and fails unless each one is a `BunkerV1`. A second run changes nothing. Until the migration runs,
-the service and the wallet refuse a `BunkerV2` and a lookup that still holds an age.
+The script sends nothing. It lists each `BunkerV2`, and each `BunkerV1` that does not parse, and
+fails when it finds one.
 
 ## Definitions
 

@@ -17,7 +17,6 @@ mod labels;
 mod lookalike;
 mod lookup;
 mod measure;
-mod migration;
 mod ml_dsa_44;
 mod new_account;
 mod propose;
