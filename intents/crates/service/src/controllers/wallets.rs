@@ -7,7 +7,7 @@ use serde_json::{json, Value};
 
 use crate::http::{middleware::Endpoint, Body};
 use crate::requests::wallets::{
-    CancelRequest, CreateWallet, RelayRequest, RelaySignature, ScopeRequest, SettingsRequest,
+    CancelRequest, CreateWallet, RegisterOwnerKey, RelayRequest, RelaySignature, ScopeRequest, SettingsRequest,
 };
 use crate::{bunker, history, kora, wallets, ServiceError, Shared};
 
@@ -17,6 +17,7 @@ pub(super) fn routes() -> Vec<Endpoint> {
     vec![
         Endpoint::lookup("/v1/bunker/{owner}", "bunker", get(bunker_of)),
         Endpoint::plan("/v1/wallets", "create_wallet", post(create)),
+        Endpoint::plan("/v1/owner-keys", "register_owner_key", post(register_owner_key)),
         Endpoint::read("/v1/wallets/{address}/history", "wallet_history", get(history_of)),
         Endpoint::plan("/v1/wallets/{address}/settings", "wallet_settings", post(settings)),
         Endpoint::plan("/v1/wallets/{address}/cancel", "wallet_cancel", post(cancel)),
@@ -35,6 +36,10 @@ async fn history_of(State(service): Shared, Path(address): Path<String>, RawQuer
 
 async fn create(State(service): Shared, Body(body): Body<CreateWallet>) -> Answer {
     wallets::create(&service, body).await.map(Json)
+}
+
+async fn register_owner_key(State(service): Shared, Body(body): Body<RegisterOwnerKey>) -> Answer {
+    wallets::owner_key::register(&service, body).await.map(Json)
 }
 
 async fn settings(State(service): Shared, Path(address): Path<String>, Body(body): Body<SettingsRequest>) -> Answer {

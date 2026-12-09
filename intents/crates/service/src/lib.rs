@@ -27,6 +27,7 @@
 //! | `POST /v1/wallets/{vault}/settings` | `kind: prepare` or `submit` | Owner-signed maximum message lifetime |
 //! | `POST /v1/wallets/{vault}/cancel` | `kind: prepare` or `submit` | Owner-signed cancel of every unsent text, or of one lane's |
 //! | `POST /v1/wallets` | `{ type: "bunker", owner, execution?, payers? }` | The wallet and its setup transaction or submission signature |
+//! | `POST /v1/owner-keys` | `{ ownerKind: 1, owner, publicKey }` | `{ owner, keyAccount, signature }` of the key account that Kora registered |
 //! | `/v1/bunker/private/*` | A bunker owner's private spends, with the `private-bunker` feature | See `private_bunker` |
 //!
 //! The service holds no signing key. Relay execution asks the configured relay to sign and submits the transaction.

@@ -19,6 +19,16 @@ pub(crate) enum CreateWallet {
     },
 }
 
+/// A key for the bunker program to store, for an owner whose kind stores its key. `owner` is the
+/// base58 SHA-256 of the key, and `publicKey` is the key in base64. Kora sponsors the account.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct RegisterOwnerKey {
+    pub owner_kind: u8,
+    pub owner: String,
+    pub public_key: String,
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WalletPayers {

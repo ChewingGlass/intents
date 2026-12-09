@@ -17,7 +17,7 @@ use solana_transaction::versioned::VersionedTransaction;
 use sdp_intents_chain::Freshness;
 use sdp_intents_client::bunker::{self, BunkerCall, RelayFee};
 use sdp_intents_client::json::{base58, base64, from_base58};
-use sdp_intents_client::message::{read_transaction, WireMessage};
+use sdp_intents_client::message::{read_transaction, MessageVersion, WireMessage};
 use sdp_intents_client::relay::Relay;
 use sdp_intents_planner::Transaction;
 use sdp_intents_spec::Address;
@@ -351,6 +351,29 @@ pub(crate) async fn register_wallet(
     Ok(service.chain.send(&signed).await?.to_string())
 }
 
+/// Kora pays the rent of the key account of `owner`'s ML-DSA-44 `public_key`. The service builds the
+/// one canonical `register_key` transaction, so the caller names only the key.
+pub(crate) async fn register_owner_key(
+    service: &crate::Service,
+    owner: &Address,
+    public_key: &[u8],
+) -> Result<String, ServiceError> {
+    let relay = service
+        .bunker_relay
+        .as_ref()
+        .ok_or_else(|| ServiceError::not_found("relayDisabled", "no local Kora is configured"))?;
+    let transaction = bunker::register_key_transaction::<bunker::MlDsa44>(relay.payer, public_key).map_err(refused)?;
+    let recent = service.chain.latest_finalized_blockhash().await?;
+    let message = WireMessage::compile(&transaction, recent.blockhash, MessageVersion::V1, &[]).map_err(failed)?;
+    message.check_size()?;
+
+    let key_account = bunker::owner_key_address::<bunker::MlDsa44>(owner).map_err(refused)?;
+    let admitted = AdmittedRelay::sponsored(&message, relay, vec![key_account])?;
+    relay.registrations.admit_owner_key(service, &message, owner).await?;
+
+    send(service, relay, &admitted).await
+}
+
 /// Sponsors a call that the owner signed and that moves no funds, such as a settings change or a
 /// cancel. The message must be the call's canonical transaction. `written` is what the call writes.
 pub(crate) async fn submit_owner_call(
@@ -543,6 +566,18 @@ mod tests {
         assert!(review_buffer_write(&write(&Address([8; 32]), &bunker), &call, &buffer, PAYER).is_err());
         let other_buffer = bunker::signature_buffer_address(&bunker, &Address([8; 32])).unwrap();
         assert!(review_buffer_write(&write(&PAYER, &bunker), &call, &other_buffer, PAYER).is_err());
+    }
+
+    /// The three `register_key` calls of an ML-DSA-44 key fit one v1 transaction with Kora's one
+    /// signature.
+    #[test]
+    fn a_key_registration_fits_one_v1_transaction() {
+        let transaction = bunker::register_key_transaction::<bunker::MlDsa44>(PAYER, &[9; 1_312]).unwrap();
+        let message = WireMessage::compile(&transaction, Default::default(), MessageVersion::V1, &[]).unwrap();
+
+        assert!(message.check_size().is_ok());
+        assert_eq!(message.signers(), [PAYER]);
+        assert!(message.bytes().len() < 1_800, "{} B", message.bytes().len());
     }
 
     #[test]

@@ -14,6 +14,12 @@ use sdp_intents_owner_schemes::{MlDsa44, SchemeError, StoredKeyScheme};
 pub const OWNER_KEY_SEED: &[u8] = b"owner-key";
 pub const OWNER_KEY_VERSION: u8 = 1;
 
+/// The owner that a stored key controls as: the SHA-256 of the key, which `BunkerV2.owner` records
+/// and the key account's seeds name.
+pub fn stored_key_owner(public_key: &[u8]) -> [u8; 32] {
+    solana_sha256_hasher::hashv(&[public_key]).to_bytes()
+}
+
 /// The start of a key account. The parser requires the reserved bytes to be zero.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -26,9 +26,9 @@ mod wallet;
 pub use compact::{
     compact_invocation, compact_payload, execute_accounts, CompactPayload, SignatureSource, SignedArguments,
 };
-pub use owner_key::{owner_key_address, stored_public_key};
+pub use owner_key::{owner_key_address, register_key_transaction, stored_public_key};
 pub use relayed::{RelayedCall, RelayedOpen, RelayedPayment, RelayedSignature};
-pub use sdp_intents_bunker_text::{OwnerKeyError, OwnerKeyHeaderV1};
+pub use sdp_intents_bunker_text::{stored_key_owner, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout};
 pub use signature_buffer::{
     buffered_transactions, close_signature_buffer, signature_buffer_address, signature_buffer_transaction,
     signature_placement, signed_transactions, write_signature_buffer, written_signature, SignaturePlacement,
@@ -47,7 +47,9 @@ use crate::text;
 pub use sdp_intents_bunker_text::offchain;
 pub use sdp_intents_bunker_text::offchain::{EnvelopeError, SignedForm};
 pub use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, RelayFee, LONGEST_MAXIMUM_SECONDS};
-pub use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme, OwnerSignature, OwnerSignatureBuf};
+pub use sdp_intents_owner_schemes::{
+    Ed25519, MlDsa44, OwnerKind, OwnerScheme, OwnerSignature, OwnerSignatureBuf, StoredKeyScheme,
+};
 use sdp_intents_registry_client::{account_discriminator, borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};
 

@@ -19,7 +19,9 @@ pub use nonce::{
     BadLane, BunkerNonces, EpochNonce, Lane, LaneNonce, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
     BUNKER_LANES_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES,
 };
-pub use owner_key::{OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNER_KEY_SEED, OWNER_KEY_VERSION};
+pub use owner_key::{
+    stored_key_owner, OwnerKey, OwnerKeyError, OwnerKeyHeaderV1, OwnerKeyLayout, OWNER_KEY_SEED, OWNER_KEY_VERSION,
+};
 pub use policy::{
     bunker_cancel_text, bunker_message_suffix, bunker_open_text, bunker_settings_text, CancelScope, MessageAge,
     MessageWindow, WalletPolicy, CLOCK_SKEW_SECONDS, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS,

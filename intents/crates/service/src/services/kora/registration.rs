@@ -10,8 +10,8 @@ use sdp_intents_spec::Address;
 use super::refused;
 use crate::{Service, ServiceError};
 
-/// The owners that Kora sponsors a registration for. Every policy gives an owner one attempt, and all
-/// attempts draw from one budget.
+/// The owners that Kora sponsors a registration for. Every policy gives an owner one attempt at each
+/// [`Sponsored`] step, and all attempts draw from one budget.
 pub enum Sponsorship {
     None,
     Listed(HashSet<Address>),
@@ -53,7 +53,21 @@ pub(super) struct RegistrationBudget {
 #[derive(Default)]
 struct Remaining {
     lamports: u64,
-    admitted: HashSet<Address>,
+    admitted: HashSet<Grant>,
+}
+
+/// A transaction that Kora pays the rent of. An Ed25519 owner takes only the open. An owner whose
+/// kind stores its key also takes the key account, whose rent is about 0.15 SOL on devnet.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub(super) enum Sponsored {
+    Open,
+    OwnerKey,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Grant {
+    owner: Address,
+    step: Sponsored,
 }
 
 impl RegistrationBudget {
@@ -74,12 +88,30 @@ impl RegistrationBudget {
             .and_then(|rent| rent.checked_add(fee))
             .ok_or_else(|| refused("the registration cost overflows"))?;
 
-        self.reserve(setup.owner, debit)
+        self.reserve(Grant { owner: *setup.owner, step: Sponsored::Open }, debit)
     }
 
-    fn reserve(&self, owner: &Address, debit: u64) -> Result<(), ServiceError> {
+    /// Admits the `register_key` transaction `message` of `owner`'s ML-DSA-44 key. Its rent does not
+    /// come back, because a key account does not close.
+    pub(super) async fn admit_owner_key(
+        &self,
+        service: &Service,
+        message: &WireMessage,
+        owner: &Address,
+    ) -> Result<(), ServiceError> {
+        self.sponsorship.covers(owner)?;
+
+        let rent = rent_sysvar(service).await?;
+        let debit = owner_key_rent(&rent)?
+            .checked_add(message.estimated_fee(0))
+            .ok_or_else(|| refused("the key registration cost overflows"))?;
+
+        self.reserve(Grant { owner: *owner, step: Sponsored::OwnerKey }, debit)
+    }
+
+    fn reserve(&self, grant: Grant, debit: u64) -> Result<(), ServiceError> {
         let mut budget = self.remaining.lock().map_err(|_| refused("the registration budget lock failed"))?;
-        if budget.admitted.contains(owner) {
+        if budget.admitted.contains(&grant) {
             return Err(refused("the owner already used its sponsored registration grant"));
         }
 
@@ -87,10 +119,15 @@ impl RegistrationBudget {
             .lamports
             .checked_sub(debit)
             .ok_or_else(|| refused("the sponsored registration budget is exhausted"))?;
-        budget.admitted.insert(*owner);
+        budget.admitted.insert(grant);
 
         Ok(())
     }
+}
+
+fn owner_key_rent(rent: &[u8]) -> Result<u64, ServiceError> {
+    bunker::rent_exempt(rent, bunker::OwnerKeyLayout::<bunker::MlDsa44>::LEN)
+        .ok_or_else(|| refused("the Rent sysvar has an invalid price"))
 }
 
 pub(super) struct Setup<'a> {
@@ -151,9 +188,18 @@ mod tests {
     const SECOND: Address = Address([2; 32]);
 
     fn grant(budget: &RegistrationBudget, owner: &Address, debit: u64) -> Result<(), ServiceError> {
+        step_grant(budget, owner, Sponsored::Open, debit)
+    }
+
+    fn step_grant(
+        budget: &RegistrationBudget,
+        owner: &Address,
+        step: Sponsored,
+        debit: u64,
+    ) -> Result<(), ServiceError> {
         budget.sponsorship.covers(owner)?;
 
-        budget.reserve(owner, debit)
+        budget.reserve(Grant { owner: *owner, step }, debit)
     }
 
     fn any_owner() -> Sponsorship {
@@ -205,7 +251,7 @@ mod tests {
         let budget = Arc::new(RegistrationBudget::new(Sponsorship::Listed(HashSet::from([FIRST, SECOND])), 10));
         let attempts = [FIRST, SECOND, FIRST].map(|owner| {
             let budget = Arc::clone(&budget);
-            std::thread::spawn(move || budget.reserve(&owner, 7).is_ok())
+            std::thread::spawn(move || budget.reserve(Grant { owner, step: Sponsored::Open }, 7).is_ok())
         });
 
         let survivors = attempts.into_iter().map(|attempt| attempt.join().unwrap()).filter(|admitted| *admitted);
@@ -218,5 +264,26 @@ mod tests {
 
         assert!(grant(&budget, &FIRST, 5).is_ok());
         assert!(grant(&budget, &FIRST, 5).is_err());
+    }
+
+    /// A post-quantum owner takes one key registration beside its one open, and both draw from the
+    /// shared budget.
+    #[test]
+    fn a_post_quantum_owner_gets_one_key_registration_beside_its_open() {
+        let budget = RegistrationBudget::new(any_owner(), 100);
+
+        assert!(step_grant(&budget, &FIRST, Sponsored::OwnerKey, 60).is_ok());
+        assert!(step_grant(&budget, &FIRST, Sponsored::OwnerKey, 1).is_err());
+        assert!(grant(&budget, &FIRST, 30).is_ok());
+        assert!(step_grant(&budget, &SECOND, Sponsored::OwnerKey, 60).is_err());
+    }
+
+    /// Devnet's rent: 3,480 lamports a byte-year, two years. The 21,864-byte key account and its
+    /// 128-byte header cost 153,064,320 lamports.
+    #[test]
+    fn the_key_account_rent_is_its_length_at_devnet_prices() {
+        let rent = [&3_480u64.to_le_bytes()[..], &2.0f64.to_le_bytes(), &[50]].concat();
+
+        assert_eq!(owner_key_rent(&rent).unwrap(), 153_064_320);
     }
 }

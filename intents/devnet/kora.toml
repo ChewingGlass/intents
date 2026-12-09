@@ -1,8 +1,8 @@
 # Kora for the devnet bunker wallet. Only the intents service on the same machine, or in the same
 # Cloud Run instance, calls it. The intents service's gateway admits one paid bunker execute, a
-# bunker open with its registration, a settings change or a cancel. An execute that does not fit
-# one transaction with its signature comes with the write of its signature buffer, which lands
-# first.
+# bunker open with its registration, an owner key registration, a settings change or a cancel.
+# An execute that does not fit one transaction with its signature comes with the write of its
+# signature buffer, which lands first.
 # Kora checks its own policies below and simulates before it signs.
 [kora]
 rate_limit = 100
@@ -22,13 +22,13 @@ sign_and_send_transaction = false
 get_payer_signer = true
 
 [validation]
-# The most that one transaction may take from the fee payer: the network fee, for a bunker open
-# the rent of the bunker and its wallet lookup, and the rent of the intent scratch account. The
-# fee payer funds the scratch account, and `end_intent` closes it to the fee payer in the same
-# transaction. Kora does not count that return, so the limit holds a scratch account of about
-# 6.3 KB. A signature buffer write takes the buffer's rent, 0.0183 SOL for an ML-DSA-44 signature,
-# and the execute that reads the buffer returns it. 0.05 SOL.
-max_allowed_lamports = 50000000
+# The most that one transaction may take from the fee payer. The largest is `register_key`
+# of an ML-DSA-44 key: the rent of its 21,864-byte key account, 153,064,320 lamports,
+# which does not come back. A bunker open takes the rent of the bunker and its wallet lookup. Kora
+# also counts the rent of the intent scratch account, which `end_intent` returns in the same
+# transaction. A signature buffer write takes the buffer's rent, and the execute that reads the
+# buffer returns it. 0.16 SOL.
+max_allowed_lamports = 160000000
 max_priority_fee_lamports = 0
 # The fee payer and one new account, such as the mint of a new token.
 max_signatures = 2
