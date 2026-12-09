@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 /// Each instruction of the program. A new one must not close or shrink a bunker account to zero.
 /// If it does, the open text needs a nonce first.
-const INSTRUCTIONS: [&str; 11] = [
+const INSTRUCTIONS: [&str; 14] = [
     "set_owner",
     "configure",
     "widen_scope",
@@ -20,25 +20,43 @@ const INSTRUCTIONS: [&str; 11] = [
     "execute",
     "write_signature_buffer",
     "close_signature_buffer",
+    "migrate_bunker",
+    "migrate_vault_tokens",
+    "close_migrated_bunker",
 ];
 
 /// The calls that change an account's length or move it to another owner.
 const ACCOUNT_CHANGES: [&str; 6] = ["close", "realloc", "resize", "assign", "set_lamports", "truncate"];
 
 /// Each call of [`ACCOUNT_CHANGES`] in the program, by file. `widen_scope` and `narrow_scope` set the
-/// bunker to the capacity of its entries, which holds the fixed part. `register_key` and `open` grow
-/// the key account, and `set_owner` grows the new owner's key account and shrinks the old one's by
-/// one list entry, never below its fixed part. `execute` and
-/// `close_signature_buffer` close only a signature buffer, through `signature_source::close`. The
-/// buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a buffer is never a bunker.
-const KNOWN_CHANGES: [(&str, &str); 13] = [
+/// bunker to the capacity of its entries, which holds the fixed part, and so does `migrate_bunker`.
+/// `new_bunker` grows the key account for `open` and `migrate_bunker`, and `register_key` grows it
+/// too. `set_owner` grows the new owner's key account and shrinks the old one's by one list entry,
+/// never below its fixed part. `execute` and `close_signature_buffer` close only a signature buffer,
+/// through `signature_source::close`. The buffer's seeds start with `SIGNATURE_BUFFER_SEED`, so a
+/// buffer is never a bunker. `migrate_vault_tokens` closes only old vault token accounts.
+/// `close_migrated_bunker` closes an old bunker at `PDA["bunker", owner]`. A later `open` can reuse
+/// that address only with the owner's key as its create key, so only the key's holder can do it.
+const KNOWN_CHANGES: [(&str, &str); 25] = [
+    ("instructions/close_migrated_bunker.rs", "move_and_close"),
+    ("instructions/close_migrated_bunker.rs", "move_and_close"),
+    ("instructions/close_migrated_bunker.rs", "move_and_close"),
+    ("instructions/close_migrated_bunker.rs", "set_lamports"),
+    ("instructions/close_migrated_bunker.rs", "set_lamports"),
+    ("instructions/close_migrated_bunker.rs", "close"),
     ("instructions/execute.rs", "close"),
-    ("instructions/open.rs", "realloc_account"),
+    ("instructions/migrate_bunker.rs", "resize_to_capacity"),
+    ("instructions/migrate_vault_tokens.rs", "close_source"),
+    ("instructions/migrate_vault_tokens.rs", "close_source"),
+    ("instructions/mod.rs", "close_migrated_bunker"),
+    ("instructions/mod.rs", "close_migrated_bunker"),
     ("instructions/register_key.rs", "realloc_account"),
     ("instructions/set_owner.rs", "realloc_account"),
     ("instructions/set_owner.rs", "realloc_account"),
     ("instructions/signature_buffer.rs", "close"),
     ("lib.rs", "close_signature_buffer"),
+    ("lib.rs", "close_migrated_bunker"),
+    ("new_bunker.rs", "realloc_account"),
     ("scope_entries.rs", "resize_to_capacity"),
     ("scope_entries.rs", "resize_to_capacity"),
     ("signature_source.rs", "close"),

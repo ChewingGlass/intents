@@ -16,9 +16,9 @@ use crate::state::VaultSigner;
 use crate::BunkerError;
 
 const SYSTEM: Address = Address::new_from_array([0; 32]);
-const TOKEN: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
-const TOKEN_2022: Address = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
-const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+pub(crate) const TOKEN: Address = Address::from_str_const("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+pub(crate) const TOKEN_2022: Address = Address::from_str_const("TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb");
+pub(crate) const ASSOCIATED_TOKEN: Address = Address::from_str_const("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
 
 const TOKEN_MINT: core::ops::Range<usize> = 0..32;
 const TOKEN_OWNER: core::ops::Range<usize> = 32..64;
@@ -143,7 +143,7 @@ impl<'a> RelayPayment<'a> {
     }
 }
 
-fn associated_token_account(owner: &Address, mint: &Address, program: &Address) -> Address {
+pub(crate) fn associated_token_account(owner: &Address, mint: &Address, program: &Address) -> Address {
     anchor_lang::find_program_address(&[owner.as_ref(), program.as_ref(), mint.as_ref()], &ASSOCIATED_TOKEN).0
 }
 

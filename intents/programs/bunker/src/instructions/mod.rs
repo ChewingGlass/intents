@@ -1,12 +1,18 @@
 mod add_vault;
 mod cancel;
+mod close_migrated_bunker;
 mod configure;
+mod migrate_bunker;
+mod migrate_vault_tokens;
 mod narrow_scope;
 mod set_owner;
 mod widen_scope;
 pub use add_vault::*;
 pub use cancel::*;
+pub use close_migrated_bunker::*;
 pub use configure::*;
+pub use migrate_bunker::*;
+pub use migrate_vault_tokens::*;
 pub use narrow_scope::*;
 pub use set_owner::*;
 pub use widen_scope::*;

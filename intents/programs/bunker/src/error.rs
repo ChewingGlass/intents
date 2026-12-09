@@ -44,4 +44,6 @@ pub enum BunkerError {
     NoSettingsChange,
     #[msg("The vault's wallet lookup exists")]
     VaultExists,
+    #[msg("The old bunker is at another migration step, or the migration names another bunker")]
+    WrongMigration,
 }
