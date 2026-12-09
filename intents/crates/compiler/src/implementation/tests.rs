@@ -505,9 +505,8 @@ fn an_owner_hint_names_a_token_2022_extension() {
 /// From spec 1.14 an owner hint can compare a set `COption` address of the account with an input.
 #[test]
 fn an_option_hint_compiles_and_decompiles_to_its_bytes() {
-    let owner = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\"\n    }";
-    let hinted =
-        "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\", \"offset\": \"0\", \"optionEquals\": \"{inputs.to}\"\n    }";
+    let owner = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\n      \"message\"";
+    let hinted = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\", \"offset\": \"0\", \"optionEquals\": \"{inputs.to}\",\n      \"message\"";
     let older = edit(SPL_TOKEN_TRANSFER, owner, hinted);
     assert!(compile_implementation(&older, &catalog()).unwrap_err().codes().contains(&Code::InvalidValue));
 
