@@ -1,6 +1,7 @@
 // The problem lines under the box: each problem that `checked` finds, named by its slot, then the
 // problem of the service's plan. The slot at the caret shows its problem only once it is left.
 
+import type { SlotStep } from "#/model/grammar";
 import { words } from "#/model/inputs";
 import type { CommandContext } from "./context";
 import type { Parsed } from "./parse";
@@ -43,6 +44,16 @@ function slotLabels(parsed: Parsed, prefix: string): [string, string][] {
   return [...steps, ...options];
 }
 
+/// The empty template slots that a later filled slot shows the person went past, as in "send sol to
+/// bob" without an amount.
+function skippedSlots(parsed: Parsed, missing: readonly string[]): SlotStep[] {
+  const slots = (parsed.action?.phrase.steps ?? []).flatMap((step) =>
+    step.kind === "slot" ? [step] : []
+  );
+  const lastFilled = slots.map((step) => (parsed.values[step.key] ?? "") !== "").lastIndexOf(true);
+  return slots.filter((step, at) => at < lastFilled && missing.includes(step.key));
+}
+
 export function problemLines(
   parsed: Parsed,
   context: CommandContext,
@@ -56,9 +67,13 @@ export function problemLines(
     const label = key === EXTRA ? "command" : named;
     return { key, label, message, text: `${label}: ${message}` };
   };
-  const typed = Object.entries(checked(parsed, context).problems)
+  const found = checked(parsed, context);
+  const typed = Object.entries(found.problems)
     .filter(([key]) => key !== typing)
     .map(([key, message]) => line(key, message));
+  const skipped = skippedSlots(parsed, found.missing).map((step) =>
+    line(step.key, `enter ${step.hint}`)
+  );
   const service =
     plan.kind === "problem"
       ? [line(plan.key, plan.message)]
@@ -66,6 +81,6 @@ export function problemLines(
         ? [{ key: null, label: "", message: plan.message, text: plan.message }]
         : [];
 
-  const lines = [...typed, ...service];
+  const lines = [...typed, ...skipped, ...service];
   return lines.filter((one, at) => lines.findIndex((other) => other.text === one.text) === at);
 }

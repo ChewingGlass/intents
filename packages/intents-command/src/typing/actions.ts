@@ -72,6 +72,14 @@ export const WALKS: ActionWalk[] = [
     blocked: "the recipient is the vault that sends",
   },
   {
+    name: "send-without-amount",
+    interface: "chewing.glass/token.transfer",
+    organizations: DEFAULT,
+    keys: [type(`send sol to ${RECIPIENT} `)],
+    command: `send sol to ${RECIPIENT}`,
+    blocked: "the command states no amount",
+  },
+  {
     name: "send-all-bnkr",
     interface: "chewing.glass/token.transferAll",
     organizations: DEFAULT,

@@ -25,6 +25,7 @@ export type FailureKind =
   | "silentEmpty"
   | "wrongKind"
   | "hiddenBound"
+  | "silentMissing"
   | "crashed";
 
 export interface Failure {
@@ -194,4 +195,19 @@ export function hiddenBound(hint: Hint, parsed: Parsed): string | null {
   return ghost.includes(words) || hint.items.some((item) => item.word.startsWith(words))
     ? null
     : `the ghost "${ghost}" hides ${words}, which the command needs`;
+}
+
+/// Why an empty template slot that the person went past shows no line, or null.
+export function silentMissing(parsed: Parsed, lines: readonly string[]): string | null {
+  const slots = (parsed.action?.phrase.steps ?? []).flatMap((step) =>
+    step.kind === "slot" ? [step] : []
+  );
+  const lastFilled = slots.map((step) => (parsed.values[step.key] ?? "") !== "").lastIndexOf(true);
+  const skipped = slots.filter(
+    (step, at) => at < lastFilled && (parsed.values[step.key] ?? "") === ""
+  );
+  const silent = skipped.find(
+    (step) => !lines.some((line) => line.startsWith(`${step.label.toLowerCase()}:`))
+  );
+  return silent === undefined ? null : `the empty ${silent.label} slot shows no line`;
 }

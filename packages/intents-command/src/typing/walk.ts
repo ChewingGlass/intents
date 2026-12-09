@@ -22,6 +22,7 @@ import {
   reached,
   refusedAll,
   silentEmpty,
+  silentMissing,
   waitsUnreached,
   wrongKind,
 } from "./verdicts";
@@ -181,6 +182,14 @@ class Walker {
     if (kind !== null) this.fail("wrongKind", kind);
     const bound = rest && atEnd && !complete ? hiddenBound(hint, parsed) : null;
     if (bound !== null) this.fail("hiddenBound", bound);
+    const silent =
+      rest && atEnd
+        ? silentMissing(
+            parsed,
+            lines.map((line) => line.text)
+          )
+        : null;
+    if (silent !== null) this.fail("silentMissing", silent);
 
     this.steps.push({
       key,
