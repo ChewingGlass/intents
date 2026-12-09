@@ -305,15 +305,15 @@ interface OptionsExtra {
 }
 
 /// Once the template is whole: the options not set yet, each with what the wallet sends without it.
+/// A bound that the command needs comes first, so Tab writes it.
 function optionsHint(
   caret: CaretWord,
   raw: string,
   unset: OptionStep[],
   { via, fillers, quoted }: OptionsExtra
 ): Hinted {
-  const ordered = via
-    ? [...unset.filter((o) => o.slot.key === VIA), ...unset.filter((o) => o.slot.key !== VIA)]
-    : unset;
+  const first = (option: OptionStep) => (via ? option.slot.key === VIA : option.required === true);
+  const ordered = [...unset.filter(first), ...unset.filter((option) => !first(option))];
   const typed = caret.typed !== "";
   const options = ordered
     .map((option) => ({ option, phrase: option.words.join(" ") }))

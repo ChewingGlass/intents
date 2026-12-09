@@ -108,7 +108,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB],
-    command: "swap 0.001 sol for devusdc pool",
+    command: "swap 0.001 sol for devusdc min out",
     open: [QUOTE_BEFORE_CHOICE],
   },
   {
@@ -116,7 +116,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/token.swap",
     organizations: DEFAULT,
     keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB],
-    command: "swap 1 devusdc for sol pool",
+    command: "swap 1 devusdc for sol min out",
     open: [QUOTE_BEFORE_CHOICE],
   },
   {
@@ -138,7 +138,7 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/token.create",
     organizations: DEFAULT,
     keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB],
-    command: "create token Glass GLS https://example.com/glass.json 1000 decimals",
+    command: "create token Glass GLS https://example.com/glass.json 1000 mint rent",
     open: [QUOTE_BEFORE_CHOICE],
   },
   {

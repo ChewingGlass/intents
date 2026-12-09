@@ -19,6 +19,7 @@ export type FailureKind =
   | "lostUnit"
   | "misleadingHint"
   | "ignoredWords"
+  | "offTrack"
   | "crashed";
 
 export interface Failure {
@@ -118,4 +119,21 @@ export function refusedAll(hint: Hint, parsed: Parsed): string | null {
   return spendsAmount(parsed.action, key)
     ? null
     : `the ${hint.header.label} header offers all, and the slot refuses it`;
+}
+
+/// Why the first row of the options list is an option that the command can leave out while it
+/// still needs a bound, or null. Tab writes the first row.
+export function offTrack(hint: Hint, parsed: Parsed): string | null {
+  const needed = (parsed.action?.phrase.options ?? []).filter(
+    (option) => option.required === true && !(option.slot.key in parsed.values)
+  );
+  const [top] = hint.items;
+  if (hint.active !== null || needed.length === 0 || top === undefined) return null;
+  if (
+    !top.id.startsWith("option-") ||
+    needed.some((option) => top.id === `option-${option.slot.key}`)
+  )
+    return null;
+
+  return `Tab writes "${top.label}" while the command needs ${needed[0]?.words.join(" ")}`;
 }
