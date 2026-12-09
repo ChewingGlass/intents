@@ -64,6 +64,14 @@ export const WALKS: ActionWalk[] = [
     command: `send 0.001 sol to ${RECIPIENT}`,
   },
   {
+    name: "pay-self",
+    interface: "chewing.glass/token.payment",
+    organizations: DEFAULT,
+    keys: [type("exact payment of 0.001 sol to va"), TAB],
+    command: "exact payment of 0.001 sol to vault 0",
+    blocked: "the recipient is the vault that sends",
+  },
+  {
     name: "send-all-bnkr",
     interface: "chewing.glass/token.transferAll",
     organizations: DEFAULT,

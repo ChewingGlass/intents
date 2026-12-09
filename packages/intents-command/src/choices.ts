@@ -101,19 +101,25 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
     : knownMints(slot, kind);
 }
 
+/// The acting address comes last and says so, because a command seldom sends to its own vault.
 function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
+  const own = (address: string) => address === slot.acting.address;
   const book = slot.context.wallet.book
     .filter((entry) => kind === null || entry.kind === kind)
     .map((entry) => ({
       key: entry.name,
       names: [entry.address],
       label: entry.name,
-      detail: short(entry.address),
+      detail: own(entry.address) ? `this vault · ${short(entry.address)}` : short(entry.address),
       value: entry.address,
     }));
   const live = liveEntries(kind, liveContext(slot.context, slot.acting));
+  const all = unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
 
-  return unique([...live, ...listEntries(slot, kind).map(listChoice), ...book]);
+  return [
+    ...all.filter((choice) => !own(choice.value)),
+    ...all.filter((choice) => own(choice.value)),
+  ];
 }
 
 /// The mint of an amount, once the slot of its mint or a lookup names one.

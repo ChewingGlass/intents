@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parse } from "#/parse";
 import { checked } from "#/problems";
 import { testContext } from "#/test/definitions";
-import { BOB, VOTE } from "#/test/wallet";
+import { BOB, VAULT, VOTE } from "#/test/wallet";
 import { wordsOf } from "#/words";
 
 const check = (text: string) => {
@@ -21,6 +21,15 @@ describe("problems", () => {
   it("finds a mint that the action sends but the acting address does not hold", () => {
     expect(check("send 1 msol to bob").problems).toEqual({ mint: "you hold no msol" });
     expect(check("send 1 usdc to bob").problems).toEqual({});
+  });
+
+  it("says that a send to the vault itself is no send", () => {
+    const context = testContext({ book: [{ name: "vault 0", address: VAULT, kind: "wallet" }] });
+    const problems = (text: string) => checked(parse(wordsOf(text), context), context).problems;
+    expect(problems("exact payment of 1 sol to vault 0")).toEqual({
+      to: "vault 0 is this vault, which sends it",
+    });
+    expect(problems("issue 1 glas to vault 0")).toEqual({});
   });
 
   it("says how to keep a name of two words whole", () => {

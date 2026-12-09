@@ -19,7 +19,7 @@ import {
 } from "./choices";
 import type { CommandContext } from "./context";
 import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
-import { sendsMint, spendsAmount } from "./outflows";
+import { receivesAt, sendsMint, spendsAmount } from "./outflows";
 import type { Parsed, Role } from "./parse";
 import { type Quote, type QuoteState, quotedOptions, quoteFor, quoteKey } from "./quotes";
 
@@ -146,7 +146,11 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
     case "mint":
       return mintProblem(step, typed, slot);
     case "address":
-      return namesAddress(choices, typed) ? null : addressProblem(step, typed, slot);
+      if (!namesAddress(choices, typed)) return addressProblem(step, typed, slot);
+      return receivesAt(slot.action, step.key) &&
+        resolvedValue(choices, typed) === slot.acting.address
+        ? `${typed} is this vault, which sends it`
+        : null;
     case "amount":
       return amountProblem(step, typed, slot);
     case "integer":
