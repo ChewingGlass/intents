@@ -106,9 +106,18 @@ function integerProblem(step: SlotStep, typed: string, slot: SlotContext): strin
   return BigInt(value) >= 2n ** BigInt(bits) ? `at most ${2n ** BigInt(bits) - 1n}` : null;
 }
 
-function stringProblem(step: SlotStep, typed: string): string | null {
+/// A text slot takes one word, so a name of two words without quotes moves each later value on. A
+/// URL slot that holds a plain word then says how to keep the name whole.
+function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string | null {
   if (step.type.labelKind !== METADATA_KIND) return null;
-  if (!/^https?:\/\/\S+$/.test(typed)) return "a URL, such as https://example.com/token.json";
+  if (!/^https?:\/\/\S+$/.test(typed)) {
+    const texts = slot.action.phrase.steps.filter(
+      (other) => other.kind === "slot" && other.type.kind === "string" && other.key !== step.key
+    );
+    const shifted = texts.length > 0 && /^[\w-]+$/.test(typed);
+    const advice = shifted ? `. Put a name of several words in quotes, as "Glass Coin"` : "";
+    return `a URL, such as https://example.com/token.json${advice}`;
+  }
 
   return typed.length > METADATA_URI_LENGTH ? `at most ${METADATA_URI_LENGTH} characters` : null;
 }
@@ -129,7 +138,7 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
     case "bool":
       return /^(yes|no)$/i.test(typed) ? null : "yes or no";
     case "string":
-      return stringProblem(step, typed);
+      return stringProblem(step, typed, slot);
     case "implementation":
       return choices.some((choice) => choice.value === resolvedValue(choices, typed))
         ? null

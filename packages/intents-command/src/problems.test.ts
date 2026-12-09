@@ -23,6 +23,17 @@ describe("problems", () => {
     expect(check("send 1 usdc to bob").problems).toEqual({});
   });
 
+  it("says how to keep a name of two words whole", () => {
+    expect(
+      check("create token Glass Coin GLAS https://example.com/t.json 1000").problems
+    ).toMatchObject({
+      uri: 'a URL, such as https://example.com/token.json. Put a name of several words in quotes, as "Glass Coin"',
+    });
+    expect(
+      check('create token "Glass Coin" GLAS https://example.com/t.json 1000').problems.uri
+    ).toBe(undefined);
+  });
+
   it("says that a token is no address", () => {
     expect(check("liquid stake 0.01 sol in jito").problems).toEqual({
       pool: "sol is a token. The pool takes a contact or an address",
