@@ -7,6 +7,7 @@ import type { Offered, OfferedImplementation } from "@sdp/intents-command/model/
 import { interfaceDocuments, registryListing } from "@/devnet/documents";
 import { organizationOf } from "@/devnet/organizations";
 import { readLabelList } from "@/devnet/registry-labels";
+import { signableOffer } from "@/devnet/registry-roles";
 
 function grouped(entries: { interface: string; implementation: OfferedImplementation }[]) {
   const groups = new Map<string, OfferedImplementation[]>();
@@ -26,7 +27,8 @@ async function listsOf(definitions: InterfaceDefinition[]) {
   return new Map(read);
 }
 
-export async function discover(organizations: readonly string[]): Promise<Offered> {
+/// `vault` acts, so a registry admin action that it holds no authority for is left out.
+export async function discover(organizations: readonly string[], vault: string): Promise<Offered> {
   const registry = await registryListing();
   const chosen = (id: string) => organizations.includes(organizationOf(id));
   const approved = registry.implementations.flatMap((listed) =>
@@ -46,11 +48,12 @@ export async function discover(organizations: readonly string[]): Promise<Offere
   const names = registry.organizations.map((organization) => organization.name);
   const definitions = await interfaceDocuments(references, names);
 
-  return {
+  const offered = {
     definitions: new Map(definitions.map((definition) => [definition.id, definition])),
     implementations,
     lists: await listsOf(definitions),
     organizations: names,
     chosen: organizations,
   };
+  return signableOffer(offered, registry, vault);
 }

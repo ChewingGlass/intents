@@ -127,7 +127,7 @@ function useSessionWallet(
   const queryClient = useQueryClient();
   const [activity, setActivity] = useState<Activity[]>([]);
   const [before, setBefore] = useState<Holding[] | null>(null);
-  const offered = useOffered(organizations);
+  const offered = useOffered(organizations, session.bunker.vault);
   const vault = useVault(session.bunker.vault, offered.data);
   const book = useBook(session.bunker.vault);
   const validators = useValidators();

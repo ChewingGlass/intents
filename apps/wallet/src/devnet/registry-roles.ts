@@ -1,0 +1,55 @@
+// The authority that signs each registry admin interface, and the offer without the ones that the
+// acting vault holds no authority for. The registry builder's recipes cannot state these signers
+// as `applies` checks, so the wallet reads them from the registry's listing, which it reads anyway.
+
+import type { Registry } from "@sdp/intents-client/service";
+import type { Offered } from "@sdp/intents-command/model/offered";
+
+/// `admin`: the registry's admin. `gatedAdmin`: the admin while the registry gates organizations,
+/// else anyone. `organization`: an organization's authority, such as a list's owner. `approve` and
+/// `update`: an index's approve and update authority.
+export type RegistryAuthority = "admin" | "gatedAdmin" | "organization" | "approve" | "update";
+
+export const REGISTRY_AUTHORITIES: Readonly<Record<string, RegistryAuthority>> = {
+  "chewing.glass/registry.setAdmin": "admin",
+  "chewing.glass/registry.setOrganizationsGated": "admin",
+  "chewing.glass/registry.createOrganization": "gatedAdmin",
+  "chewing.glass/registry.setAuthority": "organization",
+  "chewing.glass/registry.addLabels": "organization",
+  "chewing.glass/registry.removeLabels": "organization",
+  "chewing.glass/registry.approve": "approve",
+  "chewing.glass/registry.unapprove": "approve",
+  "chewing.glass/registry.setApprovalPolicy": "approve",
+  "chewing.glass/registry.setHead": "update",
+  "chewing.glass/registry.deprecate": "update",
+  "chewing.glass/registry.undeprecate": "update",
+  "chewing.glass/registry.remove": "update",
+  "chewing.glass/registry.publish": "update",
+};
+
+/// Whether `vault` holds the authority anywhere in the registry. An index's authority counts for
+/// every index, because the command names its index only later.
+export function holds(registry: Registry, vault: string, authority: RegistryAuthority): boolean {
+  const indexes = [...registry.interfaces, ...registry.implementations, ...registry.circuits];
+  switch (authority) {
+    case "admin":
+      return registry.config?.admin === vault;
+    case "gatedAdmin":
+      return registry.config?.organizationsGated !== true || registry.config.admin === vault;
+    case "organization":
+      return registry.organizations.some((organization) => organization.authority === vault);
+    case "approve":
+      return registry.interfaces.some((listed) => listed.approveAuthority === vault);
+    case "update":
+      return indexes.some((listed) => listed.updateAuthority === vault);
+  }
+}
+
+/// The offer without each registry admin interface whose authority `vault` does not hold.
+export function signableOffer(offered: Offered, registry: Registry, vault: string): Offered {
+  const signable = ([id]: [string, unknown]) => {
+    const authority = REGISTRY_AUTHORITIES[id];
+    return authority === undefined || holds(registry, vault, authority);
+  };
+  return { ...offered, definitions: new Map([...offered.definitions].filter(signable)) };
+}

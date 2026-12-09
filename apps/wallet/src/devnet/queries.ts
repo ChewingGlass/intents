@@ -31,10 +31,10 @@ export const MULTISIGS_KEY = ["multisig"] as const;
 export const multisigKey = (address: string) => [...MULTISIGS_KEY, address] as const;
 
 /// What the registry offers. A new approval shows within a minute.
-export function useOffered(organizations: readonly string[]) {
+export function useOffered(organizations: readonly string[], vault: string) {
   return useQuery({
-    queryKey: ["offered", ...organizations],
-    queryFn: () => discover(organizations),
+    queryKey: ["offered", vault, ...organizations],
+    queryFn: () => discover(organizations, vault),
     staleTime: 60_000,
   });
 }
