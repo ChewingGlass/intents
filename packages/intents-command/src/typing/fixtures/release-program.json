@@ -1,0 +1,22 @@
+{
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"idlBuffer\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"program\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.release\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/bpf.program.release",
+        "version": "2.0.0",
+        "recipe": "flow",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "authority": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "program": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+          "buffer": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+          "idlBuffer": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"
+        }
+      }
+    ]
+  }
+}

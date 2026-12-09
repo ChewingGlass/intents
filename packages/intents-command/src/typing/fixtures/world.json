@@ -1,0 +1,5036 @@
+{
+  "service": "http://127.0.0.1:8790",
+  "organizations": ["chewing.glass", "bunker"],
+  "definitions": [
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.cancel",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [],
+      "display": "Cancel transaction {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.0",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.open.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address"
+        },
+        {
+          "name": "tokenA",
+          "type": "mint"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minPositionTokens",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote liquidity position in {inputs.pool} for {inputs.tokenA} and {inputs.tokenB}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.11",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.storedIntent",
+      "version": "2.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "intent",
+          "type": "intent",
+          "builds": "{outputs.instructionsHash}",
+          "rentPayer": "{outputs.rentPayer}"
+        },
+        {
+          "name": "rentPayer",
+          "type": "address"
+        },
+        {
+          "name": "instructionsHash",
+          "type": "bytes"
+        }
+      ],
+      "display": "Intent of transaction {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.createOrganization",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "authority",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Create the organization {inputs.name} with the authority {inputs.authority}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.creator}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.proposeRemoveMember",
+      "version": "1.2.0",
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "oldMember",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose removing {inputs.oldMember} from {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.0",
+      "kind": "interface",
+      "id": "chewing.glass/token.metadata",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "mint",
+          "type": "mint"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "symbol",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string"
+        },
+        {
+          "name": "collectible",
+          "type": "bool"
+        }
+      ],
+      "display": "Metadata of {inputs.mint}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/program.setIdl",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "program",
+          "type": "address"
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "idlHash",
+          "type": "bytes"
+        },
+        {
+          "name": "format",
+          "type": "string"
+        }
+      ],
+      "display": "Set IDL of {inputs.program} to {outputs.idlHash} from {inputs.buffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.approveConfig",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "change",
+          "type": "string"
+        }
+      ],
+      "display": "Approve change {inputs.transactionIndex} of {inputs.multisig}: {outputs.change}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.publish",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "documentHash",
+          "type": "bytes"
+        },
+        {
+          "name": "effects",
+          "type": "string"
+        }
+      ],
+      "display": "Publish {outputs.document} from {inputs.buffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.executeConfig",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "change",
+          "type": "string"
+        }
+      ],
+      "display": "Execute change {inputs.transactionIndex} of {inputs.multisig}: {outputs.change}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.1",
+      "kind": "interface",
+      "id": "chewing.glass/token.balance",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        }
+      ],
+      "display": "Balance of {inputs.mint} held by {inputs.owner}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.13",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.approve",
+      "version": "2.0.0",
+      "reads": [
+        {
+          "name": "stored",
+          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transaction",
+          "type": "intent",
+          "from": "{reads.stored.outputs.intent}",
+          "rentPayer": "{reads.stored.outputs.rentPayer}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Approve transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.deprecate",
+      "version": "1.1.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "replacement",
+          "type": "string",
+          "optional": true
+        },
+        {
+          "name": "endOfLife",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "endOfLife",
+          "type": "string"
+        }
+      ],
+      "display": "Deprecate {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.payment",
+      "version": "1.0.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "from",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Exact payment of {inputs.amount} {inputs.mint} to {inputs.to}",
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.from}",
+            "mint": "{inputs.mint}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.from}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.5",
+      "kind": "interface",
+      "id": "chewing.glass/token.launch.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "quote",
+          "type": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.quote}"
+            }
+          }
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "500"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minTokens",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote launch buy for {inputs.amount} {inputs.quote}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "bunker/scope.narrow",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "remove",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "default": "scoped"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        }
+      ],
+      "display": "Narrow scope by {inputs.remove} with mode {inputs.mode}",
+      "keywords": ["restrict", "limit", "lock"],
+      "postConditions": [
+        {
+          "noOutflow": {
+            "from": "{inputs.vault}",
+            "mint": "{outputs.sol}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.netPayment",
+      "version": "1.0.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "from",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        },
+        {
+          "name": "minReceived",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Net payment of at least {inputs.minReceived} {inputs.mint} to {inputs.to} with a maximum debit of {inputs.amount}",
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.from}",
+            "mint": "{inputs.mint}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.from}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.minReceived}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.add",
+      "version": "2.0.0",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "position",
+          "type": "mint",
+          "labelKind": "liquidity.position"
+        },
+        {
+          "name": "tokenA",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "maxA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenA}"
+            }
+          }
+        },
+        {
+          "name": "maxB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "planSqrtPrice",
+          "type": "u128"
+        }
+      ],
+      "display": "Add liquidity to {inputs.position} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}",
+      "keywords": ["lp", "increase liquidity", "top up"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.tokenA}",
+            "max": "{inputs.maxA}"
+          }
+        },
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.tokenB}",
+            "max": "{inputs.maxB}"
+          }
+        },
+        {
+          "noOutflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.position}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.5",
+      "kind": "interface",
+      "id": "chewing.glass/vault.withdraw.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address"
+        },
+        {
+          "name": "asset",
+          "type": "mint"
+        },
+        {
+          "name": "shares",
+          "type": "u64"
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minAmount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        }
+      ],
+      "display": "Quote withdrawal of {inputs.shares} shares from {inputs.vault} in {inputs.asset}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.5",
+      "kind": "interface",
+      "id": "chewing.glass/token.swap.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "sell",
+          "type": "mint"
+        },
+        {
+          "name": "buy",
+          "type": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.sell}"
+            }
+          }
+        },
+        {
+          "name": "pool",
+          "type": "address",
+          "optional": true
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minOut",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.buy}"
+            }
+          }
+        }
+      ],
+      "display": "Quote swap of {inputs.amount} {inputs.sell} for {inputs.buy}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "bunker/scope.widen",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          },
+          "default": "71270400"
+        },
+        {
+          "name": "add",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "mode",
+          "type": "string",
+          "default": "scoped"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        }
+      ],
+      "display": "Widen scope by {inputs.add} with mode {inputs.mode} for at most {inputs.maxRent} {outputs.sol} of rent",
+      "keywords": ["allow", "permit"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.vault}",
+            "mint": "{outputs.sol}",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/stake.liquid",
+      "version": "1.3.0",
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/stake.liquid.quote@^1",
+          "inputs": {
+            "pool": "{inputs.pool}",
+            "amount": "{inputs.amount}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "type": "address",
+          "labelKind": "stake.pool"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          }
+        },
+        {
+          "name": "minOut",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.liquidMint}"
+            }
+          },
+          "from": "{reads.quote.outputs.minOut}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        },
+        {
+          "name": "liquidMint",
+          "type": "mint"
+        }
+      ],
+      "display": "Liquid stake {inputs.amount} {outputs.sol} in {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",
+      "keywords": ["lst", "liquid"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{outputs.sol}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{outputs.liquidMint}",
+            "min": "{inputs.minOut}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.proposeTimeLock",
+      "version": "1.2.0",
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "seconds",
+          "type": "u32"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose time lock of {inputs.seconds} seconds for {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.close",
+      "version": "1.1.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        }
+      ],
+      "outputs": [],
+      "display": "Close {inputs.mint}",
+      "postConditions": [
+        {
+          "closes": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.mint}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.setOrganizationsGated",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "gated",
+          "type": "bool"
+        }
+      ],
+      "outputs": [],
+      "display": "Let only the registry admin create organizations: {inputs.gated}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.admin}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.0",
+      "kind": "interface",
+      "id": "chewing.glass/collectible.metadata",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "asset",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "owner",
+          "type": "address"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string"
+        }
+      ],
+      "display": "Metadata of collectible {inputs.asset}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/stake.deactivate",
+      "version": "1.3.0",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "stakeAccount",
+          "type": "address",
+          "labelKind": "stake.account"
+        }
+      ],
+      "outputs": [],
+      "display": "Unstake {inputs.stakeAccount}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.position",
+      "version": "1.0.0",
+      "read": true,
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "position",
+          "type": "mint",
+          "labelKind": "liquidity.position"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "amountA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenA}"
+            }
+          }
+        },
+        {
+          "name": "amountB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "lowerPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "upperPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "inRange",
+          "type": "bool"
+        },
+        {
+          "name": "tokenA",
+          "type": "mint"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint"
+        },
+        {
+          "name": "token",
+          "type": "mint",
+          "labelKind": "position"
+        },
+        {
+          "name": "pool",
+          "type": "address"
+        },
+        {
+          "name": "liquidity",
+          "type": "u128"
+        },
+        {
+          "name": "feesA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenA}"
+            }
+          }
+        },
+        {
+          "name": "feesB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenB}"
+            }
+          }
+        }
+      ],
+      "display": "State of liquidity position {inputs.position}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.remove",
+      "version": "1.1.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        }
+      ],
+      "display": "Remove {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.5",
+      "kind": "interface",
+      "id": "chewing.glass/stake.liquid.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minOut",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote liquid stake of {inputs.amount} lamports in {inputs.pool}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.close",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "position",
+          "type": "mint",
+          "labelKind": "liquidity.position"
+        }
+      ],
+      "outputs": [],
+      "display": "Retire liquidity position {inputs.position}",
+      "keywords": ["close position", "burn position"],
+      "postConditions": [
+        {
+          "closes": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.position}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.proposals",
+      "version": "2.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "indexes",
+          "type": {
+            "array": "u64"
+          },
+          "labelKind": "proposal"
+        },
+        {
+          "name": "statuses",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "approvalCounts",
+          "type": {
+            "array": "u16"
+          }
+        },
+        {
+          "name": "approvers",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "transactions",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "changes",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "rejectionCounts",
+          "type": {
+            "array": "u16"
+          }
+        },
+        {
+          "name": "rejecters",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "executable",
+          "type": {
+            "array": "bool"
+          }
+        }
+      ],
+      "display": "Open proposals of multisig {inputs.multisig}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.proposeThreshold",
+      "version": "1.2.0",
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "threshold",
+          "type": "u16"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose threshold {inputs.threshold} for {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.burn",
+      "version": "1.1.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Burn {inputs.amount} {inputs.mint}",
+      "keywords": ["destroy"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.mint}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "bunker/owner.set",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          },
+          "default": "2000000"
+        },
+        {
+          "name": "owner",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        }
+      ],
+      "display": "Set bunker owner to {inputs.owner} for at most {inputs.maxRent} {outputs.sol} of rent",
+      "keywords": ["rotate", "owner key"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.vault}",
+            "mint": "{outputs.sol}",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.undeprecate",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        }
+      ],
+      "display": "Undeprecate {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.5",
+      "kind": "interface",
+      "id": "chewing.glass/vault.deposit.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address"
+        },
+        {
+          "name": "asset",
+          "type": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minShares",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote deposit of {inputs.amount} {inputs.asset} into {inputs.vault}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/collectible.mint",
+      "version": "1.2.0",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/collectible.mint.quote@^1",
+          "inputs": {
+            "name": "{inputs.name}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "asset",
+          "type": "address",
+          "signer": true,
+          "new": true
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string",
+          "labelKind": "metadata"
+        },
+        {
+          "name": "maxPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          },
+          "from": "{reads.quote.outputs.maxPrice}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        }
+      ],
+      "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} {outputs.sol}",
+      "keywords": ["nft"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{outputs.sol}",
+            "max": "{inputs.maxPrice}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/stake.list",
+      "version": "1.1.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "accounts",
+          "type": {
+            "array": "address"
+          },
+          "labelKind": "stake.account"
+        },
+        {
+          "name": "validators",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "amounts",
+          "type": {
+            "array": "u64"
+          }
+        },
+        {
+          "name": "statuses",
+          "type": {
+            "array": "string"
+          }
+        }
+      ],
+      "display": "Stake accounts of {inputs.owner}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.setApprovalPolicy",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "interface",
+          "type": "string"
+        },
+        {
+          "name": "approveNewVersions",
+          "type": "bool"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "policy",
+          "type": "string"
+        },
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set approval policy of {inputs.interface} to approve new versions {inputs.approveNewVersions}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.create",
+      "version": "3.2.0",
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/token.create.quote@^1",
+          "inputs": {
+            "name": "{inputs.name}",
+            "symbol": "{inputs.symbol}",
+            "uri": "{inputs.uri}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "signer": true,
+          "new": true
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "symbol",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string",
+          "labelKind": "metadata"
+        },
+        {
+          "name": "decimals",
+          "type": "u8",
+          "default": "6"
+        },
+        {
+          "name": "supply",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "decimals": "{inputs.decimals}"
+            }
+          }
+        },
+        {
+          "name": "mintRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          },
+          "from": "{reads.quote.outputs.mintRent}"
+        },
+        {
+          "name": "maxCost",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          },
+          "from": "{reads.quote.outputs.maxCost}"
+        },
+        {
+          "name": "mintAuthority",
+          "type": "address",
+          "optional": true,
+          "default": "{inputs.creator}"
+        },
+        {
+          "name": "freezeAuthority",
+          "type": "address",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        }
+      ],
+      "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} {outputs.sol}",
+      "keywords": ["mint", "new token", "issue"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.creator}",
+            "mint": "{outputs.sol}",
+            "max": "{inputs.maxCost}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.creator}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.supply}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.creator}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.mint",
+      "version": "1.2.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Issue {inputs.amount} {inputs.mint} to {inputs.to}",
+      "keywords": ["mint more"],
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.collect",
+      "version": "1.0.0",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/liquidity.collect.quote@^1",
+          "inputs": {
+            "position": "{inputs.position}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "position",
+          "type": "mint",
+          "labelKind": "liquidity.position"
+        },
+        {
+          "name": "tokenA",
+          "type": "mint",
+          "from": "{reads.quote.outputs.tokenA}"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint",
+          "from": "{reads.quote.outputs.tokenB}"
+        },
+        {
+          "name": "minA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenA}"
+            }
+          },
+          "from": "{reads.quote.outputs.minA}"
+        },
+        {
+          "name": "minB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          },
+          "from": "{reads.quote.outputs.minB}"
+        }
+      ],
+      "outputs": [],
+      "display": "Collect fees and rewards of {inputs.position}, at least {inputs.minA} {inputs.tokenA} and {inputs.minB} {inputs.tokenB} in fees",
+      "keywords": ["claim fees", "claim rewards", "harvest"],
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.tokenA}",
+            "min": "{inputs.minA}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.tokenB}",
+            "min": "{inputs.minB}"
+          }
+        },
+        {
+          "noOutflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.position}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/vault.withdraw",
+      "version": "1.4.0",
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "position",
+          "interface": "chewing.glass/vault.position@^1",
+          "inputs": {
+            "owner": "{inputs.owner}",
+            "vault": "{inputs.vault}"
+          }
+        },
+        {
+          "name": "quote",
+          "interface": "chewing.glass/vault.withdraw.quote@^1",
+          "inputs": {
+            "vault": "{inputs.vault}",
+            "asset": "{inputs.asset}",
+            "shares": "{inputs.shares}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        },
+        {
+          "name": "asset",
+          "type": "mint",
+          "labelKind": "mint",
+          "from": "{reads.position.outputs.asset}"
+        },
+        {
+          "name": "shares",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "minAmount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          },
+          "from": "{reads.quote.outputs.minAmount}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shareMint",
+          "type": "mint"
+        }
+      ],
+      "landedOutputs": [
+        {
+          "name": "sharesBurned",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "assetsPaid",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        }
+      ],
+      "display": "Withdraw {inputs.shares} shares from {inputs.vault} for at least {inputs.minAmount} {inputs.asset}",
+      "keywords": ["redeem", "unlend"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{outputs.shareMint}",
+            "max": "{inputs.shares}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "min": "{inputs.minAmount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.0",
+      "kind": "interface",
+      "id": "chewing.glass/token.create.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "symbol",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "mintRent",
+          "type": "u64"
+        },
+        {
+          "name": "maxCost",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote creation of token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.setHead",
+      "version": "1.3.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "previous",
+          "type": "string"
+        }
+      ],
+      "display": "Set head to {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/program.upgrade",
+      "version": "2.0.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "program",
+          "type": "address"
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "executableHash",
+          "type": "bytes"
+        },
+        {
+          "name": "repository",
+          "type": "string"
+        },
+        {
+          "name": "commit",
+          "type": "string"
+        }
+      ],
+      "display": "Upgrade {inputs.program} to executable {outputs.executableHash} from {inputs.buffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/vault.position",
+      "version": "1.2.0",
+      "read": true,
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address"
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shares",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "assets",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.asset}"
+            }
+          }
+        },
+        {
+          "name": "shareMint",
+          "type": "mint",
+          "labelKind": "position"
+        },
+        {
+          "name": "asset",
+          "type": "mint"
+        }
+      ],
+      "display": "Position of {inputs.owner} in vault {inputs.vault}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/stake.liquid.value",
+      "version": "1.1.0",
+      "read": true,
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "pool",
+          "type": "address",
+          "labelKind": "stake.pool"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.liquidMint}"
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "lamports",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          }
+        },
+        {
+          "name": "sol",
+          "type": "mint"
+        },
+        {
+          "name": "liquidMint",
+          "type": "mint",
+          "labelKind": "position"
+        }
+      ],
+      "display": "Value of {inputs.amount} {outputs.liquidMint} in {inputs.pool}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.approve",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "interface",
+          "type": "string"
+        },
+        {
+          "name": "implementation",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "approved",
+          "type": "string"
+        },
+        {
+          "name": "laterVersions",
+          "type": "string"
+        }
+      ],
+      "display": "Approve implementation {inputs.implementation} for {inputs.interface}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.transfer",
+      "version": "1.1.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "from",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        },
+        {
+          "name": "memo",
+          "type": "string",
+          "optional": true
+        }
+      ],
+      "outputs": [],
+      "display": "Send {inputs.amount} {inputs.mint} to {inputs.to}",
+      "keywords": ["pay", "transfer"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.from}",
+            "mint": "{inputs.mint}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.from}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.transferAll",
+      "version": "1.1.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "from",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        }
+      ],
+      "outputs": [],
+      "display": "Send all {inputs.mint} to {inputs.to}",
+      "keywords": ["empty"],
+      "postConditions": [
+        {
+          "closes": {
+            "from": "{inputs.from}",
+            "mint": "{inputs.mint}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.from}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.create",
+      "version": "2.1.0",
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "createKey",
+          "type": "address",
+          "signer": true,
+          "new": true
+        },
+        {
+          "name": "members",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "threshold",
+          "type": "u16"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        }
+      ],
+      "display": "Create multisig of {inputs.members} needing {inputs.threshold} approvals, at {outputs.multisig}",
+      "keywords": ["squad", "safe"],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.creator}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.reject",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [],
+      "display": "Reject transaction {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/labels.remove",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Forget {inputs.addresses}",
+      "keywords": ["unlabel", "delete contact"],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.0",
+      "kind": "interface",
+      "id": "chewing.glass/collectible.mint.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "name",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "maxPrice",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote collectible mint of {inputs.name}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.setAdmin",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "admin",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "newAdmin",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Make {inputs.newAdmin} the registry admin",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.admin}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.setAuthority",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "document",
+          "type": "string"
+        },
+        {
+          "name": "role",
+          "type": "string"
+        },
+        {
+          "name": "newAuthority",
+          "type": "address",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "kind",
+          "type": "string"
+        },
+        {
+          "name": "previous",
+          "type": "string"
+        },
+        {
+          "name": "next",
+          "type": "string"
+        }
+      ],
+      "display": "Set the authority {inputs.role} of {inputs.document}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/labels.add",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "labels",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "kinds",
+          "type": {
+            "array": "string"
+          },
+          "default": ["wallet"]
+        }
+      ],
+      "outputs": [],
+      "display": "Label {inputs.addresses} as {inputs.labels}",
+      "keywords": ["name", "contact", "save address"],
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "bunker/vault.add",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "maxRent",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          },
+          "default": "4000000"
+        },
+        {
+          "name": "index",
+          "type": "u8"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        },
+        {
+          "name": "newVault",
+          "type": "address"
+        }
+      ],
+      "display": "Add vault {inputs.index} for at most {inputs.maxRent} {outputs.sol} of rent",
+      "keywords": ["account", "new vault"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.vault}",
+            "mint": "{outputs.sol}",
+            "max": "{inputs.maxRent}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.remove",
+      "version": "1.0.0",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/liquidity.remove.quote@^1",
+          "inputs": {
+            "position": "{inputs.position}",
+            "shareBps": "{inputs.shareBps}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "position",
+          "type": "mint",
+          "labelKind": "liquidity.position"
+        },
+        {
+          "name": "shareBps",
+          "type": "u16"
+        },
+        {
+          "name": "tokenA",
+          "type": "mint",
+          "from": "{reads.quote.outputs.tokenA}"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint",
+          "from": "{reads.quote.outputs.tokenB}"
+        },
+        {
+          "name": "minA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenA}"
+            }
+          },
+          "from": "{reads.quote.outputs.minA}"
+        },
+        {
+          "name": "minB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          },
+          "from": "{reads.quote.outputs.minB}"
+        }
+      ],
+      "outputs": [],
+      "display": "Reduce liquidity of {inputs.position} by {inputs.shareBps} bps for at least {inputs.minA} {inputs.tokenA} and {inputs.minB} {inputs.tokenB}",
+      "keywords": ["remove liquidity", "withdraw liquidity", "decrease liquidity"],
+      "postConditions": [
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.tokenA}",
+            "min": "{inputs.minA}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.tokenB}",
+            "min": "{inputs.minB}"
+          }
+        },
+        {
+          "noOutflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.position}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.unapprove",
+      "version": "1.2.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "interface",
+          "type": "string"
+        },
+        {
+          "name": "implementation",
+          "type": "string"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "approved",
+          "type": "string"
+        }
+      ],
+      "display": "Unapprove implementation {inputs.implementation} for {inputs.interface}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.13",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.execute",
+      "version": "2.0.0",
+      "reads": [
+        {
+          "name": "stored",
+          "interface": "chewing.glass/multisig.storedIntent@^2",
+          "inputs": {
+            "multisig": "{inputs.multisig}",
+            "transactionIndex": "{inputs.transactionIndex}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "labelKind": "proposal"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transaction",
+          "type": "intent",
+          "from": "{reads.stored.outputs.intent}",
+          "rentPayer": "{reads.stored.outputs.rentPayer}"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "bunker/settings.configure",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "vault",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "maxMessageAgeSeconds",
+          "type": "u32",
+          "default": "300"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        }
+      ],
+      "display": "Set maximum message lifetime to {inputs.maxMessageAgeSeconds} seconds",
+      "keywords": ["settings", "expiry"],
+      "postConditions": [
+        {
+          "noOutflow": {
+            "from": "{inputs.vault}",
+            "mint": "{outputs.sol}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/vault.deposit",
+      "version": "1.3.0",
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/vault.deposit.quote@^1",
+          "inputs": {
+            "vault": "{inputs.vault}",
+            "asset": "{inputs.asset}",
+            "amount": "{inputs.amount}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "vault",
+          "type": "address",
+          "labelKind": "vault"
+        },
+        {
+          "name": "asset",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        },
+        {
+          "name": "minShares",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          },
+          "from": "{reads.quote.outputs.minShares}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "shareMint",
+          "type": "mint"
+        }
+      ],
+      "landedOutputs": [
+        {
+          "name": "sharesMinted",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.shareMint}"
+            }
+          }
+        },
+        {
+          "name": "assetsDeposited",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.asset}"
+            }
+          }
+        }
+      ],
+      "display": "Deposit {inputs.amount} {inputs.asset} into {inputs.vault}",
+      "keywords": ["earn", "lend", "yield", "save"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.asset}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{outputs.shareMint}",
+            "min": "{inputs.minShares}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.paymentAll",
+      "version": "1.0.0",
+      "suggestions": "chewing.glass/assets",
+      "inputs": [
+        {
+          "name": "from",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "to",
+          "type": "address"
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "minReceived",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.mint}"
+            }
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Pay all {inputs.mint} to {inputs.to} with a minimum credit of {inputs.minReceived}",
+      "postConditions": [
+        {
+          "closes": {
+            "from": "{inputs.from}",
+            "mint": "{inputs.mint}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.from}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.to}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.minReceived}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/program.release",
+      "version": "2.0.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "program",
+          "type": "address"
+        },
+        {
+          "name": "buffer",
+          "type": "address"
+        },
+        {
+          "name": "idlBuffer",
+          "type": "address"
+        }
+      ],
+      "outputs": [],
+      "display": "Release {inputs.program} from {inputs.buffer} with IDL in {inputs.idlBuffer}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.launch",
+      "version": "1.3.0",
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/token.launch.quote@^1",
+          "inputs": {
+            "quote": "{inputs.quote}",
+            "amount": "{inputs.amount}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "creator",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "mint",
+          "type": "mint",
+          "signer": true,
+          "new": true
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "symbol",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string",
+          "labelKind": "metadata"
+        },
+        {
+          "name": "quote",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.quote}"
+            }
+          }
+        },
+        {
+          "name": "minTokens",
+          "type": "u64",
+          "from": "{reads.quote.outputs.minTokens}"
+        }
+      ],
+      "outputs": [],
+      "display": "Launch token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and buy for {inputs.amount} {inputs.quote}",
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.creator}",
+            "mint": "{inputs.quote}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.creator}",
+            "mint": "{inputs.mint}",
+            "min": "{inputs.minTokens}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.creator}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.0",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.propose.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "transactionIndex",
+          "type": "u64"
+        }
+      ],
+      "display": "Quote next transaction index of {inputs.multisig}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.4",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.state",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "members",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "permissions",
+          "type": {
+            "array": "u8"
+          }
+        },
+        {
+          "name": "threshold",
+          "type": "u16"
+        },
+        {
+          "name": "timeLock",
+          "type": "u32"
+        },
+        {
+          "name": "configAuthority",
+          "type": "address"
+        },
+        {
+          "name": "nextTransactionIndex",
+          "type": "u64"
+        },
+        {
+          "name": "vault",
+          "type": "address"
+        }
+      ],
+      "display": "State of multisig {inputs.multisig}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.5",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.remove.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "position",
+          "type": "mint"
+        },
+        {
+          "name": "shareBps",
+          "type": "u16"
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenA}"
+            }
+          }
+        },
+        {
+          "name": "minB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "tokenA",
+          "type": "mint"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint"
+        }
+      ],
+      "display": "Quote liquidity reduction of {inputs.position} by {inputs.shareBps} bps",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.addLabels",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "organization",
+          "type": "string"
+        },
+        {
+          "name": "list",
+          "type": "string"
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        },
+        {
+          "name": "labels",
+          "type": {
+            "array": "string"
+          }
+        },
+        {
+          "name": "kinds",
+          "type": {
+            "array": "string"
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Label {inputs.addresses} as {inputs.labels}, of kinds {inputs.kinds}, in list {inputs.list} of {inputs.organization}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/token.swap",
+      "version": "1.3.0",
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/token.swap.quote@^1",
+          "inputs": {
+            "sell": "{inputs.sell}",
+            "buy": "{inputs.buy}",
+            "amount": "{inputs.amount}",
+            "pool": "{inputs.pool}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "sell",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "buy",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.sell}"
+            }
+          }
+        },
+        {
+          "name": "minOut",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.buy}"
+            }
+          },
+          "from": "{reads.quote.outputs.minOut}"
+        },
+        {
+          "name": "pool",
+          "type": "address",
+          "optional": true,
+          "labelKind": "pool"
+        }
+      ],
+      "outputs": [],
+      "display": "Swap {inputs.amount} {inputs.sell} for {inputs.buy}, receiving at least {inputs.minOut}",
+      "keywords": ["trade", "buy", "sell", "exchange"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.sell}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.buy}",
+            "min": "{inputs.minOut}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.1",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.collect.quote",
+      "version": "1.0.0",
+      "read": true,
+      "inputs": [
+        {
+          "name": "position",
+          "type": "mint"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "minA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenA}"
+            }
+          }
+        },
+        {
+          "name": "minB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "tokenA",
+          "type": "mint"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint"
+        }
+      ],
+      "display": "Quote fees of {inputs.position}",
+      "postConditions": []
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/liquidity.open",
+      "version": "2.0.0",
+      "suggestions": "chewing.glass/assets",
+      "reads": [
+        {
+          "name": "quote",
+          "interface": "chewing.glass/liquidity.open.quote@^1",
+          "inputs": {
+            "pool": "{inputs.pool}",
+            "tokenA": "{inputs.tokenA}",
+            "tokenB": "{inputs.tokenB}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "position",
+          "type": "mint",
+          "signer": true,
+          "new": true
+        },
+        {
+          "name": "pool",
+          "type": "address",
+          "labelKind": "pool"
+        },
+        {
+          "name": "tokenA",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "tokenB",
+          "type": "mint",
+          "labelKind": "mint"
+        },
+        {
+          "name": "maxA",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenA}"
+            }
+          }
+        },
+        {
+          "name": "maxB",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "lowerPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "upperPrice",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{inputs.tokenB}"
+            }
+          }
+        },
+        {
+          "name": "slippageBps",
+          "type": "u16",
+          "default": "100"
+        },
+        {
+          "name": "minPositionTokens",
+          "type": "u64",
+          "from": "{reads.quote.outputs.minPositionTokens}"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "planSqrtPrice",
+          "type": "u128"
+        }
+      ],
+      "display": "Open liquidity position in {inputs.pool} with at most {inputs.maxA} {inputs.tokenA} and {inputs.maxB} {inputs.tokenB}, priced from {inputs.lowerPrice} to {inputs.upperPrice}",
+      "keywords": ["lp", "provide liquidity", "liquidity", "pool", "market make"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.tokenA}",
+            "max": "{inputs.maxA}"
+          }
+        },
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{inputs.tokenB}",
+            "max": "{inputs.maxB}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{inputs.owner}",
+            "mint": "{inputs.position}",
+            "min": "{inputs.minPositionTokens}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.propose",
+      "version": "1.5.0",
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "transaction",
+          "type": "intent"
+        },
+        {
+          "name": "expiresAt",
+          "type": "u64",
+          "optional": true
+        },
+        {
+          "name": "lookupTables",
+          "type": {
+            "array": "address"
+          },
+          "optional": true,
+          "affects": false
+        },
+        {
+          "name": "rentCap",
+          "type": "u64",
+          "optional": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "checks",
+          "type": "string"
+        }
+      ],
+      "display": "Propose transaction {inputs.transaction} as number {inputs.transactionIndex} of {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/stake.delegate",
+      "version": "1.3.0",
+      "inputs": [
+        {
+          "name": "owner",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "validator",
+          "type": "address",
+          "labelKind": "validator"
+        },
+        {
+          "name": "amount",
+          "type": "u64",
+          "display": {
+            "amount": {
+              "mint": "{outputs.sol}"
+            }
+          }
+        }
+      ],
+      "outputs": [
+        {
+          "name": "sol",
+          "type": "mint"
+        },
+        {
+          "name": "stakeAccount",
+          "type": "address"
+        }
+      ],
+      "display": "Stake {inputs.amount} {outputs.sol} with {inputs.validator}",
+      "keywords": ["delegate"],
+      "postConditions": [
+        {
+          "outflow": {
+            "from": "{inputs.owner}",
+            "mint": "{outputs.sol}",
+            "max": "{inputs.amount}"
+          }
+        },
+        {
+          "inflow": {
+            "to": "{outputs.stakeAccount}",
+            "mint": "{outputs.sol}",
+            "min": "{inputs.amount}"
+          }
+        },
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.owner}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/multisig.proposeAddMember",
+      "version": "1.2.0",
+      "reads": [
+        {
+          "name": "next",
+          "interface": "chewing.glass/multisig.propose.quote@^1",
+          "inputs": {
+            "multisig": "{inputs.multisig}"
+          }
+        }
+      ],
+      "inputs": [
+        {
+          "name": "member",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "multisig",
+          "type": "address",
+          "labelKind": "multisig"
+        },
+        {
+          "name": "transactionIndex",
+          "type": "u64",
+          "from": "{reads.next.outputs.transactionIndex}"
+        },
+        {
+          "name": "newMember",
+          "type": "address"
+        },
+        {
+          "name": "permissions",
+          "type": "u8",
+          "default": "7"
+        }
+      ],
+      "outputs": [],
+      "display": "Propose adding {inputs.newMember} to {inputs.multisig}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.member}"
+          }
+        }
+      ]
+    },
+    {
+      "spec": "sdp-intents@1.8",
+      "kind": "interface",
+      "id": "chewing.glass/registry.removeLabels",
+      "version": "1.0.0",
+      "inputs": [
+        {
+          "name": "authority",
+          "type": "address",
+          "signer": true
+        },
+        {
+          "name": "organization",
+          "type": "string"
+        },
+        {
+          "name": "list",
+          "type": "string"
+        },
+        {
+          "name": "addresses",
+          "type": {
+            "array": "address"
+          }
+        }
+      ],
+      "outputs": [],
+      "display": "Remove the labels of {inputs.addresses} from list {inputs.list} of {inputs.organization}",
+      "postConditions": [
+        {
+          "noOtherOutflows": {
+            "from": "{inputs.authority}"
+          }
+        }
+      ]
+    }
+  ],
+  "implementations": [
+    [
+      "chewing.glass/token.close",
+      [
+        {
+          "id": "chewing.glass/token2022.close",
+          "version": "1.0.2"
+        },
+        {
+          "id": "chewing.glass/splToken.close",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.payment",
+      [
+        {
+          "id": "chewing.glass/splToken.payment",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/system.token.payment",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.create",
+      [
+        {
+          "id": "chewing.glass/splToken.create",
+          "version": "3.1.5"
+        },
+        {
+          "id": "chewing.glass/token2022.create",
+          "version": "3.1.5"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.deprecate",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.deprecate",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/stake.liquid",
+      [
+        {
+          "id": "chewing.glass/marinade.liquid",
+          "version": "1.0.4"
+        },
+        {
+          "id": "chewing.glass/splStakePool.liquid",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.setApprovalPolicy",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.setApprovalPolicy",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.removeLabels",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.removeLabels",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.launch.quote",
+      [
+        {
+          "id": "chewing.glass/pumpFun.curve.launch.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/stake.list",
+      [
+        {
+          "id": "chewing.glass/stakeProgram.list",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.metadata",
+      [
+        {
+          "id": "chewing.glass/metaplex.tokenMetadata.metadata",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/token2022.metadata",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.netPayment",
+      [
+        {
+          "id": "chewing.glass/token2022.netPayment",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.close",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.close",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.collect.quote",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.collect.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/stake.liquid.quote",
+      [
+        {
+          "id": "chewing.glass/splStakePool.liquid.quote",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/marinade.liquid.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.approve",
+      [
+        {
+          "id": "chewing.glass/squads.v4.approve",
+          "version": "2.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/collectible.mint.quote",
+      [
+        {
+          "id": "chewing.glass/metaplex.tokenMetadata.mint.quote",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/metaplex.core.mint.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.createOrganization",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.createOrganization",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.proposeTimeLock",
+      [
+        {
+          "id": "chewing.glass/squads.v4.proposeTimeLock",
+          "version": "1.1.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/vault.withdraw",
+      [
+        {
+          "id": "chewing.glass/kamino.lend.vault.withdraw",
+          "version": "1.3.2"
+        },
+        {
+          "id": "chewing.glass/kamino.vault.withdraw",
+          "version": "1.0.4"
+        },
+        {
+          "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
+          "version": "1.4.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/program.setIdl",
+      [
+        {
+          "id": "chewing.glass/pmp.program.setIdl",
+          "version": "1.0.5"
+        }
+      ]
+    ],
+    [
+      "bunker/settings.configure",
+      [
+        {
+          "id": "bunker/bunker.settings.configure",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.proposals",
+      [
+        {
+          "id": "chewing.glass/squads.v4.proposals",
+          "version": "1.1.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/vault.position",
+      [
+        {
+          "id": "chewing.glass/kamino.lend.vault.position",
+          "version": "1.0.2"
+        },
+        {
+          "id": "chewing.glass/kamino.vault.position",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/program.upgrade",
+      [
+        {
+          "id": "chewing.glass/bpf.program.upgrade",
+          "version": "2.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.storedIntent",
+      [
+        {
+          "id": "chewing.glass/squads.v4.storedIntent",
+          "version": "2.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/vault.deposit",
+      [
+        {
+          "id": "chewing.glass/kamino.lend.vault.deposit.sol",
+          "version": "1.3.1"
+        },
+        {
+          "id": "chewing.glass/kamino.lend.vault.deposit",
+          "version": "1.3.1"
+        },
+        {
+          "id": "chewing.glass/kamino.vault.deposit",
+          "version": "1.0.3"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.add",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.add",
+          "version": "2.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.setAdmin",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.setAdmin",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.swap.quote",
+      [
+        {
+          "id": "chewing.glass/pumpFun.curve.swap.sell.quote",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/orca.whirlpools.swap.quote",
+          "version": "1.1.1"
+        },
+        {
+          "id": "chewing.glass/pumpFun.curve.swap.buy.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.reject",
+      [
+        {
+          "id": "chewing.glass/squads.v4.reject",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.state",
+      [
+        {
+          "id": "chewing.glass/squads.v4.state",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.paymentAll",
+      [
+        {
+          "id": "chewing.glass/token2022.paymentAll",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/splToken.paymentAll",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.open",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.open",
+          "version": "2.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.swap",
+      [
+        {
+          "id": "chewing.glass/pumpFun.curve.swap.sell",
+          "version": "1.0.4"
+        },
+        {
+          "id": "chewing.glass/orca.whirlpools.swap",
+          "version": "1.0.5"
+        },
+        {
+          "id": "chewing.glass/orca.whirlpools.swap.fromSol",
+          "version": "1.0.5"
+        },
+        {
+          "id": "chewing.glass/orca.whirlpools.swap.toSol",
+          "version": "1.1.5"
+        },
+        {
+          "id": "chewing.glass/pumpFun.curve.swap.buy",
+          "version": "1.0.4"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.transfer",
+      [
+        {
+          "id": "chewing.glass/token2022.transfer.withTransferFee",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/system.token.transfer",
+          "version": "1.0.2"
+        },
+        {
+          "id": "chewing.glass/splToken.transfer",
+          "version": "1.0.3"
+        },
+        {
+          "id": "chewing.glass/system.token.transfer.memo",
+          "version": "1.0.2"
+        },
+        {
+          "id": "chewing.glass/splToken.transfer.memo",
+          "version": "1.0.3"
+        },
+        {
+          "id": "chewing.glass/token2022.transfer",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.mint",
+      [
+        {
+          "id": "chewing.glass/splToken.mint",
+          "version": "1.0.3"
+        },
+        {
+          "id": "chewing.glass/token2022.mint",
+          "version": "1.0.3"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/labels.add",
+      [
+        {
+          "id": "chewing.glass/sdp.labels.add",
+          "version": "1.1.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.burn",
+      [
+        {
+          "id": "chewing.glass/splToken.burn",
+          "version": "1.0.2"
+        },
+        {
+          "id": "chewing.glass/token2022.burn",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "bunker/owner.set",
+      [
+        {
+          "id": "bunker/bunker.owner.set.ed25519",
+          "version": "1.0.0"
+        },
+        {
+          "id": "bunker/bunker.owner.set.mlDsa44",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.proposeAddMember",
+      [
+        {
+          "id": "chewing.glass/squads.v4.proposeAddMember",
+          "version": "1.1.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/program.release",
+      [
+        {
+          "id": "chewing.glass/bpf.program.release",
+          "version": "2.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.propose.quote",
+      [
+        {
+          "id": "chewing.glass/squads.v4.propose.quote",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.remove",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.remove",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/stake.deactivate",
+      [
+        {
+          "id": "chewing.glass/stakeProgram.deactivate",
+          "version": "1.0.3"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.create",
+      [
+        {
+          "id": "chewing.glass/squads.v4.create",
+          "version": "2.0.4"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/stake.delegate",
+      [
+        {
+          "id": "chewing.glass/stakeProgram.delegate",
+          "version": "1.0.4"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.cancel",
+      [
+        {
+          "id": "chewing.glass/squads.v4.cancel",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.transferAll",
+      [
+        {
+          "id": "chewing.glass/token2022.transferAll.withTransferFee",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/splToken.transferAll",
+          "version": "1.0.2"
+        },
+        {
+          "id": "chewing.glass/token2022.transferAll",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.balance",
+      [
+        {
+          "id": "chewing.glass/splToken.balance",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/token2022.balance",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/stake.liquid.value",
+      [
+        {
+          "id": "chewing.glass/splStakePool.liquid.value",
+          "version": "1.0.2"
+        },
+        {
+          "id": "chewing.glass/marinade.liquid.value",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/vault.deposit.quote",
+      [
+        {
+          "id": "chewing.glass/kamino.lend.vault.deposit.quote",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "bunker/scope.widen",
+      [
+        {
+          "id": "bunker/bunker.scope.widen",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/labels.remove",
+      [
+        {
+          "id": "chewing.glass/sdp.labels.remove",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.propose",
+      [
+        {
+          "id": "chewing.glass/squads.v4.propose",
+          "version": "1.4.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.setAuthority",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.setAuthority",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/collectible.mint",
+      [
+        {
+          "id": "chewing.glass/metaplex.tokenMetadata.mint",
+          "version": "1.0.4"
+        },
+        {
+          "id": "chewing.glass/metaplex.core.mint",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.remove.quote",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.remove.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.approve",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.approve",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.proposeThreshold",
+      [
+        {
+          "id": "chewing.glass/squads.v4.proposeThreshold",
+          "version": "1.1.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.approveConfig",
+      [
+        {
+          "id": "chewing.glass/squads.v4.approveConfig",
+          "version": "1.0.5"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.launch",
+      [
+        {
+          "id": "chewing.glass/pumpFun.curve.launch",
+          "version": "1.0.4"
+        }
+      ]
+    ],
+    [
+      "bunker/vault.add",
+      [
+        {
+          "id": "bunker/bunker.vault.add",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/token.create.quote",
+      [
+        {
+          "id": "chewing.glass/token2022.create.quote",
+          "version": "1.0.1"
+        },
+        {
+          "id": "chewing.glass/splToken.create.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.execute",
+      [
+        {
+          "id": "chewing.glass/squads.v4.execute",
+          "version": "2.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.remove",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.remove",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.collect",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.collect",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.addLabels",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.addLabels",
+          "version": "1.0.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.publish",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.publish",
+          "version": "1.2.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.open.quote",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.open.quote",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.setOrganizationsGated",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.setOrganizationsGated",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/vault.withdraw.quote",
+      [
+        {
+          "id": "chewing.glass/kamino.lend.vault.withdraw.quote",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "bunker/scope.narrow",
+      [
+        {
+          "id": "bunker/bunker.scope.narrow",
+          "version": "1.0.0"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.executeConfig",
+      [
+        {
+          "id": "chewing.glass/squads.v4.executeConfig",
+          "version": "1.1.3"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/collectible.metadata",
+      [
+        {
+          "id": "chewing.glass/metaplex.core.metadata",
+          "version": "1.0.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/multisig.proposeRemoveMember",
+      [
+        {
+          "id": "chewing.glass/squads.v4.proposeRemoveMember",
+          "version": "1.1.2"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.undeprecate",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.undeprecate",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.setHead",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.setHead",
+          "version": "1.1.1"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/registry.unapprove",
+      [
+        {
+          "id": "chewing.glass/sdp.registry.unapprove",
+          "version": "1.0.3"
+        }
+      ]
+    ],
+    [
+      "chewing.glass/liquidity.position",
+      [
+        {
+          "id": "chewing.glass/orca.whirlpools.liquidity.position",
+          "version": "1.0.1"
+        }
+      ]
+    ]
+  ],
+  "lists": [
+    [
+      "chewing.glass/assets",
+      [
+        {
+          "address": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+          "label": "USDC",
+          "kind": "mint"
+        },
+        {
+          "address": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+          "label": "devUSDC",
+          "kind": "mint"
+        },
+        {
+          "address": "mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So",
+          "label": "mSOL",
+          "kind": "mint"
+        },
+        {
+          "address": "J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn",
+          "label": "JitoSOL",
+          "kind": "mint"
+        },
+        {
+          "address": "6FY2rwh5wWrtSveAG9t9ANc2YsrChNasVSEpMQubJcXd",
+          "label": "Kamino USDC shares",
+          "kind": "mint"
+        },
+        {
+          "address": "FRBsLX5yuWaNrQDoQ3VzAjT4SmZrjisNKgyzhzwuz36o",
+          "label": "Kamino SOL shares",
+          "kind": "mint"
+        },
+        {
+          "address": "HRwMj8uuoGVWCanKzKvpTWN5ZvXjtjKGxcFbn2qTPKMW",
+          "label": "Kamino Lend USDC",
+          "kind": "vault"
+        },
+        {
+          "address": "5qTRnm1VKGmNsjfcVB2ShScM2Rez3NjjfrXyh7hSYYiY",
+          "label": "Kamino Lend SOL",
+          "kind": "vault"
+        },
+        {
+          "address": "Jito4APyf642JPZPx3hGc6WWJ8zPKtRbRs4P815Awbb",
+          "label": "Jito",
+          "kind": "stake.pool"
+        },
+        {
+          "address": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC",
+          "label": "Marinade",
+          "kind": "stake.pool"
+        },
+        {
+          "address": "3KBZiL2g8C7tiJ32hTv5v3KM7aK9htpqTw4cTXz1HvPt",
+          "label": "Orca SOL/devUSDC",
+          "kind": "pool"
+        },
+        {
+          "address": "11111111111111111111111111111111",
+          "label": "SOL",
+          "kind": "mint"
+        },
+        {
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "label": "SPL Token",
+          "kind": "program"
+        },
+        {
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "label": "Token-2022",
+          "kind": "program"
+        },
+        {
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL",
+          "label": "Associated Token",
+          "kind": "program"
+        },
+        {
+          "address": "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr",
+          "label": "Memo",
+          "kind": "program"
+        },
+        {
+          "address": "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky",
+          "label": "Registry",
+          "kind": "program"
+        },
+        {
+          "address": "MpxydA8J2zRA2LGEGZtXp3jYRnDRTfVXyYLFsY5ABhK",
+          "label": "Metaplex Builder",
+          "kind": "program"
+        },
+        {
+          "address": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd",
+          "label": "Kamino Vault",
+          "kind": "program"
+        },
+        {
+          "address": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+          "label": "Kamino Lend",
+          "kind": "program"
+        },
+        {
+          "address": "whirLbMiicVdio4qvUfM5KAg6Ct8VwpYzGff3uctyCc",
+          "label": "Orca Whirlpools",
+          "kind": "program"
+        },
+        {
+          "address": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+          "label": "Squads v4",
+          "kind": "program"
+        },
+        {
+          "address": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+          "label": "Pump.fun",
+          "kind": "program"
+        },
+        {
+          "address": "pfeeUxB6jkeY1Hxd7CsFCAjcbHA9rWtchMGdZ6VojVZ",
+          "label": "Pump.fun Fees",
+          "kind": "program"
+        },
+        {
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s",
+          "label": "Metaplex Token Metadata",
+          "kind": "program"
+        },
+        {
+          "address": "CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d",
+          "label": "Metaplex Core",
+          "kind": "program"
+        },
+        {
+          "address": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy",
+          "label": "SPL Stake Pool",
+          "kind": "program"
+        },
+        {
+          "address": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD",
+          "label": "Marinade Liquid Staking",
+          "kind": "program"
+        },
+        {
+          "address": "9WUyNREiPDMgwMh5Gt81Fd3JpiCKxpjZ5Dpq9Bo1RhMV",
+          "label": "Hastra Vault Mint",
+          "kind": "program"
+        },
+        {
+          "address": "97V7JsExNC6yFWu5KjK1FLfVkNVvtMpAFL5QkLWKEGxY",
+          "label": "Hastra Vault Stake",
+          "kind": "program"
+        },
+        {
+          "address": "ring1GaLCuJnkUMVkX2JeZLTTX17wKsV4fZmPVzXANW",
+          "label": "Privacy Rings",
+          "kind": "program"
+        },
+        {
+          "address": "ProgM6JCCvbYkfKqJYHePx4xxSUSqJp7rh8Lyv7nk7S",
+          "label": "Program Metadata",
+          "kind": "program"
+        },
+        {
+          "address": "verifycLy8mB96wd9wqq3WDXQwM4oU6r42Th37Db9fC",
+          "label": "OtterSec Verify",
+          "kind": "program"
+        },
+        {
+          "address": "Stake11111111111111111111111111111111111111",
+          "label": "Stake",
+          "kind": "program"
+        },
+        {
+          "address": "BPFLoaderUpgradeab1e11111111111111111111111",
+          "label": "Upgradeable Loader",
+          "kind": "program"
+        },
+        {
+          "address": "Sqbdxhm8iPDKepzu9rwNCFLevBeZjB1oSDZhFouLYBr",
+          "label": "Squads Builder",
+          "kind": "program"
+        },
+        {
+          "address": "Tk22pBzCsdH4AcUTTfqRgUAfNufH5frak16PuJUZxHp",
+          "label": "Token-2022 Builder",
+          "kind": "program"
+        },
+        {
+          "address": "ProgsxUXqXPTULNTyRnRyNd9fiPGER3BsLjPH9MN1mc",
+          "label": "Program Builder",
+          "kind": "program"
+        },
+        {
+          "address": "StakvrG4XjXkQ9GQYVstZNXQ6fA3eHtJQ4CrrfmzjiA",
+          "label": "Stake Builder",
+          "kind": "program"
+        },
+        {
+          "address": "WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U",
+          "label": "Orca Builder",
+          "kind": "program"
+        },
+        {
+          "address": "Kmno87sLqfeVMMXmcvcGcj2HeMk9BvjqDj7D2zjohdu",
+          "label": "Kamino Builder",
+          "kind": "program"
+        },
+        {
+          "address": "BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3",
+          "label": "Bunker",
+          "kind": "program"
+        },
+        {
+          "address": "75cFnbvdn4ZXf5SoY4JMrY2PvWgb1FrxqGLw8NtaHwpE",
+          "label": "Orca SOL/USDC",
+          "kind": "pool"
+        }
+      ]
+    ]
+  ],
+  "wallet": {
+    "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+    "holdings": [
+      {
+        "mint": "11111111111111111111111111111111",
+        "symbol": "SOL",
+        "name": "SOL",
+        "decimals": 9,
+        "amount": 2.182700442,
+        "units": "2182700442"
+      },
+      {
+        "mint": "BRjpCHtyQLNCo8gqRUr8jtdAj5AjPYQaoqbvcZiHok1k",
+        "symbol": "devUSDC",
+        "name": "devUSDC",
+        "decimals": 6,
+        "amount": 4.517105,
+        "units": "4517105"
+      },
+      {
+        "mint": "DRB4cEAA8DmnsWRTas8JvR16iZjUTrgTp3tKxSW4Z3C6",
+        "symbol": "BNKR",
+        "name": "BNKR",
+        "decimals": 6,
+        "amount": 997,
+        "units": "997000000"
+      }
+    ],
+    "multisigs": [],
+    "validators": [
+      {
+        "vote": "2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv",
+        "commission": 100
+      },
+      {
+        "vote": "46tV2DHYRuBs8Qk4XvQWnfAw1dNXPXVD3yGKquS2Mweu",
+        "commission": 100
+      },
+      {
+        "vote": "B6kMs74PL2invrEmeyZSXiH4Rim3VmHRDJBuUcsNAoGE",
+        "commission": 100
+      }
+    ],
+    "stakes": [],
+    "positions": [],
+    "book": [
+      {
+        "name": "Vault 0",
+        "address": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+        "kind": "wallet"
+      }
+    ]
+  }
+}

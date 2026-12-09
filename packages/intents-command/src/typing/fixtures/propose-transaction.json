@@ -1,0 +1,111 @@
+{
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.001\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.transfer\",\"version\":\"1.1.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/system.token.transfer",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "from": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM",
+          "mint": "11111111111111111111111111111111",
+          "amount": "1000000",
+          "memo": null
+        }
+      },
+      {
+        "id": "chewing.glass/splToken.transfer",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/splToken.transfer.memo",
+        "version": "1.0.3",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/system.token.transfer.memo",
+        "version": "1.0.2",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.memo} is present\" does not hold",
+        "failed": {
+          "input": "memo",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer",
+        "version": "1.1.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and does not hold the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      },
+      {
+        "id": "chewing.glass/token2022.transfer.withTransferFee",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb and holds the extension transferFeeConfig\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  },
+  "decimals \"11111111111111111111111111111111\"": {
+    "answer": 9
+  },
+  "matches {\"body\":{\"inputs\":{\"expiresAt\":null,\"lookupTables\":null,\"member\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"multisig\":null,\"rentCap\":null,\"transaction\":{\"implementation\":\"chewing.glass/system.token.transfer@1.0.2\",\"inputs\":{\"amount\":\"1000000\",\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"memo\":null,\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"interface\":\"chewing.glass/token.transfer@1.1.0\"},\"transactionIndex\":\"0\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/multisig.propose\",\"version\":\"1.5.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/squads.v4.propose",
+        "version": "1.4.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "invalidInputs",
+        "reason": "expected a string, found null",
+        "failed": null,
+        "inputs": null
+      }
+    ]
+  }
+}

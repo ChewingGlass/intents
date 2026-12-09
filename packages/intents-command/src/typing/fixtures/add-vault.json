@@ -1,0 +1,21 @@
+{
+  "matches {\"body\":{\"inputs\":{\"index\":1,\"maxRent\":\"4000000\",\"vault\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"bunker/vault.add\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "bunker/bunker.vault.add",
+        "version": "1.0.0",
+        "recipe": "static",
+        "approved": true,
+        "deprecation": null,
+        "status": "applies",
+        "reason": null,
+        "failed": null,
+        "inputs": {
+          "vault": "GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE",
+          "index": 1,
+          "maxRent": "4000000"
+        }
+      }
+    ]
+  }
+}

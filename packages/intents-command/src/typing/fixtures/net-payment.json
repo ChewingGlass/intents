@@ -1,0 +1,20 @@
+{
+  "matches {\"body\":{\"inputs\":{\"amount\":{\"decimal\":\"0.002\"},\"from\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"minReceived\":{\"decimal\":\"0.001\"},\"mint\":\"11111111111111111111111111111111\",\"to\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/token.netPayment\",\"version\":\"1.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/token2022.netPayment",
+        "version": "1.0.1",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.mint} is owned by TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb\" does not hold",
+        "failed": {
+          "input": "mint",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  }
+}

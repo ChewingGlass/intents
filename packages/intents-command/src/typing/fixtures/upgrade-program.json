@@ -1,0 +1,20 @@
+{
+  "matches {\"body\":{\"inputs\":{\"authority\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"buffer\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\",\"program\":\"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/program.upgrade\",\"version\":\"2.0.0\"}": {
+    "answer": [
+      {
+        "id": "chewing.glass/bpf.program.upgrade",
+        "version": "2.0.0",
+        "recipe": "program",
+        "approved": true,
+        "deprecation": null,
+        "status": "doesNotApply",
+        "reason": "the check \"{inputs.program} is owned by BPFLoaderUpgradeab1e11111111111111111111111\" does not hold",
+        "failed": {
+          "input": "program",
+          "message": null
+        },
+        "inputs": null
+      }
+    ]
+  }
+}

@@ -7,6 +7,7 @@ import type { CommandContext } from "@sdp/intents-command/context";
 import { isAddress } from "@sdp/intents-command/model/addresses";
 import type { SlotStep } from "@sdp/intents-command/model/grammar";
 import type { Parsed, Role } from "@sdp/intents-command/parse";
+import { type PlanProblem, problemLines } from "@sdp/intents-command/problem-lines";
 import { checked } from "@sdp/intents-command/problems";
 import { Spinner } from "@solana/ui/spinner";
 
@@ -134,29 +135,19 @@ function Status(props: { flow: Flow; wallet: string; complete: boolean }) {
   }
 }
 
-/// Each problem, named by its slot. The slot at the caret shows its problem only once it is left.
-function problemLines(
-  parsed: Parsed,
-  context: CommandContext<WalletState>,
-  flow: Flow,
-  active: Role | null
-): string[] {
-  const chips = chipsOf(parsed, context, "");
-  const label = (key: string) =>
-    chips.find((chip) => chip.key === key)?.label ?? key.replace(/^@/, "");
-  const typing = active?.kind === "slot" ? active.key : null;
-  const typed = Object.entries(checked(parsed, context).problems)
-    .filter(([key]) => key !== typing)
-    .map(([key, problem]) => `${label(key)}: ${problem}`);
+/// The plan's problem, as the problem lines show it.
+function planProblem(flow: Flow): PlanProblem {
   const { preview } = flow;
-  const service =
-    preview.kind === "problem"
-      ? [`${label(preview.key)}: ${preview.message}`]
-      : preview.kind === "failed"
-        ? [preview.message]
-        : [];
-
-  return [...new Set([...typed, ...service])];
+  switch (preview.kind) {
+    case "problem":
+      return { kind: "problem", key: preview.key, message: preview.message };
+    case "failed":
+      return { kind: "failed", message: preview.message };
+    case "incomplete":
+    case "planning":
+    case "ready":
+      return { kind: "none" };
+  }
 }
 
 /// `onJump` moves the caret to a slot. A nested command's slots show only, because the box does not
@@ -173,7 +164,12 @@ export function SlotChips(props: {
 
   const draft = props.flow.phase === "draft";
   const result = checked(props.parsed, props.context);
-  const problems = draft ? problemLines(props.parsed, props.context, props.flow, props.active) : [];
+  const typing = props.active?.kind === "slot" ? props.active.key : null;
+  const problems = draft
+    ? problemLines(props.parsed, props.context, planProblem(props.flow), typing).map(
+        (line) => line.text
+      )
+    : [];
   const activeKey = props.active?.kind === "slot" ? props.active.key : null;
   const jumps = draft && props.parsed.nested === null;
 

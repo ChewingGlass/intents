@@ -1,0 +1,91 @@
+// The rules that a typing walk holds the box to. A problem is premature when it is about a slot
+// that the person has not reached. It is not actionable when it names the wallet's internals, or
+// gives advice that leads nowhere. A dead end is a rest where no row and no slot leads forward.
+
+import type { Action } from "#/model/actions";
+import type { SlotStep } from "#/model/grammar";
+import type { SlotKind } from "#/model/slot-type";
+import type { Parsed } from "#/parse";
+import type { Hint } from "#/suggest";
+
+export type FailureKind =
+  | "deadEnd"
+  | "notOffered"
+  | "premature"
+  | "notActionable"
+  | "notPlanned"
+  | "wrongCommand"
+  | "crashed";
+
+export interface Failure {
+  kind: FailureKind;
+  /// The index of the step in the walk's transcript.
+  step: number;
+  detail: string;
+}
+
+const INTERNAL: { pattern: RegExp; why: string }[] = [
+  { pattern: /cannot be verified before planning/, why: "names an internal check" },
+  { pattern: /\.\.(\s|$)/, why: "runs two sentences together" },
+  { pattern: /read failed|read did not run|read gave no/, why: "reports a read's internals" },
+  { pattern: /^No implementation applies\./, why: "lists each implementation's refusal" },
+  { pattern: /binds the \w+ read to another/, why: "names an internal read binding" },
+  { pattern: /registry offers no|implementations? of the \w+ read appl/, why: "names a read" },
+  {
+    pattern: /has no unit|need verified units|decimals are unavailable/,
+    why: "names a unit check",
+  },
+  { pattern: /applies check \d+ does not hold/, why: "names an implementation's check by index" },
+];
+
+/// A label that is an input's key, such as `minOut` or `read:quote`, and no words of the command.
+const INTERNAL_LABEL = /^(?:@?[a-z]+[A-Z]\w*|read:\w+|@\w+)$/;
+
+/// Why a problem line does not tell the person what to do, or null when it does.
+export function notActionable(label: string, message: string): string | null {
+  if (INTERNAL_LABEL.test(label)) return `labels the slot by its key ${label}`;
+
+  return INTERNAL.find((rule) => rule.pattern.test(message))?.why ?? null;
+}
+
+function slotsOf(action: Action): SlotStep[] {
+  return [
+    ...action.phrase.steps.flatMap((step) => (step.kind === "slot" ? [step] : [])),
+    ...action.phrase.options.map((option) => option.slot),
+  ];
+}
+
+/// Whether the person reached the slot `key`: it holds a value, or the caret is at it or past it in
+/// the template. The options take any order, so each one counts as reached once the template is
+/// whole. A key of a nested command or of a read counts as reached.
+export function reached(key: string, parsed: Parsed, active: Hint["active"]): boolean {
+  const { action } = parsed;
+  if (action === null || (parsed.values[key] ?? "") !== "") return true;
+
+  const template = action.phrase.steps.flatMap((step) => (step.kind === "slot" ? [step.key] : []));
+  const caret = active?.kind === "slot" ? template.indexOf(active.key) : -1;
+  if (caret === -1) return true;
+
+  const at = template.indexOf(key);
+  return at !== -1 && at <= caret;
+}
+
+/// The kinds of slot whose values the person can only pick, so an empty list is a dead end.
+const PICKED: ReadonlySet<SlotKind> = new Set(["mint", "implementation", "bool"]);
+
+/// Why the person cannot go on from a rest at the end of an incomplete command, or null.
+export function deadEnd(hint: Hint, parsed: Parsed): string | null {
+  if (hint.header === null) return "the list names no slot and offers nothing";
+
+  const key = hint.active?.kind === "slot" ? hint.active.key : null;
+  const slots = parsed.action === null ? [] : slotsOf(parsed.action);
+  const kind = slots.find((slot) => slot.key === key)?.type.kind;
+  if (kind !== undefined && PICKED.has(kind) && hint.items.length === 0)
+    return `the ${hint.header.label} slot takes a pick, and the list offers none`;
+
+  const bound = parsed.action?.phrase.options.find((option) => option.slot.key === key)?.required;
+  if (bound === true && hint.items.length === 0)
+    return `the ${hint.header.label} bound has no quote to start from`;
+
+  return null;
+}
