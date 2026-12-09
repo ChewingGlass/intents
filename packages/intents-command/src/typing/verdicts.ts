@@ -113,16 +113,17 @@ export function lostUnit(hint: Hint, parsed: Parsed): string | null {
     : `the ${hint.header?.label ?? key} slot takes base units and does not say so`;
 }
 
-/// Why the header offers `all` for an amount that the problems refuse it for, or null. A nested
-/// command's slot counts with its own action, which the walk does not check.
+/// Why the header offers `all`, or names a holding, for an amount that the action does not send, or
+/// null. A nested command's slot counts with its own action, which the walk does not check.
 export function refusedAll(hint: Hint, parsed: Parsed): string | null {
   const key = hint.active?.kind === "slot" ? hint.active.key : null;
   const own = key !== null && !key.includes("/");
-  if (parsed.action === null || !own || hint.header?.hint.includes("or all") !== true) return null;
+  const claims = / or all|held$/.test(hint.header?.hint ?? "");
+  if (parsed.action === null || !own || !claims || hint.header === null) return null;
 
   return spendsAmount(parsed.action, key)
     ? null
-    : `the ${hint.header.label} header offers all, and the slot refuses it`;
+    : `the ${hint.header.label} header says "${hint.header.hint}", and the action does not send it`;
 }
 
 /// Why the first row of the options list is an option that the command can leave out while it

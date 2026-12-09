@@ -91,8 +91,8 @@ function restOf(spaced: boolean, parts: string[]): string {
 const closed = (raw: string, caret: CaretWord) =>
   raw.includes('"') ? quoted(caret.word.value) : raw;
 
-/// An amount's header names what the acting address holds of its mint. Only an amount that the
-/// action sends takes `all`. A slot of a label kind that knows no entry says so, such as an unstake
+/// An amount that the action sends takes `all`, and its header names what the acting address holds
+/// of its mint. A slot of a label kind that knows no entry says so, such as an unstake
 /// when the vault holds no stake account.
 function headerOf(step: SlotStep, slot: SlotContext): Header {
   const amount = step.type.kind === "amount";
@@ -100,7 +100,8 @@ function headerOf(step: SlotStep, slot: SlotContext): Header {
   if (knowsNone(step, slot))
     return { label: step.label, hint: `${hint}. No ${step.label.toLowerCase()} is known here` };
 
-  const holding = amount ? amountHolding(step, slot) : undefined;
+  const spent = amount && spendsAmount(slot.action, step.key);
+  const holding = spent ? amountHolding(step, slot) : undefined;
   if (holding === undefined) return { label: step.label, hint };
 
   return {
