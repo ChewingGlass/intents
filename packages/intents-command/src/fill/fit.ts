@@ -9,7 +9,7 @@ import { optionPlacement, valuesPlacement } from "#/jump";
 import type { OptionStep } from "#/model/grammar";
 import { roleOf } from "#/model/inputs";
 import type { Parsed, Placement } from "#/parse";
-import { type Applied, appliedCommand, type Preparation } from "./prepare";
+import { type Applied, appliedCommand, type Matches, type Preparation } from "./prepare";
 import type { CommandService } from "./service";
 
 /// `key` is the option's slot. `values` are the keys of the choices that fit, in list order.
@@ -43,8 +43,13 @@ export function openOptions(parsed: Parsed): OptionStep[] {
 
 /// Whether the wallet tries the open options: no implementation applies to the command as it is.
 export function needsFit(parsed: Parsed, preparation: Preparation): boolean {
-  const applied = parsed.action === null ? undefined : preparation.matches.get(parsed.action.id);
-  return preparation.kind === "problem" && applied?.length === 0 && openOptions(parsed).length > 0;
+  return preparation.kind === "problem" && noneApplies(parsed, preparation.matches);
+}
+
+/// The matches found no implementation that applies, and the command leaves out an open option.
+export function noneApplies(parsed: Parsed, matches: Matches): boolean {
+  const applied = parsed.action === null ? undefined : matches.get(parsed.action.id);
+  return applied?.length === 0 && openOptions(parsed).length > 0;
 }
 
 const withValue = (parsed: Parsed, key: string, value: string): Parsed => ({
@@ -158,11 +163,28 @@ export function fitsOf(fit: Fit | undefined): CommandContext["fits"] {
   }
 }
 
-/// Several choices that fit ask the person to pick one. Otherwise the problem stays.
+/// Several choices that fit ask the person to pick one. No choice that fits names the option that
+/// the person must state. One choice that fits is written into the command, so the problem stays.
 export function problemAfterFit(parsed: Parsed, fit: Fit, problem: FitProblem): FitProblem {
-  if (fit.kind !== "several") return problem;
+  return fit.kind === "one" ? problem : (fitProblem(parsed, fit) ?? problem);
+}
 
-  const option = parsed.action?.phrase.options.find((entry) => entry.slot.key === fit.key);
-  const words = option?.words.join(" ") ?? fit.key;
-  return { key: fit.key, message: `${fit.values.length} choices of ${words} fit. Pick one.` };
+/// What the person does about a fit, keyed by its option. `null` when the command has no open option.
+export function fitProblem(parsed: Parsed, fit: Fit): FitProblem | null {
+  const key = fit.kind === "none" ? openOptions(parsed)[0]?.slot.key : fit.key;
+  const option = parsed.action?.phrase.options.find((entry) => entry.slot.key === key);
+  if (key === undefined || option === undefined) return null;
+
+  const words = option.words.join(" ");
+  switch (fit.kind) {
+    case "none":
+      return {
+        key,
+        message: `No implementation applies without a ${words}, and no listed ${words} fits these values. Enter a ${words} address.`,
+      };
+    case "one":
+      return { key, message: `The listed ${words} ${fit.value} fits these values. Pick it.` };
+    case "several":
+      return { key, message: `${fit.values.length} choices of ${words} fit. Pick one.` };
+  }
 }
