@@ -1,0 +1,38 @@
+import type { Registry } from "@sdp/intents-client/service";
+import { actionsIn } from "@sdp/intents-command/model/actions";
+import { OFFERED } from "@sdp/intents-command/test/definitions";
+import { describe, expect, it } from "vitest";
+
+import { REGISTRY_AUTHORITIES, signableOffer } from "./registry-roles";
+
+const VAULT = "vault";
+const registry = (admin: string, gated: boolean): Registry => ({
+  config: { admin, organizationsGated: gated },
+  organizations: [{ name: "chewing.glass", address: "org", authority: "someone" }],
+  interfaces: [],
+  implementations: [],
+  circuits: [],
+});
+
+describe("registry roles", () => {
+  it("maps every registry admin interface of the definitions to its authority", () => {
+    const admin = actionsIn(OFFERED, "wallet")
+      .map((action) => action.id)
+      .filter((id) => id.startsWith("chewing.glass/registry."));
+    expect(admin.filter((id) => REGISTRY_AUTHORITIES[id] === undefined)).toEqual([]);
+  });
+
+  it("hides the admin actions that the vault cannot sign, and keeps the rest", () => {
+    const offer = signableOffer(OFFERED, registry("someone", true), VAULT);
+    expect(offer.definitions.has("chewing.glass/registry.setAdmin")).toBe(false);
+    expect(offer.definitions.has("chewing.glass/registry.createOrganization")).toBe(false);
+    expect(offer.definitions.has("chewing.glass/token.transfer")).toBe(true);
+  });
+
+  it("keeps an action that the vault holds the authority of", () => {
+    const offer = signableOffer(OFFERED, registry(VAULT, false), VAULT);
+    expect(offer.definitions.has("chewing.glass/registry.setAdmin")).toBe(true);
+    expect(offer.definitions.has("chewing.glass/registry.createOrganization")).toBe(true);
+    expect(offer.definitions.has("chewing.glass/registry.publish")).toBe(false);
+  });
+});

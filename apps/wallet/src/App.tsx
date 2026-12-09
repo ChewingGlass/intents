@@ -44,6 +44,7 @@ import { Holdings } from "./Holdings";
 import { IntentPanel } from "./Intent";
 import { MultisigPage } from "./Multisig";
 import { JoinMultisig } from "./MultisigJoin";
+import { OrganizationsPage } from "./Organizations";
 import { BalanceCards, Collectibles, Positions } from "./Overview";
 import { RotationPage } from "./Rotation";
 import { NamePrompt, type RowCommands } from "./RowActions";
@@ -126,7 +127,7 @@ function useSessionWallet(
   const queryClient = useQueryClient();
   const [activity, setActivity] = useState<Activity[]>([]);
   const [before, setBefore] = useState<Holding[] | null>(null);
-  const offered = useOffered(organizations);
+  const offered = useOffered(organizations, session.bunker.vault);
   const vault = useVault(session.bunker.vault, offered.data);
   const book = useBook(session.bunker.vault);
   const validators = useValidators();
@@ -190,7 +191,9 @@ function ConnectedApp(props: {
 }) {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
-  const [organizations, setOrganizations] = useState(savedOrganizations);
+  const [organizations, setOrganizations] = useState(() =>
+    savedOrganizations(session.owner.address)
+  );
   /// A multisig that the vault creates opens its page, which asks for the label that follows it.
   const { wallet, activity, before, vaultError, readingMultisigs, onLanded, ...rest } =
     useSessionWallet(session, organizations, (address) =>
@@ -198,7 +201,7 @@ function ConnectedApp(props: {
     );
   const walletCommands = useWalletCommands(wallet, route, props.onRoute);
   const chooseOrganizations = (chosen: readonly string[]) => {
-    saveOrganizations(chosen);
+    saveOrganizations(session.owner.address, chosen);
     setOrganizations(chosen);
   };
   const shared = { developer, wallet, onLanded };
@@ -214,8 +217,6 @@ function ConnectedApp(props: {
         scopeMode={scope?.mode ?? null}
         developer={developer}
         onDeveloper={setDeveloper}
-        organizations={organizations}
-        onOrganizations={chooseOrganizations}
         onCancelTexts={cancelling.start}
         onDisconnect={props.onDisconnect}
       />
@@ -243,6 +244,13 @@ function ConnectedApp(props: {
         )}
         {route.page === "contacts" && <ContactsPage {...shared} />}
         {route.page === "scope" && <ScopePage onLanded={onLanded} />}
+        {route.page === "organizations" && (
+          <OrganizationsPage
+            listed={[...new Set([...(wallet.offered?.organizations ?? []), ...organizations])]}
+            enabled={organizations}
+            onEnabled={chooseOrganizations}
+          />
+        )}
         {route.page === "rotation" && (
           <RotationPage onLanded={onLanded} onRotated={props.onSession} />
         )}

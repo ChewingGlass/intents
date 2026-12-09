@@ -73,10 +73,26 @@ export function tapeOf(name: string): Tape {
   };
 }
 
+/// A second organization that publishes a send, so walks can type a verb that two organizations
+/// share. It has no implementation, so its commands do not plan.
+export const OVERLAP_ORGANIZATION = "team.test";
+
+function overlapping(world: World): World["offered"]["definitions"] {
+  const transfer = world.offered.definitions.get("chewing.glass/token.transfer");
+  if (transfer === undefined) return world.offered.definitions;
+
+  const theirs = { ...transfer, id: `${OVERLAP_ORGANIZATION}/token.transfer` };
+  return new Map([...world.offered.definitions, [theirs.id, theirs]]);
+}
+
+/// `organizations` is the enabled organizations, the highest ranked first.
 export function contextOf(world: World, scope: Scope, organizations: readonly string[]) {
-  const chosen = (id: string) => organizations.includes(id.split("/")[0] ?? "");
-  const definitions = new Map([...world.offered.definitions].filter(([id]) => chosen(id)));
-  const offered = { ...world.offered, definitions };
+  const enabled = (id: string) => organizations.includes(id.split("/")[0] ?? "");
+  const all = organizations.includes(OVERLAP_ORGANIZATION)
+    ? overlapping(world)
+    : world.offered.definitions;
+  const definitions = new Map([...all].filter(([id]) => enabled(id)));
+  const offered = { ...world.offered, definitions, chosen: organizations };
   const context: CommandContext = {
     wallet: { ...world.wallet, offered },
     offered,

@@ -4,9 +4,10 @@
 // value still shows, with its problem. An intent slot reads the rest as a nested command. In a slot
 // that takes a list, each word after a comma adds a value, until a filler word or an option's words.
 
-import { type Action, actionsIn } from "#/model/actions";
+import { type Action, actionsIn, byRank, organizationOf, spokenVerb } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
-import type { OptionStep, SlotStep, Step } from "#/model/grammar";
+import type { OptionStep, ScopeKind, SlotStep, Step } from "#/model/grammar";
+import type { Offered } from "#/model/offered";
 import { type Choice, choicesFor, knownMints, resolvedValue, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
@@ -359,10 +360,39 @@ function nestedRoles(roles: Role[], key: string): Role[] {
 
 const extraCount = (parsed: Parsed) => parsed.roles.filter((role) => role.kind === "extra").length;
 
-/// Two actions can share a verb, such as a book label and a registry label. The command reads as the
-/// one whose words fill the most slots, and as the first of those.
+/// The organization that the first word names, as in "team.test send 1 sol to bob", or null.
+function qualifierOf(words: Word[], context: CommandContext): string | null {
+  const first = words[0]?.value.toLowerCase() ?? "";
+  const known = context.offered.chosen ?? context.offered.organizations;
+  return known.find((organization) => organization.toLowerCase() === first) ?? null;
+}
+
+/// Two actions can share a verb, such as a book label and a registry label, or two organizations'
+/// sends. The command reads as the one whose words fill the most slots. Of those that fill it
+/// equally, the higher-ranked organization's reads it. An organization's name before the verb picks
+/// that organization's action.
 export function parseIn(words: Word[], context: CommandContext, acting: Acting): Parsed {
-  const verbs = verbsOf(words, actionsIn(context.offered, acting.scope));
+  const qualifier = qualifierOf(words, context);
+  if (qualifier !== null) {
+    const inner = readingOf(words.slice(1), context, acting, qualifier);
+    const nested = inner.nested === null ? null : { ...inner.nested, at: inner.nested.at + 1 };
+    const verb: Role = { kind: "verb" };
+    return { ...inner, nested, roles: [verb, ...inner.roles] };
+  }
+
+  return readingOf(words, context, acting, null);
+}
+
+function readingOf(
+  words: Word[],
+  context: CommandContext,
+  acting: Acting,
+  organization: string | null
+): Parsed {
+  const scoped = actionsIn(context.offered, acting.scope).filter(
+    (action) => organization === null || organizationOf(action.id) === organization
+  );
+  const verbs = verbsOf(words, byRank(scoped, context.offered));
   const readings = verbs.map((verb) => parseAs(verb, words, context, acting));
   const [first] = readings;
   if (first === undefined) {
@@ -419,8 +449,13 @@ export interface Placement {
 
 /// The command that starts `action`, with the caret after its verb and the filler words before its
 /// first slot.
-export function commandAt(action: Action): Placement {
-  const text = `${[action.phrase.verb, ...fillersFrom(action.phrase.steps, 0)].join(" ")} `;
+export function commandAt(
+  action: Action,
+  offered?: Offered,
+  scope: ScopeKind = "wallet"
+): Placement {
+  const verb = offered === undefined ? action.phrase.verb : spokenVerb(action, offered, scope);
+  const text = `${[verb, ...fillersFrom(action.phrase.steps, 0)].join(" ")} `;
 
   return { text, caret: text.length };
 }

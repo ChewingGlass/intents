@@ -106,6 +106,21 @@ export const WALKS: ActionWalk[] = [
     command: `send 0.001 sol to ${RECIPIENT}`,
   },
   {
+    name: "overlap-send-ranked",
+    interface: "chewing.glass/token.transfer",
+    organizations: ["chewing.glass", "team.test"],
+    keys: [type(`send 0.001 sol to ${RECIPIENT} `)],
+    command: `send 0.001 sol to ${RECIPIENT}`,
+  },
+  {
+    name: "overlap-send-qualified",
+    interface: "team.test/token.transfer",
+    organizations: ["chewing.glass", "team.test"],
+    keys: [type("se"), pick("team.test send"), type(`0.001 sol to ${RECIPIENT} `)],
+    command: `team.test send 0.001 sol to ${RECIPIENT}`,
+    blocked: "the fixture's second organization has no implementation",
+  },
+  {
     name: "send-all-bnkr",
     interface: "chewing.glass/token.transferAll",
     organizations: DEFAULT,
