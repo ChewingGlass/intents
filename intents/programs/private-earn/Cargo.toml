@@ -39,6 +39,8 @@ solana-sha256-hasher.workspace = true
 anchor-lang = { workspace = true, features = ["testing"] }
 anchor-v2-testing.workspace = true
 sdp-intents-bunker-proof = { path = "../../crates/bunker-proof" }
+# The payer slots that the relay checks read, which `tests/payer_slots.rs` pins to the programs.
+sdp-intents-check-call = { path = "../../crates/check-call" }
 solana-account = "=4.7.0"
 
 [lints]
