@@ -35,11 +35,6 @@ const pick = (text: string): Keystroke => ({ pick: text });
 const TAB: Keystroke = { tab: true };
 
 /// The open issues of ISSUES.md that a walk shows.
-const LABEL_BY_KEY: OpenIssue = {
-  issue: "I-2 a problem line names an unset option by its key",
-  owner: "this branch",
-  kinds: ["notActionable"],
-};
 const FAILED_QUOTE_TEXT: OpenIssue = {
   issue: "I-3 a failed quote's line runs two sentences together",
   owner: "this branch",
@@ -113,7 +108,7 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("swap 0.001 "), pick("sol"), pick("devusdc"), TAB],
     command: "swap 0.001 sol for devusdc pool",
-    open: [QUOTE_BEFORE_CHOICE, LABEL_BY_KEY],
+    open: [QUOTE_BEFORE_CHOICE],
   },
   {
     name: "swap-usdc-for-sol",
@@ -121,7 +116,7 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("swap 1 "), pick("devusdc"), pick("sol"), TAB],
     command: "swap 1 devusdc for sol pool",
-    open: [QUOTE_BEFORE_CHOICE, LABEL_BY_KEY],
+    open: [QUOTE_BEFORE_CHOICE],
   },
   {
     name: "burn-bnkr",
@@ -143,7 +138,7 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB],
     command: "create token Glass GLS https://example.com/glass.json 1000 decimals",
-    open: [QUOTE_BEFORE_CHOICE, LABEL_BY_KEY, FAILED_QUOTE_TEXT],
+    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
   },
   {
     name: "issue-bnkr",
@@ -240,7 +235,7 @@ export const WALKS: ActionWalk[] = [
     organizations: DEFAULT,
     keys: [type("mint collectible Glass https://example.com/glass.json "), TAB],
     command: "mint collectible Glass https://example.com/glass.json max price",
-    open: [QUOTE_BEFORE_CHOICE, LABEL_BY_KEY, FAILED_QUOTE_TEXT],
+    open: [QUOTE_BEFORE_CHOICE, FAILED_QUOTE_TEXT],
   },
   {
     name: "create-multisig",

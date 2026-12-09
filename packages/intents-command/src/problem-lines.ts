@@ -1,6 +1,7 @@
 // The problem lines under the box: each problem that `checked` finds, named by its slot, then the
 // problem of the service's plan. The slot at the caret shows its problem only once it is left.
 
+import { words } from "#/model/inputs";
 import type { CommandContext } from "./context";
 import type { Parsed } from "./parse";
 import { checked } from "./problems";
@@ -20,8 +21,8 @@ export interface ProblemLine {
   text: string;
 }
 
-/// The label of each slot that the slot chips show, by its key. A nested slot's key is
-/// `<intent key>/<key>`.
+/// The label of each slot by its key: a template slot's label, or an option's words, whether or not
+/// the command sets it. A nested slot's key is `<intent key>/<key>`.
 function slotLabels(parsed: Parsed, prefix: string): [string, string][] {
   const { action } = parsed;
   if (action === null) return [];
@@ -34,9 +35,10 @@ function slotLabels(parsed: Parsed, prefix: string): [string, string][] {
 
     return [own, ...slotLabels(parsed.nested.parsed, `${prefix}${step.key}/`)];
   });
-  const options = action.phrase.options
-    .filter((option) => option.slot.key in parsed.values)
-    .map((option): [string, string] => [`${prefix}${option.slot.key}`, option.words.join(" ")]);
+  const options = action.phrase.options.map((option): [string, string] => [
+    `${prefix}${option.slot.key}`,
+    option.words.join(" "),
+  ]);
 
   return [...steps, ...options];
 }
@@ -49,7 +51,8 @@ export function problemLines(
 ): ProblemLine[] {
   const labels = new Map(slotLabels(parsed, ""));
   const line = (key: string, message: string): ProblemLine => {
-    const label = labels.get(key) ?? key.replace(/^@/, "");
+    const read = /^read:(\w+)$/.exec(key)?.[1];
+    const label = labels.get(key) ?? (read === undefined ? key : `${words(read)} read`);
     return { key, label, message, text: `${label}: ${message}` };
   };
   const typed = Object.entries(checked(parsed, context).problems)
