@@ -11,7 +11,7 @@ import { VIA } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
 import { roleOf } from "#/model/inputs";
 import type { Parsed } from "#/parse";
-import { boundOf, quotedOptions } from "#/quotes";
+import { quotedOptions } from "#/quotes";
 import { type Fit, openOptions, type RouteOption } from "./fit";
 import { type Matches, quotedCommand } from "./prepare";
 import { quotedBy } from "./provenance";
@@ -133,31 +133,33 @@ async function routeOf(
   };
 }
 
-/// The bound that ranks routes: the first that the person states, a read suggests, and a
-/// postcondition orders. Without one, the first such bound, which ranks nothing.
+/// The bound that ranks routes: the one that the person states, a read suggests, and the interface
+/// ranks (spec 1.14). Without one, the first such bound, which ranks nothing.
 function boundInput(action: Action): BoundInput | null {
   const bounds = quotedOptions(action).flatMap((option) => {
     const input = action.definition.inputs.find((entry) => entry.name === option.slot.key);
     const role = input === undefined ? null : roleOf(input);
+    if (role?.kind !== "read") return [];
+
     const amount = option.slot.type.kind === "amount";
-    return role?.kind === "read"
-      ? [{ name: option.slot.key, read: role.read, output: role.output, amount }]
-      : [];
+    const words = option.words.join(" ");
+    const rank = input?.rank ?? null;
+    return [{ name: option.slot.key, read: role.read, output: role.output, amount, words, rank }];
   });
 
-  return (
-    bounds.find((bound) => boundOf(action.definition, bound.name) !== "unordered") ??
-    bounds[0] ??
-    null
-  );
+  return bounds.find((bound) => bound.rank !== null) ?? bounds[0] ?? null;
 }
 
-/// `amount` says the command takes the bound as a decimal of its mint.
+type Rank = "higher" | "lower";
+
+/// `amount` says the command takes the bound as a decimal of its mint. `rank` is the interface's.
 interface BoundInput {
   name: string;
   read: string;
   output: string;
   amount: boolean;
+  words: string;
+  rank: Rank | null;
 }
 
 function unitsOf(value: unknown, amount: boolean): Pick<Route, "units" | "unit" | "text"> | null {
@@ -173,21 +175,26 @@ function unitsOf(value: unknown, amount: boolean): Pick<Route, "units" | "unit" 
   return null;
 }
 
-/// The routes as one fit: the best first, when the bound has an order and every quote is in one
-/// unit. Otherwise no route is written, and the person picks one from the list.
+/// The routes as one fit: the best first, when the interface ranks the bound and every quote is in
+/// one unit. One route needs no rank. Otherwise no route is written, and the person picks one.
 function rankedFit(action: Action, routes: Route[], namesVia: boolean): Fit {
-  const [first] = routes;
+  const [first, second] = routes;
   if (first === undefined) return { kind: "none" };
 
   const bound = boundInput(action);
-  const direction = bound === null ? "unordered" : boundOf(action.definition, bound.name);
+  const rank = bound?.rank ?? null;
   const comparable = routes.every((route) => route.unit === first.unit);
-  const best = direction !== "unordered" && comparable ? bestRoute(routes, direction) : null;
+  const ranked = rank !== null && comparable ? bestRoute(routes, rank) : null;
+  const best = second === undefined ? first : ranked;
   const rest = routes.filter((route) => route !== best);
-  const ordered =
-    best === null || direction === "unordered" ? routes : [best, ...byQuote(rest, direction)];
+  const ordered = ranked === null || rank === null ? routes : [ranked, ...byQuote(rest, rank)];
   const options = ordered.map((route) => optionOf(route, namesVia));
-  const rule = best === null || direction === "unordered" ? null : RANKING_RULES[direction];
+  const rule =
+    ranked !== null && rank !== null
+      ? `Ranked by the ${RANK_WORDS[rank]} ${bound?.words}.`
+      : best === null
+        ? null
+        : "One route quotes.";
 
   return {
     kind: "route",
@@ -198,19 +205,16 @@ function rankedFit(action: Action, routes: Route[], namesVia: boolean): Fit {
   };
 }
 
-/// The routes in the bound's order: the most first for a minimum, the least first for a maximum.
-function byQuote(routes: Route[], direction: "minimum" | "maximum"): Route[] {
-  const sign = direction === "minimum" ? -1 : 1;
+/// The routes in the bound's rank: the most first for `higher`, the least first for `lower`.
+function byQuote(routes: Route[], rank: Rank): Route[] {
+  const sign = rank === "higher" ? -1 : 1;
   const compare = (left: Route, right: Route) =>
     left.units === right.units ? 0 : left.units < right.units ? -sign : sign;
 
   return [...routes].sort(compare);
 }
 
-const RANKING_RULES: Record<"minimum" | "maximum", string> = {
-  minimum: "Ranked by the guaranteed amount that you receive.",
-  maximum: "Ranked by the most that you pay.",
-};
+const RANK_WORDS: Record<Rank, string> = { higher: "highest", lower: "lowest" };
 
 function optionOf(route: Route, namesVia: boolean): RouteOption {
   return {
@@ -222,11 +226,11 @@ function optionOf(route: Route, namesVia: boolean): RouteOption {
   };
 }
 
-/// `minimum` ranks the most first, as a swap's least output. `maximum` ranks the least first, as a
+/// `higher` ranks the most first, as a swap's least output. `lower` ranks the least first, as a
 /// mint's most cost. A tier 2 route needs the margin over the best tier 1 route.
-function bestRoute(routes: Route[], direction: "minimum" | "maximum"): Route | null {
+function bestRoute(routes: Route[], rank: Rank): Route | null {
   const better = (left: Route, right: Route) =>
-    direction === "minimum" ? left.units > right.units : left.units < right.units;
+    rank === "higher" ? left.units > right.units : left.units < right.units;
   const bestOf = (tier: 1 | 2) =>
     routes
       .filter((route) => route.tier === tier)
@@ -240,9 +244,7 @@ function bestRoute(routes: Route[], direction: "minimum" | "maximum"): Route | n
 
   const margin = (first.units * TIER_MARGIN_BPS) / BPS;
   const beats =
-    direction === "minimum"
-      ? second.units > first.units + margin
-      : second.units + margin < first.units;
+    rank === "higher" ? second.units > first.units + margin : second.units + margin < first.units;
   return beats ? second : first;
 }
 

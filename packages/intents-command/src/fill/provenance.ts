@@ -2,7 +2,7 @@
 // it takes off. The wallet shows it beside the bound, so a person sees where a suggestion comes from.
 
 import { type Action, implementationName } from "#/model/actions";
-import { short } from "#/model/addresses";
+import { isAddress, short } from "#/model/addresses";
 import { referencedInput, words } from "#/model/inputs";
 import { labelsOfKind, type Offered } from "#/model/offered";
 import type { PendingRead } from "./prepare";
@@ -22,8 +22,8 @@ export function quotedBy(pending: PendingRead, action: Action, offered: Offered)
   return [`quoted by ${name}`, ...venues(pending, action, offered), ...slipped].join(", ");
 }
 
-/// Each read input bound to an input of the action that a person picks from a list, other than a
-/// mint, such as a swap's pool.
+/// Each address that a read input takes from an input of the action that a person picks from a
+/// list, other than a mint, such as a swap's pool.
 function venues(pending: PendingRead, action: Action, offered: Offered): string[] {
   return Object.entries(pending.read.inputs).flatMap(([readInput, bound]) => {
     const name = typeof bound === "string" ? referencedInput(bound) : null;
@@ -34,7 +34,8 @@ function venues(pending: PendingRead, action: Action, offered: Offered): string[
       input === undefined ||
       kind === undefined ||
       kind === MINT_KIND ||
-      typeof value !== "string"
+      typeof value !== "string" ||
+      !isAddress(value)
     )
       return [];
 

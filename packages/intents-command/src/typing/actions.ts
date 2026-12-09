@@ -140,8 +140,9 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/token.create",
     organizations: DEFAULT,
     keys: [type("create token Glass GLS https://example.com/glass.json 1000 "), TAB, TAB, TAB],
+    // The devnet interface ranks no bound yet, so the wallet offers `via` and Tab takes the first.
     command:
-      "create token Glass GLS with metadata https://example.com/glass.json and mint 1000 via token2022 mint rent 1248875 max cost 1248875",
+      "create token Glass GLS with metadata https://example.com/glass.json and mint 1000 via spl-token mint rent 540750 max cost 12618775",
   },
   {
     name: "issue-bnkr",
@@ -237,8 +238,9 @@ export const WALKS: ActionWalk[] = [
     interface: "chewing.glass/collectible.mint",
     organizations: DEFAULT,
     keys: [type("mint collectible Glass https://example.com/glass.json "), TAB, TAB],
+    // The devnet interface ranks no bound yet, so the wallet offers `via` and Tab takes the first.
     command:
-      "mint collectible Glass with metadata https://example.com/glass.json via metaplex-core max price 1100000",
+      "mint collectible Glass with metadata https://example.com/glass.json via metaplex-token-metadata max price 14429000",
   },
   {
     name: "create-multisig",

@@ -1,8 +1,9 @@
 import type { BatchedRead } from "@sdp/intents-client/service";
 import { beforeEach, describe, expect, it } from "vitest";
 import { VIA } from "#/model/grammar";
+import type { Offered } from "#/model/offered";
 import { parse } from "#/parse";
-import { IMPLEMENTATION_DOCUMENTS, testContext } from "#/test/definitions";
+import { IMPLEMENTATION_DOCUMENTS, OFFERED, testContext } from "#/test/definitions";
 import {
   resetService,
   serviceState,
@@ -45,8 +46,25 @@ function quoting(amounts: Record<string, string>) {
     Object.entries(amounts).find(([key]) => quoteOf(read).includes(key))?.[1] ?? "0";
 }
 
-async function route(text: string) {
-  const context = testContext();
+/// The offered swap with `minOut` ranked, as `token.swap` 2.0.0 declares it (spec 1.14).
+function rankedSwap(rank: "higher" | "lower" | null): Offered {
+  const swap = OFFERED.definitions.get(SWAP);
+  if (swap === undefined) throw new Error("no swap");
+
+  const inputs = swap.inputs.map((input) =>
+    input.name === "minOut" && rank !== null ? { ...input, rank } : input
+  );
+  return {
+    ...OFFERED,
+    definitions: new Map([...OFFERED.definitions, [SWAP, { ...swap, inputs }]]),
+  };
+}
+
+const rankedContext = (rank: "higher" | "lower" | null = "higher") =>
+  testContext({}, { kind: "wallet" }, new Map(), [], rankedSwap(rank));
+
+async function route(text: string, rank: "higher" | "lower" | null = "higher") {
+  const context = rankedContext(rank);
   return routesOf(parse(wordsOf(text), context), {
     context,
     service: testCommandService,
@@ -64,7 +82,7 @@ describe("route selection", () => {
       kind: "route",
       values: { pool: "Orca SOL/USDC" },
       bound: "minOut",
-      rule: "Ranked by the guaranteed amount that you receive.",
+      rule: "Ranked by the highest min out.",
     });
     if (fit.kind !== "route") throw new Error("no route");
     expect(fit.options.map((option) => [option.values, option.quote])).toEqual([
@@ -135,7 +153,7 @@ describe("route selection", () => {
   });
   it("writes another route of the list with its quote, and keeps the list for the routed command", async () => {
     quoting({ [DEV_USDC_POOL]: "900", [USDC_POOL]: "1000" });
-    const context = testContext();
+    const context = rankedContext();
     const typed = parse(wordsOf("swap 1 usdc for sol"), context);
     const fit = await routesOf(typed, { context, service: testCommandService, feePayer: VAULT });
     if (fit.kind !== "route") throw new Error("no route");
@@ -152,5 +170,36 @@ describe("route selection", () => {
     expect(routeBase(parse(wordsOf("swap 2 usdc for sol"), context), fit)).not.toBe(
       routeBase(typed, fit)
     );
+  });
+
+  it("ranks the least first when the interface ranks the bound lower", async () => {
+    quoting({ [DEV_USDC_POOL]: "900", [USDC_POOL]: "1000" });
+
+    expect(await route("swap 1 usdc for sol", "lower")).toMatchObject({
+      values: { pool: "Orca SOL/devUSDC" },
+      rule: "Ranked by the lowest min out.",
+    });
+  });
+
+  it("writes no route when the interface ranks no bound, and offers each quote", async () => {
+    quoting({ [DEV_USDC_POOL]: "900", [USDC_POOL]: "1000" });
+    const context = rankedContext(null);
+    const parsed = parse(wordsOf("swap 1 usdc for sol"), context);
+    const fit = await route("swap 1 usdc for sol", null);
+    if (fit.kind !== "route") throw new Error("no route");
+
+    expect(fit.rule).toBeNull();
+    expect(fit.values).toEqual({});
+    expect(fit.options.map((option) => option.quote)).toEqual(["0.0009", "0.001"]);
+    expect(fitPlacement(parsed, fit, context)?.text).toBe("swap 1 usdc for sol via ");
+  });
+
+  it("writes the one route that quotes, with no rank", async () => {
+    quoting({ [USDC_POOL]: "1000" });
+
+    expect(await route("swap 1 usdc for sol", null)).toMatchObject({
+      values: { pool: "Orca SOL/USDC" },
+      rule: "One route quotes.",
+    });
   });
 });

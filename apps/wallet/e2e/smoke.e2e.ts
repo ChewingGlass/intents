@@ -188,9 +188,7 @@ test("a quote suggests the deposit's minimum, and a click accepts it (lands noth
   await wallet.type(`${DEPOSIT} `);
   const suggested = page.getByRole("option").first();
   const unheld = page.getByText(/you hold no /);
-  await expect(
-    suggested.filter({ hasText: "quoted by " }).or(unheld).first()
-  ).toBeVisible();
+  await expect(suggested.filter({ hasText: "quoted by " }).or(unheld).first()).toBeVisible();
   test.skip(
     await unheld.isVisible(),
     "The vault holds none of the deposit's asset. Set WALLET_SMOKE_DEPOSIT to a deposit that it can fund."
@@ -216,9 +214,7 @@ test("a withdrawal of all shares finds its asset and suggests its minimum (lands
   await wallet.type(`${WITHDRAW} `);
   const suggested = page.getByRole("option").first();
   const unheld = page.getByText(/all needs a held token/);
-  await expect(
-    suggested.filter({ hasText: "quoted by " }).or(unheld).first()
-  ).toBeVisible();
+  await expect(suggested.filter({ hasText: "quoted by " }).or(unheld).first()).toBeVisible();
 
   test.skip(
     await unheld.isVisible(),

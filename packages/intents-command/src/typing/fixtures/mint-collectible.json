@@ -419,7 +419,7 @@
       "display": "Quote collectible mint of Glass"
     }
   },
-  "matches {\"body\":{\"inputs\":{\"asset\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"maxPrice\":\"1100000\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
+  "matches {\"body\":{\"inputs\":{\"asset\":\"E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8\",\"maxPrice\":\"14429000\",\"name\":\"Glass\",\"owner\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\",\"uri\":\"https://example.com/glass.json\"},\"payers\":{\"fee\":\"GmnjKgLVDNbwmKscwcpmVqiz4otgz9LQxwRhvyvsZdPE\"}},\"id\":\"chewing.glass/collectible.mint\",\"version\":\"1.2.0\"}": {
     "answer": [
       {
         "id": "chewing.glass/metaplex.core.mint",
@@ -435,7 +435,7 @@
           "asset": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
           "name": "Glass",
           "uri": "https://example.com/glass.json",
-          "maxPrice": "1100000"
+          "maxPrice": "14429000"
         }
       },
       {
@@ -452,7 +452,7 @@
           "asset": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8",
           "name": "Glass",
           "uri": "https://example.com/glass.json",
-          "maxPrice": "1100000"
+          "maxPrice": "14429000"
         }
       }
     ]
