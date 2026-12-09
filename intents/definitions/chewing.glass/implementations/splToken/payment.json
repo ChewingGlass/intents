@@ -2,17 +2,19 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splToken.payment",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.payment@^1",
   "applies": [
     {
       "account": "{inputs.mint}",
-      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "message": "the mint is not an SPL Token mint"
     },
     {
       "value": "{inputs.amount}",
-      "atLeast": "1"
+      "atLeast": "1",
+      "message": "the amount is zero"
     }
   ],
   "message": "pay {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}",

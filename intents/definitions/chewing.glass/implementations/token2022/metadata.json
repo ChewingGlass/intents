@@ -1,15 +1,15 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/token2022.metadata",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.metadata@^1",
   "annotations": {
     "layout": "token-2022-builder reads the mint's token metadata extension. A mint without it states empty texts.",
     "collectible": "A mint with no decimals and a supply of one."
   },
-  "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb" }],
+  "applies": [{ "account": "{inputs.mint}", "owner": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", "message": "the mint is not a Token-2022 mint" }],
   "message": "name, symbol and metadata URI of {inputs.mint} from its Token-2022 metadata extension",
   "recipe": {
     "kind": "program",

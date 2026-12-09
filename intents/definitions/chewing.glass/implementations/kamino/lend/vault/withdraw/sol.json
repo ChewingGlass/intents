@@ -2,16 +2,16 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.withdraw.sol",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.4",
-  "reads": { "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.1" },
+  "reads": { "quote": "chewing.glass/kamino.lend.vault.withdraw.quote@^1.1.2" },
   "annotations": {
     "rent": "The owner funds a temporary wrapped SOL account, and the close returns that rent to the owner in the same transaction. The owner's lamports rise by the SOL that klend pays. The rent payer funds nothing."
   },
   "applies": [
-    { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f" },
-    { "value": "{inputs.asset}", "equals": "11111111111111111111111111111111" }
+    { "account": "{inputs.vault}", "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD", "discriminator": "2bf2ccca1af73b7f", "message": "the vault is not a Kamino Lend reserve" },
+    { "value": "{inputs.asset}", "equals": "11111111111111111111111111111111", "message": "a token withdrawal runs through kamino.lend.vault.withdraw" }
   ],
   "message": "withdraw {inputs.shares} of {outputs.shareMint} from Kamino Lend reserve {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} SOL",
   "recipe": {

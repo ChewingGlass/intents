@@ -225,19 +225,43 @@ async fn run(service: &Service, request: ReadRequest<'_>, name: &str) -> Result<
     Err(ServiceError::refused("read", format!("the read needs more than {MAX_READ_ROUNDS} rounds")))
 }
 
-/// A failed `ensure` names the implementation and its condition as the JSON that states it. Any
-/// other error stays as it is.
+/// A failed `ensure` names the implementation and the inputs that its condition reads, for a
+/// person. The details hold the condition as the JSON that states it. Any other error stays as it
+/// is.
 pub(crate) fn read_failure(error: PlanError, interface: &[u8], implementation: &[u8], name: &str) -> ServiceError {
     let PlanError::Engine(EngineError::EnsureFailed { condition }) = error else {
         return error.into();
     };
     let stated = decompile_expression(implementation, interface, condition).ok();
-    let text = stated.as_ref().map_or_else(|| format!("computed node {condition}"), Value::to_string);
+    let inputs = stated.as_ref().map(condition_inputs).unwrap_or_default();
+    let message = crate::describe::refused_inputs_text(crate::describe::short_name(name), &inputs);
 
     ServiceError {
         details: json!({ "implementation": name, "condition": stated }),
-        ..ServiceError::refused("ensureFailed", format!("{name} refuses the inputs: {text} does not hold"))
+        ..ServiceError::refused("ensureFailed", message)
     }
+}
+
+/// The inputs that a stated condition names, such as `asset` for `{inputs.asset}`, once each.
+fn condition_inputs(condition: &Value) -> Vec<String> {
+    let named = match condition {
+        Value::String(text) => text
+            .strip_prefix("{inputs.")
+            .and_then(|rest| rest.strip_suffix('}'))
+            .map(str::to_owned)
+            .into_iter()
+            .collect(),
+        Value::Array(values) => values.iter().flat_map(condition_inputs).collect(),
+        Value::Object(map) => map.values().flat_map(condition_inputs).collect(),
+        Value::Null | Value::Bool(_) | Value::Number(_) => Vec::new(),
+    };
+
+    named.into_iter().fold(Vec::new(), |mut found: Vec<String>, input| {
+        if !found.contains(&input) {
+            found.push(input);
+        }
+        found
+    })
 }
 
 /// Calls a remote read's endpoint through the service's one transport. The reader checks that each

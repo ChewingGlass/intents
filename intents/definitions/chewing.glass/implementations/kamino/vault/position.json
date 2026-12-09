@@ -1,13 +1,13 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/kamino.vault.position",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.position@^1.2",
   "annotations": { "assets": "kamino-builder prices the shares as build_withdraw_v1 does, before the withdrawal penalty." },
   "applies": [
-    { "account": "{inputs.vault}", "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd", "discriminator": "e4c452a562d2eb98" }
+    { "account": "{inputs.vault}", "owner": "KvauGMspG5k6rtzrqqn7WNn3oZdyKqLKwK2XWQ8FLjd", "discriminator": "e4c452a562d2eb98", "message": "the vault is not a Kamino vault" }
   ],
   "message": "{inputs.owner} holds {outputs.shares} shares of Kamino vault {inputs.vault}, worth about {outputs.assets} of {outputs.asset}",
   "recipe": {

@@ -8,10 +8,10 @@
     "approveNewVersions": false,
     "approvals": {
       "chewing.glass/splToken.burn": [
-        "1.0.2"
+        "1.0.3"
       ],
       "chewing.glass/token2022.burn": [
-        "1.0.2"
+        "1.0.3"
       ]
     }
   },

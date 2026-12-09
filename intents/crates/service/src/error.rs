@@ -102,10 +102,14 @@ impl From<PlanError> for ServiceError {
     fn from(error: PlanError) -> Self {
         match &error {
             PlanError::Simulation { logs, .. } => {
-                let message = crate::registry_errors::registry_refusal(logs).map_or_else(
-                    || error.to_string(),
-                    |refused| format!("The registry refused the plan: {} ({}).", refused.message, refused.name),
-                );
+                let registry = crate::registry_errors::registry_refusal(logs)
+                    .map(|refused| format!("The registry refused the plan: {} ({}).", refused.message, refused.name));
+                let token = || {
+                    crate::token_errors::token_refusal(logs).map(|refused| {
+                        format!("The token program refused the plan: {} ({}).", refused.message, refused.name)
+                    })
+                };
+                let message = registry.or_else(token).unwrap_or_else(|| error.to_string());
 
                 Self { details: json!({ "logs": logs }), ..Self::refused("plan", message) }
             }

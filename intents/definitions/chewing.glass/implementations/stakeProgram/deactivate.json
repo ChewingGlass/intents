@@ -2,11 +2,11 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/stakeProgram.deactivate",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/stake.deactivate@^1.3",
   "applies": [
-    { "account": "{inputs.stakeAccount}", "owner": "Stake11111111111111111111111111111111111111" }
+    { "account": "{inputs.stakeAccount}", "owner": "Stake11111111111111111111111111111111111111", "message": "this address is not a stake account" }
   ],
   "message": "deactivate stake in stake account {inputs.stakeAccount}, whose staker is {inputs.owner}",
   "recipe": {

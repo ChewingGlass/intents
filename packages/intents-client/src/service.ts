@@ -267,7 +267,17 @@ export interface ListedImplementation extends ListedIndex {
   approved: boolean;
 }
 
+/// The registry's admin, and whether only the admin creates organizations. With the authorities
+/// of each organization and index, a page can leave out the administration actions that an address
+/// cannot sign.
+export interface RegistryConfig {
+  admin: string;
+  organizationsGated: boolean;
+}
+
 export interface Registry {
+  /// `null` before the registry holds its config.
+  config: RegistryConfig | null;
   organizations: { name: string; address: string; authority: string }[];
   interfaces: ListedInterface[];
   implementations: ListedImplementation[];

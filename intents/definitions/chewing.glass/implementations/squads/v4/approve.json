@@ -2,13 +2,13 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/squads.v4.approve",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/multisig.approve@^2",
-  "reads": { "stored": "chewing.glass/squads.v4.storedIntent@^2.0.2" },
+  "reads": { "stored": "chewing.glass/squads.v4.storedIntent@^2.0.3" },
   "applies": [
-    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec" },
-    { "account": "{accounts.transaction}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "a8faa264510ea2cf" }
+    { "account": "{inputs.multisig}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "e07479ba44a14fec", "message": "the multisig is not a Squads v4 multisig" },
+    { "account": "{accounts.transaction}", "owner": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf", "discriminator": "a8faa264510ea2cf", "message": "the transaction is not a Squads v4 vault transaction" }
   ],
   "message": "approve tx {inputs.transactionIndex} of {inputs.multisig} as {inputs.member}[, expiry {outputs.expiresAt}][, rent cap {outputs.rentCap} lamports]{outputs.transaction}",
   "recipe": {

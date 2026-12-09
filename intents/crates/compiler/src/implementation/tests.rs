@@ -60,11 +60,17 @@ fn an_instruction_that_does_not_fit_fails_the_compile() {
 #[test]
 fn a_writable_input_that_no_text_shows_is_refused() {
     let silent = edit(SYSTEM_TRANSFER, "SOL from {inputs.from} to {inputs.to}", "SOL from {inputs.from}");
+    // Spec 1.0 holds no postcondition and no applies message.
     let no_guarantee = |text: &str| {
-        let start = text.find(r#""postConditions""#).unwrap();
-        let unguarded = format!("{}}}", text.split_at(start).0.trim_end().trim_end_matches(','));
+        let mut document: serde_json::Value = serde_json::from_str(text).unwrap();
+        let object = document.as_object_mut().unwrap();
+        object.remove("postConditions");
+        object["spec"] = "sdp-intents@1.0".into();
+        object["applies"].as_array_mut().unwrap().iter_mut().for_each(|check| {
+            check.as_object_mut().unwrap().remove("message");
+        });
 
-        unguarded.replace("sdp-intents@1.8", "sdp-intents@1.0")
+        document.to_string()
     };
 
     assert_eq!(compile_implementation(&silent, &catalog()).unwrap_err().codes(), [Code::UnprintedInput]);
@@ -151,7 +157,7 @@ fn compiles_the_token_2022_builder_call() {
     assert_eq!(implementation.recipe(), Ok(RecipeKind::Program));
     assert_eq!(implementation.instruction_accounts(call).unwrap(), &[0, 1, 2, 3, 4]);
     assert_eq!(implementation.instruction_segments(call).unwrap().len(), 4);
-    assert_eq!(implementation.post_conditions().unwrap().len(), 1);
+    assert_eq!(implementation.post_conditions().unwrap().len(), 2);
 }
 
 /// A builder call can pass the builder's bumps, in borsh. No other place can name them.
@@ -297,7 +303,7 @@ fn an_interface_that_failed_is_not_unknown() {
 
 #[test]
 fn a_syntax_error_keeps_its_line() {
-    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.2","#, r#""version": "1.0.2""#);
+    let text = edit(SYSTEM_TRANSFER, r#""version": "1.0.3","#, r#""version": "1.0.3""#);
     let report = compile_implementation(&text, &catalog()).unwrap_err();
 
     assert_eq!(report.syntax.as_ref().map(|syntax| syntax.line), Some(6));
@@ -499,9 +505,8 @@ fn an_owner_hint_names_a_token_2022_extension() {
 /// From spec 1.14 an owner hint can compare a set `COption` address of the account with an input.
 #[test]
 fn an_option_hint_compiles_and_decompiles_to_its_bytes() {
-    let owner = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\"\n    }";
-    let hinted =
-        "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\", \"offset\": \"0\", \"optionEquals\": \"{inputs.to}\"\n    }";
+    let owner = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\n      \"message\"";
+    let hinted = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\", \"offset\": \"0\", \"optionEquals\": \"{inputs.to}\",\n      \"message\"";
     let older = edit(SPL_TOKEN_TRANSFER, owner, hinted);
     assert!(compile_implementation(&older, &catalog()).unwrap_err().codes().contains(&Code::InvalidValue));
 

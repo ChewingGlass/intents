@@ -1,20 +1,21 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/marinade.liquid.quote",
-  "version": "1.0.1",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.liquid.quote@^1",
+  "implements": "chewing.glass/stake.liquid.quote@^2",
   "annotations": {
     "layout": "Marinade State: msol_price u64 at 512, SOL per mSOL in 32-bit fixed point."
   },
   "applies": [
     {
       "value": "{inputs.pool}",
-      "equals": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC"
+      "equals": "8szGkuLTAux9XMgZ2vtY39jVSowEcpBfFfD8hXSEqdGC",
+      "message": "the pool is not the Marinade stake pool"
     }
   ],
-  "message": "quote {outputs.minOut} mSOL for {inputs.amount} lamports in Marinade, less {inputs.slippageBps} bps",
+  "message": "quote {outputs.minOut} mSOL of mint {outputs.liquidMint} for {inputs.amount} SOL in Marinade, less {inputs.slippageBps} bps",
   "recipe": {
     "kind": "read",
     "accounts": [
@@ -47,7 +48,8 @@
           },
           "10000"
         ]
-      }
+      },
+      "liquidMint": {"address": {"account": "{accounts.state}", "owner": "MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "offset": "8"}}
     }
   }
 }

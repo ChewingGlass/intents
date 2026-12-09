@@ -2,13 +2,13 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/jupiter.lend.vault.withdraw",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.withdraw@^1.4",
   "annotations": { "builder": "The address is a placeholder until jupiter-lend-builder is deployed." },
   "applies": [
-    { "account": "{inputs.vault}", "owner": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9", "discriminator": "87c75210f983b6f1" },
-    { "account": "{inputs.asset}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" }
+    { "account": "{inputs.vault}", "owner": "jup3YeL8QhtSx1e253b2FDvsMNC87fDrgQZivbrndc9", "discriminator": "87c75210f983b6f1", "message": "the vault is not a Jupiter Lend vault" },
+    { "account": "{inputs.asset}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "message": "Jupiter Lend pays only an SPL Token asset" }
   ],
   "message": "withdraw {inputs.shares} of {outputs.shareMint} from Jupiter Lend vault {inputs.vault} to {inputs.owner} for at least {inputs.minAmount} of {inputs.asset}",
   "recipe": {

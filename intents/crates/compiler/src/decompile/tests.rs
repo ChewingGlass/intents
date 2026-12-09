@@ -420,7 +420,7 @@ fn a_flow_cannot_guarantee_an_inflow() {
     let (mut catalog, flow) = catalog_and_flow(str::to_owned);
     let inflow = flow.replacen(
         r#""recipe": {"#,
-        r#""postConditions": [{ "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" }, "message": "the recipient receives the amount" }],
+        r#""postConditions": [{ "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } }],
   "recipe": {"#,
         1,
     );

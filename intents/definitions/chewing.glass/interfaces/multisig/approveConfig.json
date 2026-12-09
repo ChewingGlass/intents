@@ -6,7 +6,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/squads.v4.approveConfig": ["1.0.5"]
+      "chewing.glass/squads.v4.approveConfig": ["1.0.6"]
     }
   },
   "inputs": [

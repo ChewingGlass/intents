@@ -7,7 +7,7 @@
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/orca.whirlpools.liquidity.open": ["2.0.0"]
+      "chewing.glass/orca.whirlpools.liquidity.open": ["2.0.1"]
     }
   },
   "reads": [

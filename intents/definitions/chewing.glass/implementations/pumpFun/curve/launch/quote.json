@@ -1,8 +1,8 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/pumpFun.curve.launch.quote",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.launch.quote@^1",
   "annotations": {
@@ -11,7 +11,8 @@
   "applies": [
     {
       "value": "{inputs.quote}",
-      "equals": "11111111111111111111111111111111"
+      "equals": "11111111111111111111111111111111",
+      "message": "a pump.fun launch buys only with SOL"
     }
   ],
   "message": "quote {outputs.minTokens} base units of new pump.fun coin for {inputs.amount} SOL, less fees and {inputs.slippageBps} bps",

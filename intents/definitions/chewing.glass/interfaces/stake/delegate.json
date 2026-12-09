@@ -1,24 +1,24 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@1.14",
   "kind": "interface",
   "id": "chewing.glass/stake.delegate",
-  "version": "1.3.0",
+  "version": "2.0.0",
   "index": {
     "approveNewVersions": false,
     "approvals": {
-      "chewing.glass/stakeProgram.delegate": ["1.0.4"]
+      "chewing.glass/stakeProgram.delegate": ["2.0.0"]
     }
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "validator", "type": "address", "labelKind": "validator" },
-    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } }
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } } }
   ],
   "outputs": [
     { "name": "sol", "type": "mint" },
     { "name": "stakeAccount", "type": "address" }
   ],
-  "display": "Stake {inputs.amount} {outputs.sol} with {inputs.validator}",
+  "display": "Stake {inputs.amount} SOL with {inputs.validator}",
   "keywords": ["delegate"],
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" } },

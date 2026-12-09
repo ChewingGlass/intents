@@ -2,16 +2,16 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splStakePool.liquid",
-  "version": "1.1.1",
+  "version": "2.0.0",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
-  "implements": "chewing.glass/stake.liquid@^1.3",
-  "reads": { "quote": "chewing.glass/splStakePool.liquid.quote@^1.0.1" },
+  "implements": "chewing.glass/stake.liquid@^2",
+  "reads": { "quote": "chewing.glass/splStakePool.liquid.quote@^2" },
   "annotations": {
     "release": "SPL stake pool program SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy, instruction `DepositSol`, on mainnet and devnet. A pool with a SOL deposit authority fails in the simulation, because the build does not pass that signer.",
     "update": "When the pool's last update is before the current epoch, stake-builder runs the pool's permissionless epoch update before the deposit. The builder refuses the update of a validator list of more than 24 validators, such as mainnet Jito's, because one transaction cannot hold its stake accounts. The quote reads the pool before the update, so the epoch's rewards lower the pool tokens below the quote, within the slippage."
   },
   "applies": [
-    { "account": "{inputs.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "discriminator": "01" }
+    { "account": "{inputs.pool}", "owner": "SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "discriminator": "01", "message": "the pool is not an SPL stake pool" }
   ],
   "message": "deposit {inputs.amount} SOL from {inputs.owner} into stake pool {inputs.pool} for at least {inputs.minOut} of pool token {outputs.liquidMint}, first running epoch update of pool when due",
   "recipe": {

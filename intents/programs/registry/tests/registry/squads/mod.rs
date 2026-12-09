@@ -65,7 +65,7 @@ const NEXT_INDEX: u64 = 2;
 /// The checks line of a stored transaction's nested block: its stored checks, or nothing.
 const CHECKED: &str = "Checked: guarantees, instructions";
 const NOT_CHECKED: &str = "Checked: none";
-const SYSTEM_TRANSFER_ID: &str = "chewing.glass/system.token.transfer@1.0.2";
+const SYSTEM_TRANSFER_ID: &str = "chewing.glass/system.token.transfer@1.0.3";
 const LOOKALIKE_TRANSFER_ID: &str = "chewing.glass/system.token.lookalikeTransfer@1.0.2";
 
 struct Setup {

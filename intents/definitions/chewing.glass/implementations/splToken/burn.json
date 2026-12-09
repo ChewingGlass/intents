@@ -2,13 +2,15 @@
   "spec": "sdp-intents@1.8",
   "kind": "implementation",
   "id": "chewing.glass/splToken.burn",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/token.burn@^1.1",
   "applies": [
+    { "value": "{inputs.mint}", "notEquals": "11111111111111111111111111111111", "message": "SOL cannot be burned" },
     {
       "account": "{inputs.mint}",
-      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+      "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "message": "the mint is not an SPL Token mint"
     }
   ],
   "message": "burn {inputs.amount} of SPL Token mint {inputs.mint} from {inputs.owner}",

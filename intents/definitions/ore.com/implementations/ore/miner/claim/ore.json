@@ -2,14 +2,14 @@
   "spec": "sdp-intents@1.9",
   "kind": "implementation",
   "id": "ore.com/ore.miner.claim.ore",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "ore.com/miner.claim@^1.1",
   "annotations": {
     "release": "ORE 3.x, source commit 48c203bd75db3cc45105ec29d8f8db719e5a2263, which OtterSec verified against the mainnet program."
   },
   "applies": [
-    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp" }
+    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "message": "the mint is not ORE" }
   ],
   "message": "checkpoint the last ORE round of {inputs.owner}, then claim all of its ORE rewards for at least {inputs.minAmount} ORE. ORE keeps 10% of the unrefined rewards as a fee.",
   "recipe": {
