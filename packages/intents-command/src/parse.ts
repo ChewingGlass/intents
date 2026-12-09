@@ -115,11 +115,31 @@ export function typedKey(key: string, choices: Choice[]): string | null {
   return readsBack(typed, key, choices) ? typed : null;
 }
 
+/// Whether a typed word is the filler `words`: its own word, or a synonym that is no filler word, no
+/// option's first word and no action's first verb word of its own. Then "to" stays the filler of a
+/// display that writes "to", whatever "for" takes.
+function fillerHit(words: readonly string[], value: string, slot: SlotContext): boolean {
+  const typed = value.toLowerCase();
+  if (words[0] === typed) return true;
+  if (!words.includes(typed)) return false;
+
+  const { steps, options } = slot.action.phrase;
+  const verbs = actionsIn(slot.context.offered, slot.acting.scope).map(
+    (action) => lowerWords(action.phrase.verb)[0]
+  );
+  const named = [
+    ...steps.flatMap((step) => (step.kind === "word" ? [step.words[0]] : [])),
+    ...options.map((option) => option.words[0]),
+    ...verbs,
+  ];
+  return !named.includes(typed);
+}
+
 /// The words a step names exactly from `at`, or null. Free text names no step exactly.
 export function exactHit(step: Step, words: Word[], at: number, slot: SlotContext): Hit | null {
   const value = words[at]?.value ?? "";
   const plain = { length: 1, value };
-  if (step.kind === "word") return step.words.includes(value.toLowerCase()) ? plain : null;
+  if (step.kind === "word") return fillerHit(step.words, value, slot) ? plain : null;
 
   const choices = () => matchChoice(choicesFor(step, slot), words, at);
   switch (step.type.kind) {

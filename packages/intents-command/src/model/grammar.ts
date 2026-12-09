@@ -51,6 +51,15 @@ export interface Phrase {
 export const VIA = "@via";
 
 const REFERENCE = /\{(inputs|outputs)\.(\w+)\}/g;
+/// The other words that a filler word takes, as a person says "swap 1 sol to usdc". A filler's
+/// first word is the one that the box writes. The parse takes a synonym only where it names nothing
+/// else of the command (`parse.ts`, `exactHit`).
+const FILLER_SYNONYMS: Readonly<Record<string, readonly string[]>> = {
+  for: ["to"],
+  to: ["for"],
+  into: ["in"],
+  in: ["into"],
+};
 const ARTICLES = new Set(["the", "a", "an"]);
 
 export const wordsIn = (text: string) =>
@@ -109,7 +118,10 @@ function stepsOf(pieces: Piece[]): Step[] {
     piece.kind === "slot"
       ? [piece.step]
       : piece.kind === "text"
-        ? wordsIn(piece.text).map((word) => ({ kind: "word", words: [word] }))
+        ? wordsIn(piece.text).map((word) => ({
+            kind: "word",
+            words: [word, ...(FILLER_SYNONYMS[word] ?? [])],
+          }))
         : []
   );
   const lastSlot = steps.map((step) => step.kind === "slot").lastIndexOf(true);

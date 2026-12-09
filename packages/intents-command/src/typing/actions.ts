@@ -130,6 +130,14 @@ export const WALKS: ActionWalk[] = [
     command: "swap 1 sol for usdc pool orca sol/usdc min out 9.676756",
   },
   {
+    name: "swap-sol-to-usdc",
+    interface: "chewing.glass/token.swap",
+    organizations: DEFAULT,
+    keys: [type("swap 1 sol to "), pick("usdc"), TAB, TAB],
+    command: "swap 1 sol for usdc pool orca sol/usdc min out 9.676756",
+    values: { sell: "SOL", buy: "USDC" },
+  },
+  {
     name: "burn-bnkr",
     interface: "chewing.glass/token.burn",
     organizations: DEFAULT,
