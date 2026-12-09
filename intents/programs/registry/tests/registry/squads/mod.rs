@@ -4,6 +4,7 @@
 //! witness is `chewing.glass/system.token.transfer`. The member is a keypair, or a bunker whose owner signs the
 //! message.
 
+mod admin;
 mod administration;
 mod approve;
 mod attacks;
@@ -554,8 +555,20 @@ fn bunker_call(setup: &mut Setup, plan: &Plan, owner: &Keypair) -> Result<Bunker
 }
 
 fn bunker_call_in(setup: &Setup, plan: &Plan, owner: &Keypair, lane: u8) -> Result<BunkerCall, Failure> {
+    let addresses = bunker_addresses(&spec_address(&owner.pubkey()))?;
+
+    bunker_call_of(setup, plan, owner, addresses, lane)
+}
+
+/// The call for `plan` of the bunker at `addresses`, whose owner is now `owner`.
+fn bunker_call_of(
+    setup: &Setup,
+    plan: &Plan,
+    owner: &Keypair,
+    addresses: BunkerAddresses,
+    lane: u8,
+) -> Result<BunkerCall, Failure> {
     let owner = spec_address(&owner.pubkey());
-    let addresses = bunker_addresses(&owner)?;
     let nonces =
         setup.svm.get_account(&solana(&addresses.bunker())).and_then(|account| bunker_call::nonces(&account.data));
     let issued_at = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)

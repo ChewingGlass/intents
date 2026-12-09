@@ -12,8 +12,7 @@ use std::collections::BTreeMap;
 
 use anchor_v2_testing::{Keypair, Signer};
 use sdp_intents_check_call::bunker::{
-    CancelScope, MessageAge, MessageWindow, MlDsa44, OwnerSignature, RecentSlot, RelayFee, ScopeChange, ScopeMode,
-    ScopeRule, Settings, TextSignature,
+    CancelScope, MessageAge, MlDsa44, OwnerSignature, RecentSlot, RelayFee, TextSignature,
 };
 use sdp_intents_check_call::relay_payer::{misplaced_fee_payer, RELAY_SHAPES};
 use sdp_intents_planner::Transaction;
@@ -208,49 +207,6 @@ impl OwnerTexts<'_> {
         Ok(nonces.epoch_nonce())
     }
 
-    fn window(&self) -> Result<MessageWindow, Failure> {
-        let now = u64::try_from(self.setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
-            .map_err(|error| failure(error.to_string()))?;
-
-        let expires_at = now.checked_add(60).ok_or_else(|| failure("the clock overflows".to_owned()))?;
-
-        MessageWindow::new(now, expires_at, now, MessageAge::DEFAULT).map_err(|error| failure(format!("{error:?}")))
-    }
-
-    fn settings(&self) -> Result<BunkerCall, Failure> {
-        let settings = Settings {
-            owner: &self.owner,
-            addresses: bunker_addresses(&self.owner)?,
-            owner_kind: bunker_call::OwnerKind::Ed25519,
-            nonce: self.nonce()?,
-            cluster: CLUSTER,
-            window: self.window()?,
-            maximum: MessageAge::DEFAULT,
-        };
-
-        bunker_call::settings_call(&settings).map_err(failure)
-    }
-
-    fn scope(&self) -> Result<BunkerCall, Failure> {
-        let rent = self.setup.svm.get_account(&RENT_SYSVAR).ok_or_else(|| failure("no rent sysvar".to_owned()))?;
-        let add = [ScopeRule::parse("org:chewing.glass").map_err(|error| failure(format!("{error:?}")))?];
-        let change = ScopeChange {
-            owner: &self.owner,
-            addresses: bunker_addresses(&self.owner)?,
-            owner_kind: bunker_call::OwnerKind::Ed25519,
-            nonce: self.nonce()?,
-            cluster: CLUSTER,
-            window: self.window()?,
-            add: &add,
-            remove: &[],
-            mode: ScopeMode::Scoped,
-            entries: 0,
-            rent_sysvar: &rent.data,
-        };
-
-        bunker_call::scope_call(&change).map_err(failure)
-    }
-
     fn cancel(&self) -> Result<BunkerCall, Failure> {
         let scope = CancelScope::All(self.nonce()?);
 
@@ -272,14 +228,6 @@ fn opened_shapes(cases: &mut Cases) -> Result<(), Failure> {
     let plan = relayed_vote(&setup, &relayer)?;
     let call = bunker_call(&mut setup, &plan, &owner)?;
     record(cases, "execute", ED25519, relay(&mut setup.svm, &signed(&call, &owner, &relayer)?, &[&relayer])?);
-
-    let texts = OwnerTexts { setup: &setup, owner: spec_address(&owner.pubkey()) };
-    let configure = signed(&texts.settings()?, &owner, &relayer)?;
-    record(cases, "configure", ED25519, relay(&mut setup.svm, &configure, &[&relayer])?);
-
-    let texts = OwnerTexts { setup: &setup, owner: spec_address(&owner.pubkey()) };
-    let scope = signed(&texts.scope()?, &owner, &relayer)?;
-    record(cases, "scope", ED25519, relay(&mut setup.svm, &scope, &[&relayer])?);
 
     let texts = OwnerTexts { setup: &setup, owner: spec_address(&owner.pubkey()) };
     let cancel = signed(&texts.cancel()?, &owner, &relayer)?;

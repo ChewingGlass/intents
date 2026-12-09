@@ -46,7 +46,7 @@ impl KeyOwner {
     }
 
     /// The three calls of `register_key`: the first writes the key, and the others grow the account.
-    fn register_calls(&self, payer: &Address) -> Result<Vec<Instruction>, Failure> {
+    pub(super) fn register_calls(&self, payer: &Address) -> Result<Vec<Instruction>, Failure> {
         let key_account = self.key_account()?;
 
         Ok([&self.public_key[..], &[], &[]]
@@ -119,7 +119,11 @@ pub(super) fn state<'a>(setup: &Setup, owner: &'a sdp_intents_spec::Address) -> 
 
 /// The call's transaction with the owner's signature of its raw text. The execute names the
 /// owner's key account.
-fn signed_transaction(call: &BunkerCall, owner: &KeyOwner, relayer: &Keypair) -> Result<Transaction, Failure> {
+pub(super) fn signed_transaction(
+    call: &BunkerCall,
+    owner: &KeyOwner,
+    relayer: &Keypair,
+) -> Result<Transaction, Failure> {
     let signature = owner.sign(&call.text)?;
     let signed = TextSignature::of_text(OwnerSignature::new(bunker::OWNER_ML_DSA_44, &signature));
     let transaction =

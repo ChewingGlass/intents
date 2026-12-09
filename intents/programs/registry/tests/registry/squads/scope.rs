@@ -4,17 +4,17 @@
 
 use anchor_v2_testing::{Keypair, Signer};
 use registry::RegistryError;
-use sdp_intents_check_call::bunker::{scope_call, RelayFee, ScopeChange, ScopeMode, ScopeRule, StoredScope};
+use sdp_intents_bunker_text::{ScopeMode, StoredScope, NARROW_SCOPE_RULE, WIDEN_SCOPE_RULE};
+use sdp_intents_check_call::bunker::RelayFee;
 use sdp_intents_planner::Plan;
 use sdp_intents_squads::{EXECUTE, INITIATE, VOTE};
 
+use super::admin::{run_admin, AdminIntent};
 use super::release::{propose_release, release_setup, vote_on_release};
 use super::*;
 use crate::intents::read;
 use crate::intents::spec_address;
 use crate::svm::lamports;
-
-const RENT_SYSVAR: Address = Address::from_str_const("SysvarRent111111111111111111111111111111111");
 
 const TRANSFER: &str = "interface:chewing.glass/token.transfer@^1";
 const APPROVE: &str = "interface:chewing.glass/multisig.approve@^2";
@@ -30,8 +30,11 @@ fn exact(definition: &str) -> String {
     format!("impl:{}@{}", field("id"), field("version"))
 }
 
-/// The owner changes the bunker's scope through the relayer.
-fn set_scope(
+/// The owner changes the bunker's scope by the admin intents, through the relayer: a widening for
+/// the additions and an open mode, then a narrowing for the removals and a scoped mode. A change
+/// that scopes the bunker also adds the rules of both admin intents, so a later change stays
+/// possible.
+pub(super) fn set_scope(
     setup: &mut Setup,
     owner: &Keypair,
     relayer: &Keypair,
@@ -39,38 +42,30 @@ fn set_scope(
     remove: &[&str],
     mode: ScopeMode,
 ) -> Result<(), Failure> {
-    let owner_address = spec_address(&owner.pubkey());
-    let addresses = bunker_addresses(&owner_address)?;
-    let bunker = addresses.bunker();
+    let vault = setup.voter;
+    let bunker = bunker_addresses(&spec_address(&owner.pubkey()))?.bunker();
     let data = setup.svm.get_account(&solana(&bunker)).ok_or_else(|| failure("no bunker".to_owned()))?.data;
-    let entries = StoredScope::parse(&data).ok_or_else(|| failure("no scope".to_owned()))?.entries.len();
-    let nonce = bunker_call::nonces(&data).ok_or_else(|| failure("no nonces".to_owned()))?.epoch_nonce();
-    let now = u64::try_from(setup.svm.get_sysvar::<solana_clock::Clock>().unix_timestamp)
-        .map_err(|error| failure(error.to_string()))?;
-    let window = bunker_call::MessageWindow::new(now, now.saturating_add(60), now, bunker_call::MessageAge::DEFAULT)
-        .map_err(|_| failure("no window".to_owned()))?;
-    let (add, remove) = (rules(add)?, rules(remove)?);
-    let rent_sysvar = setup.svm.get_account(&RENT_SYSVAR).ok_or_else(|| failure("no rent".to_owned()))?.data;
-    let change = ScopeChange {
-        owner: &owner_address,
-        addresses,
-        owner_kind: bunker_call::OwnerKind::Ed25519,
-        nonce,
-        cluster: "mainnet",
-        window,
-        add: &add,
-        remove: &remove,
-        mode,
-        entries,
-        rent_sysvar: &rent_sysvar,
+    let stored = StoredScope::parse(&data).ok_or_else(|| failure("no scope".to_owned()))?;
+    let current = stored.mode;
+    let held: Vec<String> = stored.entries.iter().filter_map(|entry| entry.name().map(str::to_owned)).collect();
+    let editable = [WIDEN_SCOPE_RULE, NARROW_SCOPE_RULE]
+        .into_iter()
+        .filter(|rule| mode == ScopeMode::Scoped && !held.iter().any(|name| name == rule) && !add.contains(rule));
+    let added: Vec<&str> = add.iter().copied().chain(editable).collect();
+    let widened = match (current, mode) {
+        (_, ScopeMode::Open) | (ScopeMode::Open, ScopeMode::Scoped) => ScopeMode::Open,
+        (ScopeMode::Scoped, ScopeMode::Scoped) => ScopeMode::Scoped,
     };
-    let call = scope_call(&change).map_err(failure)?;
 
-    send_signed(setup, owner, relayer, &call, &call.text.clone())
-}
+    if !added.is_empty() || widened != current {
+        run_admin(setup, owner, relayer, &AdminIntent::widen(&vault, &added, widened))?;
+    }
 
-fn rules<'a>(names: &[&'a str]) -> Result<Vec<ScopeRule<'a>>, Failure> {
-    names.iter().map(|name| ScopeRule::parse(name).map_err(|error| failure(format!("{error:?}")))).collect()
+    if !remove.is_empty() || widened != mode {
+        run_admin(setup, owner, relayer, &AdminIntent::narrow(&vault, remove, mode))?;
+    }
+
+    Ok(())
 }
 
 /// A bunker whose vault holds 3 SOL, with `permissions` in the multisig.
@@ -84,7 +79,12 @@ fn scoped_bunker(permissions: u8) -> Result<(Setup, Keypair, Keypair), Failure> 
 }
 
 /// The plan of a 1 SOL send from the vault to `to` by `implementation`.
-fn send_plan_of(setup: &Setup, relayer: &Keypair, transfer: Transfer, to: &Address) -> Result<Plan, Failure> {
+pub(super) fn send_plan_of(
+    setup: &Setup,
+    relayer: &Keypair,
+    transfer: Transfer,
+    to: &Address,
+) -> Result<Plan, Failure> {
     let vault = setup.voter;
     let intent = format!(
         r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
@@ -104,7 +104,12 @@ fn send_plan_of(setup: &Setup, relayer: &Keypair, transfer: Transfer, to: &Addre
 }
 
 /// The owner's signed send of 1 SOL to a new account, and that account's balance after.
-fn send_one(setup: &mut Setup, owner: &Keypair, relayer: &Keypair, transfer: Transfer) -> Result<u64, Failure> {
+pub(super) fn send_one(
+    setup: &mut Setup,
+    owner: &Keypair,
+    relayer: &Keypair,
+    transfer: Transfer,
+) -> Result<u64, Failure> {
     let to = Address::new_unique();
     let plan = send_plan_of(setup, relayer, transfer, &to)?;
     let call = bunker_call(setup, &plan, owner)?;
