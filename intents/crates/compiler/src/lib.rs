@@ -52,6 +52,7 @@ mod scope;
 mod spans;
 mod suggest;
 mod template;
+mod ux;
 mod value_type;
 mod writer;
 
@@ -76,3 +77,4 @@ pub use intent::CompiledIntent;
 pub use interface::CompiledInterface;
 pub use plan::{CompiledPlan, PlanOutput, PlanPayers, DEFAULT_VALID_FOR_SECONDS};
 pub use published::PublishedError;
+pub use ux::ux_findings;

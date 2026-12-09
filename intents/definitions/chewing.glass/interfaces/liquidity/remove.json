@@ -12,6 +12,7 @@
   "reads": [
     { "name": "quote", "interface": "chewing.glass/liquidity.remove.quote@^1", "inputs": { "position": "{inputs.position}", "shareBps": "{inputs.shareBps}" } }
   ],
+  "unranked": "The position names its pool, and one implementation serves each pool.",
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "position", "type": "mint", "labelKind": "liquidity.position" },

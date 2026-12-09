@@ -210,7 +210,9 @@ fn without_dropped_keys(value: &Value, top: bool) -> Value {
     match value {
         Value::Object(map) => Value::Object(
             map.iter()
-                .filter(|(key, _)| key.as_str() != "annotations" && !(top && matches!(key.as_str(), "name" | "index")))
+                .filter(|(key, _)| {
+                    key.as_str() != "annotations" && !(top && matches!(key.as_str(), "name" | "index" | "unranked"))
+                })
                 .map(|(key, value)| (key.clone(), without_dropped_keys(value, false)))
                 .collect(),
         ),

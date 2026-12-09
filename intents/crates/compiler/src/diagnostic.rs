@@ -39,6 +39,15 @@ pub enum Code {
     AmbiguousTemplate,
     NotInjective,
     MissingReadBinding,
+    AppliesWithoutMessage,
+    RawText,
+    UnresolvedUnit,
+    UnrankedBound,
+    AmbiguousVerb,
+    FillerCollision,
+    MissingExamples,
+    WrongExample,
+    StaleUxBaseline,
     Internal,
 }
 
@@ -75,6 +84,15 @@ impl Code {
             Self::AmbiguousTemplate => "ambiguousTemplate",
             Self::NotInjective => "notInjective",
             Self::MissingReadBinding => "missingReadBinding",
+            Self::AppliesWithoutMessage => "appliesWithoutMessage",
+            Self::RawText => "rawText",
+            Self::UnresolvedUnit => "unresolvedUnit",
+            Self::UnrankedBound => "unrankedBound",
+            Self::AmbiguousVerb => "ambiguousVerb",
+            Self::FillerCollision => "fillerCollision",
+            Self::MissingExamples => "missingExamples",
+            Self::WrongExample => "wrongExample",
+            Self::StaleUxBaseline => "staleUxBaseline",
             Self::Internal => "internal",
         }
     }
