@@ -23,6 +23,34 @@ const TEAM: Multisig = {
 };
 
 describe("parse", () => {
+  it("takes a unit word after an amount whose interface names its mint", () => {
+    const liquid = definition("chewing.glass/stake.liquid");
+    const named = {
+      ...liquid,
+      inputs: liquid.inputs.map((input) =>
+        input.name === "amount" ? { ...input, display: { amount: { mint: SOL.mint } } } : input
+      ),
+    };
+    const offered = {
+      ...OFFERED,
+      definitions: new Map([...OFFERED.definitions, [named.id, named]]),
+    };
+    const context = testContext({}, { kind: "wallet" }, new Map(), [], offered);
+    const read = (text: string) => parse(wordsOf(text), context);
+
+    expect(read("liquid stake 0.01 sol in jito").values).toMatchObject({
+      amount: "0.01",
+      pool: "Jito",
+    });
+    expect(checked(read("liquid stake 0.01 sol in jito"), context).problems).toEqual({});
+    expect(checked(read("liquid stake 0.01 usdc in jito"), context).problems).toEqual({
+      amount: "the amount is in SOL, not usdc",
+    });
+    expect(checked(read("liquid stake 2 in jito"), context).problems).toEqual({
+      amount: "more than the 1.5 SOL held",
+    });
+  });
+
   it("takes a filler's synonym, as in swap 1 sol to usdc", () => {
     expect(read("swap 1 sol to usdc").values).toMatchObject({ sell: "SOL", buy: "USDC" });
     expect(read("deposit 1 sol in kamino lend sol").values.vault).toBe("Kamino Lend SOL");

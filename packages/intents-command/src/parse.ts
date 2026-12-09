@@ -7,7 +7,7 @@
 import { type Action, actionsIn } from "#/model/actions";
 import { isAddress } from "#/model/addresses";
 import type { OptionStep, SlotStep, Step } from "#/model/grammar";
-import { type Choice, choicesFor, type SlotContext } from "./choices";
+import { type Choice, choicesFor, knownMints, namesAddress, type SlotContext } from "./choices";
 import { type Acting, type CommandContext, nestedActing, topActing } from "./context";
 import { fillersFrom } from "./template";
 import { type Word, wordsOf } from "./words";
@@ -18,7 +18,8 @@ export type Role =
   | { kind: "verb" }
   | { kind: "word" }
   | { kind: "slot"; key: string }
-  | { kind: "extra"; word: string };
+  | { kind: "extra"; word: string }
+  | { kind: "unit"; key: string; word: string };
 
 export interface Parsed {
   action: Action | null;
@@ -257,7 +258,32 @@ function stepHit(
   return hit;
 }
 
+/// The mint that an amount names itself, such as SOL for a stake, when the word before `at` filled it.
+function literalUnitBefore(walk: Walk, slot: SlotContext): { key: string; mint: string } | null {
+  const last = walk.roles.at(-1);
+  if (last?.kind !== "slot") return null;
+
+  const step = slot.action.phrase.steps.find((one) => one.kind === "slot" && one.key === last.key);
+  const unit = step?.kind === "slot" && step.type.kind === "amount" ? step.type.unit : null;
+  return unit !== null && "mint" in unit && isAddress(unit.mint)
+    ? { key: last.key, mint: unit.mint }
+    : null;
+}
+
+/// A token's name after an amount whose interface names its mint is the amount's unit, as in
+/// "liquid stake 0.00001 sol in jito". `checked` compares it with the mint.
+function unitWord(walk: Walk, words: Word[], at: number, slot: SlotContext): Role | null {
+  const unit = literalUnitBefore(walk, slot);
+  const word = words[at]?.value ?? "";
+  if (unit === null || !namesAddress(knownMints(slot, "mint"), word)) return null;
+
+  return { kind: "unit", key: unit.key, word };
+}
+
 function walkOne(walk: Walk, words: Word[], at: number, slot: SlotContext) {
+  const unit = unitWord(walk, words, at, slot);
+  if (unit !== null) return { walk: { ...walk, roles: [...walk.roles, unit] }, length: 1 };
+
   const placed = place(walk, words, at, slot);
   if (placed === null) {
     const extra: Role = { kind: "extra", word: words[at]?.value ?? "" };

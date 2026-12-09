@@ -318,6 +318,28 @@ function extraChecks(parsed: Parsed): Checked {
   };
 }
 
+/// A unit word that names another mint than the one that its amount takes.
+function unitProblems(parsed: Parsed, context: CommandContext): Record<string, string> {
+  const { action } = parsed;
+  if (action === null) return {};
+
+  const slot: SlotContext = { context, action, values: parsed.values, acting: parsed.acting };
+  const known = knownMints(slot, "mint");
+  const wrong = parsed.roles.flatMap((role) => {
+    if (role.kind !== "unit") return [];
+
+    const step = action.phrase.steps.find((one) => one.kind === "slot" && one.key === role.key);
+    const unit = step?.kind === "slot" ? step.type.unit : null;
+    const mint = unit !== null && "mint" in unit ? unit.mint : null;
+    if (mint === null || resolvedValue(known, role.word) === mint) return [];
+
+    const name = known.find((choice) => choice.value === mint)?.label ?? short(mint);
+    return [[role.key, `the amount is in ${name}, not ${role.word}`] as const];
+  });
+
+  return Object.fromEntries(wrong);
+}
+
 /// The wallet reads the quotes and lookups of the top command only, so a nested command has none.
 export function checked(parsed: Parsed, context: CommandContext): Checked {
   const slots = slotChecks(parsed, context);
@@ -328,7 +350,12 @@ export function checked(parsed: Parsed, context: CommandContext): Checked {
   ]);
 
   return {
-    problems: { ...readProblems, ...extras.problems, ...slots.problems },
+    problems: {
+      ...readProblems,
+      ...extras.problems,
+      ...unitProblems(parsed, context),
+      ...slots.problems,
+    },
     missing: [...slots.missing, ...extras.missing],
   };
 }

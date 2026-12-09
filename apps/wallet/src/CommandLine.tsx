@@ -499,6 +499,7 @@ function SignButton(props: { flow: Flow; ready: boolean }) {
 
 const ROLE_UNDERLINE: Record<Role["kind"], string> = {
   verb: "decoration-(--content-muted)",
+  unit: "decoration-(--content-muted)",
   word: "",
   slot: "decoration-(--content-muted)",
   extra: "decoration-(--content-feedback-danger) decoration-wavy",

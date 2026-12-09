@@ -122,10 +122,13 @@ function addressChoices(slot: SlotContext, kind: string | null): Choice[] {
   ];
 }
 
-/// The mint of an amount, once the slot of its mint or a lookup names one.
+/// The mint of an amount: the mint that the interface names, or the one that the slot of its mint or
+/// a lookup names.
 export function amountMint(step: SlotStep, slot: SlotContext): string | undefined {
   const unit = step.type.unit;
   if (unit === null || !("mint" in unit)) return undefined;
+
+  if (isAddress(unit.mint)) return unit.mint;
 
   const input = referencedInput(unit.mint);
   const typed = input === null ? "" : (slot.values[input] ?? "");
