@@ -28,7 +28,7 @@ pub struct RegisterKey {
 }
 
 /// `key` is the public key on the first call, and empty on each later call. `key_hash` is the
-/// SHA-256 of the key, which an owner of the kind records as `BunkerV2.owner`.
+/// SHA-256 of the key, which an owner of the kind records as `BunkerV1.owner`.
 #[derive(AnchorSerialize, AnchorDeserialize, IdlType)]
 pub struct RegisterKeyArgs<'a> {
     pub kind: u8,

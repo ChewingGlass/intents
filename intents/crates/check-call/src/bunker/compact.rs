@@ -6,26 +6,24 @@ use sdp_intents_owner_schemes::OwnerSignature;
 use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::Address;
 
-/// The positions of an execute's accounts: the bunker, the vault, the registry, the wallet lookup,
-/// the owner's key account and the signature buffer. A paid execute then names the payee and the
-/// mint, and a token fee also its source, destination and token program. The check's accounts
-/// follow.
+/// The positions of an execute's accounts: the bunker, the vault, the registry, the owner's key
+/// account and the signature buffer. A paid execute then names the payee and the mint, and a token
+/// fee also its source, destination and token program. The check's accounts follow.
 pub mod execute_accounts {
     pub const BUNKER: usize = 0;
     pub const VAULT: usize = 1;
     pub const REGISTRY: usize = 2;
-    pub const WALLET_LOOKUP: usize = 3;
-    pub const OWNER_KEY: usize = 4;
-    pub const SIGNATURE_BUFFER: usize = 5;
-    pub const PAYMENT_RECIPIENT: usize = 6;
-    pub const PAYMENT_MINT: usize = 7;
-    pub const TOKEN_SOURCE: usize = 8;
-    pub const TOKEN_DESTINATION: usize = 9;
-    pub const TOKEN_PROGRAM: usize = 10;
+    pub const OWNER_KEY: usize = 3;
+    pub const SIGNATURE_BUFFER: usize = 4;
+    pub const PAYMENT_RECIPIENT: usize = 5;
+    pub const PAYMENT_MINT: usize = 6;
+    pub const TOKEN_SOURCE: usize = 7;
+    pub const TOKEN_DESTINATION: usize = 8;
+    pub const TOKEN_PROGRAM: usize = 9;
     /// Where the check's accounts start without a fee, with a SOL fee, and with a token fee.
-    pub const UNPAID_CHECK: usize = 6;
-    pub const SOL_FEE_CHECK: usize = 8;
-    pub const TOKEN_FEE_CHECK: usize = 11;
+    pub const UNPAID_CHECK: usize = 5;
+    pub const SOL_FEE_CHECK: usize = 7;
+    pub const TOKEN_FEE_CHECK: usize = 10;
 }
 
 use execute_accounts::{PAYMENT_MINT, SOL_FEE_CHECK, TOKEN_FEE_CHECK, UNPAID_CHECK};

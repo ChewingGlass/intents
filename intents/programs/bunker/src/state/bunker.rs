@@ -1,9 +1,10 @@
 use anchor_lang::accounts::Slab;
 use anchor_lang::prelude::*;
 use sdp_intents_bunker_text::{
-    BunkerNonces, Lane, ScopeEntry, ScopeMode, SignatureHash, BUNKER_EPOCH_OFFSET, BUNKER_HEADER_LEN,
-    BUNKER_LANES_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, LANES,
-    SCOPE_ENTRY_LEN,
+    BunkerNonces, Lane, MessageAge, ScopeEntry, ScopeMode, SignatureHash, BUNKER_BUMP_OFFSET, BUNKER_EPOCH_OFFSET,
+    BUNKER_HEADER_LEN, BUNKER_LANES_OFFSET, BUNKER_MAXIMUM_AGE_OFFSET, BUNKER_OWNER_KIND_OFFSET, BUNKER_RESERVED_LEN,
+    BUNKER_RESERVED_OFFSET, BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_MODE_OFFSET, BUNKER_VAULT_BUMP_OFFSET,
+    BUNKER_VERSION_OFFSET, LANES, SCOPE_ENTRY_LEN,
 };
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerScheme};
 
@@ -11,7 +12,7 @@ use crate::BunkerError;
 
 pub const BUNKER_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_SEED;
 pub const VAULT_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_VAULT_SEED;
-pub const BUNKER_VERSION: u8 = 2;
+pub const BUNKER_VERSION: u8 = sdp_intents_bunker_text::BUNKER_VERSION;
 /// `owner` is an Ed25519 key. The bunker verifies a text by the kind that it records.
 pub const OWNER_ED25519: u8 = Ed25519::KIND;
 /// `owner` is the SHA-256 of an ML-DSA-44 key. The key's account is at the PDA of
@@ -20,14 +21,34 @@ pub const OWNER_ML_DSA_44: u8 = MlDsa44::KIND;
 pub const OWNER_KEY_SEED: &[u8] = sdp_intents_bunker_text::OWNER_KEY_SEED;
 
 /// A bunker's account: this header, then its scope's entries sorted by key.
-pub type Bunker = Slab<BunkerV2, ScopeEntry>;
+pub type Bunker = Slab<BunkerV1, ScopeEntry>;
+
+/// The longest window of the owner's texts, as the bunker stores it: the seconds of a
+/// [`MessageAge`], little-endian. [`BunkerV1::is_current`] refuses a value outside its bounds.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable, IdlType)]
+pub struct StoredMessageAge {
+    seconds: [u8; 4],
+}
+
+impl From<MessageAge> for StoredMessageAge {
+    fn from(age: MessageAge) -> Self {
+        Self { seconds: age.to_le_bytes() }
+    }
+}
+
+impl StoredMessageAge {
+    pub fn get(self) -> Result<MessageAge> {
+        MessageAge::try_from(u32::from_le_bytes(self.seconds)).map_err(|_| BunkerError::WrongVersion.into())
+    }
+}
 
 /// A bunker, at the PDA of `"bunker"` and its owner. Each text that the owner signs names the
 /// nonce of one lane (`sdp_intents_bunker_text::BunkerNonces`). `scope_mode` is a
 /// `sdp_intents_bunker_text::ScopeMode`.
 #[account]
 #[repr(C)]
-pub struct BunkerV2 {
+pub struct BunkerV1 {
     pub owner: Address,
     pub version: u8,
     pub owner_kind: u8,
@@ -36,35 +57,40 @@ pub struct BunkerV2 {
     pub bump: u8,
     pub vault_bump: u8,
     pub scope_mode: u8,
-    pub reserved: [u8; 3],
+    pub max_message_age: StoredMessageAge,
+    pub reserved: [u8; BUNKER_RESERVED_LEN],
 }
 
 const _: () = {
-    assert!(core::mem::size_of::<BunkerV2>() == BUNKER_HEADER_LEN);
-    assert!(core::mem::align_of::<BunkerV2>() == 1);
-    assert!(core::mem::offset_of!(BunkerV2, owner) == 0);
-    assert!(core::mem::offset_of!(BunkerV2, version) == 32);
-    assert!(core::mem::offset_of!(BunkerV2, owner_kind) == BUNKER_OWNER_KIND_OFFSET);
-    assert!(core::mem::offset_of!(BunkerV2, epoch) == BUNKER_EPOCH_OFFSET);
-    assert!(core::mem::offset_of!(BunkerV2, lanes) == BUNKER_LANES_OFFSET);
-    assert!(core::mem::offset_of!(BunkerV2, bump) == 322);
-    assert!(core::mem::offset_of!(BunkerV2, vault_bump) == 323);
-    assert!(core::mem::offset_of!(BunkerV2, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
-    assert!(core::mem::offset_of!(BunkerV2, reserved) == 325);
+    assert!(core::mem::size_of::<BunkerV1>() == BUNKER_HEADER_LEN);
+    assert!(core::mem::align_of::<BunkerV1>() == 1);
+    assert!(core::mem::size_of::<StoredMessageAge>() == 4);
+    assert!(core::mem::align_of::<StoredMessageAge>() == 1);
+    assert!(core::mem::offset_of!(BunkerV1, owner) == 0);
+    assert!(core::mem::offset_of!(BunkerV1, version) == BUNKER_VERSION_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, owner_kind) == BUNKER_OWNER_KIND_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, epoch) == BUNKER_EPOCH_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, lanes) == BUNKER_LANES_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, bump) == BUNKER_BUMP_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, vault_bump) == BUNKER_VAULT_BUMP_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
+    assert!(core::mem::offset_of!(BunkerV1, reserved) == BUNKER_RESERVED_OFFSET);
     assert!(core::mem::size_of::<ScopeEntry>() == SCOPE_ENTRY_LEN);
     assert!(core::mem::align_of::<ScopeEntry>() == 1);
     assert!(Bunker::space_for(0) == 8 + BUNKER_SCOPE_ENTRIES_OFFSET);
     assert!(Bunker::space_for(2) == 8 + BUNKER_SCOPE_ENTRIES_OFFSET + 2 * SCOPE_ENTRY_LEN);
 };
 
-impl BunkerV2 {
-    /// The only bunker that this program reads: version 2, a known owner kind, a known scope mode,
-    /// and zero reserved bytes.
+impl BunkerV1 {
+    /// The only bunker that this program reads: version 1, a known owner kind, a known scope mode,
+    /// a message age in its bounds, and zero reserved bytes.
     pub fn is_current(&self) -> bool {
         self.version == BUNKER_VERSION
             && OwnerKind::try_from(self.owner_kind).is_ok()
             && ScopeMode::try_from(self.scope_mode).is_ok()
-            && self.reserved == [0; 3]
+            && self.max_message_age.get().is_ok()
+            && self.reserved == [0; BUNKER_RESERVED_LEN]
     }
 
     pub fn nonces(&self) -> BunkerNonces {
@@ -90,7 +116,8 @@ impl BunkerV2 {
         ScopeMode::try_from(self.scope_mode).map_err(|_| BunkerError::WrongVersion.into())
     }
 
-    /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes and an open scope.
+    /// A new bunker of `owner` at `bunker`, with the nonces that `open` writes, an open scope and the
+    /// default message age.
     pub fn opened(
         owner: Address,
         kind: OwnerKind,
@@ -110,7 +137,8 @@ impl BunkerV2 {
             bump,
             vault_bump,
             scope_mode: ScopeMode::Open.get(),
-            reserved: [0; 3],
+            max_message_age: MessageAge::DEFAULT.into(),
+            reserved: [0; BUNKER_RESERVED_LEN],
         }
     }
 }

@@ -12,15 +12,6 @@ use sdp_intents_spec::Address;
 /// The lanes of a bunker, and so the texts that can wait to run at one time.
 pub const LANES: usize = 8;
 
-/// Where `BunkerV2` (`programs/bunker`) holds the owner's kind, the epoch, the lanes and the scope's
-/// mode, and the size of that header, all without its 8-byte discriminator. The program asserts each
-/// one at compile time.
-pub const BUNKER_OWNER_KIND_OFFSET: usize = 33;
-pub const BUNKER_EPOCH_OFFSET: usize = 34;
-pub const BUNKER_LANES_OFFSET: usize = 66;
-pub const BUNKER_SCOPE_MODE_OFFSET: usize = 324;
-pub const BUNKER_HEADER_LEN: usize = 328;
-
 const LANE_NONCE_TAG: &[u8] = b"sdp-bunker/nonce";
 const EPOCH_NONCE_TAG: &[u8] = b"sdp-bunker/epoch-nonce";
 const NEXT_LANE_TAG: &[u8] = b"sdp-bunker/lane";

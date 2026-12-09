@@ -93,12 +93,15 @@ async function sha256(bytes: Uint8Array): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(bytes)));
 }
 
-/// An open bunker of `owner` whose account records `kind`, as `BunkerV2` lays it out.
+/// An open bunker of `owner` whose account records `kind`, as `BunkerV1` lays it out: version 1
+/// and the default message age of 300 seconds.
 async function openBunker(owner: Uint8Array, kind: number) {
-  const data = new Uint8Array(340);
-  data.set((await sha256(utf8("account:BunkerV2"))).subarray(0, 8));
+  const data = new Uint8Array(412);
+  data.set((await sha256(utf8("account:BunkerV1"))).subarray(0, 8));
   data.set(owner, 8);
+  data[40] = 1;
   data[41] = kind;
+  new DataView(data.buffer).setUint32(333, 300, true);
   chain.set((await verifier).bunker(base58(owner)).bunker, { owner: BUNKER_PROGRAM, data });
 }
 

@@ -13,7 +13,6 @@ use crate::{BunkerError, CLUSTER};
 
 pub(crate) struct Execution<'a> {
     pub bunker: &'a mut Bunker,
-    pub wallet_lookup: &'a UncheckedAccount,
     pub owner_key: Option<&'a UncheckedAccount>,
     pub vault_bump: u8,
 }
@@ -51,7 +50,7 @@ impl Execution<'_> {
             vault: &vault_address,
             vault_label: vault_label.as_deref(),
         });
-        let maximum = policy::maximum(self.wallet_lookup.account(), &owner)?;
+        let maximum = self.bunker.max_message_age.get()?;
         let window = policy::window(args.issued_at, inner.expires_at(), maximum)?;
         let fee = payment.map(RelayPayment::terms);
         let suffix = bunker_message_suffix(CLUSTER, &nonce, window, rent.as_ref(), fee.as_ref());

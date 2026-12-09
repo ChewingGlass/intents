@@ -5,10 +5,7 @@ use sdp_intents_planner::Instruction;
 use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator};
 use sdp_intents_spec::{AccountRole, Address};
 
-use super::{
-    addresses, meta, owner_key_account, wallet_lookup_address, BunkerCall, EpochNonce, MessageWindow, OwnerKind,
-    BUNKER_PROGRAM,
-};
+use super::{addresses, meta, owner_key_account, BunkerCall, EpochNonce, MessageWindow, OwnerKind, BUNKER_PROGRAM};
 
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// The bytes before the exemption threshold in the Rent sysvar's data.
@@ -79,7 +76,6 @@ pub fn scope_call(change: &ScopeChange<'_>) -> Result<BunkerCall, String> {
         accounts: vec![
             meta(addresses.bunker, AccountRole::Writable),
             meta(addresses.vault, AccountRole::Writable),
-            meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Readonly),
             meta(SYSTEM_PROGRAM, AccountRole::Readonly),
             owner_key_account(change.owner_kind, change.owner)?,
         ],

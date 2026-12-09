@@ -61,13 +61,7 @@ fn setup_accepts_the_requested_registration_only() {
 #[test]
 fn settings_accept_only_the_requested_change_and_signature() {
     let addresses = bunker::addresses(&OWNER).unwrap();
-    let lookup = bunker::wallet_lookup_address(&addresses.vault).unwrap();
-    let control = [
-        sdp_intents_registry_client::account_discriminator(bunker::BUNKER_ACCOUNT).as_slice(),
-        &OWNER.0,
-        &vec![0; sdp_intents_bunker_text::BUNKER_SCOPE_ENTRIES_OFFSET.saturating_sub(OWNER.0.len())],
-    ]
-    .concat();
+    let control = bunker::BunkerHeaderV1::new(&OWNER, bunker::OwnerKind::Ed25519).account_data(&[]).unwrap();
     let scope = bunker::nonces(&control).unwrap().epoch_nonce();
     let maximum = bunker::MessageAge::try_from(300).unwrap();
     let window = bunker::MessageWindow::new(100, 300, 200, bunker::MessageAge::DEFAULT).unwrap();
@@ -95,7 +89,7 @@ fn settings_accept_only_the_requested_change_and_signature() {
         "expiresAt": 300,
         "signature": bs58::encode(signature).into_string(),
     });
-    let accounts = settings_accounts(&addresses, lookup, control);
+    let accounts = settings_accounts(&addresses, control);
 
     assert_eq!(review(&request, &valid, &accounts)["reviewed"]["signers"], json!([base58(&FEE_PAYER)]));
 
@@ -109,19 +103,12 @@ fn settings_accept_only_the_requested_change_and_signature() {
     assert_eq!(review(&request, &changed, &accounts)["error"]["code"], "signingReview");
 }
 
-fn settings_accounts(
-    addresses: &bunker::BunkerAddresses,
-    lookup: Address,
-    control: Vec<u8>,
-) -> [(Address, Option<Account>); 3] {
-    let policy =
-        [sdp_intents_bunker_text::WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &OWNER.0, &[255], &[0; 6]].concat();
+fn settings_accounts(addresses: &bunker::BunkerAddresses, control: Vec<u8>) -> [(Address, Option<Account>); 2] {
     let clock = from_base58("SysvarC1ock11111111111111111111111111111111").unwrap();
     let sysvar = from_base58("Sysvar1111111111111111111111111111111111111").unwrap();
 
     [
         (addresses.bunker, Some(account(bunker::BUNKER_PROGRAM, control))),
-        (lookup, Some(account(bunker::BUNKER_PROGRAM, policy))),
         (clock, Some(account(sysvar, [[0; 32].as_slice(), &200i64.to_le_bytes()].concat()))),
     ]
 }

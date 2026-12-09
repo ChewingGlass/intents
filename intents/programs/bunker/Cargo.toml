@@ -22,6 +22,8 @@ testnet = []
 
 [dependencies]
 anchor-lang.workspace = true
+# Derives `Pod` for the bunker's stored message age, a field of `BunkerV1`.
+bytemuck.workspace = true
 pinocchio.workspace = true
 sdp-intents-inner-intent = { path = "../../crates/inner-intent" }
 sdp-intents-bunker-text = { path = "../../crates/bunker-text" }
@@ -38,7 +40,6 @@ solana-sha256-hasher.workspace = true
 brine-ed25519 = { version = "=0.10.0", default-features = false, features = ["fast-sha512"] }
 
 [dev-dependencies]
-bytemuck.workspace = true
 solana-clock = { version = "=4.0.0", features = ["wincode"] }
 anchor-v2-testing.workspace = true
 solana-account = "=4.7.0"

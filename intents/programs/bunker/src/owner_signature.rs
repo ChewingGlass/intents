@@ -6,7 +6,7 @@ use sdp_intents_bunker_text::{OwnerKey, SignatureHash};
 use sdp_intents_owner_schemes::ml_dsa_44::PreparedKey;
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerSignature, SchemeError};
 
-use crate::state::BunkerV2;
+use crate::state::BunkerV1;
 use crate::BunkerError;
 
 /// The owner's signature as the instruction args carry it: the owner kind, then the bytes. Only
@@ -42,7 +42,7 @@ pub(crate) enum OwnerIdentity<'a> {
     MlDsa44(&'a PreparedKey),
 }
 
-/// The owner whose signature an instruction verifies: the 32 bytes of `BunkerV2.owner`, and the kind
+/// The owner whose signature an instruction verifies: the 32 bytes of `BunkerV1.owner`, and the kind
 /// whose scheme verifies it.
 pub(crate) struct SigningOwner<'a> {
     pub address: &'a Address,
@@ -51,7 +51,7 @@ pub(crate) struct SigningOwner<'a> {
 
 impl<'a> SigningOwner<'a> {
     /// The owner that `bunker` records.
-    pub fn of(bunker: &'a BunkerV2) -> Result<Self> {
+    pub fn of(bunker: &'a BunkerV1) -> Result<Self> {
         Ok(Self { address: &bunker.owner, kind: bunker.owner_kind()? })
     }
 }
@@ -60,7 +60,7 @@ impl<'a> SigningOwner<'a> {
 /// bunker's owner kind. `owner_key` is the key account that the instruction's `Accounts` struct
 /// derives from the bunker and checks the owner of. An Ed25519 owner has none.
 pub(crate) fn verify(
-    bunker: &BunkerV2,
+    bunker: &BunkerV1,
     owner_key: Option<&UncheckedAccount>,
     form: &SignedForm<'_>,
     signature: &OwnerSignatureArgs<'_>,

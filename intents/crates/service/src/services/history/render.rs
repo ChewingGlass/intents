@@ -233,7 +233,7 @@ pub(super) fn as_signed(
 /// The version accounts and the publishers of every call, which every render and every intent's
 /// JSON reads.
 fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
-    let wallet_lookups = calls.iter().filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.wallet_lookup));
+    let bunkers = calls.iter().filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.bunker));
     let owner_keys = calls
         .iter()
         .filter_map(|page| page.bunker.as_ref().map(|bunker| bunker.owner_key))
@@ -250,7 +250,7 @@ fn documents_and_publishers(calls: &[PageCall<'_>]) -> Vec<Address> {
             ids.into_iter().flat_map(|(kind, id)| [version(kind, &id).address().ok(), Some(id.publisher)])
         })
         .flatten()
-        .chain(wallet_lookups)
+        .chain(bunkers)
         .chain(owner_keys)
         .collect();
 

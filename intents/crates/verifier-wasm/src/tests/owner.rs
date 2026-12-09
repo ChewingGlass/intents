@@ -1,11 +1,10 @@
 use base64::Engine as _;
-use sdp_intents_bunker_text::{BUNKER_SCOPE_ENTRIES_OFFSET, WALLET_LOOKUP_DISCRIMINATOR};
 use sdp_intents_check_call::bunker::{self, BUNKER_PROGRAM};
 use sdp_intents_compiler::{Catalog, CompiledIntent};
 use sdp_intents_planner::{json::from_base58, AccountMeta};
 use sdp_intents_registry_client::{
-    account_discriminator, instruction_discriminator, name_hash, organization_address, scratch_address,
-    IMPLEMENTATION_DISCRIMINATOR, INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
+    instruction_discriminator, name_hash, organization_address, scratch_address, IMPLEMENTATION_DISCRIMINATOR,
+    INTERFACE_DISCRIMINATOR, ORGANIZATION_DISCRIMINATOR, VERSION_DOCUMENT_OFFSET,
 };
 use sdp_intents_spec::{AccountRole, Intent, REGISTRY_PROGRAM};
 use serde_json::Value;
@@ -22,18 +21,9 @@ fn account(owner: Address, data: Vec<u8>) -> Account {
 }
 
 fn control() -> Account {
-    let data = [
-        account_discriminator(bunker::BUNKER_ACCOUNT).as_slice(),
-        &OWNER.0,
-        &vec![0; BUNKER_SCOPE_ENTRIES_OFFSET.saturating_sub(OWNER.0.len())],
-    ]
-    .concat();
+    let header = bunker::BunkerHeaderV1::new(&OWNER, bunker::OwnerKind::Ed25519);
 
-    account(BUNKER_PROGRAM, data)
-}
-
-fn lookup() -> Account {
-    account(BUNKER_PROGRAM, [WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &OWNER.0, &[255], &[0; 6]].concat())
+    account(BUNKER_PROGRAM, header.account_data(&[]).unwrap())
 }
 
 fn clock() -> (Address, Option<Account>) {
@@ -165,7 +155,6 @@ impl Fixture {
     /// then the signature.
     fn signed(owner_signed: &[u8]) -> Self {
         let addresses = bunker::addresses(&OWNER).unwrap();
-        let wallet_lookup = bunker::wallet_lookup_address(&addresses.vault).unwrap();
         let control = control();
         let nonce = bunker::nonces(&control.data).unwrap().lane_nonce(bunker::Lane::L0);
         let requested = transfer(addresses.vault);
@@ -196,13 +185,11 @@ impl Fixture {
             owner_signed,
         ]
         .concat();
-        let instruction =
-            Instruction { program: BUNKER_PROGRAM, accounts: execute_accounts(addresses, wallet_lookup, keys), data };
+        let instruction = Instruction { program: BUNKER_PROGRAM, accounts: execute_accounts(addresses, keys), data };
         let transaction = Transaction { instructions: vec![instruction], ..transaction() };
         let wire = WireMessage::compile(&transaction, Hash::default(), MessageVersion::V1, &[]).unwrap();
         let chain = vec![
             (addresses.bunker, Some(control)),
-            (wallet_lookup, Some(lookup())),
             (versions.interface, Some(version(INTERFACE_DISCRIMINATOR, &compiled.interface.bytes))),
             (versions.implementation, Some(version(IMPLEMENTATION_DISCRIMINATOR, &compiled.implementation.bytes))),
             (organization_address(ORGANIZATION).unwrap(), Some(organization())),
@@ -225,12 +212,11 @@ impl Fixture {
     }
 }
 
-fn execute_accounts(addresses: bunker::BunkerAddresses, lookup: Address, keys: [Address; 8]) -> Vec<AccountMeta> {
+fn execute_accounts(addresses: bunker::BunkerAddresses, keys: [Address; 8]) -> Vec<AccountMeta> {
     let fixed = [
         (addresses.bunker, AccountRole::Writable),
         (addresses.vault, AccountRole::Writable),
         (REGISTRY_PROGRAM, AccountRole::Readonly),
-        (lookup, AccountRole::Readonly),
         (BUNKER_PROGRAM, AccountRole::Readonly),
         (BUNKER_PROGRAM, AccountRole::Readonly),
     ];

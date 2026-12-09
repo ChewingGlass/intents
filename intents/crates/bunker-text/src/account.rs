@@ -1,0 +1,288 @@
+//! A bunker's account (`programs/bunker`): an 8-byte discriminator, the `BunkerV1` header, a `u32`
+//! count, then the scope's entries. The program asserts each offset here at compile time, and every
+//! off-chain reader of a bunker's bytes parses them with [`BunkerAccount::parse`].
+
+use alloc::vec::Vec;
+
+use bytemuck::{Pod, Zeroable};
+use sdp_intents_owner_schemes::OwnerKind;
+use sdp_intents_spec::Address;
+
+use crate::nonce::{BunkerNonces, LANES};
+use crate::policy::MessageAge;
+use crate::scope::{ScopeEntry, ScopeMode, StoredScope};
+
+/// The first 8 bytes of the SHA-256 of `account:BunkerV1`, which Anchor writes before the header.
+pub const BUNKER_DISCRIMINATOR: [u8; 8] = [43, 55, 130, 109, 230, 79, 47, 63];
+pub const BUNKER_VERSION: u8 = 1;
+
+/// Where `BunkerV1` holds each field, and the size of that header, all without the discriminator.
+pub const BUNKER_VERSION_OFFSET: usize = 32;
+pub const BUNKER_OWNER_KIND_OFFSET: usize = 33;
+pub const BUNKER_EPOCH_OFFSET: usize = 34;
+pub const BUNKER_LANES_OFFSET: usize = 66;
+pub const BUNKER_BUMP_OFFSET: usize = 322;
+pub const BUNKER_VAULT_BUMP_OFFSET: usize = 323;
+pub const BUNKER_SCOPE_MODE_OFFSET: usize = 324;
+pub const BUNKER_MAXIMUM_AGE_OFFSET: usize = 325;
+pub const BUNKER_RESERVED_OFFSET: usize = 329;
+/// Room for two more 32-byte keys and seven more bytes. The parser requires each byte to be zero.
+pub const BUNKER_RESERVED_LEN: usize = 71;
+pub const BUNKER_HEADER_LEN: usize = 400;
+
+/// The header of a bunker's account as its bytes hold it. Only [`BunkerAccount::parse`] says that
+/// the values are ones that version 1 defines.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Pod, Zeroable)]
+pub struct BunkerHeaderV1 {
+    pub owner: [u8; 32],
+    pub version: u8,
+    pub owner_kind: u8,
+    pub epoch: [u8; 32],
+    pub lanes: [[u8; 32]; LANES],
+    pub bump: u8,
+    pub vault_bump: u8,
+    pub scope_mode: u8,
+    /// The seconds of a [`MessageAge`], little-endian.
+    pub max_message_age: [u8; 4],
+    pub reserved: [u8; BUNKER_RESERVED_LEN],
+}
+
+const _: () = {
+    assert!(core::mem::size_of::<BunkerHeaderV1>() == BUNKER_HEADER_LEN);
+    assert!(core::mem::align_of::<BunkerHeaderV1>() == 1);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, owner) == 0);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, version) == BUNKER_VERSION_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, owner_kind) == BUNKER_OWNER_KIND_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, epoch) == BUNKER_EPOCH_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, lanes) == BUNKER_LANES_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, bump) == BUNKER_BUMP_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, vault_bump) == BUNKER_VAULT_BUMP_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, scope_mode) == BUNKER_SCOPE_MODE_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, max_message_age) == BUNKER_MAXIMUM_AGE_OFFSET);
+    assert!(core::mem::offset_of!(BunkerHeaderV1, reserved) == BUNKER_RESERVED_OFFSET);
+    assert!(BUNKER_RESERVED_OFFSET + BUNKER_RESERVED_LEN == BUNKER_HEADER_LEN);
+    assert!(BUNKER_RESERVED_LEN >= 64);
+};
+
+impl BunkerHeaderV1 {
+    /// A version 1 header of `owner` with zero nonces and bumps, an open scope and the default
+    /// message age.
+    pub fn new(owner: &Address, owner_kind: OwnerKind) -> Self {
+        Self {
+            owner: owner.0,
+            version: BUNKER_VERSION,
+            owner_kind: owner_kind.get(),
+            scope_mode: ScopeMode::Open.get(),
+            max_message_age: MessageAge::DEFAULT.to_le_bytes(),
+            ..Zeroable::zeroed()
+        }
+    }
+
+    /// The account's data with this header and `entries`: the discriminator, the header, the count
+    /// and the entries.
+    pub fn account_data(&self, entries: &[ScopeEntry]) -> Option<Vec<u8>> {
+        let count = u32::try_from(entries.len()).ok()?.to_le_bytes();
+
+        Some([&BUNKER_DISCRIMINATOR, bytemuck::bytes_of(self), &count, bytemuck::cast_slice(entries)].concat())
+    }
+}
+
+/// Why bytes are not a bunker's account.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BunkerAccountError {
+    /// Another discriminator, such as that of `BunkerV2`, or too few bytes for the header.
+    NotABunker,
+    /// A version, owner kind, scope mode or message age that version 1 does not define, or a
+    /// reserved byte that is not zero.
+    BadHeader,
+    /// A length that does not hold exactly the scope's count of entries.
+    BadLength,
+}
+
+/// A bunker's account that [`BunkerAccount::parse`] checked. It holds references into the bytes.
+#[derive(Clone, Copy, Debug)]
+pub struct BunkerAccount<'a> {
+    header: &'a BunkerHeaderV1,
+    entries: &'a [ScopeEntry],
+    owner_kind: OwnerKind,
+    scope_mode: ScopeMode,
+    maximum: MessageAge,
+}
+
+#[cfg(target_pointer_width = "64")]
+const _: () = assert!(core::mem::size_of::<BunkerAccount<'_>>() == 32);
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(core::mem::size_of::<BunkerAccount<'_>>() == 20);
+
+impl<'a> BunkerAccount<'a> {
+    pub fn parse(data: &'a [u8]) -> Result<Self, BunkerAccountError> {
+        let (discriminator, rest) = data.split_first_chunk::<8>().ok_or(BunkerAccountError::NotABunker)?;
+        let (header, rest) = rest.split_first_chunk::<BUNKER_HEADER_LEN>().ok_or(BunkerAccountError::NotABunker)?;
+        if *discriminator != BUNKER_DISCRIMINATOR {
+            return Err(BunkerAccountError::NotABunker);
+        }
+
+        let header: &BunkerHeaderV1 = bytemuck::try_from_bytes(header).map_err(|_| BunkerAccountError::NotABunker)?;
+        let owner_kind = OwnerKind::try_from(header.owner_kind).map_err(|_| BunkerAccountError::BadHeader)?;
+        let scope_mode = ScopeMode::try_from(header.scope_mode).map_err(|_| BunkerAccountError::BadHeader)?;
+        let maximum = MessageAge::try_from(u32::from_le_bytes(header.max_message_age))
+            .map_err(|_| BunkerAccountError::BadHeader)?;
+        if header.version != BUNKER_VERSION || header.reserved != [0; BUNKER_RESERVED_LEN] {
+            return Err(BunkerAccountError::BadHeader);
+        }
+
+        let (count, entries) = rest.split_first_chunk::<4>().ok_or(BunkerAccountError::BadLength)?;
+        let count = usize::try_from(u32::from_le_bytes(*count)).map_err(|_| BunkerAccountError::BadLength)?;
+        let entries: &[ScopeEntry] = bytemuck::try_cast_slice(entries).map_err(|_| BunkerAccountError::BadLength)?;
+        if entries.len() != count {
+            return Err(BunkerAccountError::BadLength);
+        }
+
+        Ok(Self { header, entries, owner_kind, scope_mode, maximum })
+    }
+
+    pub fn header(&self) -> &'a BunkerHeaderV1 {
+        self.header
+    }
+
+    /// The Ed25519 key, or the SHA-256 of a stored key.
+    pub fn owner(&self) -> Address {
+        Address(self.header.owner)
+    }
+
+    pub fn owner_kind(&self) -> OwnerKind {
+        self.owner_kind
+    }
+
+    pub fn nonces(&self) -> BunkerNonces {
+        BunkerNonces { epoch: self.header.epoch, lanes: self.header.lanes }
+    }
+
+    pub fn maximum(&self) -> MessageAge {
+        self.maximum
+    }
+
+    pub fn scope(&self) -> StoredScope<'a> {
+        StoredScope { mode: self.scope_mode, entries: self.entries }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use alloc::format;
+
+    use proptest::prelude::*;
+
+    use super::*;
+    use crate::scope::SCOPE_NAME_CAPACITY;
+    use crate::{bunker_account_len, LONGEST_MAXIMUM_SECONDS, SHORTEST_MAXIMUM_SECONDS};
+
+    fn header() -> BunkerHeaderV1 {
+        BunkerHeaderV1 {
+            owner: [3; 32],
+            version: BUNKER_VERSION,
+            owner_kind: 1,
+            epoch: [4; 32],
+            lanes: [[5; 32]; LANES],
+            bump: 254,
+            vault_bump: 253,
+            scope_mode: 2,
+            max_message_age: 86_400u32.to_le_bytes(),
+            reserved: [0; BUNKER_RESERVED_LEN],
+        }
+    }
+
+    #[test]
+    fn the_header_after_the_discriminator_names_each_field() {
+        let data = header().account_data(&[]).unwrap();
+        let account = BunkerAccount::parse(&data).unwrap();
+
+        assert_eq!(data.len(), bunker_account_len(0).unwrap());
+        assert_eq!(data.get(8 + BUNKER_OWNER_KIND_OFFSET), Some(&1));
+        assert_eq!(account.owner(), Address([3; 32]));
+        assert_eq!(account.owner_kind(), OwnerKind::MlDsa44);
+        assert_eq!(account.nonces(), BunkerNonces { epoch: [4; 32], lanes: [[5; 32]; LANES] });
+        assert_eq!(account.maximum().seconds(), 86_400);
+        assert_eq!(account.scope().mode, ScopeMode::NarrowOnly);
+    }
+
+    /// Each header value that version 1 does not define refuses, and so does a `BunkerV2` account.
+    #[test]
+    fn a_value_outside_version_3_refuses() {
+        let refused = |change: fn(&mut BunkerHeaderV1)| {
+            let mut changed = header();
+            change(&mut changed);
+            BunkerAccount::parse(&changed.account_data(&[]).unwrap()).err()
+        };
+
+        assert_eq!(refused(|header| header.version = 2), Some(BunkerAccountError::BadHeader));
+        assert_eq!(refused(|header| header.owner_kind = 2), Some(BunkerAccountError::BadHeader));
+        assert_eq!(refused(|header| header.scope_mode = 4), Some(BunkerAccountError::BadHeader));
+        assert_eq!(refused(|header| header.max_message_age = [0; 4]), Some(BunkerAccountError::BadHeader));
+        assert_eq!(refused(|header| header.reserved[70] = 1), Some(BunkerAccountError::BadHeader));
+
+        let mut data = header().account_data(&[]).unwrap();
+        data[..8].copy_from_slice(&[197, 31, 66, 241, 185, 128, 178, 110]);
+        assert_eq!(BunkerAccount::parse(&data).err(), Some(BunkerAccountError::NotABunker));
+    }
+
+    fn entry() -> impl Strategy<Value = ScopeEntry> {
+        (1u8..4, proptest::array::uniform32(any::<u8>()), 0u8..95).prop_map(|(kind, key, name_len)| ScopeEntry {
+            kind,
+            key,
+            name_len,
+            name: [7; SCOPE_NAME_CAPACITY],
+        })
+    }
+
+    fn valid_header() -> impl Strategy<Value = BunkerHeaderV1> {
+        let nonces = (
+            proptest::array::uniform32(any::<u8>()),
+            proptest::array::uniform8(proptest::array::uniform32(any::<u8>())),
+        );
+        let fields = (any::<[u8; 32]>(), 0u8..2, nonces, any::<(u8, u8)>(), 0u8..4);
+
+        (fields, SHORTEST_MAXIMUM_SECONDS..=LONGEST_MAXIMUM_SECONDS).prop_map(
+            |((owner, owner_kind, (epoch, lanes), (bump, vault_bump), scope_mode), seconds)| BunkerHeaderV1 {
+                owner,
+                version: BUNKER_VERSION,
+                owner_kind,
+                epoch,
+                lanes,
+                bump,
+                vault_bump,
+                scope_mode,
+                max_message_age: seconds.to_le_bytes(),
+                reserved: [0; BUNKER_RESERVED_LEN],
+            },
+        )
+    }
+
+    proptest! {
+        #[test]
+        fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..1_200)) {
+            let _ = BunkerAccount::parse(&bytes);
+            let with_discriminator = [&BUNKER_DISCRIMINATOR[..], &bytes].concat();
+            let _ = BunkerAccount::parse(&with_discriminator);
+        }
+
+        /// A valid header and its entries parse back to the same values, and one byte more or less
+        /// refuses.
+        #[test]
+        fn a_valid_account_round_trips(header in valid_header(), entries in proptest::collection::vec(entry(), 0..4)) {
+            let data = header.account_data(&entries).unwrap();
+            let account = BunkerAccount::parse(&data).unwrap();
+
+            prop_assert_eq!(account.header(), &header);
+            prop_assert_eq!(account.scope().entries, entries.as_slice());
+            prop_assert_eq!(account.maximum().seconds(), u32::from_le_bytes(header.max_message_age));
+            prop_assert_eq!(account.owner_kind().get(), header.owner_kind);
+            prop_assert_eq!(Some(data.len()), bunker_account_len(entries.len()));
+            let (_, shorter) = data.split_last().unwrap();
+            prop_assert_eq!(BunkerAccount::parse(shorter).err(), Some(BunkerAccountError::BadLength));
+            let longer = [&data[..], &[0]].concat();
+            prop_assert_eq!(BunkerAccount::parse(&longer).err(), Some(BunkerAccountError::BadLength));
+        }
+    }
+}

@@ -7,12 +7,21 @@ import { fail } from "@/devnet/errors";
 import { accountInfo } from "@/devnet/rpc";
 import { bunkerAddresses } from "@/devnet/verifier";
 
-const HEADER_END = 336;
-const ENTRIES_OFFSET = 340;
-const ENTRY_BYTES = 128;
-const EPOCH_OFFSET = 42;
+/// Where `BunkerV1` (`programs/bunker`) holds each field, after its 8-byte discriminator.
+const VERSION_OFFSET = 40;
 const OWNER_KIND_OFFSET = 41;
-/// The owner kind of an Ed25519 key, as `BunkerV2.owner_kind` records it.
+const EPOCH_OFFSET = 42;
+const SCOPE_MODE_OFFSET = 332;
+const MAXIMUM_AGE_OFFSET = 333;
+const RESERVED_OFFSET = 337;
+const HEADER_END = 408;
+const ENTRIES_OFFSET = 412;
+const ENTRY_BYTES = 128;
+const BUNKER_VERSION = 1;
+/// The bounds of `MessageAge` (`sdp-intents-bunker-text`), in seconds.
+const SHORTEST_MAXIMUM_AGE = 120;
+const LONGEST_MAXIMUM_AGE = 30 * 24 * 60 * 60;
+/// The owner kind of an Ed25519 key, as `BunkerV1.owner_kind` records it.
 export const OWNER_ED25519 = 0;
 const decoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -38,12 +47,18 @@ function malformed(): never {
 }
 
 function parseScope(bytes: Uint8Array): BunkerScope {
-  const mode = SCOPE_MODES[bytes[332] ?? -1];
-  if (mode === undefined || bytes.subarray(333, HEADER_END).some((byte) => byte !== 0))
+  const mode = SCOPE_MODES[bytes[SCOPE_MODE_OFFSET] ?? -1];
+  const maximumAge = dataView(bytes).getUint32(MAXIMUM_AGE_OFFSET, true);
+  if (
+    mode === undefined ||
+    maximumAge < SHORTEST_MAXIMUM_AGE ||
+    maximumAge > LONGEST_MAXIMUM_AGE ||
+    bytes.subarray(RESERVED_OFFSET, HEADER_END).some((byte) => byte !== 0)
+  )
     return malformed();
 
   const count = dataView(bytes).getUint32(HEADER_END, true);
-  if (bytes.length < ENTRIES_OFFSET + count * ENTRY_BYTES) return malformed();
+  if (bytes.length !== ENTRIES_OFFSET + count * ENTRY_BYTES) return malformed();
 
   const entries = Array.from({ length: count }, (_, index) => {
     const start = ENTRIES_OFFSET + index * ENTRY_BYTES;
@@ -78,12 +93,12 @@ export async function readBunkerState(
   if (account?.owner !== BUNKER_PROGRAM || account.data[1] !== "base64") return malformed();
 
   const bytes = fromBase64(account.data[0]);
-  const discriminator = (await hash(utf8("account:BunkerV2"))).subarray(0, 8);
+  const discriminator = (await hash(utf8("account:BunkerV1"))).subarray(0, 8);
   if (
     bytes.length < ENTRIES_OFFSET ||
     !discriminator.every((byte, index) => bytes[index] === byte) ||
     base58(bytes.subarray(8, 40)) !== owner ||
-    bytes[40] !== 2 ||
+    bytes[VERSION_OFFSET] !== BUNKER_VERSION ||
     bytes[OWNER_KIND_OFFSET] !== OWNER_ED25519
   )
     return malformed();

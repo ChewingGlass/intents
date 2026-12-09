@@ -13,7 +13,7 @@ use sdp_intents_spec::registry::ORGANIZATION_SEED;
 
 use crate::owner_signature::{self, OwnerSignatureArgs};
 use crate::scope_check::position;
-use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
 use crate::{policy, BunkerError, CLUSTER};
 
 /// The owner's signed change of the vault's scope. The vault pays the rent of the entries that the
@@ -27,8 +27,6 @@ pub struct Scope {
     // allow-unsigned-write: the vault pays or gets back only the rent that the owner's text names.
     #[account(mut, seeds = [VAULT_SEED, bunker.owner.as_ref()], bump = bunker.vault_bump)]
     pub vault: UncheckedAccount,
-    #[account(seeds = [WALLET_LOOKUP_SEED, vault.address().as_ref()], bump)]
-    pub wallet_lookup: UncheckedAccount,
     pub system_program: Program<System>,
     /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
     /// program in its place.
@@ -91,7 +89,7 @@ impl Scope {
             .and_then(|kept| kept.checked_add(edit.add.len()))
             .ok_or(BunkerError::ScopeEntryConflict)?;
         let rent = ScopeRent::between(rent_for(before)?, rent_for(after)?);
-        let maximum = policy::maximum(self.wallet_lookup.account(), &self.bunker.owner)?;
+        let maximum = self.bunker.max_message_age.get()?;
         let window = policy::window(args.issued_at, args.expires_at, maximum)?;
         let nonce = self.bunker.nonces().epoch_nonce();
         let vault = sdp_intents_spec::Address(self.vault.address().to_bytes());

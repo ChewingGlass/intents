@@ -214,7 +214,7 @@ Operation requests identify the wallet by its vault address:
 ```
 
 Replace the empty intents list with the operation. No owner key or payer addresses are needed for relay execution.
-The service reads the wallet lookup and bunker state to resolve the signing authority.
+The service reads the wallet lookup to find the vault's owner, and the bunker state to resolve the signing authority and its message lifetime.
 It resolves the relay fee payer from its configuration and defaults rent to the vault.
 Without `execution`, `payers.fee` selects the wallet that signs and submits the transaction.
 

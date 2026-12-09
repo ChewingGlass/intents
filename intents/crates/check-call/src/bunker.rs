@@ -13,7 +13,9 @@ mod signed_form;
 pub use cancel::cancel_call;
 pub use scope::{rent_exempt, scope_call, ScopeChange};
 pub use sdp_intents_bunker_text::{
-    bunker_account_len, ScopeEntry, ScopeMode, ScopeRule, StoredScope, WALLET_LOOKUP_DISCRIMINATOR, WALLET_LOOKUP_LEN,
+    bunker_account_len, BunkerAccount, BunkerAccountError, BunkerHeaderV1, ScopeEntry, ScopeMode, ScopeRule,
+    StoredScope, BUNKER_DISCRIMINATOR, BUNKER_RESERVED_LEN, BUNKER_VERSION, WALLET_LOOKUP_DISCRIMINATOR,
+    WALLET_LOOKUP_LEN,
 };
 pub use sdp_intents_bunker_text::{
     BunkerNonces, CancelScope, EpochNonce, Lane, LaneNonce, MessageAge, MessageWindow, RecentSlot, CLOCK_SKEW_SECONDS,
@@ -35,7 +37,7 @@ pub use signature_buffer::{
     SignedTransactions,
 };
 pub use wallet::{
-    bunker_owner, bunker_owner_kind, wallet_lookup_address, wallet_lookup_owner, wallet_maximum, wallet_registration,
+    bunker_maximum, bunker_owner, bunker_owner_kind, wallet_lookup_address, wallet_lookup_owner, wallet_registration,
     wallet_registration_transaction, WALLET_LOOKUP_SEED,
 };
 
@@ -50,13 +52,13 @@ pub use sdp_intents_bunker_text::{bunker_message_suffix, BunkerRent, RelayFee, L
 pub use sdp_intents_owner_schemes::{
     Ed25519, MlDsa44, OwnerKind, OwnerScheme, OwnerSignature, OwnerSignatureBuf, StoredKeyScheme,
 };
-use sdp_intents_registry_client::{account_discriminator, borsh_bytes, instruction_discriminator, labels_address};
+use sdp_intents_registry_client::{borsh_bytes, instruction_discriminator, labels_address};
 use sdp_intents_spec::{AccountRole, Address};
 
 pub use sdp_intents_bunker_text::BUNKER_PROGRAM;
 const SYSTEM_PROGRAM: Address = Address([0; 32]);
 /// The name of the bunker's account type, whose Anchor discriminator starts its data.
-pub const BUNKER_ACCOUNT: &str = "BunkerV2";
+pub const BUNKER_ACCOUNT: &str = "BunkerV1";
 /// `SysvarS1otHashes111111111111111111111111111`, which `open` reads to seed the bunker's epoch.
 const SLOT_HASHES: Address = Address([
     6, 167, 213, 23, 25, 47, 10, 175, 198, 242, 101, 227, 251, 119, 204, 122, 218, 130, 197, 41, 208, 190, 59, 19, 110,
@@ -67,9 +69,6 @@ const SLOT_HASHES: Address = Address([
 pub const OPENED_BOOK_LEN: usize =
     sdp_intents_spec::labels::HEADER_LEN + sdp_intents_spec::labels::KIND_LEN + sdp_intents_spec::labels::ENTRY_LEN;
 
-/// A bunker's account holds an 8-byte discriminator before `BunkerV2`.
-const EPOCH_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_EPOCH_OFFSET;
-const LANES_OFFSET: usize = 8 + sdp_intents_bunker_text::BUNKER_LANES_OFFSET;
 /// Canonical rendering, signature verification, and CPI add to the measured top-level plan cost.
 const EXECUTE_UNITS: u32 = 350_000;
 
@@ -106,15 +105,7 @@ pub fn addresses(owner: &Address) -> Result<BunkerAddresses, String> {
 
 /// The nonces that a bunker's account holds, or `None` when the bytes are not a bunker's.
 pub fn nonces(account_data: &[u8]) -> Option<BunkerNonces> {
-    if account_data.get(..8)? != account_discriminator(BUNKER_ACCOUNT) {
-        return None;
-    }
-
-    let epoch = *account_data.get(EPOCH_OFFSET..)?.first_chunk::<32>()?;
-    let (lanes, _) = account_data.get(LANES_OFFSET..)?.as_chunks::<32>();
-    let lanes = <[[u8; 32]; LANES]>::try_from(lanes.get(..LANES)?).ok()?;
-
-    Some(BunkerNonces { epoch, lanes })
+    BunkerAccount::parse(account_data).ok().map(|account| account.nonces())
 }
 
 /// The bunker's call for a plan: the text that the owner signs, and the instructions that run it.
@@ -285,7 +276,6 @@ fn execute_instruction(
         meta(addresses.bunker, AccountRole::Writable),
         meta(addresses.vault, AccountRole::Writable),
         meta(REGISTRY_PROGRAM, AccountRole::Readonly),
-        meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Readonly),
         owner_key,
         signature_buffer::no_signature_buffer(),
     ];

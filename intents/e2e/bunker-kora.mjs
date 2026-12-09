@@ -20,8 +20,8 @@ const AUTHORIZATION_ERROR = `0x${bunkerIdl.errors.find((error) => error.name ===
 // A paid `execute` holds its discriminator, the fee option and the fee, then the invocation's length.
 const FEE_AT = 9;
 const INVOCATION_AT = 17;
-/// An execute's accounts: the bunker, the vault, the registry, the wallet lookup and the owner's key
-/// account, then the payee and the mint, and for a token fee its three token accounts.
+/// An execute's accounts: the bunker, the vault, the registry, the owner's key account and the
+/// signature buffer, then the payee and the mint, and for a token fee its three token accounts.
 const PAYMENT_AT = 5;
 const PAYMENT_MINT = PAYMENT_AT + 1;
 

@@ -4,8 +4,7 @@ use sdp_intents_spec::{AccountRole, Address};
 
 use super::verify_units;
 use super::{
-    addresses, meta, owner_key_account, wallet_lookup_address, BunkerCall, EpochNonce, MessageAge, MessageWindow,
-    OwnerKind, BUNKER_PROGRAM,
+    addresses, meta, owner_key_account, BunkerCall, EpochNonce, MessageAge, MessageWindow, OwnerKind, BUNKER_PROGRAM,
 };
 
 pub struct Settings<'a> {
@@ -31,7 +30,6 @@ pub fn settings_call(settings: &Settings<'_>) -> Result<BunkerCall, String> {
         accounts: vec![
             meta(addresses.bunker, AccountRole::Writable),
             meta(addresses.vault, AccountRole::Readonly),
-            meta(wallet_lookup_address(&addresses.vault)?, AccountRole::Writable),
             owner_key_account(settings.owner_kind, settings.owner)?,
         ],
         data: [

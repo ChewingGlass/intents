@@ -72,7 +72,7 @@ async fn submit(
     match execution {
         Execution::Relay { .. } => {
             let addresses = bunker::addresses(owner.address()).map_err(invalid)?;
-            let written = vec![addresses.bunker, bunker::wallet_lookup_address(&addresses.vault).map_err(invalid)?];
+            let written = vec![addresses.bunker];
             let signature = crate::kora::submit_owner_call(service, &signed.message, call, &signature, written).await?;
 
             Ok(json!({ "kind": "done", "signature": signature, "transaction": null }))

@@ -17,18 +17,22 @@ pub const CLOCK_SKEW_SECONDS: u64 = 30;
 pub const WALLET_LOOKUP_LEN: usize = 48;
 pub const WALLET_LOOKUP_DISCRIMINATOR: [u8; 8] = [125, 129, 197, 58, 215, 43, 36, 153];
 
+/// The longest time from a text's start to its end, from [`SHORTEST_MAXIMUM_SECONDS`] to
+/// [`LONGEST_MAXIMUM_SECONDS`]. A bunker's account holds the owner's choice.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MessageAge(NonZeroU32);
 
 impl MessageAge {
     pub const DEFAULT: Self = Self(NonZeroU32::MIN.saturating_add(299));
+    pub const LONGEST: Self = Self(NonZeroU32::MIN.saturating_add(LONGEST_MAXIMUM_SECONDS - 1));
 
     pub const fn seconds(self) -> u32 {
         self.0.get()
     }
 
-    pub fn stored(value: u32) -> Self {
-        NonZeroU32::new(value).map(Self).unwrap_or(Self::DEFAULT)
+    /// The seconds as a bunker's account stores them.
+    pub const fn to_le_bytes(self) -> [u8; 4] {
+        self.0.get().to_le_bytes()
     }
 }
 
@@ -188,41 +192,35 @@ pub fn bunker_open_text(cluster: &str, bunker: &Address, vault: &Address) -> Str
     format!("open bunker {} with vault {}\n\nNetwork: {}", base58(bunker), base58(vault), network_name(cluster))
 }
 
-pub struct WalletPolicy<'a> {
+/// A vault's wallet lookup (`programs/bunker`, `WalletLookupV1`): the owner of the bunker whose
+/// vault derives it. The service reads it to find a vault's owner.
+pub struct WalletLookup<'a> {
     owner: &'a [u8; 32],
-    maximum: MessageAge,
 }
 
-impl<'a> WalletPolicy<'a> {
+impl<'a> WalletLookup<'a> {
+    /// The discriminator, version 1, the owner, the bump, then six reserved bytes that must be zero.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         if bytes.len() != WALLET_LOOKUP_LEN
             || bytes.get(..8) != Some(&WALLET_LOOKUP_DISCRIMINATOR)
             || bytes.get(8) != Some(&1)
-            || bytes.get(46..) != Some(&[0; 2])
+            || bytes.get(42..) != Some(&[0; 6])
         {
             return Err(SpecError::UnsupportedVersion);
         }
 
         let owner = bytes.get(9..41).and_then(|bytes| bytes.first_chunk::<32>()).ok_or(SpecError::Truncated)?;
-        let age = bytes.get(42..46).and_then(|bytes| bytes.first_chunk::<4>()).ok_or(SpecError::Truncated)?;
 
-        Ok(Self { owner, maximum: MessageAge::stored(u32::from_le_bytes(*age)) })
+        Ok(Self { owner })
     }
 
     pub fn owner(&self) -> Address {
         Address(*self.owner)
     }
-
-    pub fn maximum(&self) -> MessageAge {
-        self.maximum
-    }
 }
 
-#[cfg(target_pointer_width = "64")]
-const _: () = assert!(core::mem::size_of::<WalletPolicy<'_>>() == 16);
-#[cfg(target_pointer_width = "32")]
-const _: () = assert!(core::mem::size_of::<WalletPolicy<'_>>() == 8);
-const _: () = assert!(core::mem::align_of::<WalletPolicy<'_>>() == core::mem::align_of::<usize>());
+const _: () = assert!(core::mem::size_of::<WalletLookup<'_>>() == core::mem::size_of::<usize>());
+const _: () = assert!(core::mem::align_of::<WalletLookup<'_>>() == core::mem::align_of::<usize>());
 
 #[cfg(test)]
 mod tests {
@@ -289,13 +287,19 @@ mod tests {
     }
 
     #[test]
-    fn a_zero_maximum_age_reads_as_the_default() {
+    fn the_lookup_names_its_owner_and_requires_zero_reserved_bytes() {
         let mut bytes = [WALLET_LOOKUP_DISCRIMINATOR.as_slice(), &[1], &[7; 32], &[255], &[0; 6]].concat();
-        assert_eq!(WalletPolicy::parse(&bytes).unwrap().maximum(), MessageAge::DEFAULT);
+        assert_eq!(WalletLookup::parse(&bytes).unwrap().owner(), Address([7; 32]));
         bytes[42..46].copy_from_slice(&86_400u32.to_le_bytes());
-        assert_eq!(WalletPolicy::parse(&bytes).unwrap().maximum().seconds(), 86_400);
-        assert_eq!(WalletPolicy::parse(&bytes).unwrap().owner(), Address([7; 32]));
-        bytes[46] = 1;
-        assert!(WalletPolicy::parse(&bytes).is_err());
+        assert!(WalletLookup::parse(&bytes).is_err());
+        bytes[42..46].copy_from_slice(&[0; 4]);
+        bytes[47] = 1;
+        assert!(WalletLookup::parse(&bytes).is_err());
+    }
+
+    #[test]
+    fn the_longest_age_is_the_bound() {
+        assert_eq!(MessageAge::LONGEST, MessageAge::try_from(LONGEST_MAXIMUM_SECONDS).unwrap());
+        assert_eq!(MessageAge::DEFAULT.to_le_bytes(), 300u32.to_le_bytes());
     }
 }

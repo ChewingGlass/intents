@@ -49,7 +49,7 @@ pub async fn of(service: &Service, owner: &str) -> Result<Value, ServiceError> {
         "bunker": base58(&addresses.bunker),
         "vault": base58(&addresses.vault),
         "book": base58(&sdp_intents_registry_client::labels_address(&addresses.vault, "").map_err(|error| refused(error.to_string()))?),
-        "maxMessageAgeSeconds": lookup.as_ref().map(|lookup| bunker::wallet_maximum(&lookup.data).ok_or_else(|| refused("the wallet policy is invalid"))).transpose()?.unwrap_or(bunker::MessageAge::DEFAULT).seconds(),
+        "maxMessageAgeSeconds": account.as_ref().map(|account| bunker::bunker_maximum(&account.data).ok_or_else(|| refused("the bunker's message lifetime is invalid"))).transpose()?.unwrap_or(bunker::MessageAge::DEFAULT).seconds(),
         "opened": account.is_some(),
         "lanes": lanes,
         "epochNonce": nonces.map(|nonces| nonces.epoch_nonce().text()),

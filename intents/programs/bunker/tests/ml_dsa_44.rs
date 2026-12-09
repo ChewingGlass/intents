@@ -241,7 +241,6 @@ impl Bunker {
         let accounts = vec![
             AccountMeta::new(self.pda(BUNKER_SEED), false),
             AccountMeta::new_readonly(self.pda(VAULT_SEED), false),
-            AccountMeta::new(self.lookup(), false),
             self.key_meta(),
         ];
 
@@ -269,7 +268,6 @@ impl Bunker {
         let accounts = vec![
             AccountMeta::new(self.pda(BUNKER_SEED), false),
             AccountMeta::new(self.pda(VAULT_SEED), false),
-            AccountMeta::new_readonly(self.lookup(), false),
             AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
             self.key_meta(),
         ];
@@ -372,9 +370,9 @@ fn a_signed_configuration_changes_the_lifetime() -> Tested {
     let configure = bunker.configure()?;
     bunker.send(std::slice::from_ref(&configure)).map_err(debug)?;
 
-    let lookup = bunker.svm.get_account(&bunker.lookup()).ok_or("no lookup")?;
-    let policy = sdp_intents_bunker_text::WalletPolicy::parse(&lookup.data).map_err(debug)?;
-    assert_eq!(policy.maximum().seconds(), 86_400);
+    let account = bunker.svm.get_account(&bunker.pda(BUNKER_SEED)).ok_or("no bunker")?;
+    let stored = sdp_intents_bunker_text::BunkerAccount::parse(&account.data).map_err(debug)?;
+    assert_eq!(stored.maximum().seconds(), 86_400);
     assert_ne!(bunker.nonces()?.epoch, before.epoch);
     assert_eq!(bunker.send(&[configure]).err(), Some(Some(WRONG_SIGNATURE)));
 

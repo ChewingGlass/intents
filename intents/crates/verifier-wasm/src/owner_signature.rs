@@ -16,8 +16,9 @@
 use std::fmt;
 
 use base64::Engine as _;
+use sdp_intents_bunker_text::BUNKER_OWNER_KIND_OFFSET;
 use sdp_intents_check_call::bunker::{
-    addresses, bunker_owner, bunker_owner_kind, owner_key_address, stored_public_key, BUNKER_PROGRAM,
+    addresses, owner_key_address, stored_public_key, BunkerAccount, BunkerAccountError, BUNKER_PROGRAM,
 };
 use sdp_intents_owner_schemes::ml_dsa_44::PreparedKeyBuf;
 use sdp_intents_owner_schemes::{Ed25519, MlDsa44, OwnerKind, OwnerSignature};
@@ -153,11 +154,18 @@ impl OwnerAccounts {
             });
         };
 
-        if bunker.owner != BUNKER_PROGRAM || bunker_owner(&bunker.data) != Some(*identity) {
-            return Err(Refusal::WrongAccount("the bunker account is not the identity's bunker"));
+        let not_the_bunker = Refusal::WrongAccount("the bunker account is not the identity's bunker");
+        if bunker.owner != BUNKER_PROGRAM {
+            return Err(not_the_bunker);
         }
 
-        bunker_owner_kind(&bunker.data).ok_or(Refusal::UnknownKind)
+        match BunkerAccount::parse(&bunker.data) {
+            Ok(account) if account.owner() == *identity => Ok(account.owner_kind()),
+            Err(BunkerAccountError::BadHeader) if names_an_unknown_kind(&bunker.data, identity) => {
+                Err(Refusal::UnknownKind)
+            }
+            Ok(_) | Err(_) => Err(not_the_bunker),
+        }
     }
 
     fn stored_key<'i>(&self, input: &'i Input, identity: &Address) -> Result<&'i [u8], Refusal> {
@@ -176,13 +184,21 @@ impl OwnerAccounts {
     }
 }
 
+/// Whether `data` is the identity's bunker with an owner kind that this crate does not know, such as
+/// one that a later program adds.
+fn names_an_unknown_kind(data: &[u8], identity: &Address) -> bool {
+    let owner = data.get(8..40);
+    let kind = data.get(8 + BUNKER_OWNER_KIND_OFFSET).copied();
+
+    owner == Some(identity.0.as_slice()) && kind.is_some_and(|kind| OwnerKind::try_from(kind).is_err())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sdp_intents_check_call::bunker::{OwnerKeyHeaderV1, BUNKER_ACCOUNT};
+    use sdp_intents_check_call::bunker::{BunkerHeaderV1, OwnerKeyHeaderV1};
     use sdp_intents_owner_schemes::OwnerScheme as _;
     use sdp_intents_planner::Account;
-    use sdp_intents_registry_client::account_discriminator;
 
     /// RFC 8032, section 7.1, test 2: the one-byte message `0x72`.
     const KEY: [u8; 32] = [
@@ -230,12 +246,9 @@ mod tests {
     }
 
     fn bunker_account(identity: &Address, kind: u8) -> Account {
-        let mut data = vec![0; sdp_intents_bunker_text::bunker_account_len(0).unwrap()];
-        data[..8].copy_from_slice(&account_discriminator(BUNKER_ACCOUNT));
-        data[8..40].copy_from_slice(&identity.0);
-        data[8 + 33] = kind;
+        let header = BunkerHeaderV1 { owner_kind: kind, ..BunkerHeaderV1::new(identity, OwnerKind::Ed25519) };
 
-        Account { owner: BUNKER_PROGRAM, lamports: 1, data }
+        Account { owner: BUNKER_PROGRAM, lamports: 1, data: header.account_data(&[]).unwrap() }
     }
 
     /// The accounts of `identity` as the chain holds them: the bunker when it is open, and the

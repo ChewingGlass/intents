@@ -38,3 +38,21 @@ fn a_bunker_executes_a_transaction_that_its_owner_read() {
     send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
     assert_eq!(lamports(&setup.svm, &setup.to), SOL);
 }
+
+/// The bunker holds the message age, so a vault that never registered its wallet lookup executes.
+#[test]
+fn a_bunker_without_a_wallet_lookup_executes() {
+    let owner = Keypair::new();
+    let (mut setup, relayer) = bunker_setup(&owner, EXECUTE).unwrap();
+    let addresses = bunker_call::addresses(&spec_address(&owner.pubkey())).unwrap();
+    let lookup = solana(&bunker_call::wallet_lookup_address(&addresses.vault).unwrap());
+    setup.svm.set_account(lookup, solana_account::Account::default()).unwrap();
+    assert!(setup.svm.get_account(&lookup).is_none_or(|account| account.data.is_empty()));
+
+    approve_as_proposer(&mut setup).unwrap();
+    let plan = vote_plan(&setup, Vote::Execute, TRANSACTION_INDEX, &relayer.pubkey()).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(lamports(&setup.svm, &setup.to), SOL);
+}

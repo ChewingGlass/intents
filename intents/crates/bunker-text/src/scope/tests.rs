@@ -1,5 +1,4 @@
 use alloc::string::ToString;
-use alloc::vec;
 use alloc::vec::Vec;
 
 use proptest::prelude::*;
@@ -173,16 +172,17 @@ fn the_rent_change_has_a_direction() {
     assert_eq!(ScopeRent::between(10, 10), ScopeRent::Unchanged);
     assert_eq!(ScopeRent::between(10, 15), ScopeRent::Charge(5));
     assert_eq!(ScopeRent::between(15, 10), ScopeRent::Refund(5));
-    assert_eq!(bunker_account_len(0), Some(340));
+    assert_eq!(bunker_account_len(0), Some(412));
 }
 
 #[test]
 fn a_stored_scope_reads_the_mode_and_the_entries() {
     let entry = ScopeEntry::new(&ScopeRule::parse("org:ore.com").unwrap(), &PUBLISHER).unwrap();
-    let mut data = vec![0; 8 + BUNKER_HEADER_LEN];
-    data[8 + crate::BUNKER_SCOPE_MODE_OFFSET] = 2;
-    data.extend_from_slice(&1u32.to_le_bytes());
-    data.extend_from_slice(bytemuck::bytes_of(&entry));
+    let header = crate::BunkerHeaderV1 {
+        scope_mode: 2,
+        ..crate::BunkerHeaderV1::new(&Address([0; 32]), sdp_intents_owner_schemes::OwnerKind::Ed25519)
+    };
+    let mut data = header.account_data(&[entry]).unwrap();
 
     let scope = StoredScope::parse(&data).unwrap();
     assert_eq!(scope.mode, ScopeMode::NarrowOnly);

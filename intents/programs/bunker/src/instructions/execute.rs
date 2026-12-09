@@ -4,7 +4,7 @@ use sdp_intents_inner_intent::REGISTRY;
 use crate::execution::Execution;
 use crate::fee::RelayPayment;
 use crate::signature_source::{self, OwnerSignatureSource};
-use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED, WALLET_LOOKUP_SEED};
+use crate::state::{Bunker, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
 use crate::BunkerError;
 
 /// Runs the intent that the owner signed. With a relay fee, the payment's accounts (`crate::fee`)
@@ -19,8 +19,6 @@ pub struct Execute {
     pub vault: UncheckedAccount,
     #[account(address = REGISTRY @ BunkerError::WrongAccount)]
     pub registry: UncheckedAccount,
-    #[account(seeds = [WALLET_LOOKUP_SEED, vault.address().as_ref()], bump)]
-    pub wallet_lookup: UncheckedAccount,
     /// The owner's key account, for a kind that stores its key. An Ed25519 owner passes the bunker
     /// program in its place.
     #[account(seeds = [OWNER_KEY_SEED, core::slice::from_ref(&bunker.owner_kind), bunker.owner.as_ref()], bump,
@@ -70,7 +68,6 @@ impl Execute {
 
         let mut execution = Execution {
             bunker: &mut accounts.bunker,
-            wallet_lookup: &accounts.wallet_lookup,
             owner_key: accounts.owner_key.as_ref(),
             vault_bump: ctx.bumps.vault,
         };

@@ -11,7 +11,7 @@ use sdp_intents_spec::Address as SpecAddress;
 use sdp_intents_spec::LABEL_BUNKER_VAULT;
 
 use crate::owner_signature::{self, OwnerSignatureArgs, SigningOwner};
-use crate::state::{Bunker, BunkerV2, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
+use crate::state::{Bunker, BunkerV1, BUNKER_SEED, OWNER_KEY_SEED, VAULT_SEED};
 use crate::{BunkerError, CLUSTER};
 
 /// Opens the bunker of an owner that signed the open text (`bunker_open_text`). Each kind shares the
@@ -68,7 +68,7 @@ impl Open {
 
         let address = *ctx.accounts.bunker.address();
         *ctx.accounts.bunker =
-            BunkerV2::opened(args.owner, kind, &address, &slot_hash, ctx.bumps.bunker, ctx.bumps.vault);
+            BunkerV1::opened(args.owner, kind, &address, &slot_hash, ctx.bumps.bunker, ctx.bumps.vault);
 
         ctx.accounts.label_vault(&args.owner, ctx.bumps.bunker)
     }

@@ -18,7 +18,8 @@ use sdp_intents_render::{base58, network_name, with_decimals};
 use sdp_intents_spec::wire::DocumentIdV1;
 use sdp_intents_spec::{is_id_part, Address};
 
-use crate::nonce::{EpochNonce, BUNKER_HEADER_LEN};
+use crate::account::{BunkerAccount, BUNKER_HEADER_LEN};
+use crate::nonce::EpochNonce;
 use crate::policy::MessageWindow;
 
 /// The domain of every scope key. A key hashes it, the kind, the organization's account, the
@@ -347,16 +348,10 @@ pub struct StoredScope<'a> {
 }
 
 impl<'a> StoredScope<'a> {
-    /// `data` holds the 8-byte discriminator, the header, the count and the entries.
+    /// The scope of a bunker's account data, or `None` for data that [`BunkerAccount::parse`]
+    /// refuses.
     pub fn parse(data: &'a [u8]) -> Option<Self> {
-        let header = data.get(8..)?;
-        let mode = ScopeMode::try_from(*header.get(crate::nonce::BUNKER_SCOPE_MODE_OFFSET)?).ok()?;
-        let count = header.get(BUNKER_SCOPE_LEN_OFFSET..)?.first_chunk::<4>()?;
-        let count = usize::try_from(u32::from_le_bytes(*count)).ok()?;
-        let end = count.checked_mul(SCOPE_ENTRY_LEN)?.checked_add(BUNKER_SCOPE_ENTRIES_OFFSET)?;
-        let entries = bytemuck::try_cast_slice(header.get(BUNKER_SCOPE_ENTRIES_OFFSET..end)?).ok()?;
-
-        Some(Self { mode, entries })
+        BunkerAccount::parse(data).ok().map(|account| account.scope())
     }
 }
 

@@ -2,7 +2,7 @@ use base64::Engine as _;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerNonces, BunkerRent, Lane, LaneNonce, RelayFee};
 use sdp_intents_bunker_wire::{Invocation, VersionIds};
 use sdp_intents_check_call::bunker::{
-    compact_payload, owner_key_account, wallet_lookup_address, RelayedCall, RelayedSignature, TextSignature,
+    compact_payload, owner_key_account, RelayedCall, RelayedSignature, TextSignature,
 };
 use sdp_intents_compiler::Catalog;
 use sdp_intents_engine::{Payers, Recipe};
@@ -140,12 +140,12 @@ impl Draft {
         nonces: &BunkerNonces,
     ) -> Result<Self, String> {
         let accounts: Vec<Address> = execute.accounts.iter().map(|account| account.address).collect();
-        let [_, _, registry, lookup, owner_key, ..] = accounts.as_slice() else {
+        let [_, _, registry, owner_key, ..] = accounts.as_slice() else {
             return Err("the execute has too few accounts".to_owned());
         };
 
-        if *registry != REGISTRY_PROGRAM || *lookup != wallet_lookup_address(&state.addresses.vault)? {
-            return Err("the execute uses another registry or wallet lookup".to_owned());
+        if *registry != REGISTRY_PROGRAM {
+            return Err("the execute uses another registry".to_owned());
         }
 
         if *owner_key != owner_key_account(state.owner_kind()?, &state.owner)?.address {

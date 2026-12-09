@@ -16,9 +16,9 @@ const NEW_BOOK_LEN: usize = HEADER_LEN + KIND_LEN + ENTRY_LEN;
 pub const BUNKER_PROGRAM: Address = Address::new_from_array(sdp_intents_bunker_text::BUNKER_PROGRAM.0);
 
 /// Labels a bunker's vault [`sdp_intents_spec::labels::OWN_LABEL`] in the vault's own book, which it
-/// creates when it is missing. The bunker's `open` calls it, so only the bunker PDA of `owner` signs.
-/// Anyone can open a bunker for any owner, so the data holds only the owner: no caller chooses the
-/// label or the address.
+/// creates when it is missing. The bunker's `open` calls it after it verifies the owner's signature
+/// of the open text, so only the bunker PDA of `owner` signs. The data holds only the owner, so no
+/// caller chooses the label or the address.
 #[derive(Accounts)]
 // Anchor's exit hook binds the argument and does not read it. The underscore keeps that from a
 // warning.

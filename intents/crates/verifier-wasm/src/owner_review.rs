@@ -1,5 +1,5 @@
 use sdp_intents_bunker_text::offchain::hardware_wallet_shows;
-use sdp_intents_bunker_text::{CancelScope, MessageWindow, ScopeMode, ScopeRule, StoredScope, WalletPolicy};
+use sdp_intents_bunker_text::{CancelScope, MessageWindow, ScopeMode, ScopeRule, StoredScope};
 use sdp_intents_check_call::bunker::{self, BunkerAddresses, OwnerKind, ScopeChange, BUNKER_PROGRAM};
 use sdp_intents_planner::{
     json::{base58, from_base58},
@@ -49,9 +49,8 @@ fn review(bytes: &[u8]) -> Result<Review, String> {
     let mut required = vec![state.addresses.bunker];
     match operation {
         "cancel" | "open" => {}
-        "scope" => required.extend([state.lookup()?, sysvar(CLOCK)?, sysvar(RENT)?]),
-        "settings" => required.extend([state.lookup()?, sysvar(CLOCK)?]),
-        "execute" => required.extend([state.lookup()?, sysvar(CLOCK)?]),
+        "scope" => required.extend([sysvar(CLOCK)?, sysvar(RENT)?]),
+        "settings" | "execute" => required.push(sysvar(CLOCK)?),
         _ => return Err("the owner authorization kind is unknown".to_owned()),
     }
 
@@ -102,10 +101,6 @@ pub(crate) struct ReviewState<'a> {
 }
 
 impl ReviewState<'_> {
-    fn lookup(&self) -> Result<Address, String> {
-        bunker::wallet_lookup_address(&self.addresses.vault)
-    }
-
     pub(crate) fn missing(&self, required: impl IntoIterator<Item = Address>) -> Vec<Address> {
         self.input.missing(required)
     }
@@ -129,18 +124,13 @@ impl ReviewState<'_> {
     }
 
     pub(crate) fn window(&self, issued_at: u64, expires_at: u64) -> Result<MessageWindow, String> {
-        let lookup = self.owned(&self.lookup()?, &BUNKER_PROGRAM)?;
-        let policy = WalletPolicy::parse(&lookup.data).map_err(|error| error.to_string())?;
-        if policy.owner() != self.owner {
-            return Err("the wallet lookup belongs to another owner".to_owned());
-        }
-
+        let maximum = bunker::bunker_maximum(self.bunker()?).ok_or("the bunker's message lifetime is invalid")?;
         let clock = self.owned(&sysvar(CLOCK)?, &sysvar(SYSVAR)?)?;
         let timestamp =
             clock.data.get(32..).and_then(|bytes| bytes.first_chunk::<8>()).ok_or("the Clock is invalid")?;
         let now = u64::try_from(i64::from_le_bytes(*timestamp)).map_err(|_| "the Clock time is invalid")?;
 
-        MessageWindow::new(issued_at, expires_at, now, policy.maximum())
+        MessageWindow::new(issued_at, expires_at, now, maximum)
             .map_err(|_| "the authorization is outside the wallet's message lifetime".to_owned())
     }
 }

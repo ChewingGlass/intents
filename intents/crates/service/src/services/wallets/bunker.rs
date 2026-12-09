@@ -89,8 +89,8 @@ pub(super) async fn identity(service: &Service, vault: &str) -> Result<Identity,
 
     let nonces = bunker::nonces(&control.data).ok_or_else(|| refused("the bunker's nonces are invalid"))?;
 
-    let maximum = sdp_intents_client::bunker::wallet_maximum(&lookup.data)
-        .ok_or_else(|| refused("the wallet policy is invalid"))?;
+    let maximum =
+        bunker::bunker_maximum(&control.data).ok_or_else(|| refused("the bunker's message lifetime is invalid"))?;
 
     let kind =
         bunker::bunker_owner_kind(&control.data).ok_or_else(|| refused("the bunker names an unknown owner kind"))?;
@@ -272,20 +272,16 @@ mod tests {
     use super::*;
 
     const OWNER: Address = Address([3; 32]);
-    /// Lane 0's value, after the discriminator and the header's owner, mode and epoch.
-    const LANE_ZERO_OFFSET: usize = 8 + 66;
 
     fn lookup() -> Vec<u8> {
         [account_discriminator("WalletLookupV1").as_slice(), &[1], &OWNER.0, &[255], &[0; 6]].concat()
     }
 
     fn bunker_account(lane_zero: [u8; 32]) -> Vec<u8> {
-        let mut data = vec![0; bunker::bunker_account_len(0).unwrap()];
-        data[..8].copy_from_slice(&account_discriminator(bunker::BUNKER_ACCOUNT));
-        data[8..40].copy_from_slice(&OWNER.0);
-        data[LANE_ZERO_OFFSET..LANE_ZERO_OFFSET + 32].copy_from_slice(&lane_zero);
+        let mut header = bunker::BunkerHeaderV1::new(&OWNER, OwnerKind::Ed25519);
+        header.lanes[0] = lane_zero;
 
-        data
+        header.account_data(&[]).unwrap()
     }
 
     fn answer(accounts: &[Vec<u8>]) -> Value {

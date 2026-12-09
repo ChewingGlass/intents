@@ -511,7 +511,6 @@ mod tests {
             Address([2; 32]),
             Address([3; 32]),
             Address([4; 32]),
-            Address([5; 32]),
             BUNKER_PROGRAM,
             BUNKER_PROGRAM,
             PAYER,
@@ -551,7 +550,8 @@ mod tests {
         let doubled = fee().amount.checked_mul(NonZeroU64::new(2).unwrap()).unwrap();
         let mut buffered = transaction();
         buffered.instructions[0].data = paid_from_buffer(doubled.get());
-        buffered.instructions[0].accounts[5] = AccountMeta { address: buffer, role: AccountRole::Writable };
+        buffered.instructions[0].accounts[bunker::execute_accounts::SIGNATURE_BUFFER] =
+            AccountMeta { address: buffer, role: AccountRole::Writable };
 
         assert!(review(&buffered, 1, PAYER, &fee()).is_err());
         let call = review(&buffered, 2, PAYER, &fee()).unwrap();
@@ -597,11 +597,11 @@ mod tests {
         compact.instructions[0].data = paid(fee().amount.get());
         assert!(reviewed(&compact, &fee()).is_ok());
 
-        compact.instructions[0].accounts[6].address = Address([8; 32]);
+        compact.instructions[0].accounts[bunker::execute_accounts::PAYMENT_RECIPIENT].address = Address([8; 32]);
         assert!(reviewed(&compact, &fee()).is_err());
 
-        compact.instructions[0].accounts[6].address = PAYER;
-        compact.instructions[0].accounts[7].address = Address([8; 32]);
+        compact.instructions[0].accounts[bunker::execute_accounts::PAYMENT_RECIPIENT].address = PAYER;
+        compact.instructions[0].accounts[bunker::execute_accounts::PAYMENT_MINT].address = Address([8; 32]);
         assert!(reviewed(&compact, &fee()).is_err());
     }
 
@@ -632,7 +632,7 @@ mod tests {
     /// The relayer as the check's rent payer or as the source of a transfer in the intent.
     #[test]
     fn refuses_the_relayer_where_the_bunker_takes_no_payer() {
-        for at in [9, 10] {
+        for at in [8, 9] {
             let mut relayed = transaction();
             relayed.instructions[0].accounts.extend([
                 AccountMeta { address: Address([6; 32]), role: AccountRole::WritableSigner },

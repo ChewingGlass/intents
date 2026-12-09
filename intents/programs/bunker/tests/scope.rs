@@ -133,7 +133,6 @@ impl Bunker {
 
     fn scope_instruction(&self, args: bunker::ScopeArgs<'_>) -> Instruction {
         let vault = self.pda(VAULT_SEED);
-        let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
 
         Instruction {
             program_id: bunker::ID,
@@ -141,7 +140,6 @@ impl Bunker {
             accounts: vec![
                 AccountMeta::new(self.pda(BUNKER_SEED), false),
                 AccountMeta::new(vault, false),
-                AccountMeta::new_readonly(lookup, false),
                 AccountMeta::new_readonly(anchor_lang::programs::System::id(), false),
                 support::no_owner_key(),
             ],

@@ -22,10 +22,10 @@ pub(crate) fn review(input: &Input, decoded: &Decoded, request: &Value) -> Resul
 
     let state = ReviewState { input, owner, addresses, cluster: text(request, "cluster")? };
     let lookup = bunker::wallet_lookup_address(&state.addresses.vault)?;
-    let mut required = vec![state.addresses.bunker, lookup];
-    if text(request, "kind")? == "settings" {
-        required.push(crate::owner_review::clock()?);
-    }
+    let required = match text(request, "kind")? {
+        "settings" => vec![state.addresses.bunker, crate::owner_review::clock()?],
+        _ => vec![state.addresses.bunker, lookup],
+    };
 
     let missing = state.missing(required);
     if !missing.is_empty() {

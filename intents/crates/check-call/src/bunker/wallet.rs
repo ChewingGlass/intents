@@ -1,8 +1,11 @@
 use sdp_intents_planner::{Budget, Instruction, Transaction};
-use sdp_intents_registry_client::{account_discriminator, instruction_discriminator};
+use sdp_intents_registry_client::instruction_discriminator;
 use sdp_intents_spec::{AccountRole, Address};
 
-use super::{addresses, meta, open_instruction, verify_units, OwnerKind, SignedOpen, BUNKER_PROGRAM, SYSTEM_PROGRAM};
+use super::{
+    addresses, meta, open_instruction, verify_units, BunkerAccount, OwnerKind, SignedOpen, BUNKER_PROGRAM,
+    SYSTEM_PROGRAM,
+};
 
 pub const WALLET_LOOKUP_SEED: &[u8] = sdp_intents_bunker_text::BUNKER_WALLET_LOOKUP_SEED;
 
@@ -15,12 +18,8 @@ pub fn wallet_lookup_address(vault: &Address) -> Result<Address, String> {
     .ok_or_else(|| "the vault has no wallet lookup address".to_owned())
 }
 
-pub fn wallet_maximum(data: &[u8]) -> Option<super::MessageAge> {
-    sdp_intents_bunker_text::WalletPolicy::parse(data).ok().map(|policy| policy.maximum())
-}
-
 pub fn wallet_lookup_owner(data: &[u8]) -> Option<Address> {
-    sdp_intents_bunker_text::WalletPolicy::parse(data).ok().map(|policy| policy.owner())
+    sdp_intents_bunker_text::WalletLookup::parse(data).ok().map(|lookup| lookup.owner())
 }
 
 /// The program data that a registration loads counts toward its loaded data. The bunker program
@@ -73,32 +72,31 @@ pub fn wallet_registration(
 }
 
 pub fn bunker_owner(data: &[u8]) -> Option<Address> {
-    Some(Address(*bunker_header(data)?.first_chunk::<32>()?))
+    BunkerAccount::parse(data).ok().map(|account| account.owner())
 }
 
 /// The kind of the bunker's owner, or `None` for bytes that are not a bunker's or a kind that this
 /// crate does not know.
 pub fn bunker_owner_kind(data: &[u8]) -> Option<OwnerKind> {
-    let kind = *bunker_header(data)?.get(sdp_intents_bunker_text::BUNKER_OWNER_KIND_OFFSET)?;
-
-    OwnerKind::try_from(kind).ok()
+    BunkerAccount::parse(data).ok().map(|account| account.owner_kind())
 }
 
-/// A bunker account's data after its discriminator.
-fn bunker_header(data: &[u8]) -> Option<&[u8]> {
-    let entries = sdp_intents_bunker_text::StoredScope::parse(data)?.entries.len();
-    if Some(data.len()) != sdp_intents_bunker_text::bunker_account_len(entries)
-        || data.get(..8)? != account_discriminator(super::BUNKER_ACCOUNT)
-    {
-        return None;
-    }
-
-    data.get(8..)
+/// The longest lifetime of the owner's texts, which `configure` sets.
+pub fn bunker_maximum(data: &[u8]) -> Option<super::MessageAge> {
+    BunkerAccount::parse(data).ok().map(|account| account.maximum())
 }
 
 #[cfg(test)]
 mod tests {
+    use sdp_intents_registry_client::account_discriminator;
+
     use super::*;
+
+    #[test]
+    fn the_discriminators_are_the_anchor_names() {
+        assert_eq!(sdp_intents_bunker_text::BUNKER_DISCRIMINATOR, account_discriminator(super::super::BUNKER_ACCOUNT));
+        assert_eq!(sdp_intents_bunker_text::WALLET_LOOKUP_DISCRIMINATOR, account_discriminator("WalletLookupV1"));
+    }
 
     #[test]
     fn the_lookup_binds_its_version_owner_and_reserved_bytes() {
@@ -107,9 +105,9 @@ mod tests {
         let owner = Address([3; 32]);
         let mut data = [account_discriminator("WalletLookupV1").as_slice(), &[1], &owner.0, &[255], &[0; 6]].concat();
         assert_eq!(wallet_lookup_owner(&data), Some(owner));
-        data[46] = 1;
+        data[42] = 1;
         assert_eq!(wallet_lookup_owner(&data), None);
-        data[46] = 0;
+        data[42] = 0;
         data[8] = 2;
         assert_eq!(wallet_lookup_owner(&data), None);
     }
@@ -118,10 +116,10 @@ mod tests {
     #[test]
     fn the_bunker_records_its_owners_kind() {
         let owner = Address([3; 32]);
-        let mut data = vec![0; sdp_intents_bunker_text::bunker_account_len(0).unwrap()];
-        data[..8].copy_from_slice(&account_discriminator(super::super::BUNKER_ACCOUNT));
-        data[8..40].copy_from_slice(&owner.0);
+        let header = super::super::BunkerHeaderV1::new(&owner, OwnerKind::Ed25519);
+        let mut data = header.account_data(&[]).unwrap();
         assert_eq!(bunker_owner(&data), Some(owner));
+        assert_eq!(bunker_maximum(&data), Some(super::super::MessageAge::DEFAULT));
         assert_eq!(bunker_owner_kind(&data), Some(OwnerKind::Ed25519));
 
         data[8 + 33] = 1;

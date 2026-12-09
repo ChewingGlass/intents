@@ -11,7 +11,7 @@ import { checkOwnerSignature } from "@/devnet/verifier";
 
 const OWNER_KINDS = [OWNER_ED25519, OWNER_ML_DSA_44] as const;
 
-/// An `owner_kind` byte of `BunkerV2` that the page knows.
+/// An `owner_kind` byte of `BunkerV1` that the page knows.
 export type OwnerKind = (typeof OWNER_KINDS)[number];
 
 export const OWNER_KIND_NAMES: Record<OwnerKind, string> = {
@@ -26,7 +26,7 @@ export function ownerKind(byte: unknown): OwnerKind | null {
 export interface OwnerSigner {
   wallet: { name: string };
   kind: OwnerKind;
-  /// The 32 bytes in `BunkerV2.owner`: the Ed25519 key, or the SHA-256 hash of an ML-DSA-44 key.
+  /// The 32 bytes in `BunkerV1.owner`: the Ed25519 key, or the SHA-256 hash of an ML-DSA-44 key.
   identity: Uint8Array;
   /// `identity` in base58, which names the owner to the service and seeds its bunker.
   address: string;

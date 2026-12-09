@@ -33,8 +33,8 @@ pub use owner_signature::OwnerSignatureArgs;
 pub use sdp_intents_inner_intent::InnerError;
 pub use signature_source::OwnerSignatureSource;
 pub use state::{
-    Bunker, BunkerV2, WalletLookupV1, BUNKER_SEED, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44, VAULT_SEED,
-    WALLET_LOOKUP_SEED,
+    Bunker, BunkerV1, StoredMessageAge, WalletLookupV1, BUNKER_SEED, OWNER_ED25519, OWNER_KEY_SEED, OWNER_ML_DSA_44,
+    VAULT_SEED, WALLET_LOOKUP_SEED,
 };
 
 declare_id!("BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3");

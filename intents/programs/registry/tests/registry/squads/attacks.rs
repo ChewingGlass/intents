@@ -209,10 +209,6 @@ fn relayed_execute(setup: &Setup, owner: &Keypair, plan: &Plan, pda: &SpecAddres
         AccountMeta { address: addresses.bunker, role: AccountRole::Writable },
         AccountMeta { address: addresses.vault, role: AccountRole::Writable },
         AccountMeta { address: sdp_intents_planner::REGISTRY_PROGRAM, role: AccountRole::Readonly },
-        AccountMeta {
-            address: bunker_call::wallet_lookup_address(&addresses.vault).map_err(failure)?,
-            role: AccountRole::Readonly,
-        },
         AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
         AccountMeta { address: bunker_call::BUNKER_PROGRAM, role: AccountRole::Readonly },
     ];

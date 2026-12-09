@@ -1128,7 +1128,7 @@ with no data, holds the funds, and anyone sends and pays.
    of the relayer, the check's fee payer, and verifies no signature.
 3. The bunker reads the part from the scratch account that it passed to `begin_inner_intent`. It
    adds the suffix and the off-chain message header of the envelope, and verifies the owner's
-   signature over the full text. The scheme comes from `BunkerV2.owner_kind`, never from the
+   signature over the full text. The scheme comes from `BunkerV1.owner_kind`, never from the
    request. The signature is a kind and opaque bytes, and only the module of the kind in
    `sdp-intents-owner-schemes` reads the bytes.
 4. After a blank line, the suffix names the rent that the vault pays when it pays any, a relay's
@@ -1183,7 +1183,7 @@ service checks the signature before it builds the open, and with relay execution
 rent. A page renders the open text itself (the owner review of kind `open`) and signs only when
 the service's text is the same.
 
-**Key account.** An ML-DSA-44 owner's key is too large for `BunkerV2.owner`, which holds its
+**Key account.** An ML-DSA-44 owner's key is too large for `BunkerV1.owner`, which holds its
 SHA-256. `register_key` writes the key and its prepared form to the bunker PDA
 `["owner-key", kind, sha256(key)]`. One instruction can grow an account by 10,240 bytes, so the
 21,864-byte account takes three calls in one transaction. The account's length records the
@@ -1280,8 +1280,8 @@ A bunker request identifies the spending vault, without its owner's key:
 
 `type` selects the wallet resolver. It grants no authority.
 The service reads `WalletLookupV1` at seeds `["wallet", vault]`, owned by the bunker program.
-The lookup stores version 1, the owner, the canonical bump, a four-byte maximum message age, and two zero reserved bytes.
-Its data takes 40 bytes after the eight-byte discriminator.
+The lookup stores version 1, the owner, the canonical bump, and six reserved bytes that must be zero.
+Its data takes 40 bytes after the eight-byte discriminator. No instruction but `register_wallet` touches it, so it is only the index from a vault to its owner.
 `register_wallet` creates the lookup with account constraints that bind the bunker state, owner, and canonical vault.
 Anyone can fund registration. Registration cannot change the authority or move vault funds.
 The service derives the vault and bunker state from the stored owner and checks their relationship.
@@ -1308,14 +1308,13 @@ Without `execution`, the service returns the transaction for `payers.fee` to sig
 That transaction has `checkedBy: "bunker"` as display metadata. The fee payer checks the transaction's relay shape itself.
 Progress uses version 2. Version 1 progress and the former `signer: { bunker: owner }` request are rejected.
 
-**Wallet message lifetime.** `WalletLookupV1` stores `max_message_age_seconds` in four former reserved bytes.
-A stored zero means 300 seconds. Existing 48-byte accounts need no migration or additional rent.
+**Wallet message lifetime.** `BunkerV1.max_message_age` holds the seconds of a `MessageAge`, from 120 to 30 days.
+`open` writes the default of 300 seconds. The bunker refuses an account whose age is outside the bounds.
 The service defaults `options.validForSeconds` to this policy. A caller can request a shorter duration.
-The service refuses a longer request. The program checks the signed duration against live policy at execution.
-The fixed fourth execution account is the canonical wallet lookup, replacing SlotHashes. No additional account is required.
-An absent canonical lookup uses the five-minute default for direct SDK calls.
+The service refuses a longer request. The program checks the signed duration against the bunker's policy at execution.
+`execute`, `scope` and `configure` read the age from the bunker, so they take no wallet lookup.
 
-`configure` takes the new maximum, start time, expiry, and owner signature. It writes only the user's lookup and nonce.
+`configure` takes the new maximum, start time, expiry, and owner signature. It writes only the bunker's age and epoch.
 The text names the full vault address, new duration, cluster, nonce, and validity window.
 The current policy bounds the settings authorization. The program increments the nonce when the setting changes.
 This invalidates all pending messages, including pending settings changes. Replays cannot restore a previous policy.
@@ -1701,10 +1700,12 @@ after the hook's meta list changes (`squads/token2022.rs`).
 A bunker's owner can limit the vault to a list of intents, and lock the list so that it never
 widens again. The vault then acts as a very explicit multisig of one.
 
-**Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV2, ScopeEntry>`. The header is the
-fixed part: the owner, version 2, the owner's kind, the epoch, the eight lanes, two bumps,
-`scope_mode`, and 3 reserved bytes that must be zero. `const` assertions pin each offset and the
-328-byte size. A `u32` count and the entries follow, sorted by key. Each entry is 128 bytes:
+**Layout.** The bunker's account is an Anchor v2 `Slab<BunkerV1, ScopeEntry>`. The header is the
+fixed part: the owner, version 1, the owner's kind, the epoch, the eight lanes, two bumps,
+`scope_mode`, the maximum message age, and 71 reserved bytes that must be zero. `const` assertions
+pin each offset and the 400-byte size, in the program and in `bunker-text/src/account.rs`, whose
+`BunkerAccount::parse` every off-chain reader uses. A `u32` count and the entries follow, sorted by
+key. Each entry is 128 bytes:
 
 ```rust
 #[repr(C)] pub struct ScopeEntry { pub kind: u8, pub key: [u8; 32], pub name_len: u8, pub name: [u8; 94] }

@@ -290,7 +290,6 @@ impl Bunker {
             envelope: signed.envelope,
             signature: ed25519(&signed.signature),
         };
-        let lookup = Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, vault.as_ref()], &bunker::ID).0;
 
         Ok(Instruction {
             program_id: bunker::ID,
@@ -298,7 +297,6 @@ impl Bunker {
             accounts: vec![
                 AccountMeta::new(self.pda(BUNKER_SEED), false),
                 AccountMeta::new_readonly(vault, false),
-                AccountMeta::new(lookup, false),
                 support::no_owner_key(),
             ],
         })
@@ -310,7 +308,6 @@ impl Bunker {
 fn a_configuration_takes_the_text_raw_or_in_an_offchain_message() -> Tested {
     for form in OwnerForm::ALL {
         let mut bunker = Bunker::open()?;
-        bunker.register_wallet(bunker.pda(VAULT_SEED)).map_err(debug)?;
         let instruction = bunker.configuration_in(86400, &bunker.owner, form)?;
 
         assert_eq!(bunker.send(instruction).err(), form.refusal(), "{form:?}");
@@ -322,7 +319,6 @@ fn a_configuration_takes_the_text_raw_or_in_an_offchain_message() -> Tested {
 #[test]
 fn only_the_owner_can_change_the_lifetime() -> Tested {
     let mut bunker = Bunker::open()?;
-    bunker.register_wallet(bunker.pda(VAULT_SEED)).map_err(debug)?;
     let instruction = bunker.configuration(86400, &Keypair::new())?;
     assert_eq!(bunker.send(instruction), Err(Some(6002)));
 
@@ -332,7 +328,6 @@ fn only_the_owner_can_change_the_lifetime() -> Tested {
 #[test]
 fn the_signature_binds_the_new_lifetime() -> Tested {
     let mut bunker = Bunker::open()?;
-    bunker.register_wallet(bunker.pda(VAULT_SEED)).map_err(debug)?;
     let mut instruction = bunker.configuration(86400, &bunker.owner)?;
     instruction.data.get_mut(8..12).ok_or("no lifetime")?.copy_from_slice(&300u32.to_le_bytes());
     assert_eq!(bunker.send(instruction), Err(Some(6002)));
@@ -345,7 +340,6 @@ fn the_signature_binds_the_new_lifetime() -> Tested {
 #[test]
 fn a_lifetime_under_the_floor_is_refused() -> Tested {
     let mut bunker = Bunker::open()?;
-    bunker.register_wallet(bunker.pda(VAULT_SEED)).map_err(debug)?;
     let mut instruction = bunker.configuration(86400, &bunker.owner)?;
     instruction.data.get_mut(8..12).ok_or("no lifetime")?.copy_from_slice(&60u32.to_le_bytes());
     assert_eq!(bunker.send(instruction), Err(Some(6003)));
@@ -353,15 +347,18 @@ fn a_lifetime_under_the_floor_is_refused() -> Tested {
     Ok(())
 }
 
+/// The bunker holds the lifetime, so a vault without a wallet lookup configures it.
 #[test]
-fn a_configuration_updates_the_policy_and_cannot_replay() -> Tested {
+fn a_configuration_updates_the_bunker_and_cannot_replay() -> Tested {
     let mut bunker = Bunker::open()?;
-    bunker.register_wallet(bunker.pda(VAULT_SEED)).map_err(debug)?;
     let instruction = bunker.configuration(86400, &bunker.owner)?;
     bunker.send(instruction.clone()).map_err(debug)?;
-    let lookup = instruction.accounts.get(2).ok_or("no lookup meta")?.pubkey;
-    let account = bunker.svm.get_account(&lookup).ok_or("no lookup")?;
-    assert_eq!(sdp_intents_bunker_text::WalletPolicy::parse(&account.data).map_err(debug)?.maximum().seconds(), 86400);
+    let account = bunker.svm.get_account(&bunker.pda(BUNKER_SEED)).ok_or("no bunker")?;
+    let stored = sdp_intents_bunker_text::BunkerAccount::parse(&account.data).map_err(debug)?;
+    assert_eq!(stored.maximum().seconds(), 86400);
+    let lookup =
+        Address::find_program_address(&[bunker::WALLET_LOOKUP_SEED, bunker.pda(VAULT_SEED).as_ref()], &bunker::ID).0;
+    assert!(bunker.svm.get_account(&lookup).is_none_or(|account| account.data.is_empty()));
     assert_eq!(bunker.send(instruction), Err(Some(6002)));
 
     Ok(())

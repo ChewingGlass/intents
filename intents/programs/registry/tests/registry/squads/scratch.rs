@@ -14,9 +14,9 @@ use solana_account::Account;
 use super::*;
 use crate::intents::spec_address;
 
-/// The bunker's fixed accounts, the owner's key account and the signature buffer, then the check's
-/// fee payer, rent payer, two indexes and two versions come before the scratch account.
-const SCRATCH: usize = 6 + 6;
+/// The bunker's fixed accounts, then the check's fee payer, rent payer, two indexes and two versions
+/// come before the scratch account.
+const SCRATCH: usize = sdp_intents_check_call::bunker::execute_accounts::UNPAID_CHECK + 6;
 
 struct SignedVote {
     setup: Setup,
