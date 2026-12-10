@@ -36,25 +36,21 @@ wire_code! {
         Rent = 5,
         Add = 6,
         Sub = 7,
-        Mul = 8,
-        Div = 9,
-        MulDiv = 10,
-        Equals = 11,
-        Select = 12,
-        And = 13,
-        Or = 14,
-        Ensure = 15,
+        MulDiv = 8,
+        Equals = 9,
+        Select = 10,
+        And = 11,
+        Or = 12,
+        Ensure = 13,
     }
 }
 
-/// An operation on two nodes. `Sub` and `Div` fail rather than wrap or divide by zero. `Equals`,
+/// An operation on two nodes. `Sub` fails rather than wrap. `Equals`,
 /// `And` and `Or` are `1` or `0`, and `And` and `Or` take a value that is not zero as true.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BinaryOp {
     Add,
     Sub,
-    Mul,
-    Div,
     Equals,
     And,
     Or,
@@ -149,13 +145,9 @@ impl ComputeNodeV1 {
             ComputeOp::MulDiv => (ComputeNode::MulDiv { a: first, b: second, divisor: third }, 3),
             ComputeOp::Select => (ComputeNode::Select { condition: first, then: second, otherwise: third }, 3),
             ComputeOp::Ensure => (ComputeNode::Ensure { condition: first, value: second }, 2),
-            ComputeOp::Add
-            | ComputeOp::Sub
-            | ComputeOp::Mul
-            | ComputeOp::Div
-            | ComputeOp::Equals
-            | ComputeOp::And
-            | ComputeOp::Or => (ComputeNode::Binary { op: binary_op(op)?, left: first, right: second }, 2),
+            ComputeOp::Add | ComputeOp::Sub | ComputeOp::Equals | ComputeOp::And | ComputeOp::Or => {
+                (ComputeNode::Binary { op: binary_op(op)?, left: first, right: second }, 2)
+            }
         };
 
         let unused = self.payload.get(used..).unwrap_or_default();
@@ -171,8 +163,6 @@ fn binary_code(op: BinaryOp) -> ComputeOp {
     match op {
         BinaryOp::Add => ComputeOp::Add,
         BinaryOp::Sub => ComputeOp::Sub,
-        BinaryOp::Mul => ComputeOp::Mul,
-        BinaryOp::Div => ComputeOp::Div,
         BinaryOp::Equals => ComputeOp::Equals,
         BinaryOp::And => ComputeOp::And,
         BinaryOp::Or => ComputeOp::Or,
@@ -183,8 +173,6 @@ fn binary_op(op: ComputeOp) -> Result<BinaryOp, SpecError> {
     match op {
         ComputeOp::Add => Ok(BinaryOp::Add),
         ComputeOp::Sub => Ok(BinaryOp::Sub),
-        ComputeOp::Mul => Ok(BinaryOp::Mul),
-        ComputeOp::Div => Ok(BinaryOp::Div),
         ComputeOp::Equals => Ok(BinaryOp::Equals),
         ComputeOp::And => Ok(BinaryOp::And),
         ComputeOp::Or => Ok(BinaryOp::Or),
@@ -345,8 +333,6 @@ mod tests {
             ComputeOp::Rent,
             ComputeOp::Add,
             ComputeOp::Sub,
-            ComputeOp::Mul,
-            ComputeOp::Div,
             ComputeOp::MulDiv,
             ComputeOp::Equals,
             ComputeOp::Select,
@@ -356,7 +342,7 @@ mod tests {
         ]
         .map(u8::from);
 
-        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+        assert_eq!(codes, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     }
 
     #[test]

@@ -9,13 +9,15 @@
 //! | `{ "exists": "{accounts.tokenAccount}" }` | `1` when the account exists, else `0` |
 //! | `{ "len": "{inputs.name}" }` | A string's length |
 //! | `{ "rent": { "bytes": e, "sysvar": "{accounts.rent}" } }` | A rent-exempt minimum |
-//! | `{ "add": [e, …] }`, `{ "mul": [e, …] }` | A sum or a product, left to right |
+//! | `{ "add": [e, …] }` | A sum, left to right |
 //! | `{ "and": [e, …] }`, `{ "or": [e, …] }` | `1` or `0`, left to right |
-//! | `{ "sub" \| "div" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
+//! | `{ "sub" \| "equals": [a, b] }` | One operation |
+//! | `{ "mulDiv": [a, b, c] }` | `a * b / c`, rounded down |
 //! | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
-//!
-//! A field of an account that does not exist fails the read, unless a `select` over `exists` skips it.
 //! | `{ "ensure": [condition, value] }` | `value` when the condition is not zero, else the read fails |
+//!
+//! A product is `{ "mulDiv": [a, b, "1"] }`, and a quotient is `{ "mulDiv": [a, "1", b] }`. A field
+//! of an account that does not exist fails the read, unless a `select` over `exists` skips it.
 //!
 //! A literal of 32 to 44 characters is an address, also when every character is a digit, such as
 //! the System program. A shorter literal is a decimal integer.
@@ -115,11 +117,9 @@ impl Build<'_, '_> {
             }
             "rent" => self.rent(operand, pointer),
             "add" => self.chain(operand, BinaryOp::Add, pointer),
-            "mul" => self.chain(operand, BinaryOp::Mul, pointer),
             "and" => self.chain(operand, BinaryOp::And, pointer),
             "or" => self.chain(operand, BinaryOp::Or, pointer),
             "sub" => self.operation(operand, 2, binary(BinaryOp::Sub), pointer),
-            "div" => self.operation(operand, 2, binary(BinaryOp::Div), pointer),
             "equals" => self.operation(operand, 2, binary(BinaryOp::Equals), pointer),
             "mulDiv" => self.operation(
                 operand,
@@ -153,8 +153,8 @@ impl Build<'_, '_> {
             other => {
                 self.sink.push(
                     Diagnostic::new(Code::InvalidValue, pointer, format!("`{other}` is not an operation")).help(
-                        "the operations are u8 to u128, address, exists, len, rent, add, sub, mul, div, mulDiv, \
-                             equals, and, or, select and ensure",
+                        "the operations are u8 to u128, address, exists, len, rent, add, sub, mulDiv, equals, \
+                             and, or, select and ensure",
                     ),
                 );
                 None
@@ -183,7 +183,7 @@ impl Build<'_, '_> {
         self.node(node, pointer)
     }
 
-    /// A sum, a product, an `and` or an `or` of two or more operands, left to right.
+    /// A sum, an `and` or an `or` of two or more operands, left to right.
     fn chain(&mut self, operand: &Node<'_>, op: BinaryOp, pointer: &str) -> Option<u8> {
         let operands = self.operands(operand)?;
         let [first, rest @ ..] = operands.as_slice() else { return None };

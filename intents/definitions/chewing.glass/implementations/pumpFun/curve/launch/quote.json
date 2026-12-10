@@ -37,24 +37,20 @@
                 }
               },
               {
-                "div": [
+                "mulDiv": [
                   {
-                    "mul": [
-                      {
-                        "u64": {
-                          "account": "{accounts.global}",
-                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                          "offset": "81"
-                        }
-                      },
-                      {
-                        "u64": {
-                          "account": "{accounts.global}",
-                          "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
-                          "offset": "73"
-                        }
-                      }
-                    ]
+                    "u64": {
+                      "account": "{accounts.global}",
+                      "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                      "offset": "81"
+                    }
+                  },
+                  {
+                    "u64": {
+                      "account": "{accounts.global}",
+                      "owner": "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P",
+                      "offset": "73"
+                    }
                   },
                   {
                     "add": [

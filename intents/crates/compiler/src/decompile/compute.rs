@@ -74,11 +74,9 @@ impl Document<'_, '_> {
                     ("sysvar", Value::from(self.names.account_reference(sysvar)?)),
                 ]),
             )]),
-            ComputeNode::Binary {
-                op: op @ (BinaryOp::Add | BinaryOp::Mul | BinaryOp::And | BinaryOp::Or),
-                left,
-                right,
-            } => object([(binary_key(op), operands(&self.chain_operands(op, left, right)?)?)]),
+            ComputeNode::Binary { op: op @ (BinaryOp::Add | BinaryOp::And | BinaryOp::Or), left, right } => {
+                object([(binary_key(op), operands(&self.chain_operands(op, left, right)?)?)])
+            }
             ComputeNode::Binary { op, left, right } => object([(binary_key(op), operands(&[left, right])?)]),
             ComputeNode::MulDiv { a, b, divisor } => object([("mulDiv", operands(&[a, b, divisor])?)]),
             ComputeNode::Select { condition, then, otherwise } => {
@@ -88,7 +86,7 @@ impl Document<'_, '_> {
         })
     }
 
-    /// The operands of a sum, a product, an `and` or an `or`, with a left operand of the same
+    /// The operands of a sum, an `and` or an `or`, with a left operand of the same
     /// operation spread into them, as `{ "add": [a, b, c] }` writes `a + b + c`.
     fn chain_operands(&self, op: BinaryOp, left: u8, right: u8) -> Result<Vec<u8>, DecompileError> {
         let nodes = self.view.compute_nodes()?;
@@ -159,8 +157,6 @@ fn binary_key(op: BinaryOp) -> &'static str {
     match op {
         BinaryOp::Add => "add",
         BinaryOp::Sub => "sub",
-        BinaryOp::Mul => "mul",
-        BinaryOp::Div => "div",
         BinaryOp::Equals => "equals",
         BinaryOp::And => "and",
         BinaryOp::Or => "or",
