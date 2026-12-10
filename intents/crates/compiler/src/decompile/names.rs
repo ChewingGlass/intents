@@ -193,13 +193,6 @@ mod tests {
         fn text(&self, bytes: &[u8]) -> Result<String, DecompileError> {
             self.template(Template::parse(bytes, TemplateScope::CONDITION).map_err(|_| DecompileError::BadTemplate)?)
         }
-
-        fn accounts_text(&self, bytes: &[u8]) -> Result<String, DecompileError> {
-            let template =
-                Template::parse(bytes, TemplateScope::VALUES_AND_ACCOUNTS).map_err(|_| DecompileError::BadTemplate)?;
-
-            self.template(template)
-        }
     }
 
     fn names(accounts: &[&str]) -> Names<'static> {
@@ -217,7 +210,7 @@ mod tests {
     fn a_template_gets_its_names_and_keeps_its_escapes() {
         let names = names(&["vault"]);
 
-        assert_eq!(names.accounts_text(b"{{x}} {i0} to {a0}").unwrap(), "{{x}} {inputs.amount} to {accounts.vault}");
+        assert_eq!(names.text(b"{{x}} {i0}").unwrap(), "{{x}} {inputs.amount}");
         assert_eq!(names.text(b"{p1}").unwrap(), "{payers.rent}");
         assert_eq!(names.text(b"in {x0}").unwrap(), "in {inputs.pool}");
         assert_eq!(names.text(b"[[x]][; memo {i0}]").unwrap(), "[[x]][; memo {inputs.amount}]");
@@ -239,10 +232,10 @@ mod tests {
     fn refuses_a_reference_that_resolves_to_an_earlier_entry() {
         let names = names(&["vault", "vault", "my-vault", ""]);
 
-        assert!(names.accounts_text(b"{a0}").is_ok());
-        assert!(matches!(names.accounts_text(b"{a1}"), Err(DecompileError::Unrepresentable(_))));
-        assert!(matches!(names.accounts_text(b"{a2}"), Err(DecompileError::Unrepresentable(_))));
-        assert!(matches!(names.accounts_text(b"{a3}"), Err(DecompileError::Unrepresentable(_))));
+        assert_eq!(names.account_reference(0), Ok("{accounts.vault}".to_owned()));
+        assert!(matches!(names.account_reference(1), Err(DecompileError::Unrepresentable(_))));
+        assert!(matches!(names.account_reference(2), Err(DecompileError::Unrepresentable(_))));
+        assert!(matches!(names.account_reference(3), Err(DecompileError::Unrepresentable(_))));
         assert_eq!(names.account(2), Ok("my-vault"));
     }
 }

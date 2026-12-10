@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1};
+use sdp_intents_spec::wire::{AppliesV1, SemverV1};
 use sdp_intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef};
 use serde_json::Value;
 
@@ -65,17 +65,8 @@ pub fn decompile_implementation(
         })
         .collect::<Result<_, _>>()?;
 
-    let post_conditions: Vec<Value> = view
-        .post_conditions()?
-        .iter()
-        .map(|condition| {
-            let message = (condition.message != PoolRefV1::default())
-                .then(|| view.post_condition_message(condition))
-                .transpose()?;
-
-            post_condition(condition, message, &names)
-        })
-        .collect::<Result<_, _>>()?;
+    let post_conditions: Vec<Value> =
+        view.post_conditions()?.iter().map(|condition| post_condition(condition, &names)).collect::<Result<_, _>>()?;
 
     Ok(sparse_object([
         ("spec", Some(Value::from(SPEC))),

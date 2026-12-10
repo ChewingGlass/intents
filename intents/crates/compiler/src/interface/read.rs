@@ -10,7 +10,7 @@ use crate::encoding::Shape;
 use crate::envelope::{read_envelope, reported, root};
 use crate::id::Id;
 use crate::limits;
-use crate::post_condition::{read_post_condition, Allows, Output};
+use crate::post_condition::{read_post_condition, Allows};
 use crate::reader::{Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Field, Names, Resolved, Schema};
@@ -268,13 +268,11 @@ impl Build {
         nodes
             .iter()
             .filter_map(|condition| {
-                let output = Output { pool: &mut self.pool, addresses: &mut self.addresses };
-
                 read_post_condition(
                     condition,
                     names,
-                    Allows { invokes_only: false, message: false },
-                    output,
+                    Allows { invokes_only: false },
+                    &mut self.addresses,
                     &mut self.sink,
                 )
             })

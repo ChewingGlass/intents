@@ -6,7 +6,7 @@ use sdp_intents_spec::{
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::limits;
-use crate::post_condition::{read_post_condition, Allows, Output};
+use crate::post_condition::{read_post_condition, Allows};
 use crate::reader::Object;
 use crate::scope::{Allowed, Names};
 
@@ -56,9 +56,7 @@ impl Build<'_, '_> {
         let conditions: Vec<PostConditionV1> = nodes
             .iter()
             .filter_map(|condition| {
-                let output = Output { pool: &mut self.pool, addresses: &mut self.addresses };
-
-                read_post_condition(condition, &names, Allows { invokes_only: true, message: false }, output, self.sink)
+                read_post_condition(condition, &names, Allows { invokes_only: true }, &mut self.addresses, self.sink)
             })
             .collect();
 
@@ -199,7 +197,7 @@ impl Build<'_, '_> {
     /// the same text (`sdp_intents_spec::unambiguous`).
     pub(super) fn check_unambiguous_message(&mut self, message: &[u8], interface: &[u8], pointer: &str) {
         let (Ok(interface), Ok(template)) =
-            (Interface::parse(interface), Template::parse(message, TemplateScope::VALUES_AND_ACCOUNTS))
+            (Interface::parse(interface), Template::parse(message, TemplateScope::VALUES))
         else {
             return;
         };

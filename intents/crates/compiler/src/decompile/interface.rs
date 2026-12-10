@@ -1,4 +1,4 @@
-use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1, PoolRefV1};
+use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1};
 use sdp_intents_spec::{AmountUnit, Interface, Rank};
 use serde_json::Value;
 
@@ -59,13 +59,7 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
     let post_conditions: Vec<Value> = interface
         .post_conditions()?
         .iter()
-        .map(|condition| {
-            let message = (condition.message != PoolRefV1::default())
-                .then(|| interface.post_condition_message(condition))
-                .transpose()?;
-
-            post_condition(condition, message, &names)
-        })
+        .map(|condition| post_condition(condition, &names))
         .collect::<Result<_, _>>()?;
 
     let reads = super::sources::reads(&interface, &names, organizations)?;

@@ -193,7 +193,7 @@ fn an_input_can_state_that_it_has_no_effect() {
     assert!(!Interface::parse(&compiled).unwrap().inputs().unwrap().get(4).unwrap().affects());
 }
 
-/// The renderer words each guarantee, so a postcondition states no message.
+/// The renderer words each guarantee, so a postcondition has no `message` key.
 #[test]
 fn a_postcondition_states_no_message() {
     let worded = edit(
@@ -202,7 +202,7 @@ fn a_postcondition_states_no_message() {
         r#"{ "noOtherOutflows": { "from": "{inputs.from}" }, "message": "nothing leaves {inputs.from}" }"#,
     );
     let report = publishers().compile_interface(&worded).map(|_| ()).unwrap_err();
-    assert_eq!(report.codes(), [Code::InvalidValue]);
+    assert_eq!(report.codes(), [Code::UnknownKey]);
     assert_eq!(report.diagnostics.first().unwrap().pointer, "/postConditions/1/message");
 }
 

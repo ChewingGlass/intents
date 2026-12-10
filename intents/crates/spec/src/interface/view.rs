@@ -141,11 +141,6 @@ impl<'a> Interface<'a> {
         Ok(Template::unchecked(self.text(self.fixed().display)?, TemplateScope::VALUES))
     }
 
-    /// The message of a postcondition of this interface.
-    pub fn post_condition_message(&self, condition: &PostConditionV1) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(condition.message)?, TemplateScope::VALUES))
-    }
-
     /// Whether the provider settles the operation after the transaction.
     pub fn settles_later(&self) -> bool {
         self.fixed().flags & super::wire::INTERFACE_SETTLES_LATER != 0

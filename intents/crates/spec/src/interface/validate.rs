@@ -301,9 +301,7 @@ impl Interface<'_> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        condition.check_message_absent()?;
         condition.args.iter().try_for_each(|arg| self.check_not_optional_output(*arg))?;
-        self.post_condition_message(condition)?.check(counts)?;
 
         match CheckKind::try_from(condition.check)? {
             CheckKind::InvokesOnly => return Err(SpecError::BadCode),

@@ -77,11 +77,6 @@ impl<'a> Implementation<'a> {
         Ok(Template::unchecked(self.text(self.fixed().message)?, TemplateScope::VALUES))
     }
 
-    /// The message of a postcondition of this implementation, which can name an account.
-    pub fn post_condition_message(&self, condition: &PostConditionV1) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(condition.message)?, TemplateScope::VALUES_AND_ACCOUNTS))
-    }
-
     /// Empty unless the recipe is remote. A signer reads it, so it is a signable literal.
     pub fn url(&self) -> Result<&'a [u8], SpecError> {
         self.text(self.fixed().url)

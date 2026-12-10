@@ -178,13 +178,11 @@ impl InterfaceFixture {
                     ValueRefV1 { source: INPUT, index: 3 },
                 ],
                 programs: RangeV1::default(),
-                message: PoolRefV1::default(),
             },
             PostConditionV1 {
                 check: CheckKind::NoOtherOutflows.into(),
                 args: [ValueRefV1 { source: INPUT, index: 0 }, none, none],
                 programs: RangeV1::default(),
-                message: PoolRefV1::default(),
             },
         ];
 

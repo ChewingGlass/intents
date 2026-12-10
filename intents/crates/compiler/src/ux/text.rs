@@ -121,11 +121,5 @@ pub(super) fn implementation_findings(value: &Value, tree: &Tree<'_>) -> Vec<Dia
             )),
         }
     });
-    let conditions = entries("postConditions").iter().enumerate().filter_map(|(index, condition)| {
-        let message = condition.get("message").and_then(Value::as_str)?;
-
-        raw_text_finding(message, &format!("/postConditions/{index}/message"), &names)
-    });
-
-    message.into_iter().chain(applies).chain(conditions).collect()
+    message.into_iter().chain(applies).collect()
 }

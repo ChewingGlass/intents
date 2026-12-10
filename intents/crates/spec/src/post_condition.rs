@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use crate::code::wire_code;
-use crate::{PoolRefV1, RangeV1, ValueRefV1};
+use crate::{RangeV1, ValueRefV1};
 
 wire_code! {
     pub enum CheckKind {
@@ -33,19 +33,9 @@ pub struct PostConditionV1 {
     /// A range of the addresses table, for `InvokesOnly`. A `Delegates` holds its delegate here, as
     /// a `ValueRefV1` of the same two bytes, because it needs a fourth value.
     pub programs: RangeV1,
-    /// Empty. The renderer words each guarantee from its check.
-    pub message: PoolRefV1,
 }
 
 impl PostConditionV1 {
-    /// The renderer words each guarantee from its check, so a postcondition holds no message.
-    pub fn check_message_absent(&self) -> Result<(), crate::SpecError> {
-        match self.message == PoolRefV1::default() {
-            true => Ok(()),
-            false => Err(crate::SpecError::BadText),
-        }
-    }
-
     /// The delegate of a `Delegates` check.
     pub fn delegate(&self) -> ValueRefV1 {
         ValueRefV1 { source: self.programs.first, index: self.programs.count }
@@ -58,7 +48,7 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<PostConditionV1>(), 13);
+        assert_eq!(core::mem::size_of::<PostConditionV1>(), 9);
     }
 
     #[test]

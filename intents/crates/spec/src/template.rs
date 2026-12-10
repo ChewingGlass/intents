@@ -25,11 +25,8 @@ pub struct TemplateScope {
 }
 
 impl TemplateScope {
-    /// An interface's display and postcondition messages, and an implementation's message and
-    /// name labels.
+    /// An interface's display, and an implementation's message and name labels.
     pub const VALUES: Self = Self { accounts: false, payers: false, event: false, landed: false };
-    /// An implementation's postcondition messages, which can name an account that it pins.
-    pub const VALUES_AND_ACCOUNTS: Self = Self { accounts: true, ..Self::VALUES };
     /// A flow condition's message, which can name the payers, its event's fields, and the landed
     /// outputs of its outcome.
     pub const CONDITION: Self = Self { payers: true, event: true, landed: true, ..Self::VALUES };
@@ -422,10 +419,9 @@ mod tests {
     #[test]
     fn a_place_names_only_its_placeholders() {
         assert_eq!(parts(b"to {a3}", TemplateScope::VALUES), Err(SpecError::BadText));
-        assert!(parts(b"to {a3}", TemplateScope::VALUES_AND_ACCOUNTS).is_ok());
         assert_eq!(parts(b"by {p0}", TemplateScope::VALUES), Err(SpecError::BadText));
         assert!(parts(b"by {p1} {e.amounts.shares} {l2}", TemplateScope::CONDITION).is_ok());
-        assert_eq!(parts(b"{l2}", TemplateScope::VALUES_AND_ACCOUNTS), Err(SpecError::BadText));
+        assert_eq!(parts(b"{l2}", TemplateScope::VALUES), Err(SpecError::BadText));
     }
 
     #[test]

@@ -136,11 +136,7 @@ pub fn check_interface(interface: &Interface<'_>) -> Result<(), LimitError> {
         Bound::table("witness sources", witness_sources, OUTPUTS),
         Bound::table("intent checks", intent_checks, OUTPUTS),
         Bound::bytes("bytes in the pool", pool, POOL_BYTES),
-    ])?;
-
-    interface.post_conditions()?.iter().try_for_each(|condition| {
-        Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()
-    })
+    ])
 }
 
 pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), LimitError> {
@@ -244,10 +240,7 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
     implementation
         .names()?
         .iter()
-        .try_for_each(|name| Bound::bytes("bytes of a name's label", name.label, TEMPLATE_BYTES).check())?;
-    implementation.post_conditions()?.iter().try_for_each(|condition| {
-        Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()
-    })
+        .try_for_each(|name| Bound::bytes("bytes of a name's label", name.label, TEMPLATE_BYTES).check())
 }
 
 pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {

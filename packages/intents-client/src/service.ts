@@ -116,7 +116,7 @@ export function boundImplementation(binding: string | ReadBinding): string {
 }
 
 /// A postcondition: one check, such as `{ "outflow": { "from", "mint", "max" } }`.
-export type PostCondition = Record<string, unknown> & { message?: string };
+export type PostCondition = Record<string, unknown>;
 
 /// An output, and the kind of label that a client keeps for its address, such as
 /// `multisig`. An `intent` output can name the read outputs that give its witness
@@ -1000,10 +1000,7 @@ export function interfaceForm(definition: InterfaceDefinition): InterfaceDocumen
 /// A check and its arguments, such as `outflow from {inputs.from}, mint {inputs.mint}, max
 /// {inputs.amount}`.
 export function checkText(condition: PostCondition): string {
-  const [kind, body] = Object.entries(condition).find(([key]) => key !== "message") ?? [
-    "check",
-    {},
-  ];
+  const [kind, body] = Object.entries(condition)[0] ?? ["check", {}];
   const args =
     body !== null && typeof body === "object" && !Array.isArray(body)
       ? Object.entries(body).map(([name, value]) => `${name} ${String(value)}`)

@@ -1,9 +1,9 @@
 //! Post conditions, which interfaces and implementations write the same way:
 //! `{ "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } }`.
-//! The renderer words each guarantee from its check, so a postcondition states no `message`. A
-//! `mint` can be an address, such as SOL's, in place of a reference.
+//! The renderer words each guarantee from its check. A `mint` can be an address, such as SOL's, in
+//! place of a reference.
 
-use sdp_intents_spec::wire::{PoolRefV1, PostConditionV1, RangeV1, ValueRefV1};
+use sdp_intents_spec::wire::{PostConditionV1, RangeV1, ValueRefV1};
 use sdp_intents_spec::{Address, BaseType, CheckKind, ValueSource};
 
 use crate::diagnostic::{Code, Diagnostic};
@@ -11,8 +11,7 @@ use crate::encoding::address;
 use crate::reader::{list, Node, Object, Sink};
 use crate::reference::{parse_value, ValueText};
 use crate::scope::Names;
-use crate::template::compile_template;
-use crate::writer::{AddressTable, Pool};
+use crate::writer::AddressTable;
 
 /// The kind of value that an argument must name.
 #[derive(Clone, Copy)]
@@ -88,40 +87,21 @@ pub(crate) const CHECKS: [Check; 8] = [
     },
 ];
 
-/// Where post conditions write their text and their program addresses.
-pub struct Output<'w> {
-    pub pool: &'w mut Pool,
-    pub addresses: &'w mut AddressTable,
-}
-
 /// What the document allows of a postcondition.
 #[derive(Clone, Copy)]
 pub struct Allows {
     /// False for an interface, because an interface names no programs. It allows `invokesOnly`.
     pub invokes_only: bool,
-    /// Always false: a postcondition states no message.
-    pub message: bool,
 }
 
 pub fn read_post_condition(
     node: &Node<'_>,
     names: &Names<'_>,
     allows: Allows,
-    output: Output<'_>,
+    addresses: &mut AddressTable,
     sink: &mut Sink,
 ) -> Option<PostConditionV1> {
     let mut object = node.object(sink)?;
-    let message_node = object.field("message");
-
-    if let (Some(node), false) = (&message_node, allows.message) {
-        sink.push(
-            Diagnostic::new(Code::InvalidValue, &node.pointer, "a postcondition states no message")
-                .at_key()
-                .help("delete `message`. The renderer words each guarantee from its check."),
-        );
-    }
-
-    let message = message_node.map(|message| compile_template(&message, names, sink));
     let check = find_check(&object, sink)?;
     let body = object.required(check.key, sink)?;
     object.finish(sink);
@@ -136,16 +116,12 @@ pub fn read_post_condition(
         return None;
     }
 
-    let message = match message {
-        Some(message) => output.pool.add(&message?),
-        None => PoolRefV1::default(),
-    };
-    let mut condition = PostConditionV1 { check: check.kind.into(), message, ..PostConditionV1::default() };
+    let mut condition = PostConditionV1 { check: check.kind.into(), ..PostConditionV1::default() };
 
     if check.kind == CheckKind::InvokesOnly {
-        condition.programs = read_programs(&body, output.addresses, sink)?;
+        condition.programs = read_programs(&body, addresses, sink)?;
     } else {
-        let args = read_args(&body, check, ArgScope { names, addresses: output.addresses }, sink)?;
+        let args = read_args(&body, check, ArgScope { names, addresses }, sink)?;
 
         check.args.iter().zip(args).for_each(|(arg, value)| match arg.slot {
             Slot::Arg(index) => {
@@ -162,7 +138,7 @@ pub fn read_post_condition(
 
 fn find_check(object: &Object<'_>, sink: &mut Sink) -> Option<&'static Check> {
     let keys: Vec<&str> = CHECKS.iter().map(|check| check.key).collect();
-    let found = object.only_key_except("message").and_then(|key| CHECKS.iter().find(|check| check.key == key));
+    let found = object.only_key_except("").and_then(|key| CHECKS.iter().find(|check| check.key == key));
 
     if found.is_none() {
         sink.push(

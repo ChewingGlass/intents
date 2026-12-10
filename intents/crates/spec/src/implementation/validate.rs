@@ -224,8 +224,6 @@ impl Implementation<'_> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        condition.check_message_absent()?;
-        self.post_condition_message(condition)?.check(counts)?;
         condition.args.iter().try_for_each(|arg| counts.check_value(ValueRef::try_from(*arg)?))?;
 
         match CheckKind::try_from(condition.check)? {
@@ -310,7 +308,6 @@ mod tests {
             check: CheckKind::NoOtherOutflows.into(),
             args: [input, none, none],
             programs: RangeV1::default(),
-            message: crate::PoolRefV1::default(),
         };
         fixture.post_conditions = vec![condition];
         assert!(Implementation::parse(&fixture.build()).is_ok());
