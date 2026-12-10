@@ -1,11 +1,26 @@
 import { Address } from "@solana/ui/address";
 import { Avatar } from "@solana/ui/avatar";
+import { Badge } from "@solana/ui/badge";
 import { List } from "@solana/ui/list";
 
 import type { Landed, WalletState } from "./data";
 import { IntentPanel } from "./Intent";
 import { PublicLabels } from "./PublicLabels";
 import { Page } from "./Shell";
+
+/// What each label kind of the book is, as a person reads it. A kind that the page does not know
+/// shows as it is stored.
+const KIND_NAMES: Partial<Record<string, string>> = {
+  wallet: "Wallet",
+  multisig: "Multisig",
+  vault: "Vault",
+  mint: "Token",
+  validator: "Validator",
+  pool: "Pool",
+  "stake.account": "Stake account",
+  "stake.pool": "Stake pool",
+  "liquidity.position": "Liquidity position",
+};
 
 interface Props {
   wallet: WalletState;
@@ -33,7 +48,11 @@ export function ContactsPage(props: Props) {
                 </Avatar.Root>
               </List.Media>
               <List.Content>
-                <List.Title>{entry.name}</List.Title>
+                <List.Title className="flex items-center gap-xs">
+                  {entry.name}
+                  <Badge size="sm">{KIND_NAMES[entry.kind] ?? entry.kind}</Badge>
+                </List.Title>
+                <MultisigVault address={entry.address} wallet={props.wallet} />
               </List.Content>
               <List.End>
                 <Address value={entry.address} />
@@ -43,5 +62,17 @@ export function ContactsPage(props: Props) {
         </List.Root>
       </div>
     </Page>
+  );
+}
+
+/// A followed multisig's vault, which holds its funds. The label names the multisig's account.
+function MultisigVault(props: { address: string; wallet: WalletState }) {
+  const multisig = props.wallet.multisigs.find((followed) => followed.address === props.address);
+  if (multisig === undefined) return null;
+
+  return (
+    <List.Description className="flex flex-wrap items-center gap-2xs">
+      Vault <Address value={multisig.vault} />
+    </List.Description>
   );
 }
