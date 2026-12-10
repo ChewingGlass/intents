@@ -29,7 +29,7 @@
       { "value": "{inputs.amount}", "encoding": "u64le" },
       { "value": "{builder.bumps}", "encoding": "borsh" }
     ],
-    "outputs": { "sol": "systemProgram", "liquidMint": "poolMint" }
+    "outputs": { "liquidMint": "poolMint" }
   },
   "postConditions": [
     { "invokesOnly": ["SPoo1Ku8WFXoNDMHPsrGSTSG1Y47rzgn41SLUNakuHy", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] }

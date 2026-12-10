@@ -11,19 +11,18 @@
   },
   "inputs": [
     { "name": "vault", "type": "address", "signer": true },
-    { "name": "maxRent", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "default": "4000000" },
+    { "name": "maxRent", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } }, "default": "4000000" },
     { "name": "index", "type": "u8" }
   ],
   "outputs": [
-    { "name": "sol", "type": "mint" },
     { "name": "newVault", "type": "address" }
   ],
-  "display": "Add vault {inputs.index} for at most {inputs.maxRent} {outputs.sol} of rent",
+  "display": "Add vault {inputs.index} for at most {inputs.maxRent} SOL of rent",
   "keywords": ["account", "new vault"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}", "max": "{inputs.maxRent}" } }
+    { "outflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxRent}" } }
   ],
   "examples": [
-    {"inputs": {"index": "1", "maxRent": "0.004"}, "outputs": {"sol": "SOL"}, "sentence": "Add vault 1 for at most 0.004 SOL of rent"}
+    {"inputs": {"index": "1", "maxRent": "0.004"}, "sentence": "Add vault 1 for at most 0.004 SOL of rent"}
   ]
 }

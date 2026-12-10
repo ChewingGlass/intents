@@ -11,17 +11,17 @@
   },
   "inputs": [
     { "name": "vault", "type": "address", "signer": true },
-    { "name": "maxRent", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "default": "71270400" },
+    { "name": "maxRent", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } }, "default": "71270400" },
     { "name": "add", "type": { "array": "string" } },
     { "name": "mode", "type": "string", "default": "scoped" }
   ],
-  "outputs": [{ "name": "sol", "type": "mint" }],
-  "display": "Widen scope by {inputs.add} with mode {inputs.mode} for at most {inputs.maxRent} {outputs.sol} of rent",
+  "outputs": [],
+  "display": "Widen scope by {inputs.add} with mode {inputs.mode} for at most {inputs.maxRent} SOL of rent",
   "keywords": ["allow", "permit"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}", "max": "{inputs.maxRent}" } }
+    { "outflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxRent}" } }
   ],
   "examples": [
-    {"inputs": {"add": ["chewing.glass/token.swap"], "mode": "scoped", "maxRent": "0.0712704"}, "outputs": {"sol": "SOL"}, "sentence": "Widen scope by chewing.glass/token.swap with mode scoped for at most 0.0712704 SOL of rent"}
+    {"inputs": {"add": ["chewing.glass/token.swap"], "mode": "scoped", "maxRent": "0.0712704"}, "sentence": "Widen scope by chewing.glass/token.swap with mode scoped for at most 0.0712704 SOL of rent"}
   ]
 }

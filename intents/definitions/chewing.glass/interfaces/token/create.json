@@ -22,18 +22,16 @@
     { "name": "uri", "type": "string", "labelKind": "metadata" },
     { "name": "decimals", "type": "u8", "default": "6" },
     { "name": "supply", "type": "u64", "display": { "amount": { "decimals": "{inputs.decimals}" } } },
-    { "name": "mintRent", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "from": "{reads.quote.outputs.mintRent}" },
-    { "name": "maxCost", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "rank": "lower", "from": "{reads.quote.outputs.maxCost}" },
+    { "name": "mintRent", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } }, "from": "{reads.quote.outputs.mintRent}" },
+    { "name": "maxCost", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } }, "rank": "lower", "from": "{reads.quote.outputs.maxCost}" },
     { "name": "mintAuthority", "type": "address", "optional": true, "default": "{inputs.creator}" },
     { "name": "freezeAuthority", "type": "address", "optional": true }
   ],
-  "outputs": [
-    { "name": "sol", "type": "mint" }
-  ],
-  "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} {outputs.sol}",
+  "outputs": [],
+  "display": "Create token {inputs.name} ({inputs.symbol}) with metadata {inputs.uri} and mint {inputs.supply} {inputs.symbol} to {inputs.creator} for at most {inputs.maxCost} SOL",
   "keywords": ["mint", "new token", "issue"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.creator}", "mint": "{outputs.sol}", "max": "{inputs.maxCost}" } },
+    { "outflow": { "from": "{inputs.creator}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxCost}" } },
     { "inflow": { "to": "{inputs.creator}", "mint": "{inputs.mint}", "min": "{inputs.supply}" } },
     { "noOtherOutflows": { "from": "{inputs.creator}" } }
   ]

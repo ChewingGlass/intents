@@ -43,7 +43,7 @@
         ]
       }
     ],
-    "outputs": { "sol": "systemProgram", "newVault": "newVault" }
+    "outputs": { "newVault": "newVault" }
   },
   "postConditions": [
     { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }

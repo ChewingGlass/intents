@@ -313,7 +313,7 @@ fn marinade_values_msol_at_its_fixed_point_price() {
     // A price of 1.5 SOL for each mSOL.
     assert_eq!(
         value("implementations/marinade/liquid/value", MARINADE_STATE, &held),
-        json!({ "lamports": "3000000000", "sol": SOL, "liquidMint": MSOL })
+        json!({ "lamports": "3000000000", "liquidMint": MSOL })
     );
 }
 
@@ -329,6 +329,6 @@ fn a_stake_pool_values_its_token_at_its_lamports_per_token() {
 
     assert_eq!(
         value("implementations/splStakePool/liquid/value", JITO_POOL, &held),
-        json!({ "lamports": "2500000000", "sol": SOL, "liquidMint": JITO_SOL })
+        json!({ "lamports": "2500000000", "liquidMint": JITO_SOL })
     );
 }

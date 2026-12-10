@@ -51,8 +51,7 @@
         "accounts": ["ownerTokens", "owner", "metadata", "masterEdition", "tokenMetadata", "asset", "owner", "tokenMetadata", "owner", "systemProgram", "instructionsSysvar", "tokenProgram", "ataProgram", "tokenMetadata", "tokenMetadata"],
         "data": [{ "value": "2b00010000000000000000", "encoding": "hex" }]
       }
-    ],
-    "outputs": { "sol": "systemProgram" }
+    ]
   },
   "postConditions": [
     { "invokesOnly": ["metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"] }

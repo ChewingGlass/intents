@@ -21,13 +21,12 @@
     { "name": "minOut", "type": "u64", "display": { "amount": { "mint": "{outputs.liquidMint}" } }, "from": "{reads.quote.outputs.minOut}" }
   ],
   "outputs": [
-    { "name": "sol", "type": "mint" },
     { "name": "liquidMint", "type": "mint" }
   ],
   "display": "Liquid stake {inputs.amount} SOL in {inputs.pool} for at least {inputs.minOut} {outputs.liquidMint}",
   "keywords": ["lst", "liquid"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.amount}" } },
+    { "outflow": { "from": "{inputs.owner}", "mint": "11111111111111111111111111111111", "max": "{inputs.amount}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{outputs.liquidMint}", "min": "{inputs.minOut}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
   ]

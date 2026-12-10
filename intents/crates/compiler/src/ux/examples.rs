@@ -150,7 +150,7 @@ impl<'e> Example<'e> {
         if let Some(name) = placed.iter().find(|name| !self.outputs.is_some_and(|outputs| outputs.contains_key(**name)))
         {
             self.found.push(wrong(self.pointer, format!("the example gives no value for the output `{name}`")).help(
-                "give `\"outputs\": { ... }` a value for each output that the display places, such as `\"sol\": \"SOL\"`",
+                "give `\"outputs\": { ... }` a value for each output that the display places, such as `\"shareMint\": \"Kamino USDC shares\"`",
             ));
         }
     }

@@ -146,9 +146,10 @@ to copy. A new builder:
   `deposit {inputs.amount} of {inputs.asset} into Kamino {inputs.vault}`.
 - Each postcondition bounds a value that the operation moves. A token flow names its owner and
   its mint. A postcondition states no `message`: the spec words each guarantee from its check
-  (DESIGN.md 4.1, "Guarantees"), and the compiler refuses one from spec 1.8. Each argument of a postcondition, and each mint of an amount display, is a reference.
+  (DESIGN.md 4.1, "Guarantees"), and the compiler refuses one from spec 1.8. Each argument of a postcondition is a reference, except a `mint`, which can be an address.
   An amount whose unit is always one mint, such as SOL, names that mint by address in its display:
-  `"display": { "amount": { "mint": "11111111111111111111111111111111" } }` (spec 1.14). An amount
+  `"display": { "amount": { "mint": "11111111111111111111111111111111" } }`. Its postconditions
+  name the same address, and no output of an implementation binds it. An amount
   whose token the person picks takes the mint input. Never take a unit from an output that only
   the recipe sets: the wallet cannot name the unit before it plans (`unresolvedUnit`). An output
   that a read reports, such as `liquidMint` of a stake quote, is a unit the wallet knows.

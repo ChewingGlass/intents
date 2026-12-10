@@ -14,11 +14,11 @@
     { "name": "remove", "type": { "array": "string" } },
     { "name": "mode", "type": "string", "default": "scoped" }
   ],
-  "outputs": [{ "name": "sol", "type": "mint" }],
+  "outputs": [],
   "display": "Narrow scope by {inputs.remove} with mode {inputs.mode}",
   "keywords": ["restrict", "limit", "lock"],
   "postConditions": [
-    { "noOutflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}" } }
+    { "noOutflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111" } }
   ],
   "examples": [
     {"inputs": {"remove": ["chewing.glass/token.swap"], "mode": "scoped"}, "sentence": "Narrow scope by chewing.glass/token.swap with mode scoped"}
