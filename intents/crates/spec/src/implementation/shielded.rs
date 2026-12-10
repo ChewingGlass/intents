@@ -127,7 +127,6 @@ fn bit(value: ValueRef) -> Result<u64, SpecError> {
         | ValueSource::Literal
         | ValueSource::Bumps
         | ValueSource::StepOutput
-        | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::ImplementationInput

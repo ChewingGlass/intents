@@ -88,7 +88,6 @@ impl<'r, C: Chain> Context<'r, C> {
             | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::StatedBuild => Err(EngineError::BadEncoding),
         }
     }
@@ -187,8 +186,7 @@ impl<'r, C: Chain> Context<'r, C> {
             | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::StatedBuild
-            | ValueSource::StepOutput
-            | ValueSource::StepFact => Err(EngineError::BadEncoding),
+            | ValueSource::StepOutput => Err(EngineError::BadEncoding),
         }
     }
 

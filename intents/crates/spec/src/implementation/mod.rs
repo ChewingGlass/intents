@@ -34,7 +34,6 @@ pub use declarations::{
 pub use derived::{DerivedStepIntent, StepVersions};
 pub use flow::{
     ConditionKind, ConditionV1, DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1, StepValue, Submitter,
-    NO_CONDITION, STEP_FACT_NULLIFIERS,
 };
 #[cfg(not(target_os = "solana"))]
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};

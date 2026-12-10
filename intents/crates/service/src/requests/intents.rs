@@ -30,8 +30,6 @@ pub(crate) struct ContinueRequest {
 
 #[derive(Deserialize)]
 pub(crate) struct BuiltRequest {
-    #[serde(default, rename = "nullifierAccounts", deserialize_with = "null_strings")]
-    pub nullifier_accounts: Vec<String>,
     #[serde(flatten)]
     pub answer: BuildAnswer,
 }

@@ -146,7 +146,6 @@ impl DerivedStepIntent<'_> {
             | ValueSource::Address
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

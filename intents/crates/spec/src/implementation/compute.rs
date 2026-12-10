@@ -254,7 +254,6 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
             | ValueSource::Payer
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),

@@ -50,8 +50,6 @@ wire_code! {
         /// An output of an earlier step of a flow. The index packs the step and the output
         /// (`StepValue`).
         StepOutput = 8,
-        /// A fact that a step's plan fixed, such as the nullifiers that its spend consumes.
-        StepFact = 9,
         /// The version account of the interface of the stated intent at input `index`.
         IntentInterface = 10,
         /// The version account of the implementation of the stated intent at input `index`.

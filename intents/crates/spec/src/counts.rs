@@ -33,7 +33,7 @@ impl Counts {
             ValueSource::Address => index < self.addresses,
             ValueSource::Literal => index < self.literals,
             ValueSource::Bumps | ValueSource::StatedBuild => self.bumps && index == 0,
-            ValueSource::StepOutput | ValueSource::StepFact => false,
+            ValueSource::StepOutput => false,
         };
 
         if !exists {

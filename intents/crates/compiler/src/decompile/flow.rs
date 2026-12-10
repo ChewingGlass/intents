@@ -1,7 +1,7 @@
-//! A flow recipe's steps and conditions, as `implementation/flow.rs` reads them.
+//! A flow recipe's steps and outcomes, as `implementation/flow.rs` reads them.
 
 use sdp_intents_spec::wire::{ConditionV1, DocumentRefV1, OutcomeV1, StepInputV1, StepV1};
-use sdp_intents_spec::{ConditionKind, EventCondition, SpecError, StepValue, Submitter, ValueRef, ValueSource};
+use sdp_intents_spec::{ConditionKind, EventCondition, SpecError, Submitter, ValueRef, ValueSource};
 use serde_json::{Map, Value};
 
 use super::implementation::{caret, Document};
@@ -12,10 +12,9 @@ use crate::implementation::SUBMITTERS;
 impl Document<'_, '_> {
     pub(super) fn flow_recipe(&self) -> Result<Value, DecompileError> {
         let steps = self.view.steps()?;
-        let names: Vec<&str> = steps.iter().map(|step| self.text(step)).collect::<Result<_, _>>()?;
-        let steps: Vec<Value> = steps.iter().map(|step| self.step(step, &names)).collect::<Result<_, _>>()?;
+        let steps: Vec<Value> = steps.iter().map(|step| self.step(step)).collect::<Result<_, _>>()?;
         let outcomes: Map<String, Value> =
-            self.view.outcomes()?.iter().map(|outcome| self.outcome(outcome, &names)).collect::<Result<_, _>>()?;
+            self.view.outcomes()?.iter().map(|outcome| self.outcome(outcome)).collect::<Result<_, _>>()?;
 
         Ok(sparse_object([
             ("kind", Some(Value::from("flow"))),
@@ -25,9 +24,9 @@ impl Document<'_, '_> {
     }
 
     /// `{ <condition>, "message"?: …, "outputs"?: { "<landed output>": "{event.<path>}" } }`.
-    fn outcome(&self, outcome: &OutcomeV1, steps: &[&str]) -> Result<(String, Value), DecompileError> {
+    fn outcome(&self, outcome: &OutcomeV1) -> Result<(String, Value), DecompileError> {
         let name = utf8(self.view.text(outcome.name)?)?.to_owned();
-        let condition = self.condition(outcome.condition, steps)?.ok_or(DecompileError::Spec(SpecError::BadIndex))?;
+        let condition = self.condition(outcome.condition)?;
         let outputs: Map<String, Value> = self
             .view
             .outcome_outputs(outcome)?
@@ -51,7 +50,7 @@ impl Document<'_, '_> {
         Ok((name, Value::Object(entry)))
     }
 
-    fn step(&self, step: &StepV1, names: &[&str]) -> Result<Value, DecompileError> {
+    fn step(&self, step: &StepV1) -> Result<Value, DecompileError> {
         let intent = self.step_intent(&step.interface, &step.implementation, self.view.step_inputs(step)?)?;
         let recover = (!step.recover.is_empty())
             .then(|| self.step_intent(&step.recover, &step.recover_implementation, self.view.recover_inputs(step)?))
@@ -62,7 +61,6 @@ impl Document<'_, '_> {
         Ok(sparse_object([
             ("name", Some(Value::from(self.text(step)?))),
             ("intent", Some(intent)),
-            ("done", self.condition(step.done, names)?),
             ("recover", recover),
             ("submitter", submitter),
         ]))
@@ -99,20 +97,16 @@ impl Document<'_, '_> {
         Ok(format!("{id}@^{}", caret(document.id.version)))
     }
 
-    fn condition(&self, index: u8, steps: &[&str]) -> Result<Option<Value>, DecompileError> {
-        let Some(condition) = self.view.condition(index)? else {
-            return Ok(None);
-        };
+    fn condition(&self, index: u8) -> Result<Value, DecompileError> {
+        let condition = self.view.condition(index)?;
         let message = self.view.condition_message(condition)?;
         let message = (!message.is_empty()).then(|| self.names.template(message)).transpose()?;
-        let (key, body) = self.condition_body(condition, steps)?;
+        let (key, body) = self.condition_body(condition)?;
 
-        Ok(Some(sparse_object([(key, Some(body)), ("message", message.map(Value::from))])))
+        Ok(sparse_object([(key, Some(body)), ("message", message.map(Value::from))]))
     }
 
-    fn condition_body(&self, condition: &ConditionV1, steps: &[&str]) -> Result<(&'static str, Value), DecompileError> {
-        let [first, ..] = condition.args.map(ValueRef::try_from);
-
+    fn condition_body(&self, condition: &ConditionV1) -> Result<(&'static str, Value), DecompileError> {
         Ok(match ConditionKind::try_from(condition.kind)? {
             ConditionKind::Event => {
                 let event = EventCondition::from_args(condition.args)?;
@@ -131,12 +125,6 @@ impl Document<'_, '_> {
                     "event",
                     object([("name", Value::from(self.event_name(event.event)?)), ("where", Value::Object(filters))]),
                 )
-            }
-            ConditionKind::Spent => {
-                let step = StepValue::of(first?).and_then(|fact| steps.get(usize::from(fact.step)));
-                let step = step.ok_or(DecompileError::Unrepresentable("a spent condition of no step"))?;
-
-                ("spent", Value::from(format!("{{steps.{step}.plan.nullifiers}}")))
             }
         })
     }

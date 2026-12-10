@@ -1155,7 +1155,7 @@ const FLOWS = {
       deposits: [{ account: sender.address, asset: USDC, amount: "1000000" }],
     });
     expect(
-      mixed.instructions?.length === 1 && mixed.nullifierAccounts.length > 0,
+      mixed.instructions?.length === 1,
       "the wallet builds and proves one transact that deposits 1 USDC and spends notes for the rest",
     );
   },

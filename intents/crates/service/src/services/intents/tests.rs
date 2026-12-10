@@ -161,13 +161,12 @@ fn reads_typed_continuations_and_refuses_malformed_answers() {
 
     let mut continuation = body(json!([]));
     continuation["built"] = json!({
-        "kind": "instructions", "nullifierAccounts": ["account"],
+        "kind": "instructions",
         "instructions": [{ "programAddress": "program", "accounts": [], "data": "" }],
         "outputs": { "amount": "1" }
     });
 
     let built = read(continuation.clone()).unwrap().built.unwrap();
-    assert_eq!(built.nullifier_accounts, ["account"]);
     assert!(matches!(built.answer, crate::requests::intents::BuildAnswer::Instructions { .. }));
     continuation["built"]["instructions"] = json!("invalid");
     assert!(read(continuation).is_err());

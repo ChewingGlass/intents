@@ -331,7 +331,6 @@ impl Build<'_, '_> {
             | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -480,7 +479,7 @@ mod tests {
         let bytes = catalog.compile_implementation(HASTRA_REDEEM).unwrap().bytes.clone();
         let implementation = Implementation::parse(&bytes).unwrap();
         let [fulfilled, cancelled] = implementation.outcomes().unwrap() else { panic!("two outcomes") };
-        let message = implementation.condition(fulfilled.condition).unwrap().unwrap().message;
+        let message = implementation.condition(fulfilled.condition).unwrap().message;
 
         assert_eq!(implementation.text(fulfilled.name).unwrap(), b"fulfilled");
         assert_eq!(implementation.outcome_outputs(fulfilled).unwrap().len(), 1);
@@ -500,18 +499,8 @@ mod tests {
         );
         let other_field = edit(HASTRA_REDEEM, "{event.amount} of wYLDS", "{event.admin.key} of wYLDS");
         let unbound = edit(HASTRA_REDEEM, r#""outputs": { "assetsPaid": "{event.amount}" }"#, r#""outputs": {}"#);
-        let first_step = edit(
-            HASTRA_REDEEM,
-            r#""inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" }
-        }"#,
-            r#""inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" }
-        },
-        "done": { "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}" } } }"#,
-        );
-
         assert_eq!(codes(&mut catalog, &no_address), [Code::MissingKey]);
         assert_eq!(codes(&mut catalog, &other_field), [Code::UnknownReference]);
         assert_eq!(codes(&mut catalog, &unbound), [Code::ReferenceNotAllowed]);
-        assert_eq!(codes(&mut catalog, &first_step), [Code::InvalidValue]);
     }
 }

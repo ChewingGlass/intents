@@ -2,7 +2,7 @@
 //! decompiled document. Any other request is one step that holds every intent.
 
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::error::ServiceError;
 use crate::intents::progress::Progress;
@@ -15,8 +15,6 @@ pub const ONLY_STEP: &str = "1";
 pub struct FlowStep {
     pub name: String,
     pub intent: StepIntent,
-    #[serde(default)]
-    pub done: Option<Map<String, Value>>,
     /// What recovers the funds when the flow stops after this step. The service does not run it
     /// yet, and pins it as it pins the step.
     #[serde(default)]
@@ -70,18 +68,9 @@ impl Steps {
 
         flow.steps.get(position)?.recover.as_ref()
     }
-
-    pub fn done(&self, position: usize) -> Option<&Map<String, Value>> {
-        let Self::Flow(flow) = self else {
-            return None;
-        };
-
-        flow.steps.get(position)?.done.as_ref()
-    }
 }
 
-/// Values for the references of a flow: the outer intent's inputs, the request's payers, and the
-/// facts of the steps that `progress` holds.
+/// Values for the references of a flow: the outer intent's inputs and the request's payers.
 pub struct Bindings<'p> {
     pub progress: &'p Progress,
 }
@@ -99,9 +88,6 @@ impl Bindings<'_> {
         match (parts.next()?, parts.next()?, parts.next(), parts.next()) {
             ("inputs", name, None, None) => self.intent()?.inputs.get(name).cloned(),
             ("payers", name, None, None) => self.payer(name).map(Value::from),
-            ("steps", step, Some("plan"), Some("nullifiers")) => {
-                Some(json!(self.progress.steps.get(step)?.plan.nullifier_accounts))
-            }
             _ => None,
         }
     }

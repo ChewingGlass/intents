@@ -214,7 +214,6 @@ fn restore_step(binding: &StepBinding<'_>, held: &Intent<'_>, bytes: &[u8], priv
             | ValueSource::Address
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

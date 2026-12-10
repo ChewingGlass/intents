@@ -1,5 +1,4 @@
 use super::{
-    flow::{Bindings, Steps},
     landed,
     progress::{Expiry, PlannedStep, Progress},
     StepList,
@@ -104,16 +103,8 @@ pub(super) fn landing_wait(name: &str, planned: &PlannedStep, expires: Expiry) -
     })
 }
 
-pub(super) fn done(steps: &Steps, progress: &Progress) -> Value {
-    let last = steps.names().len().saturating_sub(1);
-    let message = steps
-        .done(last)
-        .and_then(|done| done.get("message"))
-        .and_then(Value::as_str)
-        .map(|template| Bindings { progress }.render(template))
-        .unwrap_or_else(|| "every step landed".to_owned());
-
-    json!({ "kind": "done", "message": message })
+pub(super) fn done() -> Value {
+    json!({ "kind": "done", "message": "every step landed" })
 }
 
 /// A `sign` says whether the caller calls `continue` after its transactions land. `next` comes first

@@ -102,7 +102,6 @@ impl<'r, C: Chain> Context<'r, C> {
             | ValueSource::Payer
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(EngineError::Compute),
@@ -145,7 +144,6 @@ impl<'r, C: Chain> Context<'r, C> {
             | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => return Err(EngineError::Compute),

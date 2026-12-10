@@ -201,18 +201,6 @@ pub(super) async fn outcome(
             .collect();
         let bound = Bound::new(&condition, &Bindings { progress })?;
 
-        if bound.kind != "event" {
-            if bound.holds(service).await? {
-                let done = json!({ "kind": "done", "outcome": name, "outputs": {}, "message": bound.message.clone().unwrap_or_default() });
-                progress.outcome = Some(done.clone());
-
-                return Ok(done);
-            }
-
-            waits.insert(name.clone(), bound.json());
-            continue;
-        }
-
         let key = format!("outcome.{name}");
 
         match search(service, flow, &bound, progress, latest, &key).await? {

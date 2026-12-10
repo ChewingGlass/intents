@@ -29,7 +29,7 @@ pub(super) async fn advance(service: &Service, mut progress: Progress, call: Adv
 
     let outcomes = Outcomes::read(service, &progress).await?;
     landed::record(service, &mut progress, &outcomes, &recording).await?;
-    let current = match position(service, &steps, &progress, &outcomes).await? {
+    let current = match position(&steps, &outcomes) {
         Some(last) => last.saturating_add(1),
         None => 0,
     };
@@ -118,7 +118,7 @@ pub(super) async fn completion(
 
             events::outcome(service, flow, progress, outcomes.latest(), last).await
         }
-        Steps::Single | Steps::Flow(_) => Ok(done(steps, progress)),
+        Steps::Single | Steps::Flow(_) => Ok(done()),
     }
 }
 

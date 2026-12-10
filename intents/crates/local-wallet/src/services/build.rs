@@ -9,7 +9,7 @@ use sdp_intents_client::json::instruction as instruction_json;
 use sdp_intents_client::message::WireMessage;
 use sdp_intents_planner::{AccountMeta, Instruction, ShieldedLeg, ShieldedSpend, ASSOCIATED_TOKEN_PROGRAM};
 use sdp_intents_privacy_rings::{
-    nullifier_accounts, proving_key_set, Amount, Leg, NoteOut, PreparedSpend, Shielded, Statement, TokenAccount,
+    proving_key_set, Amount, Leg, NoteOut, PreparedSpend, Shielded, Statement, TokenAccount,
 };
 
 use sdp_intents_spec::{AccountRole, Address};
@@ -76,7 +76,6 @@ impl Wallet {
         let message = WireMessage::parse(&prepared.message_bytes())?;
         let pool: Vec<Instruction> =
             self.client.decode(&message)?.instructions.into_iter().filter(|built| !built.is_budget()).collect();
-        let accounts: Vec<String> = nullifier_accounts(prepared).iter().map(|account| account.to_string()).collect();
 
         let mut built =
             self.built.lock().map_err(|_| WalletError::failed("wallet", "the record of spends is poisoned"))?;
@@ -88,7 +87,6 @@ impl Wallet {
             "kind": "instructions",
             "instructions": creates.iter().chain(&pool).map(instruction_json).collect::<Vec<_>>(),
             "outputs": {},
-            "nullifierAccounts": accounts,
         }))
     }
 }

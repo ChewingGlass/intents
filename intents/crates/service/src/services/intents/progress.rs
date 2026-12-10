@@ -60,8 +60,6 @@ pub struct StepVersions {
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct StepRecord {
-    #[serde(default, skip_serializing_if = "StepFacts::is_empty")]
-    pub plan: StepFacts,
     #[serde(default)]
     pub attempt: Attempt,
     #[serde(skip)]
@@ -117,15 +115,6 @@ pub struct TextStep {
     pub expires_at: u64,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct StepFacts {
-    /// The accounts that the pool creates for the step's nullifiers, in base58, which a `spent`
-    /// condition reads.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub nullifier_accounts: Vec<String>,
-}
-
 /// A step's transaction until it lands or expires. `continue` returns the same step meanwhile, so
 /// that a second signature signs the same bytes.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -143,12 +132,6 @@ pub struct PlannedStep {
 #[serde(rename_all = "camelCase")]
 pub struct Expiry {
     pub block_height: u64,
-}
-
-impl StepFacts {
-    fn is_empty(&self) -> bool {
-        self.nullifier_accounts.is_empty()
-    }
 }
 
 impl Progress {

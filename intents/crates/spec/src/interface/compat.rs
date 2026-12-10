@@ -198,7 +198,6 @@ impl Pair<'_, '_> {
             | ValueSource::Account
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

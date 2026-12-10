@@ -213,7 +213,6 @@ impl<'a> Implementation<'a> {
             | ValueSource::Address
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),

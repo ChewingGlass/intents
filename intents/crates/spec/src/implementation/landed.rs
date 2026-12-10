@@ -449,7 +449,6 @@ impl<'a> Implementation<'a> {
             | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -497,7 +496,6 @@ impl<'a> Implementation<'a> {
             | ValueSource::Literal
             | ValueSource::Bumps
             | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -505,26 +503,18 @@ impl<'a> Implementation<'a> {
         }
     }
 
-    /// An outcome's outputs come from its condition's event, so a condition of another kind has
-    /// none.
+    /// An outcome's outputs are fields of its condition's event.
     fn check_outcome(&self, outcome: &OutcomeV1) -> Result<(), SpecError> {
         self.text(outcome.name)?;
-        let condition = self.condition(outcome.condition)?.ok_or(SpecError::BadIndex)?;
-        let outputs = self.outcome_outputs(outcome)?;
+        let condition = self.condition(outcome.condition)?;
         let event = match crate::ConditionKind::try_from(condition.kind)? {
-            crate::ConditionKind::Event => Some(EventCondition::from_args(condition.args)?.event),
-            crate::ConditionKind::Spent => None,
+            crate::ConditionKind::Event => EventCondition::from_args(condition.args)?.event,
         };
+        let fields = self.events()?.get(usize::from(event)).ok_or(SpecError::BadIndex)?.fields;
 
-        match event {
-            Some(index) => {
-                let fields = self.events()?.get(usize::from(index)).ok_or(SpecError::BadIndex)?.fields;
-
-                outputs.iter().try_for_each(|output| self.event_path_type(fields, self.text(output.path)?).map(|_| ()))
-            }
-            None if outputs.is_empty() => Ok(()),
-            None => Err(SpecError::BadRecipe),
-        }
+        self.outcome_outputs(outcome)?
+            .iter()
+            .try_for_each(|output| self.event_path_type(fields, self.text(output.path)?).map(|_| ()))
     }
 
     /// An event condition names an event that exists and filters at least one address field of it.

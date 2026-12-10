@@ -172,7 +172,6 @@ pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanEr
                 | ValueSource::Literal
                 | ValueSource::Bumps
                 | ValueSource::StepOutput
-                | ValueSource::StepFact
                 | ValueSource::IntentInterface
                 | ValueSource::IntentImplementation
                 | ValueSource::ImplementationInput

@@ -47,10 +47,7 @@ pub(super) async fn plan_intent(
     let PlanTarget { request, outer, position, recovery, names } = target;
     let name = names.first().map(String::as_str).unwrap_or_default();
     let flow = outer.as_ref().map(|request| crate::planning::FlowRequest { request, step: position, recovery });
-    let (built, nullifier_accounts) = match built {
-        Some(Built { answer, nullifier_accounts }) => (Some(answer), nullifier_accounts),
-        None => (None, Vec::new()),
-    };
+    let built = built.map(|Built { answer }| answer);
     let signer = progress.signer.clone();
     let context = StepContext { service, tamper, signer: signer.as_ref() };
     let prepared = match context.prepare(StepInput { request: &request, flow, built }).await? {
@@ -59,7 +56,6 @@ pub(super) async fn plan_intent(
         Prepared::Text(text) => {
             let step = text_step(text.step, names);
             let text = TextStep { step: step.clone(), ..text };
-            progress.step(name).plan.nullifier_accounts = nullifier_accounts;
             names.iter().for_each(|packed| progress.step(packed).attempt = Attempt::AwaitingText(text.clone()));
 
             return Ok(sign(step));
@@ -72,7 +68,6 @@ pub(super) async fn plan_intent(
         signatures: Vec::new(),
     };
 
-    progress.step(name).plan.nullifier_accounts = nullifier_accounts;
     names.iter().for_each(|packed| progress.step(packed).attempt = Attempt::Transaction(planned.clone()));
 
     Ok(sign(step))

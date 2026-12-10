@@ -43,10 +43,6 @@
             "mint": "{inputs.mint}",
             "amount": "{inputs.amount}"
           }
-        },
-        "done": {
-          "spent": "{steps.transfer.plan.nullifiers}",
-          "message": "transfer notes are spent"
         }
       }
     ]

@@ -359,7 +359,6 @@ fn balance_address(values: &ConditionValues<'_, '_>, value: ValueRef) -> Result<
         | ValueSource::Literal
         | ValueSource::Bumps
         | ValueSource::StepOutput
-        | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::ImplementationInput

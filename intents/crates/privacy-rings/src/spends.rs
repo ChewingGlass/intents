@@ -87,7 +87,7 @@ impl Shielded {
         let message = compile_message(&fee_payer, &[deposit], blockhash, ComputeBudgetConfig::for_instruction_count(1))
             .map_err(|cause| error("deposit message")(&cause))?;
 
-        Ok(PreparedSpend { message: UnsignedMessage { message, last_valid_block_height }, nullifiers: Vec::new() })
+        Ok(PreparedSpend { message: UnsignedMessage { message, last_valid_block_height } })
     }
 
     fn deposit_entry(&self, note: &NoteOut, depositor: Address) -> Result<AssetDeposit, ShieldedError> {
@@ -134,7 +134,6 @@ impl Shielded {
             .collect::<Result<Vec<_>, _>>()
             .map_err(|cause| error("select notes")(&cause))?
             .concat();
-        let nullifiers = inputs.iter().map(|input| input.nullifier).collect();
         let mut transaction =
             ConfidentialTransaction::new(inputs, fee_payer).map_err(|cause| error("transaction")(&cause))?;
 
@@ -175,7 +174,7 @@ impl Shielded {
             .finish_unsigned_sync(&self.client)
             .map_err(|cause| error("prove")(&cause))?;
 
-        Ok(PreparedSpend { message, nullifiers })
+        Ok(PreparedSpend { message })
     }
 
     /// A public amount into the spend from the spender's own account, and its settlement accounts.
