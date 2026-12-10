@@ -88,8 +88,8 @@ async function registryAccounts() {
   return accounts.map((account) => ({ ...account, kind: kindOf(account.data) }));
 }
 
-/// The account at each address, or `undefined` for an address that holds no account.
-async function accountsAt(addresses) {
+/// The lamports of each address, or 0 for an address that holds no account.
+async function balances(addresses) {
   const chunks = Array.from(
     { length: Math.ceil(addresses.length / MULTIPLE_ACCOUNTS_LIMIT) },
     (_, at) => addresses.slice(at * MULTIPLE_ACCOUNTS_LIMIT, (at + 1) * MULTIPLE_ACCOUNTS_LIMIT)
@@ -101,18 +101,7 @@ async function accountsAt(addresses) {
   );
   const values = answers.flatMap(({ value }) => value);
 
-  return addresses.map((address, at) => {
-    const account = values[at];
-    if (!account) return undefined;
-    return { address, lamports: account.lamports, data: Buffer.from(account.data[0], "base64") };
-  });
-}
-
-/// The lamports of each address, or 0 for an address that holds no account.
-async function balances(addresses) {
-  const accounts = await accountsAt(addresses);
-
-  return Object.fromEntries(addresses.map((address, at) => [address, accounts[at]?.lamports ?? 0]));
+  return Object.fromEntries(addresses.map((address, at) => [address, values[at]?.lamports ?? 0]));
 }
 
 const record = (accounts, extra = () => ({})) =>
@@ -149,23 +138,6 @@ async function snapshot(registry, admin) {
     labelBooks: record(books, (book) => ({ owner: bookOwner(book) })),
     keptRegistryAccounts: record(kept, (account) => ({ kind: account.kind })),
     vaultBalances: await balances(watched),
-  };
-}
-
-/// The accounts of `before` read again by address. `getProgramAccounts` on devnet can leave out
-/// accounts, so a second listing is not a fair comparison.
-async function snapshotAgain(before) {
-  const reread = async (section) =>
-    (await accountsAt(Object.keys(before[section]))).filter(Boolean);
-  const [bunkers, books, kept] = await Promise.all(
-    ["bunkerAccounts", "labelBooks", "keptRegistryAccounts"].map(reread)
-  );
-
-  return {
-    bunkerAccounts: record(bunkers),
-    labelBooks: record(books, (book) => ({ owner: bookOwner(book) })),
-    keptRegistryAccounts: record(kept, (account) => ({ kind: kindOf(account.data) })),
-    vaultBalances: await balances(Object.keys(before.vaultBalances)),
   };
 }
 
@@ -268,7 +240,7 @@ try {
   const after = await registryAccounts();
   console.log(`after: ${after.length} accounts`);
   report(after);
-  const afterSnapshot = await snapshotAgain(before);
+  const afterSnapshot = await snapshot(after, admin);
   save("wipe-after.json", afterSnapshot);
 
   const changed = differences(before, afterSnapshot);
