@@ -90,8 +90,8 @@ export function buildSnippet(spend: object, prover: string): Snippet {
 /// The TypeScript library runs the Rust client's verifier, compiled to WebAssembly.
 function verifySnippets(message: { typescript: string; rust: string }) {
   return {
-    TypeScript: `import { Verifier } from "@sdp/intents-verifier";\nimport verifierWasm from "@sdp/intents-verifier/verifier.wasm?url";\n\n// Node passes the module's bytes to \`Verifier.load\`, in place of its URL.\nconst verifier = await Verifier.load(verifierWasm);\n${message.typescript}\nconst verified = await verifier.verifyMessage(message, "${RPC}");\n\nif (verified.message !== step.message || verified.unverified.length > 0) {\n  throw new Error("the transaction does not prove the step's message");\n}`,
-    Rust: `use base64::Engine as _;\n\nlet client = sdp_intents_client::Client::new("${RPC}");\n${message.rust}\nlet verified = client.verify_message(&message)?;\n\nif verified.message != step.message || !verified.unverified.is_empty() {\n    return Err("the transaction does not prove the step's message".into());\n}`,
+    TypeScript: `import { Verifier } from "@sdp/intents-verifier";\nimport verifierWasm from "@sdp/intents-verifier/verifier.wasm?url";\n\n// Node passes the module's bytes to \`Verifier.load\`, in place of its URL.\nconst verifier = await Verifier.load(verifierWasm);\n${message.typescript}\n// Throws unless the transaction proves the step's message with every instruction checked.\nawait verifier.verifyMessage(message, step.message, "${RPC}");`,
+    Rust: `use base64::Engine as _;\n\nlet client = sdp_intents_client::Client::new("${RPC}");\n${message.rust}\n// Fails unless the transaction proves the step's message with every instruction checked.\nclient.verify_message(&message, &step.message, &[], None)?;`,
   };
 }
 

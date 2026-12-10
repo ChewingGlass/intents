@@ -194,6 +194,7 @@ impl From<ClientError> for ServiceError {
                 Self::refused("missingSigner", format!("no local wallet holds the key of {address}"))
             }
             ClientError::Relay(message) => Self::refused("relay", message),
+            ClientError::Unproven(reason) => Self::refused("unproven", reason.to_string()),
         }
     }
 }

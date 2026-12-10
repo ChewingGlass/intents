@@ -113,7 +113,7 @@ impl Wallet {
         }
 
         let known: Vec<&[u8]> = known.iter().map(Vec::as_slice).collect();
-        let verified = self.client.verify(&transaction, &known, book)?;
+        let verified = self.client.inspect(&transaction, &known, book)?;
         let accepted = match relay {
             Some(_) => verified.unverified.as_slice(),
             None => accepted,

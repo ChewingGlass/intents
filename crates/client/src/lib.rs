@@ -10,8 +10,7 @@
 //! let prepared = client.prepare(request)?;
 //! let compiled = prepared.compiled.as_ref().ok_or(sdp_intents_client::ClientError::Decode("no message".into()))?;
 //! let known: Vec<&[u8]> = prepared.plan.intents.iter().map(|intent| intent.intent.as_slice()).collect();
-//! let verified = client.verify_message(compiled.message.bytes(), &known, request.labels.as_ref())?;
-//! assert_eq!(verified.message, prepared.plan.message);
+//! client.verify_message(compiled.message.bytes(), &prepared.plan.message, &known, request.labels.as_ref())?;
 //! # Ok(())
 //! # }
 //! ```
@@ -42,3 +41,4 @@ pub use send::{sign, sign_message, sign_new_accounts};
 pub use solana_hash::Hash as Blockhash;
 pub use solana_keypair::{read_keypair_file, Keypair};
 pub use solana_signer::Signer;
+pub use verify::{ProvenTransaction, Unproven};

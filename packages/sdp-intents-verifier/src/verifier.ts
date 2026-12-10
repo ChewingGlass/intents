@@ -1,6 +1,7 @@
 import { encodeInput } from "#/codec";
 import { VerifyError } from "#/error";
 import { type OwnerReviewRequest, ReviewedAuthorization } from "#/owner-review";
+import { type ProvenTransaction, provenTransaction } from "#/proven";
 import { ApprovedRelayTransaction } from "#/relay";
 import {
   parseBunker,
@@ -52,11 +53,13 @@ export class Verifier {
     return new Verifier(await WasmModule.load(module));
   }
 
+  /// allow-verbose: a public API whose body delegates to the module.
   /// One step with no IO: the accounts to fetch next, or what `message` proves. `accounts` holds
   /// every account that the earlier steps asked for. `intents` are the whole intents that the
   /// caller knows, such as its plan's `intents` and `flowIntent`: a private intent and a flow's
   /// intent go onchain with inputs blanked, so each renders from the one of them that blanks to it.
-  /// `book` is the signer's book of labels, as the plan request names it in `labels`.
+  /// `book` is the signer's book of labels, as the plan request names it in `labels`. A signer
+  /// gates on `provenTransaction` of the verified result.
   step(
     message: Uint8Array,
     accounts: ReadonlyMap<string, Account | null>,
@@ -278,8 +281,21 @@ export class Verifier {
     );
   }
 
-  /// Runs each step, and answers its fetches with `getMultipleAccounts` on `rpc`.
+  /// Refuses `message` unless it proves `expected`, the message that the plan shows, with every
+  /// instruction in a checked segment. A signer calls this before it signs.
   async verifyMessage(
+    message: Uint8Array,
+    expected: string,
+    rpc: string,
+    intents: readonly Uint8Array[] = [],
+    book?: string
+  ): Promise<ProvenTransaction> {
+    return provenTransaction(await this.inspectMessage(message, rpc, intents, book), expected);
+  }
+
+  /// What `message` proves, and the instructions that no segment holds, for display. It refuses
+  /// nothing.
+  async inspectMessage(
     message: Uint8Array,
     rpc: string,
     intents: readonly Uint8Array[] = [],

@@ -18,6 +18,8 @@ pub enum ClientError {
     Remote(String),
     /// A transaction calls a relay program and is not in the shape that a relayer signs.
     Relay(String),
+    /// The transaction does not prove the message that its signer expects.
+    Unproven(crate::Unproven),
 }
 
 impl From<PlanError> for ClientError {
@@ -70,6 +72,7 @@ impl fmt::Display for ClientError {
             Self::MissingSigner(address) => write!(f, "no signer holds the key of {address}"),
             Self::Remote(error) => write!(f, "the remote endpoint failed: {error}"),
             Self::Relay(error) => write!(f, "the relayed transaction is refused: {error}"),
+            Self::Unproven(reason) => write!(f, "the transaction is refused: {reason}"),
         }
     }
 }

@@ -1,11 +1,11 @@
 # @sdp/intents-verifier
 
 Verifies an SDP intents transaction for its signer, before it signs. It renders the plan message
-that the transaction proves, and lists each instruction that no `begin_intent` segment holds. The
-signer compares the message with the one that the plan shows.
+that the transaction proves, and refuses it unless that is the message that the plan shows and
+every instruction is in a `begin_intent` segment.
 
 The package runs the Rust verifier of `crates/verifier-wasm` as WebAssembly, so TypeScript
-and `sdp_intents_client::Client::verify_message` give the same answer. It reads the registry and
+and `sdp_intents_client::Client::verify_message` refuse the same transactions. It reads the registry and
 the accounts from the RPC that the caller names. The service that planned the transaction takes no
 part. The verifier trusts the RPC, as the signer's wallet does.
 
@@ -18,12 +18,17 @@ import { Verifier } from "@sdp/intents-verifier";
 import verifierWasm from "@sdp/intents-verifier/verifier.wasm?url";
 
 const verifier = await Verifier.load(verifierWasm);
-const verified = await verifier.verifyMessage(messageBytes, "https://api.mainnet-beta.solana.com");
-
-if (verified.message !== plan.message || verified.unverified.length > 0) {
-  throw new Error("the transaction does not prove the plan's message");
-}
+const proven = await verifier.verifyMessage(
+  messageBytes,
+  plan.message,
+  "https://api.mainnet-beta.solana.com"
+);
 ```
+
+`verifyMessage` throws a `VerifyError` unless the transaction proves `plan.message` and every
+instruction is in a segment. The code is `unproven` or `messageDiffers`. `inspectMessage` returns
+the same report without the refusal, for display only. A caller of `Verifier.step` gates on
+`provenTransaction` of the verified result.
 
 In Node, pass the bytes of `verifier.wasm` to `Verifier.load`, because `fetch` does not read files.
 `Verifier.step` runs one step with no IO, for a caller that reads accounts its own way.

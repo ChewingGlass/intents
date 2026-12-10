@@ -189,6 +189,7 @@ fn describe(error: ClientError) -> String {
         | ClientError::Verify(_)
         | ClientError::MissingSigner(_)
         | ClientError::Remote(_)
-        | ClientError::Relay(_) => error.to_string(),
+        | ClientError::Relay(_)
+        | ClientError::Unproven(_) => error.to_string(),
     }
 }

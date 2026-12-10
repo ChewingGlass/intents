@@ -17,7 +17,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
-import { Verifier } from "../packages/sdp-intents-verifier/src/index.ts";
+import { Verifier, VerifyError } from "../packages/sdp-intents-verifier/src/index.ts";
 
 import { currentFlow, flagList, inFlow, positional, timed } from "./profile.mjs";
 
@@ -310,9 +310,15 @@ function definitionCounts() {
 async function typescriptProves(message, plan) {
   const bytes = Uint8Array.from(atob(message), (character) => character.charCodeAt(0));
   const intents = intentsOf(plan).map((intent) => Uint8Array.from(atob(intent), (character) => character.charCodeAt(0)));
-  const verified = await verifier.verifyMessage(bytes, RPC, intents, plan.request?.labels ?? undefined);
+  const book = plan.request?.labels ?? undefined;
 
-  return verified.message === plan.message && verified.unverified.length === 0;
+  return verifier.verifyMessage(bytes, plan.message, RPC, intents, book).then(
+    () => true,
+    (error) => {
+      if (error instanceof VerifyError) return false;
+      throw error;
+    },
+  );
 }
 
 /// Prepares a plan request with the service and with the CLI, verifies it with each verifier, then

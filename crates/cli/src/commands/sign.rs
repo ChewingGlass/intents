@@ -203,7 +203,7 @@ fn reviewed(plan: PlanFile, client: &Client, policy: &ReviewPolicy<'_>) -> Resul
         let known: Vec<&[u8]> = plan.intents.iter().map(Vec::as_slice).collect();
         let book = reviewing_book(&plan, policy.reviewer)?;
         let verified =
-            client.verify_message(&plan.compiled, &known, book.as_ref()).map_err(|error| error.to_string())?;
+            client.inspect_message(&plan.compiled, &known, book.as_ref()).map_err(|error| error.to_string())?;
         let outcome = report(&plan, &verified);
 
         return Ok(Reviewed { assurance: Assurance::Registry(outcome), message: plan.compiled, presigned: Vec::new() });
