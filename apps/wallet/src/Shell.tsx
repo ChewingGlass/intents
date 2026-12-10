@@ -115,8 +115,9 @@ function usePhoneCollapse(route: Route) {
   return { collapsed, setCollapsed };
 }
 
+const sameRoute = (one: Route, other: Route) => hashOf(one) === hashOf(other);
+
 export function AppSidebar(props: SidebarProps) {
-  const is = (route: Route) => hashOf(route) === hashOf(props.route);
   const { collapsed, setCollapsed } = usePhoneCollapse(props.route);
 
   return (
@@ -140,71 +141,8 @@ export function AppSidebar(props: SidebarProps) {
           <Sidebar.Trigger />
         </Sidebar.Header>
 
-        <Sidebar.Group>
-          <Sidebar.Item href="#wallet" selected={is({ page: "wallet" })}>
-            <WalletIcon />
-            Wallet
-          </Sidebar.Item>
-          <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
-            <ContactsIcon />
-            Contacts
-          </Sidebar.Item>
-          <Sidebar.Item href="#scope" selected={is({ page: "scope" })}>
-            <ScopeIcon />
-            Scope
-            {props.scopeMode !== null && props.scopeMode !== "open" && (
-              <Badge size="sm" tone="warning">
-                {SCOPE_MODE_LABEL[props.scopeMode]}
-              </Badge>
-            )}
-          </Sidebar.Item>
-          <Sidebar.Item href="#rotation" selected={is({ page: "rotation" })}>
-            <KeyIcon />
-            Owner key
-          </Sidebar.Item>
-          <Sidebar.Item href="#organizations" selected={is({ page: "organizations" })}>
-            <OrganizationsIcon />
-            Organizations
-          </Sidebar.Item>
-        </Sidebar.Group>
-
-        <Sidebar.Group>
-          <Sidebar.GroupLabel>
-            Multisigs
-            <Sidebar.GroupAction aria-label="Create or add a multisig" render={<a href="#join" />}>
-              <RiAddLine />
-            </Sidebar.GroupAction>
-          </Sidebar.GroupLabel>
-          {props.wallet.multisigs.map((multisig) => (
-            <div key={multisig.address} className="flex items-center">
-              <Sidebar.Item
-                className="min-w-0 flex-1"
-                href={hashOf({ page: "multisig", address: multisig.address })}
-                selected={is({ page: "multisig", address: multisig.address })}
-                data-label={multisig.name}
-              >
-                <TeamIcon />
-                {multisig.name}
-                {waitingOnYou(multisig, props.wallet.vault) > 0 && (
-                  <Badge size="sm">{waitingOnYou(multisig, props.wallet.vault)}</Badge>
-                )}
-              </Sidebar.Item>
-              <div className="group-data-collapsed/sidebar:hidden">
-                <RowActions
-                  row={followedRow(multisig)}
-                  commands={props.commands}
-                  hintLabel={false}
-                />
-              </div>
-            </div>
-          ))}
-          {props.wallet.multisigs.length === 0 && (
-            <Sidebar.Item href="#join" selected={is({ page: "join" })}>
-              <RiAddLine />
-              Create or add one
-            </Sidebar.Item>
-          )}
-        </Sidebar.Group>
+        <VaultLinks route={props.route} scopeMode={props.scopeMode} />
+        <MultisigLinks {...props} />
 
         <Sidebar.Footer>
           <Sidebar.Group>
@@ -218,6 +156,82 @@ export function AppSidebar(props: SidebarProps) {
         </Sidebar.Footer>
       </Sidebar.Root>
     </div>
+  );
+}
+
+/// The pages of the vault itself.
+function VaultLinks(props: Pick<SidebarProps, "route" | "scopeMode">) {
+  const is = (route: Route) => sameRoute(route, props.route);
+
+  return (
+    <Sidebar.Group>
+      <Sidebar.Item href="#wallet" selected={is({ page: "wallet" })}>
+        <WalletIcon />
+        Wallet
+      </Sidebar.Item>
+      <Sidebar.Item href="#contacts" selected={is({ page: "contacts" })}>
+        <ContactsIcon />
+        Contacts
+      </Sidebar.Item>
+      <Sidebar.Item href="#scope" selected={is({ page: "scope" })}>
+        <ScopeIcon />
+        Scope
+        {props.scopeMode !== null && props.scopeMode !== "open" && (
+          <Badge size="sm" tone="warning">
+            {SCOPE_MODE_LABEL[props.scopeMode]}
+          </Badge>
+        )}
+      </Sidebar.Item>
+      <Sidebar.Item href="#rotation" selected={is({ page: "rotation" })}>
+        <KeyIcon />
+        Owner key
+      </Sidebar.Item>
+      <Sidebar.Item href="#organizations" selected={is({ page: "organizations" })}>
+        <OrganizationsIcon />
+        Organizations
+      </Sidebar.Item>
+    </Sidebar.Group>
+  );
+}
+
+/// The followed multisigs, each with the proposals that wait on the vault, and the page that adds one.
+function MultisigLinks(props: SidebarProps) {
+  const is = (route: Route) => sameRoute(route, props.route);
+
+  return (
+    <Sidebar.Group>
+      <Sidebar.GroupLabel>
+        Multisigs
+        <Sidebar.GroupAction aria-label="Create or add a multisig" render={<a href="#join" />}>
+          <RiAddLine />
+        </Sidebar.GroupAction>
+      </Sidebar.GroupLabel>
+      {props.wallet.multisigs.map((multisig) => (
+        <div key={multisig.address} className="flex items-center">
+          <Sidebar.Item
+            className="min-w-0 flex-1"
+            href={hashOf({ page: "multisig", address: multisig.address })}
+            selected={is({ page: "multisig", address: multisig.address })}
+            data-label={multisig.name}
+          >
+            <TeamIcon />
+            {multisig.name}
+            {waitingOnYou(multisig, props.wallet.vault) > 0 && (
+              <Badge size="sm">{waitingOnYou(multisig, props.wallet.vault)}</Badge>
+            )}
+          </Sidebar.Item>
+          <div className="group-data-collapsed/sidebar:hidden">
+            <RowActions row={followedRow(multisig)} commands={props.commands} hintLabel={false} />
+          </div>
+        </div>
+      ))}
+      {props.wallet.multisigs.length === 0 && (
+        <Sidebar.Item href="#join" selected={is({ page: "join" })}>
+          <RiAddLine />
+          Create or add one
+        </Sidebar.Item>
+      )}
+    </Sidebar.Group>
   );
 }
 

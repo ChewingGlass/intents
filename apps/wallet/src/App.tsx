@@ -182,6 +182,24 @@ function useSessionWallet(
   };
 }
 
+/// The organizations whose definitions the owner chose to see, kept for each owner.
+interface ChosenOrganizations {
+  organizations: readonly string[];
+  choose: (chosen: readonly string[]) => void;
+}
+
+function useOrganizations(owner: string): ChosenOrganizations {
+  const [organizations, setOrganizations] = useState(() => savedOrganizations(owner));
+
+  return {
+    organizations,
+    choose: (chosen) => {
+      saveOrganizations(owner, chosen);
+      setOrganizations(chosen);
+    },
+  };
+}
+
 function ConnectedApp(props: {
   session: Session;
   route: Route;
@@ -191,28 +209,20 @@ function ConnectedApp(props: {
 }) {
   const { session, route } = props;
   const [developer, setDeveloper] = useState(false);
-  const [organizations, setOrganizations] = useState(() =>
-    savedOrganizations(session.owner.address)
-  );
+  const chosen = useOrganizations(session.owner.address);
   /// A multisig that the vault creates opens its page, which asks for the label that follows it.
-  const { wallet, activity, before, vaultError, readingMultisigs, onLanded, ...rest } =
-    useSessionWallet(session, organizations, (address) =>
-      props.onRoute({ page: "multisig", address })
-    );
-  const walletCommands = useWalletCommands(wallet, route, props.onRoute);
-  const chooseOrganizations = (chosen: readonly string[]) => {
-    saveOrganizations(session.owner.address, chosen);
-    setOrganizations(chosen);
-  };
-  const shared = { developer, wallet, onLanded };
-  const cancelling = useCancel(session, onLanded);
+  const state = useSessionWallet(session, chosen.organizations, (address) =>
+    props.onRoute({ page: "multisig", address })
+  );
+  const walletCommands = useWalletCommands(state.wallet, route, props.onRoute);
+  const cancelling = useCancel(session, state.onLanded);
   const scope = useBunkerScope(session);
 
   return (
     <div className="flex min-h-dvh max-md:flex-col">
       <AppSidebar
         route={route}
-        wallet={wallet}
+        wallet={state.wallet}
         commands={walletCommands.commands}
         scopeMode={scope?.mode ?? null}
         developer={developer}
@@ -222,7 +232,7 @@ function ConnectedApp(props: {
       />
       <main className="flex min-w-0 flex-1 flex-col gap-xl pt-[calc(2*var(--padding-xs))] pb-(--layout-app-section-y) ps-[max(var(--layout-margin),env(safe-area-inset-left,0px))] pe-[max(var(--layout-margin),env(safe-area-inset-right,0px))] max-md:pt-xs max-md:ps-[max(16px,env(safe-area-inset-left,0px))] max-md:pe-[max(16px,env(safe-area-inset-right,0px))]">
         <Notices
-          vaultError={vaultError}
+          vaultError={state.vaultError}
           cancel={cancelling.notice}
           cancelError={cancelling.error}
         />
@@ -232,43 +242,75 @@ function ConnectedApp(props: {
             page closes.
           </p>
         )}
-        {route.page === "wallet" && (
-          <WalletPage
-            {...shared}
-            activity={activity}
-            before={before}
-            vaultUnlabeled={rest.vaultUnlabeled}
-            started={walletCommands.started}
-            onStart={walletCommands.commands.onStart}
-          />
-        )}
-        {route.page === "contacts" && <ContactsPage {...shared} />}
-        {route.page === "scope" && <ScopePage onLanded={onLanded} />}
-        {route.page === "organizations" && (
-          <OrganizationsPage
-            listed={[...new Set([...(wallet.offered?.organizations ?? []), ...organizations])]}
-            enabled={organizations}
-            onEnabled={chooseOrganizations}
-          />
-        )}
-        {route.page === "rotation" && (
-          <RotationPage onLanded={onLanded} onRotated={props.onSession} />
-        )}
-        {(route.page === "join" || route.page === "multisig") && (
-          <MultisigRoute
-            {...shared}
-            route={route}
-            onRoute={props.onRoute}
-            reading={readingMultisigs}
-            commands={walletCommands.commands}
-          />
-        )}
+        <RoutePage
+          route={route}
+          developer={developer}
+          state={state}
+          walletCommands={walletCommands}
+          chosen={chosen}
+          onRoute={props.onRoute}
+          onSession={props.onSession}
+        />
         <p className="mt-auto type-body-xs text-subtle">
           A devnet demo. Its programs are unaudited, so use it only with test tokens.
         </p>
       </main>
     </div>
   );
+}
+
+/// The page that the route names.
+function RoutePage(props: {
+  route: Route;
+  developer: boolean;
+  state: SessionWallet;
+  walletCommands: WalletCommands;
+  chosen: ChosenOrganizations;
+  onRoute: (route: Route) => void;
+  onSession: (session: Session) => void;
+}) {
+  const { route, state, walletCommands, chosen } = props;
+  const shared = { developer: props.developer, wallet: state.wallet, onLanded: state.onLanded };
+  const listed = [...(state.wallet.offered?.organizations ?? []), ...chosen.organizations];
+
+  switch (route.page) {
+    case "wallet":
+      return (
+        <WalletPage
+          {...shared}
+          activity={state.activity}
+          before={state.before}
+          vaultUnlabeled={state.vaultUnlabeled}
+          started={walletCommands.started}
+          onStart={walletCommands.commands.onStart}
+        />
+      );
+    case "contacts":
+      return <ContactsPage {...shared} />;
+    case "scope":
+      return <ScopePage onLanded={state.onLanded} />;
+    case "organizations":
+      return (
+        <OrganizationsPage
+          listed={[...new Set(listed)]}
+          enabled={chosen.organizations}
+          onEnabled={chosen.choose}
+        />
+      );
+    case "rotation":
+      return <RotationPage onLanded={state.onLanded} onRotated={props.onSession} />;
+    case "join":
+    case "multisig":
+      return (
+        <MultisigRoute
+          {...shared}
+          route={route}
+          onRoute={props.onRoute}
+          reading={state.readingMultisigs}
+          commands={walletCommands.commands}
+        />
+      );
+  }
 }
 
 /// A followed multisig's page, or the page that adds a multisig that the owner's book does not follow.
@@ -370,7 +412,16 @@ function useCancel(session: Session, onLanded: (landed: Landed) => void) {
 
 /// The vault's own commands, which a row of any page starts in the wallet page's box. A started
 /// command belongs to one visit of the wallet page.
-function useWalletCommands(wallet: WalletState, route: Route, onRoute: (route: Route) => void) {
+interface WalletCommands {
+  started: Placement | null;
+  commands: RowCommands;
+}
+
+function useWalletCommands(
+  wallet: WalletState,
+  route: Route,
+  onRoute: (route: Route) => void
+): WalletCommands {
   const [started, setStarted] = useState<Placement | null>(null);
   if (route.page !== "wallet" && started !== null) setStarted(null);
 

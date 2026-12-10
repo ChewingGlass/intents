@@ -45,20 +45,8 @@ interface Props {
 /// the proposals list, and other members vote from their own wallets.
 export function MultisigPage(props: Props) {
   const { multisig } = props;
-  const vaultName = props.wallet.book.find((entry) => entry.address === multisig.vault)?.name;
-  const vaultRow = { kind: "address" as const, address: multisig.vault, name: vaultName ?? null };
   const [started, setStarted] = useState<Placement | null>(null);
-  const context: CommandContext<WalletState> = {
-    wallet: props.wallet,
-    offered: props.wallet.offered ?? NOTHING_OFFERED,
-    scope: { kind: "multisig", name: multisig.name },
-    matches: new Map(),
-    fits: new Map(),
-    quotes: NO_QUOTES,
-    lookups: NO_LOOKUPS,
-    probes: NO_PROBES,
-    recent: [],
-  };
+  const context = multisigContext(props.wallet, multisig);
 
   return (
     <Page
@@ -66,51 +54,9 @@ export function MultisigPage(props: Props) {
       actions={
         <RowActions row={followedRow(multisig)} commands={props.commands} hintLabel={false} />
       }
-      description={
-        <span className="flex flex-col gap-2xs">
-          <span className="flex flex-wrap items-center gap-xs">
-            Vault {vaultName !== undefined && <span className="text-strong">{vaultName}</span>}
-            <Address value={multisig.vault} className="text-strong" />
-            <RowActions
-              row={vaultRow}
-              commands={props.commands}
-              hintLabel={vaultName === undefined}
-            />
-          </span>
-          <span>
-            Each action becomes a proposal. It runs once {multisig.threshold} of{" "}
-            {multisig.members.length} members approve it.
-          </span>
-        </span>
-      }
+      description={<MultisigDescription {...props} />}
     >
-      <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Summary">
-        <Card.Root size="sm">
-          <Card.Description>Approvals needed</Card.Description>
-          <Card.Value>
-            {multisig.threshold} of {multisig.members.length}
-          </Card.Value>
-          <Members multisig={multisig} wallet={props.wallet} />
-        </Card.Root>
-        <Card.Root size="sm">
-          <Card.Description>Open proposals</Card.Description>
-          <Card.Value>{multisig.proposals.length}</Card.Value>
-          <Card.Description>
-            {waitingOnYou(multisig, props.wallet.vault) > 0
-              ? `${waitingOnYou(multisig, props.wallet.vault)} waiting on you`
-              : "Nothing waiting on you"}
-          </Card.Description>
-        </Card.Root>
-        <Card.Root size="sm">
-          <Card.Description>In the vault</Card.Description>
-          <Card.Value>
-            {multisig.holdings
-              .map((h) => `${h.amount.toLocaleString("en-US")} ${h.symbol}`)
-              .join(" · ") || "Empty"}
-          </Card.Value>
-          <Card.Description>Spent only by proposals</Card.Description>
-        </Card.Root>
-      </section>
+      <MultisigSummary multisig={multisig} wallet={props.wallet} />
 
       <IntentPanel {...props} scope={context.scope} started={started} />
 
@@ -127,6 +73,78 @@ export function MultisigPage(props: Props) {
         </div>
       </div>
     </Page>
+  );
+}
+
+/// The command context of the multisig's own commands.
+function multisigContext(
+  wallet: WalletState,
+  multisig: MultisigAccount
+): CommandContext<WalletState> {
+  return {
+    wallet,
+    offered: wallet.offered ?? NOTHING_OFFERED,
+    scope: { kind: "multisig", name: multisig.name },
+    matches: new Map(),
+    fits: new Map(),
+    quotes: NO_QUOTES,
+    lookups: NO_LOOKUPS,
+    probes: NO_PROBES,
+    recent: [],
+  };
+}
+
+/// The multisig's vault, as the owner's book names it, and the approvals that a proposal needs.
+function MultisigDescription(props: Props) {
+  const { multisig } = props;
+  const vaultName = props.wallet.book.find((entry) => entry.address === multisig.vault)?.name;
+  const vaultRow = { kind: "address" as const, address: multisig.vault, name: vaultName ?? null };
+
+  return (
+    <span className="flex flex-col gap-2xs">
+      <span className="flex flex-wrap items-center gap-xs">
+        Vault {vaultName !== undefined && <span className="text-strong">{vaultName}</span>}
+        <Address value={multisig.vault} className="text-strong" />
+        <RowActions row={vaultRow} commands={props.commands} hintLabel={vaultName === undefined} />
+      </span>
+      <span>
+        Each action becomes a proposal. It runs once {multisig.threshold} of{" "}
+        {multisig.members.length} members approve it.
+      </span>
+    </span>
+  );
+}
+
+function MultisigSummary(props: { multisig: MultisigAccount; wallet: WalletState }) {
+  const { multisig } = props;
+  const waiting = waitingOnYou(multisig, props.wallet.vault);
+
+  return (
+    <section className="grid grid-cols-1 gap-xs md:grid-cols-3" aria-label="Summary">
+      <Card.Root size="sm">
+        <Card.Description>Approvals needed</Card.Description>
+        <Card.Value>
+          {multisig.threshold} of {multisig.members.length}
+        </Card.Value>
+        <Members multisig={multisig} wallet={props.wallet} />
+      </Card.Root>
+      <Card.Root size="sm">
+        <Card.Description>Open proposals</Card.Description>
+        <Card.Value>{multisig.proposals.length}</Card.Value>
+        <Card.Description>
+          {waiting > 0 ? `${waiting} waiting on you` : "Nothing waiting on you"}
+        </Card.Description>
+      </Card.Root>
+      <Card.Root size="sm">
+        <Card.Description>In the vault</Card.Description>
+        <Card.Value>
+          {multisig.holdings
+            .map((h) => `${h.amount.toLocaleString("en-US")} ${h.symbol}`)
+            .join(" · ") || "Empty"}
+        </Card.Value>
+        <Card.Description>Spent only by proposals</Card.Description>
+      </Card.Root>
+    </section>
   );
 }
 

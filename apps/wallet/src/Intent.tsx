@@ -30,7 +30,16 @@ import { wordsOf } from "@sdp/intents-command/words";
 import { Badge } from "@solana/ui/badge";
 import { Card } from "@solana/ui/card";
 import { Suggestion } from "@solana/ui/suggestion";
-import { type MouseEvent, useCallback, useEffect, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type MouseEvent,
+  type RefObject,
+  type SetStateAction,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { loadHistory, saveHistory } from "@/devnet/kept-history";
 import { useHistory } from "@/devnet/queries";
@@ -75,57 +84,119 @@ const FEATURED: Record<Scope["kind"], { id: string; icon: Icon }[]> = {
   ],
 };
 
+/// The flow's answers, which the context carries back to the box, so the next render reads the
+/// command with them.
+interface Readings {
+  matches: Matches;
+  fits: CommandContext["fits"];
+  quotes: Quotes;
+  lookups: Lookups;
+  probes: Probes;
+}
+
+const NO_READINGS: Readings = {
+  matches: new Map(),
+  fits: NO_FITS,
+  quotes: NO_QUOTES,
+  lookups: NO_LOOKUPS,
+  probes: NO_PROBES,
+};
+
+/// Keeps the flow's latest answers. A flow without probes keeps the last ones.
+function useFlowReadings(flow: Flow, setReadings: Dispatch<SetStateAction<Readings>>) {
+  useEffect(
+    () => setReadings((current) => ({ ...current, matches: flow.matches })),
+    [flow.matches, setReadings]
+  );
+  useEffect(
+    () => setReadings((current) => ({ ...current, quotes: flow.quotes })),
+    [flow.quotes, setReadings]
+  );
+  useEffect(
+    () => setReadings((current) => ({ ...current, lookups: flow.lookups })),
+    [flow.lookups, setReadings]
+  );
+  useEffect(() => {
+    const probes = flow.probes;
+    if (probes !== null) setReadings((current) => ({ ...current, probes }));
+  }, [flow.probes, setReadings]);
+}
+
+/// The commands that landed: the history that the box recalls, and the card under the box.
+interface Landings {
+  history: string[];
+  landed: LandedCommand | null;
+  clearLanded: () => void;
+  onLanded: (activity: Landed, command: LandedCommand) => void;
+}
+
+function useLandings(props: Props, text: string): Landings {
+  const [history, setHistory] = useState(loadHistory);
+  const [landed, setLanded] = useState<LandedCommand | null>(null);
+
+  return {
+    history,
+    landed,
+    clearLanded: () => setLanded(null),
+    onLanded: (activity, command) => {
+      const next = withCommand(history, text);
+      setHistory(next);
+      saveHistory(next);
+      setLanded(command);
+      const { scope } = props;
+      const display = namedText(command.display, props.wallet, command.before, command.addresses);
+      const title = scope.kind === "multisig" ? `${scope.name}: ${display}` : display;
+      props.onLanded({ ...activity, activity: { ...activity.activity, title } });
+    },
+  };
+}
+
+/// A command that a page starts, once for each start, for the box to write during the render. A
+/// focus during the render selects the old text, and that caret would replace the started one, so
+/// the box takes the focus after the render.
+function useStartedCommand(
+  started: Placement | null,
+  input: RefObject<HTMLTextAreaElement | null>
+): Placement | null {
+  const [seen, setSeen] = useState<Placement | null>(null);
+
+  useEffect(() => {
+    if (seen !== null) input.current?.focus();
+  }, [seen, input]);
+
+  if (started === seen) return null;
+
+  setSeen(started);
+  return started;
+}
+
 /// The command's text, the flow it drives, and the history of commands that landed.
 function useCommand(props: Props) {
   const [text, setText] = useState("");
   const [placement, setPlacement] = useState<Placement | null>(null);
-  const [seen, setSeen] = useState<Placement | null>(null);
-  const [history, setHistory] = useState(loadHistory);
-  const [matches, setMatches] = useState<Matches>(new Map());
-  const [fits, setFits] = useState<CommandContext["fits"]>(NO_FITS);
-  const [quotes, setQuotes] = useState<Quotes>(NO_QUOTES);
-  const [lookups, setLookups] = useState<Lookups>(NO_LOOKUPS);
-  const [probes, setProbes] = useState<Probes>(NO_PROBES);
+  const [readings, setReadings] = useState<Readings>(NO_READINGS);
   const placedFits = useRef(new Set<string>());
   const [route, setRoute] = useState<PlacedRoute | null>(null);
-  const [landed, setLanded] = useState<LandedCommand | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const vaultHistory = useHistory(props.wallet.vault);
   const context: CommandContext<WalletState> = {
     wallet: props.wallet,
     offered: props.wallet.offered ?? NOTHING_OFFERED,
     scope: props.scope,
-    matches,
-    fits,
-    quotes,
-    lookups,
-    probes,
+    ...readings,
     recent: recentInterfaces(vaultHistory.data?.pages.flatMap((page) => page.transactions) ?? []),
   };
   const parsed = parse(wordsOf(text), context);
-  const flow = useFlow(parsed, context, (activity, command) => {
-    const next = withCommand(history, text);
-    setHistory(next);
-    saveHistory(next);
-    setLanded(command);
-    const { scope } = props;
-    const display = namedText(command.display, context.wallet, command.before, command.addresses);
-    const title = scope.kind === "multisig" ? `${scope.name}: ${display}` : display;
-    props.onLanded({ ...activity, activity: { ...activity.activity, title } });
-  });
+  const landings = useLandings(props, text);
+  const flow = useFlow(parsed, context, landings.onLanded);
 
-  useEffect(() => setMatches(flow.matches), [flow.matches]);
-  useEffect(() => setQuotes(flow.quotes), [flow.quotes]);
-  useEffect(() => setLookups(flow.lookups), [flow.lookups]);
-  useEffect(() => {
-    if (flow.probes !== null) setProbes(flow.probes);
-  }, [flow.probes]);
+  useFlowReadings(flow, setReadings);
 
   // A fit writes each command once, so a value that the person removes stays removed.
   const found = flow.fit;
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per fit.
   useEffect(() => {
-    setFits(fitsOf(found?.fit));
+    setReadings((current) => ({ ...current, fits: fitsOf(found?.fit) }));
     if (found === null || placedFits.current.has(found.command)) return;
 
     placedFits.current.add(found.command);
@@ -151,23 +222,16 @@ function useCommand(props: Props) {
     input.current?.focus();
   };
 
-  // A focus during the render selects the old text, and that caret would replace the started one.
-  const started = props.started ?? null;
-  if (started !== seen) {
-    setSeen(started);
-    if (started !== null) written(started);
-  }
-
-  useEffect(() => {
-    if (seen !== null) input.current?.focus();
-  }, [seen]);
+  const started = useStartedCommand(props.started ?? null, input);
+  if (started !== null) written(started);
 
   const write = (next: string) => {
     flow.reset();
     setText(next);
-    if (next !== "") setLanded(null);
+    if (next !== "") landings.clearLanded();
   };
 
+  const { history, landed } = landings;
   return { text, parsed, context, flow, history, input, placement, place, write, landed, route };
 }
 
