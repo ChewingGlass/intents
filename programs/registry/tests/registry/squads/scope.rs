@@ -318,6 +318,37 @@ fn a_scoped_member_refuses_a_raw_proposal() {
     assert_eq!(proposal_status(&open, TRANSACTION_INDEX), Some(APPROVED));
 }
 
+/// A `wrapper:` rule for the proposal permits it to state a transfer that the scope does not list,
+/// because the wrapper checks its stated intent. The same transfer without the proposal refuses. An
+/// `impl:` rule for the proposal still checks the stated transfer.
+#[test]
+fn a_wrapper_rule_skips_only_the_stated_intent() {
+    let propose = exact(definitions::SQUADS_V4_PROPOSE);
+    let wrapper = propose.replacen("impl:", "wrapper:", 1);
+
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
+    let vault = setup.voter;
+    let widening = AdminIntent::widen(&vault, &[wrapper.as_str()], ScopeMode::Open);
+    let text = run_admin(&mut setup, &owner, &relayer, &widening).unwrap();
+    assert!(text.contains(&format!(r#"add "{wrapper}" to scope"#)), "{text}");
+    set_scope(&mut setup, &owner, &relayer, &[], &[], ScopeMode::Scoped).unwrap();
+
+    let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap();
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), Some(ACTIVE));
+    let unwrapped = send_one(&mut setup, &owner, &relayer, Transfer::Builder).unwrap_err();
+    assert!(unwrapped.is(bunker::BunkerError::OutOfScope), "{unwrapped}");
+
+    let (mut setup, owner, relayer) = scoped_bunker(INITIATE | VOTE).unwrap();
+    set_scope(&mut setup, &owner, &relayer, &[propose.as_str()], &[], ScopeMode::Scoped).unwrap();
+    let plan = propose_plan_of(&setup, &relayer.pubkey(), Transfer::Builder).unwrap();
+    let call = bunker_call(&mut setup, &plan, &owner).unwrap();
+    let failed = send_signed(&mut setup, &owner, &relayer, &call, &call.text.clone()).unwrap_err();
+    assert!(failed.is(bunker::BunkerError::OutOfScope), "{failed}");
+    assert_eq!(proposal_status(&setup, NEXT_INDEX), None);
+}
+
 const REJECT: &str = "interface:chewing.glass/multisig.reject@^1";
 
 /// The rejection by `setup.voter` of the transaction at `index`. It has no witness.

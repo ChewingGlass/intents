@@ -10,6 +10,7 @@
 
 mod admin;
 mod change;
+mod wrapper;
 
 use alloc::string::ToString;
 use core::fmt;
@@ -23,6 +24,7 @@ pub use admin::{
     SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES, WIDEN_SCOPE_RULE,
 };
 pub use change::{ScopeChangeError, ScopeNarrowing, ScopeWidening};
+pub use wrapper::stated_implementation;
 
 use crate::account::{BunkerAccount, BUNKER_HEADER_LEN};
 
@@ -101,7 +103,7 @@ impl ScopeMode {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ScopeError {
-    /// The text is not `org:`, `interface:` or `impl:` and a valid id.
+    /// The text is not `org:`, `interface:`, `impl:` or `wrapper:` and a valid id.
     BadName,
     /// The text names a valid rule in another form, such as a version with a leading zero.
     NotCanonical,
@@ -124,6 +126,7 @@ pub enum ScopeKind {
     Organization,
     Interface,
     Implementation,
+    Wrapper,
 }
 
 impl ScopeKind {
@@ -132,6 +135,7 @@ impl ScopeKind {
             Self::Organization => 1,
             Self::Interface => 2,
             Self::Implementation => 3,
+            Self::Wrapper => 4,
         }
     }
 }
@@ -146,6 +150,10 @@ pub enum ScopeRule<'a> {
     Interface { organization: &'a str, name: &'a str, major: u16 },
     /// `impl:<organization>/<name>@<major>.<minor>.<patch>`: one implementation version.
     Implementation { organization: &'a str, name: &'a str, version: ExactVersion },
+    /// `wrapper:<organization>/<name>@<major>.<minor>.<patch>`: one implementation version, which
+    /// checks its stated inner intent itself. The bunker then skips its own check of that inner
+    /// intent's implementation (`wrapper.rs`).
+    Wrapper { organization: &'a str, name: &'a str, version: ExactVersion },
 }
 
 impl<'a> ScopeRule<'a> {
@@ -175,17 +183,16 @@ impl<'a> ScopeRule<'a> {
             });
         }
 
-        let rest = text.strip_prefix("impl:").ok_or(ScopeError::BadName)?;
-        let (organization, rest) = rest.split_once('/').ok_or(ScopeError::BadName)?;
-        let (name, version) = rest.split_once('@').ok_or(ScopeError::BadName)?;
-        let mut parts = version.split('.');
-        let (Some(major), Some(minor), Some(patch), None) = (parts.next(), parts.next(), parts.next(), parts.next())
-        else {
-            return Err(ScopeError::BadName);
-        };
-        let version = ExactVersion { major: number(major)?, minor: number(minor)?, patch: number(patch)? };
+        if let Some(rest) = text.strip_prefix("wrapper:") {
+            let ExactId { organization, name, version } = exact(rest)?;
 
-        Ok(Self::Implementation { organization: id_part(organization)?, name: id_part(name)?, version })
+            return Ok(Self::Wrapper { organization, name, version });
+        }
+
+        let rest = text.strip_prefix("impl:").ok_or(ScopeError::BadName)?;
+        let ExactId { organization, name, version } = exact(rest)?;
+
+        Ok(Self::Implementation { organization, name, version })
     }
 
     pub fn kind(&self) -> ScopeKind {
@@ -193,6 +200,7 @@ impl<'a> ScopeRule<'a> {
             Self::Organization { .. } => ScopeKind::Organization,
             Self::Interface { .. } => ScopeKind::Interface,
             Self::Implementation { .. } => ScopeKind::Implementation,
+            Self::Wrapper { .. } => ScopeKind::Wrapper,
         }
     }
 
@@ -202,7 +210,8 @@ impl<'a> ScopeRule<'a> {
         match self {
             Self::Organization { organization }
             | Self::Interface { organization, .. }
-            | Self::Implementation { organization, .. } => organization,
+            | Self::Implementation { organization, .. }
+            | Self::Wrapper { organization, .. } => organization,
         }
     }
 
@@ -213,6 +222,9 @@ impl<'a> ScopeRule<'a> {
             Self::Interface { name, major, .. } => interface_key(publisher, &sha256(name.as_bytes()), *major),
             Self::Implementation { name, version, .. } => {
                 implementation_key(publisher, &sha256(name.as_bytes()), *version)
+            }
+            Self::Wrapper { name, version, .. } => {
+                exact_key(ScopeKind::Wrapper, publisher, &sha256(name.as_bytes()), *version)
             }
         }
     }
@@ -226,8 +238,31 @@ impl fmt::Display for ScopeRule<'_> {
             Self::Implementation { organization, name, version } => {
                 write!(f, "impl:{organization}/{name}@{}.{}.{}", version.major, version.minor, version.patch)
             }
+            Self::Wrapper { organization, name, version } => {
+                write!(f, "wrapper:{organization}/{name}@{}.{}.{}", version.major, version.minor, version.patch)
+            }
         }
     }
+}
+
+/// The text after `impl:` or `wrapper:`.
+struct ExactId<'a> {
+    organization: &'a str,
+    name: &'a str,
+    version: ExactVersion,
+}
+
+/// `<organization>/<name>@<major>.<minor>.<patch>`. A range such as `^1` refuses.
+fn exact(text: &str) -> Result<ExactId<'_>, ScopeError> {
+    let (organization, rest) = text.split_once('/').ok_or(ScopeError::BadName)?;
+    let (name, version) = rest.split_once('@').ok_or(ScopeError::BadName)?;
+    let mut parts = version.split('.');
+    let (Some(major), Some(minor), Some(patch), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        return Err(ScopeError::BadName);
+    };
+    let version = ExactVersion { major: number(major)?, minor: number(minor)?, patch: number(patch)? };
+
+    Ok(ExactId { organization: id_part(organization)?, name: id_part(name)?, version })
 }
 
 fn id_part(part: &str) -> Result<&str, ScopeError> {
@@ -260,11 +295,20 @@ pub fn interface_key(publisher: &Address, name_hash: &[u8; 32], major: u16) -> [
 }
 
 pub fn implementation_key(publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
+    exact_key(ScopeKind::Implementation, publisher, name_hash, version)
+}
+
+/// The key of the `wrapper:` rule of the implementation `id`.
+pub fn wrapper_key(id: &DocumentIdV1) -> [u8; 32] {
+    exact_key(ScopeKind::Wrapper, &id.publisher, &id.name_hash, exact_version(id))
+}
+
+fn exact_key(kind: ScopeKind, publisher: &Address, name_hash: &[u8; 32], version: ExactVersion) -> [u8; 32] {
     let ExactVersion { major, minor, patch } = version;
 
     hash(&[
         SCOPE_KEY_TAG,
-        &[ScopeKind::Implementation.get()],
+        &[kind.get()],
         &publisher.0,
         name_hash,
         &major.to_le_bytes(),
@@ -273,25 +317,24 @@ pub fn implementation_key(publisher: &Address, name_hash: &[u8; 32], version: Ex
     ])
 }
 
-/// The keys that permit an implementation: its organization, the interface that it implements at
-/// that major version, and itself. `implementation` and `implements` come from the implementation's
-/// registry version account.
-pub fn candidate_keys(implementation: &DocumentIdV1, implements: &DocumentIdV1) -> [[u8; 32]; 3] {
-    let exact = ExactVersion {
-        major: implementation.version.major.get(),
-        minor: implementation.version.minor.get(),
-        patch: implementation.version.patch.get(),
-    };
+fn exact_version(id: &DocumentIdV1) -> ExactVersion {
+    ExactVersion { major: id.version.major.get(), minor: id.version.minor.get(), patch: id.version.patch.get() }
+}
 
+/// The keys that permit an implementation: its organization, the interface that it implements at
+/// that major version, itself, and itself as a wrapper. `implementation` and `implements` come from
+/// the implementation's registry version account.
+pub fn candidate_keys(implementation: &DocumentIdV1, implements: &DocumentIdV1) -> [[u8; 32]; 4] {
     [
         organization_key(&implementation.publisher),
         interface_key(&implements.publisher, &implements.name_hash, implements.version.major.get()),
-        implementation_key(&implementation.publisher, &implementation.name_hash, exact),
+        implementation_key(&implementation.publisher, &implementation.name_hash, exact_version(implementation)),
+        wrapper_key(implementation),
     ]
 }
 
 /// Whether an entry of `entries`, sorted by key, holds one of `candidates`.
-pub fn permits(entries: &[ScopeEntry], candidates: &[[u8; 32]; 3]) -> bool {
+pub fn permits(entries: &[ScopeEntry], candidates: &[[u8; 32]]) -> bool {
     candidates.iter().any(|candidate| entries.binary_search_by(|entry| entry.key.cmp(candidate)).is_ok())
 }
 

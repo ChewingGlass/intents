@@ -32,7 +32,7 @@ impl Execution<'_> {
         let form = signed_form(args.envelope)?;
         let nonce = self.current_nonce(args)?;
         let check = crate::compact::expand(args.invocation, remaining)?;
-        let outputs = crate::scope_check::check(self.bunker, remaining)?;
+        let outputs = crate::scope_check::check(self.bunker, &check, remaining)?;
         let vault_seeds = self.vault.seeds();
         let vault = PdaSigner::new(&vault_seeds, &crate::ID).map_err(ProgramError::from)?;
         let vault_address = SpecAddress(vault.address().to_bytes());

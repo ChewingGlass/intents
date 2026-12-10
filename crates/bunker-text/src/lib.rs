@@ -34,10 +34,11 @@ pub use policy::{
 };
 pub use scope::{
     bunker_account_len, candidate_keys, implementation_key, interface_key, organization_key, organization_name_hash,
-    permits, ExactVersion, ScopeChangeError, ScopeEntry, ScopeError, ScopeKind, ScopeMode, ScopeNarrowing, ScopeRule,
-    ScopeWidening, StoredScope, ADD_VAULT_RULE, ADMIN_ORGANIZATION, BUNKER_SCOPE_ENTRIES_OFFSET,
-    BUNKER_SCOPE_LEN_OFFSET, CONFIGURE_RULE, NARROW_SCOPE_RULE, SCOPE_ENTRY_LEN, SCOPE_NAME_CAPACITY,
-    SET_CONFIG_AUTHORITY_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES, WIDEN_SCOPE_RULE,
+    permits, stated_implementation, wrapper_key, ExactVersion, ScopeChangeError, ScopeEntry, ScopeError, ScopeKind,
+    ScopeMode, ScopeNarrowing, ScopeRule, ScopeWidening, StoredScope, ADD_VAULT_RULE, ADMIN_ORGANIZATION,
+    BUNKER_SCOPE_ENTRIES_OFFSET, BUNKER_SCOPE_LEN_OFFSET, CONFIGURE_RULE, NARROW_SCOPE_RULE, SCOPE_ENTRY_LEN,
+    SCOPE_NAME_CAPACITY, SET_CONFIG_AUTHORITY_RULE, SET_OWNER_ED25519_RULE, SET_OWNER_ML_DSA_44_RULE, SET_OWNER_RULES,
+    WIDEN_SCOPE_RULE,
 };
 pub use signature_buffer::{
     signature_buffer_len, SignatureBuffer, SignatureBufferError, SignatureBufferHeaderV1,

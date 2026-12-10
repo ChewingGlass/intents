@@ -69,7 +69,7 @@ function parseScope(bytes: Uint8Array): BunkerScope {
     if (
       kind === undefined ||
       kind < 1 ||
-      kind > 3 ||
+      kind > 4 ||
       length === undefined ||
       length < 1 ||
       length > 94
