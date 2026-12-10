@@ -4,7 +4,7 @@
 use sdp_intents_spec::wire::{
     ConditionV1, DocumentRefV1, EventFilterV1, OutcomeOutputV1, OutcomeV1, StepInputV1, StepV1, ValueRefV1,
 };
-use sdp_intents_spec::{BaseType, ConditionKind, EventCondition, RecipeKind, Submitter};
+use sdp_intents_spec::{BaseType, ConditionKind, EventCondition, RecipeKind};
 
 use super::recipe::Recipe;
 use super::Build;
@@ -20,8 +20,6 @@ use crate::template::compile_template;
 const CONDITIONS: [&str; 1] = ["event"];
 /// The keys of an outcome beside its condition.
 const OUTCOME_KEYS: [&str; 2] = ["message", "outputs"];
-/// The JSON name of each submitter that a step can state. A step with no `submitter` is `Signer`.
-pub(crate) const SUBMITTERS: [(&str, Submitter); 2] = [("owner", Submitter::Owner), ("anyone", Submitter::Anyone)];
 
 impl<'c> Build<'c, '_> {
     /// `{ "steps": [ … ], "outcomes"?: { … } }`.
@@ -171,7 +169,6 @@ impl<'c> Build<'c, '_> {
         let name = object.required("name", self.sink).and_then(|name| name.str(self.sink).map(str::to_owned));
         let intent = object.required("intent", self.sink).and_then(|intent| self.read_step_intent(&intent));
         let recover = object.field("recover").and_then(|recover| self.read_step_intent(&recover));
-        let submitter = object.field("submitter").map(|submitter| self.read_submitter(&submitter));
         object.finish(self.sink);
 
         let (Some(name), Some(intent)) = (name, intent) else {
@@ -202,7 +199,6 @@ impl<'c> Build<'c, '_> {
             recover: recover.interface,
             recover_implementation: recover.implementation,
             recover_inputs: recover.inputs,
-            submitter: submitter.flatten().unwrap_or(Submitter::Signer).into(),
         });
     }
 
@@ -509,21 +505,6 @@ impl<'c> Build<'c, '_> {
         let names = Names::new(self.schema, &[], Allowed { payers: true, accounts: false, builder: false });
 
         names.resolve(reference, &node.pointer, self.sink)
-    }
-
-    fn read_submitter(&mut self, node: &Node<'_>) -> Option<Submitter> {
-        let text = node.str(self.sink)?;
-        let found = SUBMITTERS.iter().find(|(name, _)| *name == text).map(|(_, submitter)| *submitter);
-
-        if found.is_none() {
-            let names: Vec<&str> = SUBMITTERS.iter().map(|(name, _)| *name).collect();
-            self.sink.push(
-                Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not a submitter"))
-                    .help(format!("the submitters are {}", list(&names))),
-            );
-        }
-
-        found
     }
 }
 

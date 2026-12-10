@@ -1,13 +1,12 @@
 //! A flow recipe's steps and outcomes, as `implementation/flow.rs` reads them.
 
 use sdp_intents_spec::wire::{ConditionV1, DocumentRefV1, OutcomeV1, StepInputV1, StepV1};
-use sdp_intents_spec::{ConditionKind, EventCondition, SpecError, Submitter, ValueRef, ValueSource};
+use sdp_intents_spec::{ConditionKind, EventCondition, SpecError, ValueRef, ValueSource};
 use serde_json::{Map, Value};
 
 use super::implementation::{caret, Document};
 use super::json::{object, sparse_object, utf8};
 use super::{document_name, DecompileError};
-use crate::implementation::SUBMITTERS;
 
 impl Document<'_, '_> {
     pub(super) fn flow_recipe(&self) -> Result<Value, DecompileError> {
@@ -55,14 +54,11 @@ impl Document<'_, '_> {
         let recover = (!step.recover.is_empty())
             .then(|| self.step_intent(&step.recover, &step.recover_implementation, self.view.recover_inputs(step)?))
             .transpose()?;
-        let submitter = Submitter::try_from(step.submitter)?;
-        let submitter = SUBMITTERS.iter().find(|(_, known)| *known == submitter).map(|(name, _)| Value::from(*name));
 
         Ok(sparse_object([
             ("name", Some(Value::from(self.text(step)?))),
             ("intent", Some(intent)),
             ("recover", recover),
-            ("submitter", submitter),
         ]))
     }
 

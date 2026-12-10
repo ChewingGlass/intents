@@ -16,17 +16,6 @@ wire_code! {
     }
 }
 
-wire_code! {
-    pub enum Submitter {
-        /// The step's signers approve it.
-        Signer = 0,
-        /// The step needs no approval, and only the owner's keys can build it.
-        Owner = 1,
-        /// The step needs no approval, and anyone can build it.
-        Anyone = 2,
-    }
-}
-
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
 #[repr(C)]
@@ -58,7 +47,6 @@ pub struct StepV1 {
     /// The implementation that recovers, pinned as a step's is. Empty exactly when `recover` is.
     pub recover_implementation: DocumentRefV1,
     pub recover_inputs: RangeV1,
-    pub submitter: u8,
 }
 
 #[repr(C)]
@@ -201,7 +189,6 @@ impl<'a> Implementation<'a> {
 
     fn check_step(&self, step: &StepV1, literals: usize) -> Result<(), SpecError> {
         self.text(step.name)?;
-        Submitter::try_from(step.submitter)?;
 
         if step.interface.is_empty()
             || step.implementation.is_empty()
@@ -280,7 +267,7 @@ mod tests {
     #[test]
     fn entry_layouts_are_pinned() {
         assert_eq!(size_of::<DocumentRefV1>(), 74);
-        assert_eq!(size_of::<StepV1>(), 305);
+        assert_eq!(size_of::<StepV1>(), 304);
         assert_eq!(size_of::<ConditionV1>(), 11);
         assert_eq!(size_of::<StepInputV1>(), 6);
     }

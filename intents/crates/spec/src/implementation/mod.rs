@@ -32,7 +32,7 @@ pub use declarations::{
     AccountKindV1, AuthorityV1, FunderSlotV1, KEY_BYTES, MAX_KIND_NAME_BYTES, MAX_MATCH_BYTES, MAX_TAG_BYTES,
 };
 pub use derived::{DerivedStepIntent, StepVersions};
-pub use flow::{ConditionKind, ConditionV1, DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1, Submitter};
+pub use flow::{ConditionKind, ConditionV1, DeclaredFlowTier, DocumentRefV1, StepInputV1, StepV1};
 #[cfg(not(target_os = "solana"))]
 pub use guarantees::{check_flow_guarantees, FlowDocuments, GuaranteeError, StepDocuments};
 pub use inputs::{BindingInput, BindingInputV1};

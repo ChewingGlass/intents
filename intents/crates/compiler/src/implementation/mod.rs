@@ -40,8 +40,6 @@ use crate::scope::Schema;
 use crate::writer::{AddressTable, Pool};
 use applies::AccountHint;
 
-pub(crate) use flow::SUBMITTERS;
-
 /// An implementation in binary form, with the parts of it that an intent names.
 #[derive(Clone, Debug)]
 pub struct CompiledImplementation {
