@@ -9,21 +9,18 @@
     "release": "ORE Stake 0.3.0, source commit 7628af733d9338e9560b353ef731a66efe9db3c8, which OtterSec verified against the mainnet program.",
     "builder": "The address is a placeholder until ore-builder is deployed."
   },
-  "applies": [
-    { "value": "{inputs.mint}", "equals": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "message": "ORE staking takes only ORE" }
-  ],
   "message": "stake {inputs.amount} ORE from {inputs.owner} in ORE staking, and keep its auto-compound fee",
   "recipe": {
     "kind": "program",
     "program": "7FDpNbtErVsSsugrLBTuphDDU1WWeN2FeTZqVijr5yUR",
     "accounts": [
       { "name": "owner", "address": "{inputs.owner}" },
-      { "name": "ownerOre", "address": { "ata": { "owner": "{inputs.owner}", "mint": "{inputs.mint}", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } },
+      { "name": "ownerOre", "address": { "ata": { "owner": "{inputs.owner}", "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } },
       { "name": "stake", "address": { "pda": { "program": "stakecNP3FpiExZPCgZfqRgumVzi6dNqnfrjwXyTgeH", "seeds": [
         { "value": "stake", "encoding": "utf8" },
         { "value": "{inputs.owner}", "encoding": "address" }
       ] } } },
-      { "name": "stakeOre", "address": { "ata": { "owner": "{accounts.stake}", "mint": "{inputs.mint}", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } }
+      { "name": "stakeOre", "address": { "ata": { "owner": "{accounts.stake}", "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" } } }
     ],
     "data": [
       { "value": "b69a4f644d8b600c", "encoding": "hex" },
