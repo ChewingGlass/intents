@@ -245,19 +245,12 @@ describe("parse", () => {
     expect(read("send memo hi 1 sol to bob").values).toMatchObject({ memo: "hi", amount: "1" });
   });
 
-  it("reads an option by every word of its camelCase name, so token a is not token", () => {
+  it("reads an option by every word of its camelCase name, so min a is not min", () => {
     // biome-ignore lint/security/noSecrets: a public devnet address.
     const position = "G7atc7TrEqZ68zH9nka8WWmr3A8rVt6oXNYH86W42N7r";
-    const reduce = read(
-      `reduce liquidity of ${position} by 10000 token a sol token b devusdc min a 0.001 min b 0.02`
-    );
+    const reduce = read(`reduce liquidity of ${position} by 10000 min a 0.001 min b 0.02`);
 
-    expect(reduce.values).toMatchObject({
-      tokenA: "SOL",
-      tokenB: "devusdc",
-      minA: "0.001",
-      minB: "0.02",
-    });
+    expect(reduce.values).toMatchObject({ minA: "0.001", minB: "0.02" });
   });
 
   it("reads via as the implementation", () => {

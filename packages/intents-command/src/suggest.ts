@@ -19,7 +19,7 @@ import { type Acting, type CommandContext, topActing } from "./context";
 import { spendsAmount } from "./outflows";
 import { optionAt, type Parsed, parseIn, type Role, readsBack, typedKey } from "./parse";
 import { rowRefusal } from "./probes";
-import { type Quote, quoteFor, quoteKey } from "./quotes";
+import { type Quote, quoteFor, quoteKey, quoteLabel } from "./quotes";
 import { rankedActions } from "./rank";
 import { rowReadRefusal } from "./row-reads";
 import { emptyTemplateOf, fillersFrom, placeholder, templateOf } from "./template";
@@ -327,7 +327,7 @@ function quoteRows(slot: SlotContext, unset: OptionStep[], typed: string): Sugge
         id: `quote-${option.slot.key}`,
         insert: `${word} `,
         word,
-        label: word,
+        label: [...option.words, quoteLabel(quote)].join(" "),
         detail: quote.source,
       },
     ];
@@ -406,7 +406,7 @@ function quoteValueRow(option: OptionStep, slot: SlotContext, typed: string) {
     id: `quote-${option.slot.key}`,
     insert: rowInsert(option.slot, [], quote.text, []),
     word: quote.text,
-    label: quote.text,
+    label: quoteLabel(quote),
     detail: quote.source,
   };
   return { row, matches: startsWith(quote.text, typed) };

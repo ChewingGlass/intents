@@ -12,7 +12,7 @@ import { useTokenImage } from "@/devnet/token-image";
 import type { Collectible, WalletState } from "./data";
 import type { StakePosition, StakeStatus } from "./positions";
 import { RowActions, type RowCommands } from "./RowActions";
-import { SOL_MINT, solBalance } from "./tokens";
+import { listedHoldings, SOL_MINT, solBalance } from "./tokens";
 
 const STATUS: Record<StakeStatus, { label: string; tone: "success" | "info" | "warning" }> = {
   activating: { label: "Activating", tone: "info" },
@@ -43,7 +43,7 @@ export function BalanceCards({ wallet }: { wallet: WalletState }) {
         <Card.Description>Available</Card.Description>
         <Card.Value className="wrap-anywhere">{format(solBalance(wallet.holdings))} SOL</Card.Value>
         <Card.Description className="wrap-anywhere">
-          {wallet.holdings
+          {listedHoldings(wallet.holdings, wallet.positionTokens)
             .filter((h) => h.mint !== SOL_MINT)
             .slice(0, 3)
             .map((h) => `${format(h.amount)} ${h.symbol}`)

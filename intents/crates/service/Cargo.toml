@@ -28,6 +28,8 @@ sdp-intents-chain = { path = "../chain" }
 sdp-intents-client.workspace = true
 sdp-intents-compiler.workspace = true
 sdp-intents-engine.workspace = true
+# The tick arrays that `orca-builder` names, which the route prices a pool over.
+sdp-intents-orca-ticks = { path = "../orca-ticks" }
 # Verifies an owner's signature with the scheme code that the bunker runs.
 sdp-intents-owner-schemes.workspace = true
 sdp-intents-planner.workspace = true
@@ -73,6 +75,10 @@ solana-keypair = "=3.1.2"
 solana-rpc-client = "=4.3.2"
 solana-rpc-client-api = "=4.3.2"
 solana-signer = "=3.0.1"
+# The error enums of the token programs, which pin the codes of `token_errors.rs`. The RPC client
+# already locks these versions.
+spl-token-2022-interface = "=3.1.2"
+spl-token-interface = "=3.0.0"
 
 [lints]
 workspace = true

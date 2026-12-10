@@ -32,13 +32,12 @@ mod price;
 mod refusal;
 mod rewards;
 mod share;
-mod ticks;
 mod u256;
 mod whirlpool;
 
 pub use instructions::*;
 pub use refusal::Refusal;
-pub use ticks::{array_start, tick_array_window, window_holds};
+pub use sdp_intents_orca_ticks::{array_start, tick_array_window, window_holds};
 
 declare_id!("WhrfN9jPK87HKgvgGpNVwykWTXcwXDAnYtgZZCbSv3U");
 

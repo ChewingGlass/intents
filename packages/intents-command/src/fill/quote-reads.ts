@@ -3,12 +3,19 @@
 // no implementation applies, or several do, no quote can read. The wallet then selects a route
 // (`routes.ts`), and each quote holds that fit.
 
-import { isReadAmount } from "@sdp/intents-client/service";
-import type { Acting, CommandContext } from "#/context";
+import { type InterfaceDefinition, isReadAmount } from "@sdp/intents-client/service";
+import { choicesFor, type SlotContext } from "#/choices";
+import type { CommandContext } from "#/context";
+import { isAddress } from "#/model/addresses";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
-import { type Input, referencedInput, referencedOutput, roleOf } from "#/model/inputs";
-import { labelsOfKind, type Offered } from "#/model/offered";
+import {
+  type Input,
+  referencedInput,
+  referencedOutput,
+  roleOf,
+  unitMintOutput,
+} from "#/model/inputs";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -34,11 +41,21 @@ interface QuotedInput {
   output: string;
 }
 
+/// What the command states, and what the quote's read reports.
+interface KnownValues {
+  inputs: Record<string, unknown>;
+  outputs: Record<string, unknown>;
+}
+
+/// The command that a quote is for, and the service that reads a mint's decimals.
+interface QuoteContext {
+  slot: SlotContext;
+  service: CommandService;
+}
+
 type ReadOutcome =
   | { read: string; source: string; outputs: Record<string, unknown> }
   | { read: string; error: string };
-
-const MINT_KIND = "mint";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -55,66 +72,53 @@ function quotedInputs(parsed: Parsed): QuotedInput[] {
   });
 }
 
-/// The decimals of an amount that the quote reports in base units only, from its mint's input, or
-/// from an output that the quote reports, such as a stake pool's mint. The wallet reads the decimals
-/// of that mint itself.
-async function unitDecimals(
-  input: Input,
-  known: { inputs: Record<string, unknown>; outputs: Record<string, unknown> },
-  service: CommandService
-): Promise<number | null> {
-  const unit = input.display?.amount;
-  if (unit === undefined || !("mint" in unit)) return null;
+/// The mint of an amount: its mint's input, the output of this read that fills that input, or an
+/// output that the quote reports, such as a stake pool's mint.
+function unitMint(quoted: QuotedInput, known: KnownValues, definition: InterfaceDefinition) {
+  const unit = quoted.input.display?.amount;
+  if (unit === undefined || !("mint" in unit)) return undefined;
+
+  const filled = unitMintOutput(definition, quoted.input);
+  if (filled !== null)
+    return filled.read === quoted.read ? known.outputs[filled.output] : undefined;
 
   const reference = referencedInput(unit.mint);
   const output = referencedOutput(unit.mint);
-  const mint =
-    reference !== null
-      ? known.inputs[reference]
-      : output !== null
-        ? known.outputs[output]
-        : unit.mint;
-  return typeof mint === "string" ? service.mintDecimals(mint) : null;
+  if (reference !== null) return known.inputs[reference];
+
+  return output === null ? unit.mint : known.outputs[output];
 }
 
-/// What a quote reads against: the command's inputs and the read's outputs, the service, and the
-/// names that the page knows for a mint.
-interface QuoteContext {
-  definition: Parameters<typeof boundOf>[0];
-  service: CommandService;
-  acting: Acting;
-  offered: Offered;
+/// A quoted address as the slot reads it: the word of the choice that names it, such as a mint's
+/// symbol. An address that no choice names stays whole, because the slot reads only that.
+function quotedWord(quoted: QuotedInput, text: string, slot: SlotContext): string {
+  if (!isAddress(text)) return text;
+
+  return choicesFor(quoted.option.slot, slot).find((choice) => choice.value === text)?.key ?? text;
 }
 
-/// A mint as a person types it: the acting address's symbol for it, or a list's label. A mint that
-/// neither names stays an address, because only the address reads back as that mint.
-function mintText(mint: string, context: QuoteContext): string {
-  const held = context.acting.holdings.find((holding) => holding.mint === mint);
-  return held?.symbol ?? labelsOfKind(context.offered, MINT_KIND).get(mint) ?? mint;
-}
-
-/// The output as the command takes it: a decimal in an amount slot, a mint by its name, and base
-/// units in any other.
+/// The output as the command takes it: a decimal in an amount slot, and base units in any other.
+/// The wallet reads the decimals of an amount that the quote reports in base units only.
 async function quotedValue(
   quoted: QuotedInput,
   value: unknown,
-  known: { inputs: Record<string, unknown>; outputs: Record<string, unknown> },
+  known: KnownValues,
   context: QuoteContext
 ): Promise<Pick<Extract<Quote, { kind: "quoted" }>, "text" | "decimals"> | null> {
-  const { kind } = quoted.option.slot.type;
-  const amount = kind === "amount";
+  const amount = quoted.option.slot.type.kind === "amount";
   if (isReadAmount(value))
     return amount
       ? { text: unitsText(BigInt(value.amount), value.decimals), decimals: value.decimals }
       : { text: value.amount, decimals: null };
 
   if (typeof value !== "string" && typeof value !== "number") return null;
-  if (kind === "mint" && typeof value === "string")
-    return { text: mintText(value, context), decimals: null };
-  if (!amount) return { text: String(value), decimals: null };
+  if (!amount) return { text: quotedWord(quoted, String(value), context.slot), decimals: null };
 
-  const decimals = await unitDecimals(quoted.input, known, context.service);
-  return decimals === null ? null : { text: unitsText(BigInt(value), decimals), decimals };
+  const mint = unitMint(quoted, known, context.slot.action.definition);
+  if (typeof mint !== "string") return null;
+
+  const decimals = await context.service.mintDecimals(mint);
+  return { text: unitsText(BigInt(value), decimals), decimals };
 }
 
 async function quoteOf(
@@ -134,7 +138,7 @@ async function quoteOf(
   if (value === null)
     return { kind: "failed", message: `the ${quoted.read} read gave no ${quoted.output}` };
 
-  const bound = boundOf(context.definition, quoted.input.name);
+  const bound = boundOf(context.slot.action.definition, quoted.input.name);
   return { kind: "quoted", ...value, bound, source: outcome.source };
 }
 
@@ -210,10 +214,8 @@ async function readQuotes(
   );
 
   const own: QuoteContext = {
-    definition: action.definition,
+    slot: { context, action, values: parsed.values, acting: parsed.acting },
     service,
-    acting: parsed.acting,
-    offered: context.offered,
   };
   const quotes = await Promise.all(
     quoted.map(

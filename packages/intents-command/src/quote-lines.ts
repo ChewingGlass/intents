@@ -3,7 +3,7 @@
 
 import type { CommandContext } from "./context";
 import type { Parsed } from "./parse";
-import { quotedOptions, quoteFor, quoteKey } from "./quotes";
+import { quotedOptions, quoteFor, quoteKey, quoteLabel } from "./quotes";
 
 /// Such as "min out 0.1012: quoted by orca whirlpools, pool Orca SOL/USDC (75cF…HwpE), 1% slippage".
 /// A bound that the person typed apart from the quote says so, and names the quote.
@@ -20,6 +20,6 @@ export function quoteLines(parsed: Parsed, context: CommandContext): string[] {
 
     return typed === quote.text
       ? [`${words} ${typed}: ${quote.source}`]
-      : [`${words} ${typed}: typed. The quote is ${quote.text}, ${quote.source}`];
+      : [`${words} ${typed}: typed. The quote is ${quoteLabel(quote)}, ${quote.source}`];
   });
 }

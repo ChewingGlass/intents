@@ -16,9 +16,9 @@ use sdp_intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
 use sdp_intents_builder::token::token_account_amount;
 use sdp_intents_builder::wrapped_sol::{Holding, WrappedSol, WRAPPED_SOL};
 use sdp_intents_builder::{Build, BuildError, Meta};
+use sdp_intents_orca_ticks::{array_start, tick_array_window, window_holds};
 
 use crate::refusal::{finish, Refusal, Stop};
-use crate::ticks::{array_start, tick_array_window, window_holds};
 use crate::whirlpool::{Direction, WhirlpoolHeadV1};
 use crate::WHIRLPOOL_PROGRAM;
 
@@ -287,10 +287,10 @@ impl Swap<'_> {
             return Err(Refusal::PriceLeftTickWindow.into());
         }
 
-        let starts = tick_array_window(anchor, spacing, self.direction).ok_or(ProgramError::InvalidAccountData)?;
+        let window = tick_array_window(anchor, spacing, self.direction).ok_or(ProgramError::InvalidAccountData)?;
 
-        starts
-            .iter()
+        window
+            .starts()
             .map(|start| {
                 let start = start.to_string();
                 let seeds: [&[u8]; 3] = [b"tick_array", self.pool.as_ref(), start.as_bytes()];

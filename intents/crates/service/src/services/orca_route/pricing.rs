@@ -6,12 +6,12 @@ use std::num::NonZeroU64;
 
 use orca_whirlpools_core::{swap_quote_by_input_token, TickArrayFacade, TickArrays};
 use sdp_intents_engine::find_program_address;
+use sdp_intents_orca_ticks::{array_start, tick_array_window, Direction, TickArrayWindow};
 use sdp_intents_planner::Account;
 use sdp_intents_spec::whirlpool::WHIRLPOOL_PROGRAM;
 use sdp_intents_spec::Address;
 
-use super::pool::{self, Direction, Pool};
-use super::window::tick_array_starts;
+use super::pool::{self, Pool};
 
 /// Each account that a fetch read. `None` is an account that does not exist.
 pub(super) type Fetched = HashMap<Address, Option<Account>>;
@@ -20,7 +20,7 @@ pub(super) type Fetched = HashMap<Address, Option<Account>>;
 pub(super) struct PoolWindow {
     pool: Pool,
     direction: Direction,
-    starts: Vec<i32>,
+    window: TickArrayWindow,
     tick_arrays: Vec<Address>,
     oracle: Option<Address>,
 }
@@ -45,9 +45,10 @@ impl PoolWindow {
     /// `None` when the pool does not trade `sell` for `buy`.
     pub fn of(pool: Pool, sell: &Address, buy: &Address) -> Option<Self> {
         let direction = pool.direction(sell, buy)?;
-        let starts = tick_array_starts(pool.state.tick_current_index, pool.tick_spacing, direction)?;
-        let tick_arrays = starts
-            .iter()
+        let anchor = array_start(pool.state.tick_current_index, pool.tick_spacing)?;
+        let window = tick_array_window(anchor, pool.tick_spacing, direction)?;
+        let tick_arrays = window
+            .starts()
             .map(|start| {
                 let start = start.to_string();
                 find_program_address(&[b"tick_array", &pool.address.0, start.as_bytes()], &WHIRLPOOL_PROGRAM)
@@ -58,7 +59,7 @@ impl PoolWindow {
             false => None,
         };
 
-        Some(Self { pool, direction, starts, tick_arrays, oracle })
+        Some(Self { pool, direction, window, tick_arrays, oracle })
     }
 
     pub fn accounts(&self) -> impl Iterator<Item = Address> + '_ {
@@ -68,10 +69,10 @@ impl PoolWindow {
     /// `None` when an account does not read, or when the swap leaves the window.
     pub fn price(&self, trade: Trade, fetched: &Fetched) -> Option<PoolQuote> {
         let arrays = self
-            .starts
-            .iter()
+            .window
+            .starts()
             .zip(&self.tick_arrays)
-            .map(|(start, address)| pool::tick_array(*start, fetched.get(address)?.as_ref()))
+            .map(|(start, address)| pool::tick_array(start, fetched.get(address)?.as_ref()))
             .collect::<Option<Vec<_>>>()?;
         let oracle = match self.oracle {
             Some(address) => Some(pool::oracle(fetched.get(&address)?.as_ref()?)?),

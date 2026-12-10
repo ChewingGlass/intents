@@ -1,5 +1,6 @@
 // The vault as the wallet shows it, read from devnet. A token that a read values is a position, and a
-// collectible token is a collectible. Neither is a holding.
+// collectible token is a collectible. A collectible is not a holding. A position's share token stays a
+// holding, so a command counts it, and the page lists it only as a position.
 
 import type { Holding } from "@sdp/intents-command/model/holdings";
 import type { Offered } from "@sdp/intents-command/model/offered";
@@ -23,6 +24,8 @@ export interface VaultReading {
   liquid: ValuedPosition[];
   /// The held tokens that are positions themselves, such as a liquidity position's mint.
   positions: HeldPosition[];
+  /// The share tokens that the page lists as positions and not in the holdings list.
+  positionTokens: ReadonlySet<string>;
   collectibles: Collectible[];
 }
 
@@ -49,7 +52,7 @@ export async function readVault(vault: string, offered: Offered): Promise<VaultR
   ]);
   const heldMints = new Set(heldTokens.map((position) => position.mint));
   const collectibleMints = names.collectibles.map((collectible) => collectible.asset);
-  const notHoldings = new Set([...positions.hidden, ...collectibleMints, ...heldMints]);
+  const notHoldings = new Set([...collectibleMints, ...heldMints]);
 
   const tokens = balances
     .filter((balance) => !notHoldings.has(balance.mint))
@@ -66,6 +69,7 @@ export async function readVault(vault: string, offered: Offered): Promise<VaultR
     earn: positions.earn,
     liquid: positions.liquid,
     positions: heldTokens,
+    positionTokens: positions.hidden,
     stakes,
     collectibles: [...assets, ...names.collectibles].filter(
       (collectible) => !heldMints.has(collectible.asset)

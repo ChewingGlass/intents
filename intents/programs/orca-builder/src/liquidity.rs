@@ -17,11 +17,11 @@ use sdp_intents_builder::programs::{MEMO, SYSTEM, TOKEN, TOKEN_2022};
 use sdp_intents_builder::token::{token_account_amount, token_slot};
 use sdp_intents_builder::wrapped_sol::{WrappedSol, WRAPPED_SOL};
 use sdp_intents_builder::{Build, BuildError, Meta};
+use sdp_intents_orca_ticks::array_start;
 
 use crate::position::PositionV1;
 use crate::price::TickRange;
 use crate::refusal::{Refusal, Stop};
-use crate::ticks::array_start;
 use crate::whirlpool::WhirlpoolHeadV1;
 use crate::WHIRLPOOL_PROGRAM;
 

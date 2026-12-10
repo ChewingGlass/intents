@@ -24,6 +24,7 @@ import {
   referencedOutput,
   roleOf,
   statedReadInputs,
+  unitMintOutput,
 } from "#/model/inputs";
 import { withoutVersion } from "#/model/offered";
 import { slotTypeOf } from "#/model/slot-type";
@@ -174,10 +175,12 @@ class Preparer {
       reads.map(async (pending) => ({ read: pending.read, outputs: await this.answer(pending) }))
     );
 
+    const filled = { ...inputs, ...readFilled(action, outputs) };
+
     return {
       interface: `${action.id}@${action.version}`,
       implementation: `${chosen.id}@${chosen.version}`,
-      inputs: { ...inputs, ...readFilled(action, outputs) },
+      inputs: nested ? await this.baseUnitInputs(action, filled, null, new Set()) : filled,
     };
   }
 
@@ -208,8 +211,11 @@ class Preparer {
     const reads = readsIn(action, readSet);
     const bindings = await this.bindings(chosen, reads);
     const probe = nested || readSet === "filling" ? null : chosen;
+    const deferred = amountsOfReadMints(action.definition);
     const converted =
-      nested || reads.length > 0 ? await this.baseUnitInputs(action, inputs, probe) : inputs;
+      nested || reads.length > 0
+        ? await this.baseUnitInputs(action, inputs, probe, deferred)
+        : inputs;
     const pending = await Promise.all(
       reads.map((read) =>
         this.pendingRead(read, bindings[read.name], { ...converted, ...own }, slot)
@@ -316,16 +322,18 @@ class Preparer {
 
   /// `probe` is the chosen implementation of a quote or a fit probe. The service answers those reads
   /// itself, so its base units of an amount whose mint only the implementation names add no trust.
-  /// The intent takes only units that the wallet converts.
+  /// The intent takes only units that the wallet converts. Each `deferred` amount stays a decimal,
+  /// because its mint is known only once a read answers.
   private async baseUnitInputs(
     action: Action,
     inputs: Inputs,
-    probe: Candidate | null
+    probe: Candidate | null,
+    deferred: ReadonlySet<string>
   ): Promise<Inputs> {
     const entries = await Promise.all(
       action.definition.inputs.map(async (input) => {
         const value = inputs[input.name];
-        if (!isDecimal(value)) {
+        if (!isDecimal(value) || deferred.has(input.name)) {
           if (Array.isArray(value) && value.some(isDecimal))
             throw new Problem(input.name, "Decimal amount lists need verified units.");
 
@@ -498,7 +506,8 @@ class Preparer {
     );
     if (owning.length === 0) return candidates.map((candidate) => ({ candidate, own: {} }));
 
-    const converted = await this.baseUnitInputs(action, inputs, null).catch(() => inputs);
+    const deferred = amountsOfReadMints(action.definition);
+    const converted = await this.baseUnitInputs(action, inputs, null, deferred).catch(() => inputs);
     return Promise.all(
       candidates.map(async (candidate) => {
         if (!owning.includes(candidate)) return { candidate, own: {} };
@@ -705,6 +714,12 @@ function readInputsOf(
   });
 
   return Object.fromEntries(entries);
+}
+
+/// The amounts whose mint a read fills, such as a collect's `minA`.
+function amountsOfReadMints(definition: InterfaceDefinition): ReadonlySet<string> {
+  const amounts = definition.inputs.filter((input) => unitMintOutput(definition, input) !== null);
+  return new Set(amounts.map((input) => input.name));
 }
 
 /// A read returns an amount with its decimals. An input takes its base units.
