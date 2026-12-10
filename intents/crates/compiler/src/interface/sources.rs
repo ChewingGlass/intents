@@ -1,11 +1,11 @@
 //! An interface's input sources (`DESIGN.md`, 4.21): the read interfaces that a client runs before it
 //! plans, and for each input a read's output, a default, or a fresh key. An intent
-//! output takes its witness from a read's `intent` output, with the rent payer from an address output.
+//! output takes its witness from a read's `intent` output, whose intent check names the rent payer.
 
 use sdp_intents_spec::wire::{
     DocumentIdV1, DocumentRefV1, InputSourceV1, InterfaceReadV1, LiteralV1, ReadInputV1, ValueRefV1, WitnessSourceV1,
 };
-use sdp_intents_spec::{BaseType, InputSource, ValueRef, ValueSource, ValueType};
+use sdp_intents_spec::{BaseType, InputSource, Interface, ValueRef, ValueSource, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
@@ -29,6 +29,7 @@ pub(super) enum SourceDraft<'v> {
 struct ReadOutput {
     read: u8,
     output: sdp_intents_spec::wire::PoolRefV1,
+    position_in_read: usize,
 }
 
 /// A read whose interface resolved, kept for the `from` of each input.
@@ -44,33 +45,6 @@ pub(super) struct SourceTables {
     pub(super) input_sources: Vec<InputSourceV1>,
     pub(super) literals: Vec<LiteralV1>,
     pub(super) witness_sources: Vec<WitnessSourceV1>,
-}
-
-/// `"from"` and `"rentPayer"` of an intent output, as JSON states them.
-pub(super) struct WitnessDraft<'v> {
-    from: Node<'v>,
-    rent_payer: Node<'v>,
-}
-
-/// An output's witness source: both keys, or neither.
-pub(super) fn read_witness<'v>(
-    from: Option<Node<'v>>,
-    rent_payer: Option<Node<'v>>,
-    output: &Node<'v>,
-    sink: &mut Sink,
-) -> Option<WitnessDraft<'v>> {
-    match (from, rent_payer) {
-        (Some(from), Some(rent_payer)) => Some(WitnessDraft { from, rent_payer }),
-        (None, None) => None,
-        (Some(_), None) | (None, Some(_)) => {
-            sink.push(Diagnostic::new(
-                Code::MissingKey,
-                &output.pointer,
-                "a witness source names both `from` and `rentPayer`",
-            ));
-            None
-        }
-    }
 }
 
 /// `"from"`, `"default"`, or `"new": true`, at most one of them.
@@ -126,9 +100,9 @@ impl Build {
         }
 
         for (draft, output) in outputs.iter().zip(0u8..) {
-            let Some(witness) = &draft.witness else { continue };
+            let Some(from) = &draft.witness else { continue };
 
-            if let Some(source) = self.witness_source(draft, output, witness, &resolved) {
+            if let Some(source) = self.witness_source(draft, output, from, &resolved) {
                 tables.witness_sources.push(source);
             }
         }
@@ -136,40 +110,40 @@ impl Build {
         tables
     }
 
-    /// An intent output's witness is a read's `intent` output, and its rent payer an address output
-    /// of the same read.
+    /// An intent output's witness is a read's `intent` output, which states the account that pays
+    /// the witness's rent in its intent check.
     fn witness_source(
         &mut self,
         draft: &OutputDraft<'_>,
         output: u8,
-        witness: &WitnessDraft<'_>,
+        from: &Node<'_>,
         reads: &[ResolvedRead<'_>],
     ) -> Option<WitnessSourceV1> {
         if draft.field.shape.value_type != (ValueType { base: BaseType::Intent, array: false }) {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
-                &witness.from.pointer,
+                &from.pointer,
                 "only an `intent` output takes a witness",
             ));
             return None;
         }
 
         let stated = ValueType { base: BaseType::StatedIntent, array: false };
-        let address = ValueType { base: BaseType::Address, array: false };
-        let intent = self.read_output_reference(&witness.from, stated, reads);
-        let rent_payer = self.read_output_reference(&witness.rent_payer, address, reads);
-        let (Some(intent), Some(rent_payer)) = (intent, rent_payer) else { return None };
+        let intent = self.read_output_reference(from, stated, reads)?;
+        let read = reads.get(usize::from(intent.read))?.interface;
+        let checked = Interface::parse(&read.bytes)
+            .ok()
+            .and_then(|view| view.intent_check(u8::try_from(intent.position_in_read).ok()?).ok().flatten());
 
-        if intent.read != rent_payer.read {
-            self.sink.push(Diagnostic::new(
-                Code::InvalidValue,
-                &witness.rent_payer.pointer,
-                "the rent payer is an output of the read that gives the witness",
-            ));
+        if checked.is_none() {
+            self.sink.push(
+                Diagnostic::new(Code::InvalidValue, &from.pointer, "the read's `intent` output names no rent payer")
+                    .help(format!("state `builds` and `rentPayer` on the output in `{}`", read.id)),
+            );
             return None;
         }
 
-        Some(WitnessSourceV1 { output, read: intent.read, intent: intent.output, rent_payer: rent_payer.output })
+        Some(WitnessSourceV1 { output, read: intent.read, intent: intent.output })
     }
 
     fn reads<'c>(
@@ -392,16 +366,17 @@ impl Build {
         };
 
         let interface = reads.get(position)?.interface;
-        let output = interface.schema.outputs.iter().find(|output| output.name == output_name);
+        let output = interface.schema.outputs.iter().enumerate().find(|(_, output)| output.name == output_name);
         let finding = match output {
             None => format!("`{}` has no output `{output_name}`", interface.id),
-            Some(output) if output.shape.value_type != value_type => {
+            Some((_, output)) if output.shape.value_type != value_type => {
                 format!("the output `{output_name}` is of another type than the value that it fills")
             }
-            Some(_) => {
+            Some((position_in_read, _)) => {
                 let read = self.fit(position, &node.pointer)?;
+                let output = self.pool.add(output_name.as_bytes());
 
-                return Some(ReadOutput { read, output: self.pool.add(output_name.as_bytes()) });
+                return Some(ReadOutput { read, output, position_in_read });
             }
         };
 

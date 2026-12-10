@@ -61,8 +61,8 @@ struct InputDraft<'v> {
 /// output is known.
 struct OutputDraft<'v> {
     field: Field,
-    /// `"from"` and `"rentPayer"`: the read outputs that fill the output's witness.
-    witness: Option<sources::WitnessDraft<'v>>,
+    /// `"from"`: the read output that fills the output's witness.
+    witness: Option<Node<'v>>,
     /// `"builds"` and `"rentPayer"`: what a read's `intent` output builds.
     check: Option<intent_checks::CheckDraft<'v>>,
     display: Option<AmountDisplay<'v>>,

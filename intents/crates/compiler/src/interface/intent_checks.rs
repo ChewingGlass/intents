@@ -17,7 +17,7 @@ pub(super) struct CheckDraft<'v> {
     rent_payer: Node<'v>,
 }
 
-/// An output's check needs `rentPayer`. Without `builds`, `rentPayer` belongs to a witness source.
+/// An output's check needs `rentPayer`.
 pub(super) fn read_check<'v>(
     builds: Node<'v>,
     rent_payer: Option<Node<'v>>,

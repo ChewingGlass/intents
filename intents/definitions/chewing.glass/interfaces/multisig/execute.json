@@ -18,7 +18,7 @@
     { "name": "transactionIndex", "type": "u64", "labelKind": "proposal" }
   ],
   "outputs": [
-    { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}" },
+    { "name": "transaction", "type": "intent", "from": "{reads.stored.outputs.intent}" },
     { "name": "expiresAt", "type": "u64", "optional": true },
     { "name": "rentCap", "type": "u64", "optional": true }
   ],

@@ -1,20 +1,21 @@
 //! The witness of each intent output that a request leaves out (`DESIGN.md`, 4.21). An
-//! interface names the read whose `intent` output is an output's witness, and the read's address
-//! output that pays the witness's rent. The service runs that read with the implementation's read
-//! binding, so a vote needs no witness from its caller.
+//! interface names the read whose `intent` output is an output's witness. The read interface's
+//! check of that output names the address output that pays the witness's rent. The service runs
+//! that read with the implementation's read binding, so a vote needs no witness from its caller.
 //!
 //! A read proves nothing. The planner builds the witness and compares its instructions with the
 //! output, and `begin_intent` does so again onchain, so a wrong read makes the plan fail. The
 //! service runs the read only with an approved implementation (`read::approved`).
 //!
 //! RPC: the intent's documents, which planning reads anyway, at most one read of organizations
-//! that the documents do not name, then the read's own calls (`read.rs`).
+//! that the documents do not name, then the read's own calls (`read.rs`), whose documents the
+//! check of the rent payer reads again from the cache.
 
 use serde_json::{Map, Value};
 
 use sdp_intents_chain::Freshness;
 use sdp_intents_compiler::{decompile_implementation, decompile_interface, IdRange, Organizations};
-use sdp_intents_spec::{Address, Implementation, Interface};
+use sdp_intents_spec::{Address, Implementation, Interface, SpecError};
 
 use crate::error::ServiceError;
 use crate::registry::{IntentDocuments, IntentReference, Registry};
@@ -100,16 +101,18 @@ impl Described {
         })
     }
 
-    /// The witness of `output`: the read's `intent` output, with the rent payer that the read names.
+    /// The witness of `output`: the read's `intent` output, with the rent payer that its check names.
     async fn witness(&self, service: &Service, intent: &Value, output: &Value) -> Result<Value, ServiceError> {
         let name = output.get("name").and_then(Value::as_str).unwrap_or_default();
         let source = self.source(intent, output)?;
         let answer = crate::read::approved(service, &source.request)
             .await
             .map_err(|error| needs_witness(name, &error.message))?;
+        let rent_payer = rent_payer_output(service, &source).await?;
+        let rent_payer = rent_payer.ok_or_else(|| needs_witness(name, "the read's check names no rent payer"))?;
         let outputs = answer.get("outputs").and_then(Value::as_object);
         let stated = outputs.and_then(|outputs| outputs.get(&source.intent)).and_then(Value::as_object);
-        let payer = outputs.and_then(|outputs| outputs.get(&source.rent_payer)).cloned();
+        let payer = outputs.and_then(|outputs| outputs.get(&rent_payer)).cloned();
         let (Some(stated), Some(payer)) = (stated, payer) else {
             return Err(needs_witness(name, "the read returned no intent"));
         };
@@ -123,15 +126,12 @@ impl Described {
     }
 
     /// The read that the interface names for `output`, bound to the implementation's read and to the
-    /// intent's inputs, and the names of its two outputs that give the witness.
+    /// intent's inputs, and the name of its `intent` output that gives the witness.
     fn source(&self, intent: &Value, output: &Value) -> Result<WitnessRead, ServiceError> {
         let name = output.get("name").and_then(Value::as_str).unwrap_or_default();
         let missing = |reason: &str| needs_witness(name, reason);
         let from = output.get("from").and_then(Value::as_str).and_then(ReadOutput::parse);
-        let rent_payer = output.get("rentPayer").and_then(Value::as_str).and_then(ReadOutput::parse);
-        let (Some(from), Some(rent_payer)) = (from, rent_payer) else {
-            return Err(missing("the interface names no read output"));
-        };
+        let from = from.ok_or_else(|| missing("the interface names no read output"))?;
 
         let reads = self.interface.get("reads").and_then(Value::as_array).into_iter().flatten();
         let read = reads.into_iter().find(|read| read.get("name").and_then(Value::as_str) == Some(from.read));
@@ -147,15 +147,43 @@ impl Described {
             funder: None,
         };
 
-        Ok(WitnessRead { request, intent: from.output.to_owned(), rent_payer: rent_payer.output.to_owned() })
+        Ok(WitnessRead { request, intent: from.output.to_owned() })
     }
 }
 
-/// A read that gives a witness, and the names of its `intent` output and its rent payer's output.
+/// A read that gives a witness, and the name of its `intent` output.
 struct WitnessRead {
     request: ReadRequest,
     intent: String,
-    rent_payer: String,
+}
+
+/// The name of the read's output that pays the witness's rent, which the read interface's check of
+/// the `intent` output names. `None` when the output has no check.
+async fn rent_payer_output(service: &Service, source: &WitnessRead) -> Result<Option<String>, ServiceError> {
+    let range = |text: &str| IdRange::parse(text).map_err(ServiceError::invalid_request);
+    let reference = IntentReference {
+        interface: range(&source.request.interface)?,
+        implementation: range(&source.request.implementation)?,
+        allow_unapproved: false,
+    };
+    let documents = Registry { chain: &service.chain }.intent_documents(core::slice::from_ref(&reference)).await?;
+    let Some(documents) = documents.first() else { return Ok(None) };
+    let interface = Interface::parse(&documents.interface.bytes).map_err(ServiceError::bad_document)?;
+
+    checked_rent_payer(&interface, &source.intent).map_err(ServiceError::bad_document)
+}
+
+/// The output that the check of output `intent` names as its rent payer.
+fn checked_rent_payer(interface: &Interface<'_>, intent: &str) -> Result<Option<String>, SpecError> {
+    let outputs = interface.outputs()?;
+    let names = outputs.iter().map(|output| interface.text(output.name)).collect::<Result<Vec<_>, _>>()?;
+    let Some(index) = names.iter().position(|name| *name == intent.as_bytes()) else { return Ok(None) };
+    let Some(check) = interface.intent_check(u8::try_from(index).map_err(|_| SpecError::BadIndex)?)? else {
+        return Ok(None);
+    };
+    let payer = names.get(usize::from(check.rent_payer)).ok_or(SpecError::BadIndex)?;
+
+    Ok(Some(String::from_utf8_lossy(payer).into_owned()))
 }
 
 /// `{reads.stored.outputs.intent}`, by its read and its output.
@@ -272,7 +300,19 @@ mod tests {
         assert_eq!(source.request.interface, "chewing.glass/multisig.storedIntent@^2");
         assert_eq!(source.request.implementation, "chewing.glass/squads.v4.storedIntent@^2.0.3");
         assert_eq!(Value::Object(source.request.inputs), json!({ "multisig": "s", "transactionIndex": "7" }));
-        assert_eq!((source.intent.as_str(), source.rent_payer.as_str()), ("intent", "rentPayer"));
+        assert_eq!(source.intent, "intent");
+    }
+
+    /// The stored intent's check names the vault output that pays the witness's rent.
+    #[test]
+    fn the_rent_payer_is_the_output_that_the_reads_check_names() {
+        let text = std::fs::read_to_string(format!("{DEFINITIONS}/interfaces/multisig/storedIntent.json")).unwrap();
+        let mut catalog = Catalog::default().with_publisher("chewing.glass", ORGANIZATION);
+        let bytes = catalog.compile_interface(&text).unwrap().bytes.clone();
+        let interface = Interface::parse(&bytes).unwrap();
+
+        assert_eq!(checked_rent_payer(&interface, "intent"), Ok(Some("rentPayer".to_owned())));
+        assert_eq!(checked_rent_payer(&interface, "rentPayer"), Ok(None));
     }
 
     /// An `intent` output without a source needs the caller's witness.

@@ -74,13 +74,13 @@ pub(super) fn input_source(
     }))
 }
 
-/// The outputs that an `intent` output names: the read outputs that fill its witness, as
-/// `{reads.<read>.outputs.<output>}` under `from`, or a read's own outputs that state what it builds,
-/// as `{outputs.<output>}` under `builds`.
+/// The outputs that an `intent` output names: the read output that fills its witness, as
+/// `{reads.<read>.outputs.<output>}` under `from`, or a read's own outputs that state what it builds
+/// and who pays its rent, as `{outputs.<output>}` under `builds` and `rentPayer`.
 pub(super) struct OutputReferences {
     pub(super) key: &'static str,
     pub(super) intent: String,
-    pub(super) rent_payer: String,
+    pub(super) rent_payer: Option<String>,
 }
 
 pub(super) fn witness_source(
@@ -90,14 +90,9 @@ pub(super) fn witness_source(
     let Some(source) = interface.witness_source(output)? else { return Ok(None) };
     let read = interface.reads()?.get(usize::from(source.read)).ok_or(SpecError::BadIndex)?;
     let read_name = utf8(interface.text(read.name)?)?;
-    let reference =
-        |name| Ok::<_, DecompileError>(format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(name)?)?));
+    let intent = format!("{{reads.{read_name}.outputs.{}}}", utf8(interface.text(source.intent)?)?);
 
-    Ok(Some(OutputReferences {
-        key: "from",
-        intent: reference(source.intent)?,
-        rent_payer: reference(source.rent_payer)?,
-    }))
+    Ok(Some(OutputReferences { key: "from", intent, rent_payer: None }))
 }
 
 pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Option<OutputReferences>, DecompileError> {
@@ -112,7 +107,7 @@ pub(super) fn intent_check(interface: &Interface<'_>, output: u8) -> Result<Opti
     Ok(Some(OutputReferences {
         key: "builds",
         intent: reference(check.builds)?,
-        rent_payer: reference(check.rent_payer)?,
+        rent_payer: Some(reference(check.rent_payer)?),
     }))
 }
 

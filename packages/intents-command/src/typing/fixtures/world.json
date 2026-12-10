@@ -430,8 +430,7 @@
         {
           "name": "transaction",
           "type": "intent",
-          "from": "{reads.stored.outputs.intent}",
-          "rentPayer": "{reads.stored.outputs.rentPayer}"
+          "from": "{reads.stored.outputs.intent}"
         },
         {
           "name": "expiresAt",
@@ -2938,8 +2937,7 @@
         {
           "name": "transaction",
           "type": "intent",
-          "from": "{reads.stored.outputs.intent}",
-          "rentPayer": "{reads.stored.outputs.rentPayer}"
+          "from": "{reads.stored.outputs.intent}"
         },
         {
           "name": "expiresAt",

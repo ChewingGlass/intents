@@ -135,7 +135,7 @@ fn output_entry(
             .filter(|references| references.key == key)
             .map(|references| Value::from(references.intent.as_str()))
     };
-    let rent_payer = references.as_ref().map(|references| Value::from(references.rent_payer.as_str()));
+    let rent_payer = references.as_ref().and_then(|references| references.rent_payer.as_deref()).map(Value::from);
 
     Ok(sparse_object([
         ("name", Some(Value::from(name))),

@@ -515,10 +515,9 @@ fn read_output<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<OutputDraft<'v>> 
     let amount_unit = object.field("display").and_then(|display| read_display(&display, sink));
     let label_kind = object.field("labelKind").and_then(|kind| read_label_kind(&kind, sink));
     let optional = object.field("optional").and_then(|optional| optional.bool(sink)).unwrap_or(false);
-    let rent_payer = object.field("rentPayer");
     let (witness, check) = match object.field("builds") {
-        Some(builds) => (None, super::intent_checks::read_check(builds, rent_payer, sink)),
-        None => (super::sources::read_witness(object.field("from"), rent_payer, node, sink), None),
+        Some(builds) => (None, super::intent_checks::read_check(builds, object.field("rentPayer"), sink)),
+        None => (object.field("from"), None),
     };
     object.finish(sink);
 

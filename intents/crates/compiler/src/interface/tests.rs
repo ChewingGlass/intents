@@ -257,6 +257,34 @@ fn a_check_names_a_bytes_output_and_an_address_output_of_a_read() {
     }
 }
 
+const STORED_INTENT_TREE: &str =
+    include_str!("../../../../definitions/chewing.glass/interfaces/multisig/storedIntent.json");
+const APPROVE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/multisig/approve.json");
+
+/// A witness names the read's `intent` output alone. The read's check of that output names the
+/// rent payer, so a read without a check gives no witness.
+#[test]
+fn a_witness_comes_from_a_read_whose_check_names_the_rent_payer() {
+    let check = r#", "builds": "{outputs.instructionsHash}", "rentPayer": "{outputs.rentPayer}""#;
+    let unchecked = edit(STORED_INTENT_TREE, check, "");
+    let paid_twice = edit(
+        APPROVE,
+        r#""from": "{reads.stored.outputs.intent}""#,
+        r#""from": "{reads.stored.outputs.intent}", "rentPayer": "{reads.stored.outputs.rentPayer}""#,
+    );
+
+    for (read, vote, codes) in [
+        (STORED_INTENT_TREE, APPROVE, Ok(())),
+        (unchecked.as_str(), APPROVE, Err(vec![Code::InvalidValue])),
+        (STORED_INTENT_TREE, paid_twice.as_str(), Err(vec![Code::UnknownKey])),
+    ] {
+        let mut catalog = publishers();
+        catalog.compile_interface(read).unwrap();
+
+        assert_eq!(catalog.compile_interface(vote).map(drop).map_err(|report| report.codes()), codes, "{vote}");
+    }
+}
+
 /// An output can be absent. It is a number, a bool or a string, so that only an
 /// optional segment of a message prints it.
 #[test]

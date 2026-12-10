@@ -119,8 +119,8 @@ export function boundImplementation(binding: string | ReadBinding): string {
 export type PostCondition = Record<string, unknown>;
 
 /// An output, and the kind of label that a client keeps for its address, such as
-/// `multisig`. An `intent` output can name the read outputs that give its witness
-/// and the witness's rent payer, which the service fills.
+/// `multisig`. An `intent` output can name the read output that gives its witness,
+/// which the service fills. A read's `intent` output names its rent payer.
 export interface InterfaceOutput {
   name: string;
   type: string | { array: string };
