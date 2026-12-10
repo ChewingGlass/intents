@@ -4,10 +4,11 @@
 // (`routes.ts`), and each quote holds that fit.
 
 import { isReadAmount } from "@sdp/intents-client/service";
-import type { CommandContext } from "#/context";
+import type { Acting, CommandContext } from "#/context";
 import type { OptionStep } from "#/model/grammar";
 import { unitsText } from "#/model/holdings";
 import { type Input, referencedInput, referencedOutput, roleOf } from "#/model/inputs";
+import { labelsOfKind, type Offered } from "#/model/offered";
 import type { Parsed } from "#/parse";
 import { checked } from "#/problems";
 import {
@@ -36,6 +37,8 @@ interface QuotedInput {
 type ReadOutcome =
   | { read: string; source: string; outputs: Record<string, unknown> }
   | { read: string; error: string };
+
+const MINT_KIND = "mint";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -74,23 +77,43 @@ async function unitDecimals(
   return typeof mint === "string" ? service.mintDecimals(mint) : null;
 }
 
-/// The output as the command takes it: a decimal in an amount slot, and base units in any other.
+/// What a quote reads against: the command's inputs and the read's outputs, the service, and the
+/// names that the page knows for a mint.
+interface QuoteContext {
+  definition: Parameters<typeof boundOf>[0];
+  service: CommandService;
+  acting: Acting;
+  offered: Offered;
+}
+
+/// A mint as a person types it: the acting address's symbol for it, or a list's label. A mint that
+/// neither names stays an address, because only the address reads back as that mint.
+function mintText(mint: string, context: QuoteContext): string {
+  const held = context.acting.holdings.find((holding) => holding.mint === mint);
+  return held?.symbol ?? labelsOfKind(context.offered, MINT_KIND).get(mint) ?? mint;
+}
+
+/// The output as the command takes it: a decimal in an amount slot, a mint by its name, and base
+/// units in any other.
 async function quotedValue(
   quoted: QuotedInput,
   value: unknown,
   known: { inputs: Record<string, unknown>; outputs: Record<string, unknown> },
-  service: CommandService
+  context: QuoteContext
 ): Promise<Pick<Extract<Quote, { kind: "quoted" }>, "text" | "decimals"> | null> {
-  const amount = quoted.option.slot.type.kind === "amount";
+  const { kind } = quoted.option.slot.type;
+  const amount = kind === "amount";
   if (isReadAmount(value))
     return amount
       ? { text: unitsText(BigInt(value.amount), value.decimals), decimals: value.decimals }
       : { text: value.amount, decimals: null };
 
   if (typeof value !== "string" && typeof value !== "number") return null;
+  if (kind === "mint" && typeof value === "string")
+    return { text: mintText(value, context), decimals: null };
   if (!amount) return { text: String(value), decimals: null };
 
-  const decimals = await unitDecimals(quoted.input, known, service);
+  const decimals = await unitDecimals(quoted.input, known, context.service);
   return decimals === null ? null : { text: unitsText(BigInt(value), decimals), decimals };
 }
 
@@ -98,7 +121,7 @@ async function quoteOf(
   quoted: QuotedInput,
   outcomes: ReadOutcome[],
   inputs: Record<string, unknown>,
-  context: { definition: Parameters<typeof boundOf>[0]; service: CommandService }
+  context: QuoteContext
 ): Promise<Quote> {
   const outcome = outcomes.find((entry) => entry.read === quoted.read);
   if (outcome === undefined)
@@ -107,7 +130,7 @@ async function quoteOf(
     return { kind: "failed", message: `the ${quoted.read} read failed: ${outcome.error}` };
 
   const known = { inputs, outputs: outcome.outputs };
-  const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context.service);
+  const value = await quotedValue(quoted, outcome.outputs[quoted.output], known, context);
   if (value === null)
     return { kind: "failed", message: `the ${quoted.read} read gave no ${quoted.output}` };
 
@@ -186,7 +209,12 @@ async function readQuotes(
     )
   );
 
-  const own = { definition: action.definition, service };
+  const own: QuoteContext = {
+    definition: action.definition,
+    service,
+    acting: parsed.acting,
+    offered: context.offered,
+  };
   const quotes = await Promise.all(
     quoted.map(
       async (one) =>
