@@ -4,7 +4,6 @@
 use super::view::Interface;
 use crate::{PoolRefV1, SpecError};
 
-pub const MAX_KEYWORDS: usize = 8;
 pub const MAX_KEYWORD_LEN: usize = 24;
 
 /// Why a keyword is refused.
@@ -45,7 +44,7 @@ pub fn check_keywords<'k>(
     keywords: impl Iterator<Item = &'k [u8]> + Clone,
     display: &[u8],
 ) -> Result<(), KeywordError> {
-    if keywords.clone().count() > MAX_KEYWORDS {
+    if keywords.clone().count() > crate::limits::KEYWORDS {
         return Err(KeywordError::TooMany);
     }
 

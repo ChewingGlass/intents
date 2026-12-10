@@ -33,14 +33,6 @@ use crate::reader::Node;
 use crate::reference::{parse_value, ValueText};
 use crate::scope::{Allowed, Names};
 
-const FIELD_TYPES: [(&str, BaseType); 6] = [
-    ("u8", BaseType::U8),
-    ("u16", BaseType::U16),
-    ("u32", BaseType::U32),
-    ("u64", BaseType::U64),
-    ("u128", BaseType::U128),
-    ("address", BaseType::Address),
-];
 const U128: ValueType = ValueType { base: BaseType::U128, array: false };
 
 /// What a literal in an expression is. An integer keeps its text, which `integer_literal` reads.
@@ -95,8 +87,8 @@ impl Build<'_, '_> {
     }
 
     fn expression(&mut self, key: &str, operand: &Node<'_>, pointer: &str) -> Option<u8> {
-        if let Some((_, base)) = FIELD_TYPES.iter().find(|(name, _)| *name == key) {
-            return self.field(operand, ValueType { base: *base, array: false });
+        if let Some((_, base)) = crate::value_type::field_types().find(|(name, _)| *name == key) {
+            return self.field(operand, ValueType { base, array: false });
         }
 
         let binary = |op| {

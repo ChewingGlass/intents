@@ -12,7 +12,7 @@ use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
-use crate::{BaseType, Place, SpecError, ValueRef, ValueRefV1, ValueType};
+use crate::{Place, SpecError, ValueRef, ValueRefV1, ValueType};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -45,16 +45,24 @@ wire_code! {
     }
 }
 
-/// An operation on two nodes. `Sub` fails rather than wrap. `Equals`,
-/// `And` and `Or` are `1` or `0`, and `And` and `Or` take a value that is not zero as true.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BinaryOp {
-    Add,
-    Sub,
-    Equals,
-    And,
-    Or,
+wire_code! {
+    /// An operation on two nodes, with the code of its [`ComputeOp`]. `Sub` fails rather than wrap.
+    /// `Equals`, `And` and `Or` are `1` or `0`, and `And` and `Or` take a value that is not zero as
+    /// true.
+    pub enum BinaryOp {
+        Add = 6,
+        Sub = 7,
+        Equals = 9,
+        And = 11,
+        Or = 12,
+    }
 }
+
+const _: () = assert!(BinaryOp::Add.code() == ComputeOp::Add.code());
+const _: () = assert!(BinaryOp::Sub.code() == ComputeOp::Sub.code());
+const _: () = assert!(BinaryOp::Equals.code() == ComputeOp::Equals.code());
+const _: () = assert!(BinaryOp::And.code() == ComputeOp::And.code());
+const _: () = assert!(BinaryOp::Or.code() == ComputeOp::Or.code());
 
 /// A decoded [`ComputeNodeV1`]. Each `u8` names an earlier node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,25 +115,25 @@ impl ComputeNodeV1 {
             ComputeNode::Value(value) => {
                 let ValueRefV1 { source, index } = value.into();
 
-                (ComputeOp::Value, 0, [source, index, 0, 0, 0, 0])
+                (ComputeOp::Value.code(), 0, [source, index, 0, 0, 0, 0])
             }
             ComputeNode::Field { account, owner, offset, value_type } => {
                 let [first, second, third, fourth] = offset.to_le_bytes();
 
-                (ComputeOp::Field, value_type.into(), [account, owner, first, second, third, fourth])
+                (ComputeOp::Field.code(), value_type.into(), [account, owner, first, second, third, fourth])
             }
-            ComputeNode::Exists(account) => (ComputeOp::Exists, 0, [account, 0, 0, 0, 0, 0]),
-            ComputeNode::Len(value) => (ComputeOp::Len, 0, [value, 0, 0, 0, 0, 0]),
-            ComputeNode::Rent { bytes, sysvar } => (ComputeOp::Rent, 0, [bytes, sysvar, 0, 0, 0, 0]),
-            ComputeNode::Binary { op, left, right } => (binary_code(op), 0, [left, right, 0, 0, 0, 0]),
-            ComputeNode::MulDiv { a, b, divisor } => (ComputeOp::MulDiv, 0, [a, b, divisor, 0, 0, 0]),
+            ComputeNode::Exists(account) => (ComputeOp::Exists.code(), 0, [account, 0, 0, 0, 0, 0]),
+            ComputeNode::Len(value) => (ComputeOp::Len.code(), 0, [value, 0, 0, 0, 0, 0]),
+            ComputeNode::Rent { bytes, sysvar } => (ComputeOp::Rent.code(), 0, [bytes, sysvar, 0, 0, 0, 0]),
+            ComputeNode::Binary { op, left, right } => (op.code(), 0, [left, right, 0, 0, 0, 0]),
+            ComputeNode::MulDiv { a, b, divisor } => (ComputeOp::MulDiv.code(), 0, [a, b, divisor, 0, 0, 0]),
             ComputeNode::Select { condition, then, otherwise } => {
-                (ComputeOp::Select, 0, [condition, then, otherwise, 0, 0, 0])
+                (ComputeOp::Select.code(), 0, [condition, then, otherwise, 0, 0, 0])
             }
-            ComputeNode::Ensure { condition, value } => (ComputeOp::Ensure, 0, [condition, value, 0, 0, 0, 0]),
+            ComputeNode::Ensure { condition, value } => (ComputeOp::Ensure.code(), 0, [condition, value, 0, 0, 0, 0]),
         };
 
-        Self { op: op.into(), value_type, payload }
+        Self { op, value_type, payload }
     }
 
     pub fn node(&self) -> Result<ComputeNode, SpecError> {
@@ -146,7 +154,7 @@ impl ComputeNodeV1 {
             ComputeOp::Select => (ComputeNode::Select { condition: first, then: second, otherwise: third }, 3),
             ComputeOp::Ensure => (ComputeNode::Ensure { condition: first, value: second }, 2),
             ComputeOp::Add | ComputeOp::Sub | ComputeOp::Equals | ComputeOp::And | ComputeOp::Or => {
-                (ComputeNode::Binary { op: binary_op(op)?, left: first, right: second }, 2)
+                (ComputeNode::Binary { op: BinaryOp::try_from(op.code())?, left: first, right: second }, 2)
             }
         };
 
@@ -156,34 +164,6 @@ impl ComputeNodeV1 {
             true => Ok(node),
             false => Err(SpecError::BadCode),
         }
-    }
-}
-
-fn binary_code(op: BinaryOp) -> ComputeOp {
-    match op {
-        BinaryOp::Add => ComputeOp::Add,
-        BinaryOp::Sub => ComputeOp::Sub,
-        BinaryOp::Equals => ComputeOp::Equals,
-        BinaryOp::And => ComputeOp::And,
-        BinaryOp::Or => ComputeOp::Or,
-    }
-}
-
-fn binary_op(op: ComputeOp) -> Result<BinaryOp, SpecError> {
-    match op {
-        ComputeOp::Add => Ok(BinaryOp::Add),
-        ComputeOp::Sub => Ok(BinaryOp::Sub),
-        ComputeOp::Equals => Ok(BinaryOp::Equals),
-        ComputeOp::And => Ok(BinaryOp::And),
-        ComputeOp::Or => Ok(BinaryOp::Or),
-        ComputeOp::Value
-        | ComputeOp::Field
-        | ComputeOp::Exists
-        | ComputeOp::Len
-        | ComputeOp::Rent
-        | ComputeOp::MulDiv
-        | ComputeOp::Select
-        | ComputeOp::Ensure => Err(SpecError::BadCode),
     }
 }
 
@@ -246,9 +226,9 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
             check_index(account, counts.accounts)?;
             check_index(owner, counts.addresses)?;
 
-            match value_type.array || !(value_type.base.is_unsigned() || is_key(value_type.base)) {
-                true => Err(SpecError::BadCode),
-                false => Ok(()),
+            match value_type.is_unsigned_or_key() {
+                true => Ok(()),
+                false => Err(SpecError::BadCode),
             }
         }
         ComputeNode::Exists(account) | ComputeNode::Rent { sysvar: account, .. } => {
@@ -262,14 +242,10 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
     }
 }
 
-fn is_key(base: BaseType) -> bool {
-    matches!(base, BaseType::Address | BaseType::Mint)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ValueSource;
+    use crate::{BaseType, ValueSource};
 
     #[test]
     fn each_node_round_trips() {

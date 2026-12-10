@@ -32,13 +32,7 @@ impl Build<'_, '_> {
 
     /// A computed output is an unsigned integer or a key, which a node's value fits.
     fn check_computed_types(&mut self) {
-        let unfit = self.schema.outputs.iter().find(|output| {
-            let value_type = output.shape.value_type;
-            let scalar = value_type.base.is_unsigned()
-                || matches!(value_type.base, sdp_intents_spec::BaseType::Address | sdp_intents_spec::BaseType::Mint);
-
-            value_type.array || !scalar
-        });
+        let unfit = self.schema.outputs.iter().find(|output| !output.shape.value_type.is_unsigned_or_key());
 
         if let Some(output) = unfit {
             self.sink.push(Diagnostic::new(

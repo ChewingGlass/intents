@@ -37,6 +37,11 @@ impl BaseType {
         matches!(self, Self::U8 | Self::U16 | Self::U32 | Self::U64 | Self::U128)
     }
 
+    /// An address or a mint.
+    pub fn is_key(self) -> bool {
+        matches!(self, Self::Address | Self::Mint)
+    }
+
     pub fn is_signed(self) -> bool {
         matches!(self, Self::I8 | Self::I16 | Self::I32 | Self::I64 | Self::I128)
     }
@@ -86,6 +91,11 @@ const INTEGER_ENCODINGS: [(BaseType, Encoding); 10] = [
 ];
 
 impl ValueType {
+    /// One unsigned integer or one key, which a compute node's value fits.
+    pub fn is_unsigned_or_key(self) -> bool {
+        !self.array && (self.base.is_unsigned() || self.base.is_key())
+    }
+
     /// The bytes of one value of a scalar type that always has the same size: an integer, a bool,
     /// an address, or a mint. `None` for any other type.
     pub fn fixed_len(self) -> Option<usize> {

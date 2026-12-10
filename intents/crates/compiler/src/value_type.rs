@@ -37,6 +37,11 @@ pub fn read_value_type(node: &Node<'_>, sink: &mut Sink) -> Option<ValueType> {
     element.and_then(|element| read_base(&element, sink)).map(|base| ValueType { base, array: true })
 }
 
+/// The types that a compute field reads, by name: an unsigned integer or an address.
+pub(crate) fn field_types() -> impl Iterator<Item = (&'static str, BaseType)> {
+    BASE_TYPE_NAMES.into_iter().filter(|(_, base)| base.is_unsigned() || *base == BaseType::Address)
+}
+
 /// JSON calls a stated intent input and an intent output both `intent`.
 pub fn name(base: BaseType) -> &'static str {
     let base = if base == BaseType::StatedIntent { BaseType::Intent } else { base };

@@ -5,6 +5,7 @@
 //!
 //! Offchain only: the table of values exceeds the SBF stack frame, and no program reads a quote.
 
+use sdp_intents_spec::limits::COMPUTE_NODES;
 use sdp_intents_spec::wire::ComputeNodeV1;
 use sdp_intents_spec::{Address, BaseType, BinaryOp, ComputeNode, SpecError, ValueRef, ValueSource, ValueType};
 
@@ -13,8 +14,6 @@ use crate::rent::{rent_exempt_minimum, RENT_SYSVAR};
 use crate::value::Context;
 use crate::{Chain, EngineError};
 
-/// `sdp_intents_spec::limits::COMPUTE_NODES`.
-const MAX_NODES: usize = 64;
 /// A node's value: an unsigned integer, or a key to compare.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Computed {
@@ -38,11 +37,11 @@ impl<'r, C: Chain> Context<'r, C> {
         let node = *implementation.computed_outputs()?.get(usize::from(output)).ok_or(SpecError::BadIndex)?;
         let nodes = implementation.compute_nodes()?;
 
-        if nodes.len() > MAX_NODES {
+        if nodes.len() > COMPUTE_NODES {
             return Err(SpecError::BadIndex.into());
         }
 
-        let mut values = [Err(EngineError::Compute); MAX_NODES];
+        let mut values = [Err(EngineError::Compute); COMPUTE_NODES];
 
         for (position, entry) in nodes.iter().enumerate() {
             let value = self.evaluate(entry, &values);

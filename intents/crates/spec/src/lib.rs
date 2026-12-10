@@ -83,7 +83,7 @@ pub use input_schema::{InputField, InputSchema};
 pub use intent::{Intent, IntentOptions};
 pub use interface::{
     bound_rank, check_keywords, check_minor_successor, display_verb, rank_faults, AmountUnit, CompatError, InputSource,
-    InputSourceKind, Interface, KeywordError, Rank, RankFault, RankFinding, RankedInput, MAX_KEYWORDS, MAX_KEYWORD_LEN,
+    InputSourceKind, Interface, KeywordError, Rank, RankFault, RankFinding, RankedInput, MAX_KEYWORD_LEN,
 };
 pub use name::{DocumentName, NameHasher};
 pub use post_condition::{Allowance, Check, CheckKind, DelegateRule, Holding, Movement, Stater};

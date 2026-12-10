@@ -150,13 +150,10 @@ impl<'a> Documents<'a> {
 
     /// A computed output is an unsigned integer or a key, which a node's value fits.
     fn fixed_outputs(&self) -> Result<bool, EngineError> {
-        self.interface.outputs()?.iter().try_fold(true, |fits, output| {
-            let value_type = output.value_type()?;
-            let scalar = value_type.base.is_unsigned()
-                || matches!(value_type.base, sdp_intents_spec::BaseType::Address | sdp_intents_spec::BaseType::Mint);
-
-            Ok(fits && !value_type.array && scalar)
-        })
+        self.interface
+            .outputs()?
+            .iter()
+            .try_fold(true, |fits, output| Ok(fits && output.value_type()?.is_unsigned_or_key()))
     }
 
     /// The intent holds one value of the declared type for each input of the interface and of the

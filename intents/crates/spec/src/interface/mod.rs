@@ -12,7 +12,7 @@ mod witnesses;
 
 pub use compat::{check_minor_successor, CompatError};
 pub use intent_checks::IntentCheckV1;
-pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORDS, MAX_KEYWORD_LEN};
+pub use keywords::{check_keywords, display_verb, KeywordError, MAX_KEYWORD_LEN};
 pub use rank::{bound_rank, rank_faults, RankFault, RankFinding, RankedInput};
 pub use sources::{InputSource, InputSourceKind, InputSourceV1, InterfaceReadV1, ReadInputV1};
 pub use view::{AmountUnit, Interface};

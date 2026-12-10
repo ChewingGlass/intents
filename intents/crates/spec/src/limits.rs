@@ -4,7 +4,7 @@
 //! Each check destructures every fixed part with no `..`, so a table that a later version adds does
 //! not compile until it has a limit.
 
-use crate::interface::{InterfaceSuggestionsV1, MAX_KEYWORDS};
+use crate::interface::InterfaceSuggestionsV1;
 use crate::wire::{CircuitDocV1, ImplementationDocV1, InterfaceDocV1};
 use crate::{Circuit, Implementation, Interface, PoolRefV1, SpecError, TableRefV1};
 
@@ -37,6 +37,7 @@ pub const SOURCES: usize = 8;
 pub const READS: usize = 8;
 pub const READ_INPUTS: usize = 32;
 pub const COMPUTE_NODES: usize = 64;
+pub const KEYWORDS: usize = 8;
 pub const FUNDER_SLOTS: usize = 8;
 pub const ACCOUNT_KINDS: usize = 4;
 pub const AUTHORITIES: usize = 8;
@@ -130,7 +131,7 @@ pub fn check_interface(interface: &Interface<'_>) -> Result<(), LimitError> {
         Bound::table("reads", reads, READS),
         Bound::table("read inputs", read_inputs, READ_INPUTS),
         Bound::table("input sources", input_sources, INPUTS),
-        Bound::table("keywords", keywords, MAX_KEYWORDS),
+        Bound::table("keywords", keywords, KEYWORDS),
         Bound::table("witness sources", witness_sources, OUTPUTS),
         Bound::table("intent checks", intent_checks, OUTPUTS),
         Bound::bytes("bytes in the pool", pool, POOL_BYTES),
@@ -293,6 +294,7 @@ mod tests {
             READS,
             READ_INPUTS,
             COMPUTE_NODES,
+            KEYWORDS,
             FUNDER_SLOTS,
             ACCOUNT_KINDS,
             AUTHORITIES,
@@ -303,7 +305,7 @@ mod tests {
             limits,
             [
                 10_000, 4_096, 256, 32, 32, 16, 32, 4, 32, 32, 32, 12, 128, 48, 32, 8, 128, 8, 64, 64, 16, 4, 32, 8, 8,
-                32, 64, 8, 4, 8, 8
+                32, 64, 8, 8, 4, 8, 8
             ]
         );
     }

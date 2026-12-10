@@ -167,8 +167,7 @@ impl Build<'_, '_> {
         let text = node.str(self.sink)?;
         let resolved = self.resolve_flow_reference(node, text)?;
         let given = resolved.shape.value_type;
-        let fits =
-            !given.array && (given.base == base || (base == BaseType::Address && super::flow::is_address(given.base)));
+        let fits = !given.array && (given.base == base || (base == BaseType::Address && given.base.is_key()));
 
         if !fits {
             self.sink.push(Diagnostic::new(

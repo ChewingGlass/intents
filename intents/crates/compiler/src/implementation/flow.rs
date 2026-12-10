@@ -2,7 +2,7 @@
 //! the flow (`outcomes.rs`). A step input is a reference to the flow's own inputs or payers.
 
 use sdp_intents_spec::wire::{DocumentRefV1, StepInputV1, StepV1, ValueRefV1};
-use sdp_intents_spec::{BaseType, RecipeKind};
+use sdp_intents_spec::RecipeKind;
 
 use super::recipe::Recipe;
 use super::Build;
@@ -225,8 +225,8 @@ impl<'c> Build<'c, '_> {
 
         let resolved = self.resolve_flow_reference(node, text)?;
         let (given, wanted) = (resolved.shape.value_type, field.shape.value_type);
-        let compatible = given.array == wanted.array
-            && (given.base == wanted.base || is_address(given.base) && is_address(wanted.base));
+        let compatible =
+            given.array == wanted.array && (given.base == wanted.base || given.base.is_key() && wanted.base.is_key());
 
         if !compatible {
             self.sink.push(Diagnostic::new(
@@ -286,8 +286,4 @@ struct StepIntent {
     interface: DocumentRefV1,
     implementation: DocumentRefV1,
     inputs: sdp_intents_spec::wire::RangeV1,
-}
-
-pub(super) fn is_address(base: BaseType) -> bool {
-    matches!(base, BaseType::Address | BaseType::Mint)
 }

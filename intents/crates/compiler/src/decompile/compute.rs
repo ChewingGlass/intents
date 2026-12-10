@@ -132,25 +132,10 @@ impl Document<'_, '_> {
 }
 
 fn field_key(base: BaseType) -> Result<&'static str, DecompileError> {
-    Ok(match base {
-        BaseType::U8 => "u8",
-        BaseType::U16 => "u16",
-        BaseType::U32 => "u32",
-        BaseType::U64 => "u64",
-        BaseType::U128 => "u128",
-        BaseType::Address => "address",
-        BaseType::I8
-        | BaseType::I16
-        | BaseType::I32
-        | BaseType::I64
-        | BaseType::I128
-        | BaseType::Bool
-        | BaseType::Mint
-        | BaseType::String
-        | BaseType::Bytes
-        | BaseType::Intent
-        | BaseType::StatedIntent => return Err(DecompileError::Unrepresentable("a field of this type")),
-    })
+    crate::value_type::field_types()
+        .find(|(_, known)| *known == base)
+        .map(|(name, _)| name)
+        .ok_or(DecompileError::Unrepresentable("a field of this type"))
 }
 
 fn binary_key(op: BinaryOp) -> &'static str {

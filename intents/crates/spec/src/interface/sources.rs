@@ -11,7 +11,7 @@ use crate::counts::{check_index, Counts};
 use crate::input_checks::{check_one_source_each, check_read_inputs};
 use crate::refs::InputTable;
 use crate::wire::DocumentRefV1;
-use crate::{BaseType, Place, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
+use crate::{Place, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
@@ -235,7 +235,7 @@ impl<'a> Interface<'a> {
 }
 
 fn is_key(value_type: ValueType) -> bool {
-    !value_type.array && matches!(value_type.base, BaseType::Address | BaseType::Mint)
+    !value_type.array && value_type.base.is_key()
 }
 
 #[cfg(test)]
