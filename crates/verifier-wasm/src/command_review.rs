@@ -2,7 +2,8 @@ use base64::Engine as _;
 use sdp_intents_bunker_text::{bunker_message_suffix, BunkerNonces, BunkerRent, Lane, LaneNonce, RelayFee};
 use sdp_intents_bunker_wire::{Invocation, VersionIds};
 use sdp_intents_check_call::bunker::{
-    compact_payload, owner_key_account, RelayedCall, RelayedSignature, TextSignature,
+    compact_payload, owner_key_account, unsigned_signature_placement, OwnerKind, RelayedCall, RelayedSignature,
+    SignaturePlacement, TextSignature,
 };
 use sdp_intents_compiler::Catalog;
 use sdp_intents_engine::{Payers, Recipe};
@@ -199,7 +200,7 @@ impl Draft {
         }
 
         let window = state.window(self.issued_at, call.expires_at())?;
-        let fee = relay_fee(request, relay, transaction.signers().len())?;
+        let fee = relay_fee(request, relay, relayed_signatures(transaction, state.owner_kind()?)?)?;
         let mut accounts = AccountMap::default();
         for (address, account) in &state.input.accounts {
             accounts.insert_fetched(&[*address], vec![account.clone()]);
@@ -253,6 +254,17 @@ impl Draft {
 
 fn document_id(document: &[u8]) -> Result<&[u8; 70], String> {
     sdp_intents_bunker_wire::document_id(document).map_err(|_| "the version has no document ID".to_owned())
+}
+
+/// The signatures that the relay pays the network for: the execute's signers, and the signature
+/// buffer's write when the owner's signature does not fit the execute.
+fn relayed_signatures(transaction: &Transaction, kind: OwnerKind) -> Result<usize, String> {
+    let buffer_writes = match unsigned_signature_placement(transaction, kind)? {
+        SignaturePlacement::Args => 0,
+        SignaturePlacement::Buffer => 1,
+    };
+
+    transaction.signers().len().checked_add(buffer_writes).ok_or_else(|| "too many signatures".to_owned())
 }
 
 fn relay_fee(request: &Value, relay: &RelayedCall, signers: usize) -> Result<Option<RelayFee>, String> {

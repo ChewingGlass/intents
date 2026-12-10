@@ -35,8 +35,8 @@ pub use sdp_intents_bunker_text::{
 };
 pub use signature_buffer::{
     buffered_transactions, close_signature_buffer, signature_buffer_address, signature_buffer_transaction,
-    signature_placement, signed_transactions, write_signature_buffer, written_signature, SignaturePlacement,
-    SignedTransactions,
+    signature_placement, signed_transactions, unsigned_signature_placement, write_signature_buffer, written_signature,
+    SignaturePlacement, SignedTransactions,
 };
 pub use wallet::{
     bunker_create_key, bunker_maximum, bunker_owner, bunker_owner_kind, is_canonical_open, open_transaction,

@@ -103,6 +103,9 @@ fn a_large_execute_lands_through_the_signature_buffer() {
     assert!(inline_size > 4_096, "{inline_size} bytes");
     let placement = bunker_call::signature_placement(&call, bunker_call::OwnerKind::MlDsa44, &fee_payer).unwrap();
     assert_eq!(placement, SignaturePlacement::Buffer);
+    let unsigned = bunker_call::signed_transaction(&call, &bunker_call::TextSignature::unsigned(), &fee_payer).unwrap();
+    let reviewed = bunker_call::unsigned_signature_placement(&unsigned, bunker_call::OwnerKind::MlDsa44).unwrap();
+    assert_eq!(reviewed, SignaturePlacement::Buffer);
 
     let transactions = bunker_call::signed_transactions(&call, &ml_dsa(&signature), &fee_payer).unwrap();
     let buffer = buffer_of(&bunker_of(&owner.owner()).unwrap(), &relayer).unwrap();

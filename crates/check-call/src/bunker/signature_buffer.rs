@@ -63,10 +63,27 @@ pub fn signature_placement(
     kind: OwnerKind,
     fee_payer: &Address,
 ) -> Result<SignaturePlacement, String> {
-    let placeholder = vec![0; kind.signature_len()];
-    let signature = TextSignature::of_text(OwnerSignature::new(kind.get(), &placeholder));
+    unsigned_signature_placement(&signed_transaction(call, &TextSignature::unsigned(), fee_payer)?, kind)
+}
 
-    match fits_one_transaction(&signed_transaction(call, &signature, fee_payer)?)? {
+/// [`signature_placement`] of the unsigned transaction that the owner reviews. The wallet prices the
+/// relay from it, so the wallet and the service measure the same bytes.
+pub fn unsigned_signature_placement(unsigned: &Transaction, kind: OwnerKind) -> Result<SignaturePlacement, String> {
+    let placeholder = vec![0; kind.signature_len()];
+    let signed_tail = TextSignature::of_text(OwnerSignature::new(kind.get(), &placeholder)).execute_tail()?;
+    let unsigned_tail = TextSignature::unsigned().execute_tail()?;
+
+    let mut inline = unsigned.clone();
+    let execute = inline.instructions.last_mut().ok_or("the bunker call contains no instruction")?;
+    if !is_execute(execute) || !execute.data.ends_with(&unsigned_tail) {
+        return Err("the transaction does not end with an unsigned execute".to_owned());
+    }
+
+    let call_len = execute.data.len().checked_sub(unsigned_tail.len()).ok_or("the execute is shorter than its tail")?;
+    execute.data.truncate(call_len);
+    execute.data.extend_from_slice(&signed_tail);
+
+    match fits_one_transaction(&inline)? {
         true => Ok(SignaturePlacement::Args),
         false => Ok(SignaturePlacement::Buffer),
     }
@@ -245,6 +262,58 @@ mod tests {
         assert!(written_signature(&write.data[..write.data.len().saturating_sub(1)]).is_err());
         assert!(written_signature(&[&write.data[..], &[0]].concat()).is_err());
         assert!(written_signature(&close_signature_buffer(&WRITER, &BUNKER).unwrap().data).is_err());
+    }
+
+    fn unsigned_execute(call_len: usize) -> Transaction {
+        let data = [
+            &instruction_discriminator("execute")[..],
+            &vec![1; call_len],
+            &TextSignature::unsigned().execute_tail().unwrap(),
+        ]
+        .concat();
+
+        Transaction {
+            fee_payer: WRITER,
+            instructions: vec![Instruction {
+                program: BUNKER_PROGRAM,
+                accounts: vec![meta(BUNKER, AccountRole::Writable)],
+                data,
+            }],
+            budget: Budget {
+                compute_unit_limit: WRITE_UNITS,
+                loaded_accounts_data_size_limit: WRITE_LOADED_DATA,
+                heap_size: 32 * 1024,
+            },
+            priority_fee_lamports: 0,
+        }
+    }
+
+    /// The wallet prices the relay from the unsigned execute, so a large execute of an ML-DSA-44 owner
+    /// counts the buffer write, as the service's quote does.
+    #[test]
+    fn the_unsigned_execute_places_the_signature_by_the_owners_kind() {
+        let small = unsigned_execute(100);
+        let large = unsigned_execute(2_000);
+
+        assert_eq!(unsigned_signature_placement(&small, OwnerKind::Ed25519), Ok(SignaturePlacement::Args));
+        assert_eq!(unsigned_signature_placement(&small, OwnerKind::MlDsa44), Ok(SignaturePlacement::Args));
+        assert_eq!(unsigned_signature_placement(&large, OwnerKind::Ed25519), Ok(SignaturePlacement::Args));
+        assert_eq!(unsigned_signature_placement(&large, OwnerKind::MlDsa44), Ok(SignaturePlacement::Buffer));
+    }
+
+    #[test]
+    fn a_signed_or_foreign_transaction_has_no_unsigned_placement() {
+        let mut signed = unsigned_execute(100);
+        if let Some(execute) = signed.instructions.last_mut() {
+            execute.data.push(0);
+        }
+        let mut foreign = unsigned_execute(100);
+        if let Some(execute) = foreign.instructions.last_mut() {
+            execute.program = SYSTEM_PROGRAM;
+        }
+
+        assert!(unsigned_signature_placement(&signed, OwnerKind::Ed25519).is_err());
+        assert!(unsigned_signature_placement(&foreign, OwnerKind::Ed25519).is_err());
     }
 
     #[test]
