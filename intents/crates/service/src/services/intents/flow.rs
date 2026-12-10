@@ -52,16 +52,6 @@ impl Steps {
         }
     }
 
-    /// The step at `position` can share a transaction with the steps before it: no input names an
-    /// earlier step, so its bytes do not depend on their results.
-    pub fn joins_earlier(&self, position: usize) -> bool {
-        let Self::Flow(flow) = self else { return false };
-
-        flow.steps
-            .get(position)
-            .is_some_and(|step| !Value::Object(step.intent.inputs.clone()).to_string().contains("{steps."))
-    }
-
     /// The recovery that the step at `position` names.
     pub fn recovery(&self, position: usize) -> Option<&StepIntent> {
         let Self::Flow(flow) = self else { return None };

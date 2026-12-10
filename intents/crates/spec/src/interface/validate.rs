@@ -247,7 +247,6 @@ impl Interface<'_> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

@@ -283,7 +283,6 @@ fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
         | ValueSource::Address
         | ValueSource::Literal
         | ValueSource::Bumps
-        | ValueSource::StepOutput
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::StatedBuild => Err(SpecError::BadIndex),

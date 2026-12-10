@@ -200,7 +200,6 @@ impl<'a> Interface<'a> {
             | ValueSource::Account
             | ValueSource::Address
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -252,7 +251,6 @@ impl<'a> Interface<'a> {
             | ValueSource::Account
             | ValueSource::Address
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

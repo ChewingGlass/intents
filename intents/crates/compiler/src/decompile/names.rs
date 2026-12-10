@@ -74,7 +74,7 @@ impl<'d> Names<'d> {
             ValueSource::StatedBuild if index == 0 => Ok("{builder.intent}".to_owned()),
             ValueSource::StatedBuild => Err(DecompileError::Spec(SpecError::BadIndex)),
             ValueSource::Bumps => Err(DecompileError::Spec(SpecError::BadIndex)),
-            ValueSource::Address | ValueSource::Literal | ValueSource::None | ValueSource::StepOutput => {
+            ValueSource::Address | ValueSource::Literal | ValueSource::None => {
                 Err(DecompileError::Unrepresentable("an address, a literal, or nothing where a reference must be"))
             }
         }
@@ -91,7 +91,6 @@ impl<'d> Names<'d> {
             | ValueSource::Account
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

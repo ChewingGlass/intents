@@ -253,7 +253,6 @@ fn check_node(counts: Counts, position: usize, node: &ComputeNode) -> Result<(),
             | ValueSource::Output
             | ValueSource::Payer
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),

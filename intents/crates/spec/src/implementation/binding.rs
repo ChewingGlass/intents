@@ -104,7 +104,6 @@ fn binds(binding: &StepBinding<'_>, input: &StepInputV1, held: &[u8]) -> Result<
         | ValueSource::Account
         | ValueSource::Address
         | ValueSource::Bumps
-        | ValueSource::StepOutput
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::ImplementationInput

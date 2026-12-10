@@ -30,7 +30,6 @@ impl Document<'_, '_> {
             | ValueSource::Account
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

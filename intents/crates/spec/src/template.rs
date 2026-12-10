@@ -299,7 +299,6 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadText),

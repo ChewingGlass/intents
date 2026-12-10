@@ -122,9 +122,8 @@ pub(super) async fn completion(
     }
 }
 
-/// How many steps from `current` share one transaction: each later step joins while its bytes do
-/// not depend on the earlier ones (`Steps::joins_earlier`), and every step's recipe is static or a
-/// program, which the planner builds on the state that the earlier segments leave. A remote
+/// How many steps from `current` share one transaction: each step joins while its recipe is static
+/// or a program, which the planner builds on the state that the earlier segments leave. A remote
 /// endpoint or a shielded spend reads the chain without them.
 pub(super) async fn pack_len(
     service: &Service,
@@ -136,9 +135,7 @@ pub(super) async fn pack_len(
     let mut len = 0usize;
 
     for position in current..flow.steps.len() {
-        let joins = position == current || steps.joins_earlier(position);
-
-        if !joins || !builds_on_earlier(service, progress, position).await? {
+        if !builds_on_earlier(service, progress, position).await? {
             break;
         }
 

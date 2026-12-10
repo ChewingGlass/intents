@@ -448,7 +448,6 @@ impl<'a> Implementation<'a> {
             | ValueSource::Account
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -495,7 +494,6 @@ impl<'a> Implementation<'a> {
             | ValueSource::Account
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

@@ -12,7 +12,6 @@ pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
 pub const TEMPLATE_BYTES: usize = 256;
 pub const INPUTS: usize = 32;
-/// A flow's `StepOutput` value packs the output in the low 5 bits of its index (`StepValue`).
 pub const OUTPUTS: usize = 32;
 pub const POST_CONDITIONS: usize = 16;
 pub const LITERALS: usize = 32;

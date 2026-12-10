@@ -217,7 +217,6 @@ impl<'a> Doc<'a> {
             | ValueSource::Output
             | ValueSource::Account
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

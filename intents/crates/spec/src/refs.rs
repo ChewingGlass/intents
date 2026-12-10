@@ -47,19 +47,16 @@ wire_code! {
         /// The canonical bumps that a builder derives its program addresses with, in borsh. Only
         /// a program recipe's builder call names it, at index `0`.
         Bumps = 7,
-        /// An output of an earlier step of a flow. The index packs the step and the output
-        /// (`StepValue`).
-        StepOutput = 8,
         /// The version account of the interface of the stated intent at input `index`.
-        IntentInterface = 10,
+        IntentInterface = 8,
         /// The version account of the implementation of the stated intent at input `index`.
-        IntentImplementation = 11,
+        IntentImplementation = 9,
         /// The stated intent's build, in borsh, which only a program recipe's builder call names,
         /// at index `0` (`{builder.intent}`). The planner builds it, and the builder checks it.
-        StatedBuild = 12,
+        StatedBuild = 10,
         /// An input that the implementation declares, by its place in the
         /// implementation's input table. The intent holds it after the interface's inputs.
-        ImplementationInput = 13,
+        ImplementationInput = 11,
     }
 }
 
@@ -127,8 +124,29 @@ mod tests {
         let value = ValueRef::from_bytes([3, 1]).unwrap();
 
         assert_eq!(value, ValueRef { source: ValueSource::Payer, index: 1 });
-        assert_eq!(ValueRef::from_bytes([13, 0]), Ok(ValueRef { source: ValueSource::ImplementationInput, index: 0 }));
-        assert_eq!(ValueRef::from_bytes([14, 0]), Err(SpecError::BadCode));
+        assert_eq!(ValueRef::from_bytes([11, 0]), Ok(ValueRef { source: ValueSource::ImplementationInput, index: 0 }));
+        assert_eq!(ValueRef::from_bytes([12, 0]), Err(SpecError::BadCode));
+    }
+
+    #[test]
+    fn value_source_codes_are_pinned() {
+        let codes = [
+            ValueSource::None,
+            ValueSource::Input,
+            ValueSource::Output,
+            ValueSource::Payer,
+            ValueSource::Account,
+            ValueSource::Address,
+            ValueSource::Literal,
+            ValueSource::Bumps,
+            ValueSource::IntentInterface,
+            ValueSource::IntentImplementation,
+            ValueSource::StatedBuild,
+            ValueSource::ImplementationInput,
+        ]
+        .map(u8::from);
+
+        assert_eq!(codes, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     }
 
     #[test]

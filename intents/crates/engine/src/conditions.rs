@@ -192,7 +192,6 @@ impl ConditionValues<'_, '_> {
             ValueSource::None
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(EngineError::BadCondition),
@@ -210,7 +209,6 @@ impl ConditionValues<'_, '_> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => return Err(EngineError::BadCondition),

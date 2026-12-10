@@ -212,7 +212,6 @@ impl<'a> Implementation<'a> {
             | ValueSource::Account
             | ValueSource::Address
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
@@ -439,7 +438,7 @@ mod tests {
 
     #[test]
     fn a_binding_input_refuses_an_unknown_source() {
-        let wire = BindingInputV1 { value: ValueRefV1 { source: 14, index: 0 }, ..BindingInputV1::default() };
+        let wire = BindingInputV1 { value: ValueRefV1 { source: 12, index: 0 }, ..BindingInputV1::default() };
 
         assert_eq!(BindingInput::try_from(wire), Err(SpecError::BadCode));
     }

@@ -56,7 +56,6 @@ impl Names {
             ValueSource::Literal => format!("{{literals.{index}}}"),
             ValueSource::None
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => format!("{{value {index}}}"),

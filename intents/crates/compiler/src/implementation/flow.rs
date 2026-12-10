@@ -22,8 +22,6 @@ const CONDITIONS: [&str; 1] = ["event"];
 const OUTCOME_KEYS: [&str; 2] = ["message", "outputs"];
 /// The JSON name of each submitter that a step can state. A step with no `submitter` is `Signer`.
 pub(crate) const SUBMITTERS: [(&str, Submitter); 2] = [("owner", Submitter::Owner), ("anyone", Submitter::Anyone)];
-/// The start of a reference to a step.
-const STEP_REFERENCE: &str = "\x7bsteps.";
 
 impl<'c> Build<'c, '_> {
     /// `{ "steps": [ … ], "outcomes"?: { … } }`.
@@ -51,7 +49,7 @@ impl<'c> Build<'c, '_> {
                 ));
             });
 
-        steps.iter().zip(0u8..).for_each(|(step, position)| self.read_step(step, position));
+        steps.iter().for_each(|step| self.read_step(step));
 
         if let Some(outcomes) = object.field("outcomes") {
             self.read_outcomes(&outcomes);
@@ -165,14 +163,14 @@ impl<'c> Build<'c, '_> {
         Some(OutcomeOutputV1 { output, path: self.pool.add(path.as_bytes()) })
     }
 
-    fn read_step(&mut self, node: &Node<'_>, position: u8) {
+    fn read_step(&mut self, node: &Node<'_>) {
         let Some(mut object) = node.object(self.sink) else {
             return;
         };
         let pointer = object.pointer().to_owned();
         let name = object.required("name", self.sink).and_then(|name| name.str(self.sink).map(str::to_owned));
-        let intent = object.required("intent", self.sink).and_then(|intent| self.read_step_intent(&intent, position));
-        let recover = object.field("recover").and_then(|recover| self.read_step_intent(&recover, position));
+        let intent = object.required("intent", self.sink).and_then(|intent| self.read_step_intent(&intent));
+        let recover = object.field("recover").and_then(|recover| self.read_step_intent(&recover));
         let submitter = object.field("submitter").map(|submitter| self.read_submitter(&submitter));
         object.finish(self.sink);
 
@@ -210,7 +208,7 @@ impl<'c> Build<'c, '_> {
 
     /// `{ "interface": "…@^1", "implementation": "…@^1", "inputs": { … } }`. A step's intent pins its
     /// implementation. An optional input of the interface is optional.
-    fn read_step_intent(&mut self, node: &Node<'_>, position: u8) -> Option<StepIntent> {
+    fn read_step_intent(&mut self, node: &Node<'_>) -> Option<StepIntent> {
         let mut object = node.object(self.sink)?;
         let interface = object.required("interface", self.sink).and_then(|node| {
             let found = read_interface(&node, self.catalog, self.sink)?;
@@ -231,7 +229,7 @@ impl<'c> Build<'c, '_> {
             }
             None => DocumentRefV1::default(),
         };
-        let inputs = self.read_step_inputs(&inputs?, &interface.schema.inputs, position)?;
+        let inputs = self.read_step_inputs(&inputs?, &interface.schema.inputs)?;
 
         Some(StepIntent {
             interface: DocumentRefV1 {
@@ -314,18 +312,13 @@ impl<'c> Build<'c, '_> {
     }
 
     /// One value for each input of the step's interface, in its order.
-    fn read_step_inputs(
-        &mut self,
-        node: &Node<'_>,
-        fields: &[Field],
-        position: u8,
-    ) -> Option<sdp_intents_spec::wire::RangeV1> {
+    fn read_step_inputs(&mut self, node: &Node<'_>, fields: &[Field]) -> Option<sdp_intents_spec::wire::RangeV1> {
         let mut object = node.object(self.sink)?;
         let values: Vec<Option<StepInputV1>> = fields
             .iter()
             .map(|field| {
                 let value = match object.field(&field.name) {
-                    Some(value) => self.read_step_value(&value, field, position)?,
+                    Some(value) => self.read_step_value(&value, field)?,
                     None if field.shape.optional => ValueRefV1::default(),
                     None => {
                         self.sink.push(Diagnostic::new(
@@ -351,17 +344,8 @@ impl<'c> Build<'c, '_> {
     }
 
     /// A step input names one of the flow's inputs or payers, of the same type as the step's input.
-    fn read_step_value(&mut self, node: &Node<'_>, field: &Field, position: u8) -> Option<ValueRefV1> {
+    fn read_step_value(&mut self, node: &Node<'_>, field: &Field) -> Option<ValueRefV1> {
         let text = node.str(self.sink)?;
-
-        if text.starts_with(STEP_REFERENCE) {
-            self.sink.push(
-                Diagnostic::new(Code::ReferenceNotAllowed, &node.pointer, "a step input cannot name another step yet")
-                    .help(format!("step {position} can name the flow's inputs and payers")),
-            );
-
-            return None;
-        }
 
         let resolved = self.resolve_flow_reference(node, text)?;
         let (given, wanted) = (resolved.shape.value_type, field.shape.value_type);

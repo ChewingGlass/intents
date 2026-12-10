@@ -142,16 +142,11 @@ impl<'r, C: Chain> Values<'r, '_, C> {
                     | ValueSource::Address
                     | ValueSource::Literal
                     | ValueSource::Bumps
-                    | ValueSource::StepOutput
                     | ValueSource::ImplementationInput
                     | ValueSource::StatedBuild => return Err(RenderError::Spec(SpecError::BadCode)),
                 })
             }
-            ValueSource::None
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::StatedBuild
-            | ValueSource::StepOutput => Value::Absent,
+            ValueSource::None | ValueSource::Literal | ValueSource::Bumps | ValueSource::StatedBuild => Value::Absent,
         };
 
         match typed {
@@ -177,7 +172,6 @@ impl<'r, C: Chain> Values<'r, '_, C> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Value::Absent,
