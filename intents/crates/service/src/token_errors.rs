@@ -1,7 +1,6 @@
 //! The errors of the Token and Token-2022 programs, worded for the person who signs. The codes and
-//! names follow `TokenError` of `spl-token-2022-interface` 4.0.0, whose first 20 errors are the Token
-//! program's. The service does not depend on that crate, because it changes the locked versions of
-//! the workspace.
+//! names follow `TokenError` of `spl-token-interface`. The first 20 errors of Token-2022 are the
+//! Token program's. A test pins the table against the error enums of both programs.
 
 use sdp_intents_client::json::base58;
 use sdp_intents_spec::token::{TOKEN_2022_PROGRAM, TOKEN_PROGRAM};
@@ -62,5 +61,21 @@ mod tests {
         assert_eq!(token_refusal(&logs(&base58(&TOKEN_PROGRAM))).map(|error| error.name), Some("OwnerMismatch"));
         assert_eq!(token_refusal(&logs(&base58(&TOKEN_2022_PROGRAM))).map(|error| error.name), Some("OwnerMismatch"));
         assert_eq!(token_refusal(&logs("BunkEknzYbuj2hSwqbLbcpMdF5WuaMqUfQXqmCjqheeC")), None);
+    }
+
+    #[test]
+    #[allow(clippy::use_debug, reason = "the derived Debug of an error enum writes the variant name")]
+    fn the_table_holds_the_codes_of_both_token_programs() {
+        for (code, error) in (0u32..).zip(&ERRORS) {
+            let token = spl_token_interface::error::TokenError::try_from(code).map(|found| format!("{found:?}"));
+            let token_2022 =
+                spl_token_2022_interface::error::TokenError::try_from(code).map(|found| format!("{found:?}"));
+
+            assert_eq!(token.as_deref(), Ok(error.name), "Token error {code}");
+            assert_eq!(token_2022.as_deref(), Ok(error.name), "Token-2022 error {code}");
+        }
+
+        let past_the_table = u32::try_from(ERRORS.len()).unwrap();
+        assert!(spl_token_interface::error::TokenError::try_from(past_the_table).is_err());
     }
 }
