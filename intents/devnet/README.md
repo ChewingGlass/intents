@@ -114,40 +114,6 @@ does not parse, an old bunker whose entries permit an admin intent that its mode
 that is not the upgrade authority. Ship's `bunkers` phase runs it. The first ship after the deploy
 that adds the migration instructions skips that phase, as `README.md` says in "Ship".
 
-### Registry wipe
-
-The document header of sdp-intents@2 is version 2, so no document on devnet decodes under the new
-code. `remove` cannot close them, because it reads the document. The registry admin closes every
-index, version and buffer account with the temporary `close_document_account` instead. Only a
-devnet build has that instruction. The config, the organizations and the label books stay, so no
-bunker account and no "Vault <n>" label changes.
-
-Run the steps from `intents/` on `main`, in this order:
-
-1. Run the checks: `node scripts/ship.mjs --only check`.
-2. Read the state: `node devnet/check-bunkers.mjs --doppler`, then
-   `node devnet/wipe-registry.mjs --doppler --dry-run`. Read the counts of each kind.
-3. Build the hosted images: `node scripts/host.mjs --only images`.
-4. Deploy the programs: `node scripts/ship.mjs --only push,build,deploy`.
-5. Wipe the registry:
-
-   ```sh
-   node devnet/wipe-registry.mjs --doppler --keypair ~/.config/solana/id-dev.json
-   ```
-
-6. Publish the heads again: `node scripts/ship.mjs --only publish`.
-7. Check the bunkers, restart, and run the smoke suite: `node scripts/ship.mjs --only bunkers,restart,smoke`.
-8. Deploy the hosted wallet and service: `node scripts/host.mjs --only service,wallet,registry,check`.
-
-Do not run a plain `node scripts/ship.mjs` before step 5. Its `plan` phase stops on the old
-documents.
-
-The keypair must be the registry admin. The admin pays the fees and takes the rent. The script
-saves a snapshot of the bunker accounts, the label books, the other kept registry accounts and the
-vault balances to `target/devnet/wipe-before.json`, and another to `wipe-after.json`. It fails when
-the two differ, or when an index, a version or a buffer remains. Each run lists the accounts again,
-so a second run continues after a failure. A later deploy removes the instruction and the script.
-
 ## Definitions
 
 `devnet/definitions.mjs` writes `target/devnet/definitions` from the organizations `chewing.glass`

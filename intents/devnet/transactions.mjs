@@ -106,15 +106,6 @@ function message(payer, instructions, blockhash) {
   };
 }
 
-/// The bytes of the signed transaction of `instructions` that `payer` pays. A blockhash has a fixed
-/// length, so any blockhash gives the same size.
-export function transactionSize(payer, instructions) {
-  const compiled = message(payer, instructions, base58(Buffer.alloc(32)));
-  const signatures = compiled.signers.length;
-
-  return shortVec(signatures).length + signatures * 64 + compiled.bytes.length;
-}
-
 /// Signs `instructions` with `signers`, the first of which pays, sends them, and waits up to a
 /// minute for confirmation.
 export async function send(rpc, signers, instructions) {
