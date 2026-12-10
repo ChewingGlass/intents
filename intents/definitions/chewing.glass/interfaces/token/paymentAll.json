@@ -57,5 +57,8 @@
         "min": "{inputs.minReceived}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"mint": "BNKR", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "minReceived": "990"}, "sentence": "Pay all BNKR to 9WzD…AWWM with a minimum credit of 990"}
   ]
 }

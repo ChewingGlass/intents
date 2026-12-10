@@ -17,5 +17,8 @@
   "display": "Unstake {inputs.stakeAccount}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"stakeAccount": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"}, "sentence": "Unstake CSif…hTC9"}
   ]
 }

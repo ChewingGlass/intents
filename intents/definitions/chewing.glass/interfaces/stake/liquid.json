@@ -29,5 +29,8 @@
     { "outflow": { "from": "{inputs.owner}", "mint": "11111111111111111111111111111111", "max": "{inputs.amount}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{outputs.liquidMint}", "min": "{inputs.minOut}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "1", "pool": "Jito", "minOut": "0.95"}, "outputs": {"liquidMint": "JitoSOL"}, "sentence": "Liquid stake 1 SOL in Jito for at least 0.95 JitoSOL"}
   ]
 }

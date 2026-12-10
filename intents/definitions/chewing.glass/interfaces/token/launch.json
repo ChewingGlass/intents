@@ -29,5 +29,8 @@
     { "outflow": { "from": "{inputs.creator}", "mint": "{inputs.quote}", "max": "{inputs.amount}" } },
     { "inflow": { "to": "{inputs.creator}", "mint": "{inputs.mint}", "min": "{inputs.minTokens}" } },
     { "noOtherOutflows": { "from": "{inputs.creator}" } }
+  ],
+  "examples": [
+    {"inputs": {"name": "Rocket", "symbol": "RKT", "uri": "https://example.com/rocket.json", "quote": "SOL", "amount": "0.01", "minTokens": "1000"}, "sentence": "Launch token Rocket (RKT) with metadata https://example.com/rocket.json and buy for 0.01 SOL"}
   ]
 }

@@ -26,5 +26,8 @@
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxPrice}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"name": "Glass Cat", "uri": "https://example.com/cat.json", "owner": "Vault 0", "maxPrice": "0.01"}, "sentence": "Mint collectible Glass Cat with metadata https://example.com/cat.json to Vault 0 for at most 0.01 SOL"}
   ]
 }

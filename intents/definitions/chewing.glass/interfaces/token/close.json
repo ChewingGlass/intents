@@ -41,5 +41,8 @@
         "from": "{inputs.owner}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"mint": "BNKR"}, "sentence": "Close BNKR"}
   ]
 }

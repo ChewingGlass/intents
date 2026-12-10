@@ -34,5 +34,8 @@
     { "outflow": { "from": "{inputs.creator}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxCost}" } },
     { "inflow": { "to": "{inputs.creator}", "mint": "{inputs.mint}", "min": "{inputs.supply}" } },
     { "noOtherOutflows": { "from": "{inputs.creator}" } }
+  ],
+  "examples": [
+    {"inputs": {"name": "Glass Coin", "symbol": "GLS", "uri": "https://example.com/glass.json", "supply": "1000", "creator": "Vault 0", "mintRent": "0.0015", "maxCost": "0.002"}, "implementation": "chewing.glass/token2022.create", "sentence": "Create token Glass Coin (GLS) with metadata https://example.com/glass.json and mint 1000 GLS to Vault 0 for at most 0.002 SOL"}
   ]
 }

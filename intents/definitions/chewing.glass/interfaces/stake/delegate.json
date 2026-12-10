@@ -23,5 +23,8 @@
     { "outflow": { "from": "{inputs.owner}", "mint": "11111111111111111111111111111111", "max": "{inputs.amount}" } },
     { "inflow": { "to": "{outputs.stakeAccount}", "mint": "11111111111111111111111111111111", "min": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "1", "validator": "2f9C9AU8nFRKUub8NHToNiZzcwmYiNeipVuP8akKgRVv"}, "sentence": "Stake 1 SOL with 2f9C…gRVv"}
   ]
 }
