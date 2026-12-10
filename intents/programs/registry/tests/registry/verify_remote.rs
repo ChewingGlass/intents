@@ -13,7 +13,7 @@ use crate::svm::{failure, funded, send_plan, svm, Failure, SOL};
 /// `token.transfer` of SOL by an endpoint. The implementation adds the recipient's inflow, because the
 /// interface does not promise it, and only the postconditions hold for a remote recipe.
 const IMPLEMENTATION: &str = r#"{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -23,9 +23,8 @@ const IMPLEMENTATION: &str = r#"{
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
   "postConditions": [
-    { "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" },
-    { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" },
-      "message": "{inputs.to} receives at least {inputs.amount}" }
+    { "invokesOnly": ["11111111111111111111111111111111"] },
+    { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } }
   ]
 }"#;
 
@@ -51,7 +50,7 @@ fn setup() -> Result<Setup, Failure> {
 fn intent(setup: &Setup, amount: u64) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/remote-transfer@^1",
@@ -199,7 +198,7 @@ fn refuses_an_answer_that_sends_elsewhere() {
 /// `token.transfer` of SOL by an endpoint that also writes the sender's label book, which the rent
 /// payer funds from account 0 of `add_labels`. The implementation declares that slot.
 const DECLARED_SLOT: &str = r#"{
-  "spec": "sdp-intents@1.9",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -270,12 +269,10 @@ fn a_declared_funder_slot_funds_a_new_account() {
 /// slot, so the plan is refused.
 #[test]
 fn an_undeclared_funder_slot_is_refused() {
-    let undeclared = DECLARED_SLOT
-        .replace(
-            ",\n  \"funderSlots\": [{ \"program\": \"RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky\", \"account\": \"0\" }]",
-            "",
-        )
-        .replace("sdp-intents@1.9", "sdp-intents@1.8");
+    let undeclared = DECLARED_SLOT.replace(
+        ",\n  \"funderSlots\": [{ \"program\": \"RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky\", \"account\": \"0\" }]",
+        "",
+    );
     assert!(!undeclared.contains("funderSlots"));
     let setup = book_setup(Box::leak(undeclared.into_boxed_str())).unwrap();
 
@@ -289,18 +286,14 @@ fn an_undeclared_funder_slot_is_refused() {
 
 /// `token.transfer` of SOL by an endpoint that also passes the organization's authority, which the
 /// sender holds. The implementation declares the organization's kind, so rule 3 keeps its
-/// authority unless `setsAuthority` names the change.
-fn declared_kind(sets: bool) -> Result<&'static str, Failure> {
+/// authority.
+fn declared_kind() -> Result<&'static str, Failure> {
     let organization = sdp_intents_registry_client::organization_address("chewing.glass")
         .map_err(|error| failure(error.to_string()))?;
     let organization = anchor_lang::Address::new_from_array(organization.0).to_string();
-    let sets = match sets {
-        true => r#"{ "setsAuthority": { "account": "{accounts.organization}", "to": "{inputs.to}" } },"#,
-        false => "",
-    };
     let document = format!(
         r#"{{
-  "spec": "sdp-intents@1.9",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -312,7 +305,7 @@ fn declared_kind(sets: bool) -> Result<&'static str, Failure> {
     "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions",
     "accounts": [{{ "name": "organization", "address": "{organization}" }}]
   }},
-  "postConditions": [{sets}
+  "postConditions": [
     {{ "invokesOnly": ["11111111111111111111111111111111", "RegiWVaiNg2hMJQ6HLysgBx8BkYoxJ27apKVw2Kujky"] }},
     {{ "inflow": {{ "to": "{{inputs.to}}", "mint": "{{inputs.mint}}", "min": "{{inputs.amount}}" }} }}
   ],
@@ -324,9 +317,9 @@ fn declared_kind(sets: bool) -> Result<&'static str, Failure> {
 }
 
 /// The sender is the organization's authority, and the endpoint's answer passes it to the receiver.
-fn kind_setup(sets: bool) -> Result<Setup, Failure> {
+fn kind_setup() -> Result<Setup, Failure> {
     let mut svm = svm()?;
-    let published = publish_transfer(&mut svm, declared_kind(sets)?, true)?;
+    let published = publish_transfer(&mut svm, declared_kind()?, true)?;
     let fee_payer = funded(&mut svm, SOL)?;
     let from = published.organization.authority.insecure_clone();
 
@@ -355,28 +348,15 @@ fn transfer_and_pass(setup: &Setup) -> RemoteAnswer {
 }
 
 /// Rule 3 keeps the sender's authority over an account of a declared kind, so a span that passes it
-/// on with no `setsAuthority` is refused.
+/// on is refused.
 #[test]
 fn a_declared_authority_of_the_sender_does_not_change() {
-    let setup = kind_setup(false).unwrap();
+    let setup = kind_setup().unwrap();
 
     let refused = plan(&setup, SOL, transfer_and_pass(&setup)).unwrap_err();
 
     let failed = anchor_lang::Error::from(RegistryError::PostconditionFailed);
     assert!(refused.error.contains(&format!("{failed:?}")), "{}", refused.error);
-}
-
-/// `setsAuthority` names the change, so the authority passes to the receiver, and `end_intent`
-/// checks that it names the receiver after the span.
-#[test]
-fn a_sets_authority_passes_the_declared_authority() {
-    let mut setup = kind_setup(true).unwrap();
-    let plan = plan(&setup, SOL, transfer_and_pass(&setup)).unwrap();
-
-    send_plan(&mut setup.svm, &plan, &[&setup.fee_payer, &setup.from]).unwrap();
-
-    let organization = setup.svm.get_account(&setup.published.organization.address).unwrap();
-    assert_eq!(organization.data.get(8..40), Some(&setup.to.pubkey().to_bytes()[..]));
 }
 
 /// A transaction that calls another program in the built span fails onchain, even when the planner
@@ -419,7 +399,7 @@ fn refuses_begin_intent_without_the_assertions() {
 
 /// The same transfer from a provider that returns a whole transaction, at tier 3.
 const FROZEN_IMPLEMENTATION: &str = r#"{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -429,9 +409,8 @@ const FROZEN_IMPLEMENTATION: &str = r#"{
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by a provider; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "transaction" },
   "postConditions": [
-    { "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" },
-    { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" },
-      "message": "{inputs.to} receives at least {inputs.amount}" }
+    { "invokesOnly": ["11111111111111111111111111111111"] },
+    { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } }
   ]
 }"#;
 

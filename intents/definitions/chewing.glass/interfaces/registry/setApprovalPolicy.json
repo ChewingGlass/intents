@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/registry.setApprovalPolicy",
   "version": "1.2.0",
@@ -41,5 +41,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"interface": "chewing.glass/token.transfer", "approveNewVersions": "yes"}, "sentence": "Set approval policy of chewing.glass/token.transfer to approve new versions yes"}
   ]
 }

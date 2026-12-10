@@ -24,7 +24,7 @@ export function quotedBy(pending: PendingRead, action: Action, offered: Offered)
 
 /// Each address that the read takes from an input that a person picks from a list, other than a
 /// mint: an input of the action that the read binds, such as a swap's pool, or an implementation's
-/// own input that its binding passes (spec 1.14).
+/// own input that its binding passes.
 function venues(pending: PendingRead, action: Action, offered: Offered): string[] {
   const bound = Object.entries(pending.read.inputs).flatMap(([readInput, value]) => {
     const name = typeof value === "string" ? referencedInput(value) : null;

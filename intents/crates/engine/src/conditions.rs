@@ -24,7 +24,9 @@ pub enum Condition {
     NoOtherOutflows {
         from: Address,
     },
-    NoAuthorityChange {
+    /// Rule 3 for one signer input: no authority of `owner`'s accounts changes. Only
+    /// [`Recipe::signer_authorities`] makes it, and no postcondition states it.
+    SignerKeepsAuthorities {
         owner: Address,
     },
     /// Every top-level instruction invokes a listed program. No account state shows it.
@@ -46,12 +48,6 @@ pub enum Condition {
     Closes {
         from: Address,
         mint: Address,
-    },
-    /// Each authority of `account`'s kind that a signer input holds before the span names `to`
-    /// after it. It is the one authority change that rule 3 then allows on `account`.
-    SetsAuthority {
-        account: Address,
-        to: Address,
     },
 }
 
@@ -103,12 +99,12 @@ impl<'a> Recipe<'a> {
         Ok(stated.chain(self.signer_authorities()?))
     }
 
-    /// A `NoAuthorityChange` for each signer input that the intent holds, whether or not a
-    /// postcondition states it. An optional signer that is present signs as a required one does.
+    /// A [`Condition::SignerKeepsAuthorities`] for each signer input that the intent holds. An
+    /// optional signer that is present signs as a required one does.
     pub fn signer_authorities<'r>(
         &'r self,
     ) -> Result<impl Iterator<Item = Result<Condition, EngineError>> + 'r, EngineError> {
-        Ok(self.present_signer_inputs()?.map(|owner| Ok(Condition::NoAuthorityChange { owner: owner? })))
+        Ok(self.present_signer_inputs()?.map(|owner| Ok(Condition::SignerKeepsAuthorities { owner: owner? })))
     }
 
     /// The address of each signer input that the intent holds, in interface order. An optional
@@ -162,7 +158,6 @@ impl ConditionValues<'_, '_> {
                 Condition::Inflow { to: address(first)?, mint: address(second)?, min: self.integer(third?)? }
             }
             CheckKind::NoOtherOutflows => Condition::NoOtherOutflows { from: address(first)? },
-            CheckKind::NoAuthorityChange => Condition::NoAuthorityChange { owner: address(first)? },
             CheckKind::InvokesOnly => Condition::InvokesOnly,
             CheckKind::Delegates => Condition::Delegates {
                 from: address(first)?,
@@ -173,7 +168,6 @@ impl ConditionValues<'_, '_> {
             CheckKind::NoDelegate => Condition::NoDelegate { from: address(first)?, mint: address(second)? },
             CheckKind::NoOutflow => Condition::Outflow { from: address(first)?, mint: address(second)?, max: 0 },
             CheckKind::Closes => Condition::Closes { from: address(first)?, mint: address(second)? },
-            CheckKind::SetsAuthority => Condition::SetsAuthority { account: address(first)?, to: address(second)? },
         })
     }
 
@@ -198,8 +192,6 @@ impl ConditionValues<'_, '_> {
             ValueSource::None
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(EngineError::BadCondition),
@@ -217,8 +209,6 @@ impl ConditionValues<'_, '_> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => return Err(EngineError::BadCondition),
@@ -296,7 +286,7 @@ mod tests {
                 Condition::Outflow { from: address(FROM), mint: Address::default(), max: 250_000_000 },
                 Condition::NoOtherOutflows { from: address(FROM) },
                 Condition::Inflow { to: address(TO), mint: Address::default(), min: 250_000_000 },
-                Condition::NoAuthorityChange { owner: address(FROM) },
+                Condition::SignerKeepsAuthorities { owner: address(FROM) },
             ]
         );
     }
@@ -310,11 +300,11 @@ mod tests {
             r#"{ "name": "cosigner", "type": "address", "signer": true, "optional": true }"#,
         );
         // A remote recipe uses every input, so the intent may hold the optional signer.
-        let implementation = r#"{ "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/remote-transfer",
+        let implementation = r#"{ "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/remote-transfer",
           "version": "1.0.0", "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
           "implements": "chewing.glass/token.transfer@^1", "message": "transfer {inputs.amount} of {inputs.mint} to {inputs.to}",
           "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
-          "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" }] }"#;
+          "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"] }] }"#;
         let intent = INTENT_SYSTEM_TRANSFER
             .replace("chewing.glass/system.token.transfer@^1", "chewing.glass/remote-transfer@^1");
         let cosigner = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWN";

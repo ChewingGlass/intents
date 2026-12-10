@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "bunker/bunker.settings.configure",
   "version": "1.0.0",
@@ -27,8 +27,7 @@
           { "value": "{inputs.maxMessageAgeSeconds}", "encoding": "u32le" }
         ]
       }
-    ],
-    "outputs": { "sol": "systemProgram" }
+    ]
   },
   "postConditions": [
     { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }

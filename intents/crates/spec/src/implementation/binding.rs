@@ -34,7 +34,7 @@ pub enum BindingError {
     /// The intent is not the flow's step at the position, with the inputs that the flow binds.
     NotTheStep,
     /// The step's intent holds more values than the flow binds, as an implementation's own inputs
-    /// are (spec 1.14). A flow binds only the step interface's inputs, so it cannot run the step.
+    /// are. A flow binds only the step interface's inputs, so it cannot run the step.
     StepOwnInputs,
 }
 
@@ -104,8 +104,6 @@ fn binds(binding: &StepBinding<'_>, input: &StepInputV1, held: &[u8]) -> Result<
         | ValueSource::Account
         | ValueSource::Address
         | ValueSource::Bumps
-        | ValueSource::StepOutput
-        | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::ImplementationInput

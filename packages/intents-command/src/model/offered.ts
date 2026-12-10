@@ -7,7 +7,7 @@ import type {
   LabelEntry,
 } from "@sdp/intents-client/service";
 
-/// `inputs` are the implementation's own inputs (spec 1.14), which the command offers as options.
+/// `inputs` are the implementation's own inputs, which the command offers as options.
 export interface OfferedImplementation {
   id: string;
   version: string;

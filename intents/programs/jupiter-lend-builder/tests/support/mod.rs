@@ -175,7 +175,7 @@ pub fn withdraw_plan(setup: &Setup, amounts: Amounts) -> Result<Measured, Failur
 fn plan(setup: &Setup, name: &str, definitions: [&str; 2], inputs: &str) -> Result<Measured, Failure> {
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/{name}@^1",
   "implementation": "chewing.glass/jupiter.lend.{name}@^1",

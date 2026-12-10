@@ -61,7 +61,7 @@ fn setup() -> Result<Setup, String> {
 fn documents(setup: &Setup, implementation: &str) -> Result<Documents, String> {
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/program.upgrade@^2",
   "implementation": "chewing.glass/bpf.program.upgrade@^2",

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.payment",
   "version": "1.0.0",
@@ -58,5 +58,8 @@
         "min": "{inputs.amount}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"amount": "1", "mint": "devUSDC", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Exact payment of 1 devUSDC to 9WzD…AWWM"}
   ]
 }

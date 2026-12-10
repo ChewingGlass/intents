@@ -1,6 +1,6 @@
 use super::wire::{IntentDocV1, IntentOptions};
 use crate::document::{DocumentView, FixedPart};
-use crate::{DocumentHeaderV1, DocumentIdV1, DocumentKind, PoolRefV1, SpecError};
+use crate::{DocumentIdV1, DocumentKind, PoolRefV1, SpecError};
 
 /// An intent document that `parse` validated, borrowed from its bytes. `parse` checks only the
 /// layout. The input values are checked against the interface by the code that binds the two.
@@ -11,10 +11,6 @@ pub struct Intent<'a> {
 
 impl FixedPart for IntentDocV1 {
     const KIND: DocumentKind = DocumentKind::Intent;
-
-    fn header(&self) -> &DocumentHeaderV1 {
-        &self.header
-    }
 
     fn pool(&self) -> PoolRefV1 {
         self.pool
@@ -28,11 +24,6 @@ impl<'a> Intent<'a> {
         intent.inputs()?.iter().try_for_each(|input| intent.text(*input).map(|_| ()))?;
 
         Ok(intent)
-    }
-
-    /// The spec minor version that the document states.
-    pub fn spec_minor(&self) -> u8 {
-        self.fixed().header.spec_minor
     }
 
     fn fixed(&self) -> &'a IntentDocV1 {

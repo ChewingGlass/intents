@@ -20,7 +20,7 @@ use sdp_intents_engine::token::{is_blank_token_account, TokenAccount, TokenIdent
 use sdp_intents_engine::{associated_token_account, Condition, DeclaredKind, NamedAta, Payers};
 use sdp_intents_spec::Address;
 
-use crate::controlled::{declared_guards, kept_ranges, DeclaredGuard, KeptAuthorities};
+use crate::controlled::{declared_guards, kept_ranges, DeclaredGuard};
 use crate::coverage::{CoverageGuard, RemoteBuild};
 use crate::delegation::{delegation_rules, DelegationRule};
 use crate::fresh::{FreshGuard, SupplyGuard};
@@ -216,45 +216,26 @@ impl GuardInputs<'_> {
         self.conditions.iter().any(|condition| matches!(condition, Condition::Closes { .. }))
     }
 
-    /// The owners whose authorities rule 3 keeps: each signer input, and each owner that a
-    /// `noAuthorityChange` names.
+    /// The owners whose authorities rule 3 keeps: each signer input.
     pub(crate) fn fixed_owners(&self) -> Vec<Address> {
         self.conditions
             .iter()
             .filter_map(|condition| match *condition {
-                Condition::NoAuthorityChange { owner } => Some(owner),
+                Condition::SignerKeepsAuthorities { owner } => Some(owner),
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
-                | Condition::InvokesOnly
-                | Condition::Delegates { .. }
-                | Condition::NoDelegate { .. }
-                | Condition::Closes { .. }
-                | Condition::SetsAuthority { .. } => None,
-            })
-            .collect()
-    }
-
-    fn declared_guards(&self, fixed: &[Address]) -> Result<Vec<DeclaredGuard>, GuardError> {
-        let passed: Vec<(Address, Address)> = self
-            .conditions
-            .iter()
-            .filter_map(|condition| match *condition {
-                Condition::SetsAuthority { account, to } => Some((account, to)),
-                Condition::Outflow { .. }
-                | Condition::Inflow { .. }
-                | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
                 | Condition::Closes { .. } => None,
             })
-            .collect();
-        let kept = KeptAuthorities { owners: fixed, passed: &passed };
+            .collect()
+    }
 
+    fn declared_guards(&self, fixed: &[Address]) -> Result<Vec<DeclaredGuard>, GuardError> {
         self.accounts.iter().try_fold(Vec::new(), |mut guards, account| {
-            guards.extend(declared_guards(account, &self.kinds, &kept)?);
+            guards.extend(declared_guards(account, &self.kinds, fixed)?);
 
             Ok(guards)
         })
@@ -353,12 +334,11 @@ impl GuardInputs<'_> {
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
+                | Condition::SignerKeepsAuthorities { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
-                | Condition::Closes { .. }
-                | Condition::SetsAuthority { .. } => None,
+                | Condition::Closes { .. } => None,
             };
 
             Ok::<_, GuardError>(stricter(bound, next))
@@ -390,12 +370,11 @@ impl GuardInputs<'_> {
                 Condition::Outflow { .. }
                 | Condition::Inflow { .. }
                 | Condition::NoOtherOutflows { .. }
-                | Condition::NoAuthorityChange { .. }
+                | Condition::SignerKeepsAuthorities { .. }
                 | Condition::InvokesOnly
                 | Condition::Delegates { .. }
                 | Condition::NoDelegate { .. }
-                | Condition::Closes { .. }
-                | Condition::SetsAuthority { .. } => None,
+                | Condition::Closes { .. } => None,
             })
             .collect()
     }
@@ -445,12 +424,11 @@ impl GuardInputs<'_> {
             Condition::Outflow { .. }
             | Condition::Inflow { .. }
             | Condition::NoOtherOutflows { .. }
-            | Condition::NoAuthorityChange { .. }
+            | Condition::SignerKeepsAuthorities { .. }
             | Condition::InvokesOnly
             | Condition::Delegates { .. }
             | Condition::NoDelegate { .. }
-            | Condition::Closes { .. }
-            | Condition::SetsAuthority { .. } => false,
+            | Condition::Closes { .. } => false,
         });
 
         if several {

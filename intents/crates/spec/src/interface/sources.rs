@@ -1,6 +1,6 @@
 //! Where a client takes each input's value from (`DESIGN.md`, 4.21): a read interface's output, a
-//! default that the person can change, or a fresh key. Spec 1.5 adds them. No one signs them and no
-//! check reads them, because the postconditions bound every value whatever its source.
+//! default that the person can change, or a fresh key. No one signs them and no check reads them,
+//! because the postconditions bound every value whatever its source.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -8,20 +8,8 @@ use super::view::Interface;
 use super::wire::InputV1;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
-use crate::region::Region;
 use crate::wire::DocumentRefV1;
-use crate::{
-    BaseType, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, ValueType, SOURCES_MINOR,
-};
-
-/// Spec 1.5 adds it after `InterfaceSuggestionsV1`.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InterfaceSourcesV1 {
-    pub reads: TableRefV1,
-    pub read_inputs: TableRefV1,
-    pub input_sources: TableRefV1,
-}
+use crate::{BaseType, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
 
 /// A read interface that the client runs before it plans, by name. `interface` names the lowest
 /// version that it accepts, as `implements` does.
@@ -50,7 +38,6 @@ pub struct InputSourceV1 {
     pub payload: [u8; 6],
 }
 
-const _: () = assert!(core::mem::size_of::<InterfaceSourcesV1>() == 9);
 const _: () = assert!(core::mem::size_of::<InterfaceReadV1>() == 80);
 const _: () = assert!(core::mem::offset_of!(InterfaceReadV1, interface) == 4);
 const _: () = assert!(core::mem::offset_of!(InterfaceReadV1, inputs) == 78);
@@ -132,32 +119,13 @@ fn check_unused(bytes: &[u8]) -> Result<(), SpecError> {
 }
 
 impl<'a> Interface<'a> {
-    /// The sources' fixed part, after the suggestions (spec 1.5).
-    pub fn sources(&self) -> Result<Option<&'a InterfaceSourcesV1>, SpecError> {
-        if self.fixed().header.spec_minor < SOURCES_MINOR {
-            return Ok(None);
-        }
-
-        let offset = core::mem::size_of::<super::wire::InterfaceExtensionV1>()
-            .saturating_add(core::mem::size_of::<super::wire::InterfaceLandedV1>())
-            .saturating_add(core::mem::size_of::<super::wire::InterfaceSuggestionsV1>());
-
-        Region::new(self.extension()).fixed(offset).map(Some)
-    }
-
     pub fn reads(&self) -> Result<&'a [InterfaceReadV1], SpecError> {
-        match self.sources()? {
-            Some(sources) => self.table(sources.reads),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().reads)
     }
 
     /// The bound inputs of read `read`.
     pub fn read_inputs(&self, read: &InterfaceReadV1) -> Result<&'a [ReadInputV1], SpecError> {
-        let all: &[ReadInputV1] = match self.sources()? {
-            Some(sources) => self.table(sources.read_inputs)?,
-            None => &[],
-        };
+        let all: &[ReadInputV1] = self.table(self.fixed().read_inputs)?;
         let first = usize::from(read.inputs.first);
         let end = first.checked_add(usize::from(read.inputs.count)).ok_or(SpecError::BadIndex)?;
 
@@ -165,10 +133,7 @@ impl<'a> Interface<'a> {
     }
 
     pub fn input_sources(&self) -> Result<&'a [InputSourceV1], SpecError> {
-        match self.sources()? {
-            Some(sources) => self.table(sources.input_sources),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().input_sources)
     }
 
     /// The source of input `input`, or `None` when the person states it.
@@ -235,8 +200,6 @@ impl<'a> Interface<'a> {
             | ValueSource::Account
             | ValueSource::Address
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -288,8 +251,6 @@ impl<'a> Interface<'a> {
             | ValueSource::Account
             | ValueSource::Address
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput

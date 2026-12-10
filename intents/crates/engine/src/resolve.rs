@@ -349,7 +349,7 @@ mod tests {
     fn vault_implementation() -> String {
         format!(
             r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/vault-transfer",
   "version": "1.0.0",

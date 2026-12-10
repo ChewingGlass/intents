@@ -1,5 +1,4 @@
 //! What an implementation declares about the programs that its span calls (`DESIGN.md`, 4.5).
-//! Spec 1.9 adds it. Its fixed part follows the `applies` messages' fixed part in the extension area.
 //!
 //! A funder slot names an account of an instruction where a payer may stand, because the instruction
 //! creates an account and takes its rent from that account. The System and associated token account
@@ -11,18 +10,10 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use super::applies_messages::AppliesMessagesDocV1;
-use super::compute::ComputeDocV1;
-use super::landed::LandedDocV1;
-use super::names::NamesDocV1;
-use super::read_bindings::ReadBindingsDocV1;
 use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::counts::Counts;
-use crate::region::Region;
-use crate::{
-    PodU16, PodU64, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, DECLARATIONS_MINOR,
-};
+use crate::{PodU16, PodU64, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 /// The most bytes of a data prefix and of a discriminator.
 pub const MAX_MATCH_BYTES: usize = 8;
@@ -31,14 +22,6 @@ pub const MAX_TAG_BYTES: usize = 4;
 /// The most bytes of an account kind's name.
 pub const MAX_KIND_NAME_BYTES: usize = 32;
 pub const KEY_BYTES: u16 = 32;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct DeclarationsDocV1 {
-    pub funder_slots: TableRefV1,
-    pub account_kinds: TableRefV1,
-    pub authorities: TableRefV1,
-}
 
 /// A payer may stand at account `account` of an instruction of `program` whose data starts with
 /// `data_prefix`. `program` is an address or an account. The accounts that the instruction funds
@@ -74,7 +57,6 @@ pub struct AuthorityV1 {
     pub tag: PoolRefV1,
 }
 
-const _: () = assert!(core::mem::size_of::<DeclarationsDocV1>() == 9);
 const _: () = assert!(core::mem::size_of::<FunderSlotV1>() == 15);
 const _: () = assert!(core::mem::offset_of!(FunderSlotV1, account) == 2);
 const _: () = assert!(core::mem::offset_of!(FunderSlotV1, data_prefix) == 3);
@@ -86,46 +68,19 @@ const _: () = assert!(core::mem::offset_of!(AccountKindV1, data_len) == 10);
 const _: () = assert!(core::mem::offset_of!(AccountKindV1, authorities) == 12);
 const _: () = assert!(core::mem::size_of::<AuthorityV1>() == 6);
 const _: () = assert!(core::mem::offset_of!(AuthorityV1, tag) == 2);
-const _: () = assert!(core::mem::align_of::<DeclarationsDocV1>() == 1);
 const _: () = assert!(core::mem::align_of::<AccountKindV1>() == 1);
 
 impl<'a> Implementation<'a> {
-    /// The declarations' fixed part, or none before spec 1.9.
-    pub fn declarations_doc(&self) -> Result<Option<&'a DeclarationsDocV1>, SpecError> {
-        if self.spec_minor() < DECLARATIONS_MINOR {
-            return Ok(None);
-        }
-
-        let offset = self
-            .recipe_extension_len()?
-            .saturating_add(core::mem::size_of::<NamesDocV1>())
-            .saturating_add(core::mem::size_of::<LandedDocV1>())
-            .saturating_add(core::mem::size_of::<ComputeDocV1>())
-            .saturating_add(core::mem::size_of::<ReadBindingsDocV1>())
-            .saturating_add(core::mem::size_of::<AppliesMessagesDocV1>());
-
-        Region::new(self.extension()).fixed(offset).map(Some)
-    }
-
     pub fn funder_slots(&self) -> Result<&'a [FunderSlotV1], SpecError> {
-        match self.declarations_doc()? {
-            Some(doc) => self.table(doc.funder_slots),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().funder_slots)
     }
 
     pub fn account_kinds(&self) -> Result<&'a [AccountKindV1], SpecError> {
-        match self.declarations_doc()? {
-            Some(doc) => self.table(doc.account_kinds),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().account_kinds)
     }
 
     pub fn kind_authorities(&self, kind: &AccountKindV1) -> Result<&'a [AuthorityV1], SpecError> {
-        let authorities: &'a [AuthorityV1] = match self.declarations_doc()? {
-            Some(doc) => self.table(doc.authorities)?,
-            None => &[],
-        };
+        let authorities: &'a [AuthorityV1] = self.table(self.fixed().authorities)?;
 
         authorities.get(kind.authorities.within(authorities.len())?).ok_or(SpecError::OutOfBounds)
     }

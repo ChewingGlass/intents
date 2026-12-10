@@ -39,7 +39,8 @@ const ASSETS = import.meta.glob("../../../../intents/devnet/labels/assets.json",
 
 const ArrayType = z.object({ array: z.string() });
 const Bound = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
-const Definition = z.object({
+/// An interface file of `intents/definitions`, with the fields that the registry serves.
+export const InterfaceFile = z.object({
   id: z.string(),
   version: z.string(),
   read: z.literal(true).exactOptional(),
@@ -93,7 +94,7 @@ const Definition = z.object({
   postConditions: z.array(z.looseObject({ message: z.string().exactOptional() })),
 });
 const BoundValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
-/// From spec 1.14 a binding can be an object that binds the read's inputs.
+/// A binding can be an object that binds the read's inputs.
 const ReadBinding = z.union([
   z.string(),
   z.object({ implementation: z.string(), inputs: z.record(z.string(), BoundValue) }),
@@ -121,7 +122,7 @@ const List = z.object({
 const definitionsOf = (files: Record<string, unknown>): Map<string, InterfaceDefinition> =>
   new Map(
     Object.values(files).map((file) => {
-      const definition = Definition.parse(file);
+      const definition = InterfaceFile.parse(file);
       return [definition.id, definition];
     })
   );

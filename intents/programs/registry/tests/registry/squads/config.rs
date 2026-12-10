@@ -20,7 +20,7 @@ fn config_plan(
     let implementation_text = read(&format!("implementations/{implementation}"))?;
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/{interface}@^1",
   "implementation": "chewing.glass/{implementation}@^1",

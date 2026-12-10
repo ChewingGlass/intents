@@ -1,5 +1,5 @@
 //! An interface's input sources (`DESIGN.md`, 4.21): the read interfaces that a client runs before it
-//! plans, and for each input a read's output, a default, or a fresh key. From spec 1.10 an intent
+//! plans, and for each input a read's output, a default, or a fresh key. An intent
 //! output takes its witness from a read's `intent` output, with the rent payer from an address output.
 
 use sdp_intents_spec::wire::{
@@ -70,12 +70,6 @@ pub(super) fn read_witness<'v>(
             ));
             None
         }
-    }
-}
-
-impl SourceTables {
-    pub(super) fn is_empty(&self) -> bool {
-        self.reads.is_empty() && self.input_sources.is_empty() && self.witness_sources.is_empty()
     }
 }
 

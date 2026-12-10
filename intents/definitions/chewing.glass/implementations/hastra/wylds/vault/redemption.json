@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "implementation",
+  "id": "chewing.glass/hastra.wylds.vault.redemption",
+  "version": "1.0.0",
+  "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
+  "implements": "chewing.glass/vault.redemption@^1",
+  "annotations": {
+    "release": "Hastra v0.0.6, source commit 121e4cc600b976a97faa018359e00bda48113ec2. A request escrows wYLDS itself and pays USDC."
+  },
+  "applies": [
+    { "value": "{inputs.vault}", "equals": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih", "message": "the vault is not wYLDS" }
+  ],
+  "message": "a redemption request of Hastra vault {inputs.vault} escrows {outputs.escrowMint} and pays {outputs.payoutMint}",
+  "recipe": {
+    "kind": "read",
+    "accounts": [],
+    "outputs": {
+      "escrowMint": "8fr7WGTVFszfyNWRMXj6fRjZZAnDwmXwEpCrtzmUkdih",
+      "payoutMint": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    }
+  }
+}

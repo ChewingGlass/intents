@@ -1,10 +1,8 @@
-//! The inputs of an intent: the interface's inputs, then the implementation's own (spec 1.14). An
+//! The inputs of an intent: the interface's inputs, then the implementation's own. An
 //! intent holds `n + m` values in that order, where `n` is the count of the pinned interface
 //! version. This type owns the map from a `ValueRef` to a place in the intent.
 
-use crate::{
-    Implementation, InputV1, Intent, Interface, SpecError, ValueRef, ValueSource, IMPLEMENTATION_INPUTS_MINOR,
-};
+use crate::{Implementation, InputV1, Intent, Interface, SpecError, ValueRef, ValueSource};
 
 #[derive(Clone, Copy)]
 pub struct InputSchema<'a> {
@@ -36,12 +34,9 @@ impl<'a> InputSchema<'a> {
         self.len().map(|len| len == 0)
     }
 
-    /// The intent holds one value for each input, and states spec 1.14 when it holds any
-    /// implementation input. An older reader then refuses it.
+    /// The intent holds one value for each input.
     pub fn check_intent(&self, intent: &Intent<'_>) -> Result<(), SpecError> {
-        let own_inputs = !self.implementation.implementation_inputs()?.is_empty();
-
-        if intent.inputs()?.len() != self.len()? || (own_inputs && intent.spec_minor() < IMPLEMENTATION_INPUTS_MINOR) {
+        if intent.inputs()?.len() != self.len()? {
             return Err(SpecError::LengthMismatch);
         }
 
@@ -72,8 +67,6 @@ impl<'a> InputSchema<'a> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => return Err(SpecError::BadIndex),
@@ -115,8 +108,8 @@ impl<'a> InputSchema<'a> {
         Ok(interface.chain(implementation))
     }
 
-    /// The input of the name `name`: the interface's first, then the implementation's (spec 1.14,
-    /// rule 2).
+    /// The input of the name `name`: the interface's first, then the implementation's (rule 2 of
+    /// implementation inputs).
     pub fn find(&self, name: &[u8]) -> Result<Option<ValueRef>, SpecError> {
         let named = |text: Result<&[u8], SpecError>| text.is_ok_and(|text| text == name);
         let interface = self.interface.inputs()?.iter().position(|input| named(self.interface.text(input.name)));
@@ -148,15 +141,13 @@ impl<'a> InputSchema<'a> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
         }
     }
 
-    /// An implementation input does not take the name of an interface input (spec 1.14, rule 1).
+    /// An implementation input does not take the name of an interface input (rule 1).
     pub fn check_names(&self) -> Result<(), SpecError> {
         self.implementation.implementation_inputs()?.iter().try_for_each(|input| {
             let name = self.implementation.text(input.name)?;

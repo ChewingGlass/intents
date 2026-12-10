@@ -5,50 +5,16 @@ use crate::region::Region;
 use crate::{Address, PodU16, PoolRefV1, SpecError, TableRefV1};
 
 pub const MAGIC: [u8; 4] = *b"SDPI";
-pub const SPEC_MAJOR: u8 = 1;
-/// The latest minor version that a reader knows. 1 adds the flow recipe (`DESIGN.md`, 4.19), the
-/// shielded recipe's extension, and the circuit document (4.17). 2 adds an implementation's names
-/// (4.5). 3 adds landed outputs, event layouts, event conditions, and a flow's outcomes (4.1, 4.19).
-/// 4 adds an interface's suggestions (4.5). 5 adds an interface's input sources (4.21). 6 adds a read's computed outputs (4.20). 7 adds an
-/// implementation's read bindings (4.21). 8 renders each guarantee from its check, so a postcondition
-/// holds no message, and adds `applies` bounds and messages and output label kinds (4.1). 9 adds an
-/// implementation's funder slots and account kinds (4.5). 10 adds an interface's witness sources, a
-/// read's `intent` outputs, and an implementation's stated signers (4.21). 11 adds what a read's
-/// `intent` output builds (4.20). 12 adds a computed output's `and`, `or` and `ensure` (4.20). 13 adds an
-/// interface's optional outputs (4.1). 14 adds an implementation's own inputs, read binding inputs,
-/// an interface input's rank (4.21), an amount display that names its mint by address, and the
-/// `applies` check `optionEquals`.
-pub const SPEC_MINOR: u8 = 14;
-
-/// The minor version that adds each part of the extension area. A writer states the lowest one
-/// that holds its fields, and a reader reads a part only from its version.
-pub const EXTENSION_MINOR: u8 = 1;
-pub const NAMES_MINOR: u8 = 2;
-pub const LANDED_MINOR: u8 = 3;
-pub const SUGGESTIONS_MINOR: u8 = 4;
-pub const SOURCES_MINOR: u8 = 5;
-pub const COMPUTE_MINOR: u8 = 6;
-pub const READ_BINDINGS_MINOR: u8 = 7;
-pub const GUARANTEES_MINOR: u8 = 8;
-pub const DECLARATIONS_MINOR: u8 = 9;
-pub const NESTED_MINOR: u8 = 10;
-pub const CHECKS_MINOR: u8 = 11;
-pub const ENSURE_MINOR: u8 = 12;
-pub const OPTIONAL_OUTPUTS_MINOR: u8 = 13;
-pub const IMPLEMENTATION_INPUTS_MINOR: u8 = 14;
-/// The interface input flags that rank routes (spec 1.14).
-pub const INPUT_RANK_MINOR: u8 = 14;
-/// An `amount` display that names its mint by address (spec 1.14).
-pub const LITERAL_MINTS_MINOR: u8 = 14;
-/// The `applies` check that compares a `COption` address of an account with an input (spec 1.14).
-pub const OPTION_EQUALS_MINOR: u8 = 14;
+/// The one version of the spec. A reader refuses any other, because a field that it does not know
+/// can be a loosened check. A later version adds a gate only when a deployed reader must read it.
+pub const SPEC_VERSION: u8 = 2;
 
 wire_code! {
     pub enum DocumentKind {
         Interface = 1,
         Implementation = 2,
         Intent = 3,
-        /// What a shielded recipe proves with (`DESIGN.md`, 4.17). Spec 1.1 adds it.
+        /// What a shielded recipe proves with (`DESIGN.md`, 4.17).
         Circuit = 4,
     }
 }
@@ -57,24 +23,36 @@ wire_code! {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct DocumentHeaderV1 {
     pub magic: [u8; 4],
-    pub spec_major: u8,
-    pub spec_minor: u8,
+    pub version: u8,
     pub kind: u8,
+    /// The bytes after the header.
     pub body_len: PodU16,
-    pub extension_len: PodU16,
 }
+
+const _: () = assert!(DocumentHeaderV1::LEN == 8);
+const _: () = assert!(core::mem::align_of::<DocumentHeaderV1>() == 1);
+const _: () = assert!(core::mem::offset_of!(DocumentHeaderV1, version) == 4);
+const _: () = assert!(core::mem::offset_of!(DocumentHeaderV1, kind) == 5);
+const _: () = assert!(core::mem::offset_of!(DocumentHeaderV1, body_len) == 6);
 
 impl DocumentHeaderV1 {
     pub const LEN: usize = core::mem::size_of::<Self>();
 
-    /// Checks the header against the document that holds it. A reader refuses a later minor
-    /// version, because an ignored field can be a loosened check.
+    /// The header of a document of `kind` that is `document_len` bytes long, header included.
+    pub fn new(kind: DocumentKind, document_len: usize) -> Result<Self, SpecError> {
+        let body_len = document_len.checked_sub(Self::LEN).ok_or(SpecError::Truncated)?;
+        let body_len = u16::try_from(body_len).map_err(|_| SpecError::TooLarge)?;
+
+        Ok(Self { magic: MAGIC, version: SPEC_VERSION, kind: kind.into(), body_len: PodU16::new(body_len) })
+    }
+
+    /// Checks the header against the document that holds it.
     pub fn check(&self, kind: DocumentKind, document_len: usize) -> Result<(), SpecError> {
         if self.magic != MAGIC {
             return Err(SpecError::BadMagic);
         }
 
-        if self.spec_major != SPEC_MAJOR || self.spec_minor > SPEC_MINOR {
+        if self.version != SPEC_VERSION {
             return Err(SpecError::UnsupportedVersion);
         }
 
@@ -82,21 +60,11 @@ impl DocumentHeaderV1 {
             return Err(SpecError::WrongKind);
         }
 
-        let declared_len = Self::LEN
-            .checked_add(usize::from(self.body_len.get()))
-            .and_then(|len| len.checked_add(usize::from(self.extension_len.get())))
-            .ok_or(SpecError::LengthMismatch)?;
-
-        if declared_len != document_len {
+        if Self::LEN.checked_add(usize::from(self.body_len.get())) != Some(document_len) {
             return Err(SpecError::LengthMismatch);
         }
 
         Ok(())
-    }
-
-    /// The offset where the body ends and the extension starts. The body includes the header.
-    pub(crate) fn body_end(&self) -> usize {
-        Self::LEN.saturating_add(usize::from(self.body_len.get()))
     }
 }
 
@@ -104,15 +72,7 @@ impl DocumentHeaderV1 {
 pub(crate) trait FixedPart: Pod {
     const KIND: DocumentKind;
 
-    fn header(&self) -> &DocumentHeaderV1;
-
     fn pool(&self) -> PoolRefV1;
-
-    /// A check that the kind adds to [`DocumentHeaderV1::check`]. It runs before the fixed part is
-    /// read.
-    fn check_header(_header: &DocumentHeaderV1) -> Result<(), SpecError> {
-        Ok(())
-    }
 }
 
 /// A document borrowed from its bytes. It keeps the whole document and its fixed part, so that it
@@ -128,33 +88,21 @@ impl<'a, T: FixedPart> DocumentView<'a, T> {
     pub(crate) fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let header: &DocumentHeaderV1 = Region::new(bytes).fixed(0)?;
         header.check(T::KIND, bytes.len())?;
-        T::check_header(header)?;
 
-        let body = bytes.get(..header.body_end()).ok_or(SpecError::Truncated)?;
-
-        Ok(Self { bytes, fixed: Region::new(body).fixed(0)? })
+        Ok(Self { bytes, fixed: Region::new(bytes).fixed(0)? })
     }
 
     pub(crate) fn fixed(&self) -> &'a T {
         self.fixed
     }
 
-    fn body(&self) -> &'a [u8] {
-        self.bytes.get(..self.fixed.header().body_end()).unwrap_or_default()
-    }
-
-    /// The fields of later minor versions.
-    pub(crate) fn extension(&self) -> &'a [u8] {
-        self.bytes.get(self.fixed.header().body_end()..).unwrap_or_default()
-    }
-
     /// Bytes of the pool, such as a name, a template, or a literal.
     pub(crate) fn text(&self, range: PoolRefV1) -> Result<&'a [u8], SpecError> {
-        Region::new(self.body()).pool(self.fixed.pool())?.get(range)
+        Region::new(self.bytes).pool(self.fixed.pool())?.get(range)
     }
 
     pub(crate) fn table<U: Pod>(&self, table: TableRefV1) -> Result<&'a [U], SpecError> {
-        Region::new(self.body()).table(table)
+        Region::new(self.bytes).table(table)
     }
 }
 
@@ -208,50 +156,36 @@ pub struct DocumentIdV1 {
 mod tests {
     use super::*;
 
-    fn header(kind: DocumentKind, body_len: u16) -> DocumentHeaderV1 {
-        DocumentHeaderV1 {
-            magic: MAGIC,
-            spec_major: SPEC_MAJOR,
-            spec_minor: SPEC_MINOR,
-            kind: kind.into(),
-            body_len: PodU16::new(body_len),
-            extension_len: PodU16::new(0),
-        }
-    }
-
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(DocumentHeaderV1::LEN, 11);
+        assert_eq!(DocumentHeaderV1::LEN, 8);
         assert_eq!(core::mem::size_of::<DocumentIdV1>(), 70);
-    }
-
-    #[test]
-    fn the_minors_of_spec_1_14_are_pinned() {
-        assert_eq!(
-            [SPEC_MINOR, IMPLEMENTATION_INPUTS_MINOR, INPUT_RANK_MINOR, LITERAL_MINTS_MINOR, OPTION_EQUALS_MINOR],
-            [14; 5]
-        );
+        assert_eq!(SPEC_VERSION, 2);
     }
 
     #[test]
     fn header_accepts_its_own_document() {
-        let header = header(DocumentKind::Implementation, 100);
+        let header = DocumentHeaderV1::new(DocumentKind::Implementation, 108).unwrap();
 
-        assert_eq!(header.check(DocumentKind::Implementation, 111), Ok(()));
+        assert_eq!(header.check(DocumentKind::Implementation, 108), Ok(()));
     }
 
     #[test]
-    fn header_refuses_a_later_minor_version() {
-        let header = DocumentHeaderV1 { spec_minor: SPEC_MINOR + 1, ..header(DocumentKind::Implementation, 0) };
+    fn header_refuses_another_version() {
+        let header = DocumentHeaderV1::new(DocumentKind::Implementation, 8).unwrap();
 
-        assert_eq!(header.check(DocumentKind::Implementation, 11), Err(SpecError::UnsupportedVersion));
+        for version in [0, 1, SPEC_VERSION + 1] {
+            let other = DocumentHeaderV1 { version, ..header };
+
+            assert_eq!(other.check(DocumentKind::Implementation, 8), Err(SpecError::UnsupportedVersion));
+        }
     }
 
     #[test]
     fn header_refuses_another_kind_and_another_length() {
-        let header = header(DocumentKind::Interface, 0);
+        let header = DocumentHeaderV1::new(DocumentKind::Interface, 8).unwrap();
 
-        assert_eq!(header.check(DocumentKind::Implementation, 11), Err(SpecError::WrongKind));
-        assert_eq!(header.check(DocumentKind::Interface, 12), Err(SpecError::LengthMismatch));
+        assert_eq!(header.check(DocumentKind::Implementation, 8), Err(SpecError::WrongKind));
+        assert_eq!(header.check(DocumentKind::Interface, 9), Err(SpecError::LengthMismatch));
     }
 }

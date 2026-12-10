@@ -1,20 +1,17 @@
 //! The borsh layout of an Anchor event, as an implementation's `events` states it:
 //! `{ "<Name>": { "program": "…", "fields": [["name", "type"], …] } }`. A type is a scalar name,
-//! such as `"u64"` or `"address"`, or `{ "array": [<type>, <length>] }`, `{ "option": <type> }`,
-//! `{ "vec": <type> }`, or `{ "struct": [["name", "type"], …] }`.
+//! such as `"u64"` or `"address"`.
 
 use sha2::{Digest, Sha256};
 
 use sdp_intents_spec::wire::{EventFieldV1, EventTypeV1, EventV1, RangeV1, ValueRefV1};
-use sdp_intents_spec::{BaseType, EventType};
+use sdp_intents_spec::BaseType;
 
 use crate::diagnostic::{Code, Diagnostic};
 use crate::reader::{list, Node, Sink};
 use crate::reference::is_name;
 use crate::value_type::BASE_TYPE_NAMES;
 use crate::writer::Pool;
-
-const COMPOSITES: [&str; 4] = ["array", "option", "vec", "struct"];
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EventLayout {
@@ -27,16 +24,7 @@ pub struct EventLayout {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EventField {
     pub name: String,
-    pub field_type: FieldType,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FieldType {
-    Scalar(BaseType),
-    Array(Box<FieldType>, u16),
-    Option(Box<FieldType>),
-    Vec(Box<FieldType>),
-    Struct(Vec<EventField>),
+    pub base: BaseType,
 }
 
 /// The tables of every event layout, which the document holds in its landed part.
@@ -57,34 +45,15 @@ pub fn discriminator(name: &str) -> [u8; 8] {
 }
 
 impl EventLayout {
-    /// The scalar type of the field that `path`, such as `amounts.shares`, names. A path steps only
-    /// into structs, because the position of an element of a vec is not known before it lands.
-    pub fn path_type(&self, path: &str) -> Result<BaseType, String> {
-        let mut fields = &self.fields;
-        let mut segments = path.split('.').peekable();
+    /// The type of the field that `name` names.
+    pub fn field_type(&self, name: &str) -> Result<BaseType, String> {
+        let field = self.fields.iter().find(|field| field.name == name);
 
-        while let Some(segment) = segments.next() {
-            let Some(field) = fields.iter().find(|field| field.name == segment) else {
-                let known: Vec<&str> = fields.iter().map(|field| field.name.as_str()).collect();
+        field.map(|field| field.base).ok_or_else(|| {
+            let known: Vec<&str> = self.fields.iter().map(|field| field.name.as_str()).collect();
 
-                return Err(format!(
-                    "`{path}` names no field of `{}`: `{segment}` is not one of {}",
-                    self.name,
-                    list(&known)
-                ));
-            };
-
-            match (&field.field_type, segments.peek()) {
-                (FieldType::Scalar(base), None) => return Ok(*base),
-                (FieldType::Struct(inner), Some(_)) => fields = inner,
-                (FieldType::Struct(_), None) => return Err(format!("`{path}` is a struct. Name one of its fields.")),
-                (_, _) => {
-                    return Err(format!("`{path}` steps into `{segment}`, which is not a struct. A path names a scalar through structs only."))
-                }
-            }
-        }
-
-        Err(format!("`{path}` is empty"))
+            format!("`{name}` names no field of `{}`, whose fields are {}", self.name, list(&known))
+        })
     }
 }
 
@@ -125,7 +94,7 @@ fn read_field(node: &Node<'_>, sink: &mut Sink) -> Option<EventField> {
         return None;
     }
 
-    Some(EventField { name: name.to_owned(), field_type: read_type(field_type, sink)? })
+    Some(EventField { name: name.to_owned(), base: read_type(field_type, sink)? })
 }
 
 /// The value types that an event field can hold.
@@ -133,57 +102,22 @@ fn scalars() -> impl Iterator<Item = (&'static str, BaseType)> {
     BASE_TYPE_NAMES.into_iter().filter(|(_, base)| !matches!(base, BaseType::Mint | BaseType::Intent))
 }
 
-fn read_type(node: &Node<'_>, sink: &mut Sink) -> Option<FieldType> {
-    if let Some(text) = node.value.as_str() {
-        let scalar = scalars().find(|(name, _)| *name == text).map(|(_, base)| FieldType::Scalar(base));
+fn read_type(node: &Node<'_>, sink: &mut Sink) -> Option<BaseType> {
+    let text = node.str(sink)?;
+    let scalar = scalars().find(|(name, _)| *name == text).map(|(_, base)| base);
 
-        if scalar.is_none() {
-            let names: Vec<&str> = scalars().map(|(name, _)| name).chain(COMPOSITES).collect();
-            sink.push(
-                Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not an event field type"))
-                    .help(format!("the types are {}", list(&names))),
-            );
-        }
-
-        return scalar;
-    }
-
-    let mut object = node.object(sink)?;
-    let Some(kind) = object.only_key_outside(&[]).filter(|key| COMPOSITES.contains(key)) else {
+    if scalar.is_none() {
+        let names: Vec<&str> = scalars().map(|(name, _)| name).collect();
         sink.push(
-            Diagnostic::new(Code::InvalidValue, object.pointer(), "a composite type names one kind")
-                .help(format!("the kinds are {}", list(&COMPOSITES))),
+            Diagnostic::new(Code::InvalidValue, &node.pointer, format!("`{text}` is not an event field type"))
+                .help(format!("the types are {}", list(&names))),
         );
-        return None;
-    };
-    let body = object.required(kind, sink)?;
-    object.finish(sink);
-
-    match kind {
-        "option" => read_type(&body, sink).map(|element| FieldType::Option(Box::new(element))),
-        "vec" => read_type(&body, sink).map(|element| FieldType::Vec(Box::new(element))),
-        "struct" => read_fields(&body, sink).map(FieldType::Struct),
-        _ => read_array(&body, sink),
     }
-}
 
-/// `[<type>, <length>]`.
-fn read_array(node: &Node<'_>, sink: &mut Sink) -> Option<FieldType> {
-    let pair = node.array(sink)?;
-    let [element, length] = pair.as_slice() else {
-        sink.push(Diagnostic::new(Code::WrongType, &node.pointer, "an array is `[<type>, <length>]`"));
-        return None;
-    };
-    let Some(length) = length.value.as_u64().and_then(|length| u16::try_from(length).ok()) else {
-        sink.push(Diagnostic::new(Code::InvalidValue, &length.pointer, "an array's length is a number up to 65535"));
-        return None;
-    };
-
-    Some(FieldType::Array(Box::new(read_type(element, sink)?), length))
+    scalar
 }
 
 impl EventTables {
-    /// Adds an event. Each type is added after the types that it names, so that no layout loops.
     pub fn add(&mut self, event: &EventLayout, pool: &mut Pool) -> Option<()> {
         let fields = self.add_fields(&event.fields, pool)?;
 
@@ -198,8 +132,7 @@ impl EventTables {
     }
 
     fn add_fields(&mut self, fields: &[EventField], pool: &mut Pool) -> Option<RangeV1> {
-        let types: Vec<u8> =
-            fields.iter().map(|field| self.add_type(&field.field_type, pool)).collect::<Option<_>>()?;
+        let types: Vec<u8> = fields.iter().map(|field| self.add_type(field.base)).collect::<Option<_>>()?;
         let first = u8::try_from(self.fields.len()).ok()?;
 
         self.fields.extend(
@@ -212,15 +145,9 @@ impl EventTables {
         Some(RangeV1 { first, count: u8::try_from(fields.len()).ok()? })
     }
 
-    /// The index of `field_type`, which an equal type already in the table shares.
-    fn add_type(&mut self, field_type: &FieldType, pool: &mut Pool) -> Option<u8> {
-        let entry = EventTypeV1::new(match field_type {
-            FieldType::Scalar(base) => EventType::Scalar(*base),
-            FieldType::Array(element, len) => EventType::Array { element: self.add_type(element, pool)?, len: *len },
-            FieldType::Option(element) => EventType::Option(self.add_type(element, pool)?),
-            FieldType::Vec(element) => EventType::Vec(self.add_type(element, pool)?),
-            FieldType::Struct(fields) => EventType::Struct(self.add_fields(fields, pool)?),
-        });
+    /// The index of `base`, which an equal type already in the table shares.
+    fn add_type(&mut self, base: BaseType) -> Option<u8> {
+        let entry = EventTypeV1::new(base);
 
         let index = self.types.iter().position(|known| *known == entry).unwrap_or_else(|| {
             self.types.push(entry);
@@ -254,41 +181,29 @@ mod tests {
     }
 
     #[test]
-    fn a_path_names_a_scalar_through_structs() {
-        let event = layout(json!([
-            ["user", "address"],
-            ["amounts", { "struct": [["shares", "u64"], ["assets", "u64"]] }],
-            ["legs", { "vec": "u64" }]
-        ]));
+    fn a_field_names_a_scalar() {
+        let event = layout(json!([["user", "address"], ["amount", "u64"]]));
 
-        assert_eq!(event.path_type("amounts.shares"), Ok(BaseType::U64));
-        assert_eq!(event.path_type("user"), Ok(BaseType::Address));
-        assert!(event.path_type("amounts").is_err());
-        assert!(event.path_type("legs").is_err());
-        assert!(event.path_type("amounts.fee").is_err());
+        assert_eq!(event.field_type("user"), Ok(BaseType::Address));
+        assert_eq!(event.field_type("amount"), Ok(BaseType::U64));
+        assert!(event.field_type("fee").is_err());
     }
 
     #[test]
-    fn a_type_names_only_types_before_it() {
-        let event = layout(json!([
-            ["a", "u64"],
-            ["inner", { "struct": [["b", "u64"], ["c", { "option": "address" }]] }],
-            ["d", { "array": ["u8", 32] }]
-        ]));
+    fn a_field_type_is_a_scalar() {
+        let mut sink = Sink::default();
+        let fields = json!([["legs", { "vec": "u64" }]]);
+
+        assert_eq!(read_fields(&Node::root(&fields), &mut sink), None);
+    }
+
+    #[test]
+    fn two_fields_of_one_type_share_it() {
+        let event = layout(json!([["a", "u64"], ["b", "u64"], ["c", "address"]]));
         let mut tables = EventTables::default();
         tables.add(&event, &mut Pool::default()).unwrap();
 
-        assert_eq!(tables.types.len(), 6);
-        assert_eq!(tables.fields.len(), 5);
-        tables.types.iter().zip(0u8..).for_each(|(entry, index)| match entry.decode().unwrap() {
-            EventType::Option(element) | EventType::Vec(element) | EventType::Array { element, .. } => {
-                assert!(element < index)
-            }
-            EventType::Struct(range) => {
-                let members = &tables.fields[usize::from(range.first)..usize::from(range.first + range.count)];
-                assert!(members.iter().all(|member| member.field_type < index));
-            }
-            EventType::Scalar(_) => {}
-        });
+        assert_eq!(tables.types.len(), 2);
+        assert_eq!(tables.fields.len(), 3);
     }
 }

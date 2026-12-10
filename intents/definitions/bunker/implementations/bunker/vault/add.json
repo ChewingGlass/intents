@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "bunker/bunker.vault.add",
   "version": "1.0.0",
@@ -43,7 +43,7 @@
         ]
       }
     ],
-    "outputs": { "sol": "systemProgram", "newVault": "newVault" }
+    "outputs": { "newVault": "newVault" }
   },
   "postConditions": [
     { "invokesOnly": ["BunkZidGvKuTyPBG1CuTURiA22ExLEb8y54HnK9zpnB3"] }

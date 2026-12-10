@@ -1,4 +1,4 @@
-//! `"inputs"`: the inputs that an implementation declares itself (spec 1.14, `DESIGN.md` 4.21),
+//! `"inputs"`: the inputs that an implementation declares itself (`DESIGN.md` 4.21),
 //! such as the pool of an Orca swap. Each one is optional, and the message prints it. A client fills
 //! it `from` a read that the implementation binds, and a person can state another value.
 
@@ -26,8 +26,6 @@ pub(super) struct OwnInputDraft<'v> {
 pub(super) struct BoundRead {
     pub(super) name: String,
     pub(super) outputs: Vec<Field>,
-    /// The interface declares no read of this name (spec 1.14).
-    pub(super) own: bool,
 }
 
 /// Each input is optional, takes no name of an interface input, and takes no key that only an
@@ -181,14 +179,6 @@ impl Build<'_, '_> {
             );
         }
     }
-
-    /// Whether the implementation holds a field of spec 1.14: an own input, a binding input, a read
-    /// of its own, or an `optionEquals` check.
-    pub(super) fn has_own_inputs(&self) -> bool {
-        let own_reads = self.bound_reads.iter().any(|read| read.own);
-
-        !self.own_inputs.is_empty() || !self.binding_inputs.is_empty() || own_reads || self.checks_options()
-    }
 }
 
 #[cfg(test)]
@@ -232,7 +222,6 @@ mod tests {
         let bytes = catalog.compile_implementation(&fixture("transfer")).unwrap().bytes.clone();
         let implementation = Implementation::parse(&bytes).unwrap();
 
-        assert_eq!(implementation.spec_minor(), 14);
         assert_eq!(
             implementation.message().unwrap().as_bytes(),
             b"transfer {i3} SOL from {i0} to {i1} through pool {x0}"
@@ -309,14 +298,7 @@ mod tests {
         assert_eq!(codes(&literal), []);
     }
 
-    #[test]
-    fn an_own_input_states_spec_1_14() {
-        let older = edit(&fixture("transfer"), "sdp-intents@1.14", "sdp-intents@1.8");
-
-        assert!(codes(&older).contains(&Code::InvalidValue));
-    }
-
-    /// The intent holds the interface's five inputs and then the pool, and states spec 1.14.
+    /// The intent holds the interface's five inputs and then the pool.
     #[test]
     fn an_intent_names_an_own_input_beside_the_interface_inputs() {
         let mut catalog = with_route();
@@ -326,7 +308,6 @@ mod tests {
         let intent = Intent::parse(&bytes).unwrap();
 
         assert_eq!(intent.inputs().unwrap().len(), 6);
-        assert_eq!(intent.spec_minor(), 14);
         assert_eq!(intent.input(5).unwrap().first(), Some(&1));
 
         let documents = crate::IntentDocumentBytes { interface: &interface, implementation: &implementation };

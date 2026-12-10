@@ -1,7 +1,7 @@
 // What a stored vault transaction does: the display of the intent that the offered
 // `multisig.storedIntent` read returns, such as "Send 1 SOL to Coinbase", or its interface's name when
 // the display does not render (`DESIGN.md`, 4.7.1). The read says whether the intent builds the
-// stored instructions and is what the stored checks verify (spec 1.11). Only a match names the
+// stored instructions and is what the stored checks verify. Only a match names the
 // transaction by the intent. Otherwise the text says that the transaction only states it. A vote's
 // own text renders the whole intent. A read takes no label hints, so the display prints addresses
 // short, and the intent's input addresses let the page name each by the vault's book. A transaction

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "bunker/settings.configure",
   "version": "1.0.0",
@@ -13,10 +13,13 @@
     { "name": "vault", "type": "address", "signer": true },
     { "name": "maxMessageAgeSeconds", "type": "u32", "default": "300" }
   ],
-  "outputs": [{ "name": "sol", "type": "mint" }],
+  "outputs": [],
   "display": "Set maximum message lifetime to {inputs.maxMessageAgeSeconds} seconds",
   "keywords": ["settings", "expiry"],
   "postConditions": [
-    { "noOutflow": { "from": "{inputs.vault}", "mint": "{outputs.sol}" } }
+    { "noOutflow": { "from": "{inputs.vault}", "mint": "11111111111111111111111111111111" } }
+  ],
+  "examples": [
+    {"inputs": {"maxMessageAgeSeconds": "600"}, "sentence": "Set maximum message lifetime to 600 seconds"}
   ]
 }

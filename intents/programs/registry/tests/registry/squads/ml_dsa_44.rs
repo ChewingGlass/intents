@@ -141,7 +141,7 @@ pub(super) fn signed_transaction(
 fn send_plan(setup: &Setup, relayer: &Keypair, to: &Address) -> Result<Plan, Failure> {
     let vault = setup.voter;
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/system.token.transfer@^1",
              "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#
     );

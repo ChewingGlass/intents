@@ -295,7 +295,7 @@ impl<'a> Recipe<'a> {
     }
 
     /// The address of the stated intent's signer input at `position` among those that are not the
-    /// stated payer (spec 1.10). It needs only the accounts that its seeds name, so it serves before
+    /// stated payer. It needs only the accounts that its seeds name, so it serves before
     /// `resolve` completes.
     pub fn stated_signer(&self, position: u8) -> Result<Address, EngineError> {
         let signers = self.documents.implementation.stated_signers()?.ok_or(EngineError::BadStatedSigner)?;

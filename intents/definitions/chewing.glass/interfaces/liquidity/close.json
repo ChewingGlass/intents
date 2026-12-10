@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/liquidity.close",
   "version": "1.0.0",
@@ -19,5 +19,8 @@
   "postConditions": [
     { "closes": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8"}, "sentence": "Retire liquidity position E9Ns…x9G8"}
   ]
 }

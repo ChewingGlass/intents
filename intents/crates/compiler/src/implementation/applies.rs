@@ -1,14 +1,12 @@
 //! `applies` hints: `{ "account", "owner", "discriminator" }`, `{ "value", "present" }`,
-//! `{ "value", "equals" }`, and from spec 1.8 `{ "value", "notEquals" }`, `{ "value", "atLeast" }` and
-//! `{ "value", "atMost" }`, whose bound is an integer in base units. From spec 1.12 an owner hint
-//! takes `extension` or `withoutExtension` in place of `discriminator`: a Token-2022 extension that
-//! the account holds or lacks, such as `transferFeeConfig`. From spec 1.14 it takes `offset` and
-//! `optionEquals`: a set `COption` address at that offset equals an input. Each takes an optional `message`
-//! that a client shows when the check fails. An owner hint names an input or an account of the
-//! recipe, such as a PDA of the input.
+//! `{ "value", "equals" }`, `{ "value", "notEquals" }` and `{ "value", "atLeast" }`, whose bound
+//! is an integer in base units. An owner hint takes `extension` or `withoutExtension` in place of
+//! `discriminator`: a Token-2022 extension that the account holds or lacks, such as
+//! `transferFeeConfig`. Each takes an optional `message` that a client shows when the check fails.
+//! An owner hint names an input or an account of the recipe, such as a PDA of the input.
 
 use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, ValueRefV1};
-use sdp_intents_spec::{AppliesKind, OptionEquals, ValueRef, ValueSource, OPTION_EQUALS_BYTES};
+use sdp_intents_spec::{AppliesKind, ValueRef, ValueSource};
 
 use super::Build;
 use crate::diagnostic::{Code, Diagnostic};
@@ -51,25 +49,6 @@ impl Build<'_, '_> {
         }
     }
 
-    /// Whether a check needs spec 1.8.
-    pub(super) fn applies_later(&self) -> bool {
-        let later = |applies: &AppliesV1| {
-            AppliesKind::try_from(applies.kind).is_ok_and(|kind| kind == AppliesKind::InputNotEquals || kind.is_bound())
-        };
-
-        !self.applies_messages.is_empty() || self.applies.iter().any(later)
-    }
-
-    /// Whether a check needs spec 1.14.
-    pub(super) fn checks_options(&self) -> bool {
-        self.applies.iter().any(|applies| applies.kind == u8::from(AppliesKind::OptionEquals))
-    }
-
-    /// Whether a check needs spec 1.12.
-    pub(super) fn checks_extensions(&self) -> bool {
-        self.applies.iter().any(|applies| AppliesKind::try_from(applies.kind).is_ok_and(AppliesKind::is_extension))
-    }
-
     pub(super) fn applies_messages(&self) -> &[PoolRefV1] {
         &self.applies_messages
     }
@@ -88,8 +67,6 @@ impl Build<'_, '_> {
             self.read_equals_hint(&mut object, "notEquals", AppliesKind::InputNotEquals)
         } else if object.field("atLeast").is_some() {
             self.read_bound_hint(&mut object, "atLeast", AppliesKind::InputAtLeast)
-        } else if object.field("atMost").is_some() {
-            self.read_bound_hint(&mut object, "atMost", AppliesKind::InputAtMost)
         } else {
             self.sink.push(
                 Diagnostic::new(
@@ -98,7 +75,7 @@ impl Build<'_, '_> {
                     "an `applies` hint checks an account owner or an input",
                 )
                 .help(
-                    "write `{ \"account\", \"owner\" }`, or `{ \"value\" }` with `present`, `equals`, `notEquals`, `atLeast` or `atMost`",
+                    "write `{ \"account\", \"owner\" }`, or `{ \"value\" }` with `present`, `equals`, `notEquals` or `atLeast`",
                 ),
             );
             None
@@ -162,9 +139,6 @@ impl Build<'_, '_> {
     fn read_owner_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {
         let value = object.required("account", self.sink).and_then(|account| self.read_owner_subject(&account));
         let owner = object.required("owner", self.sink).and_then(|owner| self.read_literal_address(&owner));
-        if let Some(equals) = object.field("optionEquals") {
-            return self.read_option_hint(object, value?, owner?, &equals);
-        }
 
         let has = object.field("extension");
         let lacks = object.field("withoutExtension");
@@ -237,61 +211,6 @@ impl Build<'_, '_> {
             discriminator_len: self.fit(discriminator.len(), "bytes of a discriminator")?,
             discriminator: bytes,
         })
-    }
-
-    /// `{ "account", "owner", "offset", "optionEquals": "{inputs.authority}" }`: at `offset` the
-    /// account holds a set `COption` whose address is the input's (spec 1.14).
-    fn read_option_hint(
-        &mut self,
-        object: &mut Object<'_>,
-        value: ValueRefV1,
-        owner: u8,
-        equals: &Node<'_>,
-    ) -> Option<AppliesV1> {
-        let offset = object.required("offset", self.sink).and_then(|offset| {
-            let parsed = offset.str(self.sink)?.parse::<u32>();
-
-            parsed
-                .map_err(|_| {
-                    let finding = "an offset is a `u32` count of bytes, as a string such as `\"4\"`";
-                    self.sink.push(Diagnostic::new(Code::InvalidValue, &offset.pointer, finding));
-                })
-                .ok()
-        });
-        let input = self.read_key_input(equals);
-        let check = OptionEquals { offset: offset?, input: ValueRef::try_from(input?).ok()? };
-
-        Some(AppliesV1 {
-            kind: AppliesKind::OptionEquals.into(),
-            value,
-            owner,
-            discriminator_len: OPTION_EQUALS_BYTES,
-            discriminator: check.to_discriminator(),
-        })
-    }
-
-    /// An input that holds one address or mint.
-    fn read_key_input(&mut self, node: &Node<'_>) -> Option<ValueRefV1> {
-        let value = self.read_input(node)?;
-        let shape = ValueRef::try_from(value).ok().and_then(|value| {
-            let fields = match value.source == ValueSource::Input {
-                true => &self.schema.inputs,
-                false => &self.schema.own_inputs,
-            };
-
-            fields.get(usize::from(value.index)).map(|field| field.shape.value_type)
-        });
-        let key = shape.is_some_and(|value_type| {
-            !value_type.array
-                && matches!(value_type.base, sdp_intents_spec::BaseType::Address | sdp_intents_spec::BaseType::Mint)
-        });
-
-        if !key {
-            self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "`optionEquals` names an address input"));
-            return None;
-        }
-
-        Some(value)
     }
 
     fn read_present_hint(&mut self, object: &mut Object<'_>) -> Option<AppliesV1> {

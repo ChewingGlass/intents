@@ -62,7 +62,7 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<IntentDocV1>(), 159);
+        assert_eq!(core::mem::size_of::<IntentDocV1>(), 156);
     }
 
     #[test]

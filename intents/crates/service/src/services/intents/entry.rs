@@ -67,6 +67,6 @@ impl Built {
         let answer = remote::read_answer(&serde_json::to_value(built.answer)?)?;
         let tables = crate::planning::lookup_tables(&service.chain, &answer.lookup_tables()).await?;
 
-        Ok(Self { answer: answer.read(&tables)?, nullifier_accounts: built.nullifier_accounts })
+        Ok(Self { answer: answer.read(&tables)? })
     }
 }

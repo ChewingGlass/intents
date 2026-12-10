@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/multisig.proposeAddMember",
   "version": "1.2.0",
@@ -46,5 +46,8 @@
         "from": "{inputs.member}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "3", "newMember": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Propose adding 9WzD…AWWM to Team"}
   ]
 }

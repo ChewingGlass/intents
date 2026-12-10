@@ -67,7 +67,7 @@ fn read_metadata(setup: &mut Setup, supply: u64, decimals: u8, metadata: Option<
     setup.svm.set_account(mint, account).map_err(debug)?;
 
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.metadata@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.metadata@^1",
              "implementation": "chewing.glass/token2022.metadata@^1", "inputs": {{ "mint": "{mint}" }} }}"#
     );
     let documents = Documents::compile(&[INTERFACE], &[IMPLEMENTATION], &intent, &setup.fee_payer.pubkey())?;

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/hastra.wylds.vault.redeem",
   "version": "2.0.3",
@@ -50,7 +50,7 @@
       "fulfilled": {
         "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },
         "message": "Hastra paid {landed.assetsPaid} of {inputs.asset} to {inputs.owner}",
-        "outputs": { "assetsPaid": "{event.amount}" }
+        "outputs": { "assetsPaid": { "event": "RedeemCompleted", "field": "amount" } }
       },
       "cancelled": {
         "event": { "name": "RedemptionCancelled", "where": { "user": "{inputs.owner}", "vault": "{inputs.asset}" } },

@@ -161,13 +161,12 @@ fn reads_typed_continuations_and_refuses_malformed_answers() {
 
     let mut continuation = body(json!([]));
     continuation["built"] = json!({
-        "kind": "instructions", "nullifierAccounts": ["account"],
+        "kind": "instructions",
         "instructions": [{ "programAddress": "program", "accounts": [], "data": "" }],
         "outputs": { "amount": "1" }
     });
 
     let built = read(continuation.clone()).unwrap().built.unwrap();
-    assert_eq!(built.nullifier_accounts, ["account"]);
     assert!(matches!(built.answer, crate::requests::intents::BuildAnswer::Instructions { .. }));
     continuation["built"]["instructions"] = json!("invalid");
     assert!(read(continuation).is_err());
@@ -224,17 +223,16 @@ fn a_bunker_text_asks_the_caller_to_continue() {
 
 #[tokio::test]
 async fn the_request_names_a_wallet_by_its_vault() {
-    let body = json!({ "spec": "sdp-intents@1.0", "kind": "plan", "intents": [],
+    let body = json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [],
             "wallet": { "type": "bunker", "address": "vault" } });
     let request: StartRequest = serde_json::from_value(body.clone()).unwrap();
     assert_eq!(request.wallet, Some(crate::wallets::Wallet::Bunker { address: "vault".to_owned(), lane: None }));
-    assert_eq!(request.plan.value().unwrap(), json!({ "spec": "sdp-intents@1.0", "kind": "plan", "intents": [] }));
-    let unknown = json!({ "spec": "sdp-intents@1.0", "kind": "plan", "intents": [], "wallet": { "type": "unknown", "address": "vault" } });
+    assert_eq!(request.plan.value().unwrap(), json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [] }));
+    let unknown = json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [], "wallet": { "type": "unknown", "address": "vault" } });
     assert!(serde_json::from_value::<StartRequest>(unknown).is_err());
-    let legacy: StartRequest =
-        serde_json::from_value(json!({ "spec": "sdp-intents@1.0", "kind": "plan", "intents": [],
+    let legacy: StartRequest = serde_json::from_value(json!({ "spec": "sdp-intents@2", "kind": "plan", "intents": [],
             "signer": { "bunker": "owner" } }))
-        .unwrap();
+    .unwrap();
     let error = start(&crate::tests::service_with(Default::default()), legacy, false).await.unwrap_err();
     assert_eq!(error.code, "invalidRequest");
 }

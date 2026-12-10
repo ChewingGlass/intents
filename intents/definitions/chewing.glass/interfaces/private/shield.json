@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/private.shield",
   "version": "2.1.0",
@@ -20,5 +20,8 @@
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"mint": "SOL", "amount": "0.1"}, "sentence": "Shield 0.1 SOL into privacy ring"}
   ]
 }

@@ -3,8 +3,7 @@ use crate::document::{DocumentView, FixedPart};
 use crate::name::{DocumentName, NameHasher};
 use crate::template::{Template, TemplateScope};
 use crate::{
-    Address, DocumentHeaderV1, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, RangeV1, SpecError,
-    TableRefV1,
+    Address, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, RangeV1, SpecError, TableRefV1,
 };
 
 /// An implementation document that `parse` validated, borrowed from its bytes. Each accessor finds
@@ -17,18 +16,12 @@ pub struct Implementation<'a> {
 impl FixedPart for ImplementationDocV1 {
     const KIND: DocumentKind = DocumentKind::Implementation;
 
-    fn header(&self) -> &DocumentHeaderV1 {
-        &self.header
-    }
-
     fn pool(&self) -> PoolRefV1 {
         self.pool
     }
 }
 
 impl<'a> Implementation<'a> {
-    /// Tables and the pool must lie in the body. The extension area holds only fields of later
-    /// minor versions.
     pub fn parse(bytes: &'a [u8]) -> Result<Self, SpecError> {
         let implementation = Self::parse_published(bytes)?;
         implementation.validate()?;
@@ -42,15 +35,6 @@ impl<'a> Implementation<'a> {
     /// of bounds.
     pub fn parse_published(bytes: &'a [u8]) -> Result<Self, SpecError> {
         Ok(Self { document: DocumentView::parse(bytes)? })
-    }
-
-    /// The fields of later minor versions, such as a flow's tables (spec 1.1).
-    pub(crate) fn extension(&self) -> &'a [u8] {
-        self.document.extension()
-    }
-
-    pub fn spec_minor(&self) -> u8 {
-        self.fixed().header.spec_minor
     }
 
     pub(crate) fn fixed(&self) -> &'a ImplementationDocV1 {
@@ -91,11 +75,6 @@ impl<'a> Implementation<'a> {
 
     pub fn message(&self) -> Result<Template<'a>, SpecError> {
         Ok(Template::unchecked(self.text(self.fixed().message)?, TemplateScope::VALUES))
-    }
-
-    /// The message of a postcondition of this implementation, which can name an account.
-    pub fn post_condition_message(&self, condition: &PostConditionV1) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(condition.message)?, TemplateScope::VALUES_AND_ACCOUNTS))
     }
 
     /// Empty unless the recipe is remote. A signer reads it, so it is a signable literal.

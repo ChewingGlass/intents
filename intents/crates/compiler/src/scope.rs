@@ -24,14 +24,14 @@ pub struct Field {
     pub shape: Shape,
 }
 
-/// The inputs and outputs of an interface, in order. An implementation's compile adds its own inputs
-/// (spec 1.14), which `{inputs.<name>}` finds after the interface's.
+/// The inputs and outputs of an interface, in order. An implementation's compile adds its own inputs,
+/// which `{inputs.<name>}` finds after the interface's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Schema {
     pub inputs: Vec<Field>,
     pub own_inputs: Vec<Field>,
     pub outputs: Vec<Field>,
-    /// The values that an intent reports after it lands (spec 1.3).
+    /// The values that an intent reports after it lands.
     pub landed: Vec<Field>,
     /// The interface reads chain state and builds no instructions.
     pub read: bool,
@@ -49,8 +49,8 @@ pub struct Allowed {
 /// The names that a reference at one place can see. `accounts` holds only the accounts that the
 /// place can name, such as the accounts before the one being read. `failed` holds names whose own
 /// definition already has a finding. A reference to one of them resolves to nothing, with no
-/// second finding. Only an event condition's message sees an `event`, and only an outcome's
-/// message sees the landed outputs that the outcome gives.
+/// second finding. Only an outcome's message sees its `event` and the landed outputs that the
+/// outcome gives.
 #[derive(Clone, Copy)]
 pub struct Names<'s> {
     pub schema: &'s Schema,
@@ -100,12 +100,12 @@ impl<'s> Names<'s> {
         }
     }
 
-    /// `{e.<path>}` for a field of the event that this place matched.
-    pub fn event_placeholder(&self, path: &str, pointer: &str, sink: &mut Sink) -> Option<String> {
+    /// `{e.<field>}` for a field of the event that this place matched.
+    pub fn event_placeholder(&self, field: &str, pointer: &str, sink: &mut Sink) -> Option<String> {
         let event = self.event?;
 
-        match event.path_type(path) {
-            Ok(_) => Some(sdp_intents_spec::Placeholder::Event(path).to_string()),
+        match event.field_type(field) {
+            Ok(_) => Some(sdp_intents_spec::Placeholder::Event(field).to_string()),
             Err(reason) => {
                 sink.push(Diagnostic::new(Code::UnknownReference, pointer, reason));
                 None
@@ -179,7 +179,7 @@ impl<'s> Names<'s> {
                 reference.name
             ),
             Scope::Inputs | Scope::Outputs | Scope::Payers | Scope::Accounts | Scope::Builder | Scope::Event => format!(
-                "`{{event.{}}}` is known only after an event lands. Only an event condition's message, or its outcome, can name it",
+                "`{{event.{}}}` is known only after an event lands. Only an outcome's message can name it",
                 reference.name
             ),
         };

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/order.cancel",
   "version": "1.0.0",

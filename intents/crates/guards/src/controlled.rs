@@ -2,8 +2,7 @@
 //! kinds of `kinds.rs`, and the account kinds that the implementation declares. Rule 3 keeps every
 //! authority of a signer input, so these fields of an account whose authority is a signer input
 //! must not change. Token accounts have their own guard, which also bounds the amount. A declared
-//! field is one key and its tag, and a `setsAuthority` postcondition can name the key that it then
-//! holds.
+//! field is one key and its tag.
 
 use core::ops::Range;
 
@@ -11,7 +10,7 @@ use alloc::vec::Vec;
 
 use sdp_intents_engine::token::{CLOSE_AUTHORITY_TAG, OWNER};
 use sdp_intents_engine::DeclaredKind;
-use sdp_intents_spec::{Address, KEY_BYTES};
+use sdp_intents_spec::Address;
 
 use crate::guards::GuardedAccount;
 use crate::kinds::{authorities, key_at, AccountState};
@@ -108,84 +107,55 @@ fn offset(at: usize) -> Result<u16, GuardError> {
 }
 
 /// A declared authority key of `address` that names an owner whose authorities rule 3 keeps. Its
-/// tag and key keep their bytes. With `to`, the key names `to` after the span, and only the tag
-/// keeps its bytes.
+/// tag and key keep their bytes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct DeclaredGuard {
     pub(crate) address: Address,
-    pub(crate) tag: Range<u16>,
-    pub(crate) to: Option<Address>,
+    pub(crate) kept: Range<u16>,
 }
 
 impl DeclaredGuard {
-    pub(crate) fn key(&self) -> u16 {
-        self.tag.end
-    }
-
     /// Whether the guard holds from the account's data `before` the span to its data `after` it.
     pub(crate) fn holds(&self, before: &[u8], after: &[u8]) -> bool {
-        let kept = self.kept().is_none_or(|kept| {
-            let range = usize::from(kept.start)..usize::from(kept.end);
-            before.get(range.clone()).is_some() && before.get(range.clone()) == after.get(range)
-        });
-        let key = usize::from(self.key());
-        let passed = self.to.is_none_or(|to| after.get(key..key.saturating_add(32)) == Some(&to.0[..]));
+        let range = usize::from(self.kept.start)..usize::from(self.kept.end);
 
-        kept && passed
-    }
-
-    /// The bytes that the snapshot copies, or none for a changed key with no tag.
-    pub(crate) fn kept(&self) -> Option<Range<u16>> {
-        match self.to {
-            None => Some(self.tag.start..self.key().saturating_add(KEY_BYTES)),
-            Some(_) if self.tag.is_empty() => None,
-            Some(_) => Some(self.tag.clone()),
-        }
+        before.get(range.clone()).is_some() && before.get(range.clone()) == after.get(range)
     }
 }
 
-/// The owners whose authorities rule 3 keeps, and the accounts whose authorities a `setsAuthority`
-/// passes on, with the key that each then holds.
-pub struct KeptAuthorities<'k> {
-    pub owners: &'k [Address],
-    pub passed: &'k [(Address, Address)],
-}
-
-/// Whether each declared authority of `before` that names an owner of `kept` holds in `after`, the
-/// same account after the span. The planner checks a simulation with it, as `end_intent` checks
-/// the chain.
+/// Whether each declared authority of `before` that names an owner in `owners` holds in `after`,
+/// the same account after the span. The planner checks a simulation with it, as `end_intent`
+/// checks the chain.
 pub fn declared_authorities_hold(
     kinds: &[DeclaredKind<'_>],
-    kept: &KeptAuthorities<'_>,
+    owners: &[Address],
     before: &GuardedAccount<'_>,
     after: &GuardedAccount<'_>,
 ) -> Result<bool, GuardError> {
-    let guards = declared_guards(before, kinds, kept)?;
+    let guards = declared_guards(before, kinds, owners)?;
 
     Ok(guards.iter().all(|guard| guard.holds(before.data, after.data)))
 }
 
-/// Each declared authority key of `account` that names an owner in `kept`, under every kind of
+/// Each declared authority key of `account` that names an owner in `owners`, under every kind of
 /// `kinds` that the account matches.
 pub(crate) fn declared_guards(
     account: &GuardedAccount<'_>,
     kinds: &[DeclaredKind<'_>],
-    kept: &KeptAuthorities<'_>,
+    owners: &[Address],
 ) -> Result<Vec<DeclaredGuard>, GuardError> {
-    let to = kept.passed.iter().find(|(passed, _)| *passed == account.address).map(|(_, to)| *to);
     let matching = kinds.iter().filter(|kind| kind.matches(&account.owner, account.data));
 
     matching.flat_map(DeclaredKind::authorities).try_fold(Vec::new(), |mut guards, authority| {
         let authority = authority?;
-        let range = authority.bytes();
-        let tag = range.start..authority.offset;
+        let kept = authority.bytes();
         let at = |range: Range<u16>| account.data.get(usize::from(range.start)..usize::from(range.end));
-        let set = at(tag.clone()) == Some(authority.tag);
-        let key = at(authority.offset..range.end);
-        let held = set && kept.owners.iter().any(|owner| key == Some(&owner.0[..]));
+        let set = at(kept.start..authority.offset) == Some(authority.tag);
+        let key = at(authority.offset..kept.end);
+        let held = set && owners.iter().any(|owner| key == Some(&owner.0[..]));
 
         if held {
-            guards.push(DeclaredGuard { address: account.address, tag, to });
+            guards.push(DeclaredGuard { address: account.address, kept });
         }
 
         Ok(guards)

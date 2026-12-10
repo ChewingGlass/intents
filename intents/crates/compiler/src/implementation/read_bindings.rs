@@ -2,7 +2,7 @@
 //! serves each read of the interface (`DESIGN.md`, 4.21). A read needs a binding when the catalog
 //! holds two implementations of its read interface whose `applies` hints can both hold.
 //!
-//! From spec 1.14 a binding can be an object, `{ "implementation", "inputs" }`, that binds inputs of
+//! A binding can be an object, `{ "implementation", "inputs" }`, that binds inputs of
 //! the read implementation. A name that the interface does not declare, such as `route`, is a read
 //! of the implementation's own, which binds every required input of its read interface too.
 
@@ -121,9 +121,8 @@ impl<'c> Build<'c, '_> {
                 name: self.pool.add(implementation.id.name.as_bytes()),
             },
         });
-        let own = matches!(served, Served::Own);
         let outputs = read_interface.schema.outputs.clone();
-        self.bound_reads.push(BoundRead { name: name.to_owned(), outputs, own });
+        self.bound_reads.push(BoundRead { name: name.to_owned(), outputs });
 
         Some(())
     }
@@ -340,7 +339,6 @@ struct Hint {
     kind: AppliesKind,
     address: Option<sdp_intents_spec::Address>,
     discriminator: Vec<u8>,
-    bound: u64,
     extension: u16,
 }
 
@@ -353,7 +351,6 @@ impl Hint {
             kind: AppliesKind::try_from(applies.kind).ok()?,
             address: addresses.get(usize::from(applies.owner)).copied(),
             discriminator: applies.discriminator.get(..length)?.to_vec(),
-            bound: applies.bound(),
             extension: applies.extension(),
         })
     }
@@ -367,8 +364,6 @@ impl Hint {
             (AppliesKind::InputEquals, AppliesKind::InputEquals) => self.address != other.address,
             (AppliesKind::InputEquals, AppliesKind::InputNotEquals)
             | (AppliesKind::InputNotEquals, AppliesKind::InputEquals) => self.address == other.address,
-            (AppliesKind::InputAtLeast, AppliesKind::InputAtMost) => self.bound > other.bound,
-            (AppliesKind::InputAtMost, AppliesKind::InputAtLeast) => self.bound < other.bound,
             (AppliesKind::InputPresent, AppliesKind::InputAbsent)
             | (AppliesKind::InputAbsent, AppliesKind::InputPresent)
             | (AppliesKind::InputEquals, AppliesKind::InputAbsent)
@@ -394,9 +389,7 @@ impl Hint {
             | (AppliesKind::InputAbsent, _)
             | (AppliesKind::InputEquals, _)
             | (AppliesKind::InputNotEquals, _)
-            | (AppliesKind::InputAtLeast, _)
-            | (AppliesKind::InputAtMost, _)
-            | (AppliesKind::OptionEquals, _) => false,
+            | (AppliesKind::InputAtLeast, _) => false,
         }
     }
 }
@@ -435,7 +428,6 @@ mod tests {
     #[test]
     fn a_read_that_two_implementations_can_serve_needs_a_binding() {
         let unbound = edit(&definition("implementations/splToken/create"), BINDING, "");
-        let unbound = unbound.replace("sdp-intents@1.7", "sdp-intents@1.0");
 
         assert_eq!(codes(&mut catalog(&[SPL_QUOTE, TOKEN_2022_QUOTE]), &unbound), [Code::MissingReadBinding]);
         assert_eq!(codes(&mut catalog(&[SPL_QUOTE]), &unbound), []);

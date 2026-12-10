@@ -20,7 +20,7 @@ fn definition(path: &str) -> Result<String, String> {
 /// The outputs of `chewing.glass/multisig.{name}@{range}` by `squads.v4.{name}`.
 fn read_multisig(squad: &Squad, name: &str, range: &str, fee_payer: &Keypair) -> Result<Vec<u8>, String> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.{name}@{range}",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/multisig.{name}@{range}",
              "implementation": "chewing.glass/squads.v4.{name}@^1", "inputs": {{ "multisig": "{}" }} }}"#,
         solana(&squad.multisig),
     );
@@ -132,7 +132,7 @@ fn refuses_the_intent_of_a_transaction_with_no_stored_check() {
     send(&mut squad.svm, &member, &create, &[&member]).unwrap();
 
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
              "implementation": "chewing.glass/squads.v4.storedIntent@^2",
              "inputs": {{ "multisig": "{}", "transactionIndex": "1" }} }}"#,
         solana(&squad.multisig),
@@ -148,7 +148,7 @@ fn refuses_the_intent_of_a_transaction_with_no_stored_check() {
 /// `squads.v4.proposeThreshold` at `index`, planned and sent by `member`.
 fn propose_threshold(squad: &mut Squad, member: &Keypair, index: u64) -> Result<(), String> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.proposeThreshold@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/multisig.proposeThreshold@^1",
              "implementation": "chewing.glass/squads.v4.proposeThreshold@^1",
              "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{index}", "threshold": "2" }},
              "options": {{ "verifyIntent": false }} }}"#,

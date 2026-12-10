@@ -53,7 +53,7 @@ export interface InterfaceDocument {
 }
 
 /// What places an amount's decimal point: a mint's decimals, or a `u8` input that holds them, for a
-/// mint that the intent creates. From spec 1.14 `mint` can be an address, such as SOL's, in place of
+/// mint that the intent creates. `mint` can be an address, such as SOL's, in place of
 /// a reference.
 export type AmountDisplay = { mint: string } | { decimals: string };
 
@@ -85,12 +85,12 @@ export interface InterfaceInput {
   default?: BoundValue;
   /// The client makes a fresh key for this signer.
   new?: true;
-  /// From spec 1.14, the order in which a client ranks routes by the value that each route's quote
+  /// The order in which a client ranks routes by the value that each route's quote
   /// gives this input. An interface ranks one input at most.
   rank?: "higher" | "lower";
 }
 
-/// From spec 1.14, an input that the implementation declares itself, such as an Orca swap's `pool`.
+/// An input that the implementation declares itself, such as an Orca swap's `pool`.
 /// It is optional, and the implementation's message prints it. A client fills it `from` a read
 /// that the implementation binds, and a person can state another value. An intent names it in
 /// `inputs` beside the interface's inputs.
@@ -102,7 +102,7 @@ export interface ImplementationInput {
   from?: string;
 }
 
-/// From spec 1.14, a read binding that also binds inputs of the read implementation. A binding of
+/// A read binding that also binds inputs of the read implementation. A binding of
 /// a read that the interface does not declare, such as `route`, binds the read interface's inputs
 /// too.
 export interface ReadBinding {
@@ -115,12 +115,11 @@ export function boundImplementation(binding: string | ReadBinding): string {
   return typeof binding === "string" ? binding : binding.implementation;
 }
 
-/// A postcondition: one check, such as `{ "outflow": { "from", "mint", "max" } }`. A document before
-/// spec 1.8 also holds a `message`, which no reader prints.
-export type PostCondition = Record<string, unknown> & { message?: string };
+/// A postcondition: one check, such as `{ "outflow": { "from", "mint", "max" } }`.
+export type PostCondition = Record<string, unknown>;
 
-/// An output, and from spec 1.8 the kind of label that a client keeps for its address, such as
-/// `multisig`. From spec 1.10 an `intent` output can name the read outputs that give its witness
+/// An output, and the kind of label that a client keeps for its address, such as
+/// `multisig`. An `intent` output can name the read outputs that give its witness
 /// and the witness's rent payer, which the service fills.
 export interface InterfaceOutput {
   name: string;
@@ -144,7 +143,7 @@ export interface InterfaceDefinition {
   /// Words that find the interface besides its verb, such as `earn` for `vault.deposit`.
   keywords?: string[];
   postConditions: PostCondition[];
-  /// From spec 1.3, the accounting values that a landed transaction reports, such as the shares
+  /// The accounting values that a landed transaction reports, such as the shares
   /// that a deposit minted.
   landedOutputs?: InterfaceOutput[];
 }
@@ -157,13 +156,9 @@ export type AppliesCheck = { message?: string } & (
   | { value: string; equals: string }
   | { value: string; notEquals: string }
   | { value: string; atLeast: string }
-  | { value: string; atMost: string }
   | { account: string; owner: string; discriminator?: string }
   | { account: string; owner: string; extension: string }
   | { account: string; owner: string; withoutExtension: string }
-  /// From spec 1.14: at the byte `offset`, a decimal string, the account holds a set `COption` whose
-  /// address is the input that `optionEquals` names.
-  | { account: string; owner: string; offset: string; optionEquals: string }
 );
 
 /// An implementation as `intents/definitions` writes it, with the fields that the playground reads.
@@ -180,19 +175,19 @@ export interface ImplementationDefinition {
     returns?: "instructions" | "transaction" | "outputs";
   };
   /// The read implementation that serves each read of the interface, by the read's name, such as
-  /// `{ quote: "chewing.glass/token2022.create.quote@^1" }` (`DESIGN.md`, 4.21). From spec 1.14 a
+  /// `{ quote: "chewing.glass/token2022.create.quote@^1" }` (`DESIGN.md`, 4.21). A
   /// binding can be an object that binds inputs.
   reads?: Record<string, string | ReadBinding>;
-  /// From spec 1.14, the implementation's own inputs.
+  /// The implementation's own inputs.
   inputs?: ImplementationInput[];
   /// What the signer reads. A request's message says who settles it, by when, and how to cancel it.
   message: string;
   /// What the implementation promises beyond the interface's guarantees.
   postConditions?: PostCondition[];
-  /// From spec 1.9, the accounts of other programs' instructions where a payer may stand, because
+  /// The accounts of other programs' instructions where a payer may stand, because
   /// the instruction creates an account with that payer's lamports (`DESIGN.md`, 4.5).
   funderSlots?: FunderSlot[];
-  /// From spec 1.9, the kinds of accounts whose authority keys rule 3 keeps.
+  /// The kinds of accounts whose authority keys rule 3 keeps.
   accountKinds?: AccountKind[];
 }
 
@@ -447,7 +442,17 @@ export type Next =
       message: string;
       checkAfter: string;
     }
-  | { kind: "done"; message: string };
+  | {
+      kind: "done";
+      message: string;
+      /// The flow's outcome, such as `fulfilled`, or `null` when the request names no outcome.
+      outcome: string | null;
+      /// The outcome's landed outputs, by name. An amount is a `ReadAmount`.
+      outputs: Record<string, unknown>;
+      /// The transaction that emitted the outcome's event, and its slot.
+      signature?: string;
+      slot?: string;
+    };
 
 /// Every call of the loop answers the same shape. The caller keeps `progress` and sends it back
 /// unchanged.
@@ -1005,10 +1010,7 @@ export function interfaceForm(definition: InterfaceDefinition): InterfaceDocumen
 /// A check and its arguments, such as `outflow from {inputs.from}, mint {inputs.mint}, max
 /// {inputs.amount}`.
 export function checkText(condition: PostCondition): string {
-  const [kind, body] = Object.entries(condition).find(([key]) => key !== "message") ?? [
-    "check",
-    {},
-  ];
+  const [kind, body] = Object.entries(condition)[0] ?? ["check", {}];
   const args =
     body !== null && typeof body === "object" && !Array.isArray(body)
       ? Object.entries(body).map(([name, value]) => `${name} ${String(value)}`)

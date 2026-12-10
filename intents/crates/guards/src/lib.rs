@@ -43,7 +43,7 @@ use alloc::vec::Vec;
 use sdp_intents_engine::EngineError;
 use sdp_intents_spec::{AccountRole, Address};
 
-pub use controlled::{declared_authorities_hold, sol_controllers, KeptAuthorities};
+pub use controlled::{declared_authorities_hold, sol_controllers};
 pub use guard::Guard;
 pub use guards::GuardedAccount;
 pub use lamports::sol_held;

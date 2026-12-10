@@ -9,10 +9,10 @@
 //! | `{ "len": "{inputs.name}" }` | A string's length |
 //! | `{ "rent": { "bytes": e, "sysvar": "{accounts.rent}" } }` | A rent-exempt minimum |
 //! | `{ "add": [e, …] }`, `{ "mul": [e, …] }` | A sum or a product, left to right |
-//! | `{ "and": [e, …] }`, `{ "or": [e, …] }` | `1` or `0`, left to right (spec 1.12) |
-//! | `{ "sub" \| "div" \| "min" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
+//! | `{ "and": [e, …] }`, `{ "or": [e, …] }` | `1` or `0`, left to right |
+//! | `{ "sub" \| "div" \| "equals": [a, b] }`, `{ "mulDiv": [a, b, c] }` | One operation |
 //! | `{ "select": [condition, then, otherwise] }` | `then` when the condition is not zero |
-//! | `{ "ensure": [condition, value] }` | `value` when the condition is not zero, else the read fails (spec 1.12) |
+//! | `{ "ensure": [condition, value] }` | `value` when the condition is not zero, else the read fails |
 //!
 //! A literal of 32 to 44 characters is an address, also when every character is a digit, such as
 //! the System program. A shorter literal is a decimal integer.
@@ -67,11 +67,6 @@ fn expression_literal(text: &str, pointer: &str) -> Result<ExpressionLiteral, Di
 }
 
 impl Build<'_, '_> {
-    /// Whether a node needs spec 1.12.
-    pub(super) fn ensures(&self) -> bool {
-        self.compute_nodes.iter().any(|entry| entry.node().is_ok_and(|node| node.needs_ensure_minor()))
-    }
-
     /// The node of one computed output.
     pub(super) fn read_expression(&mut self, node: &Node<'_>) -> Option<u8> {
         if let Some(text) = node.value.as_str() {
@@ -118,7 +113,6 @@ impl Build<'_, '_> {
             "or" => self.chain(operand, BinaryOp::Or, pointer),
             "sub" => self.operation(operand, 2, binary(BinaryOp::Sub), pointer),
             "div" => self.operation(operand, 2, binary(BinaryOp::Div), pointer),
-            "min" => self.operation(operand, 2, binary(BinaryOp::Min), pointer),
             "equals" => self.operation(operand, 2, binary(BinaryOp::Equals), pointer),
             "mulDiv" => self.operation(
                 operand,
@@ -152,7 +146,7 @@ impl Build<'_, '_> {
             other => {
                 self.sink.push(
                     Diagnostic::new(Code::InvalidValue, pointer, format!("`{other}` is not an operation")).help(
-                        "the operations are u8 to u128, address, len, rent, add, sub, mul, div, mulDiv, min, \
+                        "the operations are u8 to u128, address, len, rent, add, sub, mul, div, mulDiv, \
                              equals, and, or, select and ensure",
                     ),
                 );

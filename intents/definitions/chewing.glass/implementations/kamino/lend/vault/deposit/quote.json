@@ -1,12 +1,12 @@
 {
-  "spec": "sdp-intents@1.12",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/kamino.lend.vault.deposit.quote",
   "version": "1.1.2",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d",
   "implements": "chewing.glass/vault.deposit.quote@^1",
   "annotations": {
-    "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, total_available_amount u64 at 224, borrowed_amount_sf u128 at 232, accumulated protocol, referrer and pending referrer fees u128 at 344, 360 and 376, collateral mint_total_supply u64 at 2592. Each _sf field is scaled by 2^60. The liquidity is the kamino builder's total_liquidity.",
+    "layout": "klend-interface 0.6.0 Reserve: liquidity mint_pubkey at 128, total_available_amount u64 at 224, borrowed_amount_sf u128 at 232, accumulated protocol, referrer and pending referrer fees u128 at 344, 360 and 376, collateral mint_pubkey at 2560, collateral mint_total_supply u64 at 2592. Each _sf field is scaled by 2^60. The liquidity is the kamino builder's total_liquidity.",
     "asset": "SOL as the System program reads as wrapped SOL. The quote fails unless the asset is the reserve's liquidity mint."
   },
   "applies": [
@@ -137,6 +137,13 @@
             ]
           }
         ]
+      },
+      "shareMint": {
+        "address": {
+          "account": "{accounts.reserve}",
+          "owner": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+          "offset": "2560"
+        }
       }
     }
   }

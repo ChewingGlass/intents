@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.transfer",
   "version": "1.1.0",
@@ -30,5 +30,8 @@
   "postConditions": [
     { "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.from}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "0.001", "mint": "SOL", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Send 0.001 SOL to 9WzD…AWWM"}
   ]
 }

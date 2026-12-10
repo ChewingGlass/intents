@@ -82,7 +82,7 @@ mod tests {
 
     fn intent() -> String {
         format!(
-            r#"{{"spec":"sdp-intents@1.1","kind":"intent","interface":"chewing.glass/token.transfer@^1","implementation":"chewing.glass/privacyRings.token.transfer@^1","inputs":{{"from":"7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU","to":"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM","mint":"{USDC}","amount":"123456789","memo":null}}}}"#
+            r#"{{"spec":"sdp-intents@2","kind":"intent","interface":"chewing.glass/token.transfer@^1","implementation":"chewing.glass/privacyRings.token.transfer@^1","inputs":{{"from":"7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU","to":"9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM","mint":"{USDC}","amount":"123456789","memo":null}}}}"#
         )
     }
 

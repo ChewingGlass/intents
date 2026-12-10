@@ -6,7 +6,7 @@
 //
 // POST /jupiter answers a remote call. POST /mode with { "malicious": true } makes each answer
 // also approve a delegate on the owner's input token account, so that the planner refuses the plan
-// for its `noAuthorityChange` postcondition. The playground uses that switch.
+// by rule 3, which keeps the authorities of each signer. The playground uses that switch.
 //
 // The process also serves POST /kamino/vaults, the remote read of `kamino.vault.list` (kamino-vaults.mjs).
 

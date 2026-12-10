@@ -1,4 +1,4 @@
-//! The witness of each intent output that a request leaves out (`DESIGN.md`, 4.21). From spec 1.10 an
+//! The witness of each intent output that a request leaves out (`DESIGN.md`, 4.21). An
 //! interface names the read whose `intent` output is an output's witness, and the read's address
 //! output that pays the witness's rent. The service runs that read with the implementation's read
 //! binding, so a vote needs no witness from its caller.

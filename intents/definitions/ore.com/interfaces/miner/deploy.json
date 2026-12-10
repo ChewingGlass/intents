@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "ore.com/miner.deploy",
   "version": "1.2.0",
@@ -11,16 +11,17 @@
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } },
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } } },
     { "name": "squares", "type": { "array": "u8" } },
-    { "name": "maxSpend", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } } }
+    { "name": "maxSpend", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } } }
   ],
-  "outputs": [
-    { "name": "sol", "type": "mint" }
-  ],
-  "display": "Deploy {inputs.amount} {outputs.sol} on each of ORE squares {inputs.squares}, spending at most {inputs.maxSpend} {outputs.sol}",
+  "outputs": [],
+  "display": "Deploy {inputs.amount} SOL on each of ORE squares {inputs.squares}, spending at most {inputs.maxSpend} SOL",
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxSpend}" } },
+    { "outflow": { "from": "{inputs.owner}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxSpend}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "0.01", "squares": ["3", "7"], "maxSpend": "0.02"}, "sentence": "Deploy 0.01 SOL on each of ORE squares 3, 7, spending at most 0.02 SOL"}
   ]
 }

@@ -28,7 +28,7 @@ use outcomes::{in_flight, position, record_signatures};
 use planning::{co_signed, plan_intent, plan_target, signed_text};
 #[cfg(test)]
 use response::iso_time;
-use response::{answer, build, check_after, done, landing_wait, now_seconds, sign, sign_step, text_step, wait};
+use response::{answer, build, check_after, done, landing_wait, now_seconds, sign, sign_step, text_step};
 #[cfg(test)]
 use versions::check_step_tiers;
 use versions::{deprecation_warnings, pins, steps};
@@ -44,11 +44,9 @@ struct Advance {
 }
 
 /// A shielded spend that the caller's wallet built: its pool instructions, which the planner checks
-/// as a remote recipe's, and the accounts that the pool creates for its nullifiers. The caller can
-/// lie only about its own flow: false nullifier accounts make a `spent` condition wrong for it.
+/// as a remote recipe's.
 struct Built {
     answer: RemoteAnswer,
-    nullifier_accounts: Vec<String>,
 }
 
 /// The names of the request's steps, the position of the first step that is not done, and the last

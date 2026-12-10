@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "ore.com/stake.withdraw",
   "version": "1.1.0",
@@ -11,13 +11,15 @@
   },
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
-    { "name": "mint", "type": "mint" },
-    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
+    { "name": "amount", "type": "u64", "display": { "amount": { "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp" } } }
   ],
   "outputs": [],
-  "display": "Unstake {inputs.amount} {inputs.mint} from ORE staking",
+  "display": "Withdraw from ORE staking {inputs.amount} ORE",
   "postConditions": [
-    { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } },
+    { "inflow": { "to": "{inputs.owner}", "mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "min": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "1"}, "sentence": "Withdraw from ORE staking 1 ORE"}
   ]
 }

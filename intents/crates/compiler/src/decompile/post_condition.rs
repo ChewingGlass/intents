@@ -4,19 +4,13 @@ use sdp_intents_spec::wire::{PostConditionV1, ValueRefV1};
 use sdp_intents_spec::{CheckKind, SpecError, ValueRef};
 use serde_json::{Map, Value};
 
-use super::json::sparse_object;
+use super::json::object;
 use super::names::Names;
 use super::DecompileError;
 use crate::encoding::base58;
 use crate::post_condition::{Check, Slot, CHECKS};
 
-/// `message` is the compiled template that `condition.message` names, which only a document before
-/// spec 1.8 holds.
-pub(super) fn post_condition(
-    condition: &PostConditionV1,
-    message: Option<sdp_intents_spec::Template<'_>>,
-    names: &Names<'_>,
-) -> Result<Value, DecompileError> {
+pub(super) fn post_condition(condition: &PostConditionV1, names: &Names<'_>) -> Result<Value, DecompileError> {
     let kind = CheckKind::try_from(condition.check)?;
     let form = CHECKS.iter().find(|form| form.kind == kind).ok_or(SpecError::BadCode)?;
 
@@ -25,17 +19,13 @@ pub(super) fn post_condition(
         CheckKind::Outflow
         | CheckKind::Inflow
         | CheckKind::NoOtherOutflows
-        | CheckKind::NoAuthorityChange
         | CheckKind::Delegates
         | CheckKind::NoDelegate
         | CheckKind::NoOutflow
-        | CheckKind::Closes
-        | CheckKind::SetsAuthority => arguments(condition, form, names)?,
+        | CheckKind::Closes => arguments(condition, form, names)?,
     };
 
-    let message = message.map(|message| names.template(message).map(Value::from)).transpose()?;
-
-    Ok(sparse_object([(form.key, Some(body)), ("message", message)]))
+    Ok(object([(form.key, body)]))
 }
 
 fn arguments(condition: &PostConditionV1, form: &Check, names: &Names<'_>) -> Result<Value, DecompileError> {
@@ -50,7 +40,7 @@ fn arguments(condition: &PostConditionV1, form: &Check, names: &Names<'_>) -> Re
         .args
         .iter()
         .map(|arg| {
-            let value = names.reference(ValueRef::try_from(argument(arg.slot)?)?)?;
+            let value = names.value(ValueRef::try_from(argument(arg.slot)?)?)?;
 
             Ok((arg.key.to_owned(), Value::from(value)))
         })

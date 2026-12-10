@@ -131,8 +131,6 @@ fn bound_value(interface: &Interface<'_>, value: ValueRef, names: &Names<'_>) ->
         | ValueSource::Account
         | ValueSource::Address
         | ValueSource::Bumps
-        | ValueSource::StepOutput
-        | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::ImplementationInput

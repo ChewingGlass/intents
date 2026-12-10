@@ -162,7 +162,7 @@ mod tests {
     use crate::test_support::{full_catalog, SOLANA_ORG};
 
     const TRANSFER: &str = r#"{
-        "spec": "sdp-intents@1.0",
+        "spec": "sdp-intents@2",
         "kind": "intent",
         "interface": "chewing.glass/token.transfer@^1",
         "implementation": "chewing.glass/splToken.transfer@^1",
@@ -199,7 +199,7 @@ mod tests {
         assert_eq!(value["options"], serde_json::json!({ "assertions": false }));
 
         let mut again = value;
-        again["spec"] = Value::from("sdp-intents@1.0");
+        again["spec"] = Value::from("sdp-intents@2");
         again["kind"] = Value::from("intent");
         let catalog = full_catalog();
 

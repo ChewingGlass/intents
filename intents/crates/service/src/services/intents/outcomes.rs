@@ -1,8 +1,6 @@
 use super::{
     check_after,
-    conditions::Bound,
-    events,
-    flow::{Bindings, Steps, Which},
+    flow::Steps,
     landing_wait,
     progress::{Progress, StepRecord},
     receipt, Flight, MatchedTransaction, Outcomes,
@@ -34,56 +32,9 @@ pub(super) fn record_signatures(progress: &mut Progress, names: &[String], signa
         .for_each(|planned| planned.signatures = signatures.clone());
 }
 
-/// The last step that is done, scanning from the end, so that a condition can turn false again,
-/// such as a balance that a later step spends.
-pub(super) async fn position(
-    service: &Service,
-    steps: &Steps,
-    progress: &Progress,
-    outcomes: &Outcomes,
-) -> Result<Option<usize>, ServiceError> {
-    let names = steps.names();
-
-    for position in (0..names.len()).rev() {
-        if step_done(service, steps, progress, position, outcomes).await? {
-            return Ok(Some(position));
-        }
-    }
-
-    Ok(None)
-}
-
-/// A step is done when its planned transaction landed, or when its `done` condition holds. Any spend
-/// of the notes creates their nullifier accounts, so a `spent` condition alone does not prove that
-/// this step landed.
-pub(super) async fn step_done(
-    service: &Service,
-    steps: &Steps,
-    progress: &Progress,
-    position: usize,
-    outcomes: &Outcomes,
-) -> Result<bool, ServiceError> {
-    let landed = steps.names().get(position).and_then(|name| outcomes.of(name)) == Some(true);
-
-    if landed {
-        return Ok(true);
-    }
-
-    let bound = match steps.condition(position, Which::Done) {
-        Some(done) if !done.contains_key("spent") => Bound::new(done, &Bindings { progress })?,
-        _ => return Ok(false),
-    };
-
-    match steps {
-        Steps::Flow(flow) if bound.kind == "event" => {
-            let key = format!("{}.done", steps.names().get(position).copied().unwrap_or_default());
-
-            let found = events::search(service, flow, &bound, progress, outcomes.latest(), &key).await?;
-
-            Ok(matches!(found, events::Search::Found(_)))
-        }
-        Steps::Single | Steps::Flow(_) => bound.holds(service).await,
-    }
+/// The last step whose planned transaction landed, scanning from the end.
+pub(super) fn position(steps: &Steps, outcomes: &Outcomes) -> Option<usize> {
+    steps.names().iter().rposition(|name| outcomes.of(name) == Some(true))
 }
 
 /// Confirmed transactions that match their planned operations.
@@ -196,9 +147,7 @@ pub(super) async fn in_flight(
 
     let live = service.chain.block_height().await? <= expires.block_height;
 
-    // Only the cluster's record of the signature proves that an expired step did not land. A `done`
-    // condition that does not hold proves nothing: an indexer can lag, and a forester closes the
-    // nullifier accounts.
+    // Only the cluster's record of the signature proves that an expired step did not land.
     match (live, planned.signatures.is_empty()) {
         (true, true) => Ok(Flight::Pending(planned.step.clone())),
         (true, false) => Ok(Flight::Landing(landing_wait(name, planned, expires))),

@@ -1,14 +1,10 @@
-use super::wire::{
-    InputKindV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1,
-    LandedOutputV1, OutputV1,
-};
+use super::wire::{InputKindV1, InputV1, InterfaceDocV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1};
 use crate::document::{DocumentView, FixedPart};
 use crate::name::{DocumentName, NameHasher};
-use crate::region::Region;
 use crate::template::{Template, TemplateScope};
 use crate::{
-    Address, BaseType, DocumentHeaderV1, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError,
-    TableRefV1, ValueRef, ValueRefV1, ValueSource, LANDED_MINOR, SUGGESTIONS_MINOR,
+    Address, BaseType, DocumentIdV1, DocumentKind, LiteralV1, PoolRefV1, PostConditionV1, SpecError, TableRefV1,
+    ValueRef, ValueRefV1, ValueSource,
 };
 
 /// What places the decimal point of an `amount` display: the decimals of a `mint` value, or a `u8`
@@ -29,10 +25,6 @@ pub struct Interface<'a> {
 
 impl FixedPart for InterfaceDocV1 {
     const KIND: DocumentKind = DocumentKind::Interface;
-
-    fn header(&self) -> &DocumentHeaderV1 {
-        &self.header
-    }
 
     fn pool(&self) -> PoolRefV1 {
         self.pool
@@ -55,45 +47,15 @@ impl<'a> Interface<'a> {
         Ok(Self { document: DocumentView::parse(bytes)? })
     }
 
-    /// The fields of later minor versions: the output displays (spec 1.1).
-    pub(super) fn extension(&self) -> &'a [u8] {
-        self.document.extension()
-    }
-
-    pub(crate) fn extension_fields(&self) -> Result<Option<&'a InterfaceExtensionV1>, SpecError> {
-        match self.extension() {
-            [] => Ok(None),
-            extension => Region::new(extension).fixed(0).map(Some),
-        }
-    }
-
-    /// The landed outputs' fixed part, after the output displays (spec 1.3).
-    pub(crate) fn landed_fields(&self) -> Result<Option<&'a InterfaceLandedV1>, SpecError> {
-        if self.fixed().header.spec_minor < LANDED_MINOR {
-            return Ok(None);
-        }
-
-        Region::new(self.extension()).fixed(core::mem::size_of::<InterfaceExtensionV1>()).map(Some)
-    }
-
-    /// The suggestions' fixed part, after the landed outputs (spec 1.4).
-    pub fn suggestions(&self) -> Result<Option<&'a InterfaceSuggestionsV1>, SpecError> {
-        if self.fixed().header.spec_minor < SUGGESTIONS_MINOR {
-            return Ok(None);
-        }
-
-        let offset =
-            core::mem::size_of::<InterfaceExtensionV1>().saturating_add(core::mem::size_of::<InterfaceLandedV1>());
-
-        Region::new(self.extension()).fixed(offset).map(Some)
+    /// The labels list that suggests values for the inputs. Its owner is zero when the interface
+    /// names none.
+    pub fn suggestions(&self) -> &'a InterfaceSuggestionsV1 {
+        &self.fixed().suggestions
     }
 
     /// The kind of the suggestions for each input that names one.
     pub fn input_kinds(&self) -> Result<&'a [InputKindV1], SpecError> {
-        match self.suggestions()? {
-            Some(suggestions) => self.table(suggestions.input_kinds),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().suggestions.input_kinds)
     }
 
     /// The kind of the suggestions for input `input`, such as `mint`.
@@ -103,36 +65,25 @@ impl<'a> Interface<'a> {
         core::str::from_utf8(self.text(entry.kind)?).map(Some).map_err(|_| SpecError::BadCode)
     }
 
-    /// The spec minor version that the document states.
-    pub fn spec_minor(&self) -> u8 {
-        self.fixed().header.spec_minor
-    }
-
-    /// The label kind of output `output`, such as `multisig`, from spec 1.8.
+    /// The label kind of output `output`, such as `multisig`.
     pub fn output_kind(&self, output: u8) -> Result<Option<&'a str>, SpecError> {
         self.input_kind(output | super::wire::OUTPUT_KIND)
     }
 
-    /// The values that the intent reports after it lands, or none before spec 1.3.
+    /// The values that the intent reports after it lands.
     pub fn landed_outputs(&self) -> Result<&'a [LandedOutputV1], SpecError> {
-        match self.landed_fields()? {
-            Some(landed) => self.table(landed.landed_outputs),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().landed_outputs)
     }
 
     /// The mint of output `index`'s `amount` display, or source `None` when it has none.
     pub fn output_amount_mint(&self, index: u8) -> Result<ValueRef, SpecError> {
-        let Some(extension) = self.extension_fields()? else {
-            return Ok(ValueRef { source: ValueSource::None, index: 0 });
-        };
-        let mints: &[ValueRefV1] = self.table(extension.output_amount_mints)?;
+        let mints: &[ValueRefV1] = self.table(self.fixed().output_amount_mints)?;
 
         ValueRef::try_from(*mints.get(usize::from(index)).ok_or(SpecError::BadIndex)?)
     }
 
-    /// The unit of an `amount` display, by the type of the input or output that it names. From spec
-    /// 1.14 a display can name a mint by its address, such as SOL's.
+    /// The unit of an `amount` display, by the type of the input or output that it names. A display
+    /// can name a mint by its address, such as SOL's.
     pub fn amount_unit(&self, display: ValueRef) -> Result<AmountUnit, SpecError> {
         let named_type = match display.source {
             ValueSource::None => return Ok(AmountUnit::None),
@@ -147,8 +98,6 @@ impl<'a> Interface<'a> {
             | ValueSource::Account
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -188,11 +137,6 @@ impl<'a> Interface<'a> {
     /// The template for people, such as `Send {i3} {i2} to {i1}`.
     pub fn display(&self) -> Result<Template<'a>, SpecError> {
         Ok(Template::unchecked(self.text(self.fixed().display)?, TemplateScope::VALUES))
-    }
-
-    /// The message of a postcondition of this interface.
-    pub fn post_condition_message(&self, condition: &PostConditionV1) -> Result<Template<'a>, SpecError> {
-        Ok(Template::unchecked(self.text(condition.message)?, TemplateScope::VALUES))
     }
 
     /// Whether the provider settles the operation after the transaction.

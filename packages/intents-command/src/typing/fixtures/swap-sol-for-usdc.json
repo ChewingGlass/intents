@@ -373,7 +373,7 @@
   },
   "document {\"id\":\"chewing.glass/orca.whirlpools.swap.fromSol\",\"version\":\"1.0.5\"}": {
     "answer": {
-      "spec": "sdp-intents@1.8",
+      "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/orca.whirlpools.swap.fromSol",
       "version": "1.0.5",

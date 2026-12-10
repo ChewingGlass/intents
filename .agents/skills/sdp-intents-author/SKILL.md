@@ -107,6 +107,15 @@ to copy. A new builder:
 - The interface's `display` reads as an active command: a verb, then its inputs, such as
   `Deposit {inputs.amount} {inputs.asset} into {inputs.vault}`. Wallets build their typed command
   line from it, so do not start with a placeholder or write it as a description.
+- No two actions of any organization share a verb and a number of typed inputs. The parse skips a
+  filler word that the person leaves out, and the words after the last input are not part of the
+  command, so `Claim {inputs.amount} {inputs.mint} of mining rewards` and `... of staking yield`
+  read one command. A filler word between inputs does not start the words of an option, a bound or
+  a lookup, such as `and mint` beside `mintRent`. `lint` refuses both (`ambiguousVerb`,
+  `fillerCollision`).
+- No display or message holds a raw address, an input key such as `minOut`, or doubled
+  punctuation (`rawText`). Name a fixed address by an input or an account, so the wallet writes its
+  label.
 - Displays and messages are stored onchain, and messages are signed, so write them
   without articles or filler: `create token {inputs.name}`, not `create the token {inputs.name}`.
   Keep every amount, address, authority and bound.
@@ -118,6 +127,17 @@ to copy. A new builder:
   Write its implementation as a static read with computed outputs (DESIGN.md 4.20, 4.21). Each
   action implementation binds its quote in `"reads": { "quote": "<org>/<impl>.quote@^1" }`. An input
   that the person picks from a list states a `labelKind`. `lint` refuses an input with no place.
+- A bound that a quote fills has an amount display, and one bound of the interface states `rank`:
+  `"higher"` on a minimum, `"lower"` on a maximum. A client orders the routes by it. When the
+  routes never compete, because the vault or the pool picks the one implementation, the interface
+  states `"unranked": "<why>"` instead (`unrankedBound`). A bound whose mint the intent creates,
+  such as a new coin, cannot name a unit before the plan. When the protocol fixes its decimals, the
+  interface states `"baseUnits": { "<input>": "<why>" }`, and the bound stays in base units
+  (`unresolvedUnit`).
+- An argument that only one venue takes, such as an Orca pool, is an input of the implementation,
+  not of the interface (spec 1.14, DESIGN.md 4.21, "Implementation inputs"). It is optional and
+  filled `from` a read that the implementation binds, such as `route`, so the person never types
+  it. An interface input is for a value that every implementation reads.
 - The message prints every input that can change what the transaction does, unless a
   postcondition names it, `applies` pins it or requires it absent, it is a signer or a `new` key,
   or the interface states `"affects": false` on it. `lint` refuses an input that the message
@@ -126,16 +146,22 @@ to copy. A new builder:
   `deposit {inputs.amount} of {inputs.asset} into Kamino {inputs.vault}`.
 - Each postcondition bounds a value that the operation moves. A token flow names its owner and
   its mint. A postcondition states no `message`: the spec words each guarantee from its check
-  (DESIGN.md 4.1, "Guarantees"), and the compiler refuses one from spec 1.8. Each argument of a postcondition, and each mint of an amount display, is a reference.
-  For native SOL, use a mint input with an `applies` hint that it `equals` the System program, or
-  an output that the recipe sets.
+  (DESIGN.md 4.1, "Guarantees"), and the compiler refuses one from spec 1.8. Each argument of a postcondition is a reference, except a `mint`, which can be an address.
+  An amount whose unit is always one mint, such as SOL, names that mint by address in its display:
+  `"display": { "amount": { "mint": "11111111111111111111111111111111" } }`. Its postconditions
+  name the same address, and no output of an implementation binds it. An amount
+  whose token the person picks takes the mint input. Never take a unit from an output that only
+  the recipe sets: the wallet cannot name the unit before it plans (`unresolvedUnit`). An output
+  that a read reports, such as `liquidMint` of a stake quote, is a unit the wallet knows.
 - Write no placeholder, except the `"builder"` annotation that names a builder address before
   its deploy. `lint` must pass before you report.
 - An `applies` hint narrows the implementation to the vaults, mints, or markets that it serves.
   When a sibling implementation serves native SOL with `equals`, give the general one `notEquals`
   on the same input, so a request matches one implementation. A hard limit of the program, such as
-  the stake program's minimum delegation, is an `atLeast` or `atMost` hint in base units with a
-  `message` that a person reads on that input: `the stake program delegates at least 1 SOL`.
+  the stake program's minimum delegation, is an `atLeast` or `atMost` hint in base units.
+- Every `applies` check has a `message` that a person reads on its input, and that says what to
+  change: `the stake program delegates at least 1 SOL`, `no Orca pool trades these two tokens`.
+  Without one, the wallet shows the check itself (`appliesWithoutMessage`).
 - An output that a client keeps, such as a new multisig, states its `labelKind`.
 - Declare a `funderSlots` entry for each instruction of another program that takes the rent payer
   to fund a new account, such as Squads' `proposal_create` at account 3. A System or ATA create
@@ -148,14 +174,36 @@ to copy. A new builder:
   `earn` and `yield` for `vault.deposit`. Leave out protocol names, because a client finds those
   from the implementations.
   An operation on a program with one instance, such as one board or one pool, needs none.
+- Each interface that a person types has `examples`: the value that a person types for each input
+  that the display places, each stated input and each bound, a value for each output that the
+  display places, and the sentence that the display renders with them. A value is what a person
+  types: `0.001` for an amount, `SOL` for a mint, a list's label, or an address. The sentence
+  writes an address in its short form and joins a list with `, `. `implementation` names the
+  implementation that the walk answers with, the first approved one when it is left out:
+
+  ```json
+  "examples": [{ "inputs": { "amount": "10", "asset": "USDC", "vault": "Kamino Lend USDC", "minShares": "9.5" },
+                 "outputs": { "shareMint": "Kamino USDC shares" },
+                 "sentence": "Deposit 10 USDC into Kamino Lend USDC" }]
+  ```
+
+  `examples`, `unranked` and `baseUnits` are not part of the document, so adding them needs no new
+  version.
 
 ## 6. Prove each draft
 
 Run each command on its own, from `intents/`. The `just` recipes are in `intents/justfile`. Run
 their commands directly when `just` is not installed.
 
-1. `cargo run -q -p sdp-intents-cli -- lint`.
-2. Get a surfnet that forks mainnet, with the registry:
+1. `cargo run -q -p sdp-intents-cli -- lint`. It blocks every UX finding of a new document or a new
+   version. Never add an entry to `definitions/ux-baseline.json`: it holds only documents that
+   the registry published before the UX rules.
+2. `pnpm --dir ../packages/intents-command exec vitest run src/typing/examples.test.ts`. It types
+   the command of each example key by key, offline, and fails on a dead end, a premature or raw
+   problem line, a value in the wrong slot, a command that reads as another action, or a command
+   that does not plan. Fix the definition, not the example. A finding that only a change of the
+   command package fixes goes in the report.
+3. Get a surfnet that forks mainnet, with the registry:
    - A new one: `just surfnet`, then `node programs/tools/deploy-surfnet.mjs` and
      `node e2e/playground.mjs`. These reset the registry.
    - One that runs already, which other people may use: run `sdp-intents plan --rpc … --keypair …` and check
@@ -163,19 +211,19 @@ their commands directly when `just` is not installed.
      the whole tree. Then `sdp-intents apply --rpc … --keypair target/playground/wallets/authority.json`.
      That key is the registry admin, which creates an organization while the registry is gated.
      Place a new builder with the `surfnet_writeProgram` cheatcode.
-3. For each implementation, `sdp-intents prepare <request> --rpc http://127.0.0.1:8899`, then
+4. For each implementation, `sdp-intents prepare <request> --rpc http://127.0.0.1:8899`, then
    `sdp-intents send <plan> --rpc … --keypair …` with a funded test key. `send` verifies the
    message first. A request:
 
    ```json
-   { "spec": "sdp-intents@1.0", "kind": "plan", "payers": { "fee": "<payer>" },
+   { "spec": "sdp-intents@2", "kind": "plan", "payers": { "fee": "<payer>" },
      "intents": [{ "interface": "<id>@^1", "implementation": "<id>@^1", "inputs": { "amount": "1000" } }] }
    ```
 
    A `u64` is a string, and a list is a JSON array. Use a fee payer that is not the owner, so the
    owner's balances show only the operation.
-4. Read the balances after each send, and compare them with the message.
-5. Show the refusals. A bad input fails at `prepare`, in the builder or the simulation. To see the
+5. Read the balances after each send, and compare them with the message.
+6. Show the refusals. A bad input fails at `prepare`, in the builder or the simulation. To see the
    chain refuse, change state with a cheatcode between `prepare` and `send`. Then `begin_intent`
    or `end_intent` refuses it.
 
@@ -201,4 +249,5 @@ guarantee that does not hold, and its log names the reason.
 - What each send moved, and each refusal that you saw.
 - The state that you set with cheatcodes.
 - Each change that the drafts need outside `intents/definitions`, such as a workspace member.
+- Each lint or walk finding that the drafts keep, and why.
 - The open questions for the protocol, such as an account that the source and the IDL disagree on.

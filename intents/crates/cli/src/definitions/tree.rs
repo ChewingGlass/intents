@@ -136,6 +136,13 @@ pub struct OrganizationFile {
     pub text: String,
 }
 
+/// `ux-baseline.json` at the root, which holds the UX findings of published documents
+/// (`crate::ux_baseline`).
+pub struct UxBaselineFile {
+    pub path: PathBuf,
+    pub text: String,
+}
+
 /// Every JSON file under the root. A stray is a JSON file at no definition's place, which lint
 /// reports so that a misplaced file never goes unchecked.
 pub struct Tree {
@@ -144,6 +151,7 @@ pub struct Tree {
     pub organizations: Vec<OrganizationFile>,
     pub labels: Vec<LabelsFile>,
     pub strays: Vec<PathBuf>,
+    pub ux_baseline: Option<UxBaselineFile>,
     /// The documents whose files do not say which one holds the settings or is the head.
     pub index_problems: Vec<IndexProblem>,
 }
@@ -154,6 +162,7 @@ impl Tree {
         let mut organizations = Vec::new();
         let mut labels = Vec::new();
         let mut strays = Vec::new();
+        let mut ux_baseline = None;
 
         for path in json_files(root)? {
             let place = path.strip_prefix(root).ok().map(Place::parse).unwrap_or(Place::Stray);
@@ -166,13 +175,22 @@ impl Tree {
                     labels.push(LabelsFile { text: read(&path)?, path, organization, name });
                 }
                 Place::Definition(position) => definitions.push(Definition { text: read(&path)?, path, position }),
+                Place::UxBaseline => ux_baseline = Some(UxBaselineFile { text: read(&path)?, path }),
                 Place::Stray => strays.push(path),
             }
         }
 
         let found = index_files(&definitions);
 
-        Ok(Self { definitions, indexes: found.files, organizations, labels, strays, index_problems: found.problems })
+        Ok(Self {
+            definitions,
+            indexes: found.files,
+            organizations,
+            labels,
+            strays,
+            ux_baseline,
+            index_problems: found.problems,
+        })
     }
 
     pub fn of_kind(&self, kind: Kind) -> impl Iterator<Item = &Definition> {
@@ -188,18 +206,22 @@ impl Tree {
     }
 }
 
+pub const UX_BASELINE: &str = "ux-baseline.json";
+
 /// What a file is, from where it sits: `<organization>/organization.json`, a labels list, or a
 /// definition.
 enum Place {
     Organization { organization: String },
     Labels { organization: String, name: String },
     Definition(Position),
+    UxBaseline,
     Stray,
 }
 
 impl Place {
     fn parse(relative: &Path) -> Self {
         match parts(relative).as_deref() {
+            Some([UX_BASELINE]) => Self::UxBaseline,
             Some([organization, "organization.json"]) => {
                 Self::Organization { organization: (*organization).to_owned() }
             }

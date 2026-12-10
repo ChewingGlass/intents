@@ -16,6 +16,7 @@ use crate::labels::LabelsList;
 use crate::output::{self, Format};
 use crate::settings::{check_references, read_index, read_organization, read_settings, TreeSettings};
 use crate::tree::{Definition, Kind, Tree};
+use crate::ux_baseline::{ux_reports, UxLevel};
 
 #[derive(clap::Args)]
 pub struct LintArgs {
@@ -29,6 +30,10 @@ pub struct LintArgs {
 
     #[arg(long, value_enum, default_value_t = Format::Human)]
     format: Format,
+
+    /// Reports the UX findings that `ux-baseline.json` holds for published documents too.
+    #[arg(long)]
+    all_ux: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,24 +53,46 @@ pub fn run(args: &LintArgs) -> Result<Outcome, String> {
     let tree = Tree::read(&args.root)?;
     let scope = Scope::new(&args.root, &args.paths)?;
 
-    let reports: Vec<FileReport<'_>> = lint(&tree).into_iter().filter(|report| scope.contains(report.path)).collect();
+    let level = if args.all_ux { UxLevel::All } else { UxLevel::Baseline };
+    let linted = lint(&tree, level);
+
+    let reports: Vec<FileReport<'_>> =
+        linted.reports.into_iter().filter(|report| scope.contains(report.path)).collect();
     let strays: Vec<&Path> = tree.strays.iter().map(PathBuf::as_path).filter(|path| scope.contains(path)).collect();
     let checked = tree.definitions.iter().filter(|definition| scope.contains(&definition.path)).count();
     let is_definition = |path: &Path| tree.definitions.iter().any(|definition| definition.path == path);
-    let failed = reports.iter().filter(|report| is_definition(report.path)).count();
+    let failed = linted.uncompiled.iter().filter(|path| is_definition(path) && scope.contains(path)).count();
 
     print!("{}", output::render(args.format, &reports, &strays));
     eprintln!("{} of {checked} definitions compiled", checked.saturating_sub(failed));
 
+    if linted.ux_held > 0 {
+        eprintln!("ux-baseline.json holds {} UX findings of published documents; --all-ux shows them", linted.ux_held);
+    }
+
     Ok(if reports.is_empty() && strays.is_empty() { Outcome::Clean } else { Outcome::Findings })
 }
 
-/// The findings of every definition, organization file, and index file of the tree.
-pub fn lint(tree: &Tree) -> Vec<FileReport<'_>> {
+/// The findings of a tree, its catalog, the files that did not compile, and how many UX findings
+/// the baseline holds.
+pub struct Linted<'t> {
+    pub reports: Vec<FileReport<'t>>,
+    pub catalog: Catalog,
+    pub uncompiled: Vec<PathBuf>,
+    pub ux_held: usize,
+}
+
+/// The findings of every definition, organization file, index file, and the UX baseline of the
+/// tree. A definition that does not compile has no UX finding.
+pub fn lint(tree: &Tree, level: UxLevel) -> Linted<'_> {
     let compiled = compile_tree(tree);
     let settings = settings_reports(tree, &compiled.catalog);
+    let uncompiled: Vec<PathBuf> = compiled.reports.iter().map(|report| report.path.to_path_buf()).collect();
+    let ux = ux_reports(tree, &uncompiled, level);
 
-    compiled.reports.into_iter().chain(settings).collect()
+    let reports = compiled.reports.into_iter().chain(settings).chain(ux.reports).collect();
+
+    Linted { reports, catalog: compiled.catalog, uncompiled, ux_held: ux.held }
 }
 
 /// A tree that passes every check of `lint`, with what a publish reads from it. Only [`check`]
@@ -107,11 +134,10 @@ impl Findings<'_> {
 }
 
 /// The tree, when `lint` reports nothing about it: no finding in a definition, an organization
-/// file, an index, or a labels list, and no file at a place that holds no definition.
+/// file, an index, a labels list, or the UX baseline, no UX finding that the baseline does not
+/// hold, and no file at a place that holds no definition.
 pub fn check(tree: &Tree) -> Result<CheckedTree, Findings<'_>> {
-    let compiled = compile_tree(tree);
-    let reports: Vec<FileReport<'_>> =
-        compiled.reports.into_iter().chain(settings_reports(tree, &compiled.catalog)).collect();
+    let Linted { reports, catalog, .. } = lint(tree, UxLevel::Baseline);
     let strays: Vec<&Path> = tree.strays.iter().map(PathBuf::as_path).collect();
 
     if !reports.is_empty() || !strays.is_empty() {
@@ -128,7 +154,7 @@ pub fn check(tree: &Tree) -> Result<CheckedTree, Findings<'_>> {
         })
         .collect::<Result<Vec<_>, _>>()?;
 
-    Ok(CheckedTree { catalog: compiled.catalog, settings, lists })
+    Ok(CheckedTree { catalog, settings, lists })
 }
 
 /// Every definition of a tree, compiled into one catalog, with the findings of the files that did
@@ -354,8 +380,25 @@ mod tests {
     const SYSTEM_TRANSFER: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/system/token/transfer.json");
 
+    /// A baseline that holds every UX finding of `definitions`, so that a test sees only the others.
+    fn held(definitions: &[Definition]) -> crate::tree::UxBaselineFile {
+        let texts: Vec<&str> = definitions.iter().map(|definition| definition.text.as_str()).collect();
+        let entries =
+            definitions.iter().zip(sdp_intents_compiler::ux_findings(&texts)).filter_map(|(definition, found)| {
+                let value: Value = serde_json::from_str(&definition.text).ok()?;
+                let key = format!("{}@{}", value.get("id")?.as_str()?, value.get("version")?.as_str()?);
+                let codes: Vec<&str> = found.iter().map(|finding| finding.code.as_str()).collect();
+
+                (!codes.is_empty()).then(|| (key, serde_json::json!(codes)))
+            });
+        let text = Value::Object(entries.collect()).to_string();
+
+        crate::tree::UxBaselineFile { path: PathBuf::from("ux-baseline.json"), text }
+    }
+
     fn tree(definitions: Vec<Definition>) -> Tree {
         Tree {
+            ux_baseline: Some(held(&definitions)),
             definitions,
             indexes: Vec::new(),
             organizations: Vec::new(),
@@ -379,7 +422,7 @@ mod tests {
             message: "two versions hold `index`".to_owned(),
         });
         assert!(compile_tree(&broken_index).reports.is_empty());
-        assert!(!lint(&broken_index).is_empty());
+        assert!(!lint(&broken_index, UxLevel::Baseline).reports.is_empty());
         assert!(check(&broken_index).is_err());
 
         let mut stray = tree(interface());
@@ -391,7 +434,7 @@ mod tests {
     fn the_definitions_in_this_repository_have_no_findings() {
         let tree = Tree::read(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../definitions")).unwrap();
 
-        assert!(lint(&tree).is_empty());
+        assert!(lint(&tree, UxLevel::Baseline).reports.is_empty());
     }
 
     #[test]
@@ -401,7 +444,7 @@ mod tests {
             Definition::at("chewing.glass/implementations/sol/transfer/9.9.9.json", SYSTEM_TRANSFER),
         ]);
 
-        let reports = lint(&tree);
+        let reports = lint(&tree, UxLevel::Baseline).reports;
         let report = &reports.first().unwrap().report;
 
         assert_eq!(reports.len(), 1);
@@ -421,7 +464,8 @@ mod tests {
             Definition::at("chewing.glass/implementations/system/token/transfer.json", SYSTEM_TRANSFER),
         ]);
 
-        let codes: Vec<Vec<Code>> = lint(&tree).iter().map(|report| report.report.codes()).collect();
+        let codes: Vec<Vec<Code>> =
+            lint(&tree, UxLevel::Baseline).reports.iter().map(|report| report.report.codes()).collect();
 
         assert_eq!(codes, [vec![Code::InvalidValue], vec![Code::InterfaceFailed]]);
     }

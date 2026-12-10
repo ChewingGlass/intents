@@ -87,8 +87,6 @@ impl<'r, C: Chain> Context<'r, C> {
             | ValueSource::Payer
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::StatedBuild => Err(EngineError::BadEncoding),
         }
     }
@@ -183,12 +181,9 @@ impl<'r, C: Chain> Context<'r, C> {
             }
             ValueSource::Bumps if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.addresses.builder_bumps())),
             ValueSource::StatedBuild if encoding == Encoding::Borsh => Ok(Bytes::borrowed(self.stated_build)),
-            ValueSource::None
-            | ValueSource::Literal
-            | ValueSource::Bumps
-            | ValueSource::StatedBuild
-            | ValueSource::StepOutput
-            | ValueSource::StepFact => Err(EngineError::BadEncoding),
+            ValueSource::None | ValueSource::Literal | ValueSource::Bumps | ValueSource::StatedBuild => {
+                Err(EngineError::BadEncoding)
+            }
         }
     }
 

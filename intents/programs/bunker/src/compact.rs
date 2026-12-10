@@ -1,6 +1,6 @@
 use alloc::vec::Vec;
 use anchor_lang::prelude::*;
-use sdp_intents_bunker_wire::{Invocation, VersionIds, VERSION_DOCUMENT_OFFSET};
+use sdp_intents_bunker_wire::{document_id, Invocation, VersionIds, VERSION_DOCUMENT_OFFSET};
 use sdp_intents_inner_intent::{discriminator, REGISTRY};
 
 use crate::BunkerError;
@@ -11,14 +11,12 @@ pub(crate) fn expand(bytes: &[u8], accounts: &[AccountView]) -> Result<Vec<u8>> 
     };
     let interface = document(interface, b"account:InterfaceV1")?;
     let implementation = document(implementation, b"account:ImplementationV1")?;
-    let ids_at = VERSION_DOCUMENT_OFFSET.checked_add(11).ok_or(BunkerError::BadData)?;
-    let ids = VersionIds {
-        interface: interface.get(ids_at..).and_then(|data| data.first_chunk::<70>()).ok_or(BunkerError::BadData)?,
-        implementation: implementation
-            .get(ids_at..)
-            .and_then(|data| data.first_chunk::<70>())
-            .ok_or(BunkerError::BadData)?,
+    let id = |version: &'_ [u8]| {
+        version.get(VERSION_DOCUMENT_OFFSET..).and_then(|document| document_id(document).ok()).copied()
     };
+    let interface_id = id(&interface).ok_or(BunkerError::BadData)?;
+    let implementation_id = id(&implementation).ok_or(BunkerError::BadData)?;
+    let ids = VersionIds { interface: &interface_id, implementation: &implementation_id };
     let addresses =
         accounts.iter().map(|account| sdp_intents_spec::Address(account.address().to_bytes())).collect::<Vec<_>>();
 

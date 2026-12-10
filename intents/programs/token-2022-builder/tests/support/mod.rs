@@ -191,7 +191,7 @@ impl Chain {
 
         format!(
             r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/token2022.transfer@^1",

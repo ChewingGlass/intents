@@ -2,7 +2,7 @@
 //! flow of steps.
 
 use sdp_intents_spec::wire::{
-    AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, RangeV1, SegmentV1, ShieldedDocV1,
+    AccountV1, DocumentRefV1, InstructionV1, OutputBindingV1, RangeV1, SegmentV1, ShieldedV1,
 };
 use sdp_intents_spec::{AddressSource, BaseType, RecipeKind, ShieldedProtocol, ValueType};
 
@@ -20,7 +20,7 @@ pub(super) struct Recipe {
     pub(super) kind: RecipeKind,
     pub(super) url: Vec<u8>,
     /// Set for a shielded recipe.
-    pub(super) shielded: Option<ShieldedDocV1>,
+    pub(super) shielded: Option<ShieldedV1>,
 }
 
 impl Build<'_, '_> {
@@ -140,7 +140,7 @@ impl Build<'_, '_> {
         let protocol = protocol?;
         let circuit = circuit.and_then(|circuit| self.read_circuit(&circuit, protocol));
         let [_, deposits, withdrawals] = entries;
-        let doc = ShieldedDocV1 {
+        let doc = ShieldedV1 {
             protocol: protocol.into(),
             deposits: self.fit(deposits, "deposits")?,
             withdrawals: self.fit(withdrawals, "withdrawals")?,

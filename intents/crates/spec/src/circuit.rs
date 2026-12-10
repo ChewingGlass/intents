@@ -1,6 +1,6 @@
 //! The circuit document (`DESIGN.md`, 4.17): what a shielded recipe's spender proves with. It pins
 //! the proving keys and the prover module by hash, and lists where to fetch them. The bytes stay off
-//! chain, because a wrong key only makes a proof that fails. Spec 1.1 adds it.
+//! chain, because a wrong key only makes a proof that fails.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -41,20 +41,8 @@ pub struct Circuit<'a> {
 impl FixedPart for CircuitDocV1 {
     const KIND: DocumentKind = DocumentKind::Circuit;
 
-    fn header(&self) -> &DocumentHeaderV1 {
-        &self.header
-    }
-
     fn pool(&self) -> PoolRefV1 {
         self.pool
-    }
-
-    fn check_header(header: &DocumentHeaderV1) -> Result<(), SpecError> {
-        if header.spec_minor < 1 || header.extension_len.get() != 0 {
-            return Err(SpecError::UnsupportedVersion);
-        }
-
-        Ok(())
     }
 }
 
@@ -120,6 +108,6 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<CircuitDocV1>(), 11 + 70 + 4 + 2 + 64 + 3 + 4);
+        assert_eq!(core::mem::size_of::<CircuitDocV1>(), 8 + 70 + 4 + 2 + 64 + 3 + 4);
     }
 }

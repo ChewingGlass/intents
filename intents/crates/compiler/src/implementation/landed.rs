@@ -23,11 +23,10 @@ pub(super) struct PendingProgram {
 }
 
 /// The keys of a binding that reads an event.
-const EVENT_KEYS: [&str; 4] = ["event", "field", "sum", "count"];
+const EVENT_KEYS: [&str; 2] = ["event", "field"];
 
 impl Build<'_, '_> {
-    /// `{ "<Name>": { "program": "…", "fields": [ … ], "discriminator"?: "<hex>" } }`. The
-    /// discriminator is Anchor's unless the event states its own.
+    /// `{ "<Name>": { "program": "…", "fields": [ … ] } }`, with Anchor's discriminator.
     pub(super) fn read_events(&mut self, node: &Node<'_>) {
         let Some(mut object) = node.object(self.sink) else { return };
         let names: Vec<String> = node.value.as_object().map(|map| map.keys().cloned().collect()).unwrap_or_default();
@@ -52,28 +51,16 @@ impl Build<'_, '_> {
             Some(PendingProgram { text, pointer: program.pointer })
         });
         let fields = object.required("fields", self.sink).and_then(|fields| read_fields(&fields, self.sink));
-        let stated = object.field("discriminator").and_then(|stated| self.read_event_discriminator(&stated));
         object.finish(self.sink);
 
         let layout = EventLayout {
             name: name.to_owned(),
             program: ValueRefV1::default(),
-            discriminator: stated.unwrap_or_else(|| discriminator(name)),
+            discriminator: discriminator(name),
             fields: fields?,
         };
 
         Some((layout, program?))
-    }
-
-    fn read_event_discriminator(&mut self, node: &Node<'_>) -> Option<[u8; 8]> {
-        let text = node.str(self.sink)?;
-        match crate::encoding::hex(text).ok().and_then(|bytes| <[u8; 8]>::try_from(bytes).ok()) {
-            Some(bytes) => Some(bytes),
-            None => {
-                self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "a discriminator is 8 bytes in hex"));
-                None
-            }
-        }
     }
 
     /// Each event's program: an address, an address input, or an account whose address is static.
@@ -123,32 +110,38 @@ impl Build<'_, '_> {
 
         for name in names {
             let Some(binding) = object.field(&name) else { continue };
-            let output = self.schema.landed.iter().position(|field| field.name == name);
 
-            let Some((output, field)) =
-                output.and_then(|index| Some((u8::try_from(index).ok()?, self.schema.landed.get(index)?)))
-            else {
-                let known: Vec<&str> = self.schema.landed.iter().map(|field| field.name.as_str()).collect();
-                self.sink.push(
-                    Diagnostic::new(
-                        Code::UnknownReference,
-                        &binding.pointer,
-                        format!("the interface has no landed output `{name}`"),
-                    )
-                    .help(match known.is_empty() {
-                        true => "the interface states no `landedOutputs`".to_owned(),
-                        false => format!("its landed outputs are {}", list(&known)),
-                    }),
-                );
-                continue;
-            };
-
-            if let Some(source) = self.read_binding(&binding, field.clone()) {
-                self.landed.push(LandedV1::new(output, source));
+            if let Some(binding) = self.read_landed_binding(&name, &binding) {
+                self.landed.push(binding);
             }
         }
 
         object.finish(self.sink);
+    }
+
+    /// The binding of the landed output `name`, which an outcome's outputs also read.
+    pub(super) fn read_landed_binding(&mut self, name: &str, node: &Node<'_>) -> Option<LandedV1> {
+        let output = self.schema.landed.iter().position(|field| field.name == name);
+
+        let Some((output, field)) =
+            output.and_then(|index| Some((u8::try_from(index).ok()?, self.schema.landed.get(index)?)))
+        else {
+            let known: Vec<&str> = self.schema.landed.iter().map(|field| field.name.as_str()).collect();
+            self.sink.push(
+                Diagnostic::new(
+                    Code::UnknownReference,
+                    &node.pointer,
+                    format!("the interface has no landed output `{name}`"),
+                )
+                .help(match known.is_empty() {
+                    true => "the interface states no `landedOutputs`".to_owned(),
+                    false => format!("its landed outputs are {}", list(&known)),
+                }),
+            );
+            return None;
+        };
+
+        self.read_binding(node, field.clone()).map(|source| LandedV1::new(output, source))
     }
 
     fn read_binding(&mut self, node: &Node<'_>, output: Field) -> Option<LandedSource> {
@@ -162,26 +155,14 @@ impl Build<'_, '_> {
         source
     }
 
-    /// `{ "event": "<Name>", "field": "<path>" | ["<path>", …], "sum"?: true }` or
-    /// `{ "event": "<Name>", "count": true }`. Several paths add up, such as the two parts of a
-    /// withdrawal that a vault pays from its available tokens and from a reserve.
+    /// `{ "event": "<Name>", "field": "<field>" | ["<field>", …] }`. The fields add up over every
+    /// event that matches, such as the two parts of a withdrawal that a vault pays from its
+    /// available tokens and from a reserve.
     fn read_event_binding(&mut self, object: &mut Object<'_>, output: &Field) -> Option<LandedSource> {
         let pointer = object.pointer().to_owned();
         let event = object.required("event", self.sink).and_then(|event| self.read_event_name(&event));
-        let sum = object.field("sum").and_then(|sum| sum.bool(self.sink)).unwrap_or(false);
-        let count = object.field("count").and_then(|count| count.bool(self.sink)).unwrap_or(false);
         let field = object.field("field");
         let event = event?;
-
-        if count {
-            return match (field, sum) {
-                (None, false) => self.check_integer_output(output, &pointer).map(|()| LandedSource::Count { event }),
-                _ => {
-                    self.sink.push(Diagnostic::new(Code::InvalidValue, &pointer, "a count names no field and no sum"));
-                    None
-                }
-            };
-        }
 
         let Some(field) = field else {
             self.sink.push(
@@ -190,12 +171,8 @@ impl Build<'_, '_> {
             );
             return None;
         };
-        let path = self.read_paths(&field, event, output, sum)?;
 
-        Some(match sum {
-            true => LandedSource::Sum { event, path },
-            false => LandedSource::Field { event, path },
-        })
+        Some(LandedSource::Sum { event, path: self.read_paths(&field, event, output)? })
     }
 
     pub(super) fn read_event_name(&mut self, node: &Node<'_>) -> Option<u8> {
@@ -219,9 +196,9 @@ impl Build<'_, '_> {
         }
     }
 
-    /// One path, or several that add up, joined by `+` in the pool. A path's type must fit the
-    /// output, and paths that add up are unsigned integers.
-    fn read_paths(&mut self, node: &Node<'_>, event: u8, output: &Field, sum: bool) -> Option<PoolRefV1> {
+    /// One field, or several, joined by `+` in the pool. The fields add up, so each is an unsigned
+    /// integer, and so is the output.
+    fn read_paths(&mut self, node: &Node<'_>, event: u8, output: &Field) -> Option<PoolRefV1> {
         let paths: Vec<(String, String)> = match node.value.as_array() {
             Some(_) => node
                 .array(self.sink)?
@@ -230,9 +207,8 @@ impl Build<'_, '_> {
                 .collect::<Option<_>>()?,
             None => vec![(node.str(self.sink)?.to_owned(), node.pointer.clone())],
         };
-        let adds = sum || paths.len() > 1;
         let fits: Vec<Option<()>> =
-            paths.iter().map(|(path, pointer)| self.check_path(event, path, pointer, output, adds)).collect();
+            paths.iter().map(|(path, pointer)| self.check_path(event, path, pointer, output)).collect();
 
         if paths.is_empty() {
             self.sink.push(Diagnostic::new(Code::InvalidValue, &node.pointer, "name at least one field"));
@@ -244,9 +220,9 @@ impl Build<'_, '_> {
         Some(self.pool.add(joined.join("+").as_bytes()))
     }
 
-    fn check_path(&mut self, event: u8, path: &str, pointer: &str, output: &Field, adds: bool) -> Option<()> {
+    fn check_path(&mut self, event: u8, path: &str, pointer: &str, output: &Field) -> Option<()> {
         let layout = self.events.get(usize::from(event))?;
-        let base = match layout.path_type(path) {
+        let base = match layout.field_type(path) {
             Ok(base) => base,
             Err(reason) => {
                 self.sink.push(Diagnostic::new(Code::UnknownReference, pointer, reason));
@@ -254,21 +230,16 @@ impl Build<'_, '_> {
             }
         };
         let wanted = output.shape.value_type;
-        let fits = match adds {
-            true => base.is_unsigned() && wanted.base.is_unsigned() && !wanted.array,
-            false => fits_output(base, wanted),
-        };
 
-        if !fits {
+        if !(base.is_unsigned() && wanted.base.is_unsigned() && !wanted.array) {
             self.sink.push(Diagnostic::new(
                 Code::InvalidValue,
                 pointer,
                 format!(
-                    "`{path}` is a `{}`, which does not fit the landed output `{}`, a `{}`{}",
+                    "`{path}` is a `{}`, which does not fit the landed output `{}`, a `{}`. Only unsigned integers add up",
                     crate::value_type::name(base),
                     output.name,
                     crate::value_type::name(wanted.base),
-                    if adds { ". Only unsigned integers add up" } else { "" },
                 ),
             ));
             return None;
@@ -330,8 +301,6 @@ impl Build<'_, '_> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -361,7 +330,7 @@ impl Build<'_, '_> {
                 Code::InvalidValue,
                 pointer,
                 format!(
-                    "the landed output `{}` is not an unsigned integer, so it cannot hold a count or a balance change",
+                    "the landed output `{}` is not an unsigned integer, so it cannot hold a balance change",
                     output.name
                 ),
             ));
@@ -370,11 +339,6 @@ impl Build<'_, '_> {
 
         Some(())
     }
-}
-
-/// An event field fits a landed output of its type. An address fits an address or a mint.
-pub(super) fn fits_output(base: BaseType, wanted: ValueType) -> bool {
-    !wanted.array && (base == wanted.base || (base == BaseType::Address && wanted.base == BaseType::Mint))
 }
 
 #[cfg(test)]
@@ -389,6 +353,9 @@ mod tests {
     const KAMINO_DEPOSIT: &str =
         include_str!("../../../../definitions/chewing.glass/implementations/kamino/vault/deposit.json");
     const REDEEM: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/redeem.json");
+    const REDEMPTION: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/redemption.json");
+    const HASTRA_REDEMPTION: &str =
+        include_str!("../../../../definitions/chewing.glass/implementations/hastra/wylds/vault/redemption.json");
     const REQUEST: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/requestWithdrawal.json");
     const CANCEL: &str = include_str!("../../../../definitions/chewing.glass/interfaces/vault/cancelRequest.json");
     const HASTRA_REQUEST: &str =
@@ -407,11 +374,11 @@ mod tests {
 
     fn redeems() -> Catalog {
         let mut catalog = publishers();
-        for text in [REDEEM, REQUEST, CANCEL] {
+        for text in [REDEMPTION, REDEEM, REQUEST, CANCEL] {
             catalog.compile_interface(text).unwrap();
         }
 
-        for text in [HASTRA_REQUEST, HASTRA_CANCEL] {
+        for text in [HASTRA_REDEMPTION, HASTRA_REQUEST, HASTRA_CANCEL] {
             catalog.compile_implementation(text).unwrap();
         }
 
@@ -432,8 +399,8 @@ mod tests {
         let [shares, assets] = implementation.landed().unwrap() else { panic!("two bindings") };
 
         assert_eq!(interface.landed_outputs().unwrap().len(), 2);
-        assert!(matches!(shares.source(), Ok(LandedSource::Field { event: 0, .. })));
-        let Ok(LandedSource::Field { path, .. }) = assets.source() else { panic!("a field binding") };
+        assert!(matches!(shares.source(), Ok(LandedSource::Sum { event: 0, .. })));
+        let Ok(LandedSource::Sum { path, .. }) = assets.source() else { panic!("a sum binding") };
         assert_eq!(implementation.text(path).unwrap(), b"tokenToDeposit+crankFundsToDeposit");
     }
 
@@ -475,29 +442,20 @@ mod tests {
     }
 
     #[test]
-    fn an_implementation_with_events_states_spec_1_3() {
-        let mut catalog = deposits();
-        let older = edit(KAMINO_DEPOSIT, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.0""#);
-
-        assert_eq!(codes(&mut catalog, &older), [Code::InvalidValue]);
-    }
-
-    #[test]
     fn compiles_a_flow_with_event_outcomes() {
         let mut catalog = redeems();
         let bytes = catalog.compile_implementation(HASTRA_REDEEM).unwrap().bytes.clone();
         let implementation = Implementation::parse(&bytes).unwrap();
         let [fulfilled, cancelled] = implementation.outcomes().unwrap() else { panic!("two outcomes") };
-        let message = implementation.condition(fulfilled.condition).unwrap().unwrap().message;
 
         assert_eq!(implementation.text(fulfilled.name).unwrap(), b"fulfilled");
         assert_eq!(implementation.outcome_outputs(fulfilled).unwrap().len(), 1);
         assert_eq!(implementation.outcome_outputs(cancelled).unwrap().len(), 0);
-        assert_eq!(implementation.text(message).unwrap(), b"Hastra paid {l0} of {i2} to {i0}");
+        assert_eq!(implementation.text(fulfilled.message).unwrap(), b"Hastra paid {l0} of {i2} to {i0}");
     }
 
     #[test]
-    fn an_event_condition_filters_an_address_and_names_only_its_events_fields() {
+    fn an_outcome_filters_an_address_and_reads_only_its_events_fields() {
         let mut catalog = redeems();
         let no_address = edit(
             HASTRA_REDEEM,
@@ -507,19 +465,14 @@ mod tests {
         "message": "Hastra"#,
         );
         let other_field = edit(HASTRA_REDEEM, "{event.amount} of wYLDS", "{event.admin.key} of wYLDS");
-        let unbound = edit(HASTRA_REDEEM, r#""outputs": { "assetsPaid": "{event.amount}" }"#, r#""outputs": {}"#);
-        let first_step = edit(
-            HASTRA_REDEEM,
-            r#""inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" }
-        }"#,
-            r#""inputs": { "owner": "{inputs.owner}", "vault": "{inputs.vault}" }
-        },
-        "ready": { "event": { "name": "RedeemCompleted", "where": { "user": "{inputs.owner}" } } }"#,
-        );
+        let outputs = r#""outputs": { "assetsPaid": { "event": "RedeemCompleted", "field": "amount" } }"#;
+        let unbound = edit(HASTRA_REDEEM, outputs, r#""outputs": {}"#);
+        let other_event =
+            edit(HASTRA_REDEEM, r#""event": "RedeemCompleted", "field""#, r#""event": "RedemptionCancelled", "field""#);
 
         assert_eq!(codes(&mut catalog, &no_address), [Code::MissingKey]);
         assert_eq!(codes(&mut catalog, &other_field), [Code::UnknownReference]);
         assert_eq!(codes(&mut catalog, &unbound), [Code::ReferenceNotAllowed]);
-        assert_eq!(codes(&mut catalog, &first_step), [Code::InvalidValue]);
+        assert_eq!(codes(&mut catalog, &other_event), [Code::InvalidValue]);
     }
 }

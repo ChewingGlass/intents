@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/registry.deprecate",
   "version": "1.1.0",
@@ -47,5 +47,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"document": "chewing.glass/token.transfer@1.0.0"}, "sentence": "Deprecate chewing.glass/token.transfer@1.0.0"}
   ]
 }

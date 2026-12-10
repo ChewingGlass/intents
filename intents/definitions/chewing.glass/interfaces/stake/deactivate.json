@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/stake.deactivate",
   "version": "1.3.0",
@@ -17,5 +17,8 @@
   "display": "Unstake {inputs.stakeAccount}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"stakeAccount": "CSifu3kDAzyFX9iVh7SytZa9qLnT9YmKs1b46KsHhTC9"}, "sentence": "Unstake CSif…hTC9"}
   ]
 }

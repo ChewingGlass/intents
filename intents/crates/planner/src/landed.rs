@@ -171,8 +171,6 @@ pub fn landed_mints(intent: &LandedIntent<'_>) -> Result<Vec<LandedMint>, PlanEr
                 | ValueSource::Address
                 | ValueSource::Literal
                 | ValueSource::Bumps
-                | ValueSource::StepOutput
-                | ValueSource::StepFact
                 | ValueSource::IntentInterface
                 | ValueSource::IntentImplementation
                 | ValueSource::ImplementationInput
@@ -212,7 +210,6 @@ pub fn absence_text(absence: Absence) -> &'static str {
     match absence {
         Absence::Unbound => "unbound",
         Absence::NoEvent => "noEvent",
-        Absence::Several => "several",
         Absence::Truncated => "truncated",
         Absence::NoBalance => "noBalance",
         Absence::Opposite => "opposite",

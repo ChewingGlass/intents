@@ -101,7 +101,7 @@ fn add_token(setup: &mut Setup, token: &Token) -> Result<Address, String> {
 fn read_token(setup: &mut Setup, token: &Token) -> Result<Vec<u8>, String> {
     let mint = add_token(setup, token)?;
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.metadata@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.metadata@^1",
              "implementation": "chewing.glass/metaplex.tokenMetadata.metadata@^1", "inputs": {{ "mint": "{mint}" }} }}"#
     );
     let documents =
@@ -143,7 +143,7 @@ fn read_asset(setup: &mut Setup, data: Vec<u8>) -> Result<Vec<u8>, String> {
     setup.svm.set_account(asset, account(CORE_PROGRAM, data)).map_err(debug)?;
 
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/collectible.metadata@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/collectible.metadata@^1",
              "implementation": "chewing.glass/metaplex.core.metadata@^1", "inputs": {{ "asset": "{asset}" }} }}"#
     );
     let documents =

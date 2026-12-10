@@ -43,7 +43,6 @@ pub struct BuildPoolDepositV1 {
     pub owner: UncheckedAccount,
     pub pool: UncheckedAccount,
     pub validator_list: UncheckedAccount,
-    /// The `sol` output's account, which a client reads to place an amount's decimal point.
     #[account(address = SYSTEM)]
     pub system_program: UncheckedAccount,
     /// The `liquidMint` output's account. The build names the mint that the pool holds.
@@ -88,7 +87,6 @@ fn build_pool_deposit(
 
     stake_pool.deposit(build, owner, amount)?;
 
-    build.output(SYSTEM.as_ref());
     build.output(head.pool_mint().as_ref());
 
     Ok(())

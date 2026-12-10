@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.close",
   "version": "1.1.0",
@@ -41,5 +41,8 @@
         "from": "{inputs.owner}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"mint": "BNKR"}, "sentence": "Close BNKR"}
   ]
 }

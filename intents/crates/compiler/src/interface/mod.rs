@@ -15,9 +15,7 @@ use sdp_intents_spec::{BaseType, ValueType};
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic, Report};
-use crate::envelope::{
-    parse_json, SPEC, SPEC_1_1, SPEC_1_10, SPEC_1_11, SPEC_1_13, SPEC_1_14, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_8,
-};
+use crate::envelope::parse_json;
 use crate::id::Id;
 use crate::reader::{Node, Sink};
 use crate::scope::{Field, Schema};
@@ -125,53 +123,8 @@ struct Document<'d> {
     /// one, by its index with `OUTPUT_KIND` set.
     input_kinds: &'d [(u8, String)],
     sources: &'d sources::SourceTables,
-    /// The document holds a field of spec 1.8.
-    guarantees: bool,
-    /// The document holds a field of spec 1.10.
-    nested: bool,
     intent_checks: &'d [IntentCheckV1],
     keywords: &'d [String],
-    /// The document holds a field of spec 1.14: a rank, or an amount display that names its mint by
-    /// address.
-    latest: bool,
-}
-
-#[derive(Clone, Copy)]
-pub(crate) struct Parts {
-    pub(crate) latest: bool,
-    pub(crate) optional_outputs: bool,
-    pub(crate) checked: bool,
-    pub(crate) nested: bool,
-    pub(crate) guarantees: bool,
-    pub(crate) displays_outputs: bool,
-    pub(crate) lands: bool,
-    pub(crate) suggests: bool,
-    pub(crate) sources: bool,
-}
-
-impl Parts {
-    /// An interface with a rank, or with an amount display that names its mint by address, states
-    /// spec 1.14. An interface with an optional output states spec 1.13. A read whose `intent` output states
-    /// what it builds states spec 1.11. An interface with a
-    /// witness source or a read's `intent` output states spec 1.10. One with a
-    /// postcondition and no message, or an output kind, states spec 1.8. One with
-    /// input sources states spec 1.5, one with suggestions spec 1.4, and one with landed outputs spec
-    /// 1.3, which add them. One with an output display states spec 1.1, which adds the extension, and
-    /// every other interface states 1.0.
-    pub(crate) fn spec(self) -> &'static str {
-        match self {
-            Parts { latest: true, .. } => SPEC_1_14,
-            Parts { optional_outputs: true, .. } => SPEC_1_13,
-            Parts { checked: true, .. } => SPEC_1_11,
-            Parts { nested: true, .. } => SPEC_1_10,
-            Parts { guarantees: true, .. } => SPEC_1_8,
-            Parts { sources: true, .. } => SPEC_1_5,
-            Parts { suggests: true, .. } => SPEC_1_4,
-            Parts { lands: true, .. } => SPEC_1_3,
-            Parts { displays_outputs: true, .. } => SPEC_1_1,
-            _ => SPEC,
-        }
-    }
 }
 
 /// Adds a finding for each name that an earlier entry already uses.

@@ -3,16 +3,11 @@
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
-use crate::wire::{
-    AppliesMessagesDocV1, BindingInputV1, ComputeDocV1, DeclarationsDocV1, EventFieldV1, EventTypeV1, EventV1,
-    ImplementationInputsDocV1, InputKindV1, InputSourceV1, LandedDocV1, NamesDocV1, ReadBindingV1, ReadBindingsDocV1,
-    StatedSignersDocV1,
-};
+use crate::wire::{BindingInputV1, EventFieldV1, EventTypeV1, EventV1, InputKindV1, InputSourceV1, ReadBindingV1};
 use crate::{
     AccountSourceKind, AccountV1, Address, AppliesV1, CheckKind, DocumentHeaderV1, DocumentKind, Encoding,
     ImplementationDocV1, InputV1, InstructionV1, IntentDocV1, InterfaceDocV1, LiteralV1, OutputBindingV1, OutputV1,
     PodU16, PoolRefV1, PostConditionV1, RangeV1, RecipeKind, SegmentSourceKind, SegmentV1, TableRefV1, ValueRefV1,
-    IMPLEMENTATION_INPUTS_MINOR, LANDED_MINOR, MAGIC, SPEC_MAJOR,
 };
 
 const WRITABLE: u8 = 1;
@@ -49,16 +44,14 @@ pub(crate) struct Fixture {
     pub(crate) segments: Vec<SegmentV1>,
     pub(crate) output_bindings: Vec<OutputBindingV1>,
     pub(crate) literals: Vec<LiteralV1>,
-    /// Event layouts. With any, the document states spec 1.3, which adds them.
     pub(crate) events: Vec<EventV1>,
     pub(crate) event_fields: Vec<EventFieldV1>,
     pub(crate) event_types: Vec<EventTypeV1>,
-    /// The tables of spec 1.14. With any, the document states spec 1.14 and writes every part.
     pub(crate) own_inputs: OwnInputs,
     pool: Pool,
 }
 
-/// An implementation's own inputs and its read bindings (spec 1.14).
+/// An implementation's own inputs and its read bindings.
 #[derive(Default)]
 pub(crate) struct OwnInputs {
     pub(crate) read_bindings: Vec<ReadBindingV1>,
@@ -66,18 +59,6 @@ pub(crate) struct OwnInputs {
     pub(crate) kinds: Vec<InputKindV1>,
     pub(crate) sources: Vec<InputSourceV1>,
     pub(crate) binding_inputs: Vec<BindingInputV1>,
-}
-
-impl OwnInputs {
-    fn is_empty(&self) -> bool {
-        let Self { read_bindings, inputs, kinds, sources, binding_inputs } = self;
-
-        read_bindings.is_empty()
-            && inputs.is_empty()
-            && kinds.is_empty()
-            && sources.is_empty()
-            && binding_inputs.is_empty()
-    }
 }
 
 impl Fixture {
@@ -146,63 +127,20 @@ impl Fixture {
             segments: writer.table(&self.segments),
             output_bindings: writer.table(&self.output_bindings),
             literals: writer.table(&self.literals),
-            ..ImplementationDocV1::default()
-        };
-        let landed = LandedDocV1 {
             events: writer.table(&self.events),
             event_fields: writer.table(&self.event_fields),
             event_types: writer.table(&self.event_types),
-            ..LandedDocV1::default()
-        };
-        let read_bindings = ReadBindingsDocV1 { bindings: writer.table(&self.own_inputs.read_bindings) };
-        let own_inputs = ImplementationInputsDocV1 {
-            inputs: writer.table(&self.own_inputs.inputs),
-            kinds: writer.table(&self.own_inputs.kinds),
-            sources: writer.table(&self.own_inputs.sources),
+            read_bindings: writer.table(&self.own_inputs.read_bindings),
+            own_inputs: writer.table(&self.own_inputs.inputs),
+            own_input_kinds: writer.table(&self.own_inputs.kinds),
+            own_input_sources: writer.table(&self.own_inputs.sources),
             binding_inputs: writer.table(&self.own_inputs.binding_inputs),
+            ..ImplementationDocV1::default()
         };
         let fixed = ImplementationDocV1 { pool: writer.pool(&self.pool), ..fixed };
+        let header = writer.header(DocumentKind::Implementation);
 
-        if !self.own_inputs.is_empty() {
-            let extension = [
-                bytes_of(&NamesDocV1::default()).to_vec(),
-                bytes_of(&landed).to_vec(),
-                bytes_of(&ComputeDocV1::default()).to_vec(),
-                bytes_of(&read_bindings).to_vec(),
-                bytes_of(&AppliesMessagesDocV1::default()).to_vec(),
-                bytes_of(&DeclarationsDocV1::default()).to_vec(),
-                bytes_of(&StatedSignersDocV1::default()).to_vec(),
-                bytes_of(&own_inputs).to_vec(),
-            ]
-            .concat();
-            let header = DocumentHeaderV1 {
-                spec_minor: IMPLEMENTATION_INPUTS_MINOR,
-                extension_len: pod_len(extension.len()),
-                ..writer.header(DocumentKind::Implementation)
-            };
-            let mut bytes = writer.finish(&ImplementationDocV1 { header, ..fixed });
-            bytes.extend_from_slice(&extension);
-
-            return bytes;
-        }
-
-        if self.events.is_empty() && self.event_types.is_empty() {
-            let header = writer.header(DocumentKind::Implementation);
-
-            return writer.finish(&ImplementationDocV1 { header, ..fixed });
-        }
-
-        let mut extension = bytes_of(&NamesDocV1::default()).to_vec();
-        extension.extend_from_slice(bytes_of(&landed));
-        let header = DocumentHeaderV1 {
-            spec_minor: LANDED_MINOR,
-            extension_len: pod_len(extension.len()),
-            ..writer.header(DocumentKind::Implementation)
-        };
-        let mut bytes = writer.finish(&ImplementationDocV1 { header, ..fixed });
-        bytes.extend_from_slice(&extension);
-
-        bytes
+        writer.finish(&ImplementationDocV1 { header, ..fixed })
     }
 }
 
@@ -212,7 +150,7 @@ pub(crate) struct InterfaceFixture {
     pub(crate) post_conditions: Vec<PostConditionV1>,
     pub(crate) version: crate::wire::SemverV1,
     name: PoolRefV1,
-    display: PoolRefV1,
+    pub(crate) display: PoolRefV1,
     pool: Pool,
 }
 
@@ -240,13 +178,11 @@ impl InterfaceFixture {
                     ValueRefV1 { source: INPUT, index: 3 },
                 ],
                 programs: RangeV1::default(),
-                message: pool.text(b"{i0} sends at most {i3} of {i2}"),
             },
             PostConditionV1 {
                 check: CheckKind::NoOtherOutflows.into(),
                 args: [ValueRefV1 { source: INPUT, index: 0 }, none, none],
                 programs: RangeV1::default(),
-                message: pool.text(b"nothing else leaves {i0}"),
             },
         ];
 
@@ -342,14 +278,7 @@ impl Writer {
     }
 
     fn header(&self, kind: DocumentKind) -> DocumentHeaderV1 {
-        DocumentHeaderV1 {
-            magic: MAGIC,
-            spec_major: SPEC_MAJOR,
-            spec_minor: 1,
-            kind: kind.into(),
-            body_len: pod_len(self.bytes.len().checked_sub(DocumentHeaderV1::LEN).unwrap()),
-            extension_len: PodU16::new(0),
-        }
+        DocumentHeaderV1::new(kind, self.bytes.len()).unwrap()
     }
 
     fn finish<T: Pod>(mut self, fixed: &T) -> Vec<u8> {

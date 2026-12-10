@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.netPayment",
   "version": "1.0.0",
@@ -66,5 +66,8 @@
         "min": "{inputs.minReceived}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"minReceived": "0.99", "mint": "devUSDC", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", "amount": "1"}, "sentence": "Net payment of at least 0.99 devUSDC to 9WzD…AWWM with a maximum debit of 1"}
   ]
 }

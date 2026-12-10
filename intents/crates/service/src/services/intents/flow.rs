@@ -2,7 +2,7 @@
 //! decompiled document. Any other request is one step that holds every intent.
 
 use serde::Deserialize;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value};
 
 use crate::error::ServiceError;
 use crate::intents::progress::Progress;
@@ -15,10 +15,6 @@ pub const ONLY_STEP: &str = "1";
 pub struct FlowStep {
     pub name: String,
     pub intent: StepIntent,
-    #[serde(default)]
-    pub ready: Option<Map<String, Value>>,
-    #[serde(default)]
-    pub done: Option<Map<String, Value>>,
     /// What recovers the funds when the flow stops after this step. The service does not run it
     /// yet, and pins it as it pins the step.
     #[serde(default)]
@@ -56,44 +52,15 @@ impl Steps {
         }
     }
 
-    /// The step at `position` can share a transaction with the steps before it: it waits for no
-    /// condition, and no input names an earlier step, so its bytes do not depend on their results.
-    pub fn joins_earlier(&self, position: usize) -> bool {
-        let Self::Flow(flow) = self else { return false };
-
-        flow.steps.get(position).is_some_and(|step| {
-            step.ready.is_none() && !Value::Object(step.intent.inputs.clone()).to_string().contains("{steps.")
-        })
-    }
-
     /// The recovery that the step at `position` names.
     pub fn recovery(&self, position: usize) -> Option<&StepIntent> {
         let Self::Flow(flow) = self else { return None };
 
         flow.steps.get(position)?.recover.as_ref()
     }
-
-    pub fn condition(&self, position: usize, which: Which) -> Option<&Map<String, Value>> {
-        let Self::Flow(flow) = self else {
-            return None;
-        };
-        let step = flow.steps.get(position)?;
-
-        match which {
-            Which::Ready => step.ready.as_ref(),
-            Which::Done => step.done.as_ref(),
-        }
-    }
 }
 
-#[derive(Clone, Copy)]
-pub enum Which {
-    Ready,
-    Done,
-}
-
-/// Values for the references of a flow: the outer intent's inputs, the request's payers, and the
-/// facts of the steps that `progress` holds.
+/// Values for the references of a flow: the outer intent's inputs and the request's payers.
 pub struct Bindings<'p> {
     pub progress: &'p Progress,
 }
@@ -111,9 +78,6 @@ impl Bindings<'_> {
         match (parts.next()?, parts.next()?, parts.next(), parts.next()) {
             ("inputs", name, None, None) => self.intent()?.inputs.get(name).cloned(),
             ("payers", name, None, None) => self.payer(name).map(Value::from),
-            ("steps", step, Some("plan"), Some("nullifiers")) => {
-                Some(json!(self.progress.steps.get(step)?.plan.nullifier_accounts))
-            }
             _ => None,
         }
     }

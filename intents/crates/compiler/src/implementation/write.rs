@@ -1,7 +1,4 @@
-use sdp_intents_spec::wire::{
-    AppliesMessagesDocV1, ComputeDocV1, DeclarationsDocV1, DocumentIdV1, DocumentKind, FlowDocV1, ImplementationDocV1,
-    ImplementationInputsDocV1, LandedDocV1, LiteralV1, NamesDocV1, ReadBindingsDocV1, ReadDocV1, ENSURE_MINOR,
-};
+use sdp_intents_spec::wire::{DocumentIdV1, DocumentKind, ImplementationDocV1, LiteralV1};
 
 use sdp_intents_spec::{
     check_flow_guarantees, FlowDocuments, GuaranteeError, Implementation, Interface, RecipeKind, SpecError,
@@ -50,10 +47,10 @@ impl Build<'_, '_> {
             segments: writer.table(&self.segments),
             output_bindings: writer.table(&self.output_bindings),
             literals: writer.table::<LiteralV1>(&self.literals),
+            names: writer.table(&self.names),
             ..ImplementationDocV1::default()
         };
-
-        self.write_extensions(&mut writer, &recipe);
+        let fixed = self.write_parts(&mut writer, &recipe, fixed);
 
         limits::check(self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
         let fixed = ImplementationDocV1 { pool: writer.pool(&self.pool), ..fixed };
@@ -66,87 +63,30 @@ impl Build<'_, '_> {
         self.sink.is_empty().then_some(bytes)
     }
 
-    fn write_extensions(&mut self, writer: &mut Writer, recipe: &Recipe) {
-        if recipe.kind == RecipeKind::Flow {
-            let flow = FlowDocV1 {
-                steps: writer.table(&self.steps),
-                step_inputs: writer.table(&self.step_inputs),
-                conditions: writer.table(&self.conditions),
-                max_tier: self.flow_tier,
-            };
-            writer.extension(&flow);
-        }
+    /// The tables after the build's: what the implementation reports, reads, declares, and the parts
+    /// of a flow and a shielded spend.
+    fn write_parts(&mut self, writer: &mut Writer, recipe: &Recipe, fixed: ImplementationDocV1) -> ImplementationDocV1 {
+        let landed = self.write_landed(writer, fixed);
 
-        if let Some(shielded) = &recipe.shielded {
-            writer.extension(shielded);
-        }
-
-        if recipe.kind == RecipeKind::Read {
-            let read = ReadDocV1 { outputs: writer.table(&self.read_outputs) };
-            writer.extension(&read);
-        }
-
-        let own_inputs = self.has_own_inputs();
-        let ensures = self.ensures() || self.checks_extensions();
-        let states_signers = self.stated_signers.is_some() || ensures || own_inputs;
-        let declares = self.declares() || self.sets_authority() || states_signers;
-        let worded = self.guarantees() || declares;
-        let computes = !self.computed_outputs.is_empty() || worded;
-        let binds = !self.read_bindings.is_empty() || worded;
-
-        if !self.names.is_empty() || self.lands() || computes || binds {
-            let names = NamesDocV1 { names: writer.table(&self.names) };
-            writer.names(&names);
-        }
-
-        if self.lands() || computes || binds {
-            let landed = self.landed_doc(writer);
-            writer.landed(&landed);
-        }
-
-        if computes || binds {
-            let compute = ComputeDocV1 {
-                nodes: writer.table(&self.compute_nodes),
-                outputs: writer.table(&self.computed_outputs),
-            };
-            writer.compute(&compute);
-        }
-
-        if binds {
-            let bindings = writer.table(&self.read_bindings);
-            writer.read_bindings(&ReadBindingsDocV1 { bindings });
-        }
-
-        if worded {
-            let messages = writer.table(self.applies_messages());
-            writer.applies_messages(&AppliesMessagesDocV1 { messages });
-        }
-
-        if declares {
-            let declarations = DeclarationsDocV1 {
-                funder_slots: writer.table(&self.funder_slots),
-                account_kinds: writer.table(&self.account_kinds),
-                authorities: writer.table(&self.authorities),
-            };
-            writer.declarations(&declarations);
-        }
-
-        if states_signers {
-            writer.stated_signers(&self.stated_signers.unwrap_or_default());
-        }
-
-        if own_inputs {
-            let inputs = ImplementationInputsDocV1 {
-                inputs: writer.table(&self.own_inputs),
-                kinds: writer.table(&self.own_input_kinds),
-                sources: writer.table(&self.own_input_sources),
-                binding_inputs: writer.table(&self.binding_inputs),
-            };
-            writer.implementation_inputs(&inputs);
-        }
-
-        if ensures {
-            writer.raise_minor(ENSURE_MINOR);
+        ImplementationDocV1 {
+            applies_messages: writer.table(self.applies_messages()),
+            compute_nodes: writer.table(&self.compute_nodes),
+            computed_outputs: writer.table(&self.computed_outputs),
+            read_outputs: writer.table(&self.read_outputs),
+            read_bindings: writer.table(&self.read_bindings),
+            funder_slots: writer.table(&self.funder_slots),
+            account_kinds: writer.table(&self.account_kinds),
+            authorities: writer.table(&self.authorities),
+            stated_signers: self.stated_signers.unwrap_or_default(),
+            own_inputs: writer.table(&self.own_inputs),
+            own_input_kinds: writer.table(&self.own_input_kinds),
+            own_input_sources: writer.table(&self.own_input_sources),
+            binding_inputs: writer.table(&self.binding_inputs),
+            steps: writer.table(&self.steps),
+            step_inputs: writer.table(&self.step_inputs),
+            flow_max_tier: self.flow_tier,
+            shielded: recipe.shielded.unwrap_or_default(),
+            ..landed
         }
     }
 
@@ -169,7 +109,7 @@ impl Build<'_, '_> {
     }
 
     /// The landed tables: the event layouts, the bindings, and a flow's filters and outcomes.
-    fn landed_doc(&mut self, writer: &mut Writer) -> LandedDocV1 {
+    fn write_landed(&mut self, writer: &mut Writer, fixed: ImplementationDocV1) -> ImplementationDocV1 {
         let mut tables = crate::event_layout::EventTables::default();
 
         for event in &self.events {
@@ -185,7 +125,7 @@ impl Build<'_, '_> {
         limits::check(self.sink, "/events", "event fields", tables.fields.len(), limits::EVENT_FIELDS);
         limits::check(self.sink, "/events", "event types", tables.types.len(), limits::EVENT_TYPES);
 
-        LandedDocV1 {
+        ImplementationDocV1 {
             events: writer.table(&tables.events),
             event_fields: writer.table(&tables.fields),
             event_types: writer.table(&tables.types),
@@ -193,6 +133,7 @@ impl Build<'_, '_> {
             event_filters: writer.table(&self.event_filters),
             outcomes: writer.table(&self.outcomes),
             outcome_outputs: writer.table(&self.outcome_outputs),
+            ..fixed
         }
     }
 

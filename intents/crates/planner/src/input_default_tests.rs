@@ -26,7 +26,7 @@ fn owner_set(inputs: &str) -> Compiled {
     ));
     let implementation = implementation.unwrap().bytes.clone();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "bunker/owner.set@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.set@^1",
             "implementation": "bunker/bunker.owner.set.ed25519@^1", "inputs": {{ {inputs} }} }}"#
     );
     let intent = catalog.compile_intent(&intent).unwrap().bytes;

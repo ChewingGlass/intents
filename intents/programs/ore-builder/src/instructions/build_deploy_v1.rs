@@ -67,7 +67,6 @@ pub(crate) fn handler(ctx: &mut Context<BuildDeployV1>, args: BuildDeployV1Args<
     }
 
     build.instruction(&ORE_PROGRAM, &deploy_metas(accounts), &deploy_data(args.amount, plan.mask))?;
-    build.output(SYSTEM.as_ref());
 
     Ok(build.finish()?)
 }

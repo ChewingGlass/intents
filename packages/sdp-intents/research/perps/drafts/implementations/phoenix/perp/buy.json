@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/phoenix.perp.buy",
   "version": "1.0.0",

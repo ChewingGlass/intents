@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.5",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/vault.deposit.quote",
   "version": "1.0.0",
@@ -40,6 +40,10 @@
     {
       "name": "minShares",
       "type": "u64"
+    },
+    {
+      "name": "shareMint",
+      "type": "mint"
     }
   ],
   "display": "Quote deposit of {inputs.amount} {inputs.asset} into {inputs.vault}",

@@ -91,7 +91,7 @@ impl Setup {
     fn plan(&self, mint: Address, payment: PaymentRequest) -> Result<Plan, Failure> {
         let amounts = payment.amounts();
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent",
                  "interface": "chewing.glass/{}@1.0.0", "implementation": "chewing.glass/{}@^1",
                  "inputs": {{ "from": "{}", "to": "{}", "mint": "{mint}", {amounts} }}
                }}"#,

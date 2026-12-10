@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/kamino.vault.withdraw",
   "version": "1.0.5",
@@ -42,8 +42,8 @@
     "outputs": { "shareMint": "shareMint" }
   },
   "landed": {
-    "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn", "sum": true },
-    "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"], "sum": true }
+    "sharesBurned": { "event": "WithdrawResultEvent", "field": "sharesToBurn" },
+    "assetsPaid": { "event": "WithdrawResultEvent", "field": ["availableToSendToUser", "investedLiquidityToSendToUser"] }
   },
   "postConditions": [
     { "invokesOnly": [

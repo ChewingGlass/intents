@@ -65,7 +65,7 @@ export async function plan(
 ): Promise<Planned> {
   const request = {
     wallet: { type: "bunker", address: acting.vault, lane: acting.lane },
-    spec: "sdp-intents@1.0",
+    spec: "sdp-intents@2",
     kind: "plan",
     cluster: CLUSTER,
     execution: RELAY_EXECUTION,

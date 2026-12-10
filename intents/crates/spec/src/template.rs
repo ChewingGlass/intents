@@ -25,14 +25,11 @@ pub struct TemplateScope {
 }
 
 impl TemplateScope {
-    /// An interface's display and postcondition messages, and an implementation's message and
-    /// name labels.
+    /// An interface's display, and an implementation's message and name labels.
     pub const VALUES: Self = Self { accounts: false, payers: false, event: false, landed: false };
-    /// An implementation's postcondition messages, which can name an account that it pins.
-    pub const VALUES_AND_ACCOUNTS: Self = Self { accounts: true, ..Self::VALUES };
-    /// A flow condition's message, which can name the payers, its event's fields, and the landed
-    /// outputs of its outcome.
-    pub const CONDITION: Self = Self { payers: true, event: true, landed: true, ..Self::VALUES };
+    /// A flow outcome's message, which can name the payers, its event's fields, and its landed
+    /// outputs.
+    pub const OUTCOME: Self = Self { payers: true, event: true, landed: true, ..Self::VALUES };
     const ANY: Self = Self { accounts: true, payers: true, event: true, landed: true };
 
     fn allows(self, placeholder: Placeholder<'_>) -> bool {
@@ -302,8 +299,6 @@ impl TryFrom<ValueRef> for Placeholder<'static> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadText),
@@ -422,10 +417,9 @@ mod tests {
     #[test]
     fn a_place_names_only_its_placeholders() {
         assert_eq!(parts(b"to {a3}", TemplateScope::VALUES), Err(SpecError::BadText));
-        assert!(parts(b"to {a3}", TemplateScope::VALUES_AND_ACCOUNTS).is_ok());
         assert_eq!(parts(b"by {p0}", TemplateScope::VALUES), Err(SpecError::BadText));
-        assert!(parts(b"by {p1} {e.amounts.shares} {l2}", TemplateScope::CONDITION).is_ok());
-        assert_eq!(parts(b"{l2}", TemplateScope::VALUES_AND_ACCOUNTS), Err(SpecError::BadText));
+        assert!(parts(b"by {p1} {e.amounts.shares} {l2}", TemplateScope::OUTCOME).is_ok());
+        assert_eq!(parts(b"{l2}", TemplateScope::VALUES), Err(SpecError::BadText));
     }
 
     #[test]
@@ -495,14 +489,14 @@ mod tests {
         proptest! {
             #[test]
             fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
-                let _ = Template::parse(&bytes, TemplateScope::CONDITION);
+                let _ = Template::parse(&bytes, TemplateScope::OUTCOME);
             }
 
             #[test]
             fn a_template_that_parses_writes_back_to_its_bytes(
                 text in "([a-z ]{0,6}(\\{[ioalx][1-9]?[0-9]\\}|\\{p[01]\\}|\\{e\\.[a-z]{1,3}\\}|\\{\\{|\\}\\}|\\[\\[|\\]\\]|\\[ ?\\{i[0-9]\\} ?\\])?){0,6}"
             ) {
-                let parsed = parts(text.as_bytes(), TemplateScope::CONDITION);
+                let parsed = parts(text.as_bytes(), TemplateScope::OUTCOME);
                 prop_assume!(parsed.is_ok());
 
                 prop_assert_eq!(rejoin(&parsed.unwrap()), text);
@@ -510,7 +504,7 @@ mod tests {
 
             #[test]
             fn a_parsed_template_renders_only_signable_text(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
-                if let Ok(parsed) = parts(&bytes, TemplateScope::CONDITION) {
+                if let Ok(parsed) = parts(&bytes, TemplateScope::OUTCOME) {
                     let joined = rejoin(&parsed);
 
                     prop_assert!(crate::text::signable_value(joined.as_bytes()));

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/liquidity.add",
   "version": "2.0.0",
@@ -26,5 +26,8 @@
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.tokenB}", "max": "{inputs.maxB}" } },
     { "noOutflow": { "from": "{inputs.owner}", "mint": "{inputs.position}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"position": "E9NsoyZA7Bkz57UpeRt8RvrzhLTjGfjRuZbCEx71x9G8", "tokenA": "SOL", "tokenB": "devUSDC", "maxA": "0.1", "maxB": "2"}, "sentence": "Add liquidity to E9Ns…x9G8 with at most 0.1 SOL and 2 devUSDC"}
   ]
 }

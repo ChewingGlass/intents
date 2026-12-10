@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.13",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/multisig.execute",
   "version": "2.0.0",
@@ -25,5 +25,8 @@
   "display": "Execute transaction {inputs.transactionIndex} of {inputs.multisig}: {outputs.transaction}",
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.member}" } }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "1"}, "outputs": {"transaction": "send 0.001 SOL to Alice"}, "sentence": "Execute transaction 1 of Team: send 0.001 SOL to Alice"}
   ]
 }

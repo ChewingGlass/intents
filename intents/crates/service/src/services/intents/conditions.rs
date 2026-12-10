@@ -1,15 +1,10 @@
-//! Whether a step's `ready` or `done` condition holds (`DESIGN.md`, 4.19). A condition is bound
-//! first: each reference becomes its value, which is also what a `wait` returns as `until`.
+//! The condition of a flow's outcome (`DESIGN.md`, 4.19), bound: each reference becomes its value,
+//! which is also what a `wait` returns as `until`.
 
 use serde_json::{Map, Value};
 
-use sdp_intents_chain::Freshness;
-use sdp_intents_client::json::from_base58;
-use sdp_intents_spec::Address;
-
 use crate::error::ServiceError;
 use crate::intents::flow::Bindings;
-use crate::Service;
 
 /// A condition with values in place of references, and its rendered message.
 pub struct Bound {
@@ -33,45 +28,4 @@ impl Bound {
     pub fn json(&self) -> Value {
         Value::Object(Map::from_iter([(self.kind.clone(), self.body.clone())]))
     }
-
-    pub async fn holds(&self, service: &Service) -> Result<bool, ServiceError> {
-        match self.kind.as_str() {
-            "exists" => {
-                let account = address(self.body.get("account"))?;
-                let exists = self.body.get("exists").and_then(Value::as_bool).unwrap_or(true);
-                let fetched = service.chain.accounts(&[account], Freshness::Live).await?;
-
-                Ok(fetched.first().is_some_and(Option::is_some) == exists)
-            }
-            // Only the owner's viewing key reads a private balance, and the service holds no key and
-            // asks no key holder.
-            "privateBalance" => Err(ServiceError::refused(
-                "ownerCondition",
-                "a privateBalance condition needs the owner's viewing key, which the service does not hold",
-            )),
-            // The pool creates an account for each nullifier that a spend consumes, so one that
-            // exists proves that some spend of the notes landed. A forester closes them later, so a
-            // missing one proves nothing, and the in-flight rule never plans a spend again on it alone.
-            "spent" => {
-                let accounts = self
-                    .body
-                    .as_array()
-                    .ok_or_else(|| ServiceError::refused("flow", "`spent` names a list of nullifier accounts"))?
-                    .iter()
-                    .map(|account| address(Some(account)))
-                    .collect::<Result<Vec<_>, _>>()?;
-                let fetched = service.chain.accounts(&accounts, Freshness::Live).await?;
-
-                Ok(fetched.iter().any(Option::is_some))
-            }
-            other => Err(ServiceError::refused("flow", format!("the service cannot check a `{other}` condition yet"))),
-        }
-    }
-}
-
-fn address(value: Option<&Value>) -> Result<Address, ServiceError> {
-    value
-        .and_then(Value::as_str)
-        .and_then(from_base58)
-        .ok_or_else(|| ServiceError::refused("flow", "a condition value is not a base58 address"))
 }

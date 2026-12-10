@@ -228,14 +228,7 @@ impl Snapshot {
 
         for guard in &guards.declared {
             let account = find(&guard.address).ok_or(GuardError::Violated)?;
-
-            if let Some(kept) = guard.kept() {
-                snapshot.kept(Kind::Bytes, account, kept)?;
-            }
-
-            if let Some(to) = guard.to {
-                snapshot.bytes(&guard.address, Kind::Bytes, guard.key(), &to.0)?;
-            }
+            snapshot.kept(Kind::Bytes, account, guard.kept.clone())?;
         }
 
         for guard in &guards.frames {

@@ -272,7 +272,7 @@ async fn compile_intent(
 ) -> Result<Vec<u8>, ServiceError> {
     let catalog = catalog([interface, &implementation.document])?;
     let intent = json!({
-        "spec": "sdp-intents@1.0",
+        "spec": "sdp-intents@2",
         "kind": "intent",
         "interface": &read.interface,
         "implementation": &implementation.reference,

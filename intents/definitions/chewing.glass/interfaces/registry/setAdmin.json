@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/registry.setAdmin",
   "version": "1.0.0",
@@ -30,5 +30,8 @@
         "from": "{inputs.admin}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"newAdmin": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Make 9WzD…AWWM the registry admin"}
   ]
 }

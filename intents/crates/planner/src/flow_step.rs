@@ -6,7 +6,7 @@
 
 use sdp_intents_engine::{blank_flow_intent, Chain, Payers, Recipe};
 use sdp_intents_spec::{
-    check_step_binding, Address, BindingError, Implementation, Intent, Interface, StepBinding, Submitter, RECOVERY_BIT,
+    check_step_binding, Address, BindingError, Implementation, Intent, Interface, StepBinding, RECOVERY_BIT,
 };
 
 use crate::PlanError;
@@ -25,7 +25,8 @@ pub struct FlowStep<'a> {
 }
 
 /// What the message says of the flow: `step <i> of <n>`, or `steps <i>-<j> of <n>`, the flow's id
-/// and outcome, how many steps its signer approves, and how it recovers when it stops after a step.
+/// and outcome, how many steps its signer approves, which is every step, and how it recovers when it
+/// stops after a step.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct FlowPart {
     pub(crate) step: u8,
@@ -35,7 +36,6 @@ pub(crate) struct FlowPart {
     pub(crate) steps: usize,
     pub(crate) id: String,
     pub(crate) outcome: String,
-    pub(crate) approvals: usize,
     pub(crate) stops: Vec<StoppingPoint>,
 }
 
@@ -50,10 +50,7 @@ pub(crate) struct StoppingPoint {
 impl FlowPart {
     /// The flow identity, outcome, approval count, and recovery instructions occupy separate lines.
     pub(crate) fn text(&self) -> String {
-        let approvals = match self.approvals {
-            1 => "\nApprovals: 1".to_owned(),
-            count => format!("\nApprovals: {count}"),
-        };
+        let approvals = format!("\nApprovals: {}", self.steps);
         let stops: String = self
             .stops
             .iter()
@@ -179,7 +176,6 @@ impl<'a> FlowStep<'a> {
         let implementation = recipe.implementation();
         let id = implementation.id();
         let steps = implementation.steps()?;
-        let approvals = steps.iter().filter(|step| step.submitter == u8::from(Submitter::Signer)).count();
         let stops = (1usize..)
             .zip(steps)
             .filter(|(_, step)| !step.recover_implementation.is_empty())
@@ -208,7 +204,6 @@ impl<'a> FlowStep<'a> {
                 id.version
             ),
             outcome: values.render(implementation.message()?, Column::Message)?,
-            approvals,
             stops,
         }))
     }
@@ -256,7 +251,7 @@ mod tests {
 
     fn intent(catalog: &Catalog, interface: &str, implementation: &str, inputs: &str) -> Vec<u8> {
         let text = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/{interface}",
                 "implementation": "chewing.glass/{implementation}", "inputs": {inputs} }}"#
         );
 

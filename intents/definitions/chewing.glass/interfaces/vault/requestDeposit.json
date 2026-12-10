@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/vault.requestDeposit",
   "version": "1.2.0",
@@ -22,5 +22,8 @@
   "postConditions": [
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.asset}", "max": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"vault": "Kamino Lend USDC", "asset": "USDC", "amount": "10"}, "outputs": {"shareMint": "Kamino USDC shares"}, "sentence": "Request deposit of 10 USDC into Kamino Lend USDC, paid later in Kamino USDC shares"}
   ]
 }

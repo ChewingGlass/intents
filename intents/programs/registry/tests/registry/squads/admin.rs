@@ -151,7 +151,7 @@ pub(super) fn publish_admin(svm: &mut anchor_v2_testing::litesvm::LiteSVM) -> Re
 fn admin_plan(setup: &mut Setup, relayer: &Keypair, intent: &AdminIntent<'_>) -> Result<Plan, Failure> {
     publish_admin(&mut setup.svm)?;
     let text = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "{}@^1", "implementation": "{}@^1", "inputs": {} }}"#,
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "{}@^1", "implementation": "{}@^1", "inputs": {} }}"#,
         intent.interface_id, intent.implementation_id, intent.inputs
     );
     let mut catalog = admin_catalog();

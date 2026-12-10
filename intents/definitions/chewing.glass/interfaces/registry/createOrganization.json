@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/registry.createOrganization",
   "version": "1.0.0",
@@ -34,5 +34,8 @@
         "from": "{inputs.creator}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"name": "acme", "authority": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Create the organization acme with the authority 9WzD…AWWM"}
   ]
 }

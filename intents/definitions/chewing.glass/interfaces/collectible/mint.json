@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.14",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/collectible.mint",
   "version": "1.3.0",
@@ -18,15 +18,16 @@
     { "name": "asset", "type": "address", "signer": true, "new": true },
     { "name": "name", "type": "string" },
     { "name": "uri", "type": "string", "labelKind": "metadata" },
-    { "name": "maxPrice", "type": "u64", "display": { "amount": { "mint": "{outputs.sol}" } }, "rank": "lower", "from": "{reads.quote.outputs.maxPrice}" }
+    { "name": "maxPrice", "type": "u64", "display": { "amount": { "mint": "11111111111111111111111111111111" } }, "rank": "lower", "from": "{reads.quote.outputs.maxPrice}" }
   ],
-  "outputs": [
-    { "name": "sol", "type": "mint" }
-  ],
-  "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} {outputs.sol}",
+  "outputs": [],
+  "display": "Mint collectible {inputs.name} with metadata {inputs.uri} to {inputs.owner} for at most {inputs.maxPrice} SOL",
   "keywords": ["nft"],
   "postConditions": [
-    { "outflow": { "from": "{inputs.owner}", "mint": "{outputs.sol}", "max": "{inputs.maxPrice}" } },
+    { "outflow": { "from": "{inputs.owner}", "mint": "11111111111111111111111111111111", "max": "{inputs.maxPrice}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"name": "Glass Cat", "uri": "https://example.com/cat.json", "owner": "Vault 0", "maxPrice": "0.01"}, "sentence": "Mint collectible Glass Cat with metadata https://example.com/cat.json to Vault 0 for at most 0.01 SOL"}
   ]
 }

@@ -1,6 +1,6 @@
 //! The stated signers of a plan request (`DESIGN.md`, 4.21). An implementation that runs a stated
 //! intent later can declare the address of each signer input of that intent other than the stated
-//! payer (spec 1.10), such as a Squads vault transaction's ephemeral signers. A client sets each one
+//! payer, such as a Squads vault transaction's ephemeral signers. A client sets each one
 //! that the request leaves out, so the person never names one, and refuses another address. The
 //! builder checks the same addresses when it builds.
 //!
@@ -125,7 +125,7 @@ impl Derived {
         }
 
         let intent_text = json!({
-            "spec": "sdp-intents@1.0",
+            "spec": "sdp-intents@2",
             "kind": "intent",
             "interface": standing_in.get("interface"),
             "implementation": standing_in.get("implementation"),

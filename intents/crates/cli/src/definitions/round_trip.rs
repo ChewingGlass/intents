@@ -91,7 +91,7 @@ struct Sample<'s> {
     own_inputs: Vec<OwnInput>,
 }
 
-/// An input that the implementation declares (spec 1.14). It is optional.
+/// An input that the implementation declares. It is optional.
 struct OwnInput {
     name: String,
     value_type: ValueType,
@@ -175,7 +175,7 @@ impl Sample<'_> {
         let inputs = self.applies.iter().fold(inputs, kept);
 
         Ok(json!({
-            "spec": "sdp-intents@1.0",
+            "spec": "sdp-intents@2",
             "kind": "intent",
             "interface": self.interface,
             "implementation": self.implementation,
@@ -224,9 +224,8 @@ fn kept(mut inputs: Map<String, Json>, check: &Json) -> Map<String, Json> {
             Some(Json::String(base58(&Address([3; 32]))))
         }
         (None, _, Some(other)) if inputs.get(name) == Some(other) => Some(Json::String(base58(&Address([4; 32])))),
-        _ => match (held, bound("atLeast"), bound("atMost")) {
-            (Some(held), Some(least), _) if held < least => Some(Json::String(least.to_string())),
-            (Some(held), _, Some(most)) if held > most => Some(Json::String(most.to_string())),
+        _ => match (held, bound("atLeast")) {
+            (Some(held), Some(least)) if held < least => Some(Json::String(least.to_string())),
             _ => None,
         },
     };

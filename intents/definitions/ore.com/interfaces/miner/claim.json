@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "ore.com/miner.claim",
   "version": "1.1.0",
@@ -16,9 +16,12 @@
     { "name": "minAmount", "type": "u64", "display": { "amount": { "mint": "{inputs.mint}" } } }
   ],
   "outputs": [],
-  "display": "Claim {inputs.minAmount} {inputs.mint} or more of ORE mining rewards",
+  "display": "Claim ORE mining rewards of at least {inputs.minAmount} {inputs.mint}",
   "postConditions": [
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.mint}", "min": "{inputs.minAmount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"mint": "oreoU2P8bN6jkk3jbaiVxYnG1dCXcYxwhwyK9jSybcp", "minAmount": "1"}, "sentence": "Claim ORE mining rewards of at least 1 oreo…ybcp"}
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.mint",
   "version": "1.3.0",
@@ -23,5 +23,8 @@
   "postConditions": [
     { "inflow": { "to": "{inputs.to}", "mint": "{inputs.mint}", "min": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.authority}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "10", "mint": "BNKR", "to": "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"}, "sentence": "Mint 10 BNKR to 9WzD…AWWM"}
   ]
 }

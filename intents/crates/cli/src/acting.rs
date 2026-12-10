@@ -86,7 +86,7 @@ impl Actor<'_> {
     }
 
     fn read_with(&self, action: &Action, inputs: Map<String, Value>) -> Result<Map<String, Value>, String> {
-        let intent = json!({ "spec": "sdp-intents@1.0", "kind": "intent", "interface": action.interface,
+        let intent = json!({ "spec": "sdp-intents@2", "kind": "intent", "interface": action.interface,
                              "implementation": action.implementation, "inputs": inputs })
         .to_string();
         let compiled = self.catalog.compile_intent(&intent).map_err(|report| report.render("the read", &intent))?;
@@ -105,7 +105,7 @@ impl Actor<'_> {
     /// Plans `intent` with its witnesses, then signs it with the keypair and `new_keys` and sends it.
     pub fn send(&self, mut intent: Value, witnesses: &[Value], new_keys: &[&Keypair]) -> Result<Sent, String> {
         let payer = base58(&self.address());
-        let mut request = json!({ "spec": "sdp-intents@1.0", "kind": "plan", "payers": { "fee": payer, "rent": payer }, "intents": [intent.take()] });
+        let mut request = json!({ "spec": "sdp-intents@2", "kind": "plan", "payers": { "fee": payer, "rent": payer }, "intents": [intent.take()] });
         set_stated_signers(self.catalog, &mut request)?;
         let text = request.to_string();
         let plan = self.catalog.compile_plan(&text).map_err(|report| report.render("the request", &text))?;
@@ -133,7 +133,7 @@ impl Actor<'_> {
     fn compile_witness(&self, witness: &Value) -> Result<CompiledWitness, String> {
         let rent_payer = witness.get("rentPayer").and_then(Value::as_str).and_then(from_base58);
         let rent_payer = rent_payer.ok_or("a witness names its `rentPayer`")?;
-        let text = json!({ "spec": "sdp-intents@1.0", "kind": "intent", "interface": witness.get("interface"),
+        let text = json!({ "spec": "sdp-intents@2", "kind": "intent", "interface": witness.get("interface"),
                            "implementation": witness.get("implementation"), "inputs": witness.get("inputs"),
                            "options": witness.get("options").cloned().unwrap_or_else(|| json!({})) })
         .to_string();

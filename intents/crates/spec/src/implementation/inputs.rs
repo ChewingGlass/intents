@@ -1,6 +1,5 @@
 //! The inputs that an implementation declares itself (`DESIGN.md`, 4.21), such as the pool of an
-//! Orca swap. Spec 1.14 adds them. Their fixed part follows the stated signers' fixed part in the
-//! extension area.
+//! Orca swap.
 //!
 //! An implementation input is optional, and the implementation's message prints it, so the signed
 //! text names each value. A client fills it from a read that the implementation binds, and a person
@@ -10,34 +9,14 @@
 
 use bytemuck::{Pod, Zeroable};
 
-use super::applies_messages::AppliesMessagesDocV1;
-use super::compute::ComputeDocV1;
-use super::declarations::DeclarationsDocV1;
-use super::landed::LandedDocV1;
-use super::names::NamesDocV1;
-use super::read_bindings::ReadBindingsDocV1;
-use super::stated_signers::StatedSignersDocV1;
 use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::counts::{check_index, Counts};
 use crate::interface::INPUT_OPTIONAL;
-use crate::region::Region;
 use crate::{
-    BaseType, InputKindV1, InputSource, InputSourceV1, InputV1, Placeholder, PoolRefV1, SpecError, TableRefV1,
-    ValueRef, ValueRefV1, ValueSource, IMPLEMENTATION_INPUTS_MINOR,
+    BaseType, InputKindV1, InputSource, InputSourceV1, InputV1, Placeholder, PoolRefV1, SpecError, ValueRef,
+    ValueRefV1, ValueSource,
 };
-
-/// `kinds` holds the label kind of each input that states one, as an interface's `input_kinds`
-/// does. `sources` holds the `from` of each input that states one. Its `read` indexes the read
-/// bindings.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ImplementationInputsDocV1 {
-    pub inputs: TableRefV1,
-    pub kinds: TableRefV1,
-    pub sources: TableRefV1,
-    pub binding_inputs: TableRefV1,
-}
 
 /// An input of the read implementation that read binding `binding` names, bound to an input of the
 /// interface or of this implementation, or to a literal.
@@ -49,11 +28,6 @@ pub struct BindingInputV1 {
     pub value: ValueRefV1,
 }
 
-const _: () = assert!(core::mem::size_of::<ImplementationInputsDocV1>() == 12);
-const _: () = assert!(core::mem::offset_of!(ImplementationInputsDocV1, kinds) == 3);
-const _: () = assert!(core::mem::offset_of!(ImplementationInputsDocV1, sources) == 6);
-const _: () = assert!(core::mem::offset_of!(ImplementationInputsDocV1, binding_inputs) == 9);
-const _: () = assert!(core::mem::align_of::<ImplementationInputsDocV1>() == 1);
 const _: () = assert!(core::mem::size_of::<BindingInputV1>() == 7);
 const _: () = assert!(core::mem::offset_of!(BindingInputV1, name) == 1);
 const _: () = assert!(core::mem::offset_of!(BindingInputV1, value) == 5);
@@ -82,42 +56,14 @@ impl From<BindingInput> for BindingInputV1 {
 }
 
 impl<'a> Implementation<'a> {
-    /// The implementation inputs' fixed part, or none before spec 1.14.
-    pub fn implementation_inputs_doc(&self) -> Result<Option<&'a ImplementationInputsDocV1>, SpecError> {
-        if self.spec_minor() < IMPLEMENTATION_INPUTS_MINOR {
-            return Ok(None);
-        }
-
-        let offset = [
-            self.recipe_extension_len()?,
-            core::mem::size_of::<NamesDocV1>(),
-            core::mem::size_of::<LandedDocV1>(),
-            core::mem::size_of::<ComputeDocV1>(),
-            core::mem::size_of::<ReadBindingsDocV1>(),
-            core::mem::size_of::<AppliesMessagesDocV1>(),
-            core::mem::size_of::<DeclarationsDocV1>(),
-            core::mem::size_of::<StatedSignersDocV1>(),
-        ]
-        .into_iter()
-        .fold(0usize, usize::saturating_add);
-
-        Region::new(self.extension()).fixed(offset).map(Some)
-    }
-
     /// The inputs that the implementation declares, in order. An intent holds them after the
     /// interface's inputs.
     pub fn implementation_inputs(&self) -> Result<&'a [InputV1], SpecError> {
-        match self.implementation_inputs_doc()? {
-            Some(doc) => self.table(doc.inputs),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().own_inputs)
     }
 
     pub fn implementation_input_kinds(&self) -> Result<&'a [InputKindV1], SpecError> {
-        match self.implementation_inputs_doc()? {
-            Some(doc) => self.table(doc.kinds),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().own_input_kinds)
     }
 
     /// The label kind of implementation input `input`, such as `pool`.
@@ -129,10 +75,7 @@ impl<'a> Implementation<'a> {
     }
 
     pub fn implementation_input_sources(&self) -> Result<&'a [InputSourceV1], SpecError> {
-        match self.implementation_inputs_doc()? {
-            Some(doc) => self.table(doc.sources),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().own_input_sources)
     }
 
     /// The source of implementation input `input`, or `None` when only a person states it. A
@@ -144,10 +87,7 @@ impl<'a> Implementation<'a> {
     }
 
     pub fn binding_inputs(&self) -> Result<&'a [BindingInputV1], SpecError> {
-        match self.implementation_inputs_doc()? {
-            Some(doc) => self.table(doc.binding_inputs),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().binding_inputs)
     }
 
     /// The inputs that read binding `binding` binds, in order.
@@ -160,7 +100,7 @@ impl<'a> Implementation<'a> {
         Ok(inputs.iter().filter(move |input| input.binding == binding).map(|input| BindingInput::try_from(*input)))
     }
 
-    /// The rules of spec 1.14 that a document can show alone. A name that the interface also
+    /// The rules of implementation inputs that a document can show alone. A name that the interface also
     /// declares, and the type of a `from`, need other documents, so the compiler and the engine
     /// check them.
     pub(super) fn validate_implementation_inputs(&self, counts: Counts) -> Result<(), SpecError> {
@@ -208,7 +148,7 @@ impl<'a> Implementation<'a> {
         Ok(())
     }
 
-    /// Rule 3 of spec 1.14: the message prints every implementation input, so the registry refuses
+    /// Rule 3 of implementation inputs: the message prints every implementation input, so the registry refuses
     /// at `publish` an implementation that hides one.
     fn check_message_prints_inputs(&self, count: usize) -> Result<(), SpecError> {
         let message = self.message()?;
@@ -272,8 +212,6 @@ impl<'a> Implementation<'a> {
             | ValueSource::Account
             | ValueSource::Address
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => Err(SpecError::BadIndex),
@@ -500,7 +438,7 @@ mod tests {
 
     #[test]
     fn a_binding_input_refuses_an_unknown_source() {
-        let wire = BindingInputV1 { value: ValueRefV1 { source: 14, index: 0 }, ..BindingInputV1::default() };
+        let wire = BindingInputV1 { value: ValueRefV1 { source: 12, index: 0 }, ..BindingInputV1::default() };
 
         assert_eq!(BindingInput::try_from(wire), Err(SpecError::BadCode));
     }

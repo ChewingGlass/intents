@@ -9,7 +9,7 @@ use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecE
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     pub inputs: Vec<String>,
-    /// The implementation's own inputs (spec 1.14), which JSON also names `{inputs.<name>}`.
+    /// The implementation's own inputs, which JSON also names `{inputs.<name>}`.
     pub implementation_inputs: Vec<String>,
     pub outputs: Vec<String>,
     pub accounts: Vec<String>,
@@ -56,8 +56,6 @@ impl Names {
             ValueSource::Literal => format!("{{literals.{index}}}"),
             ValueSource::None
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::StatedBuild => format!("{{value {index}}}"),
@@ -84,18 +82,11 @@ pub fn applies_text(view: &Implementation<'_>, applies: &AppliesV1, names: &Name
         AppliesKind::InputEquals => format!("{subject} is {}", address(applies.owner)?),
         AppliesKind::InputNotEquals => format!("{subject} is not {}", address(applies.owner)?),
         AppliesKind::InputAtLeast => format!("{subject} is at least {} base units", applies.bound()),
-        AppliesKind::InputAtMost => format!("{subject} is at most {} base units", applies.bound()),
         AppliesKind::HasExtension => {
             format!("{subject} is owned by {} and holds {}", address(applies.owner)?, extension(applies))
         }
         AppliesKind::LacksExtension => {
             format!("{subject} is owned by {} and does not hold {}", address(applies.owner)?, extension(applies))
-        }
-        AppliesKind::OptionEquals => {
-            let check = applies.option_equals()?;
-            let input = names.reference(check.input.source, check.input.index);
-
-            format!("{subject} is owned by {} and holds {input} at byte {}", address(applies.owner)?, check.offset)
         }
     })
 }
@@ -109,14 +100,12 @@ pub fn unmet_text(kind: AppliesKind, input: &str, implementation: &str) -> Strin
         AppliesKind::Owner | AppliesKind::HasExtension | AppliesKind::LacksExtension => {
             format!("the {input} is not an account that {implementation} takes")
         }
-        AppliesKind::OptionEquals => format!("the {input} names another authority than {implementation} takes"),
         AppliesKind::InputPresent => format!("{implementation} needs the {input}"),
         AppliesKind::InputAbsent => format!("{implementation} takes no {input}"),
         AppliesKind::InputEquals | AppliesKind::InputNotEquals => {
             format!("{implementation} does not take this {input}")
         }
         AppliesKind::InputAtLeast => format!("the {input} is less than {implementation} takes"),
-        AppliesKind::InputAtMost => format!("the {input} is more than {implementation} takes"),
     }
 }
 

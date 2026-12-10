@@ -1,5 +1,5 @@
-//! Event conditions and a flow's outcomes (`DESIGN.md`, 4.19). An event condition holds when a
-//! transaction after the flow's newest landed step emitted an event that its filters match. The
+//! A flow's outcomes (`DESIGN.md`, 4.19). An outcome holds when a transaction after the flow's
+//! newest landed step emitted an event that its filters match. The
 //! service finds candidates in the transaction history of an address that the filters name.
 //!
 //! The history is offchain and the RPC keeps only part of it, so a search that does not reach its
@@ -16,7 +16,7 @@ use sdp_intents_chain::{Confirmed, Freshness, SearchBound, SearchLimit};
 use sdp_intents_client::json::from_base58;
 use sdp_intents_compiler::{mint_decimals, IdRange, MintAccount};
 use sdp_intents_engine::decode_event;
-use sdp_intents_spec::{Address, BaseType, Implementation};
+use sdp_intents_spec::{Address, BaseType, Implementation, LandedSource};
 
 use super::conditions::Bound;
 use super::flow::{Bindings, Flow};
@@ -40,14 +40,15 @@ pub(super) enum Search {
     },
 }
 
+/// The events of one transaction that match the filters, in order.
 pub(super) struct MatchedEvent {
     index: u8,
-    data: Vec<u8>,
+    events: Vec<Vec<u8>>,
     signature: String,
     slot: u64,
 }
 
-/// One event condition, with its values bound.
+/// The event of one outcome, with its filter values bound.
 struct Wanted {
     index: u8,
     program: Address,
@@ -79,28 +80,11 @@ pub(super) async fn search(
             return Ok(Search::NotYet { searched, complete: false });
         };
         let transaction = crate::landed::read(&answer)?;
-        let events = transaction.events_of(0..transaction.events.len());
+        let events = wanted.matching(&view, &transaction)?;
 
-        for event in events.iter().filter(|event| event.program == wanted.program) {
-            let Some(decoded) = decode_event(&view, wanted.index, event.data).map_err(engine_error)? else { continue };
-            let matches = wanted.filters.iter().try_fold(true, |matches, (path, value)| {
-                Ok::<_, ServiceError>(
-                    matches && decoded.field(path.as_bytes()).map_err(engine_error)?.bytes == value.as_slice(),
-                )
-            })?;
-
-            if matches {
-                return Ok(Search::Found(MatchedEvent {
-                    index: wanted.index,
-                    data: event.data.to_vec(),
-                    signature: signature.clone(),
-                    slot: transaction.slot,
-                }));
-            }
-        }
-
-        // RPC cut this transaction's logs, so the event can be in the part that it cut. Skipping the
-        // transaction could pass over the one event that the flow waits for (F34).
+        // RPC cut this transaction's logs, so an event can be in the part that it cut. Skipping the
+        // transaction could pass over the one event that the flow waits for (F34), and an output
+        // that adds up the events could miss one.
         if transaction.logs_truncated {
             return Err(ServiceError::refused(
                 "flow",
@@ -108,10 +92,44 @@ pub(super) async fn search(
             ));
         }
 
+        if !events.is_empty() {
+            return Ok(Search::Found(MatchedEvent {
+                index: wanted.index,
+                events,
+                signature: signature.clone(),
+                slot: transaction.slot,
+            }));
+        }
+
         searched = Some(signature.clone());
     }
 
     Ok(Search::NotYet { searched, complete: found.complete })
+}
+
+impl Wanted {
+    /// The events of `transaction` from the program that decode as the layout and match each filter.
+    fn matching(
+        &self,
+        view: &Implementation<'_>,
+        transaction: &sdp_intents_planner::LandedTransaction,
+    ) -> Result<Vec<Vec<u8>>, ServiceError> {
+        let matches = |data: &[u8]| -> Result<bool, ServiceError> {
+            let Some(decoded) = decode_event(view, self.index, data).map_err(engine_error)? else { return Ok(false) };
+
+            self.filters.iter().try_fold(true, |matches, (path, value)| {
+                Ok(matches && decoded.field(path.as_bytes()).map_err(engine_error)?.bytes == value.as_slice())
+            })
+        };
+
+        transaction
+            .events_of(0..transaction.events.len())
+            .iter()
+            .filter(|event| event.program == self.program)
+            .map(|event| Ok(matches(event.data)?.then(|| event.data.to_vec())))
+            .filter_map(Result::transpose)
+            .collect()
+    }
 }
 
 /// The layout, the program, and the filters of the event, in borsh, and the first address filter,
@@ -140,7 +158,7 @@ fn wanted(view: &Implementation<'_>, flow: &Flow, bound: &Bound, progress: &Prog
     let mut address = None;
 
     for (path, value) in &filters_json {
-        let base = view.event_path_type(layout.fields, path.as_bytes()).map_err(ServiceError::bad_document)?;
+        let base = view.event_field_type(layout.fields, path.as_bytes()).map_err(ServiceError::bad_document)?;
         let bytes =
             encode(base, value).ok_or_else(|| refused(format!("`{value}` is not a value of the field `{path}`")))?;
 
@@ -157,43 +175,47 @@ fn wanted(view: &Implementation<'_>, flow: &Flow, bound: &Bound, progress: &Prog
 }
 
 impl MatchedEvent {
-    /// The field at `path` as JSON: an address in base58, an integer in decimal, or a bool.
-    fn value(&self, flow: &Flow, path: &str) -> Result<Value, ServiceError> {
-        let view = Implementation::parse(&flow.bytes).map_err(ServiceError::bad_document)?;
-        let decoded = decode_event(&view, self.index, &self.data)
+    fn decoded<'i, 'd>(
+        &self,
+        view: &Implementation<'i>,
+        data: &'d [u8],
+    ) -> Result<sdp_intents_engine::DecodedEvent<'i, 'd>, ServiceError> {
+        decode_event(view, self.index, data)
             .map_err(engine_error)?
-            .ok_or_else(|| ServiceError::refused("flow", "the matched event no longer decodes"))?;
-        let field = decoded.field(path.as_bytes()).map_err(engine_error)?;
+            .ok_or_else(|| ServiceError::refused("flow", "the matched event no longer decodes"))
+    }
+
+    /// The field at `path` of the first event as JSON: an address in base58, an integer in decimal,
+    /// or a bool.
+    fn value(&self, view: &Implementation<'_>, path: &str) -> Result<Value, ServiceError> {
+        let first = self.events.first().ok_or_else(|| ServiceError::refused("flow", "no event matched"))?;
+        let field = self.decoded(view, first)?.field(path.as_bytes()).map_err(engine_error)?;
 
         scalar_json(field.base, field.bytes)
             .ok_or_else(|| ServiceError::refused("flow", format!("the event field `{path}` is not a scalar")))
     }
 
-    /// The condition's message with each `{event.<path>}` in place.
-    fn render(&self, flow: &Flow, message: &str) -> String {
-        replace_references(message, "event", |path| self.value(flow, path).ok().map(|value| text(&value)))
-    }
-}
-
-/// Whether an event condition holds, as `ready` or `done` of a step. A `ready` search keeps where it
-/// stopped in `progress`.
-pub(super) async fn holds(
-    service: &Service,
-    flow: &Flow,
-    bound: &Bound,
-    progress: &mut Progress,
-    latest: Option<&Confirmed>,
-    key: &str,
-) -> Result<bool, ServiceError> {
-    match search(service, flow, bound, progress, latest, key).await? {
-        Search::Found(_) => Ok(true),
-        Search::NotYet { searched, .. } => {
-            if let Some(searched) = searched {
-                progress.searched.insert(key.to_owned(), searched);
+    /// The value of an outcome's landed output: its fields added up over the matched events, in
+    /// decimal.
+    fn output(&self, view: &Implementation<'_>, source: LandedSource) -> Result<Value, ServiceError> {
+        let paths = match source {
+            LandedSource::Sum { path, .. } => view.text(path).map_err(ServiceError::bad_document)?,
+            LandedSource::Increase { .. } | LandedSource::Decrease { .. } => {
+                return Err(ServiceError::refused("flow", "an outcome output reads its event"))
             }
+        };
+        let total = self.events.iter().try_fold(0u128, |total, data| {
+            let value = self.decoded(view, data)?.sum(paths).map_err(engine_error)?;
 
-            Ok(false)
-        }
+            total.checked_add(value).ok_or_else(|| ServiceError::refused("flow", "an outcome output overflows"))
+        })?;
+
+        Ok(Value::from(total.to_string()))
+    }
+
+    /// The outcome's message with each `{event.<field>}` in place.
+    fn render(&self, view: &Implementation<'_>, message: &str) -> String {
+        replace_references(message, "event", |path| self.value(view, path).ok().map(|value| text(&value)))
     }
 }
 
@@ -223,24 +245,12 @@ pub(super) async fn outcome(
             .collect();
         let bound = Bound::new(&condition, &Bindings { progress })?;
 
-        if bound.kind != "event" {
-            if bound.holds(service).await? {
-                let done = json!({ "kind": "done", "outcome": name, "outputs": {}, "message": bound.message.clone().unwrap_or_default() });
-                progress.outcome = Some(done.clone());
-
-                return Ok(done);
-            }
-
-            waits.insert(name.clone(), bound.json());
-            continue;
-        }
-
         let key = format!("outcome.{name}");
 
         match search(service, flow, &bound, progress, latest, &key).await? {
             Search::Found(event) => {
-                let displays = landed_displays(service, progress).await?;
-                let done = found_outcome(flow, name, body, &bound, &event, &displays)?;
+                let landed = landed_outputs(service, progress).await?;
+                let done = found_outcome(flow, name, &bound, &event, &landed)?;
                 progress.outcome = Some(done.clone());
 
                 return Ok(done);
@@ -272,41 +282,36 @@ pub(super) async fn outcome(
     Ok(wait)
 }
 
-/// `{ kind: "done", outcome, outputs, message, signature, slot }`. Each output is a field of the
-/// event, and an output with an `amount` display reads as Solana RPC writes a token amount.
+/// `{ kind: "done", outcome, outputs, message, signature, slot }`. Each output comes from the
+/// matched events, and an output with an `amount` display reads as Solana RPC writes a token amount.
 fn found_outcome(
     flow: &Flow,
     name: &str,
-    body: &Value,
     bound: &Bound,
     event: &MatchedEvent,
-    displays: &[AmountDisplay],
+    landed: &[LandedOutput],
 ) -> Result<Value, ServiceError> {
-    let mut outputs = Map::new();
+    let view = Implementation::parse(&flow.bytes).map_err(ServiceError::bad_document)?;
+    let outcomes = view.outcomes().map_err(ServiceError::bad_document)?;
+    let outcome = outcomes
+        .iter()
+        .find(|outcome| view.text(outcome.name).ok() == Some(name.as_bytes()))
+        .ok_or_else(|| ServiceError::refused("flow", format!("the flow has no outcome `{name}`")))?;
+    let outputs = view
+        .outcome_outputs(outcome)
+        .map_err(ServiceError::bad_document)?
+        .iter()
+        .map(|binding| {
+            let output = landed.get(usize::from(binding.output)).ok_or_else(|| {
+                ServiceError::refused("flow", format!("the interface has no landed output {}", binding.output))
+            })?;
+            let value = event.output(&view, binding.source().map_err(ServiceError::bad_document)?)?;
 
-    for (output, reference) in body.get("outputs").and_then(Value::as_object).into_iter().flatten() {
-        let path = reference
-            .as_str()
-            .and_then(|text| text.strip_prefix("{event.")?.strip_suffix('}'))
-            .ok_or_else(|| ServiceError::refused("flow", format!("the output `{output}` names no event field")))?;
-        let value = event.value(flow, path)?;
-        let amount = displays.iter().find(|display| display.name == *output);
+            Ok((output.name.clone(), output.json(value)))
+        })
+        .collect::<Result<Map<String, Value>, ServiceError>>()?;
 
-        outputs.insert(
-            output.clone(),
-            match amount {
-                Some(display) => json!({
-                    "amount": text(&value),
-                    "decimals": display.decimals,
-                    "uiAmountString": sdp_intents_planner::with_decimals(text(&value), Some(display.decimals)),
-                    "mint": display.mint,
-                }),
-                None => value,
-            },
-        );
-    }
-
-    let message = event.render(flow, &bound.message.clone().unwrap_or_default());
+    let message = event.render(&view, &bound.message.clone().unwrap_or_default());
     let message = replace_references(&message, "landed", |output| {
         outputs.get(output).map(|value| value.get("uiAmountString").map_or_else(|| text(value), text))
     });
@@ -321,43 +326,66 @@ fn found_outcome(
     }))
 }
 
-struct AmountDisplay {
+/// A landed output of the interface, and the mint and decimals of its `amount` display.
+struct LandedOutput {
     name: String,
+    display: Option<AmountDisplay>,
+}
+
+struct AmountDisplay {
     mint: String,
     decimals: u8,
 }
 
-async fn landed_displays(service: &Service, progress: &Progress) -> Result<Vec<AmountDisplay>, ServiceError> {
+impl LandedOutput {
+    fn json(&self, value: Value) -> Value {
+        match &self.display {
+            Some(display) => json!({
+                "amount": text(&value),
+                "decimals": display.decimals,
+                "uiAmountString": sdp_intents_planner::with_decimals(text(&value), Some(display.decimals)),
+                "mint": display.mint,
+            }),
+            None => value,
+        }
+    }
+}
+
+/// Each landed output of the pinned interface, in order. A display whose mint does not resolve, or
+/// whose decimals are unknown, is left out.
+async fn landed_outputs(service: &Service, progress: &Progress) -> Result<Vec<LandedOutput>, ServiceError> {
     let exact = &progress.pins.request.first().ok_or_else(super::versions::missing_pin)?.interface;
     let pinned = IdRange::parse(exact).map_err(ServiceError::invalid_request)?;
     let published = crate::resources::version(&service.chain, IndexKey::interface(&pinned.id), pinned.lowest).await?;
     let listed = published.pointer("/document/landedOutputs").and_then(Value::as_array).cloned().unwrap_or_default();
-
-    let named: Vec<(String, String)> = listed
+    let mints: Vec<Option<Address>> = listed
         .iter()
-        .filter_map(|output| {
-            let name = output.get("name")?.as_str()?.to_owned();
+        .map(|output| {
             let mint = output.pointer("/display/amount/mint")?.as_str()?;
-            let mint = Bindings { progress }.value(mint)?.as_str()?.to_owned();
 
-            Some((name, mint))
+            from_base58(Bindings { progress }.value(mint)?.as_str()?)
         })
         .collect();
-    let addresses: Vec<Address> = named.iter().filter_map(|(_, mint)| from_base58(mint)).collect();
+    let known: Vec<Address> = mints.iter().flatten().copied().collect();
+    let accounts = match known.is_empty() {
+        true => Vec::new(),
+        false => service.chain.accounts(&known, Freshness::Published).await?,
+    };
+    let decimals = |mint: &Address| {
+        let account =
+            known.iter().position(|known| known == mint).and_then(|position| accounts.get(position)?.as_ref());
 
-    if addresses.len() != named.len() || addresses.is_empty() {
-        return Ok(Vec::new());
-    }
+        mint_decimals(mint, account.map(|account| MintAccount { owner: &account.owner, data: &account.data }))
+    };
 
-    let accounts = service.chain.accounts(&addresses, Freshness::Published).await?;
-
-    Ok(named
-        .into_iter()
-        .zip(addresses.iter().zip(accounts))
-        .filter_map(|((name, mint), (address, account))| {
-            let account = account.as_ref().map(|account| MintAccount { owner: &account.owner, data: &account.data });
-
-            Some(AmountDisplay { name, mint, decimals: mint_decimals(address, account)? })
+    Ok(listed
+        .iter()
+        .zip(&mints)
+        .map(|(output, mint)| LandedOutput {
+            name: output.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
+            display: mint.and_then(|mint| {
+                Some(AmountDisplay { mint: bs58::encode(mint.0).into_string(), decimals: decimals(&mint)? })
+            }),
         })
         .collect())
 }
@@ -445,6 +473,46 @@ fn engine_error(error: sdp_intents_engine::EngineError) -> ServiceError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const DEFINITIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
+
+    /// The bytes of `hastra.wylds.vault.redeem`, which ends with the outcome `fulfilled`.
+    fn redeem() -> Vec<u8> {
+        let read = |path: &str| std::fs::read_to_string(format!("{DEFINITIONS}/{path}")).unwrap();
+        let mut catalog = sdp_intents_compiler::Catalog::default().with_publisher("chewing.glass", Address([7; 32]));
+
+        for path in ["vault/redemption", "vault/redeem", "vault/requestWithdrawal", "vault/cancelRequest"] {
+            catalog.compile_interface(&read(&format!("interfaces/{path}.json"))).unwrap();
+        }
+
+        for path in ["redemption", "requestWithdrawal", "cancelRequest"] {
+            catalog.compile_implementation(&read(&format!("implementations/hastra/wylds/vault/{path}.json"))).unwrap();
+        }
+
+        catalog.compile_implementation(&read("implementations/hastra/wylds/vault/redeem.json")).unwrap().bytes.clone()
+    }
+
+    /// `RedeemCompleted` in borsh, after its discriminator.
+    fn redeem_completed(discriminator: [u8; 8], amount: u64) -> Vec<u8> {
+        [&discriminator[..], &[1; 32], &[2; 32], &amount.to_le_bytes(), &[3; 32], &[4; 32]].concat()
+    }
+
+    #[test]
+    fn an_outcome_output_adds_up_the_matched_events() {
+        let bytes = redeem();
+        let view = Implementation::parse(&bytes).unwrap();
+        let [fulfilled, _] = view.outcomes().unwrap() else { panic!("two outcomes") };
+        let [assets_paid] = view.outcome_outputs(fulfilled).unwrap() else { panic!("one output") };
+        let discriminator = view.events().unwrap()[usize::from(fulfilled.event)].discriminator;
+        let matched = MatchedEvent {
+            index: fulfilled.event,
+            events: vec![redeem_completed(discriminator, 20_000_000), redeem_completed(discriminator, 5)],
+            signature: String::new(),
+            slot: 0,
+        };
+
+        assert_eq!(matched.output(&view, assets_paid.source().unwrap()).unwrap(), json!("20000005"));
+    }
 
     #[test]
     fn a_reference_of_one_scope_takes_its_value() {

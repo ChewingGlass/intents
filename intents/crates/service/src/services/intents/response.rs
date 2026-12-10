@@ -1,6 +1,4 @@
 use super::{
-    conditions::Bound,
-    flow::{Bindings, Steps, Which},
     landed,
     progress::{Expiry, PlannedStep, Progress},
     StepList,
@@ -95,16 +93,6 @@ pub(super) fn sign(step: Value) -> Value {
     json!({ "kind": "sign", "land": "inOrder", "steps": [step] })
 }
 
-pub(super) fn wait(name: &str, bound: &Bound) -> Value {
-    json!({
-        "kind": "wait",
-        "step": name,
-        "until": bound.json(),
-        "message": bound.message.clone().unwrap_or_else(|| format!("step `{name}` waits for its condition")),
-        "checkAfter": check_after(),
-    })
-}
-
 pub(super) fn landing_wait(name: &str, planned: &PlannedStep, expires: Expiry) -> Value {
     json!({
         "kind": "wait",
@@ -115,16 +103,10 @@ pub(super) fn landing_wait(name: &str, planned: &PlannedStep, expires: Expiry) -
     })
 }
 
-pub(super) fn done(steps: &Steps, progress: &Progress) -> Value {
-    let last = steps.names().len().saturating_sub(1);
-    let message = steps
-        .condition(last, Which::Done)
-        .and_then(|done| done.get("message"))
-        .and_then(Value::as_str)
-        .map(|template| Bindings { progress }.render(template))
-        .unwrap_or_else(|| "every step landed".to_owned());
-
-    json!({ "kind": "done", "message": message })
+/// The `done` of a request whose steps all landed and that names no outcome. A flow that ends with
+/// an outcome answers its name and outputs in the same fields (`events::outcome`).
+pub(super) fn done() -> Value {
+    json!({ "kind": "done", "outcome": null, "outputs": {}, "message": "every step landed" })
 }
 
 /// A `sign` says whether the caller calls `continue` after its transactions land. `next` comes first

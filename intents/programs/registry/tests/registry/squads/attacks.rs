@@ -259,7 +259,7 @@ fn a_relayed_intent_spends_the_relayers_lamports() {
     let relayer_address = relayer.pubkey();
     let thief = Address::new_unique();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/system.token.transfer@^1",
              "inputs": {{ "from": "{relayer_address}", "to": "{thief}", "mint": "11111111111111111111111111111111", "amount": "{}" }} }}"#,
         SOL.div_euclid(2)
@@ -290,7 +290,7 @@ fn a_relayed_intent_makes_the_relayer_pay_its_rent() {
     set_mint(&mut setup.svm, &mint, 6).unwrap();
     set_token_account(&mut setup.svm, &associated_token_account(&vault, &mint), &mint, &vault, 1_000).unwrap();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/splToken.transfer@^1",
              "inputs": {{ "from": "{vault}", "to": "{recipient}", "mint": "{mint}", "amount": "10" }} }}"#
     );
@@ -345,7 +345,7 @@ fn a_stored_message_raises_a_write_that_no_check_states() {
     store_and_approve(&mut setup, index, &raised).unwrap();
 
     let witness = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/splToken.transfer@^1", "inputs": {inputs} }}"#
     );
     let witness = compile(
@@ -379,7 +379,7 @@ fn a_text_signed_for_one_vault_is_refused_from_another() {
         let vault = solana(&BunkerAddresses::of(bunker, vaults.run).unwrap().vault());
         setup.svm.airdrop(&vault, SOL).unwrap();
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
                  "implementation": "chewing.glass/system.token.transfer@^1",
                  "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{amount}" }} }}"#
         );

@@ -1,66 +1,11 @@
-//! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, with conditions on chain
-//! state. Spec 1.1 adds it. The flow's fixed part is the document's extension area, and its tables
-//! lie in the body, as every table does.
+//! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, and the outcomes that
+//! end the flow.
 
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use crate::code::wire_code;
 use crate::counts::check_index;
-use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource};
-
-wire_code! {
-    pub enum ConditionKind {
-        /// `args` are the account.
-        Exists = 1,
-        Absent = 2,
-        /// `args` are the owner, the mint, and the minimum, in base units.
-        Balance = 3,
-        /// As `Balance`, for the owner's unspent notes in a privacy ring.
-        PrivateBalance = 4,
-        /// `args` are the nullifiers that a step's plan fixed. Holds when a transaction spent them.
-        Spent = 5,
-        /// `args` hold an `EventCondition`: an event, and filters on its fields. Holds when a
-        /// transaction after the flow's last landed step emitted a matching event. Spec 1.3 adds it.
-        Event = 6,
-    }
-}
-
-wire_code! {
-    pub enum Submitter {
-        /// The step's signers approve it.
-        Signer = 0,
-        /// The step needs no approval, and only the owner's keys can build it.
-        Owner = 1,
-        /// The step needs no approval, and anyone can build it.
-        Anyone = 2,
-    }
-}
-
-/// A step's `ready` or `done` names no condition.
-pub const NO_CONDITION: u8 = u8::MAX;
-
-/// The facts that a step's plan fixes, by `StepFact` index.
-pub const STEP_FACT_NULLIFIERS: u8 = 0;
-
-/// A `StepOutput` or `StepFact` value names its step in the high three bits of its index and the
-/// output or the fact in the low five.
-const STEP_SHIFT: u8 = 5;
-const PER_STEP: u8 = 1 << STEP_SHIFT;
-
-const _: () = assert!(crate::limits::OUTPUTS <= 1usize << STEP_SHIFT);
-const _: () = assert!(crate::limits::STEPS <= 1usize << (8 - STEP_SHIFT));
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct FlowDocV1 {
-    pub steps: TableRefV1,
-    pub step_inputs: TableRefV1,
-    pub conditions: TableRefV1,
-    /// The worst tier of the step implementations. The service refuses a step above it, so a new
-    /// step version cannot raise the tier that the interface approved.
-    pub max_tier: u8,
-}
+use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -88,46 +33,16 @@ pub struct StepV1 {
     pub interface: DocumentRefV1,
     pub implementation: DocumentRefV1,
     pub inputs: RangeV1,
-    pub ready: u8,
-    pub done: u8,
     /// Empty when the step leaves nothing to recover.
     pub recover: DocumentRefV1,
     /// The implementation that recovers, pinned as a step's is. Empty exactly when `recover` is.
     pub recover_implementation: DocumentRefV1,
     pub recover_inputs: RangeV1,
-    pub submitter: u8,
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ConditionV1 {
-    pub kind: u8,
-    /// An unused argument has source `None`.
-    pub args: [ValueRefV1; 3],
-    pub message: PoolRefV1,
 }
 
 impl DocumentRefV1 {
     pub fn is_empty(&self) -> bool {
         self.name.len.get() == 0
-    }
-}
-
-/// The step and the output or fact of a `StepOutput` or `StepFact` value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct StepValue {
-    pub step: u8,
-    pub item: u8,
-}
-
-impl StepValue {
-    pub fn of(value: ValueRef) -> Option<Self> {
-        matches!(value.source, ValueSource::StepOutput | ValueSource::StepFact)
-            .then_some(Self { step: value.index >> STEP_SHIFT, item: value.index % PER_STEP })
-    }
-
-    pub fn index(self) -> Option<u8> {
-        (self.item < PER_STEP).then(|| self.step.checked_mul(PER_STEP)).flatten().map(|base| base | self.item)
     }
 }
 
@@ -143,15 +58,6 @@ impl DeclaredFlowTier {
 }
 
 impl<'a> Implementation<'a> {
-    /// The flow tables, when the recipe is a flow.
-    pub fn flow(&self) -> Result<Option<&'a FlowDocV1>, SpecError> {
-        if self.recipe()? != super::wire::RecipeKind::Flow {
-            return Ok(None);
-        }
-
-        crate::region::Region::new(self.extension()).fixed(0).map(Some)
-    }
-
     /// The recipe's trust tier, which the recipe kind fixes. A flow has none: its tier depends on
     /// the step implementations, which other documents hold.
     pub fn fixed_tier(&self) -> Result<Option<u8>, SpecError> {
@@ -160,15 +66,13 @@ impl<'a> Implementation<'a> {
 
     /// The tier that a flow's author states, or `None` for another recipe.
     pub fn declared_flow_tier(&self) -> Result<Option<DeclaredFlowTier>, SpecError> {
-        Ok(self.flow()?.map(|flow| DeclaredFlowTier(flow.max_tier)))
+        let flow = self.recipe()? == super::wire::RecipeKind::Flow;
+
+        Ok(flow.then_some(DeclaredFlowTier(self.fixed().flow_max_tier)))
     }
 
     pub fn steps(&self) -> Result<&'a [StepV1], SpecError> {
-        self.flow_table(|flow| flow.steps)
-    }
-
-    pub fn conditions(&self) -> Result<&'a [ConditionV1], SpecError> {
-        self.flow_table(|flow| flow.conditions)
+        self.table(self.fixed().steps)
     }
 
     pub fn step_inputs(&self, step: &StepV1) -> Result<&'a [StepInputV1], SpecError> {
@@ -205,23 +109,12 @@ impl<'a> Implementation<'a> {
                 | ValueSource::Address
                 | ValueSource::Literal
                 | ValueSource::Bumps
-                | ValueSource::StepOutput
-                | ValueSource::StepFact
                 | ValueSource::IntentInterface
                 | ValueSource::IntentImplementation
                 | ValueSource::ImplementationInput
                 | ValueSource::StatedBuild => shown,
             })
         })
-    }
-
-    /// The condition at `index`, or `None` for `NO_CONDITION`.
-    /// The message of a condition, which can name the payers, its event's fields, and its outcome's
-    /// landed outputs.
-    pub fn condition_message(&self, condition: &ConditionV1) -> Result<crate::template::Template<'a>, SpecError> {
-        let message = self.text(condition.message)?;
-
-        Ok(crate::template::Template::unchecked(message, crate::template::TemplateScope::CONDITION))
     }
 
     /// Binds the implementation's name and the name of each document that a step names to their
@@ -240,29 +133,14 @@ impl<'a> Implementation<'a> {
         self.bound_name::<H>()
     }
 
-    pub fn condition(&self, index: u8) -> Result<Option<&'a ConditionV1>, SpecError> {
-        if index == NO_CONDITION {
-            return Ok(None);
-        }
-
-        self.conditions()?.get(usize::from(index)).map(Some).ok_or(SpecError::OutOfBounds)
-    }
-
     fn step_values(&self, range: RangeV1) -> Result<&'a [StepInputV1], SpecError> {
-        let values = self.flow_table(|flow| flow.step_inputs)?;
+        let values: &[StepInputV1] = self.table(self.fixed().step_inputs)?;
 
         values.get(range.within(values.len())?).ok_or(SpecError::OutOfBounds)
     }
 
-    fn flow_table<T: Pod>(&self, table: impl Fn(&FlowDocV1) -> TableRefV1) -> Result<&'a [T], SpecError> {
-        match self.flow()? {
-            Some(flow) => self.table(table(flow)),
-            None => Ok(&[]),
-        }
-    }
-
-    /// Each step names an interface, a value for each of its inputs, conditions that exist, and
-    /// only steps before it. A condition names steps that exist.
+    /// Each step names an interface and a value for each of its inputs, and each outcome a value
+    /// for each of its filters.
     pub(super) fn validate_flow(&self, literals: usize) -> Result<(), SpecError> {
         let steps = self.steps()?;
 
@@ -272,13 +150,12 @@ impl<'a> Implementation<'a> {
             return Err(SpecError::BadRecipe);
         }
 
-        steps.iter().zip(0u8..).try_for_each(|(step, position)| self.check_step(step, position, literals))?;
-        self.conditions()?.iter().try_for_each(|condition| self.check_condition(condition, steps.len(), literals))
+        steps.iter().try_for_each(|step| self.check_step(step, literals))?;
+        self.outcomes()?.iter().try_for_each(|outcome| self.check_outcome(outcome, literals))
     }
 
-    fn check_step(&self, step: &StepV1, position: u8, literals: usize) -> Result<(), SpecError> {
+    fn check_step(&self, step: &StepV1, literals: usize) -> Result<(), SpecError> {
         self.text(step.name)?;
-        Submitter::try_from(step.submitter)?;
 
         if step.interface.is_empty()
             || step.implementation.is_empty()
@@ -292,64 +169,20 @@ impl<'a> Implementation<'a> {
             .iter()
             .try_for_each(|document| check_reference_name(self.text(document.name)?))?;
 
-        [step.ready, step.done].into_iter().try_for_each(|index| self.condition(index).map(|_| ()))?;
-
-        let earlier = usize::from(position);
         self.step_inputs(step)?.iter().chain(self.recover_inputs(step)?).try_for_each(|input| {
             self.text(input.name)?;
-            check_step_value(ValueRef::try_from(input.value)?, earlier, literals)
-        })
-    }
-
-    fn check_condition(&self, condition: &ConditionV1, steps: usize, literals: usize) -> Result<(), SpecError> {
-        self.condition_message(condition)?.parts().try_for_each(|part| part.map(|_| ()))?;
-
-        if ConditionKind::try_from(condition.kind)? == ConditionKind::Event {
-            let event = super::landed::EventCondition::from_args(condition.args)?;
-            self.check_event_condition(event)?;
-
-            return self
-                .event_filters(event.filters)?
-                .iter()
-                .try_for_each(|filter| check_step_value(ValueRef::try_from(filter.value)?, steps, literals));
-        }
-
-        let args = condition.args.map(ValueRef::try_from);
-        let [first, second, third] = args;
-        let (first, second, third) = (first?, second?, third?);
-
-        let used = match ConditionKind::try_from(condition.kind)? {
-            ConditionKind::Exists | ConditionKind::Absent => 1,
-            ConditionKind::Balance | ConditionKind::PrivateBalance => 3,
-            ConditionKind::Spent => {
-                let fact = StepValue::of(first).filter(|_| first.source == ValueSource::StepFact);
-
-                if fact.is_none_or(|fact| fact.item != STEP_FACT_NULLIFIERS) {
-                    return Err(SpecError::BadIndex);
-                }
-
-                1
-            }
-            ConditionKind::Event => return Err(SpecError::BadCode),
-        };
-
-        [first, second, third].into_iter().enumerate().try_for_each(|(place, value)| match place < used {
-            true => check_step_value(value, steps, literals),
-            false => check_none(value),
+            check_step_value(ValueRef::try_from(input.value)?, literals)
         })
     }
 }
 
-/// A step value names an input, a payer, a literal, or a step before `steps`.
-fn check_step_value(value: ValueRef, steps: usize, literals: usize) -> Result<(), SpecError> {
+/// A flow value names an input, a payer, or a literal.
+pub(super) fn check_step_value(value: ValueRef, literals: usize) -> Result<(), SpecError> {
     match value.source {
         ValueSource::None => check_none(value),
         ValueSource::Input => Ok(()),
         ValueSource::Payer if value.index <= 1 => Ok(()),
         ValueSource::Literal => check_index(value.index, literals),
-        ValueSource::StepOutput | ValueSource::StepFact => {
-            StepValue::of(value).ok_or(SpecError::BadIndex).and_then(|step| check_index(step.step, steps))
-        }
         ValueSource::Output
         | ValueSource::Payer
         | ValueSource::Account
@@ -385,22 +218,8 @@ mod tests {
 
     #[test]
     fn entry_layouts_are_pinned() {
-        assert_eq!(size_of::<FlowDocV1>(), 10);
         assert_eq!(size_of::<DocumentRefV1>(), 74);
-        assert_eq!(size_of::<StepV1>(), 307);
-        assert_eq!(size_of::<ConditionV1>(), 11);
+        assert_eq!(size_of::<StepV1>(), 304);
         assert_eq!(size_of::<StepInputV1>(), 6);
-    }
-
-    #[test]
-    fn a_step_value_packs_its_step_and_item() {
-        let value = StepValue { step: 2, item: STEP_FACT_NULLIFIERS };
-        let index = value.index().unwrap();
-
-        assert_eq!(index, 64);
-        assert_eq!(StepValue::of(ValueRef { source: ValueSource::StepFact, index }), Some(value));
-        assert_eq!(StepValue { step: 7, item: 31 }.index(), Some(255));
-        assert_eq!(StepValue { step: 0, item: 32 }.index(), None);
-        assert_eq!(StepValue { step: 8, item: 0 }.index(), None);
     }
 }

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/marinade.liquid",
   "version": "2.0.0",
@@ -60,7 +60,7 @@
         ]
       }
     ],
-    "outputs": { "sol": "systemProgram", "liquidMint": "msolMint" }
+    "outputs": { "liquidMint": "msolMint" }
   },
   "postConditions": [
     { "invokesOnly": ["MarBmsSgKXdrN1egZf5sqe1TMai9K1rChYNDJgjq7aD", "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"] }

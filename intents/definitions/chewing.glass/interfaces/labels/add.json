@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/labels.add",
   "version": "1.2.0",
@@ -18,5 +18,8 @@
   "keywords": ["name", "contact", "save address"],
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"], "labels": ["Alice"]}, "sentence": "Label 9WzD…AWWM as Alice"}
   ]
 }

@@ -27,7 +27,7 @@ async function listsOf(definitions: InterfaceDefinition[]) {
   return new Map(read);
 }
 
-/// The implementation with its own inputs (spec 1.14), which the command offers as options. A
+/// The implementation with its own inputs, which the command offers as options. A
 /// document that does not load leaves the implementation without them.
 async function withInputs(implementation: OfferedImplementation): Promise<OfferedImplementation> {
   const document = await implementationDocument(implementation.id, implementation.version).catch(

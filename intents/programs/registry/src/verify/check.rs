@@ -17,7 +17,6 @@ use alloc::vec::Vec;
 
 use anchor_lang::prelude::*;
 use sdp_intents_engine::payers::{is_funder_slot, system_funding, SystemCall};
-use sdp_intents_engine::Condition;
 use sdp_intents_engine::{Chain, Payers, Recipe};
 use sdp_intents_guards::{guarded_addresses, Meta};
 use sdp_intents_inner_intent::FreshAccount;
@@ -448,23 +447,9 @@ fn raise_writes(
         .collect()
 }
 
-/// The address of each required signer input.
+/// The address of each signer input that the intent holds.
 fn signer_inputs(recipe: &Recipe<'_>) -> Result<Vec<SpecAddress>> {
-    recipe
-        .signer_authorities()
-        .map_err(refused)?
-        .map(|condition| match condition.map_err(refused)? {
-            Condition::NoAuthorityChange { owner } => Ok(owner),
-            Condition::Outflow { .. }
-            | Condition::Inflow { .. }
-            | Condition::NoOtherOutflows { .. }
-            | Condition::InvokesOnly
-            | Condition::Delegates { .. }
-            | Condition::NoDelegate { .. }
-            | Condition::Closes { .. }
-            | Condition::SetsAuthority { .. } => Err(RegistryError::RecipeRefused.into()),
-        })
-        .collect()
+    recipe.present_signer_inputs().map_err(refused)?.map(|owner| owner.map_err(refused)).collect()
 }
 
 /// The name of the organization at `publisher`, from its account among `passed`. The registry

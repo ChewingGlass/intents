@@ -59,7 +59,7 @@ impl Compiled {
         Self { interface, implementation, intent, payer: address(FEE_PAYER) }
     }
 
-    /// An implementation with an own input, which a read of its own fills (spec 1.14), and `intent`.
+    /// An implementation with an own input, which a read of its own fills, and `intent`.
     pub(crate) fn with_own_input(intent: &str) -> Self {
         let fixture = own_input_fixture;
         let mut catalog = Catalog::default().with_publisher("chewing.glass", Address([7; 32]));

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.9",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/metaplex.core.mint",
   "version": "1.1.2",
@@ -29,8 +29,7 @@
           { "value": "0000", "encoding": "hex" }
         ]
       }
-    ],
-    "outputs": { "sol": "systemProgram" }
+    ]
   },
   "postConditions": [
     { "invokesOnly": ["CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d"] }

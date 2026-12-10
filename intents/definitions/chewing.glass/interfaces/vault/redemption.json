@@ -1,0 +1,23 @@
+{
+  "spec": "sdp-intents@2",
+  "kind": "interface",
+  "id": "chewing.glass/vault.redemption",
+  "version": "1.0.0",
+  "index": {
+    "approveNewVersions": false,
+    "approvals": {
+      "chewing.glass/hastra.wylds.vault.redemption": ["1.0.0"]
+    }
+  },
+  "read": true,
+  "suggestions": "chewing.glass/assets",
+  "inputs": [
+    { "name": "vault", "type": "address", "labelKind": "vault" }
+  ],
+  "outputs": [
+    { "name": "escrowMint", "type": "mint" },
+    { "name": "payoutMint", "type": "mint" }
+  ],
+  "display": "Redemption terms of vault {inputs.vault}",
+  "postConditions": []
+}

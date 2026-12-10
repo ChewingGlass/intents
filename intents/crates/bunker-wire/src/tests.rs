@@ -11,10 +11,10 @@ const DISCRIMINATOR: [u8; 8] = [4; 8];
 
 fn check(input: &[u8], rest: &[u8]) -> Vec<u8> {
     let length = u16::try_from(input.len()).unwrap().to_le_bytes();
-    let tail = [&[0, 159, 0, 1, 163, 0][..], &length, &[0, 0], &length, input].concat();
-    let intent_len = 151usize.checked_add(tail.len()).unwrap();
-    let [a, b] = u16::try_from(intent_len.checked_sub(11).unwrap()).unwrap().to_le_bytes();
-    let header = [b'S', b'D', b'P', b'I', 1, 0, 3, a, b, 0, 0];
+    let tail = [&[0, 156, 0, 1, 160, 0][..], &length, &[0, 0], &length, input].concat();
+    let intent_len = 148usize.checked_add(tail.len()).unwrap();
+    let [a, b] = u16::try_from(intent_len.checked_sub(8).unwrap()).unwrap().to_le_bytes();
+    let header = [b'S', b'D', b'P', b'I', 2, 3, a, b];
     let intent = [&header[..], &INTERFACE, &IMPLEMENTATION, &tail].concat();
 
     [&DISCRIMINATOR[..], &u32::try_from(intent.len()).unwrap().to_le_bytes(), &intent, rest].concat()

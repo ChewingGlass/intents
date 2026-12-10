@@ -32,13 +32,11 @@ pub(super) fn movements<C: Chain>(
                 CheckKind::Outflow => MovementDirection::Gives,
                 CheckKind::Inflow => MovementDirection::Gets,
                 CheckKind::NoOtherOutflows
-                | CheckKind::NoAuthorityChange
                 | CheckKind::InvokesOnly
                 | CheckKind::Delegates
                 | CheckKind::NoDelegate
                 | CheckKind::NoOutflow
-                | CheckKind::Closes
-                | CheckKind::SetsAuthority => return Ok(None),
+                | CheckKind::Closes => return Ok(None),
             };
             let [party, mint_ref, amount] = check.args.map(ValueRef::try_from);
             if values.address(party?, Table::Interface)? != actor {
@@ -72,8 +70,6 @@ fn reference(interface: &Interface<'_>, reference: ValueRef, mint: &Address) -> 
         | ValueSource::Address
         | ValueSource::Literal
         | ValueSource::Bumps
-        | ValueSource::StepOutput
-        | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::ImplementationInput

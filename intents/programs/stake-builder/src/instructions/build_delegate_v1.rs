@@ -35,7 +35,6 @@ const NO_LOCKUP: [u8; 48] = [0; 48];
 pub struct BuildDelegateV1 {
     pub owner: UncheckedAccount,
     pub validator: UncheckedAccount,
-    /// The `sol` output's account, which a client reads to place an amount's decimal point.
     #[account(address = SYSTEM)]
     pub system_program: UncheckedAccount,
 }
@@ -81,7 +80,6 @@ fn build_delegate(
     build.instruction(&STAKE_PROGRAM, &initialize, &initialize_data(owner))?;
     build.instruction(&STAKE_PROGRAM, &delegate, &STAKE_DELEGATE.to_le_bytes())?;
 
-    build.output(SYSTEM.as_ref());
     build.output(stake.as_ref());
 
     Ok(())

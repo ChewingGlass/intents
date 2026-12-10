@@ -17,7 +17,7 @@ await rpc("surfnet_setAccount", [recipient.address, { lamports: 1_000_000 }]);
 expect(bunker.maxMessageAgeSeconds === 300, "the default lifetime is five minutes");
 
 const request = {
-  spec: "sdp-intents@1.0", kind: "plan", wallet: { address: bunker.vault, type: "bunker" },
+  spec: "sdp-intents@2", kind: "plan", wallet: { address: bunker.vault, type: "bunker" },
   execution: RELAY,
   intents: [{ interface: "chewing.glass/token.transfer@^1", implementation: "chewing.glass/system.token.transfer@^1",
     inputs: { from: bunker.vault, to: recipient.address, mint: SYSTEM, amount: "1000" } }],

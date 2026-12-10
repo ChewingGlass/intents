@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/vault.requestWithdrawal",
   "version": "1.2.0",
@@ -11,10 +11,13 @@
   },
   "settlement": "async",
   "suggestions": "chewing.glass/assets",
+  "reads": [
+    {"name": "redemption", "interface": "chewing.glass/vault.redemption@^1", "inputs": {"vault": "{inputs.vault}"}}
+  ],
   "inputs": [
     { "name": "owner", "type": "address", "signer": true },
     { "name": "vault", "type": "address", "labelKind": "vault" },
-    { "name": "asset", "type": "mint", "labelKind": "mint" },
+    { "name": "asset", "type": "mint", "labelKind": "mint", "from": "{reads.redemption.outputs.payoutMint}" },
     { "name": "amount", "type": "u64", "display": { "amount": { "mint": "{outputs.escrowMint}" } } }
   ],
   "outputs": [
@@ -26,5 +29,8 @@
   "postConditions": [
     { "delegates": { "from": "{inputs.owner}", "mint": "{outputs.escrowMint}", "to": "{outputs.escrowDelegate}", "max": "{inputs.amount}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"vault": "Kamino Lend USDC", "asset": "USDC", "amount": "5"}, "outputs": {"escrowMint": "Kamino USDC shares"}, "sentence": "Request withdrawal of 5 Kamino USDC shares from Kamino Lend USDC, paid later in USDC"}
   ]
 }

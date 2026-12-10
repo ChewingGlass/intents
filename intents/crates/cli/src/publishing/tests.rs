@@ -179,7 +179,7 @@ fn proposals(version: &str, outputs: usize) -> Catalog {
     let outputs = all.get(..outputs).unwrap().join(", ");
     let text = format!(
         r#"{{
-            "spec": "sdp-intents@1.0", "kind": "interface", "id": "chewing.glass/test.proposals", "version": "{version}",
+            "spec": "sdp-intents@2", "kind": "interface", "id": "chewing.glass/test.proposals", "version": "{version}",
             "read": true, "inputs": [{{ "name": "multisig", "type": "address" }}], "outputs": [{outputs}],
             "display": "Open proposals of {{inputs.multisig}}", "postConditions": []
         }}"#

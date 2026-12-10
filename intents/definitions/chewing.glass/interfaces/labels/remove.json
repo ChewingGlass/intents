@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/labels.remove",
   "version": "1.2.0",
@@ -16,5 +16,8 @@
   "keywords": ["unlabel", "delete contact"],
   "postConditions": [
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"]}, "sentence": "Forget 9WzD…AWWM"}
   ]
 }

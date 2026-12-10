@@ -40,9 +40,9 @@ const TAB: Keystroke = { tab: true };
 const REFUSAL_LIST: OpenIssue = {
   issue: "I-5 no implementation applies, and the line lists each refusal",
   owner: "definitions",
-  kinds: ["notActionable"],
+  kinds: ["notActionable", "rawText"],
 };
-/// The saved world's interfaces predate spec 1.14's `rank`, so route selection opens `via`.
+/// The saved world's interfaces predate `rank`, so route selection opens `via`.
 const UNRANKED_DEVNET: OpenIssue = {
   issue: "the devnet interface ranks no bound yet, so the person picks via before the bound",
   owner: "definitions",

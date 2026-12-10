@@ -7,7 +7,7 @@ const OWNER: &str = "9aBcGQ7GmCAqXyJTHWqqMtDGvmx6GDDa4AmBfDNwzVuL";
 
 fn intent(interface: &str, implementation: &str, inputs: &str) -> String {
     format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "{interface}@^1", "implementation": "{implementation}@^1", "inputs": {inputs} }}"#
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "{interface}@^1", "implementation": "{implementation}@^1", "inputs": {inputs} }}"#
     )
 }
 

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.14",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.swap",
   "version": "2.0.0",
@@ -31,5 +31,8 @@
     { "outflow": { "from": "{inputs.owner}", "mint": "{inputs.sell}", "max": "{inputs.amount}" } },
     { "inflow": { "to": "{inputs.owner}", "mint": "{inputs.buy}", "min": "{inputs.minOut}" } },
     { "noOtherOutflows": { "from": "{inputs.owner}" } }
+  ],
+  "examples": [
+    {"inputs": {"amount": "0.001", "sell": "SOL", "buy": "devUSDC", "minOut": "0.022"}, "sentence": "Swap 0.001 SOL for devUSDC, receiving at least 0.022"}
   ]
 }

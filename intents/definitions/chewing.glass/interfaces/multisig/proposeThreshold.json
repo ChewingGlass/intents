@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/multisig.proposeThreshold",
   "version": "1.2.0",
@@ -41,5 +41,8 @@
         "from": "{inputs.member}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"multisig": "Team", "transactionIndex": "3", "threshold": "2"}, "sentence": "Propose threshold 2 for Team"}
   ]
 }

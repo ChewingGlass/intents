@@ -93,11 +93,8 @@ pub fn check_flow_guarantees(flow: FlowDocuments<'_>, steps: &[StepDocuments<'_>
         match target.kind {
             CheckKind::Inflow => return Err(GuaranteeError::Inflow { condition }),
             CheckKind::InvokesOnly => return Err(GuaranteeError::InvokesOnly { condition }),
-            // A flow that stops before the step that sets an authority has not set it.
-            CheckKind::SetsAuthority => return Err(GuaranteeError::Unproved { condition }),
             CheckKind::Outflow
             | CheckKind::NoOtherOutflows
-            | CheckKind::NoAuthorityChange
             | CheckKind::Delegates
             | CheckKind::NoDelegate
             | CheckKind::NoOutflow
@@ -220,8 +217,6 @@ impl<'a> Doc<'a> {
             | ValueSource::Output
             | ValueSource::Account
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -284,11 +279,9 @@ impl<'a> Conditions<'a> {
             CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
-            | CheckKind::NoAuthorityChange
             | CheckKind::InvokesOnly
             | CheckKind::Delegates
-            | CheckKind::NoDelegate
-            | CheckKind::SetsAuthority => Condition { kind, args: [first?, second?, third?, delegate] },
+            | CheckKind::NoDelegate => Condition { kind, args: [first?, second?, third?, delegate] },
         })
     }
 
@@ -391,13 +384,12 @@ impl Tally {
             (
                 CheckKind::Inflow
                 | CheckKind::NoOtherOutflows
-                | CheckKind::NoAuthorityChange
                 | CheckKind::InvokesOnly
                 | CheckKind::NoDelegate
                 | CheckKind::NoOutflow,
                 _,
             ) => true,
-            (CheckKind::Closes | CheckKind::SetsAuthority, _) => false,
+            (CheckKind::Closes, _) => false,
         }
     }
 }
@@ -414,15 +406,7 @@ fn share(step: Conditions<'_>, flow: &Conditions<'_>, target: &Condition<'_>) ->
         CheckKind::NoOtherOutflows => no_other_outflows_share(stated, target, flow_bounds),
         CheckKind::Delegates => delegates_share(stated, target),
         CheckKind::NoDelegate => kept(stated, CheckKind::NoDelegate, target, 2),
-        CheckKind::NoAuthorityChange => match step.read().any(|condition| condition.kind == CheckKind::SetsAuthority) {
-            true => Share::Unbounded,
-            false => kept(stated, CheckKind::NoAuthorityChange, target, 1),
-        },
-        CheckKind::Inflow
-        | CheckKind::InvokesOnly
-        | CheckKind::NoOutflow
-        | CheckKind::Closes
-        | CheckKind::SetsAuthority => Share::Unbounded,
+        CheckKind::Inflow | CheckKind::InvokesOnly | CheckKind::NoOutflow | CheckKind::Closes => Share::Unbounded,
     }
 }
 

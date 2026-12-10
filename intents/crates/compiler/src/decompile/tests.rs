@@ -210,7 +210,10 @@ fn without_dropped_keys(value: &Value, top: bool) -> Value {
     match value {
         Value::Object(map) => Value::Object(
             map.iter()
-                .filter(|(key, _)| key.as_str() != "annotations" && !(top && matches!(key.as_str(), "name" | "index")))
+                .filter(|(key, _)| {
+                    key.as_str() != "annotations"
+                        && !(top && matches!(key.as_str(), "name" | "index" | "examples" | "unranked" | "baseUnits"))
+                })
                 .map(|(key, value)| (key.clone(), without_dropped_keys(value, false)))
                 .collect(),
         ),
@@ -312,7 +315,7 @@ fn bytes_that_do_not_parse_are_an_error() {
 /// A declared account that looks like one the compiler adds stays declared, because its name comes
 /// before the instruction literals in the pool.
 const DECLARED_PROGRAM: &str = r#"{
-  "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
+  "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/declared-program", "version": "1.0.0",
   "cluster": "mainnet", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {inputs.amount} {inputs.mint} to {inputs.to}; memo {inputs.memo}",
   "recipe": {
@@ -351,10 +354,8 @@ fn a_flow_takes_the_worst_tier_of_its_steps() {
     let implementation = sdp_intents_spec::Implementation::parse(&flow.bytes).unwrap();
     assert_eq!(implementation.declared_flow_tier().unwrap().map(|tier| tier.claimed()), Some(2));
 
-    let flow_doc = implementation.flow().unwrap().unwrap();
-    let flow_doc_start = core::ptr::from_ref(flow_doc).addr() - flow.bytes.as_ptr().addr();
     let mut untiered = flow.bytes.clone();
-    untiered[flow_doc_start + core::mem::offset_of!(sdp_intents_spec::wire::FlowDocV1, max_tier)] = 0;
+    untiered[core::mem::offset_of!(sdp_intents_spec::wire::ImplementationDocV1, flow_max_tier)] = 0;
 
     assert!(sdp_intents_spec::Implementation::parse(&untiered).is_err());
 }

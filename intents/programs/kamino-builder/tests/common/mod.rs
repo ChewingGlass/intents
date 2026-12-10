@@ -107,7 +107,7 @@ pub fn withdraw_intent(wallets: &Wallets, shares: u64, min_amount: u64) -> Strin
 fn intent(interface: &str, implementation: &str, wallets: &Wallets, amounts: &str) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/{interface}@^1",
   "implementation": "chewing.glass/{implementation}@^1",

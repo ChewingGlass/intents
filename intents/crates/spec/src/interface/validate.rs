@@ -1,18 +1,12 @@
 //! The checks that `Interface::parse` runs. After them, every accessor of the view returns `Ok`.
 
-use super::keywords::InterfaceKeywordsV1;
-use super::sources::InterfaceSourcesV1;
 use super::view::{AmountUnit, Interface};
 use super::wire::{
-    InputV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1,
-    INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER, INPUT_SIGNER, INTERFACE_READ,
-    INTERFACE_SETTLES_LATER, OUTPUT_KIND,
+    InputV1, LandedOutputV1, OutputV1, INPUT_NO_EFFECT, INPUT_OPTIONAL, INPUT_RANK_HIGHER, INPUT_RANK_LOWER,
+    INPUT_SIGNER, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
 };
 use crate::counts::Counts;
-use crate::{
-    BaseType, CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, ValueType, EXTENSION_MINOR, LANDED_MINOR,
-    SOURCES_MINOR, SUGGESTIONS_MINOR,
-};
+use crate::{BaseType, CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, ValueType};
 
 impl Interface<'_> {
     pub(super) fn validate(&self) -> Result<(), SpecError> {
@@ -83,14 +77,11 @@ impl Interface<'_> {
         Ok(())
     }
 
-    /// The extension needs spec 1.1, and names one display for each output.
+    /// The table names one display for each output.
     fn check_output_displays(&self, counts: Counts) -> Result<(), SpecError> {
-        let Some(extension) = self.extension_fields()? else { return Ok(()) };
         let outputs = self.outputs()?;
 
-        if self.fixed().header.spec_minor < EXTENSION_MINOR
-            || usize::from(extension.output_amount_mints.count) != outputs.len()
-        {
+        if usize::from(self.fixed().output_amount_mints.count) != outputs.len() {
             return Err(SpecError::BadCode);
         }
 
@@ -99,28 +90,8 @@ impl Interface<'_> {
         })
     }
 
-    /// From spec 1.3 the extension holds the output displays and the landed outputs, and nothing
-    /// else. A landed output is a scalar of fixed size, and a read reports none.
+    /// A landed output is a scalar of fixed size, and a read reports none.
     fn check_landed_outputs(&self, counts: Counts) -> Result<(), SpecError> {
-        let minor = self.fixed().header.spec_minor;
-        let landed_len =
-            core::mem::size_of::<InterfaceExtensionV1>().saturating_add(core::mem::size_of::<InterfaceLandedV1>());
-        let part_len = |from: u8, len: usize| if minor >= from { len } else { 0 };
-        let expected_len = landed_len
-            .saturating_add(part_len(SUGGESTIONS_MINOR, core::mem::size_of::<InterfaceSuggestionsV1>()))
-            .saturating_add(part_len(SOURCES_MINOR, core::mem::size_of::<InterfaceSourcesV1>()))
-            .saturating_add(part_len(crate::GUARANTEES_MINOR, core::mem::size_of::<InterfaceKeywordsV1>()))
-            .saturating_add(part_len(
-                crate::NESTED_MINOR,
-                core::mem::size_of::<super::witnesses::InterfaceWitnessesV1>(),
-            ))
-            .saturating_add(part_len(crate::CHECKS_MINOR, core::mem::size_of::<super::InterfaceIntentChecksV1>()));
-        let extension_len = usize::from(self.fixed().header.extension_len.get());
-
-        if minor >= LANDED_MINOR && extension_len != expected_len {
-            return Err(SpecError::BadCode);
-        }
-
         self.check_input_kinds(counts)?;
         self.check_keywords()?;
         self.check_sources(counts)?;
@@ -138,13 +109,9 @@ impl Interface<'_> {
         landed.iter().try_for_each(|output| self.check_landed_output(counts, output))
     }
 
-    /// From spec 1.5, a client can offer every input: the display names it, the client fills it, or
-    /// it is an option. An earlier document predates the rule.
+    /// A client can offer every input: the display names it, the client fills it, or it is an
+    /// option.
     fn check_display_coverage(&self) -> Result<(), SpecError> {
-        if self.fixed().header.spec_minor < SOURCES_MINOR {
-            return Ok(());
-        }
-
         let display = self.display()?;
         let shown =
             |index: u8| display.placeholders().any(|placeholder| placeholder == Ok(crate::Placeholder::Input(index)));
@@ -182,19 +149,13 @@ impl Interface<'_> {
         }
     }
 
-    /// Each input, and from spec 1.8 each output, names one kind at most, as a kind of a labels list
-    /// spells it.
+    /// Each input and each output names one kind at most, as a kind of a labels list spells it.
     fn check_input_kinds(&self, counts: Counts) -> Result<(), SpecError> {
-        if let Some(suggestions) = self.suggestions()? {
-            core::str::from_utf8(self.text(suggestions.name)?).map_err(|_| SpecError::BadCode)?;
-        }
+        core::str::from_utf8(self.text(self.suggestions().name)?).map_err(|_| SpecError::BadCode)?;
 
         let kinds = self.input_kinds()?;
         let inputs = counts.inputs.unwrap_or_default();
-        let outputs = match self.fixed().header.spec_minor >= crate::GUARANTEES_MINOR {
-            true => counts.outputs.unwrap_or_default(),
-            false => 0,
-        };
+        let outputs = counts.outputs.unwrap_or_default();
         let exists = |entry: u8| match entry & OUTPUT_KIND {
             0 => usize::from(entry) < inputs,
             _ => usize::from(entry & !OUTPUT_KIND) < outputs,
@@ -232,12 +193,7 @@ impl Interface<'_> {
     /// An `amount` display names a mint for an integer, or a `u8` that holds its decimals, so the
     /// display can place the decimal point.
     fn check_input(&self, counts: Counts, input: &InputV1) -> Result<(), SpecError> {
-        let minor = self.fixed().header.spec_minor;
-        let known = match (minor >= crate::INPUT_RANK_MINOR, minor >= SOURCES_MINOR) {
-            (true, _) => INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT | INPUT_RANK_HIGHER | INPUT_RANK_LOWER,
-            (false, true) => INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT,
-            (false, false) => INPUT_SIGNER | INPUT_OPTIONAL,
-        };
+        let known = INPUT_SIGNER | INPUT_OPTIONAL | INPUT_NO_EFFECT | INPUT_RANK_HIGHER | INPUT_RANK_LOWER;
 
         if input.flags & !known != 0 {
             return Err(SpecError::BadCode);
@@ -259,10 +215,6 @@ impl Interface<'_> {
     fn check_amount_mint(&self, counts: Counts, value_type: ValueType, amount_mint: ValueRef) -> Result<(), SpecError> {
         if amount_mint.source == ValueSource::None {
             return Ok(());
-        }
-
-        if amount_mint.source == ValueSource::Address && self.spec_minor() < crate::LITERAL_MINTS_MINOR {
-            return Err(SpecError::BadIndex);
         }
 
         counts.check_value(amount_mint)?;
@@ -295,8 +247,6 @@ impl Interface<'_> {
             | ValueSource::Address
             | ValueSource::Literal
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -304,11 +254,11 @@ impl Interface<'_> {
         }
     }
 
-    /// An intent output is one intent, never a list of them. From spec 1.10 a read's `intent` output
-    /// holds a stated intent's document, such as the intent that a multisig's transaction stores.
+    /// An intent output is one intent, never a list of them. A read's `intent` output holds a stated
+    /// intent's document, such as the intent that a multisig's transaction stores.
     fn check_output(&self, output: &OutputV1) -> Result<(), SpecError> {
         self.text(output.name)?;
-        let read_states = self.is_read() && self.fixed().header.spec_minor >= crate::NESTED_MINOR;
+        let read_states = self.is_read();
 
         if output.optional() {
             return self.check_optional_output(output.value_type()?);
@@ -334,16 +284,13 @@ impl Interface<'_> {
         }
     }
 
-    /// From spec 1.13 an output can be absent: a number, a bool or a string that a message prints
+    /// An output can be absent: a number, a bool or a string that a message prints
     /// in an optional segment. No postcondition, binding, display or read takes such a value.
     fn check_optional_output(&self, value_type: ValueType) -> Result<(), SpecError> {
         let printable = value_type.base.is_unsigned()
             || value_type.base.is_signed()
             || matches!(value_type.base, BaseType::Bool | BaseType::String);
-        let fits = self.fixed().header.spec_minor >= crate::OPTIONAL_OUTPUTS_MINOR
-            && printable
-            && !value_type.array
-            && !self.is_read();
+        let fits = printable && !value_type.array && !self.is_read();
 
         match fits {
             true => Ok(()),
@@ -352,18 +299,15 @@ impl Interface<'_> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        condition.check_message_absent(self.fixed().header.spec_minor)?;
         condition.args.iter().try_for_each(|arg| self.check_not_optional_output(*arg))?;
-        self.post_condition_message(condition)?.check(counts)?;
 
         match CheckKind::try_from(condition.check)? {
-            CheckKind::InvokesOnly | CheckKind::SetsAuthority => return Err(SpecError::BadCode),
+            CheckKind::InvokesOnly => return Err(SpecError::BadCode),
             CheckKind::Delegates => counts.check_value(condition.delegate().try_into()?)?,
             _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
             CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
-            | CheckKind::NoAuthorityChange
             | CheckKind::NoDelegate
             | CheckKind::NoOutflow
             | CheckKind::Closes => {}

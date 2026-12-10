@@ -23,6 +23,6 @@ mod wallet;
 pub use connection::{Endpoints, Shielded};
 pub use error::ShieldedError;
 pub use keys::proving_key_set;
-pub use prepared::{nullifier_accounts, pool_program, PreparedSpend};
+pub use prepared::{pool_program, PreparedSpend};
 pub use statement::{Amount, Leg, NoteOut, Statement, TokenAccount};
 pub use wallet::ShieldedWallet;

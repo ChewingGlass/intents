@@ -121,7 +121,7 @@ fn intent(interface: &str, implementation: &str, inputs: &str) -> String {
     };
 
     format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent",
              "interface": "chewing.glass/{interface}@^{major}",
              "implementation": "chewing.glass/{implementation}@^{major}",
              "inputs": {{ {inputs} }},
@@ -357,7 +357,7 @@ fn close_documents(wallets: &Wallets, position: &Address) -> Result<Documents, S
 /// A swap of SOL for USDC through the pool, which pays the position's share of the pool fee.
 fn swap_sol_for_usdc(svm: &mut LiteSVM, wallets: &Wallets, amount: u64) -> Result<(), String> {
     let text = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.swap@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.swap@^1",
              "implementation": "chewing.glass/orca.whirlpools.swap.fromSol@^1",
              "inputs": {{ "owner": "{}", "sell": "{SYSTEM_PROGRAM}", "buy": "{USDC}", "amount": "{amount}", "minOut": "1", "pool": "{SOL_USDC_POOL}" }},
              "options": {{ "verifyIntent": false }} }}"#,

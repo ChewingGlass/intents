@@ -412,7 +412,7 @@ async function runUntilOutcome(first) {
   return answer;
 }
 
-const plan = (payer, intents) => ({ spec: "sdp-intents@1.0", kind: "plan", payers: { fee: payer.address }, intents });
+const plan = (payer, intents) => ({ spec: "sdp-intents@2", kind: "plan", payers: { fee: payer.address }, intents });
 
 /// Prepares a plan of instructions alone, then has the CLI compile it to each version, verify it,
 /// and send it. The service's verifier reads the same bytes that the CLI compiled.
@@ -1155,7 +1155,7 @@ const FLOWS = {
       deposits: [{ account: sender.address, asset: USDC, amount: "1000000" }],
     });
     expect(
-      mixed.instructions?.length === 1 && mixed.nullifierAccounts.length > 0,
+      mixed.instructions?.length === 1,
       "the wallet builds and proves one transact that deposits 1 USDC and spends notes for the rest",
     );
   },

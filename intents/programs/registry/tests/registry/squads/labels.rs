@@ -165,7 +165,7 @@ fn the_first_text_of_a_new_vault_names_it_vault_0() {
     let vault = setup.voter;
     let to = Address::new_unique();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/system.token.transfer@^1",
              "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#
     );
@@ -197,7 +197,7 @@ fn the_rent_line_names_the_vault_by_its_books_label() {
     let implementation = read("implementations/sdp.labels.add").unwrap();
     let bob = Address::new_unique();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
              "implementation": "chewing.glass/sdp.labels.add@^1",
              "inputs": {{ "owner": "{vault}", "addresses": ["{bob}"], "labels": ["Bob"], "kinds": ["wallet"] }} }}"#
     );
@@ -226,7 +226,7 @@ fn the_owner_labels_an_older_vault_vault_0() {
     let implementation = read("implementations/sdp.labels.add").unwrap();
     let plan_add = |setup: &Setup, address: &Address| {
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/labels.add@^1",
                  "implementation": "chewing.glass/sdp.labels.add@^1",
                  "inputs": {{ "owner": "{vault}", "addresses": ["{address}"], "labels": ["Vault 0"], "kinds": ["wallet"] }} }}"#
         );

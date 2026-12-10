@@ -1,4 +1,4 @@
-// An implementation's own inputs (`DESIGN.md`, 4.21; spec 1.14), such as Orca's pool. A command
+// An implementation's own inputs (`DESIGN.md`, 4.21), such as Orca's pool. A command
 // names no implementation, so each one fills its own: the value that the person types, else the
 // output of the read that the input names. These values are untrusted. The implementation's message
 // prints each one, and the postconditions bound the result.

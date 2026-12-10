@@ -74,7 +74,7 @@ const reopened = await call(SERVICE, "/v1/wallets", {
 expect(reopened.signature === null && reopened.openText === null, "wallet setup is idempotent");
 
 const request = {
-  spec: "sdp-intents@1.0",
+  spec: "sdp-intents@2",
   kind: "plan",
   wallet: { address: bunker.vault, type: "bunker" },
   execution: { type: "relay", relay: "local-kora" },

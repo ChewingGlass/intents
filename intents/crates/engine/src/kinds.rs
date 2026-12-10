@@ -1,4 +1,4 @@
-//! The funder slots and the account kinds that an implementation declares (spec 1.9), with each
+//! The funder slots and the account kinds that an implementation declares, with each
 //! program resolved. A program that names an account needs [`Recipe::resolve`] first.
 
 use sdp_intents_spec::wire::{AccountKindV1, AuthorityV1, FunderSlotV1};

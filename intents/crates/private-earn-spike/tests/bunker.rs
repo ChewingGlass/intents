@@ -431,7 +431,7 @@ impl Bunker {
         let (relayer, buffer) = (self.relayer.pubkey(), program::buffer());
 
         format!(
-            r#"{{"spec": "sdp-intents@1.0", "kind": "plan", "payers": {{"fee": "{relayer}", "rent": "{relayer}"}},
+            r#"{{"spec": "sdp-intents@2", "kind": "plan", "payers": {{"fee": "{relayer}", "rent": "{relayer}"}},
               "intents": [{{"interface": "chewing.glass/vault.deposit@^1", "implementation": "chewing.glass/kamino.vault.deposit@^1",
                 "inputs": {{"owner": "{buffer}", "vault": "{KAMINO_USDC_VAULT}", "asset": "{USDC}",
                   "amount": "{amount}", "minShares": "{min_shares}"}}}}]}}"#

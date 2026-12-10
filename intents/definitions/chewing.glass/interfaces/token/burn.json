@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.burn",
   "version": "1.1.0",
@@ -52,5 +52,8 @@
         "from": "{inputs.owner}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"amount": "1", "mint": "BNKR"}, "sentence": "Burn 1 BNKR"}
   ]
 }

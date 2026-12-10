@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/registry.addLabels",
   "version": "1.0.0",
@@ -52,5 +52,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"organization": "chewing.glass", "list": "assets", "addresses": ["9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM"], "labels": ["Alice"], "kinds": ["wallet"]}, "sentence": "Label 9WzD…AWWM as Alice, of kinds wallet, in list assets of chewing.glass"}
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/registry.unapprove",
   "version": "1.2.0",
@@ -37,5 +37,8 @@
         "from": "{inputs.authority}"
       }
     }
+  ],
+  "examples": [
+    {"inputs": {"interface": "chewing.glass/token.transfer", "implementation": "chewing.glass/system.token.transfer@1.0.2"}, "sentence": "Unapprove implementation chewing.glass/system.token.transfer@1.0.2 for chewing.glass/token.transfer"}
   ]
 }

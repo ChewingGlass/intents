@@ -70,7 +70,7 @@ fn measure_add_member_propose_and_execute() {
         let interface_text = read(&format!("interfaces/{interface}")).unwrap();
         let implementation_text = read(&format!("implementations/{implementation}")).unwrap();
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/{interface}@^1",
                  "implementation": "chewing.glass/{implementation}@^1",
                  "inputs": {{ "member": "{}", "multisig": "{}", "transactionIndex": "{NEXT_INDEX}"{inputs} }} }}"#,
             setup.voter, setup.multisig,
@@ -101,7 +101,7 @@ fn measure_bunker_send() {
     setup.svm.airdrop(&vault, 2 * SOL).unwrap();
     let to = Address::new_unique();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
              "implementation": "chewing.glass/system.token.transfer@^1",
              "inputs": {{ "from": "{vault}", "to": "{to}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#
     );

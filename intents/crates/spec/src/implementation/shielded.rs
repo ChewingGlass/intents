@@ -1,7 +1,7 @@
 //! A shielded recipe states what a spend does (`DESIGN.md`, 4.17): the notes that it creates, the
 //! public amounts that it deposits, and the public amounts that it withdraws. Each is an instruction
-//! of the pool, notes first, then deposits, then withdrawals. Spec 1.1 adds the protocol, the
-//! counts, and the circuit, in the extension area.
+//! of the pool, notes first, then deposits, then withdrawals. The fixed part holds the protocol, the
+//! counts, and the circuit.
 
 use bytemuck::{Pod, Zeroable};
 
@@ -22,7 +22,7 @@ wire_code! {
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ShieldedDocV1 {
+pub struct ShieldedV1 {
     pub protocol: u8,
     pub deposits: u8,
     pub withdrawals: u8,
@@ -44,12 +44,8 @@ pub enum ShieldedEntry {
 impl Implementation<'_> {
     /// The protocol, the counts, and the circuit pin of a shielded recipe, or `None` for another
     /// recipe.
-    pub fn shielded(&self) -> Result<Option<&ShieldedDocV1>, SpecError> {
-        if self.recipe()? != RecipeKind::Shielded {
-            return Ok(None);
-        }
-
-        crate::region::Region::new(self.extension()).fixed(0).map(Some)
+    pub fn shielded(&self) -> Result<Option<&ShieldedV1>, SpecError> {
+        Ok((self.recipe()? == RecipeKind::Shielded).then_some(&self.fixed().shielded))
     }
 
     pub fn shielded_protocol(&self) -> Result<Option<ShieldedProtocol>, SpecError> {
@@ -130,8 +126,6 @@ fn bit(value: ValueRef) -> Result<u64, SpecError> {
         | ValueSource::Address
         | ValueSource::Literal
         | ValueSource::Bumps
-        | ValueSource::StepOutput
-        | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::ImplementationInput
@@ -145,6 +139,6 @@ mod tests {
 
     #[test]
     fn layout_is_pinned() {
-        assert_eq!(core::mem::size_of::<ShieldedDocV1>(), 3 + 74);
+        assert_eq!(core::mem::size_of::<ShieldedV1>(), 3 + 74);
     }
 }

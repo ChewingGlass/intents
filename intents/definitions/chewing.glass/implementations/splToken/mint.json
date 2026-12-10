@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.14",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/splToken.mint",
   "version": "1.0.4",
@@ -11,8 +11,7 @@
       "account": "{inputs.mint}",
       "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
       "message": "the mint is not an SPL Token mint"
-    },
-    { "account": "{inputs.mint}", "owner": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "offset": "0", "optionEquals": "{inputs.authority}", "message": "the vault is not the mint authority of this token" }
+    }
   ],
   "message": "mint {inputs.amount} of SPL Token mint {inputs.mint} to {inputs.to}, signed by its mint authority {inputs.authority}",
   "recipe": {

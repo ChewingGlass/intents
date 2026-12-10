@@ -2,29 +2,22 @@
 //! `Ok`, and every index that an entry holds names an entry that exists.
 
 use super::account::AddressSource;
-use super::applies_messages::AppliesMessagesDocV1;
-use super::compute::ComputeDocV1;
-use super::declarations::DeclarationsDocV1;
-use super::landed::LandedDocV1;
-use super::names::{NameV1, NamesDocV1};
-use super::read_bindings::ReadBindingsDocV1;
+use super::names::NameV1;
 use super::segment::Segment;
 use super::shielded::ShieldedEntry;
 use super::view::Implementation;
 use super::wire::{
-    AccountV1, AppliesKind, AppliesV1, InstructionV1, RecipeKind, SegmentV1, EXTENSION_BYTES, MAX_DISCRIMINATOR,
+    AccountV1, AppliesKind, AppliesV1, ImplementationDocV1, InstructionV1, RecipeKind, SegmentV1, EXTENSION_BYTES,
+    MAX_DISCRIMINATOR,
 };
 use crate::counts::{check_index, Counts};
-use crate::{
-    CheckKind, PostConditionV1, SpecError, ValueRef, ValueSource, COMPUTE_MINOR, DECLARATIONS_MINOR, ENSURE_MINOR,
-    EXTENSION_MINOR, GUARANTEES_MINOR, LANDED_MINOR, NAMES_MINOR, READ_BINDINGS_MINOR,
-};
+use crate::{CheckKind, PostConditionV1, SpecError, TableRefV1, ValueRef, ValueSource};
 
 impl Implementation<'_> {
     pub(super) fn validate(&self) -> Result<(), SpecError> {
         crate::name::check_id_part(self.name()?)?;
         self.validate_recipe()?;
-        self.validate_extension()?;
+        self.validate_recipe_parts()?;
 
         let counts = Counts {
             inputs: None,
@@ -46,7 +39,7 @@ impl Implementation<'_> {
         let call = Counts { bumps: self.recipe()? == RecipeKind::Program, ..counts };
         self.instructions()?.iter().try_for_each(|instruction| self.check_instruction(call, instruction))?;
 
-        self.applies()?.iter().try_for_each(|applies| check_applies(counts, applies, self.spec_minor()))?;
+        self.applies()?.iter().try_for_each(|applies| check_applies(counts, applies))?;
         self.validate_applies_messages()?;
         self.post_conditions()?.iter().try_for_each(|condition| self.check_post_condition(counts, condition))?;
 
@@ -59,7 +52,7 @@ impl Implementation<'_> {
         self.names()?.iter().try_for_each(|name| self.check_name(counts, name))
     }
 
-    /// One account at most pays for the stated intent, from spec 1.2. It is an account of a builder's
+    /// One account at most pays for the stated intent. It is an account of a builder's
     /// call, so it is neither writable nor a signer.
     fn check_stated_payer(&self) -> Result<(), SpecError> {
         let mut payers = self.accounts()?.iter().filter(|account| account.stated_payer());
@@ -125,41 +118,20 @@ impl Implementation<'_> {
         Ok(self.output_bindings()?.is_empty() && self.post_conditions()?.is_empty())
     }
 
-    /// A flow's tables, a shielded recipe's protocol, and a static read's outputs are in the
-    /// extension area, which needs spec 1.1. The names' fixed part follows them from spec 1.2, the
-    /// landed tables' from spec 1.3, the computed outputs' from spec 1.6, the read bindings' from spec
-    /// 1.7, the `applies` messages' from spec 1.8, the declarations' from
-    /// spec 1.9, the stated signers' from spec 1.10, and the implementation inputs' from spec 1.14.
-    /// The extension holds nothing else.
-    fn validate_extension(&self) -> Result<(), SpecError> {
-        let recipe_len = self.recipe_extension_len()?;
-        let from_minor = |minor: u8, len: usize| match self.spec_minor() >= minor {
-            true => len,
-            false => 0,
-        };
-        let names_len = from_minor(NAMES_MINOR, core::mem::size_of::<NamesDocV1>());
-        let landed_len = from_minor(LANDED_MINOR, core::mem::size_of::<LandedDocV1>());
-        let compute_len = from_minor(COMPUTE_MINOR, core::mem::size_of::<ComputeDocV1>());
-        let bindings_len = from_minor(READ_BINDINGS_MINOR, core::mem::size_of::<ReadBindingsDocV1>());
-        let messages_len = from_minor(GUARANTEES_MINOR, core::mem::size_of::<AppliesMessagesDocV1>());
-        let declarations_len = from_minor(DECLARATIONS_MINOR, core::mem::size_of::<DeclarationsDocV1>());
-        let stated_signers_len =
-            from_minor(crate::NESTED_MINOR, core::mem::size_of::<super::stated_signers::StatedSignersDocV1>());
-        let inputs_len = from_minor(
-            crate::IMPLEMENTATION_INPUTS_MINOR,
-            core::mem::size_of::<super::inputs::ImplementationInputsDocV1>(),
-        );
-        let expected_len = recipe_len
-            .saturating_add(names_len)
-            .saturating_add(landed_len)
-            .saturating_add(compute_len)
-            .saturating_add(bindings_len)
-            .saturating_add(messages_len)
-            .saturating_add(declarations_len)
-            .saturating_add(stated_signers_len)
-            .saturating_add(inputs_len);
+    /// A flow's tables and tier, a shielded recipe's part, and a static read's outputs are empty or
+    /// zero unless the recipe is theirs, so a document has one encoding.
+    fn validate_recipe_parts(&self) -> Result<(), SpecError> {
+        let fixed = self.fixed();
+        let recipe = self.recipe()?;
+        let empty = |tables: &[TableRefV1]| tables.iter().all(|table| table.count == 0);
+        let flow_tables = [fixed.steps, fixed.step_inputs, fixed.outcomes, fixed.outcome_outputs, fixed.event_filters];
+        let flow_unused = empty(&flow_tables) && fixed.flow_max_tier == 0;
+        let shielded_unused = fixed.shielded == ImplementationDocV1::default().shielded;
 
-        if self.extension().len() != expected_len || (recipe_len > 0 && self.spec_minor() < EXTENSION_MINOR) {
+        if (recipe != RecipeKind::Flow && !flow_unused)
+            || (recipe != RecipeKind::Shielded && !shielded_unused)
+            || (recipe != RecipeKind::Read && fixed.read_outputs.count != 0)
+        {
             return Err(SpecError::BadRecipe);
         }
 
@@ -253,8 +225,6 @@ impl Implementation<'_> {
     }
 
     fn check_post_condition(&self, counts: Counts, condition: &PostConditionV1) -> Result<(), SpecError> {
-        condition.check_message_absent(self.spec_minor())?;
-        self.post_condition_message(condition)?.check(counts)?;
         condition.args.iter().try_for_each(|arg| counts.check_value(ValueRef::try_from(*arg)?))?;
 
         match CheckKind::try_from(condition.check)? {
@@ -263,12 +233,9 @@ impl Implementation<'_> {
             }
             CheckKind::Delegates => counts.check_value(ValueRef::try_from(condition.delegate())?)?,
             _ if condition.programs.count != 0 => return Err(SpecError::BadCode),
-            CheckKind::SetsAuthority if self.spec_minor() < DECLARATIONS_MINOR => return Err(SpecError::BadCode),
-            CheckKind::SetsAuthority
-            | CheckKind::Outflow
+            CheckKind::Outflow
             | CheckKind::Inflow
             | CheckKind::NoOtherOutflows
-            | CheckKind::NoAuthorityChange
             | CheckKind::NoDelegate
             | CheckKind::NoOutflow
             | CheckKind::Closes => {}
@@ -278,22 +245,16 @@ impl Implementation<'_> {
     }
 }
 
-/// A bound check holds its whole bound, and needs spec 1.8, as `InputNotEquals` does. An extension
-/// check holds its 2-byte type, and needs spec 1.12.
-fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<(), SpecError> {
+/// A bound check holds its whole bound. An extension check holds its 2-byte type.
+fn check_applies(counts: Counts, applies: &AppliesV1) -> Result<(), SpecError> {
     let value = ValueRef::try_from(applies.value)?;
     let kind = AppliesKind::try_from(applies.kind)?;
-    let later = matches!(kind, AppliesKind::InputNotEquals) || kind.is_bound();
 
-    if applies.discriminator_len > MAX_DISCRIMINATOR || (later && spec_minor < GUARANTEES_MINOR) {
+    if applies.discriminator_len > MAX_DISCRIMINATOR {
         return Err(SpecError::BadCode);
     }
 
-    if kind.is_extension() && (spec_minor < ENSURE_MINOR || applies.discriminator_len != EXTENSION_BYTES) {
-        return Err(SpecError::BadCode);
-    }
-
-    if kind == AppliesKind::OptionEquals && spec_minor < crate::OPTION_EQUALS_MINOR {
+    if kind.is_extension() && applies.discriminator_len != EXTENSION_BYTES {
         return Err(SpecError::BadCode);
     }
 
@@ -306,21 +267,12 @@ fn check_applies(counts: Counts, applies: &AppliesV1, spec_minor: u8) -> Result<
             check_input(counts, value)?;
             check_index(applies.owner, counts.addresses)
         }
-        AppliesKind::InputAtLeast | AppliesKind::InputAtMost if applies.discriminator_len != MAX_DISCRIMINATOR => {
-            Err(SpecError::BadCode)
-        }
-        AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast | AppliesKind::InputAtMost => {
-            check_input(counts, value)
-        }
-        AppliesKind::OptionEquals => {
-            counts.check_value(value)?;
-            check_index(applies.owner, counts.addresses)?;
-            check_input(counts, applies.option_equals()?.input)
-        }
+        AppliesKind::InputAtLeast if applies.discriminator_len != MAX_DISCRIMINATOR => Err(SpecError::BadCode),
+        AppliesKind::InputPresent | AppliesKind::InputAbsent | AppliesKind::InputAtLeast => check_input(counts, value),
     }
 }
 
-/// An input hint reads an input of the interface or, from spec 1.14, of the implementation.
+/// An input hint reads an input of the interface or of the implementation.
 fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
     match value.source {
         ValueSource::Input => Ok(()),
@@ -332,8 +284,6 @@ fn check_input(counts: Counts, value: ValueRef) -> Result<(), SpecError> {
         | ValueSource::Address
         | ValueSource::Literal
         | ValueSource::Bumps
-        | ValueSource::StepOutput
-        | ValueSource::StepFact
         | ValueSource::IntentInterface
         | ValueSource::IntentImplementation
         | ValueSource::StatedBuild => Err(SpecError::BadIndex),
@@ -357,30 +307,11 @@ mod tests {
             check: CheckKind::NoOtherOutflows.into(),
             args: [input, none, none],
             programs: RangeV1::default(),
-            message: fixture.message,
         };
         fixture.post_conditions = vec![condition];
         assert!(Implementation::parse(&fixture.build()).is_ok());
 
         fixture.post_conditions = vec![PostConditionV1 { programs: RangeV1 { first: 0, count: 1 }, ..condition }];
-        assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
-    }
-
-    /// The fixture states spec 1.3, which has no extension check.
-    #[test]
-    fn refuses_an_extension_check_before_spec_1_12() {
-        let mut fixture = Fixture::system_transfer();
-        let extension = crate::AppliesV1 {
-            kind: crate::AppliesKind::LacksExtension.into(),
-            value: ValueRefV1 { source: 1, index: 0 },
-            owner: 0,
-            discriminator_len: crate::EXTENSION_BYTES,
-            discriminator: [1, 0, 0, 0, 0, 0, 0, 0],
-        };
-        fixture.applies = vec![crate::AppliesV1 { kind: crate::AppliesKind::Owner.into(), ..extension }];
-        assert!(Implementation::parse(&fixture.build()).is_ok());
-
-        fixture.applies = vec![extension];
         assert_eq!(Implementation::parse(&fixture.build()).err(), Some(SpecError::BadCode));
     }
 

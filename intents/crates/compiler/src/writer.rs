@@ -7,12 +7,7 @@
 
 use bytemuck::{bytes_of, cast_slice, Pod};
 
-use sdp_intents_spec::wire::{
-    DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1, CHECKS_MINOR, COMPUTE_MINOR,
-    DECLARATIONS_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, IMPLEMENTATION_INPUTS_MINOR, LANDED_MINOR, MAGIC,
-    NAMES_MINOR, NESTED_MINOR, OPTIONAL_OUTPUTS_MINOR, READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR,
-    SUGGESTIONS_MINOR,
-};
+use sdp_intents_spec::wire::{DocumentHeaderV1, DocumentKind, PodU16, PoolRefV1, RangeV1, TableRefV1};
 use sdp_intents_spec::Address;
 
 /// A field that a value did not fit, such as `a table's count`.
@@ -95,9 +90,6 @@ impl AddressTable {
 pub struct Writer {
     bytes: Vec<u8>,
     fixed_len: usize,
-    extension: Vec<u8>,
-    /// The lowest spec minor version that holds the fields written so far.
-    spec_minor: u8,
     overflowed: Overflowed,
 }
 
@@ -105,13 +97,7 @@ impl Writer {
     pub fn new<Fixed: Pod>() -> Self {
         let fixed_len = core::mem::size_of::<Fixed>();
 
-        Self {
-            bytes: vec![0; fixed_len],
-            fixed_len,
-            extension: Vec::new(),
-            spec_minor: 0,
-            overflowed: Overflowed::default(),
-        }
+        Self { bytes: vec![0; fixed_len], fixed_len, overflowed: Overflowed::default() }
     }
 
     pub fn table<T: Pod>(&mut self, entries: &[T]) -> TableRefV1 {
@@ -143,114 +129,14 @@ impl Writer {
         range
     }
 
-    /// The fixed part of the extension area, which only fields of a later minor version use.
-    pub fn extension<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension = bytes_of(fixed).to_vec();
-        self.spec_minor = self.spec_minor.max(EXTENSION_MINOR);
-    }
-
-    /// The names' fixed part, after the recipe's in the extension area (spec 1.2).
-    pub fn names<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = self.spec_minor.max(NAMES_MINOR);
-    }
-
-    /// The landed part's fixed part, after the names' in an implementation and after the output
-    /// displays in an interface (spec 1.3). The caller writes each earlier part first.
-    pub fn landed<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = LANDED_MINOR;
-    }
-
-    /// An implementation's computed outputs, after its landed part (spec 1.6).
-    pub fn compute<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = COMPUTE_MINOR;
-    }
-
-    /// An implementation's read bindings, after its computed outputs (spec 1.7).
-    pub fn read_bindings<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = READ_BINDINGS_MINOR;
-    }
-
-    /// An implementation's `applies` messages, after its read bindings (spec 1.8).
-    pub fn applies_messages<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = GUARANTEES_MINOR;
-    }
-
-    /// An implementation's declarations, after its `applies` messages (spec 1.9).
-    pub fn declarations<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = DECLARATIONS_MINOR;
-    }
-
-    /// An implementation's stated signers, after its declarations (spec 1.10).
-    pub fn stated_signers<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = NESTED_MINOR;
-    }
-
-    /// An implementation's own inputs and binding inputs, after its stated signers (spec 1.14).
-    pub fn implementation_inputs<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = IMPLEMENTATION_INPUTS_MINOR;
-    }
-
-    /// An interface's witness sources, after its keywords (spec 1.10).
-    pub fn witnesses<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = NESTED_MINOR;
-    }
-
-    /// An interface's intent checks, after its witness sources (spec 1.11).
-    pub fn intent_checks<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = CHECKS_MINOR;
-    }
-
-    /// An interface whose output can be absent (spec 1.13). It holds no part of its own.
-    pub fn optional_outputs(&mut self) {
-        self.spec_minor = self.spec_minor.max(OPTIONAL_OUTPUTS_MINOR);
-    }
-
-    /// An interface's keywords, after its input sources (spec 1.8). An interface of spec 1.8 writes
-    /// them, empty or not.
-    pub fn keywords<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = GUARANTEES_MINOR;
-    }
-
-    /// An interface's input sources, after its suggestions (spec 1.5).
-    pub fn sources<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = SOURCES_MINOR;
-    }
-
-    /// An interface's suggestions, after its landed part (spec 1.4).
-    pub fn suggestions<Fixed: Pod>(&mut self, fixed: &Fixed) {
-        self.extension.extend_from_slice(bytes_of(fixed));
-        self.spec_minor = SUGGESTIONS_MINOR;
-    }
-
-    /// A field that adds no part of the extension, such as a compute node of spec 1.12. A document
-    /// of that minor version writes every earlier part, empty when it has none.
-    pub fn raise_minor(&mut self, minor: u8) {
-        self.spec_minor = self.spec_minor.max(minor);
-    }
-
-    /// A document states the lowest minor version that holds its fields, so the bytes of a document
-    /// that uses no later field do not change.
     pub fn header(&mut self, kind: DocumentKind) -> DocumentHeaderV1 {
-        DocumentHeaderV1 {
-            magic: MAGIC,
-            spec_major: SPEC_MAJOR,
-            spec_minor: self.spec_minor.min(SPEC_MINOR),
-            kind: kind.into(),
-            body_len: self.overflowed.u16(self.bytes.len().saturating_sub(DocumentHeaderV1::LEN), "the body's length"),
-            extension_len: self.overflowed.u16(self.extension.len(), "the extension's length"),
-        }
+        let header = DocumentHeaderV1::new(kind, self.bytes.len());
+        let fallback = DocumentHeaderV1 { kind: kind.into(), ..DocumentHeaderV1::default() };
+
+        header.unwrap_or_else(|_| {
+            self.overflowed.0 = self.overflowed.0.or(Some(Overflow("the body's length")));
+            fallback
+        })
     }
 
     /// Writes the fixed part over the zeros at the start, and returns the document, or the first
@@ -264,7 +150,6 @@ impl Writer {
             start.copy_from_slice(bytes_of(fixed));
         }
 
-        self.bytes.extend_from_slice(&self.extension);
         Ok(self.bytes)
     }
 }

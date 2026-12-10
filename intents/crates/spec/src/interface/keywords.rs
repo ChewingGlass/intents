@@ -1,25 +1,11 @@
-//! Words that find an interface besides its verb, such as `earn` for `vault.deposit`. Spec 1.8 adds
-//! them. Their fixed part follows the input sources' fixed part in the extension area. Nobody signs
+//! Words that find an interface besides its verb, such as `earn` for `vault.deposit`. Nobody signs
 //! them, and no check reads them. A client's command line lists them.
 
-use bytemuck::{Pod, Zeroable};
-
-use super::sources::InterfaceSourcesV1;
 use super::view::Interface;
-use super::wire::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1};
-use crate::region::Region;
-use crate::{PoolRefV1, SpecError, TableRefV1, GUARANTEES_MINOR};
+use crate::{PoolRefV1, SpecError};
 
 pub const MAX_KEYWORDS: usize = 8;
 pub const MAX_KEYWORD_LEN: usize = 24;
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InterfaceKeywordsV1 {
-    pub keywords: TableRefV1,
-}
-
-const _: () = assert!(core::mem::size_of::<InterfaceKeywordsV1>() == 3);
 
 /// Why a keyword is refused.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -78,26 +64,9 @@ pub fn check_keywords<'k>(
 }
 
 impl<'a> Interface<'a> {
-    /// The keywords' fixed part, or none before spec 1.8.
-    pub fn keywords_doc(&self) -> Result<Option<&'a InterfaceKeywordsV1>, SpecError> {
-        if self.spec_minor() < GUARANTEES_MINOR {
-            return Ok(None);
-        }
-
-        let offset = core::mem::size_of::<InterfaceExtensionV1>()
-            .saturating_add(core::mem::size_of::<InterfaceLandedV1>())
-            .saturating_add(core::mem::size_of::<InterfaceSuggestionsV1>())
-            .saturating_add(core::mem::size_of::<InterfaceSourcesV1>());
-
-        Region::new(self.extension()).fixed(offset).map(Some)
-    }
-
     /// Each keyword's text.
     pub fn keywords(&self) -> Result<impl Iterator<Item = Result<&'a [u8], SpecError>> + Clone + '_, SpecError> {
-        let entries: &'a [PoolRefV1] = match self.keywords_doc()? {
-            Some(doc) => self.table(doc.keywords)?,
-            None => &[],
-        };
+        let entries: &'a [PoolRefV1] = self.table(self.fixed().keywords)?;
 
         Ok(entries.iter().map(|entry| self.text(*entry)))
     }

@@ -80,8 +80,6 @@ impl<'d> Defaults<'d> {
             | ValueSource::Account
             | ValueSource::Address
             | ValueSource::Bumps
-            | ValueSource::StepOutput
-            | ValueSource::StepFact
             | ValueSource::IntentInterface
             | ValueSource::IntentImplementation
             | ValueSource::ImplementationInput
@@ -136,7 +134,7 @@ mod tests {
 
     fn owner_set(inputs: &str) -> String {
         format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "bunker/owner.set@^1",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.set@^1",
                 "implementation": "bunker/bunker.owner.set.ed25519@^1", "inputs": {{ {inputs} }} }}"#
         )
     }

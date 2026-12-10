@@ -58,7 +58,7 @@ async fn read_with(
         .ok_or_else(|| ServiceError::not_found("unknownInterface", "the registry holds no such read"))?;
     let catalog = catalog([&documents.interface, &documents.implementation])?;
     let intent = json!({
-        "spec": "sdp-intents@1.0",
+        "spec": "sdp-intents@2",
         "kind": "intent",
         "interface": &body.interface,
         "implementation": &body.implementation,
