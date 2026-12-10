@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.14",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/stake.liquid",
   "version": "2.0.0",

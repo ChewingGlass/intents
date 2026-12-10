@@ -77,8 +77,7 @@ pub(crate) fn read_intent<'c>(
         ..IntentDocV1::default()
     };
 
-    let own_inputs = implementation.own_inputs().map_or(0, |fields| fields.len());
-    let bytes = sink.is_empty().then(|| write(fixed, &inputs?, own_inputs > 0, sink)).flatten()?;
+    let bytes = sink.is_empty().then(|| write(fixed, &inputs?, sink)).flatten()?;
 
     Some(CompiledIntent { bytes, interface, implementation })
 }
@@ -141,7 +140,7 @@ fn read_inputs(
     inputs.into_iter().chain(own_inputs).collect()
 }
 
-/// The implementation's own inputs (spec 1.14), after the interface's. Each one is optional, so an
+/// The implementation's own inputs, after the interface's. Each one is optional, so an
 /// intent that leaves one out holds it absent.
 fn own_inputs(
     implementation: Option<&CompiledImplementation>,
@@ -251,17 +250,12 @@ fn read_options(node: &Node<'_>, sink: &mut Sink) -> Option<IntentOptions> {
     Some(IntentOptions { assertions: assertions?, verify_intent: verify_intent? })
 }
 
-/// An intent that holds an implementation input states spec 1.14, so an older reader refuses it.
-fn write(fixed: IntentDocV1, inputs: &[Vec<u8>], own_inputs: bool, sink: &mut Sink) -> Option<Vec<u8>> {
+fn write(fixed: IntentDocV1, inputs: &[Vec<u8>], sink: &mut Sink) -> Option<Vec<u8>> {
     let mut pool = Pool::default();
     let ranges: Vec<PoolRefV1> = inputs.iter().map(|input| pool.add(input)).collect();
     limits::check(sink, "/inputs", "bytes of inputs", pool.len(), limits::POOL_BYTES);
 
     let mut writer = Writer::new::<IntentDocV1>();
-
-    if own_inputs {
-        writer.raise_minor(sdp_intents_spec::wire::IMPLEMENTATION_INPUTS_MINOR);
-    }
 
     let fixed = IntentDocV1 { inputs: writer.table(&ranges), pool: writer.pool(&pool), ..fixed };
     let header = writer.header(DocumentKind::Intent);
@@ -331,7 +325,7 @@ mod tests {
             [1u8, 2, 3, 4].map(|byte| bs58::encode([byte; 32]).into_string());
         let intent = |interface: &str, implementation: &str, inputs: String| {
             let text = format!(
-                r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}",
+                r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/{interface}",
                     "implementation": "chewing.glass/{implementation}", "inputs": {{ {inputs} }},
                     "options": {{ "assertions": false }} }}"#
             );

@@ -37,7 +37,7 @@ export type Step = { kind: "word"; words: string[] } | SlotStep;
 
 /// An input that a command may set after its template, by the words of its name, as in "memo hi".
 /// `fallback` names what the wallet sends when the command leaves it out.
-/// `implementation` marks an implementation's own input (spec 1.14), which the interface lacks.
+/// `implementation` marks an implementation's own input, which the interface lacks.
 export interface OptionStep {
   words: string[];
   slot: SlotStep;
@@ -258,7 +258,7 @@ function readOptions(
     });
 }
 
-/// Each own input of an implementation (spec 1.14), once by name. The implementation's read fills
+/// Each own input of an implementation, once by name. The implementation's read fills
 /// it, and a typed value overrides the read.
 function implementationOptions(
   definition: InterfaceDefinition,

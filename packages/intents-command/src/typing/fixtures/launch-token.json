@@ -130,7 +130,7 @@
   },
   "document {\"id\":\"chewing.glass/pumpFun.curve.launch\",\"version\":\"1.0.4\"}": {
     "answer": {
-      "spec": "sdp-intents@1.8",
+      "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/pumpFun.curve.launch",
       "version": "1.0.4",

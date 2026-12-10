@@ -2,31 +2,16 @@
 //! small expression over inputs, literals, account fields, string lengths and rent. A client uses
 //! one to quote a bound, such as a swap's minimum output, before it plans. Nothing onchain runs it.
 //!
-//! Spec 1.6 adds it. Its fixed part follows the build's fixed part in the extension area. A node
-//! names only nodes before it, so one pass in order evaluates every node. Spec 1.12 adds `And`, `Or`
-//! and `Ensure`, so a read can refuse inputs that it cannot price.
+//! A node names only nodes before it, so one pass in order evaluates every node. `And`, `Or` and
+//! `Ensure` let a read refuse inputs that it cannot price.
 
 use bytemuck::{Pod, Zeroable};
 
-use super::landed::LandedDocV1;
-use super::names::NamesDocV1;
 use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::code::wire_code;
 use crate::counts::{check_index, Counts};
-use crate::region::Region;
-use crate::{
-    BaseType, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, ValueType, COMPUTE_MINOR, ENSURE_MINOR,
-};
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ComputeDocV1 {
-    pub nodes: TableRefV1,
-    /// One node index, a `u8`, for each output of the interface, in order. Empty unless the recipe
-    /// is a read whose outputs are computed.
-    pub outputs: TableRefV1,
-}
+use crate::{BaseType, SpecError, ValueRef, ValueRefV1, ValueSource, ValueType};
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -37,7 +22,6 @@ pub struct ComputeNodeV1 {
     pub payload: [u8; 6],
 }
 
-const _: () = assert!(core::mem::size_of::<ComputeDocV1>() == 6);
 const _: () = assert!(core::mem::size_of::<ComputeNodeV1>() == 8);
 const _: () = assert!(core::mem::align_of::<ComputeNodeV1>() == 1);
 const _: () = assert!(core::mem::offset_of!(ComputeNodeV1, payload) == 2);
@@ -226,46 +210,20 @@ impl ComputeNode {
             Self::Ensure { condition, value } => ([condition, value, 0], 2),
         }
     }
-
-    /// Whether the node needs spec 1.12.
-    pub fn needs_ensure_minor(&self) -> bool {
-        matches!(self, Self::Ensure { .. } | Self::Binary { op: BinaryOp::And | BinaryOp::Or, .. })
-    }
 }
 
 impl<'a> Implementation<'a> {
-    /// The computed outputs' fixed part, or none before spec 1.6.
-    pub fn compute_doc(&self) -> Result<Option<&'a ComputeDocV1>, SpecError> {
-        if self.spec_minor() < COMPUTE_MINOR {
-            return Ok(None);
-        }
-
-        let offset = self
-            .recipe_extension_len()?
-            .saturating_add(core::mem::size_of::<NamesDocV1>())
-            .saturating_add(core::mem::size_of::<LandedDocV1>());
-
-        Region::new(self.extension()).fixed(offset).map(Some)
-    }
-
     pub fn compute_nodes(&self) -> Result<&'a [ComputeNodeV1], SpecError> {
-        match self.compute_doc()? {
-            Some(doc) => self.table(doc.nodes),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().compute_nodes)
     }
 
     /// The node of each computed output, in order, or none when the outputs are bytes of accounts.
     pub fn computed_outputs(&self) -> Result<&'a [u8], SpecError> {
-        match self.compute_doc()? {
-            Some(doc) => self.table(doc.outputs),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().computed_outputs)
     }
 
     /// Only a read computes. A read states its outputs as bytes or as nodes, never both. Each node
-    /// names earlier nodes and entries that exist, a field has a fixed size, and a node of spec 1.12
-    /// needs a document of spec 1.12.
+    /// names earlier nodes and entries that exist, and a field has a fixed size.
     pub(super) fn validate_compute(&self, counts: Counts) -> Result<(), SpecError> {
         let nodes = self.compute_nodes()?;
         let outputs = self.computed_outputs()?;
@@ -280,16 +238,7 @@ impl<'a> Implementation<'a> {
             return Err(SpecError::BadRecipe);
         }
 
-        let ensures = self.spec_minor() >= ENSURE_MINOR;
-
-        nodes.iter().enumerate().try_for_each(|(position, node)| {
-            let node = node.node()?;
-
-            match node.needs_ensure_minor() && !ensures {
-                true => Err(SpecError::BadCode),
-                false => check_node(counts, position, &node),
-            }
-        })?;
+        nodes.iter().enumerate().try_for_each(|(position, node)| check_node(counts, position, &node.node()?))?;
         outputs.iter().try_for_each(|node| check_index(*node, nodes.len()))
     }
 }

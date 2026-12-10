@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.9",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.privatePayment",
   "version": "1.0.2",

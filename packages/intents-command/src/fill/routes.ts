@@ -31,7 +31,7 @@ export interface RouteFill {
 /// `values` are what the route writes into the command. `units` is the bound's quote in base
 /// units of `unit`: a mint, or `units` for a count without a mint.
 /// `venue` says where an own input of the route came from: a listed choice, or the read of the
-/// implementation (spec 1.14). A route of an implementation without own inputs has none.
+/// implementation. A route of an implementation without own inputs has none.
 interface Route {
   values: Readonly<Record<string, string>>;
   venue: "listed" | "discovered" | "none";
@@ -83,7 +83,7 @@ const viaKey = (id: string, action: Action) =>
 
 /// The command, and the command with each listed choice of its first open option, each with `via`
 /// naming an implementation that applies to it. Then each implementation with each listed choice
-/// of its own inputs that the command leaves out (spec 1.14).
+/// of its own inputs that the command leaves out.
 async function routeCommands(action: Action, parsed: Parsed, fill: RouteFill): Promise<Parsed[]> {
   const [option] = openOptions(parsed);
   const slot = { context: fill.context, action, values: parsed.values, acting: parsed.acting };
@@ -174,7 +174,7 @@ async function routeOf(
 }
 
 /// The bound that ranks routes: the one that the person states, a read suggests, and the interface
-/// ranks (spec 1.14). Without one, the first such bound, which ranks nothing.
+/// ranks. Without one, the first such bound, which ranks nothing.
 function boundInput(action: Action): BoundInput | null {
   const bounds = quotedOptions(action).flatMap((option) => {
     const input = action.definition.inputs.find((entry) => entry.name === option.slot.key);

@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.14",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.create",
   "version": "3.3.0",

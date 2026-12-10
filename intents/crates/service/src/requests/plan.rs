@@ -108,7 +108,7 @@ impl PlanRequest {
 impl Default for PlanRequest {
     fn default() -> Self {
         Self {
-            spec: "sdp-intents@1.0".to_owned(),
+            spec: "sdp-intents@2".to_owned(),
             kind: "plan".to_owned(),
             cluster: None,
             payers: None,

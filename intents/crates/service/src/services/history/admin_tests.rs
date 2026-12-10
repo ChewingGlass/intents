@@ -163,7 +163,7 @@ fn chain_at(admin: &AdminIntent, owner: &BunkerOwner) -> HashMap<Address, Accoun
 
 fn owner_set(owner: &BunkerOwner) -> AdminIntent {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.8", "kind": "intent", "interface": "bunker/owner.set@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/owner.set@^1",
             "implementation": "bunker/bunker.owner.set.ed25519@^1",
             "inputs": {{ "vault": "{}", "owner": "{}", "maxRent": "2000000" }},
             "options": {{ "assertions": false, "verifyIntent": false }} }}"#,
@@ -219,7 +219,7 @@ fn an_owner_set_before_a_later_rotation_renders_and_verifies() {
 #[test]
 fn a_scope_widen_before_a_later_narrow_renders() {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.8", "kind": "intent", "interface": "bunker/scope.widen@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "bunker/scope.widen@^1",
             "implementation": "bunker/bunker.scope.widen@^1",
             "inputs": {{ "vault": "{}", "add": ["impl:chewing.glass/labels.add@1.0.0"], "mode": "scoped",
                 "maxRent": "71270400" }},

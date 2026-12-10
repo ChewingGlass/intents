@@ -9,7 +9,7 @@ use sdp_intents_spec::{AppliesKind, Implementation, Interface, RecipeKind, SpecE
 #[derive(Clone, Debug, Default)]
 pub struct Names {
     pub inputs: Vec<String>,
-    /// The implementation's own inputs (spec 1.14), which JSON also names `{inputs.<name>}`.
+    /// The implementation's own inputs, which JSON also names `{inputs.<name>}`.
     pub implementation_inputs: Vec<String>,
     pub outputs: Vec<String>,
     pub accounts: Vec<String>,

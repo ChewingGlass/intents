@@ -42,7 +42,7 @@ pub fn read(svm: &LiteSVM, documents: &Documents) -> Result<ReadRun, String> {
 }
 
 /// Whether `stated` builds instructions that hash to `instructions_hash`, as the service checks a
-/// read's `intent` output (spec 1.11). `funder` pays a builder's simulation.
+/// read's `intent` output. `funder` pays a builder's simulation.
 pub fn check_stated(
     svm: &LiteSVM,
     stated: &Witness<'_>,

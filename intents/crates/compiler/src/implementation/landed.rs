@@ -475,14 +475,6 @@ mod tests {
     }
 
     #[test]
-    fn an_implementation_with_events_states_spec_1_3() {
-        let mut catalog = deposits();
-        let older = edit(KAMINO_DEPOSIT, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.0""#);
-
-        assert_eq!(codes(&mut catalog, &older), [Code::InvalidValue]);
-    }
-
-    #[test]
     fn compiles_a_flow_with_event_outcomes() {
         let mut catalog = redeems();
         let bytes = catalog.compile_implementation(HASTRA_REDEEM).unwrap().bytes.clone();

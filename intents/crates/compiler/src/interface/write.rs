@@ -1,7 +1,5 @@
 use sdp_intents_spec::wire::{
-    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceIntentChecksV1, InterfaceKeywordsV1,
-    InterfaceLandedV1, InterfaceSourcesV1, InterfaceSuggestionsV1, InterfaceWitnessesV1, LandedOutputV1, LiteralV1,
-    OutputV1, PoolRefV1, ValueRefV1,
+    DocumentKind, InputKindV1, InterfaceDocV1, InterfaceSuggestionsV1, LandedOutputV1, LiteralV1, OutputV1, PoolRefV1,
 };
 
 use sdp_intents_spec::{Address, Interface};
@@ -52,12 +50,19 @@ impl Build {
             post_conditions: writer.table(document.post_conditions),
             addresses: writer.addresses(&self.addresses),
             literals: writer.table::<LiteralV1>(&document.sources.literals),
-            pool: writer.pool(&self.pool),
+            output_amount_mints: writer.table(document.output_mints),
+            landed_outputs: writer.table(&landed),
+            suggestions: InterfaceSuggestionsV1 { input_kinds: writer.table(&kinds), ..suggestions },
+            reads: writer.table(&document.sources.reads),
+            read_inputs: writer.table(&document.sources.read_inputs),
+            input_sources: writer.table(&document.sources.input_sources),
+            keywords: writer.table(&keywords),
+            witness_sources: writer.table(&document.sources.witness_sources),
+            intent_checks: writer.table(document.intent_checks),
             flags: document.flags,
             ..InterfaceDocV1::default()
         };
-
-        write_extensions(&mut writer, &document, &landed, SuggestionTables { kinds, suggestions }, &keywords);
+        let fixed = InterfaceDocV1 { pool: writer.pool(&self.pool), ..fixed };
 
         let header = writer.header(DocumentKind::Interface);
         let bytes = limits::written(writer.finish(&InterfaceDocV1 { header, ..fixed }), &mut self.sink)?;
@@ -93,77 +98,5 @@ impl Build {
         limits::check(&mut self.sink, "", "bytes in the pool", self.pool.len(), limits::POOL_BYTES);
 
         SuggestionTables { kinds, suggestions }
-    }
-}
-
-fn write_sources(writer: &mut Writer, sources: &super::sources::SourceTables) {
-    let fixed = InterfaceSourcesV1 {
-        reads: writer.table(&sources.reads),
-        read_inputs: writer.table(&sources.read_inputs),
-        input_sources: writer.table(&sources.input_sources),
-    };
-
-    writer.sources(&fixed);
-}
-
-fn write_extensions(
-    writer: &mut Writer,
-    document: &Document<'_>,
-    landed: &[LandedOutputV1],
-    suggestions: SuggestionTables,
-    keywords: &[PoolRefV1],
-) {
-    // A reader of spec 1.13 expects every part of the extension, so an optional output writes each,
-    // and so does a field of spec 1.14.
-    let optional_outputs = document.outputs.iter().any(|output| output.shape.optional) || document.latest;
-    let displays_outputs =
-        !landed.is_empty() || document.output_mints.iter().any(|mint| *mint != ValueRefV1::default());
-    let sourced = optional_outputs
-        || document.guarantees
-        || document.nested
-        || !document.sources.is_empty()
-        || document.inputs.iter().any(|input| !input.affects());
-    let suggests = document.suggestions.is_some() || !document.input_kinds.is_empty() || sourced;
-
-    if displays_outputs || suggests {
-        let extension = InterfaceExtensionV1 { output_amount_mints: writer.table(document.output_mints) };
-        writer.extension(&extension);
-    }
-
-    if !landed.is_empty() || suggests {
-        let extension = InterfaceLandedV1 { landed_outputs: writer.table(landed) };
-        writer.landed(&extension);
-    }
-
-    if suggests {
-        let fixed = InterfaceSuggestionsV1 { input_kinds: writer.table(&suggestions.kinds), ..suggestions.suggestions };
-        writer.suggestions(&fixed);
-    }
-
-    if sourced {
-        write_sources(writer, document.sources);
-    }
-
-    if document.guarantees || optional_outputs {
-        let keywords = writer.table(keywords);
-        writer.keywords(&InterfaceKeywordsV1 { keywords });
-    }
-
-    if document.nested || optional_outputs {
-        let witness_sources = writer.table(&document.sources.witness_sources);
-        writer.witnesses(&InterfaceWitnessesV1 { witness_sources });
-    }
-
-    if !document.intent_checks.is_empty() || optional_outputs {
-        let intent_checks = writer.table(document.intent_checks);
-        writer.intent_checks(&InterfaceIntentChecksV1 { intent_checks });
-    }
-
-    if optional_outputs {
-        writer.optional_outputs();
-    }
-
-    if document.latest {
-        writer.raise_minor(sdp_intents_spec::wire::LITERAL_MINTS_MINOR.max(sdp_intents_spec::wire::INPUT_RANK_MINOR));
     }
 }

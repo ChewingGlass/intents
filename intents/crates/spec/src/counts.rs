@@ -8,7 +8,7 @@ use crate::{SpecError, ValueRef, ValueSource};
 #[derive(Clone, Copy)]
 pub(crate) struct Counts {
     pub(crate) inputs: Option<usize>,
-    /// An implementation's own inputs (spec 1.14). An interface has none.
+    /// An implementation's own inputs. An interface has none.
     pub(crate) implementation_inputs: usize,
     pub(crate) outputs: Option<usize>,
     pub(crate) accounts: usize,

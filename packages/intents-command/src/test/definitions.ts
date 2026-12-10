@@ -94,7 +94,7 @@ export const InterfaceFile = z.object({
   postConditions: z.array(z.looseObject({ message: z.string().exactOptional() })),
 });
 const BoundValue = z.union([z.string(), z.number(), z.boolean(), z.array(z.string())]);
-/// From spec 1.14 a binding can be an object that binds the read's inputs.
+/// A binding can be an object that binds the read's inputs.
 const ReadBinding = z.union([
   z.string(),
   z.object({ implementation: z.string(), inputs: z.record(z.string(), BoundValue) }),

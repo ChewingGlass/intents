@@ -20,7 +20,7 @@ use crate::token::{set_token_account, TOKEN_PROGRAM};
 /// `token.transfer` of SOL by an endpoint that may call System, both token programs, and the
 /// associated token account program.
 const IMPLEMENTATION: &str = r#"{
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -196,7 +196,7 @@ impl Setup {
 
     fn plan(&self, instructions: Vec<Instruction>) -> Result<Plan, Failure> {
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/remote-transfer@^1",
   "inputs": {{ "from": "{}", "to": "{}", "mint": "11111111111111111111111111111111", "amount": "{SOL}" }} }}"#,
             self.from.pubkey(),

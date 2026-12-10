@@ -12,7 +12,7 @@ mod invocation;
 #[cfg(test)]
 mod tests;
 
-pub use invocation::{compact, Invocation, VersionIds, INTENT_PREFIX_LEN, VERSION_DOCUMENT_OFFSET};
+pub use invocation::{compact, document_id, Invocation, VersionIds, INTENT_PREFIX_LEN, VERSION_DOCUMENT_OFFSET};
 
 /// Replaces each 32-byte value of `bytes` that is one of `accounts` with a reference to it. A
 /// Squads stored check uses the same form (`sdp_intents_engine::StoredCheck`).

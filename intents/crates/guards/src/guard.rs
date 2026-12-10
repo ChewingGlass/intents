@@ -113,7 +113,7 @@ mod tests {
         let source = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json");
         let source = match declarations.is_empty() {
             true => std::borrow::ToOwned::to_owned(source),
-            false => source.replace(r#""sdp-intents@1.8""#, r#""sdp-intents@1.9""#).replace(
+            false => source.replace(
                 "\n  \"postConditions\": [",
                 &std::format!("\n{declarations},\n  \"postConditions\": [{condition}"),
             ),

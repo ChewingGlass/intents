@@ -1,5 +1,7 @@
 use alloc::vec::Vec;
-use sdp_intents_spec::wire::{DocumentHeaderV1, DocumentIdV1, IntentDocV1};
+use sdp_intents_spec::wire::{
+    DocumentHeaderV1, DocumentIdV1, DocumentKind, ImplementationDocV1, IntentDocV1, InterfaceDocV1,
+};
 use sdp_intents_spec::{Address, Intent, SpecError};
 
 use crate::accounts::encode;
@@ -7,12 +9,19 @@ use crate::{WireResult, MAX_EXPANDED_CHECK};
 
 pub const VERSION_DOCUMENT_OFFSET: usize = 22;
 const ID_LEN: usize = 70;
-pub const INTENT_PREFIX_LEN: usize = 151;
+pub const INTENT_PREFIX_LEN: usize = 148;
 const _: () = {
     assert!(core::mem::size_of::<DocumentIdV1>() == ID_LEN);
-    assert!(DocumentHeaderV1::LEN == 11);
+    assert!(DocumentHeaderV1::LEN == 8);
     assert!(core::mem::offset_of!(IntentDocV1, flags) == INTENT_PREFIX_LEN);
+    assert!(core::mem::offset_of!(InterfaceDocV1, id) == DocumentHeaderV1::LEN);
+    assert!(core::mem::offset_of!(ImplementationDocV1, id) == DocumentHeaderV1::LEN);
 };
+
+/// The id of an interface or an implementation document, which follows its header.
+pub fn document_id(document: &[u8]) -> WireResult<&[u8; ID_LEN]> {
+    document.get(DocumentHeaderV1::LEN..).and_then(|bytes| bytes.first_chunk()).ok_or(SpecError::Truncated)
+}
 
 pub struct VersionIds<'a> {
     pub interface: &'a [u8; ID_LEN],
@@ -109,9 +118,10 @@ impl Invocation {
     }
 }
 
-fn header(intent_len: usize) -> WireResult<[u8; 11]> {
-    let body = intent_len.checked_sub(DocumentHeaderV1::LEN).ok_or(SpecError::Truncated)?;
-    let [a, b] = u16::try_from(body).map_err(|_| SpecError::TooLarge)?.to_le_bytes();
+fn header(intent_len: usize) -> WireResult<[u8; DocumentHeaderV1::LEN]> {
+    let DocumentHeaderV1 { magic: [m0, m1, m2, m3], version, kind, body_len } =
+        DocumentHeaderV1::new(DocumentKind::Intent, intent_len)?;
+    let [low, high] = body_len.get().to_le_bytes();
 
-    Ok([b'S', b'D', b'P', b'I', 1, 0, 3, a, b, 0, 0])
+    Ok([m0, m1, m2, m3, version, kind, low, high])
 }

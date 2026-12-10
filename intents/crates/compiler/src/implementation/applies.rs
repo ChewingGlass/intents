@@ -1,8 +1,8 @@
 //! `applies` hints: `{ "account", "owner", "discriminator" }`, `{ "value", "present" }`,
-//! `{ "value", "equals" }`, and from spec 1.8 `{ "value", "notEquals" }`, `{ "value", "atLeast" }` and
-//! `{ "value", "atMost" }`, whose bound is an integer in base units. From spec 1.12 an owner hint
+//! `{ "value", "equals" }`, `{ "value", "notEquals" }`, `{ "value", "atLeast" }` and
+//! `{ "value", "atMost" }`, whose bound is an integer in base units. An owner hint
 //! takes `extension` or `withoutExtension` in place of `discriminator`: a Token-2022 extension that
-//! the account holds or lacks, such as `transferFeeConfig`. From spec 1.14 it takes `offset` and
+//! the account holds or lacks, such as `transferFeeConfig`. It takes `offset` and
 //! `optionEquals`: a set `COption` address at that offset equals an input. Each takes an optional `message`
 //! that a client shows when the check fails. An owner hint names an input or an account of the
 //! recipe, such as a PDA of the input.
@@ -49,25 +49,6 @@ impl Build<'_, '_> {
         if self.applies_messages.iter().all(|message| *message == PoolRefV1::default()) {
             self.applies_messages.clear();
         }
-    }
-
-    /// Whether a check needs spec 1.8.
-    pub(super) fn applies_later(&self) -> bool {
-        let later = |applies: &AppliesV1| {
-            AppliesKind::try_from(applies.kind).is_ok_and(|kind| kind == AppliesKind::InputNotEquals || kind.is_bound())
-        };
-
-        !self.applies_messages.is_empty() || self.applies.iter().any(later)
-    }
-
-    /// Whether a check needs spec 1.14.
-    pub(super) fn checks_options(&self) -> bool {
-        self.applies.iter().any(|applies| applies.kind == u8::from(AppliesKind::OptionEquals))
-    }
-
-    /// Whether a check needs spec 1.12.
-    pub(super) fn checks_extensions(&self) -> bool {
-        self.applies.iter().any(|applies| AppliesKind::try_from(applies.kind).is_ok_and(AppliesKind::is_extension))
     }
 
     pub(super) fn applies_messages(&self) -> &[PoolRefV1] {
@@ -240,7 +221,7 @@ impl Build<'_, '_> {
     }
 
     /// `{ "account", "owner", "offset", "optionEquals": "{inputs.authority}" }`: at `offset` the
-    /// account holds a set `COption` whose address is the input's (spec 1.14).
+    /// account holds a set `COption` whose address is the input's.
     fn read_option_hint(
         &mut self,
         object: &mut Object<'_>,

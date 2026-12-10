@@ -257,7 +257,7 @@ mod tests {
 
     #[test]
     fn refuses_an_empty_plan_and_payers_in_an_intent() {
-        let empty = r#"{ "spec": "sdp-intents@1.0", "kind": "plan", "payers": { "fee": "11111111111111111111111111111111" }, "intents": [] }"#;
+        let empty = r#"{ "spec": "sdp-intents@2", "kind": "plan", "payers": { "fee": "11111111111111111111111111111111" }, "intents": [] }"#;
         let report = compile_plan(empty, &full_catalog()).unwrap_err();
         assert_eq!(report.codes(), [Code::InvalidValue]);
 

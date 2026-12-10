@@ -1,17 +1,12 @@
 //! The limits of `DESIGN.md` 4.9. The compiler and the registry's `publish` both check them here,
 //! so the two cannot disagree. A document that needs more uses a builder.
 //!
-//! Each check destructures every fixed part with no `..`, so a table that a later minor version
-//! adds does not compile until it has a limit.
+//! Each check destructures every fixed part with no `..`, so a table that a later version adds does
+//! not compile until it has a limit.
 
-use crate::implementation::{
-    ComputeDocV1, DeclarationsDocV1, FlowDocV1, ImplementationInputsDocV1, LandedDocV1, NamesDocV1, ReadBindingsDocV1,
-    ReadDocV1,
-};
-use crate::interface::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSourcesV1, InterfaceSuggestionsV1};
-use crate::region::Region;
+use crate::interface::{InterfaceSuggestionsV1, MAX_KEYWORDS};
 use crate::wire::{CircuitDocV1, ImplementationDocV1, InterfaceDocV1};
-use crate::{Circuit, Implementation, Interface, PoolRefV1, RecipeKind, SpecError, TableRefV1};
+use crate::{Circuit, Implementation, Interface, PoolRefV1, SpecError, TableRefV1};
 
 pub const DOCUMENT_BYTES: usize = 10_000;
 pub const POOL_BYTES: usize = 4_096;
@@ -109,6 +104,15 @@ pub fn check_interface(interface: &Interface<'_>) -> Result<(), LimitError> {
         post_conditions,
         addresses,
         literals,
+        output_amount_mints,
+        landed_outputs,
+        suggestions: InterfaceSuggestionsV1 { owner: _, name: suggestions_name, input_kinds },
+        reads,
+        read_inputs,
+        input_sources,
+        keywords,
+        witness_sources,
+        intent_checks,
         pool,
         flags: _,
     } = *interface.fixed();
@@ -121,31 +125,18 @@ pub fn check_interface(interface: &Interface<'_>) -> Result<(), LimitError> {
         Bound::table("post conditions", post_conditions, POST_CONDITIONS),
         Bound::table("addresses", addresses, ADDRESSES),
         Bound::table("literals", literals, LITERALS),
+        Bound::table("output displays", output_amount_mints, OUTPUTS),
+        Bound::table("landed outputs", landed_outputs, OUTPUTS),
+        Bound::bytes("bytes of the suggestions' name", suggestions_name, TEMPLATE_BYTES),
+        Bound::table("input kinds", input_kinds, INPUTS),
+        Bound::table("reads", reads, READS),
+        Bound::table("read inputs", read_inputs, READ_INPUTS),
+        Bound::table("input sources", input_sources, INPUTS),
+        Bound::table("keywords", keywords, MAX_KEYWORDS),
+        Bound::table("witness sources", witness_sources, OUTPUTS),
+        Bound::table("intent checks", intent_checks, OUTPUTS),
         Bound::bytes("bytes in the pool", pool, POOL_BYTES),
     ])?;
-
-    if let Some(InterfaceExtensionV1 { output_amount_mints }) = interface.extension_fields()?.copied() {
-        Bound::table("output displays", output_amount_mints, OUTPUTS).check()?;
-    }
-
-    if let Some(InterfaceLandedV1 { landed_outputs }) = interface.landed_fields()?.copied() {
-        Bound::table("landed outputs", landed_outputs, OUTPUTS).check()?;
-    }
-
-    if let Some(InterfaceSuggestionsV1 { owner: _, name, input_kinds }) = interface.suggestions()?.copied() {
-        check_all([
-            Bound::bytes("bytes of the suggestions' name", name, TEMPLATE_BYTES),
-            Bound::table("input kinds", input_kinds, INPUTS),
-        ])?;
-    }
-
-    if let Some(InterfaceSourcesV1 { reads, read_inputs, input_sources }) = interface.sources()?.copied() {
-        check_all([
-            Bound::table("reads", reads, READS),
-            Bound::table("read inputs", read_inputs, READ_INPUTS),
-            Bound::table("input sources", input_sources, INPUTS),
-        ])?;
-    }
 
     interface.post_conditions()?.iter().try_for_each(|condition| {
         Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()
@@ -163,6 +154,7 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         message,
         url,
         applies,
+        applies_messages,
         post_conditions,
         addresses,
         accounts,
@@ -172,6 +164,31 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         segments,
         output_bindings,
         literals,
+        names,
+        events,
+        event_fields,
+        event_types,
+        landed,
+        event_filters,
+        outcomes,
+        outcome_outputs,
+        compute_nodes,
+        computed_outputs,
+        read_outputs,
+        read_bindings,
+        funder_slots,
+        account_kinds,
+        authorities,
+        stated_signers: _,
+        own_inputs,
+        own_input_kinds,
+        own_input_sources,
+        binding_inputs,
+        steps,
+        step_inputs,
+        conditions,
+        flow_max_tier: _,
+        shielded: _,
         pool,
     } = *implementation.fixed();
 
@@ -180,6 +197,7 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         Bound::bytes("bytes of the message", message, TEMPLATE_BYTES),
         Bound::bytes("bytes of the URL", url, TEMPLATE_BYTES),
         Bound::table("applies checks", applies, APPLIES),
+        Bound::table("applies messages", applies_messages, APPLIES),
         Bound::table("post conditions", post_conditions, POST_CONDITIONS),
         Bound::table("addresses", addresses, ADDRESSES),
         Bound::table("accounts", accounts, ACCOUNTS),
@@ -189,96 +207,9 @@ pub fn check_implementation(implementation: &Implementation<'_>) -> Result<(), L
         Bound::table("segments", segments, SEGMENTS),
         Bound::table("output bindings", output_bindings, OUTPUTS),
         Bound::table("literals", literals, LITERALS),
+        Bound::table("names", names, NAMES),
         Bound::bytes("bytes in the pool", pool, POOL_BYTES),
     ])?;
-
-    check_recipe_extension(implementation)?;
-    check_names(implementation)?;
-    check_landed(implementation)?;
-
-    if let Some(ComputeDocV1 { nodes, outputs }) = implementation.compute_doc()?.copied() {
-        check_all([
-            Bound::table("compute nodes", nodes, COMPUTE_NODES),
-            Bound::table("computed outputs", outputs, OUTPUTS),
-        ])?;
-    }
-
-    if let Some(ReadBindingsDocV1 { bindings }) = implementation.read_bindings_doc()?.copied() {
-        Bound::table("read bindings", bindings, READS).check()?;
-    }
-
-    if let Some(DeclarationsDocV1 { funder_slots, account_kinds, authorities }) =
-        implementation.declarations_doc()?.copied()
-    {
-        check_all([
-            Bound::table("funder slots", funder_slots, FUNDER_SLOTS),
-            Bound::table("account kinds", account_kinds, ACCOUNT_KINDS),
-            Bound::table("authorities", authorities, AUTHORITIES),
-        ])?;
-    }
-
-    if let Some(ImplementationInputsDocV1 { inputs, kinds, sources, binding_inputs }) =
-        implementation.implementation_inputs_doc()?.copied()
-    {
-        check_all([
-            Bound::table("implementation inputs", inputs, IMPLEMENTATION_INPUTS),
-            Bound::table("implementation input kinds", kinds, IMPLEMENTATION_INPUTS),
-            Bound::table("implementation input sources", sources, IMPLEMENTATION_INPUTS),
-            Bound::table("binding inputs", binding_inputs, READ_INPUTS),
-        ])?;
-    }
-
-    implementation.post_conditions()?.iter().try_for_each(|condition| {
-        Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()
-    })
-}
-
-fn check_recipe_extension(implementation: &Implementation<'_>) -> Result<(), LimitError> {
-    match implementation.recipe()? {
-        RecipeKind::Flow => {
-            let Some(FlowDocV1 { steps, step_inputs, conditions, max_tier: _ }) = implementation.flow()?.copied()
-            else {
-                return Err(SpecError::BadRecipe.into());
-            };
-
-            check_all([
-                Bound::table("steps", steps, STEPS),
-                Bound::table("step inputs", step_inputs, STEP_INPUTS),
-                Bound::table("conditions", conditions, CONDITIONS),
-            ])?;
-
-            implementation.conditions()?.iter().try_for_each(|condition| {
-                Bound::bytes("bytes of a condition's message", condition.message, TEMPLATE_BYTES).check()
-            })
-        }
-        RecipeKind::Read => {
-            let ReadDocV1 { outputs } = *Region::new(implementation.extension()).fixed::<ReadDocV1>(0)?;
-
-            Bound::table("read outputs", outputs, OUTPUTS).check()
-        }
-        RecipeKind::Static
-        | RecipeKind::Program
-        | RecipeKind::Remote
-        | RecipeKind::RemoteTransaction
-        | RecipeKind::RemoteOutputs
-        | RecipeKind::Shielded => Ok(()),
-    }
-}
-
-fn check_names(implementation: &Implementation<'_>) -> Result<(), LimitError> {
-    if let Some(NamesDocV1 { names }) = implementation.names_fixed()?.copied() {
-        Bound::table("names", names, NAMES).check()?;
-    }
-
-    implementation
-        .names()?
-        .iter()
-        .try_for_each(|name| Bound::bytes("bytes of a name's label", name.label, TEMPLATE_BYTES).check())
-}
-
-fn check_landed(implementation: &Implementation<'_>) -> Result<(), LimitError> {
-    let Some(doc) = implementation.landed_doc()?.copied() else { return Ok(()) };
-    let LandedDocV1 { events, event_fields, event_types, landed, event_filters, outcomes, outcome_outputs } = doc;
 
     check_all([
         Bound::table("events", events, EVENTS),
@@ -288,7 +219,35 @@ fn check_landed(implementation: &Implementation<'_>) -> Result<(), LimitError> {
         Bound::table("event filters", event_filters, EVENT_FILTERS),
         Bound::table("outcomes", outcomes, OUTCOMES),
         Bound::table("outcome outputs", outcome_outputs, OUTCOME_OUTPUTS),
-    ])
+        Bound::table("compute nodes", compute_nodes, COMPUTE_NODES),
+        Bound::table("computed outputs", computed_outputs, OUTPUTS),
+        Bound::table("read outputs", read_outputs, OUTPUTS),
+        Bound::table("read bindings", read_bindings, READS),
+        Bound::table("funder slots", funder_slots, FUNDER_SLOTS),
+        Bound::table("account kinds", account_kinds, ACCOUNT_KINDS),
+        Bound::table("authorities", authorities, AUTHORITIES),
+    ])?;
+
+    check_all([
+        Bound::table("implementation inputs", own_inputs, IMPLEMENTATION_INPUTS),
+        Bound::table("implementation input kinds", own_input_kinds, IMPLEMENTATION_INPUTS),
+        Bound::table("implementation input sources", own_input_sources, IMPLEMENTATION_INPUTS),
+        Bound::table("binding inputs", binding_inputs, READ_INPUTS),
+        Bound::table("steps", steps, STEPS),
+        Bound::table("step inputs", step_inputs, STEP_INPUTS),
+        Bound::table("conditions", conditions, CONDITIONS),
+    ])?;
+
+    implementation.conditions()?.iter().try_for_each(|condition| {
+        Bound::bytes("bytes of a condition's message", condition.message, TEMPLATE_BYTES).check()
+    })?;
+    implementation
+        .names()?
+        .iter()
+        .try_for_each(|name| Bound::bytes("bytes of a name's label", name.label, TEMPLATE_BYTES).check())?;
+    implementation.post_conditions()?.iter().try_for_each(|condition| {
+        Bound::bytes("bytes of a postcondition's message", condition.message, TEMPLATE_BYTES).check()
+    })
 }
 
 pub fn check_circuit(circuit: &Circuit<'_>) -> Result<(), LimitError> {

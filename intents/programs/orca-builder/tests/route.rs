@@ -71,7 +71,7 @@ fn usdc_for_sol(wallets: &Wallets, pool: &Address, min_out: u64, version: Versio
         Version::Two => 2,
     };
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent",
              "interface": "chewing.glass/token.swap@^{major}",
              "implementation": "chewing.glass/orca.whirlpools.swap.toSol@^{major}",
              "inputs": {{ "owner": "{}", "sell": "{DEVNET_USDC}", "buy": "{SYSTEM_PROGRAM}", "amount": "{USDC}", "minOut": "{min_out}", "pool": "{pool}" }},

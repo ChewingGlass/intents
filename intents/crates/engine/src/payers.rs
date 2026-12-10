@@ -78,7 +78,7 @@ fn skip_seed(bytes: &[u8]) -> Option<&[u8]> {
     rest.get(usize::try_from(len).ok()?..)
 }
 
-/// A funder slot that an implementation declares (spec 1.9), with its program resolved: a payer
+/// A funder slot that an implementation declares, with its program resolved: a payer
 /// may stand at account `account` of an instruction of `program` whose data starts with
 /// `data_prefix`. The accounts that the instruction creates may hold at most `prefund_lamports`
 /// together above their rent-exempt minimums.

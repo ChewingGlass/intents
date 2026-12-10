@@ -22,7 +22,7 @@ wire_code! {
         Closes = 9,
         /// Each authority of the account's kind that a signer input holds before the span names
         /// `to` after it. `args` are the account and `to`. Only an implementation can state it,
-        /// because the account kinds are its own (spec 1.9).
+        /// because the account kinds are its own.
         SetsAuthority = 10,
     }
 }
@@ -39,15 +39,14 @@ pub struct PostConditionV1 {
     /// A range of the addresses table, for `InvokesOnly`. A `Delegates` holds its delegate here, as
     /// a `ValueRefV1` of the same two bytes, because it needs a fourth value.
     pub programs: RangeV1,
-    /// A message template before spec 1.8, and empty from it.
+    /// Empty. The renderer words each guarantee from its check.
     pub message: PoolRefV1,
 }
 
 impl PostConditionV1 {
-    /// From spec 1.8 the renderer words each guarantee from its check, so a postcondition holds no
-    /// message. An earlier document holds one, which no reader prints.
-    pub fn check_message_absent(&self, spec_minor: u8) -> Result<(), crate::SpecError> {
-        match spec_minor < crate::GUARANTEES_MINOR || self.message == PoolRefV1::default() {
+    /// The renderer words each guarantee from its check, so a postcondition holds no message.
+    pub fn check_message_absent(&self) -> Result<(), crate::SpecError> {
+        match self.message == PoolRefV1::default() {
             true => Ok(()),
             false => Err(crate::SpecError::BadText),
         }

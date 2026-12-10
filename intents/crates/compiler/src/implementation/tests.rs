@@ -60,12 +60,11 @@ fn an_instruction_that_does_not_fit_fails_the_compile() {
 #[test]
 fn a_writable_input_that_no_text_shows_is_refused() {
     let silent = edit(SYSTEM_TRANSFER, "SOL from {inputs.from} to {inputs.to}", "SOL from {inputs.from}");
-    // Spec 1.0 holds no postcondition and no applies message.
     let no_guarantee = |text: &str| {
         let mut document: serde_json::Value = serde_json::from_str(text).unwrap();
         let object = document.as_object_mut().unwrap();
         object.remove("postConditions");
-        object["spec"] = "sdp-intents@1.0".into();
+        object["spec"] = "sdp-intents@2".into();
         object["applies"].as_array_mut().unwrap().iter_mut().for_each(|check| {
             check.as_object_mut().unwrap().remove("message");
         });
@@ -96,12 +95,12 @@ fn compiles_the_system_transfer() {
 
 /// A remote transfer with a pinned account, which the interface has no output to bind.
 const REMOTE_TRANSFER: &str = r#"{
-      "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/remote-transfer", "version": "1.0.0",
+      "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/remote-transfer", "version": "1.0.0",
       "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
       "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to}; memo {inputs.memo}",
       "recipe": { "kind": "remote", "url": "https://example.invalid", "returns": "instructions",
                   "accounts": [{ "name": "wallet", "address": "11111111111111111111111111111112" }] },
-      "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" }]
+      "postConditions": [{ "invokesOnly": ["11111111111111111111111111111111"] }]
     }"#;
 
 #[test]
@@ -250,7 +249,6 @@ fn a_builder_account_is_readonly_and_never_a_payer() {
 
 #[test]
 fn only_one_builder_account_pays_for_the_stated_intent() {
-    let older = |text: &str| edit(text, r#""spec": "sdp-intents@1.12""#, r#""spec": "sdp-intents@1.0""#);
     let account = r#"{ "name": "mint", "address": "{inputs.mint}" }"#;
     let payer = r#"{ "name": "mint", "address": "{inputs.mint}", "statedPayer": true }"#;
     let one = edit(TOKEN_2022_TRANSFER, account, payer);
@@ -258,7 +256,6 @@ fn only_one_builder_account_pays_for_the_stated_intent() {
     let static_payer = edit(SYSTEM_TRANSFER, r#""writable": true, "signer": true"#, r#""statedPayer": true"#);
 
     assert!(compile_implementation(&one, &catalog()).is_ok());
-    assert!(compile_implementation(&older(&one), &catalog()).unwrap_err().codes().contains(&Code::InvalidValue));
     assert_eq!(compile_implementation(&two, &catalog()).unwrap_err().codes(), [Code::StatedPayer]);
     assert_eq!(compile_implementation(&static_payer, &catalog()).unwrap_err().codes(), [Code::StatedPayer]);
 }
@@ -357,21 +354,19 @@ fn the_message_prints_a_variable_economic_limit() {
 }
 
 /// The system transfer with `fields` after its last key, at spec `spec`.
-fn declared(spec: &str, fields: &str) -> Result<crate::CompiledImplementation, crate::diagnostic::Report> {
+fn declared(fields: &str) -> Result<crate::CompiledImplementation, crate::diagnostic::Report> {
     let text = format!("{}, {fields} }}", SYSTEM_TRANSFER.trim_end().trim_end_matches('}'));
-    let text = text.replacen(r#""spec": "sdp-intents@1.8""#, &format!(r#""spec": "{spec}""#), 1);
 
     compile_implementation(&text, &catalog())
 }
 
-/// A funder slot names a program by address or account, a data prefix, and an account index, and
-/// the declarations need spec 1.9.
+/// A funder slot names a program by address or account, a data prefix, and an account index.
 #[test]
 fn compiles_a_funder_slot_and_an_account_kind() {
     let fields = r#""funderSlots": [{ "program": "{accounts.to}", "dataPrefix": "02000000", "account": "1" }],
       "accountKinds": [{ "name": "test vault", "owner": "11111111111111111111111111111111", "discriminator": "aa",
                          "dataLength": "41", "authorities": [{ "offset": "9", "tag": "01" }] }]"#;
-    let compiled = declared("sdp-intents@1.9", fields).unwrap();
+    let compiled = declared(fields).unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
     let [slot] = implementation.funder_slots().unwrap() else { panic!("one slot") };
     let [kind] = implementation.account_kinds().unwrap() else { panic!("one kind") };
@@ -383,9 +378,6 @@ fn compiles_a_funder_slot_and_an_account_kind() {
     assert_eq!(implementation.text(kind.name).unwrap(), b"test vault");
     assert_eq!((kind.data_len.get(), authority.offset.get()), (41, 9));
     assert_eq!(implementation.text(authority.tag).unwrap(), [1]);
-
-    let stated_1_8 = declared("sdp-intents@1.8", fields).unwrap_err();
-    assert_eq!(stated_1_8.codes(), [Code::InvalidValue]);
 }
 
 /// A slot's prefund bounds what its instruction puts above the rent-exempt minimums. A slot with no
@@ -395,7 +387,7 @@ fn compiles_a_funder_slot_s_prefund() {
     let slot =
         |prefund: &str| format!(r#""funderSlots": [{{ "program": "{{accounts.to}}", "account": "1"{prefund} }}]"#);
     let prefund_of = |fields: &str| {
-        let compiled = declared("sdp-intents@1.9", fields).unwrap();
+        let compiled = declared(fields).unwrap();
         let implementation = Implementation::parse(&compiled.bytes).unwrap();
         let [slot] = implementation.funder_slots().unwrap() else { panic!("one slot") };
 
@@ -405,7 +397,7 @@ fn compiles_a_funder_slot_s_prefund() {
     assert_eq!(prefund_of(&slot(r#", "prefund": { "maxLamports": "3953280" }"#)), 3_953_280);
     assert_eq!(prefund_of(&slot("")), 0);
 
-    let number = declared("sdp-intents@1.9", &slot(r#", "prefund": { "maxLamports": 5 }"#)).unwrap_err();
+    let number = declared(&slot(r#", "prefund": { "maxLamports": 5 }"#)).unwrap_err();
     assert!(number.codes().contains(&Code::WrongType), "{:?}", number.codes());
 }
 
@@ -419,27 +411,13 @@ fn refuses_a_slot_program_that_is_an_input_and_a_kind_with_no_authority() {
     let tag_before_start = r#""accountKinds": [{ "name": "vault", "owner": "11111111111111111111111111111111",
                                                "authorities": [{ "offset": "0", "tag": "01" }] }]"#;
 
-    assert!(declared("sdp-intents@1.9", input).unwrap_err().codes().contains(&Code::InvalidValue));
-    assert!(declared("sdp-intents@1.9", no_authority).unwrap_err().codes().contains(&Code::MissingKey));
-    assert!(declared("sdp-intents@1.9", long_tag).unwrap_err().codes().contains(&Code::LimitExceeded));
-    assert!(declared("sdp-intents@1.9", tag_before_start).unwrap_err().codes().contains(&Code::InvalidValue));
+    assert!(declared(input).unwrap_err().codes().contains(&Code::InvalidValue));
+    assert!(declared(no_authority).unwrap_err().codes().contains(&Code::MissingKey));
+    assert!(declared(long_tag).unwrap_err().codes().contains(&Code::LimitExceeded));
+    assert!(declared(tag_before_start).unwrap_err().codes().contains(&Code::InvalidValue));
 }
 
-/// `setsAuthority` names an account kind of the implementation, so it needs spec 1.9.
-#[test]
-fn sets_authority_needs_spec_1_9() {
-    let sets = r#"{ "setsAuthority": { "account": "{inputs.to}", "to": "{inputs.from}" } }"#;
-    let text = |spec: &str| {
-        let text = SYSTEM_TRANSFER.replacen(r#""postConditions": ["#, &format!(r#""postConditions": [{sets}, "#), 1);
-
-        compile_implementation(&text.replacen(r#""spec": "sdp-intents@1.8""#, spec, 1), &catalog())
-    };
-
-    assert!(text(r#""spec": "sdp-intents@1.9""#).is_ok());
-    assert!(text(r#""spec": "sdp-intents@1.8""#).is_err());
-}
-
-/// Spec 1.10: only an implementation of an interface with an `intent` input, whose recipe names a
+/// Only an implementation of an interface with an `intent` input, whose recipe names a
 /// stated payer, declares stated signers.
 #[test]
 fn stated_signers_need_a_stated_intent_and_a_stated_payer() {
@@ -473,7 +451,7 @@ fn an_owner_hint_names_an_account_of_the_recipe() {
     assert!(named("{accounts.nothing}").is_err());
 }
 
-/// A hint takes a Token-2022 extension by its name, and needs spec 1.12.
+/// A hint takes a Token-2022 extension by its name.
 #[test]
 fn an_owner_hint_names_a_token_2022_extension() {
     let hint = r#""withoutExtension": "transferFeeConfig""#;
@@ -497,20 +475,14 @@ fn an_owner_hint_names_a_token_2022_extension() {
         let codes = compile_implementation(&with(text), &catalog()).unwrap_err().codes();
         assert!(codes.contains(&Code::InvalidValue), "{text}: {codes:?}");
     }
-
-    let older = edit(TOKEN_2022_TRANSFER, r#""spec": "sdp-intents@1.12""#, r#""spec": "sdp-intents@1.8""#);
-    assert_eq!(compile_implementation(&older, &catalog()).unwrap_err().codes(), [Code::InvalidValue]);
 }
 
-/// From spec 1.14 an owner hint can compare a set `COption` address of the account with an input.
+/// An owner hint can compare a set `COption` address of the account with an input.
 #[test]
 fn an_option_hint_compiles_and_decompiles_to_its_bytes() {
     let owner = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\",\n      \"message\"";
     let hinted = "\"owner\": \"TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA\", \"offset\": \"0\", \"optionEquals\": \"{inputs.to}\",\n      \"message\"";
-    let older = edit(SPL_TOKEN_TRANSFER, owner, hinted);
-    assert!(compile_implementation(&older, &catalog()).unwrap_err().codes().contains(&Code::InvalidValue));
-
-    let text = edit(&older, "sdp-intents@1.8", "sdp-intents@1.14");
+    let text = edit(SPL_TOKEN_TRANSFER, owner, hinted);
     let compiled = compile_implementation(&text, &catalog()).unwrap();
     let implementation = Implementation::parse(&compiled.bytes).unwrap();
     let check = implementation.applies().unwrap().first().unwrap().option_equals().unwrap();

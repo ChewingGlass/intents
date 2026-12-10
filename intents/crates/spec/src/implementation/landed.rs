@@ -1,7 +1,6 @@
 //! What an implementation reports after its transaction lands (`DESIGN.md`, 4.1 and 4.19): the
 //! layouts of the events that its programs emit, a binding for each landed output of the interface,
-//! and a flow's named outcomes. Spec 1.3 adds them. Their fixed part follows the names' fixed part
-//! in the extension area, and their tables lie in the body, as every table does.
+//! and a flow's named outcomes.
 //!
 //! An event layout is a borsh layout. Its types form a table in which an array, an option, a vec, or
 //! a struct names only types before it, so a walk over a layout always ends. Two fields can share a
@@ -16,10 +15,7 @@ use super::view::Implementation;
 use super::wire::RecipeKind;
 use crate::code::wire_code;
 use crate::counts::check_index;
-use crate::region::Region;
-use crate::{
-    BaseType, PodU16, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource, LANDED_MINOR,
-};
+use crate::{BaseType, PodU16, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 /// Joins the paths of a field binding whose values add up, such as `available+disinvested`.
 pub const PATH_SEPARATOR: u8 = b'+';
@@ -35,18 +31,6 @@ pub struct EventLayout<'a> {
     implementation: Implementation<'a>,
     types: &'a [EventTypeV1],
     fields: &'a [EventFieldV1],
-}
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct LandedDocV1 {
-    pub events: TableRefV1,
-    pub event_fields: TableRefV1,
-    pub event_types: TableRefV1,
-    pub landed: TableRefV1,
-    pub event_filters: TableRefV1,
-    pub outcomes: TableRefV1,
-    pub outcome_outputs: TableRefV1,
 }
 
 /// An Anchor event: `discriminator` then the fields in borsh. `program` is an address or an input,
@@ -382,27 +366,16 @@ fn within_budget(size: u16) -> Result<u16, SpecError> {
 }
 
 impl<'a> Implementation<'a> {
-    /// The landed tables, or none before spec 1.3.
-    pub fn landed_doc(&self) -> Result<Option<&'a LandedDocV1>, SpecError> {
-        if self.spec_minor() < LANDED_MINOR {
-            return Ok(None);
-        }
-
-        let offset = self.recipe_extension_len()?.saturating_add(core::mem::size_of::<super::names::NamesDocV1>());
-
-        Region::new(self.extension()).fixed(offset).map(Some)
-    }
-
     pub fn events(&self) -> Result<&'a [EventV1], SpecError> {
-        self.landed_table(|doc| doc.events)
+        self.table(self.fixed().events)
     }
 
     /// The event types and fields, checked against [`MAX_EVENT_LAYOUT_NODES`].
     pub fn event_layout(&self) -> Result<EventLayout<'a>, SpecError> {
         let layout = EventLayout {
             implementation: *self,
-            types: self.landed_table(|doc| doc.event_types)?,
-            fields: self.landed_table(|doc| doc.event_fields)?,
+            types: self.table(self.fixed().event_types)?,
+            fields: self.table(self.fixed().event_fields)?,
         };
         layout.check_budget(self.events()?)?;
 
@@ -411,21 +384,21 @@ impl<'a> Implementation<'a> {
 
     /// One binding for each landed output that the implementation reports.
     pub fn landed(&self) -> Result<&'a [LandedV1], SpecError> {
-        self.landed_table(|doc| doc.landed)
+        self.table(self.fixed().landed)
     }
 
     pub fn event_filters(&self, filters: RangeV1) -> Result<&'a [EventFilterV1], SpecError> {
-        let table: &'a [EventFilterV1] = self.landed_table(|doc| doc.event_filters)?;
+        let table: &'a [EventFilterV1] = self.table(self.fixed().event_filters)?;
 
         table.get(filters.within(table.len())?).ok_or(SpecError::OutOfBounds)
     }
 
     pub fn outcomes(&self) -> Result<&'a [OutcomeV1], SpecError> {
-        self.landed_table(|doc| doc.outcomes)
+        self.table(self.fixed().outcomes)
     }
 
     pub fn outcome_outputs(&self, outcome: &OutcomeV1) -> Result<&'a [OutcomeOutputV1], SpecError> {
-        let table: &'a [OutcomeOutputV1] = self.landed_table(|doc| doc.outcome_outputs)?;
+        let table: &'a [OutcomeOutputV1] = self.table(self.fixed().outcome_outputs)?;
 
         table.get(outcome.outputs.within(table.len())?).ok_or(SpecError::OutOfBounds)
     }
@@ -435,19 +408,11 @@ impl<'a> Implementation<'a> {
         self.event_layout()?.path_type(fields, path)
     }
 
-    fn landed_table<T: Pod>(&self, table: impl Fn(&LandedDocV1) -> TableRefV1) -> Result<&'a [T], SpecError> {
-        match self.landed_doc()? {
-            Some(doc) => self.table(table(doc)),
-            None => Ok(&[]),
-        }
-    }
-
     /// Each type names only types before it, so no layout loops, and each expands within the node
     /// budget. Each binding names an event and a path that exist, and each landed output has one
     /// binding at most. Only a flow has outcomes.
     pub(super) fn validate_landed(&self) -> Result<(), SpecError> {
-        let Some(doc) = self.landed_doc()? else { return Ok(()) };
-        let fields: &[EventFieldV1] = self.table(doc.event_fields)?;
+        let fields: &[EventFieldV1] = self.table(self.fixed().event_fields)?;
 
         let layout = self.event_layout()?;
         fields.iter().try_for_each(|field| self.text(field.name).map(|_| ()))?;
@@ -592,7 +557,6 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(size_of::<LandedDocV1>(), 21);
         assert_eq!(size_of::<EventV1>(), 16);
         assert_eq!(size_of::<EventFieldV1>(), 5);
         assert_eq!(size_of::<EventTypeV1>(), 4);

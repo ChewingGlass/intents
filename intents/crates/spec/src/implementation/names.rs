@@ -1,7 +1,5 @@
 //! The names of an implementation (`DESIGN.md`, 4.5): addresses that the implementation derives, each
 //! with a label that a message prints in place of the address, such as `the multisig's vault 0`.
-//! Spec 1.2 adds them. Their fixed part follows the recipe's fixed part in the extension area, and
-//! their table lies in the body, as every table does.
 //!
 //! A name's address is a value, such as `{accounts.vault}`, or a program address. Its label is a
 //! template that names only inputs. A program that renders the message derives each address itself,
@@ -11,14 +9,8 @@ use bytemuck::{Pod, Zeroable};
 
 use super::account::AddressSource;
 use super::view::Implementation;
-use super::wire::{AccountV1, RecipeKind};
-use crate::{PoolRefV1, SpecError, TableRefV1, NAMES_MINOR};
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct NamesDocV1 {
-    pub names: TableRefV1,
-}
+use super::wire::AccountV1;
+use crate::{PoolRefV1, SpecError};
 
 /// `source` and `payload` hold the address as an account's do (`AccountV1`).
 #[repr(C)]
@@ -51,12 +43,8 @@ impl NameV1 {
 }
 
 impl<'a> Implementation<'a> {
-    /// The names, or none before spec 1.2.
     pub fn names(&self) -> Result<&'a [NameV1], SpecError> {
-        match self.names_fixed()? {
-            Some(fixed) => self.table(fixed.names),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().names)
     }
 
     /// The label of a name, rendered with the intent's inputs and outputs.
@@ -64,31 +52,6 @@ impl<'a> Implementation<'a> {
         let label = self.text(name.label)?;
 
         Ok(crate::template::Template::unchecked(label, crate::template::TemplateScope::VALUES))
-    }
-
-    /// The names' fixed part, after the recipe's fixed part in the extension area.
-    pub(crate) fn names_fixed(&self) -> Result<Option<&'a NamesDocV1>, SpecError> {
-        if self.spec_minor() < NAMES_MINOR {
-            return Ok(None);
-        }
-
-        let recipe_len = self.recipe_extension_len()?;
-
-        crate::region::Region::new(self.extension()).fixed(recipe_len).map(Some)
-    }
-
-    /// The length of the recipe's fixed part in the extension area.
-    pub(super) fn recipe_extension_len(&self) -> Result<usize, SpecError> {
-        Ok(match self.recipe()? {
-            RecipeKind::Flow => core::mem::size_of::<super::flow::FlowDocV1>(),
-            RecipeKind::Shielded => core::mem::size_of::<super::shielded::ShieldedDocV1>(),
-            RecipeKind::Read => core::mem::size_of::<super::read::ReadDocV1>(),
-            RecipeKind::Static
-            | RecipeKind::Program
-            | RecipeKind::Remote
-            | RecipeKind::RemoteTransaction
-            | RecipeKind::RemoteOutputs => 0,
-        })
     }
 }
 

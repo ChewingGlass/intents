@@ -171,7 +171,7 @@ impl Run {
         let (vault, asset) = (self.protocol.vault(), self.protocol.asset());
 
         format!(
-            r#"{{"spec": "sdp-intents@1.0", "kind": "plan", "payers": {{"fee": "{owner}", "rent": "{owner}"}},
+            r#"{{"spec": "sdp-intents@2", "kind": "plan", "payers": {{"fee": "{owner}", "rent": "{owner}"}},
               "intents": [{{"interface": "chewing.glass/{interface}@^1", "implementation": "chewing.glass/{implementation}@^1",
                 "inputs": {{"owner": "{buffer}", "vault": "{vault}", "asset": "{asset}", {amounts}}}}}]}}"#
         )

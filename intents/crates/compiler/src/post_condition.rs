@@ -1,7 +1,6 @@
 //! Post conditions, which interfaces and implementations write the same way:
 //! `{ "outflow": { "from": "{inputs.from}", "mint": "{inputs.mint}", "max": "{inputs.amount}" } }`.
-//! From spec 1.8 the renderer words each guarantee from its check, so a postcondition states no
-//! `message`. A document of an earlier spec states one, which no reader prints.
+//! The renderer words each guarantee from its check, so a postcondition states no `message`.
 
 use sdp_intents_spec::wire::{PoolRefV1, PostConditionV1, RangeV1, ValueRefV1};
 use sdp_intents_spec::{Address, BaseType, CheckKind};
@@ -106,7 +105,7 @@ pub struct Allows {
     /// False for an interface, because an interface names no programs and no account kinds. It
     /// allows `invokesOnly` and `setsAuthority`.
     pub invokes_only: bool,
-    /// True for a document that states a spec before 1.8.
+    /// Always false: a postcondition states no message.
     pub message: bool,
 }
 
@@ -122,7 +121,7 @@ pub fn read_post_condition(
 
     if let (Some(node), false) = (&message_node, allows.message) {
         sink.push(
-            Diagnostic::new(Code::InvalidValue, &node.pointer, "a postcondition states no message from spec 1.8")
+            Diagnostic::new(Code::InvalidValue, &node.pointer, "a postcondition states no message")
                 .at_key()
                 .help("delete `message`. The renderer words each guarantee from its check."),
         );

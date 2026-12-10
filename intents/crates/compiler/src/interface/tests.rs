@@ -61,7 +61,7 @@ fn an_interface_cannot_state_invokes_only() {
 }
 
 const QUOTE: &str = r#"{
-  "spec": "sdp-intents@1.5", "kind": "interface", "id": "chewing.glass/token.transfer.quote", "version": "1.0.0",
+  "spec": "sdp-intents@2", "kind": "interface", "id": "chewing.glass/token.transfer.quote", "version": "1.0.0",
   "read": true,
   "inputs": [
     { "name": "mint", "type": "mint" },
@@ -196,20 +196,15 @@ fn a_required_input_is_in_the_display_or_filled_or_optional() {
 }
 
 #[test]
-fn an_input_without_effect_states_spec_1_5() {
+fn an_input_can_state_that_it_has_no_effect() {
     let text = edit(TOKEN_TRANSFER, r#""optional": true }"#, r#""optional": true, "affects": false }"#);
-    let older = edit(&text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.4""#);
-    let report = publishers().compile_interface(&older).map(|_| ()).unwrap_err();
-    assert!(report.codes().contains(&Code::InvalidValue));
-
     let compiled = publishers().compile_interface(&text).map(|compiled| compiled.bytes.clone()).unwrap();
     assert!(!Interface::parse(&compiled).unwrap().inputs().unwrap().get(4).unwrap().affects());
 }
 
-/// From spec 1.8 the renderer words each guarantee, so a postcondition states no message. An
-/// earlier document still states one.
+/// The renderer words each guarantee, so a postcondition states no message.
 #[test]
-fn a_postcondition_states_no_message_from_spec_1_8() {
+fn a_postcondition_states_no_message() {
     let worded = edit(
         TOKEN_TRANSFER,
         r#"{ "noOtherOutflows": { "from": "{inputs.from}" } }"#,
@@ -237,7 +232,7 @@ fn keywords_are_lowercase_words_other_than_the_verb() {
 }
 
 const STORED_INTENT: &str = r#"{
-  "spec": "sdp-intents@1.11", "kind": "interface", "id": "chewing.glass/multisig.storedIntent", "version": "2.0.0",
+  "spec": "sdp-intents@2", "kind": "interface", "id": "chewing.glass/multisig.storedIntent", "version": "2.0.0",
   "read": true,
   "inputs": [{ "name": "multisig", "type": "address" }],
   "outputs": [
@@ -248,7 +243,7 @@ const STORED_INTENT: &str = r#"{
   "display": "Intent of {inputs.multisig}", "postConditions": []
 }"#;
 
-/// Spec 1.11: a read's `intent` output names the `bytes` output that it builds and the address output
+/// A read's `intent` output names the `bytes` output that it builds and the address output
 /// that pays its rent.
 #[test]
 fn a_reads_intent_output_states_what_it_builds() {
@@ -257,7 +252,6 @@ fn a_reads_intent_output_states_what_it_builds() {
     let check = interface.intent_check(0).unwrap().unwrap();
 
     assert_eq!((check.output, check.builds, check.rent_payer), (0, 2, 1));
-    assert_eq!(interface.spec_minor(), 11);
 }
 
 #[test]
@@ -272,16 +266,12 @@ fn a_check_names_a_bytes_output_and_an_address_output_of_a_read() {
     }
 }
 
-/// From spec 1.13 an output can be absent. It is a number, a bool or a string, so that only an
+/// An output can be absent. It is a number, a bool or a string, so that only an
 /// optional segment of a message prints it.
 #[test]
-fn an_optional_output_states_spec_1_13() {
+fn an_output_can_be_optional() {
     let outputs = r#""outputs": [{ "name": "expiresAt", "type": "u64", "optional": true }],"#;
-    let text = edit(TOKEN_TRANSFER, r#""outputs": [],"#, outputs);
-    let newer = edit(&text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.13""#);
-    let report = publishers().compile_interface(&text).map(|_| ()).unwrap_err();
-    assert!(report.codes().contains(&Code::InvalidValue));
-
+    let newer = edit(TOKEN_TRANSFER, r#""outputs": [],"#, outputs);
     let compiled = publishers().compile_interface(&newer).map(|compiled| compiled.bytes.clone()).unwrap();
     let interface = Interface::parse(&compiled).unwrap();
     let output = *interface.outputs().unwrap().first().unwrap();
@@ -293,11 +283,9 @@ fn an_optional_output_states_spec_1_13() {
 
 const SWAP_TREE: &str = include_str!("../../../../definitions/chewing.glass/interfaces/token/swap.json");
 
-/// `token.swap` with no rank, at spec 1.8.
+/// `token.swap` with no rank.
 fn swap() -> String {
-    let unranked = edit(SWAP_TREE, r#""rank": "higher", "#, "");
-
-    edit(&unranked, r#""spec": "sdp-intents@1.14""#, r#""spec": "sdp-intents@1.8""#)
+    edit(SWAP_TREE, r#""rank": "higher", "#, "")
 }
 const MIN_OUT_FROM: &str = r#""from": "{reads.quote.outputs.minOut}" }"#;
 
@@ -307,18 +295,11 @@ fn compile_swap(text: &str) -> Result<Vec<u8>, Vec<Code>> {
     catalog.compile_interface(text).map(|compiled| compiled.bytes.clone()).map_err(|report| report.codes())
 }
 
-fn at_spec_1_14(text: &str) -> String {
-    edit(text, r#""spec": "sdp-intents@1.8""#, r#""spec": "sdp-intents@1.14""#)
-}
-
-/// From spec 1.14 the input that a route's quote fills states the order in which a client ranks
-/// the routes.
+/// The input that a route's quote fills states the order in which a client ranks the routes.
 #[test]
-fn a_ranked_input_states_spec_1_14() {
+fn a_ranked_input_round_trips() {
     let ranked = edit(&swap(), MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "higher" }"#);
-    assert!(compile_swap(&ranked).unwrap_err().contains(&Code::InvalidValue));
-
-    let bytes = compile_swap(&at_spec_1_14(&ranked)).unwrap();
+    let bytes = compile_swap(&ranked).unwrap();
     let interface = Interface::parse(&bytes).unwrap();
     let min_out = interface.inputs().unwrap().get(4).copied().unwrap();
     assert_eq!(min_out.rank(), Ok(Some(sdp_intents_spec::Rank::Higher)));
@@ -332,24 +313,21 @@ fn a_ranked_input_states_spec_1_14() {
 #[test]
 fn a_rank_needs_a_u64_that_a_read_fills_and_one_rank_at_most() {
     let unknown = edit(&swap(), MIN_OUT_FROM, r#""from": "{reads.quote.outputs.minOut}", "rank": "best" }"#);
-    assert!(compile_swap(&at_spec_1_14(&unknown)).unwrap_err().contains(&Code::InvalidValue));
+    assert!(compile_swap(&unknown).unwrap_err().contains(&Code::InvalidValue));
 
     let unfilled =
         edit(&swap(), r#""name": "amount", "type": "u64","#, r#""name": "amount", "type": "u64", "rank": "lower","#);
-    assert_eq!(compile_swap(&at_spec_1_14(&unfilled)).unwrap_err(), [Code::InvalidValue]);
+    assert_eq!(compile_swap(&unfilled).unwrap_err(), [Code::InvalidValue]);
 
     let mint = edit(&swap(), r#""name": "buy", "type": "mint","#, r#""name": "buy", "type": "mint", "rank": "lower","#);
-    assert_eq!(compile_swap(&at_spec_1_14(&mint)).unwrap_err(), [Code::InvalidValue]);
+    assert_eq!(compile_swap(&mint).unwrap_err(), [Code::InvalidValue]);
 }
 
-/// From spec 1.14 an amount display can name its mint by address, such as SOL's.
+/// An amount display can name its mint by address, such as SOL's.
 #[test]
 fn an_amount_display_names_a_mint_by_address() {
     let sol = r#""mint": "11111111111111111111111111111111" } }"#;
-    let text = edit(TOKEN_TRANSFER, r#""mint": "{inputs.mint}" } }"#, sol);
-    assert!(compile_interface(&text, &publishers()).is_err());
-
-    let newer = at_spec_1_14(&text);
+    let newer = edit(TOKEN_TRANSFER, r#""mint": "{inputs.mint}" } }"#, sol);
     let compiled = compile_interface(&newer, &publishers()).unwrap();
     let interface = Interface::parse(&compiled.bytes).unwrap();
     let amount = interface.inputs().unwrap().get(3).copied().unwrap();

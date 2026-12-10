@@ -92,7 +92,7 @@ struct Request<'a> {
 fn documents(wallets: &Wallets, request: &Request<'_>) -> Result<Documents, String> {
     let operation = if request.interface == DEPOSIT_INTERFACE { "deposit" } else { "withdraw" };
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent",
              "interface": "chewing.glass/vault.{operation}@^1",
              "implementation": "chewing.glass/{id}@^1",
              "inputs": {{ "owner": "{owner}", "vault": "{RESERVE}", "asset": "{asset}", {amounts} }},

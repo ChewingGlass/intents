@@ -97,7 +97,7 @@ mod tests {
         catalog.compile_interface(&read("interfaces/token/transfer")).unwrap();
         catalog.compile_implementation(&read("implementations/system/token/transfer")).unwrap();
         let transfer = json!({
-            "spec": "sdp-intents@1.0", "kind": "intent",
+            "spec": "sdp-intents@2", "kind": "intent",
             "interface": "chewing.glass/token.transfer@^1", "implementation": "chewing.glass/system.token.transfer@^1",
             "inputs": { "from": bs58::encode([3; 32]).into_string(), "to": bs58::encode([4; 32]).into_string(),
                         "mint": "11111111111111111111111111111111", "amount": "100000000", "memo": null },

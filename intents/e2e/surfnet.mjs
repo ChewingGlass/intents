@@ -219,7 +219,7 @@ export async function openBunkerWithLocalPayer(service, owner) {
 export function bunkerPlan(vault, intents, { feePayer = null, lane = 0 } = {}) {
   const payment = feePayer === null ? { execution: RELAY } : { payers: { fee: feePayer } };
 
-  return { spec: "sdp-intents@1.0", kind: "plan", wallet: { address: vault, type: "bunker", lane }, ...payment,
+  return { spec: "sdp-intents@2", kind: "plan", wallet: { address: vault, type: "bunker", lane }, ...payment,
     options: { validForSeconds: 300 }, intents };
 }
 

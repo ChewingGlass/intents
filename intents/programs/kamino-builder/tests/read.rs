@@ -17,7 +17,7 @@ const POSITION_IMPLEMENTATION: &str =
 
 fn read_position(setup: &Setup) -> Result<ReadRun, String> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
              "implementation": "chewing.glass/kamino.vault.position@^1",
              "inputs": {{ "owner": "{}", "vault": "{VAULT}" }} }}"#,
         setup.wallets.owner.pubkey(),

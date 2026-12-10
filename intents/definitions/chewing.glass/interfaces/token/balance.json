@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.1",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/token.balance",
   "version": "1.0.0",

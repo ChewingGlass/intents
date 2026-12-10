@@ -167,7 +167,7 @@
   },
   "document {\"id\":\"chewing.glass/metaplex.core.mint\",\"version\":\"1.1.1\"}": {
     "answer": {
-      "spec": "sdp-intents@1.9",
+      "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/metaplex.core.mint",
       "version": "1.1.1",
@@ -263,7 +263,7 @@
   },
   "document {\"id\":\"chewing.glass/metaplex.tokenMetadata.mint\",\"version\":\"1.0.4\"}": {
     "answer": {
-      "spec": "sdp-intents@1.8",
+      "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "chewing.glass/metaplex.tokenMetadata.mint",
       "version": "1.0.4",

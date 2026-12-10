@@ -211,7 +211,7 @@ their commands directly when `just` is not installed.
    message first. A request:
 
    ```json
-   { "spec": "sdp-intents@1.0", "kind": "plan", "payers": { "fee": "<payer>" },
+   { "spec": "sdp-intents@2", "kind": "plan", "payers": { "fee": "<payer>" },
      "intents": [{ "interface": "<id>@^1", "implementation": "<id>@^1", "inputs": { "amount": "1000" } }] }
    ```
 

@@ -1,15 +1,15 @@
-//! What the implementation declares about the programs that its span calls (spec 1.9, `DESIGN.md`
+//! What the implementation declares about the programs that its span calls (`DESIGN.md`
 //! 4.5). Each funder slot is `{ "program", "dataPrefix", "account", "prefund": { "maxLamports" } }`,
 //! and each account kind is `{ "name", "owner", "discriminator", "dataLength", "authorities": [{
 //! "offset", "tag" }] }`. A program or an owner is an address or `{accounts.<name>}`. Bytes are hex,
 //! and integers are strings.
 //!
-//! Spec 1.10 adds `statedSigners`: `{ "pda": { "program", "seeds" }, "first": "1" }`. Each signer input
+//! `statedSigners` is `{ "pda": { "program", "seeds" }, "first": "1" }`. Each signer input
 //! of the stated intent other than the stated payer is the program address of the seeds and one more
 //! byte, `first` plus the input's place among those inputs.
 
 use sdp_intents_spec::wire::{
-    AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersDocV1, ValueRefV1,
+    AccountKindV1, AccountV1, AuthorityV1, FunderSlotV1, PodU16, PodU64, StatedSignersV1, ValueRefV1,
 };
 use sdp_intents_spec::{
     AddressSource, BaseType, Interface, RecipeKind, ValueRef, ValueSource, KEY_BYTES, MAX_KIND_NAME_BYTES,
@@ -37,7 +37,7 @@ impl Build<'_, '_> {
         nodes.iter().for_each(|kind| self.read_account_kind(kind));
     }
 
-    /// Whether the implementation declares anything, which needs spec 1.9.
+    /// Whether the implementation declares anything.
     pub(super) fn declares(&self) -> bool {
         !(self.funder_slots.is_empty() && self.account_kinds.is_empty())
     }
@@ -58,13 +58,6 @@ impl Build<'_, '_> {
                 .help("declare `funderSlots` and `accountKinds` in the implementation of the step that builds"),
             );
         }
-    }
-
-    /// Whether a postcondition is a `setsAuthority`, which needs spec 1.9.
-    pub(super) fn sets_authority(&self) -> bool {
-        let sets = u8::from(sdp_intents_spec::CheckKind::SetsAuthority);
-
-        self.post_conditions.iter().any(|condition| condition.check == sets)
     }
 
     /// Reads the stated signers after the recipe, so that a seed can name any account. The interface
@@ -103,7 +96,7 @@ impl Build<'_, '_> {
         }
 
         if let Some(first) = first {
-            self.stated_signers = Some(StatedSignersDocV1 { program: ValueRefV1::from(program), seeds, first });
+            self.stated_signers = Some(StatedSignersV1 { program: ValueRefV1::from(program), seeds, first });
         }
     }
 

@@ -68,7 +68,7 @@ fn documents(wallets: &Wallets, operation: &str, amounts: &str) -> Result<Docume
         _ => (WITHDRAW_INTERFACE, WITHDRAW_IMPLEMENTATION),
     };
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent",
              "interface": "chewing.glass/vault.{operation}@^1",
              "implementation": "chewing.glass/kamino.lend.vault.{operation}@^1",
              "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "{USDC}", {amounts} }},
@@ -152,7 +152,7 @@ fn a_deposit_of_more_than_the_owner_holds_is_refused() {
 fn a_sol_deposit_into_a_reserve_of_another_mint_is_refused() {
     let Setup { svm, wallets } = setup(0, 0).unwrap();
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent",
              "interface": "chewing.glass/vault.deposit@^1",
              "implementation": "chewing.glass/kamino.lend.vault.deposit.sol@^1",
              "inputs": {{ "owner": "{}", "vault": "{RESERVE}", "asset": "11111111111111111111111111111111",
@@ -170,7 +170,7 @@ fn a_sol_deposit_into_a_reserve_of_another_mint_is_refused() {
 /// The outputs of `kamino.lend.vault.position`: the shares, the assets, the share mint, and the asset.
 fn position(setup: &Setup) -> Result<Vec<u8>, String> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/vault.position@^1",
              "implementation": "chewing.glass/kamino.lend.vault.position@^1",
              "inputs": {{ "owner": "{}", "vault": "{RESERVE}" }} }}"#,
         setup.wallets.owner.pubkey(),

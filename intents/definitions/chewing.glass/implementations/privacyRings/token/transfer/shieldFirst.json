@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/privacyRings.token.transfer.shieldFirst",
   "version": "2.0.3",

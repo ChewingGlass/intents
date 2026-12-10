@@ -16,7 +16,7 @@ const PAYERS: [&str; 2] = ["fee", "rent"];
 /// The names that a reference in one document can resolve to.
 pub(super) struct Names<'d> {
     pub(super) inputs: Vec<String>,
-    /// The implementation's own inputs (spec 1.14), which JSON also names `{inputs.<name>}`.
+    /// The implementation's own inputs, which JSON also names `{inputs.<name>}`.
     pub(super) implementation_inputs: Vec<String>,
     pub(super) outputs: Vec<String>,
     pub(super) landed: Vec<String>,

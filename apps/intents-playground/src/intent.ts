@@ -79,7 +79,7 @@ export function intentJson(
   const changed = Object.entries(options).filter(([, value]) => !value);
 
   return {
-    spec: "sdp-intents@1.0",
+    spec: "sdp-intents@2",
     kind: "intent",
     interface: caretRange(listed.id ?? "", listed.shown ?? "1.0.0"),
     implementation:
@@ -98,7 +98,7 @@ export function planRequest(intent: object, feePayer: string, output: Output) {
   const { spec: _spec, kind: _kind, ...planned } = intent as Record<string, unknown>;
 
   return {
-    spec: "sdp-intents@1.0",
+    spec: "sdp-intents@2",
     kind: "plan",
     payers: { fee: feePayer },
     ...(output === "instructions" ? { options: { output } } : {}),

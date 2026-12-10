@@ -239,7 +239,7 @@ mod tests {
         let implementation =
             catalog.compile_implementation(&read("implementations/kamino/lend/vault/deposit")).unwrap().bytes.clone();
         let intent = json!({
-            "spec": "sdp-intents@1.0", "kind": "intent",
+            "spec": "sdp-intents@2", "kind": "intent",
             "interface": "chewing.glass/vault.deposit@^1", "implementation": "chewing.glass/kamino.lend.vault.deposit@^1",
             "inputs": { "owner": bs58::encode([3; 32]).into_string(), "vault": RESERVE, "asset": USDC,
                         "amount": "1500000", "minShares": "1" },

@@ -412,7 +412,7 @@ async function runUntilOutcome(first) {
   return answer;
 }
 
-const plan = (payer, intents) => ({ spec: "sdp-intents@1.0", kind: "plan", payers: { fee: payer.address }, intents });
+const plan = (payer, intents) => ({ spec: "sdp-intents@2", kind: "plan", payers: { fee: payer.address }, intents });
 
 /// Prepares a plan of instructions alone, then has the CLI compile it to each version, verify it,
 /// and send it. The service's verifier reads the same bytes that the CLI compiled.

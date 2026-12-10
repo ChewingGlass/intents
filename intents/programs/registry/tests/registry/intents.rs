@@ -250,7 +250,7 @@ pub fn intent_text(interface: &str, implementation: &str, inputs: &str) -> Strin
     let (interface, implementation) = (ranged(interface), ranged(implementation));
 
     format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{interface}",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/{interface}",
             "implementation": "chewing.glass/{implementation}", "inputs": {inputs} }}"#
     )
 }

@@ -68,7 +68,7 @@ fn documents(wallets: &Wallets, squares: &[u8], max_spend: u64) -> Result<Docume
     let squares = squares.iter().map(u8::to_string).collect::<Vec<_>>().join(", ");
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "ore.com/miner.deploy@^1",
   "implementation": "ore.com/ore.miner.deploy@^1",

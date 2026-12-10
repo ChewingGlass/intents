@@ -1,5 +1,5 @@
-//! An implementation's funder slots and account kinds (spec 1.9), as `funderSlots` and `accountKinds`,
-//! and its stated signers (spec 1.10), as `statedSigners`.
+//! An implementation's funder slots and account kinds, as `funderSlots` and `accountKinds`,
+//! and its stated signers, as `statedSigners`.
 
 use sdp_intents_spec::wire::{AccountKindV1, FunderSlotV1};
 use sdp_intents_spec::{AddressSource, ValueRef};

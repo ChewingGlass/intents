@@ -40,7 +40,7 @@ fn setup(implementation: &'static str, approve: bool) -> Result<Setup, Failure> 
 fn intent(implementation: &str, wallets: &Wallets, mint: &Address, amount: u64, options: &str) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/{implementation}@^1",

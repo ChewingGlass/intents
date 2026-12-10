@@ -91,7 +91,7 @@ struct Sample<'s> {
     own_inputs: Vec<OwnInput>,
 }
 
-/// An input that the implementation declares (spec 1.14). It is optional.
+/// An input that the implementation declares. It is optional.
 struct OwnInput {
     name: String,
     value_type: ValueType,
@@ -175,7 +175,7 @@ impl Sample<'_> {
         let inputs = self.applies.iter().fold(inputs, kept);
 
         Ok(json!({
-            "spec": "sdp-intents@1.0",
+            "spec": "sdp-intents@2",
             "kind": "intent",
             "interface": self.interface,
             "implementation": self.implementation,

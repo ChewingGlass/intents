@@ -205,7 +205,7 @@ export function configureRequest(
   maxMessageAgeSeconds: number
 ) {
   return {
-    spec: "sdp-intents@1.0",
+    spec: "sdp-intents@2",
     kind: "plan",
     wallet: { address: bunker.vault, type: "bunker" },
     ...(bunker.relay

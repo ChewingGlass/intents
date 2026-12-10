@@ -657,7 +657,6 @@ mod tests {
     /// among them.
     fn declared(declarations: &str, condition: &str) -> Compiled {
         let source = include_str!("../../../definitions/chewing.glass/implementations/splToken/transfer.json")
-            .replace(r#""sdp-intents@1.8""#, r#""sdp-intents@1.9""#)
             .replace("\n  \"postConditions\": [", &format!("\n  {declarations},\n  \"postConditions\": [{condition}"));
 
         Compiled::compile(&source, include_str!("../../../fixtures/intents/spl-token-transfer.json"))
@@ -834,10 +833,7 @@ mod tests {
                 .replace("\n  \"postConditions\": [", &format!("\n  {KINDS},\n  \"postConditions\": [{conditions}")),
         };
 
-        Compiled::compile(
-            &source.replace(r#""sdp-intents@1.8""#, r#""sdp-intents@1.9""#),
-            crate::test_support::SYSTEM_TRANSFER,
-        )
+        Compiled::compile(&source, crate::test_support::SYSTEM_TRANSFER)
     }
 
     /// The sentences of `noOtherOutflows` and `noAuthorityChange` for the sender, which counts

@@ -66,7 +66,7 @@ impl<'r, 'a, C> Values<'r, 'a, C> {
 }
 
 impl<'r, C: Chain> Values<'r, '_, C> {
-    /// An input of the implementation (spec 1.14). It has no amount display.
+    /// An input of the implementation. It has no amount display.
     pub fn implementation_input(&self, index: u8) -> Result<Typed<'r>, RenderError> {
         let value = ValueRef { source: ValueSource::ImplementationInput, index };
         let value_type = self.recipe.schema().field(value)?.declaration.value_type()?;

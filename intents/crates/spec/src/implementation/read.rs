@@ -1,20 +1,10 @@
-//! A static read (`DESIGN.md`, 4.20): each output of a read interface is bytes of an account. Spec
-//! 1.1 adds the outputs table, in the extension area.
+//! A static read (`DESIGN.md`, 4.20): each output of a read interface is bytes of an account.
 
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
-use super::wire::RecipeKind;
 use crate::counts::check_index;
-use crate::region::Region;
-use crate::{PodU32, PoolRefV1, SpecError, TableRefV1};
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct ReadDocV1 {
-    /// One [`ReadOutputV1`] for each output of the interface, in order.
-    pub outputs: TableRefV1,
-}
+use crate::{PodU32, PoolRefV1, SpecError};
 
 /// The output's type, from the interface, gives the length of the bytes at `offset`.
 #[repr(C)]
@@ -33,13 +23,7 @@ pub struct ReadOutputV1 {
 impl<'a> Implementation<'a> {
     /// The outputs of a static read, or an empty table for another recipe.
     pub fn read_outputs(&self) -> Result<&'a [ReadOutputV1], SpecError> {
-        if self.recipe()? != RecipeKind::Read {
-            return Ok(&[]);
-        }
-
-        let doc: &ReadDocV1 = Region::new(self.extension()).fixed(0)?;
-
-        self.table(doc.outputs)
+        self.table(self.fixed().read_outputs)
     }
 
     pub(super) fn validate_read(&self) -> Result<(), SpecError> {
@@ -65,7 +49,6 @@ mod tests {
 
     #[test]
     fn layouts_are_pinned() {
-        assert_eq!(core::mem::size_of::<ReadDocV1>(), 3);
         assert_eq!(core::mem::size_of::<ReadOutputV1>(), 10);
     }
 }

@@ -1,4 +1,4 @@
-//! What a read's `intent` output builds (`DESIGN.md`, 4.20). From spec 1.11 the output names a
+//! What a read's `intent` output builds (`DESIGN.md`, 4.20). The output names a
 //! `bytes` output of the same read that holds the hash of the instructions, and an address output
 //! that pays the intent's rent: `"builds": "{outputs.instructions}", "rentPayer": "{outputs.vault}"`.
 

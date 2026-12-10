@@ -1,4 +1,4 @@
-//! An implementation's own inputs and the inputs of its read bindings (spec 1.14), as JSON writes
+//! An implementation's own inputs and the inputs of its read bindings, as JSON writes
 //! them.
 
 use sdp_intents_spec::{Implementation, InputSource, ValueSource, ValueType};

@@ -53,7 +53,7 @@ function quoting(amounts: Record<string, string>) {
     Object.entries(amounts).find(([key]) => quoteOf(read).includes(key))?.[1] ?? "0";
 }
 
-/// The offered swap with `minOut` ranked, as `token.swap` 2.0.0 declares it (spec 1.14).
+/// The offered swap with `minOut` ranked, as `token.swap` 2.0.0 declares it.
 function rankedSwap(rank: "higher" | "lower" | null): Offered {
   const swap = OFFERED.definitions.get(SWAP);
   if (swap === undefined) throw new Error("no swap");

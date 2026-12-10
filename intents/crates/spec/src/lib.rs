@@ -97,33 +97,22 @@ pub use value_type::{BaseType, ValueType};
 /// hold. A view returns these entries in place. A writer, such as the compiler, lays them out.
 pub mod wire {
     pub use crate::circuit::CircuitDocV1;
-    pub use crate::document::{
-        DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, CHECKS_MINOR, COMPUTE_MINOR, DECLARATIONS_MINOR,
-        ENSURE_MINOR, EXTENSION_MINOR, GUARANTEES_MINOR, IMPLEMENTATION_INPUTS_MINOR, INPUT_RANK_MINOR, LANDED_MINOR,
-        LITERAL_MINTS_MINOR, MAGIC, NAMES_MINOR, NESTED_MINOR, OPTIONAL_OUTPUTS_MINOR, OPTION_EQUALS_MINOR,
-        READ_BINDINGS_MINOR, SOURCES_MINOR, SPEC_MAJOR, SPEC_MINOR, SUGGESTIONS_MINOR,
-    };
-    pub use crate::implementation::{AccountKindV1, AuthorityV1, DeclarationsDocV1, FunderSlotV1, StatedSignersDocV1};
+    pub use crate::document::{DocumentHeaderV1, DocumentIdV1, DocumentKind, SemverV1, MAGIC, SPEC_VERSION};
+    pub use crate::implementation::{AccountKindV1, AuthorityV1, FunderSlotV1, StatedSignersV1};
     pub use crate::implementation::{
-        AccountV1, AppliesV1, ConditionV1, DocumentRefV1, FlowDocV1, ImplementationDocV1, InstructionV1,
-        OutputBindingV1, ReadDocV1, ReadOutputV1, SegmentV1, ShieldedDocV1, StepInputV1, StepV1, NO_CONDITION,
-        STEP_FACT_NULLIFIERS,
+        AccountV1, AppliesV1, ConditionV1, DocumentRefV1, ImplementationDocV1, InstructionV1, OutputBindingV1,
+        ReadOutputV1, SegmentV1, ShieldedV1, StepInputV1, StepV1, NO_CONDITION, STEP_FACT_NULLIFIERS,
     };
-    pub use crate::implementation::{AppliesMessagesDocV1, ReadBindingV1, ReadBindingsDocV1};
-    pub use crate::implementation::{BindingInputV1, ImplementationInputsDocV1};
-    pub use crate::implementation::{ComputeDocV1, ComputeNodeV1, NameV1, NamesDocV1};
+    pub use crate::implementation::{BindingInputV1, ComputeNodeV1, NameV1, ReadBindingV1};
     pub use crate::implementation::{
-        EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedDocV1, LandedV1, OutcomeOutputV1, OutcomeV1,
+        EventFieldV1, EventFilterV1, EventTypeV1, EventV1, LandedV1, OutcomeOutputV1, OutcomeV1,
     };
     pub use crate::intent::IntentDocV1;
     pub use crate::interface::{
-        InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceExtensionV1, InterfaceLandedV1, InterfaceReadV1,
-        InterfaceSourcesV1, InterfaceSuggestionsV1, LandedOutputV1, OutputV1, ReadInputV1, INTERFACE_READ,
-        INTERFACE_SETTLES_LATER, OUTPUT_KIND, OUTPUT_OPTIONAL,
+        InputKindV1, InputSourceV1, InputV1, InterfaceDocV1, InterfaceReadV1, InterfaceSuggestionsV1, LandedOutputV1,
+        OutputV1, ReadInputV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND, OUTPUT_OPTIONAL,
     };
-    pub use crate::interface::{
-        IntentCheckV1, InterfaceIntentChecksV1, InterfaceKeywordsV1, InterfaceWitnessesV1, WitnessSourceV1,
-    };
+    pub use crate::interface::{IntentCheckV1, WitnessSourceV1};
     pub use crate::literal::LiteralV1;
     pub use crate::pod::{PodBool, PodU16, PodU32, PodU64};
     pub use crate::post_condition::PostConditionV1;

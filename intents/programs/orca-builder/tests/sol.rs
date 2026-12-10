@@ -102,7 +102,7 @@ struct Swap<'a> {
 
 fn documents(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent",
              "interface": "chewing.glass/token.swap@^1",
              "implementation": "chewing.glass/{}@^1",
              "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }},
@@ -127,7 +127,7 @@ fn documents(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
 /// The swap at 2.0.0, whose pool is an input of the Orca implementation.
 fn documents_2(wallets: &Wallets, swap: &Swap<'_>) -> Result<Documents, String> {
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent",
              "interface": "chewing.glass/token.swap@^2",
              "implementation": "chewing.glass/{}@^2",
              "inputs": {{ "owner": "{}", "sell": "{}", "buy": "{}", "amount": "{}", "minOut": "{}", "pool": "{}" }},

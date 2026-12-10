@@ -8,7 +8,7 @@ use bytemuck::bytes_of;
 
 use super::view::Implementation;
 use crate::wire::PodU16;
-use crate::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, IntentDocV1, SemverV1, MAGIC, SPEC_MAJOR};
+use crate::wire::{DocumentHeaderV1, DocumentIdV1, DocumentKind, IntentDocV1, SemverV1};
 use crate::Intent;
 use crate::{PoolRefV1, SpecError, TableRefV1, ValueRef, ValueSource};
 
@@ -95,14 +95,7 @@ impl DerivedStepIntent<'_> {
         let flow = self.flow;
         let named = flow.steps()?.get(usize::from(self.step)).ok_or(SpecError::BadIndex)?;
         let pinned = |id: &DocumentIdV1, version: SemverV1| DocumentIdV1 { version, ..*id };
-        let header = DocumentHeaderV1 {
-            magic: MAGIC,
-            spec_major: SPEC_MAJOR,
-            spec_minor: 0,
-            kind: DocumentKind::Intent.into(),
-            body_len: pod16(total.checked_sub(DocumentHeaderV1::LEN).ok_or(SpecError::OutOfBounds)?)?,
-            extension_len: PodU16::new(0),
-        };
+        let header = DocumentHeaderV1::new(DocumentKind::Intent, total)?;
 
         Ok(IntentDocV1 {
             header,

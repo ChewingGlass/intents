@@ -146,7 +146,7 @@ pub fn compile_steps(catalog: &Catalog, steps: &[Value]) -> Result<Vec<Vec<u8>>,
         .iter()
         .map(|step| {
             let text = json!({
-                "spec": "sdp-intents@1.0",
+                "spec": "sdp-intents@2",
                 "kind": "intent",
                 "interface": step.get("interface"),
                 "implementation": step.get("implementation"),
@@ -216,7 +216,7 @@ pub fn compile_witnesses(
                     ServiceError::invalid_request("a witness needs `rentPayer`, the account that pays its rent")
                 })?;
             let text = json!({
-                "spec": "sdp-intents@1.0",
+                "spec": "sdp-intents@2",
                 "kind": "intent",
                 "interface": witness.get("interface"),
                 "implementation": witness.get("implementation"),

@@ -1,12 +1,12 @@
-use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1, PoolRefV1, GUARANTEES_MINOR};
-use sdp_intents_spec::{AmountUnit, Interface, Rank, ValueSource};
+use sdp_intents_spec::wire::{InputV1, LandedOutputV1, OutputV1, PoolRefV1};
+use sdp_intents_spec::{AmountUnit, Interface, Rank};
 use serde_json::Value;
 
 use super::json::{flag, object, sparse_object, value_type};
 use super::names::Names;
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
-use crate::interface::Parts;
+use crate::envelope::SPEC;
 
 pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Result<Value, DecompileError> {
     let interface = Interface::parse(bytes)?;
@@ -24,8 +24,7 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
             input_entry(input, name, Described { kind: interface.input_kind(index)?, unit, source }, &names)
         })
         .collect::<Result<_, _>>()?;
-    let suggestions = interface
-        .suggestions()?
+    let suggestions = Some(interface.suggestions())
         .filter(|suggestions| suggestions.owner != sdp_intents_spec::Address::default())
         .map(|suggestions| {
             let owner =
@@ -74,10 +73,9 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         .keywords()?
         .map(|keyword| Ok::<_, DecompileError>(Value::from(super::utf8(keyword?)?)))
         .collect::<Result<_, _>>()?;
-    let spec = parts(&interface)?.spec();
 
     Ok(sparse_object([
-        ("spec", Some(Value::from(spec))),
+        ("spec", Some(Value::from(SPEC))),
         ("kind", Some(Value::from("interface"))),
         ("id", Some(Value::from(document_name(interface.id(), interface.name()?, organizations)?))),
         ("version", Some(Value::from(interface.id().version.to_string()))),
@@ -92,30 +90,6 @@ pub fn decompile_interface(bytes: &[u8], organizations: &Organizations) -> Resul
         ("keywords", super::json::non_empty(keywords)),
         ("postConditions", Some(Value::Array(post_conditions))),
     ]))
-}
-
-/// The parts that the interface holds, which name the lowest spec version that holds them.
-fn parts(interface: &Interface<'_>) -> Result<Parts, DecompileError> {
-    let displays_outputs = (0u8..)
-        .take(interface.outputs()?.len())
-        .map(|index| interface.output_amount_mint(index).map(|mint| mint.source != ValueSource::None))
-        .collect::<Result<Vec<_>, _>>()?
-        .contains(&true);
-    let sources = !interface.reads()?.is_empty()
-        || !interface.input_sources()?.is_empty()
-        || interface.inputs()?.iter().any(|input| !input.affects());
-
-    Ok(Parts {
-        latest: interface.spec_minor() >= sdp_intents_spec::wire::INPUT_RANK_MINOR,
-        optional_outputs: interface.outputs()?.iter().any(sdp_intents_spec::wire::OutputV1::optional),
-        checked: !interface.intent_checks()?.is_empty(),
-        nested: interface.spec_minor() >= sdp_intents_spec::wire::NESTED_MINOR,
-        guarantees: interface.spec_minor() >= GUARANTEES_MINOR,
-        displays_outputs,
-        lands: !interface.landed_outputs()?.is_empty(),
-        suggests: interface.suggestions()?.is_some(),
-        sources,
-    })
 }
 
 /// What an input states beside its name and type.

@@ -29,7 +29,7 @@ await rpc("surfnet_setAccount", [bunker.vault, { lamports: 1_000_000_000 }]);
 await rpc("surfnet_setTokenAccount", [bunker.vault, USDC, { amount: 10_000_000, state: "initialized" }, TOKEN_PROGRAM]);
 
 const transfer = {
-  spec: "sdp-intents@1.0",
+  spec: "sdp-intents@2",
   kind: "plan",
   payers: { fee: payer },
   options: { validForSeconds: 300 },

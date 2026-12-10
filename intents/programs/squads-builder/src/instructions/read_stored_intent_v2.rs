@@ -1,6 +1,6 @@
 //! `read_stored_intent_v2`: the intent that a vault transaction's stored checks verify, the vault
 //! that pays its rent, and the intent output of the stored segments, for the
-//! `multisig.storedIntent` read (spec 1.11). The intent is the one check's intent, or the flow whose
+//! `multisig.storedIntent` read. The intent is the one check's intent, or the flow whose
 //! steps the checks hold (`squads_builder_layout::BoundIntents`). The output binds the stored
 //! instructions and each check's intent, so a witness that does not name what the checks verify
 //! does not match it. A vote takes the intent and the vault as its witness, and the vote's builder

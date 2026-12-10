@@ -203,7 +203,7 @@ Operation requests identify the wallet by its vault address:
 
 ```json
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "plan",
   "wallet": { "address": "<vault address>", "type": "bunker" },
   "execution": { "type": "relay", "relay": "local-kora" },

@@ -41,7 +41,7 @@
   },
   "document {\"id\":\"bunker/bunker.scope.widen\",\"version\":\"1.0.0\"}": {
     "answer": {
-      "spec": "sdp-intents@1.8",
+      "spec": "sdp-intents@2",
       "kind": "implementation",
       "id": "bunker/bunker.scope.widen",
       "version": "1.0.0",

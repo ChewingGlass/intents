@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.6",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/splToken.create.quote",
   "version": "1.0.1",

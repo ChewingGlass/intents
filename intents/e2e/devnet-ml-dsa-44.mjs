@@ -92,7 +92,7 @@ console.log(`send ${SENT_LAMPORTS} lamports to ${funder}: ${sent.join(", ")}`);
 /// signatures of the transactions that landed.
 async function relayedSend(to) {
   const started = await call(SERVICE, "/v1/intents", {
-    spec: "sdp-intents@1.0",
+    spec: "sdp-intents@2",
     kind: "plan",
     wallet: { address: bunker.vault, type: "bunker" },
     execution: RELAY,

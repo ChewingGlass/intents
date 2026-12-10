@@ -3,7 +3,7 @@
     "draft": "Phase 2, generic layer. An interface-only stated intent as the input of order.post. The order builder derives the terms from the nested interface's resolved postconditions. Spec additions: an `open` input flag, an intent document with no implementation (only as such an input), the openability rule at parse, and nested rendering from the interface's display and postcondition messages."
   },
   "interface": {
-    "spec": "sdp-intents@1.8",
+    "spec": "sdp-intents@2",
     "kind": "interface",
     "id": "chewing.glass/order.postIntent",
     "version": "1.0.0",
@@ -21,7 +21,7 @@
     ]
   },
   "intent": {
-    "spec": "sdp-intents@1.8",
+    "spec": "sdp-intents@2",
     "kind": "intent",
     "interface": "chewing.glass/order.postIntent@^1",
     "implementation": "chewing.glass/sdp.order.postIntent@^1",

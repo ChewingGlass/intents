@@ -56,7 +56,7 @@ fn documents(setup: &Setup, texts: [&str; 2], extra_inputs: &str) -> Result<Docu
     catalog.compile_interface(interface).map_err(report)?;
     catalog.compile_implementation(implementation).map_err(report)?;
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/{INTERFACE}@^1",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/{INTERFACE}@^1",
              "implementation": "chewing.glass/{IMPLEMENTATION}@^1",
              "inputs": {{ "owner": "{}", "mint": "{}"{extra_inputs} }} }}"#,
         setup.owner.pubkey(),

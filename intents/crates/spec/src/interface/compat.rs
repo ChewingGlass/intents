@@ -3,9 +3,8 @@
 //! implements `^1.2` binds every later 1.x. So a later version keeps every input, output, landed
 //! output, and postcondition at its position. It adds only optional inputs, landed outputs, and
 //! postconditions, which tighten the guarantees. Input sources and `"affects": false` change no
-//! check, so a minor version can add or change them. A minor version can add an input's rank
-//! (spec 1.14), but not change or drop one. No reader prints a postcondition's message, so
-//! a minor version can drop it (spec 1.8).
+//! check, so a minor version can add or change them. A minor version can add an input's rank,
+//! but not change or drop one.
 //!
 //! The registry runs [`check_minor_successor`] when it publishes an interface, against the versions
 //! on each side of the new one, and the compiler runs it against the catalog.
@@ -253,17 +252,20 @@ mod tests {
 
         let mut swapped = InterfaceFixture::token_transfer();
         swapped.inputs.swap(0, 1);
+        swapped.display = swapped.text(b"Send {i3} {i2} to {i0}");
         assert_eq!(follows(&earlier, &at_minor(swapped, 1)), Err(CompatError::Inputs));
 
         let mut inserted = InterfaceFixture::token_transfer();
         let note = input(&mut inserted, b"note", true);
         inserted.inputs.insert(0, note);
         inserted.inputs[4].amount_mint = ValueRefV1 { source: ValueSource::Input.into(), index: 3 };
+        inserted.display = inserted.text(b"Send {i4} {i3} to {i2}");
         assert_eq!(follows(&earlier, &at_minor(inserted, 1)), Err(CompatError::Inputs));
 
         let mut required = InterfaceFixture::token_transfer();
         let note = input(&mut required, b"note", false);
         required.inputs.push(note);
+        required.display = required.text(b"Send {i3} {i2} to {i1} with {i5}");
         assert_eq!(follows(&earlier, &at_minor(required, 1)), Err(CompatError::Inputs));
 
         let mut loosened = InterfaceFixture::token_transfer();
@@ -281,7 +283,6 @@ mod tests {
         assert_eq!(follows(&earlier, &next_major.build()), Err(CompatError::NotSuccessor));
     }
 
-    /// The rank flags need spec 1.14, which the fixture does not state, so the views skip the checks.
     #[test]
     fn a_minor_version_adds_a_rank_and_keeps_it() {
         let ranked = |rank: Option<crate::Rank>, minor| {

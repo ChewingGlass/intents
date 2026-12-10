@@ -2,6 +2,8 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use super::shielded::ShieldedV1;
+use super::stated_signers::StatedSignersV1;
 use crate::code::wire_code;
 use crate::{Address, DocumentHeaderV1, DocumentIdV1, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1};
 
@@ -18,11 +20,9 @@ wire_code! {
         /// and its segments are the asset, the amount, and a note's data. The first account is the
         /// spender.
         Shielded = 5,
-        /// Steps that each name an interface (`DESIGN.md`, 4.19). Its tables are in the extension
-        /// area, from spec 1.1.
+        /// Steps that each name an interface (`DESIGN.md`, 4.19).
         Flow = 6,
-        /// A read interface's outputs as bytes of accounts (`DESIGN.md`, 4.20). Its table is in the
-        /// extension area, from spec 1.1.
+        /// A read interface's outputs as bytes of accounts (`DESIGN.md`, 4.20).
         Read = 7,
         /// An endpoint that returns a read interface's outputs.
         RemoteOutputs = 8,
@@ -44,6 +44,16 @@ impl RecipeKind {
         }
     }
 }
+
+const _: () = assert!(core::mem::size_of::<ImplementationDocV1>() == 379);
+const _: () = assert!(core::mem::align_of::<ImplementationDocV1>() == 1);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, implements) == 78);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, applies) == 193);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, stated_signers) == 271);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, own_inputs) == 276);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, flow_max_tier) == 297);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, shielded) == 298);
+const _: () = assert!(core::mem::offset_of!(ImplementationDocV1, pool) == 375);
 
 /// The worst trust tier.
 pub const MAX_TIER: u8 = 3;
@@ -91,17 +101,17 @@ wire_code! {
         InputPresent = 2,
         InputAbsent = 3,
         InputEquals = 4,
-        /// Spec 1.8 adds the next three. `owner` names the address that the input is not.
+        /// `owner` names the address that the input is not.
         InputNotEquals = 5,
         /// The unsigned input is at least the bound, in base units.
         InputAtLeast = 6,
         /// The unsigned input is at most the bound, in base units.
         InputAtMost = 7,
-        /// Spec 1.12 adds the next two. The account is owned by `owner` and holds, or does not hold,
+        /// The account is owned by `owner` and holds, or does not hold,
         /// the Token-2022 extension that `AppliesV1::extension` names.
         HasExtension = 8,
         LacksExtension = 9,
-        /// Spec 1.14. The account is owned by `owner`, and at the offset of [`OptionEquals`] it
+        /// The account is owned by `owner`, and at the offset of [`OptionEquals`] it
         /// holds a `COption` tag of 1 and then the address of the input that it names.
         OptionEquals = 10,
     }
@@ -126,6 +136,8 @@ pub(crate) const ACCOUNT_STATED_PAYER: u8 = 4;
 pub(crate) const MAX_ACCOUNT_BYTES: u8 = 32;
 pub(crate) const MAX_DISCRIMINATOR: u8 = 8;
 
+/// The fixed part. A table of a part that the recipe does not use is empty, and the flow's tier
+/// and the shielded part are zero unless the recipe is theirs.
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct ImplementationDocV1 {
@@ -140,6 +152,8 @@ pub struct ImplementationDocV1 {
     pub message: PoolRefV1,
     pub url: PoolRefV1,
     pub applies: TableRefV1,
+    /// One `PoolRefV1` for each `applies` check: the message that a client shows when it fails.
+    pub applies_messages: TableRefV1,
     pub post_conditions: TableRefV1,
     pub addresses: TableRefV1,
     pub accounts: TableRefV1,
@@ -149,6 +163,36 @@ pub struct ImplementationDocV1 {
     pub segments: TableRefV1,
     pub output_bindings: TableRefV1,
     pub literals: TableRefV1,
+    pub names: TableRefV1,
+    pub events: TableRefV1,
+    pub event_fields: TableRefV1,
+    pub event_types: TableRefV1,
+    pub landed: TableRefV1,
+    pub event_filters: TableRefV1,
+    pub outcomes: TableRefV1,
+    pub outcome_outputs: TableRefV1,
+    pub compute_nodes: TableRefV1,
+    /// One node index, a `u8`, for each output of the interface, in order. Empty unless the recipe
+    /// is a read whose outputs are computed.
+    pub computed_outputs: TableRefV1,
+    /// One [`ReadOutputV1`](super::ReadOutputV1) for each output of a static read, in order.
+    pub read_outputs: TableRefV1,
+    pub read_bindings: TableRefV1,
+    pub funder_slots: TableRefV1,
+    pub account_kinds: TableRefV1,
+    pub authorities: TableRefV1,
+    pub stated_signers: StatedSignersV1,
+    pub own_inputs: TableRefV1,
+    pub own_input_kinds: TableRefV1,
+    pub own_input_sources: TableRefV1,
+    pub binding_inputs: TableRefV1,
+    pub steps: TableRefV1,
+    pub step_inputs: TableRefV1,
+    pub conditions: TableRefV1,
+    /// The worst tier of a flow's step implementations. The service refuses a step above it, so a
+    /// new step version cannot raise the tier that the interface approved.
+    pub flow_max_tier: u8,
+    pub shielded: ShieldedV1,
     pub pool: PoolRefV1,
 }
 
@@ -271,11 +315,6 @@ mod tests {
         assert_eq!(size_of::<SegmentV1>(), 8);
         assert_eq!(size_of::<InstructionV1>(), 5);
         assert_eq!(size_of::<OutputBindingV1>(), 2);
-    }
-
-    #[test]
-    fn implements_is_at_byte_81() {
-        assert_eq!(core::mem::offset_of!(ImplementationDocV1, implements), 81);
     }
 
     #[test]

@@ -1,5 +1,5 @@
 use sdp_intents_spec::wire::{
-    InputV1, PoolRefV1, PostConditionV1, ValueRefV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
+    InputV1, PostConditionV1, ValueRefV1, INTERFACE_READ, INTERFACE_SETTLES_LATER, OUTPUT_KIND,
 };
 use sdp_intents_spec::{Address, BaseType, Rank, ValueSource, ValueType};
 use serde_json::Value;
@@ -7,7 +7,7 @@ use serde_json::Value;
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::encoding::Shape;
-use crate::envelope::{check_stated_spec, read_envelope, reported, root, states_messages};
+use crate::envelope::{read_envelope, reported, root};
 use crate::id::Id;
 use crate::limits;
 use crate::post_condition::{read_post_condition, Allows, Output};
@@ -19,8 +19,8 @@ use crate::value_type::read_value_type;
 use sdp_intents_spec::Placeholder;
 
 use super::{
-    check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Parts, Suggestion,
-    UnitKind, UnitNode, PLACEHOLDER,
+    check_unique, AmountDisplay, Build, CompiledInterface, Document, InputDraft, OutputDraft, Suggestion, UnitKind,
+    UnitNode, PLACEHOLDER,
 };
 
 fn label_kinds(drafts: &[InputDraft<'_>], output_drafts: &[OutputDraft<'_>]) -> Vec<(u8, String)> {
@@ -72,7 +72,7 @@ impl Build {
         let output_mints = self.amount_mints(&output_drafts, &names);
         let landed_mints = self.amount_mints(&landed_drafts, &names);
         self.check_landed_units(&landed_drafts);
-        let post_conditions = self.post_conditions(&mut object, &names, states_messages(envelope.as_ref()));
+        let post_conditions = self.post_conditions(&mut object, &names);
         let keywords = self.keywords(&mut object, display.as_deref());
         let flags = self.settlement(&mut object) | if read { INTERFACE_READ } else { 0 };
 
@@ -86,16 +86,6 @@ impl Build {
         self.check_landed_kinds(&landed_drafts);
         self.check_ranks(&drafts);
         let input_kinds = label_kinds(&drafts, &output_drafts);
-        let literal_mint = |mint: &ValueRefV1| mint.source == u8::from(ValueSource::Address);
-        let latest =
-            inputs.iter().any(|input| literal_mint(&input.amount_mint) || input.rank().ok().flatten().is_some())
-                || output_mints.iter().chain(&landed_mints).any(literal_mint);
-
-        let guarantees = post_conditions.iter().any(|condition| condition.message == PoolRefV1::default())
-            || input_kinds.iter().any(|(entry, _)| entry & OUTPUT_KIND != 0)
-            || !keywords.is_empty();
-        let nested = !sources.witness_sources.is_empty()
-            || schema.outputs.iter().any(|output| output.shape.value_type.base == BaseType::StatedIntent);
         let document = Document {
             inputs: &inputs,
             outputs: &schema.outputs,
@@ -107,14 +97,11 @@ impl Build {
             suggestions: suggestions.as_ref(),
             input_kinds: &input_kinds,
             sources: &sources,
-            guarantees: guarantees || nested,
-            nested,
             intent_checks: &intent_checks,
             keywords: &keywords,
-            latest,
         };
 
-        let bytes = self.finish(envelope.as_ref(), display.as_deref(), &drafts, document, &pointer)?;
+        let bytes = self.finish(envelope.as_ref(), display.as_deref(), &drafts, document)?;
         let envelope = envelope?;
 
         Some(CompiledInterface {
@@ -132,21 +119,7 @@ impl Build {
         display: Option<&[u8]>,
         drafts: &[InputDraft<'_>],
         document: Document<'_>,
-        pointer: &str,
     ) -> Option<Vec<u8>> {
-        let parts = Parts {
-            latest: document.latest,
-            optional_outputs: document.outputs.iter().any(|output| output.shape.optional),
-            checked: !document.intent_checks.is_empty(),
-            nested: document.nested,
-            guarantees: document.guarantees,
-            displays_outputs: document.output_mints.iter().any(|mint| *mint != ValueRefV1::default()),
-            lands: !document.landed.is_empty(),
-            suggests: document.suggestions.is_some() || !document.input_kinds.is_empty(),
-            sources: !document.sources.is_empty() || document.inputs.iter().any(|input| !input.affects()),
-        };
-        check_stated_spec(envelope, parts.spec(), "interface", pointer, &mut self.sink);
-
         let envelope = envelope?;
         let display = display?;
         self.check_display_coverage(drafts, display);
@@ -288,12 +261,7 @@ impl Build {
         });
     }
 
-    pub(super) fn post_conditions(
-        &mut self,
-        object: &mut Object<'_>,
-        names: &Names<'_>,
-        message: bool,
-    ) -> Vec<PostConditionV1> {
+    pub(super) fn post_conditions(&mut self, object: &mut Object<'_>, names: &Names<'_>) -> Vec<PostConditionV1> {
         let nodes =
             object.field("postConditions").and_then(|conditions| conditions.array(&mut self.sink)).unwrap_or_default();
 
@@ -302,7 +270,13 @@ impl Build {
             .filter_map(|condition| {
                 let output = Output { pool: &mut self.pool, addresses: &mut self.addresses };
 
-                read_post_condition(condition, names, Allows { invokes_only: false, message }, output, &mut self.sink)
+                read_post_condition(
+                    condition,
+                    names,
+                    Allows { invokes_only: false, message: false },
+                    output,
+                    &mut self.sink,
+                )
             })
             .collect()
     }
@@ -466,7 +440,7 @@ fn read_input<'v>(node: &Node<'v>, sink: &mut Sink) -> Option<InputDraft<'v>> {
     })
 }
 
-/// `"rank": "higher"` or `"rank": "lower"`: the order in which a client ranks routes (spec 1.14).
+/// `"rank": "higher"` or `"rank": "lower"`: the order in which a client ranks routes.
 pub(crate) fn read_rank(node: &Node<'_>, sink: &mut Sink) -> Option<Rank> {
     match node.str(sink)? {
         "higher" => Some(Rank::Higher),
@@ -572,7 +546,7 @@ fn read_output_type(draft: OutputDraft<'_>, read: bool) -> OutputDraft<'_> {
 
 impl Build {
     /// The display places the decimal point with the mint's decimals, or with a `u8` that holds them,
-    /// so the input must be an unsigned integer. From spec 1.14 a mint can be an address, such as
+    /// so the input must be an unsigned integer. A mint can be an address, such as
     /// SOL's, which the addresses table holds.
     fn resolve_amount_mint(
         &mut self,

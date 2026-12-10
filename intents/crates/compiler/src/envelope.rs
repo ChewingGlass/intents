@@ -8,86 +8,15 @@ use crate::diagnostic::{Code, Diagnostic, Report, SyntaxError};
 use crate::id::{parse_version, Id};
 use crate::reader::{list, Node, Object, Sink};
 
-pub const SPEC: &str = "sdp-intents@1.0";
-/// Spec 1.1 adds the flow recipe (`DESIGN.md`, 4.19), the shielded recipe's extension, and the
-/// circuit document (4.17). A document that uses any of them states 1.1.
-pub const SPEC_1_1: &str = "sdp-intents@1.1";
-/// Spec 1.2 adds an implementation's names (`DESIGN.md`, 4.5).
-pub const SPEC_1_2: &str = "sdp-intents@1.2";
-/// Spec 1.3 adds landed outputs, event layouts, event conditions, and a flow's outcomes (4.1, 4.19).
-pub const SPEC_1_3: &str = "sdp-intents@1.3";
-/// Spec 1.4 adds the suggestions of an interface's inputs (4.5).
-pub const SPEC_1_4: &str = "sdp-intents@1.4";
-/// Spec 1.5 adds an interface's input sources (4.21).
-pub const SPEC_1_5: &str = "sdp-intents@1.5";
-/// Spec 1.6 adds a read's computed outputs (4.20).
-pub const SPEC_1_6: &str = "sdp-intents@1.6";
-/// Spec 1.7 adds an implementation's read bindings (4.21).
-pub const SPEC_1_7: &str = "sdp-intents@1.7";
-/// Spec 1.8 words each guarantee from its check, so a postcondition holds no message, and adds
-/// `applies` bounds and messages and output label kinds (4.1).
-pub const SPEC_1_8: &str = "sdp-intents@1.8";
-/// Spec 1.9 adds an implementation's funder slots and account kinds, and `setsAuthority` (4.5).
-pub const SPEC_1_9: &str = "sdp-intents@1.9";
-/// Spec 1.10 adds an interface's witness sources, a read's `intent` outputs, and an implementation's
-/// stated signers (4.21).
-pub const SPEC_1_10: &str = "sdp-intents@1.10";
-/// Spec 1.11 adds what a read's `intent` output builds (4.20).
-pub const SPEC_1_11: &str = "sdp-intents@1.11";
-/// Spec 1.12 adds a computed output's `and`, `or` and `ensure` (4.20).
-pub const SPEC_1_12: &str = "sdp-intents@1.12";
-/// Spec 1.13 adds an interface's optional outputs (4.1).
-pub const SPEC_1_13: &str = "sdp-intents@1.13";
-/// Spec 1.14 adds an implementation's own inputs and read binding inputs, an interface input's rank,
-/// and an amount display that names its mint by address (4.21).
-pub const SPEC_1_14: &str = "sdp-intents@1.14";
+/// The one spec string. The document header holds its version byte, `SPEC_VERSION`.
+pub const SPEC: &str = "sdp-intents@2";
 
-/// The `spec` of a document whose fields need minor version `minor`.
-pub fn spec_of_minor(minor: u8) -> &'static str {
-    match minor {
-        0 => SPEC,
-        1 => SPEC_1_1,
-        2 => SPEC_1_2,
-        3 => SPEC_1_3,
-        4 => SPEC_1_4,
-        5 => SPEC_1_5,
-        6 => SPEC_1_6,
-        7 => SPEC_1_7,
-        8 => SPEC_1_8,
-        9 => SPEC_1_9,
-        10 => SPEC_1_10,
-        11 => SPEC_1_11,
-        12 => SPEC_1_12,
-        13 => SPEC_1_13,
-        _ => SPEC_1_14,
-    }
-}
-
-/// Whether the document states a spec before 1.8, whose postconditions carry a message.
-pub fn states_messages(envelope: Option<&Envelope>) -> bool {
-    let minor = |spec: &str| spec.strip_prefix("sdp-intents@1.").and_then(|minor| minor.parse::<u8>().ok());
-
-    envelope.and_then(|envelope| envelope.spec.as_deref()).and_then(minor).is_some_and(|minor| minor < 8)
-}
+const _: () = assert!(sdp_intents_spec::wire::SPEC_VERSION == 2);
 
 pub struct Envelope {
-    pub spec: Option<String>,
     pub id: Id,
     pub version: SemverV1,
     pub document_id: DocumentIdV1,
-}
-
-/// Adds a finding when a document states a spec other than `wanted`, the lowest that holds its fields.
-pub fn check_stated_spec(envelope: Option<&Envelope>, wanted: &str, kind: &str, pointer: &str, sink: &mut Sink) {
-    let Some(spec) = envelope.and_then(|envelope| envelope.spec.as_deref()) else { return };
-
-    if spec != wanted {
-        sink.push(Diagnostic::new(
-            Code::InvalidValue,
-            &format!("{pointer}/spec"),
-            format!("this {kind} states `{wanted}`"),
-        ));
-    }
 }
 
 /// Parses JSON text. A syntax error becomes a report with the line and column that `serde_json`
@@ -104,7 +33,7 @@ pub fn parse_json(text: &str) -> Result<Value, Report> {
 pub fn read_envelope(object: &mut Object<'_>, kind: &str, catalog: &Catalog, sink: &mut Sink) -> Option<Envelope> {
     object.field("name");
     object.field("index");
-    let spec = read_kind(object, kind, sink);
+    read_kind(object, kind, sink);
 
     let id = object.required("id", sink).and_then(|node| reported(Id::parse(node.str(sink)?), &node, sink));
     let version =
@@ -125,34 +54,18 @@ pub fn read_envelope(object: &mut Object<'_>, kind: &str, catalog: &Catalog, sin
         return None;
     };
 
-    Some(Envelope { spec, document_id: id.document_id(publisher, version), id, version })
+    Some(Envelope { document_id: id.document_id(publisher, version), id, version })
 }
 
-/// Checks `spec` and `kind`, which every document has, and returns the spec.
-pub fn read_kind(object: &mut Object<'_>, kind: &str, sink: &mut Sink) -> Option<String> {
-    let spec = object.required("spec", sink).and_then(|spec| {
-        let text = spec.str(sink)?;
-
-        let known = [
-            SPEC, SPEC_1_1, SPEC_1_2, SPEC_1_3, SPEC_1_4, SPEC_1_5, SPEC_1_6, SPEC_1_7, SPEC_1_8, SPEC_1_9, SPEC_1_10,
-            SPEC_1_11, SPEC_1_12, SPEC_1_13, SPEC_1_14,
-        ];
-
-        if !known.contains(&text) {
-            sink.push(
-                Diagnostic::new(Code::InvalidValue, &spec.pointer, format!("expected `{SPEC}`, found `{text}`"))
-                    .help("this compiler reads spec versions 1.0 to 1.14"),
-            );
-        }
-
-        Some(text.to_owned())
-    });
+/// Checks `spec` and `kind`, which every document has.
+pub fn read_kind(object: &mut Object<'_>, kind: &str, sink: &mut Sink) {
+    if let Some(spec) = object.required("spec", sink) {
+        expect_text(&spec, SPEC, sink, "every document states the one spec version");
+    }
 
     if let Some(kind_node) = object.required("kind", sink) {
         expect_text(&kind_node, kind, sink, "a file holds one document, of the kind that its folder names");
     }
-
-    spec
 }
 
 /// Turns a parser's error into a finding at `node`.

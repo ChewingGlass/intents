@@ -1,23 +1,12 @@
 //! Where a client takes the witness of an intent output from (`DESIGN.md`, 4.21): a read's `intent`
-//! output, and a read's address output that pays the witness's rent. Spec 1.10 adds them. Their fixed
-//! part follows the keywords' fixed part in the extension area. Nobody signs them, and no check reads
-//! them, because `begin_intent` builds the witness and compares it with the output.
+//! output, and a read's address output that pays the witness's rent. Nobody signs them, and no check
+//! reads them, because `begin_intent` builds the witness and compares it with the output.
 
 use bytemuck::{Pod, Zeroable};
 
-use super::keywords::InterfaceKeywordsV1;
-use super::sources::InterfaceSourcesV1;
 use super::view::Interface;
-use super::wire::{InterfaceExtensionV1, InterfaceLandedV1, InterfaceSuggestionsV1};
 use crate::counts::check_index;
-use crate::region::Region;
-use crate::{BaseType, PoolRefV1, SpecError, TableRefV1, ValueType, NESTED_MINOR};
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InterfaceWitnessesV1 {
-    pub witness_sources: TableRefV1,
-}
+use crate::{BaseType, PoolRefV1, SpecError, ValueType};
 
 /// The witness of output `output` is output `intent` of read `read`, and output `rent_payer` of the
 /// same read pays its rent. Both names are of the read interface's outputs.
@@ -30,37 +19,14 @@ pub struct WitnessSourceV1 {
     pub rent_payer: PoolRefV1,
 }
 
-const _: () = assert!(core::mem::size_of::<InterfaceWitnessesV1>() == 3);
 const _: () = assert!(core::mem::size_of::<WitnessSourceV1>() == 10);
 const _: () = assert!(core::mem::offset_of!(WitnessSourceV1, intent) == 2);
 const _: () = assert!(core::mem::offset_of!(WitnessSourceV1, rent_payer) == 6);
 const _: () = assert!(core::mem::align_of::<WitnessSourceV1>() == 1);
 
 impl<'a> Interface<'a> {
-    /// The witness sources' fixed part, after the keywords (spec 1.10).
-    fn witnesses(&self) -> Result<Option<&'a InterfaceWitnessesV1>, SpecError> {
-        if self.fixed().header.spec_minor < NESTED_MINOR {
-            return Ok(None);
-        }
-
-        let offset = [
-            core::mem::size_of::<InterfaceExtensionV1>(),
-            core::mem::size_of::<InterfaceLandedV1>(),
-            core::mem::size_of::<InterfaceSuggestionsV1>(),
-            core::mem::size_of::<InterfaceSourcesV1>(),
-            core::mem::size_of::<InterfaceKeywordsV1>(),
-        ]
-        .into_iter()
-        .fold(0usize, usize::saturating_add);
-
-        Region::new(self.extension()).fixed(offset).map(Some)
-    }
-
     pub fn witness_sources(&self) -> Result<&'a [WitnessSourceV1], SpecError> {
-        match self.witnesses()? {
-            Some(witnesses) => self.table(witnesses.witness_sources),
-            None => Ok(&[]),
-        }
+        self.table(self.fixed().witness_sources)
     }
 
     /// The source of the witness of output `output`, or `None` when the caller states it.

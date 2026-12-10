@@ -1,6 +1,4 @@
-use sdp_intents_spec::wire::{
-    AppliesV1, PoolRefV1, SemverV1, DECLARATIONS_MINOR, ENSURE_MINOR, GUARANTEES_MINOR, IMPLEMENTATION_INPUTS_MINOR,
-};
+use sdp_intents_spec::wire::{AppliesV1, PoolRefV1, SemverV1};
 use sdp_intents_spec::{AppliesKind, Implementation, Interface, SpecError, ValueRef};
 use serde_json::Value;
 
@@ -8,7 +6,8 @@ use super::json::{hex, non_empty, object, sparse_object, utf8};
 use super::names::Names;
 use super::post_condition::post_condition;
 use super::{document_name, DecompileError, Organizations};
-use crate::implementation::{cluster_text, Later};
+use crate::envelope::SPEC;
+use crate::implementation::cluster_text;
 
 /// An implementation, with the names that its references resolve to. The steps that read the
 /// recipe are methods in `recipe.rs`, `accounts.rs`, and `programs.rs`.
@@ -41,17 +40,6 @@ pub fn decompile_implementation(
 
     let names = Names::new(&interface, account_names(&view)?, view.addresses()?)?.with_implementation(&view)?;
     let document = Document { view, interface, names: &names, organizations };
-    let spec_1_2 = !view.names()?.is_empty() || view.stated_payer()?.is_some();
-    let spec_1_3 = !(view.events()?.is_empty() && view.landed()?.is_empty() && view.outcomes()?.is_empty());
-    let spec_1_6 = !view.computed_outputs()?.is_empty();
-    let spec_1_7 = !view.read_bindings()?.is_empty();
-    let spec_1_8 = view.spec_minor() >= GUARANTEES_MINOR;
-    let spec_1_9 = view.spec_minor() >= DECLARATIONS_MINOR;
-    let spec_1_10 = view.stated_signers()?.is_some();
-    let spec_1_12 = view.spec_minor() >= ENSURE_MINOR;
-    let spec_1_14 = view.spec_minor() >= IMPLEMENTATION_INPUTS_MINOR;
-    let later = Later { spec_1_2, spec_1_3, spec_1_6, spec_1_7, spec_1_8, spec_1_9, spec_1_10, spec_1_12, spec_1_14 };
-    let spec = later.spec(view.recipe()?);
     let labels: Vec<Value> = view
         .names()?
         .iter()
@@ -90,7 +78,7 @@ pub fn decompile_implementation(
         .collect::<Result<_, _>>()?;
 
     Ok(sparse_object([
-        ("spec", Some(Value::from(spec))),
+        ("spec", Some(Value::from(SPEC))),
         ("kind", Some(Value::from("implementation"))),
         ("id", Some(Value::from(document_name(view.id(), view.name()?, organizations)?))),
         ("version", Some(Value::from(view.id().version.to_string()))),

@@ -507,11 +507,11 @@ fn the_approval_policy_approves_new_versions_of_an_approved_implementation() {
 fn remote_text(version: &str) -> String {
     format!(
         r#"{{
-  "spec": "sdp-intents@1.0", "kind": "implementation", "id": "chewing.glass/system.token.transfer", "version": "{version}",
+  "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/system.token.transfer", "version": "{version}",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {{inputs.amount}} of {{inputs.mint}} to {{inputs.to}} by an endpoint; memo {{inputs.memo}}",
   "recipe": {{ "kind": "remote", "url": "https://example.invalid", "returns": "instructions" }},
-  "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" }}]
+  "postConditions": [{{ "invokesOnly": ["11111111111111111111111111111111"] }}]
 }}"#
     )
 }
@@ -565,7 +565,7 @@ pub fn flow_catalog(
 ) -> Result<(sdp_intents_compiler::Catalog, Vec<u8>), Failure> {
     let text = format!(
         r#"{{
-  "spec": "sdp-intents@1.1", "kind": "implementation", "id": "chewing.glass/flow-transfer", "version": "{version}",
+  "spec": "sdp-intents@2", "kind": "implementation", "id": "chewing.glass/flow-transfer", "version": "{version}",
   "cluster": "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d", "implements": "chewing.glass/token.transfer@^1",
   "message": "transfer {{inputs.amount}} of {{inputs.mint}} in one step",
   "recipe": {{ "kind": "flow", "steps": [{{ "name": "pay", "intent": {{
@@ -605,9 +605,7 @@ fn the_approval_policy_never_approves_a_flow_on_its_stated_tier() {
     let same_tier = flow_document(&organization, "1.0.1", false).unwrap();
     organization.publish(&mut svm, "flow-transfer", &same_tier, Some(interface_index)).unwrap();
     let remote_step = flow_document(&organization, "1.0.2", true).unwrap();
-    let parsed = sdp_intents_spec::Implementation::parse(&remote_step).unwrap();
-    let flow_start = core::ptr::from_ref(parsed.flow().unwrap().unwrap()).addr() - remote_step.as_ptr().addr();
-    let tier_offset = flow_start + core::mem::offset_of!(sdp_intents_spec::wire::FlowDocV1, max_tier);
+    let tier_offset = core::mem::offset_of!(sdp_intents_spec::wire::ImplementationDocV1, flow_max_tier);
     let mut understated = remote_step.clone();
     understated[tier_offset] = 1;
     assert_eq!(

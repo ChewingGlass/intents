@@ -7,7 +7,7 @@ use serde_json::Value;
 
 use crate::catalog::Catalog;
 use crate::diagnostic::{Code, Diagnostic, Report};
-use crate::envelope::{parse_json, read_envelope, root, SPEC_1_1};
+use crate::envelope::{parse_json, read_envelope, root};
 use crate::id::Id;
 use crate::limits;
 use crate::reader::{list, Node, Object, Sink};
@@ -47,13 +47,6 @@ fn read_circuit(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Com
 
     let envelope = envelope?;
 
-    if envelope.spec.as_deref() != Some(SPEC_1_1) {
-        sink.push(
-            Diagnostic::new(Code::InvalidValue, "/spec", "a circuit needs spec 1.1")
-                .help(format!("write `\"spec\": \"{SPEC_1_1}\"`")),
-        );
-    }
-
     let mut pool = Pool::default();
     let name = pool.add(envelope.id.name.as_bytes());
     let source_refs: Vec<_> = sources?.iter().map(|source| pool.add(source.as_bytes())).collect();
@@ -71,7 +64,7 @@ fn read_circuit(value: &Value, catalog: &Catalog, sink: &mut Sink) -> Option<Com
         pool: writer.pool(&pool),
         ..CircuitDocV1::default()
     };
-    let header = sdp_intents_spec::wire::DocumentHeaderV1 { spec_minor: 1, ..writer.header(DocumentKind::Circuit) };
+    let header = writer.header(DocumentKind::Circuit);
     let bytes = limits::written(writer.finish(&CircuitDocV1 { header, ..fixed }), sink)?;
 
     match Circuit::parse(&bytes) {

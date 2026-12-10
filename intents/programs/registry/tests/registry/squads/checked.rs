@@ -61,7 +61,7 @@ pub(super) fn stored_read(setup: &Setup, index: u64) -> Result<StoredRead, Failu
     let definitions = concat!(env!("CARGO_MANIFEST_DIR"), "/../../definitions/chewing.glass");
     let definition = |path: &str| std::fs::read_to_string(format!("{definitions}/{path}.json")).map_err(failure_of);
     let intent = format!(
-        r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
+        r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/multisig.storedIntent@^2",
              "implementation": "chewing.glass/squads.v4.storedIntent@^2",
              "inputs": {{ "multisig": "{}", "transactionIndex": "{index}" }} }}"#,
         setup.multisig,

@@ -1,13 +1,12 @@
 //! A flow recipe (`DESIGN.md`, 4.19): steps that each name an interface, with conditions on chain
-//! state. Spec 1.1 adds it. The flow's fixed part is the document's extension area, and its tables
-//! lie in the body, as every table does.
+//! state.
 
 use bytemuck::{Pod, Zeroable};
 
 use super::view::Implementation;
 use crate::code::wire_code;
 use crate::counts::check_index;
-use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, TableRefV1, ValueRef, ValueRefV1, ValueSource};
+use crate::{DocumentIdV1, PoolRefV1, RangeV1, SpecError, ValueRef, ValueRefV1, ValueSource};
 
 wire_code! {
     pub enum ConditionKind {
@@ -21,7 +20,7 @@ wire_code! {
         /// `args` are the nullifiers that a step's plan fixed. Holds when a transaction spent them.
         Spent = 5,
         /// `args` hold an `EventCondition`: an event, and filters on its fields. Holds when a
-        /// transaction after the flow's last landed step emitted a matching event. Spec 1.3 adds it.
+        /// transaction after the flow's last landed step emitted a matching event.
         Event = 6,
     }
 }
@@ -50,17 +49,6 @@ const PER_STEP: u8 = 1 << STEP_SHIFT;
 
 const _: () = assert!(crate::limits::OUTPUTS <= 1usize << STEP_SHIFT);
 const _: () = assert!(crate::limits::STEPS <= 1usize << (8 - STEP_SHIFT));
-
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct FlowDocV1 {
-    pub steps: TableRefV1,
-    pub step_inputs: TableRefV1,
-    pub conditions: TableRefV1,
-    /// The worst tier of the step implementations. The service refuses a step above it, so a new
-    /// step version cannot raise the tier that the interface approved.
-    pub max_tier: u8,
-}
 
 /// An interface or an implementation that a step names. `name` holds its name, such as
 /// `private.shield`, because the id holds only its hash. An empty name names no document.
@@ -143,15 +131,6 @@ impl DeclaredFlowTier {
 }
 
 impl<'a> Implementation<'a> {
-    /// The flow tables, when the recipe is a flow.
-    pub fn flow(&self) -> Result<Option<&'a FlowDocV1>, SpecError> {
-        if self.recipe()? != super::wire::RecipeKind::Flow {
-            return Ok(None);
-        }
-
-        crate::region::Region::new(self.extension()).fixed(0).map(Some)
-    }
-
     /// The recipe's trust tier, which the recipe kind fixes. A flow has none: its tier depends on
     /// the step implementations, which other documents hold.
     pub fn fixed_tier(&self) -> Result<Option<u8>, SpecError> {
@@ -160,15 +139,17 @@ impl<'a> Implementation<'a> {
 
     /// The tier that a flow's author states, or `None` for another recipe.
     pub fn declared_flow_tier(&self) -> Result<Option<DeclaredFlowTier>, SpecError> {
-        Ok(self.flow()?.map(|flow| DeclaredFlowTier(flow.max_tier)))
+        let flow = self.recipe()? == super::wire::RecipeKind::Flow;
+
+        Ok(flow.then_some(DeclaredFlowTier(self.fixed().flow_max_tier)))
     }
 
     pub fn steps(&self) -> Result<&'a [StepV1], SpecError> {
-        self.flow_table(|flow| flow.steps)
+        self.table(self.fixed().steps)
     }
 
     pub fn conditions(&self) -> Result<&'a [ConditionV1], SpecError> {
-        self.flow_table(|flow| flow.conditions)
+        self.table(self.fixed().conditions)
     }
 
     pub fn step_inputs(&self, step: &StepV1) -> Result<&'a [StepInputV1], SpecError> {
@@ -249,16 +230,9 @@ impl<'a> Implementation<'a> {
     }
 
     fn step_values(&self, range: RangeV1) -> Result<&'a [StepInputV1], SpecError> {
-        let values = self.flow_table(|flow| flow.step_inputs)?;
+        let values: &[StepInputV1] = self.table(self.fixed().step_inputs)?;
 
         values.get(range.within(values.len())?).ok_or(SpecError::OutOfBounds)
-    }
-
-    fn flow_table<T: Pod>(&self, table: impl Fn(&FlowDocV1) -> TableRefV1) -> Result<&'a [T], SpecError> {
-        match self.flow()? {
-            Some(flow) => self.table(table(flow)),
-            None => Ok(&[]),
-        }
     }
 
     /// Each step names an interface, a value for each of its inputs, conditions that exist, and
@@ -385,7 +359,6 @@ mod tests {
 
     #[test]
     fn entry_layouts_are_pinned() {
-        assert_eq!(size_of::<FlowDocV1>(), 10);
         assert_eq!(size_of::<DocumentRefV1>(), 74);
         assert_eq!(size_of::<StepV1>(), 307);
         assert_eq!(size_of::<ConditionV1>(), 11);

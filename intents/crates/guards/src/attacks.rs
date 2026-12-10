@@ -104,7 +104,7 @@ fn ata(owner: &Address, token_program: &Address) -> Address {
 
 /// The transfer as an endpoint builds it: only the postconditions and the guards bound the span.
 const REMOTE_TRANSFER: &str = r#"{
-  "spec": "sdp-intents@1.8",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/remote.splToken.transfer",
   "version": "1.0.0",

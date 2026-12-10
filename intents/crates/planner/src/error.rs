@@ -32,7 +32,7 @@ pub enum PlanError {
     BadClock,
     /// The plan is not the flow's step at this position, with the inputs that the flow binds.
     NotTheFlowStep(u8),
-    /// The step's implementation declares inputs of its own (spec 1.14), which a flow cannot bind.
+    /// The step's implementation declares inputs of its own, which a flow cannot bind.
     FlowStepOwnInputs(u8),
     /// The result holds no scratch account, so the staged result cannot be read.
     NoScratch,

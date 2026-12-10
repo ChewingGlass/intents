@@ -24,14 +24,14 @@ pub struct Field {
     pub shape: Shape,
 }
 
-/// The inputs and outputs of an interface, in order. An implementation's compile adds its own inputs
-/// (spec 1.14), which `{inputs.<name>}` finds after the interface's.
+/// The inputs and outputs of an interface, in order. An implementation's compile adds its own inputs,
+/// which `{inputs.<name>}` finds after the interface's.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Schema {
     pub inputs: Vec<Field>,
     pub own_inputs: Vec<Field>,
     pub outputs: Vec<Field>,
-    /// The values that an intent reports after it lands (spec 1.3).
+    /// The values that an intent reports after it lands.
     pub landed: Vec<Field>,
     /// The interface reads chain state and builds no instructions.
     pub read: bool,

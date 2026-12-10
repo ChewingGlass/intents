@@ -389,7 +389,7 @@ fn propose(
     let options = options.json();
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/multisig.propose@^1",
   "implementation": "chewing.glass/squads.v4.propose@^1",
@@ -415,7 +415,7 @@ fn vote_documents(setup: &Setup, vote: Vote, index: u64, fee_payer: &Address) ->
     let verb = vote.verb();
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/multisig.{verb}@^2",
   "implementation": "chewing.glass/squads.v4.{verb}@^2",
@@ -461,7 +461,7 @@ fn approve_as_proposer(setup: &mut Setup) -> Result<(), Failure> {
 fn witness_documents(setup: &Setup, transfer: Transfer, amount: u64) -> Result<Documents, Failure> {
     let intent = format!(
         r#"{{
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "intent",
   "interface": "chewing.glass/token.transfer@^1",
   "implementation": "chewing.glass/{}@^1",

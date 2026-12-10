@@ -41,7 +41,7 @@ impl ReadDocuments {
         let implementation_id = format!("{}@{}", implementation.id, implementation.version);
         let implementation = implementation.bytes.clone();
         let intent = json!({
-            "spec": "sdp-intents@1.0",
+            "spec": "sdp-intents@2",
             "kind": "intent",
             "interface": interface_id,
             "implementation": implementation_id,

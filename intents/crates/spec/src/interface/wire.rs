@@ -6,16 +6,16 @@ use crate::{DocumentHeaderV1, DocumentIdV1, PoolRefV1, SpecError, TableRefV1, Va
 
 pub(crate) const INPUT_SIGNER: u8 = 1;
 pub(crate) const INPUT_OPTIONAL: u8 = 2;
-/// Spec 1.5: the input changes no value that the transaction moves or sets, such as a lookup table
+/// The input changes no value that the transaction moves or sets, such as a lookup table
 /// that only shortens it, so an implementation's message need not print it.
 pub(crate) const INPUT_NO_EFFECT: u8 = 4;
-/// Spec 1.14: a client ranks routes by the input's quoted value, a higher value first.
+/// A client ranks routes by the input's quoted value, a higher value first.
 pub(crate) const INPUT_RANK_HIGHER: u8 = 8;
-/// Spec 1.14: a client ranks routes by the input's quoted value, a lower value first.
+/// A client ranks routes by the input's quoted value, a lower value first.
 pub(crate) const INPUT_RANK_LOWER: u8 = 16;
 
 /// The order in which a client ranks the routes of an intent by the value that each route's quote
-/// gives a ranked input (spec 1.14). An inflow minimum ranks higher first, and a cost ranks lower
+/// gives a ranked input. An inflow minimum ranks higher first, and a cost ranks lower
 /// first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Rank {
@@ -35,10 +35,29 @@ pub struct InterfaceDocV1 {
     pub post_conditions: TableRefV1,
     pub addresses: TableRefV1,
     pub literals: TableRefV1,
+    /// One `ValueRefV1` for each output, in order: the mint of its `amount` display, or source
+    /// `None`.
+    pub output_amount_mints: TableRefV1,
+    pub landed_outputs: TableRefV1,
+    pub suggestions: InterfaceSuggestionsV1,
+    pub reads: TableRefV1,
+    pub read_inputs: TableRefV1,
+    pub input_sources: TableRefV1,
+    /// One `PoolRefV1` for each keyword.
+    pub keywords: TableRefV1,
+    pub witness_sources: TableRefV1,
+    pub intent_checks: TableRefV1,
     pub pool: PoolRefV1,
     /// [`INTERFACE_SETTLES_LATER`], [`INTERFACE_READ`], or zero.
     pub flags: u8,
 }
+
+const _: () = assert!(core::mem::size_of::<InterfaceDocV1>() == 169);
+const _: () = assert!(core::mem::align_of::<InterfaceDocV1>() == 1);
+const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, output_amount_mints) == 101);
+const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, suggestions) == 107);
+const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, reads) == 146);
+const _: () = assert!(core::mem::offset_of!(InterfaceDocV1, pool) == 164);
 
 /// The interface is a request: the transaction moves the money in, and the provider settles the
 /// rest later, outside the transaction (`DESIGN.md`, 4.15).
@@ -46,23 +65,6 @@ pub const INTERFACE_SETTLES_LATER: u8 = 1;
 
 /// The interface reads chain state and builds no instructions (`DESIGN.md`, 4.20).
 pub const INTERFACE_READ: u8 = 2;
-
-/// Spec 1.1 adds it in the extension area, for an interface with an output that has an `amount`
-/// display.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InterfaceExtensionV1 {
-    /// One `ValueRefV1` for each output, in order: the mint of its `amount` display, or source
-    /// `None`.
-    pub output_amount_mints: TableRefV1,
-}
-
-/// Spec 1.3 adds it after `InterfaceExtensionV1`, which then names a display for every output.
-#[repr(C)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
-pub struct InterfaceLandedV1 {
-    pub landed_outputs: TableRefV1,
-}
 
 /// A value that the intent reports after its transaction lands, such as the shares that a deposit
 /// minted. It is an accounting value: no check bounds it, so no postcondition or plan message names it.
@@ -165,11 +167,10 @@ impl OutputV1 {
     }
 }
 
-/// Marks an output's value type as optional. Spec 1.13 adds it.
+/// Marks an output's value type as optional.
 pub const OUTPUT_OPTIONAL: u8 = 0x40;
 
-/// Spec 1.4 adds it after `InterfaceLandedV1`: the labels list that suggests values for the inputs,
-/// and the kind of entry that each input takes. A UI lists them. No message prints them, because the
+/// The labels list that suggests values for the inputs, and the kind of entry that each input takes. A UI lists them. No message prints them, because the
 /// list's owner can change them (`DESIGN.md`, 4.5).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
@@ -185,7 +186,7 @@ pub struct InterfaceSuggestionsV1 {
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Pod, Zeroable)]
 pub struct InputKindV1 {
-    /// The input, or from spec 1.8 the output with [`OUTPUT_KIND`] set.
+    /// The input, or the output with [`OUTPUT_KIND`] set.
     pub input: u8,
     pub kind: PoolRefV1,
 }
@@ -212,8 +213,6 @@ mod tests {
     fn layouts_are_pinned() {
         assert_eq!(size_of::<InputV1>(), 8);
         assert_eq!(size_of::<OutputV1>(), 5);
-        assert_eq!(size_of::<InterfaceExtensionV1>(), 3);
-        assert_eq!(size_of::<InterfaceLandedV1>(), 3);
         assert_eq!(size_of::<LandedOutputV1>(), 7);
         assert_eq!(size_of::<InterfaceSuggestionsV1>(), 39);
         assert_eq!(size_of::<InputKindV1>(), 5);

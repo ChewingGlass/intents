@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.12",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/token2022.transfer.withTransferFee",
   "version": "1.0.2",

@@ -471,7 +471,7 @@ mod tests {
         let interface = catalog.compile_interface(WITHDRAW).unwrap().bytes.clone();
         let implementation = catalog.compile_implementation(KAMINO_WITHDRAW).unwrap().bytes.clone();
         let intent = format!(
-            r#"{{ "spec": "sdp-intents@1.0", "kind": "intent", "interface": "chewing.glass/vault.withdraw@^1",
+            r#"{{ "spec": "sdp-intents@2", "kind": "intent", "interface": "chewing.glass/vault.withdraw@^1",
                  "implementation": "chewing.glass/kamino.vault.withdraw@^1",
                  "inputs": {{ "owner": "{FROM}", "vault": "{VAULT}", "asset": "{USDC}", "shares": "100", "minAmount": "90" }} }}"#
         );

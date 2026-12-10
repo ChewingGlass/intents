@@ -1,6 +1,6 @@
 //! Whether a stated intent builds the instructions that a read says an account holds (`DESIGN.md`,
 //! 4.20), with no IO. A read's `intent` output can name the hash of those instructions and their rent
-//! payer (spec 1.11). The check builds the intent as a vote builds its witness, and compares only the
+//! payer. The check builds the intent as a vote builds its witness, and compares only the
 //! hash, so it renders no message. It proves nothing onchain: a vote still builds the witness again.
 
 use sdp_intents_engine::Chain;

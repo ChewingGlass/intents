@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/remote-transfer",
   "version": "1.0.0",
@@ -9,6 +9,6 @@
   "message": "transfer {inputs.amount} of {inputs.mint} from {inputs.from} to {inputs.to} by an endpoint; memo {inputs.memo}",
   "recipe": { "kind": "remote", "url": "https://example.invalid/transfer", "returns": "instructions" },
   "postConditions": [
-    { "invokesOnly": ["11111111111111111111111111111111"], "message": "only System instructions run" }
+    { "invokesOnly": ["11111111111111111111111111111111"] }
   ]
 }

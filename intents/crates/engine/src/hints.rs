@@ -173,7 +173,7 @@ mod tests {
         let hinted = format!(
             "\"owner\": \"{TOKEN_PROGRAM}\", \"offset\": \"0\", \"optionEquals\": \"{{inputs.to}}\",\n      \"message\""
         );
-        let implementation = replace_once(&replace_once(SPL_TOKEN_TRANSFER, &owner, &hinted), "@1.8", "@1.14");
+        let implementation = replace_once(SPL_TOKEN_TRANSFER, &owner, &hinted);
         let intent = match to == TO {
             true => INTENT_SPL_TRANSFER.to_owned(),
             false => replace_once(INTENT_SPL_TRANSFER, TO, to),

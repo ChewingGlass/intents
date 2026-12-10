@@ -95,7 +95,7 @@ impl Build<'_, '_> {
     }
 }
 
-/// `{ "account", "owner", "offset", "absent" }`: bytes of an account, the form of spec 1.1.
+/// `{ "account", "owner", "offset", "absent" }`: bytes of an account.
 fn is_bytes_entry(node: &Node<'_>) -> bool {
     node.value.get("account").is_some()
 }
@@ -133,7 +133,7 @@ mod tests {
         let text = edit(
             &text,
             r#""postConditions": []"#,
-            r#""postConditions": [{ "noOtherOutflows": { "from": "{inputs.owner}" }, "message": "m" }]"#,
+            r#""postConditions": [{ "noOtherOutflows": { "from": "{inputs.owner}" } }]"#,
         );
         let report = publishers().compile_interface(&text).map(|_| ()).unwrap_err();
 
@@ -153,8 +153,7 @@ mod tests {
 
 #[cfg(test)]
 mod computed_tests {
-    use sdp_intents_spec::wire::{DocumentHeaderV1, ENSURE_MINOR};
-    use sdp_intents_spec::{BinaryOp, ComputeNode, Implementation, SpecError, ValueRef, ValueSource};
+    use sdp_intents_spec::{BinaryOp, ComputeNode, Implementation, ValueRef, ValueSource};
 
     use crate::diagnostic::Code;
     use crate::test_support::{edit, publishers};
@@ -245,41 +244,27 @@ mod computed_tests {
     }
 
     /// The Squads quote with its output guarded by an `ensure` over an `and` and an `or`.
-    fn ensured(spec: &str) -> String {
+    fn ensured() -> String {
         let mut json: serde_json::Value = serde_json::from_str(SQUADS_QUOTE).unwrap();
         let output = json.pointer_mut("/recipe/outputs/transactionIndex").unwrap();
         let condition = serde_json::json!({
             "and": [{ "or": ["0", "1"] }, { "equals": ["{inputs.multisig}", "{accounts.multisig}"] }]
         });
         *output = serde_json::json!({ "ensure": [condition, output.take()] });
-        *json.get_mut("spec").unwrap() = spec.into();
 
         json.to_string()
     }
 
     #[test]
-    fn an_ensure_needs_spec_1_12() {
+    fn an_output_can_ensure_a_condition() {
         let mut catalog = publishers();
         catalog.compile_interface(QUOTE).unwrap();
 
-        let compiled = catalog.compile_implementation(&ensured("sdp-intents@1.12")).unwrap();
+        let compiled = catalog.compile_implementation(&ensured()).unwrap();
         let implementation = Implementation::parse(&compiled.bytes).unwrap();
         let output = *implementation.computed_outputs().unwrap().first().unwrap();
         let nodes = implementation.compute_nodes().unwrap();
 
-        assert_eq!(implementation.spec_minor(), ENSURE_MINOR);
         assert!(matches!(nodes[usize::from(output)].node().unwrap(), ComputeNode::Ensure { .. }));
-        assert!(catalog.compile_implementation(&ensured("sdp-intents@1.11")).is_err());
-    }
-
-    #[test]
-    fn a_reader_refuses_an_ensure_in_a_document_before_spec_1_12() {
-        let mut catalog = publishers();
-        catalog.compile_interface(QUOTE).unwrap();
-        let mut bytes = catalog.compile_implementation(&ensured("sdp-intents@1.12")).unwrap().bytes.clone();
-        let minor = core::mem::offset_of!(DocumentHeaderV1, spec_minor);
-        bytes[minor] = ENSURE_MINOR - 1;
-
-        assert_eq!(Implementation::parse(&bytes).err(), Some(SpecError::BadCode));
     }
 }

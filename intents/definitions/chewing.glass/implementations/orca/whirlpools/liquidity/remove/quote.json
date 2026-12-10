@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "implementation",
   "id": "chewing.glass/orca.whirlpools.liquidity.remove.quote",
   "version": "1.0.1",

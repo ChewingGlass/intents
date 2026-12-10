@@ -106,7 +106,7 @@ const transfer = {
 
 /// A plan of one intent that the bunker's vault signs and the treasury pays for.
 const plan = (intent) => ({
-  spec: "sdp-intents@1.0",
+  spec: "sdp-intents@2",
   kind: "plan",
   payers: { fee: treasury.address },
   options: { validForSeconds: 300 },

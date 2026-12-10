@@ -251,7 +251,7 @@ async fn fit(
         Err(error) => return Fit::Unknown(error.message),
     };
     let intent = json!({
-        "spec": "sdp-intents@1.0",
+        "spec": "sdp-intents@2",
         "kind": "intent",
         "interface": request.interface_text,
         "implementation": reference,

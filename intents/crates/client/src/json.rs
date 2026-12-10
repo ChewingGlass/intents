@@ -49,7 +49,7 @@ pub fn plan(prepared: &Prepared, request: Value) -> Value {
     });
 
     let fields = [
-        ("spec", json!("sdp-intents@1.0")),
+        ("spec", json!("sdp-intents@2")),
         ("kind", json!("plan")),
         ("request", request),
         ("message", json!(plan.message)),

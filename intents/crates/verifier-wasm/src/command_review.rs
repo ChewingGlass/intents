@@ -252,10 +252,7 @@ impl Draft {
 }
 
 fn document_id(document: &[u8]) -> Result<&[u8; 70], String> {
-    document
-        .get(11..)
-        .and_then(|bytes| bytes.first_chunk::<70>())
-        .ok_or_else(|| "the version has no document ID".to_owned())
+    sdp_intents_bunker_wire::document_id(document).map_err(|_| "the version has no document ID".to_owned())
 }
 
 fn relay_fee(request: &Value, relay: &RelayedCall, signers: usize) -> Result<Option<RelayFee>, String> {

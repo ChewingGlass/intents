@@ -1,5 +1,5 @@
 {
-  "spec": "sdp-intents@1.0",
+  "spec": "sdp-intents@2",
   "kind": "interface",
   "id": "chewing.glass/test.pool.send",
   "version": "1.0.0",
