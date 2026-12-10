@@ -12,11 +12,13 @@ import { labelsOfKind } from "#/model/offered";
 import {
   amountHolding,
   amountMint,
+  type Choice,
   choicesFor,
   knownMints,
   namesAddress,
   resolvedValue,
   type SlotContext,
+  takesMultisigVault,
 } from "./choices";
 import type { CommandContext } from "./context";
 import { lookupFor, lookupReads, unboundLookupInputs } from "./lookups";
@@ -140,17 +142,31 @@ function stringProblem(step: SlotStep, typed: string, slot: SlotContext): string
   return typed.length > METADATA_URI_LENGTH ? `at most ${METADATA_URI_LENGTH} characters` : null;
 }
 
-/// A slot that receives funds refuses the sending vault, and the account of a followed multisig,
-/// whose funds live in its vault.
-function receiverProblem(typed: string, address: string, slot: SlotContext): string | null {
-  if (address === slot.acting.address) return `${typed} is this vault, which sends it`;
-
+/// The account of a followed multisig, in a slot that takes its vault.
+function multisigAccountProblem(typed: string, address: string, slot: SlotContext): string | null {
   const followed = slot.context.wallet.book.find(
     (entry) => entry.kind === SCOPE_LABEL_KIND && entry.address === address
   );
   return followed === undefined
     ? null
-    : `${typed} is the account of the multisig ${followed.name}, not its vault. Type ${followed.name} to send to its vault`;
+    : `${typed} is the account of the multisig ${followed.name}, not its vault. Type ${followed.name} for its vault`;
+}
+
+function addressValueProblem(
+  step: SlotStep,
+  typed: string,
+  slot: SlotContext,
+  choices: Choice[]
+): string | null {
+  if (!namesAddress(choices, typed)) return addressProblem(typed, slot);
+
+  const address = resolvedValue(choices, typed);
+  if (receivesAt(slot.action, step.key) && address === slot.acting.address)
+    return `${typed} is this vault, which sends it`;
+
+  return takesMultisigVault(slot.action, step)
+    ? multisigAccountProblem(typed, address, slot)
+    : null;
 }
 
 /// What is wrong with one value of a slot, or null.
@@ -161,10 +177,7 @@ function oneProblem(step: SlotStep, typed: string, slot: SlotContext): string | 
     case "mint":
       return mintProblem(step, typed, slot);
     case "address":
-      if (!namesAddress(choices, typed)) return addressProblem(typed, slot);
-      return receivesAt(slot.action, step.key)
-        ? receiverProblem(typed, resolvedValue(choices, typed), slot)
-        : null;
+      return addressValueProblem(step, typed, slot, choices);
     case "amount":
       return amountProblem(step, typed, slot);
     case "integer":

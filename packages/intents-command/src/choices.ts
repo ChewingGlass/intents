@@ -1,9 +1,9 @@
 // The values a slot accepts, from its type and label kind only. A mint takes the acting holdings,
 // the live entries of its kind and the organization's mints. An address takes the live entries, the
 // organization's entries and the book's entries of its label kind, or the whole book when it has
-// none. A followed multisig's label names its account, which is not where its funds live, so in a
-// slot that receives funds the label names the multisig's vault. An amount that the action sends
-// takes `all` of a held mint, and half of it.
+// none. A followed multisig's label names its account, which neither holds its funds nor signs, so
+// the label names the multisig's vault in every slot that does not ask for a multisig or a label's
+// own address. An amount that the action sends takes `all` of a held mint, and half of it.
 
 import type { LabelEntry } from "@sdp/intents-client/service";
 import { type Action, implementationName } from "#/model/actions";
@@ -15,7 +15,7 @@ import { liveEntries, SCOPE_LABEL_KIND } from "#/model/live";
 import type { Contact } from "#/model/wallet";
 import { type Acting, type CommandContext, liveContext } from "./context";
 import { lookedUp } from "./lookups";
-import { receivesAt, sendsMint, spendsAmount } from "./outflows";
+import { sendsMint, spendsAmount } from "./outflows";
 
 export interface Choice {
   /// The word a suggestion inserts.
@@ -105,10 +105,23 @@ function mintChoices(step: SlotStep, slot: SlotContext, kind: string | null): Ch
 }
 
 /// The acting address comes last and says so, because a command seldom sends to its own vault.
+/// The interfaces whose address list names entries of a label book, such as "forget <address>".
+const NAMES_BOOK_ENTRIES: ReadonlySet<string> = new Set([
+  "chewing.glass/labels.add",
+  "chewing.glass/labels.remove",
+  "chewing.glass/registry.addLabels",
+  "chewing.glass/registry.removeLabels",
+]);
+
+/// Whether `step` takes a followed multisig's vault in place of the account that its label names.
+export function takesMultisigVault(action: Action, step: SlotStep): boolean {
+  return step.type.labelKind !== SCOPE_LABEL_KIND && !NAMES_BOOK_ENTRIES.has(action.id);
+}
+
 /// The address that a book entry names in a slot. A multisig whose vault the wallet has not read
-/// yet names nothing in a slot that receives funds.
-function bookAddress(entry: Contact, slot: SlotContext, receives: boolean): string | undefined {
-  if (!receives || entry.kind !== SCOPE_LABEL_KIND) return entry.address;
+/// yet names nothing in a slot that takes the vault.
+function bookAddress(entry: Contact, slot: SlotContext, takesVault: boolean): string | undefined {
+  if (!takesVault || entry.kind !== SCOPE_LABEL_KIND) return entry.address;
 
   return slot.context.wallet.multisigs.find((multisig) => multisig.address === entry.address)
     ?.vault;
@@ -116,12 +129,12 @@ function bookAddress(entry: Contact, slot: SlotContext, receives: boolean): stri
 
 function addressChoices(slot: SlotContext, step: SlotStep): Choice[] {
   const kind = step.type.labelKind;
-  const receives = receivesAt(slot.action, step.key);
+  const takesVault = takesMultisigVault(slot.action, step);
   const own = (address: string) => address === slot.acting.address;
   const book = slot.context.wallet.book
     .filter((entry) => kind === null || entry.kind === kind)
     .flatMap((entry) => {
-      const address = bookAddress(entry, slot, receives);
+      const address = bookAddress(entry, slot, takesVault);
       if (address === undefined) return [];
 
       const detail = own(address) ? `this vault · ${short(address)}` : short(address);

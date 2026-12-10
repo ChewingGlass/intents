@@ -272,7 +272,7 @@ describe("parse", () => {
     expect(parsed.roles.at(-1)).toEqual({ kind: "slot", key: "transaction/to" });
   });
 
-  it("names a multisig by the label of the own book, in a slot of any address", () => {
+  it("names a multisig's vault by the label of the own book, in a slot of any address", () => {
     const book = [{ name: "team", address: TEAM.address, kind: "multisig" }];
     const context = testContext({ book, multisigs: [TEAM] });
     const parsed = parse(wordsOf("send 1 sol to team"), context);
@@ -282,8 +282,9 @@ describe("parse", () => {
     if (to?.kind !== "slot" || parsed.action === null) throw new Error("no recipient slot");
     const slot = { context, action: parsed.action, values: parsed.values, acting: parsed.acting };
     const choices = choicesFor(to, slot);
-    expect(resolvedValue(choices, "team")).toBe(TEAM.address);
-    expect(choices.filter((choice) => choice.value === TEAM.address)).toHaveLength(1);
+    expect(resolvedValue(choices, "team")).toBe(TEAM.vault);
+    expect(choices.filter((choice) => choice.value === TEAM.vault)).toHaveLength(1);
+    expect(choices.some((choice) => choice.value === TEAM.address)).toBe(false);
   });
 
   it("reads a proposal by its number", () => {

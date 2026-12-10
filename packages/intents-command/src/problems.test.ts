@@ -34,7 +34,7 @@ describe("problems", () => {
     expect(problems("issue 1 glas to vault 0")).toEqual({});
   });
 
-  it("sends to a followed multisig's vault, and refuses its account as a receiver", () => {
+  it("names a followed multisig's vault, and refuses its account, outside its labels", () => {
     const account = "Stake11111111111111111111111111111111111111";
     const vault = "Vote111111111111111111111111111111111111111";
     const context = testContext({
@@ -47,12 +47,16 @@ describe("problems", () => {
     const offered = (text: string) =>
       hintAt(text, text.length, context).items.find((item) => item.label === "ops")?.detail;
 
-    expect(problems("exact payment of 1 sol to ops")).toEqual({});
+    expect(problems("send 1 sol to ops")).toEqual({});
+    expect(offered("send 1 sol to ")).toBe(short(vault));
     expect(offered("exact payment of 1 sol to ")).toBe(short(vault));
-    expect(problems(`exact payment of 1 sol to ${account}`)).toEqual({
-      to: `${account} is the account of the multisig ops, not its vault. Type ops to send to its vault`,
+    expect(offered("create multisig of ")).toBe(short(vault));
+    expect(problems(`send 1 sol to ${account}`)).toEqual({
+      to: `${account} is the account of the multisig ops, not its vault. Type ops for its vault`,
     });
-    expect(offered("create multisig of ")).toBe(short(account));
+
+    expect(offered("forget ")).toBe(short(account));
+    expect(problems(`forget ${account}`)).toEqual({});
   });
 
   it("says how to keep a name of two words whole", () => {
